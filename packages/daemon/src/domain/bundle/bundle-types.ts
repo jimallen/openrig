@@ -434,7 +434,7 @@ export interface PodBundleManifest {
   createdAt: string;
   rigSpec: string;
   agents: PodBundleAgentEntry[];
-  cultureFile?: string;
+  cultureFile?: string | undefined;
   integrity?: BundleIntegrity;
   provenance?: BundleProvenance;
   assembler?: { openrigVersion: string; commit?: string };
@@ -577,7 +577,7 @@ export interface LegacyBundleManifest {
   createdAt: string;
   rigSpec: string;
   packages: LegacyBundlePackageEntry[];
-  integrity?: BundleIntegrity;
+  integrity?: BundleIntegrity | undefined;
   provenance?: BundleProvenance;
   assembler?: { openrigVersion: string; commit?: string };
   compatibility?: BundleCompatibility;

@@ -33,7 +33,7 @@ export interface FireCompactionOpts {
    *  falls back to the hook's own latest-transcript discovery). */
   transcriptPath?: string;
   /** Deterministic clock injection (an ISO instant) forwarded to the seam's stamps. */
-  injectClockNow?: string;
+  injectClockNow?: string | undefined;
   /** Upper bound in milliseconds for the precompact hook child process (workspaces-6rya). */
   timeoutMs?: number;
 }

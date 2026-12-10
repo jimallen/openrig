@@ -9,11 +9,11 @@ export interface LifecycleDefaults {
   // ABSENCE through normalization — a level that does not specify does not
   // participate in precedence. The defaults level materializes the defaults
   // (default-compaction per F-6; resume_if_possible for restore).
-  compactionStrategy?: "default-compaction" | "managed-compaction" | "handover" | "apprentice-handover";
+  compactionStrategy?: "default-compaction" | "managed-compaction" | "handover" | "apprentice-handover" | undefined;
   /** Canonical seat@rig address that executes an apprentice cutover. No default: absence
    *  is a materialization-time refusal for apprentice-handover. */
-  mechanic?: string;
-  restorePolicy?: "resume_if_possible" | "relaunch_fresh" | "checkpoint_only";
+  mechanic?: string | undefined;
+  restorePolicy?: "resume_if_possible" | "relaunch_fresh" | "checkpoint_only" | undefined;
 }
 
 export interface SkillResource { id: string; path: string; }
@@ -31,10 +31,10 @@ export interface PluginResource {
 }
 
 export interface ProfileSpec {
-  summary?: string;
-  preferences?: { runtime?: string; model?: string; effort?: string };
-  startup?: StartupBlock;
-  lifecycle?: LifecycleDefaults;
+  summary?: string | undefined;
+  preferences?: { runtime?: string | undefined; model?: string | undefined; effort?: string | undefined } | undefined;
+  startup?: StartupBlock | undefined;
+  lifecycle?: LifecycleDefaults | undefined;
   uses: {
     skills: string[];
     guidance: string[];
@@ -55,5 +55,5 @@ export interface ProfileSpec {
    */
   activity?: {
     silenceWindowSeconds?: number;
-  };
+  } | undefined;
 }

@@ -45,7 +45,7 @@ interface ProjectBoundaryManifest {
   lifecycle: {
     profile?: string;
     workflow?: Record<string, unknown>;
-    profiles?: Record<string, { workflow: ProfileWorkflow }>;
+    profiles?: Record<string, { workflow: ProfileWorkflow }> | undefined;
   };
   [key: string]: unknown;
 }

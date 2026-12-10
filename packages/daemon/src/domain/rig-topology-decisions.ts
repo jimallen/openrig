@@ -16,7 +16,7 @@ export interface TopologyPreWriteFacts {
 export interface ExistingPodFacts {
   readonly rigName: string;
   readonly podId: string;
-  readonly existingPodNamespace?: string;
+  readonly existingPodNamespace?: string | undefined;
   readonly existingPodFound: boolean;
 }
 

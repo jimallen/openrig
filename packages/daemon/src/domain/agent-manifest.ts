@@ -20,18 +20,18 @@ export interface AgentResources {
 
 export interface ImportSpec {
   ref: string;
-  version?: string;
+  version?: string | undefined;
 }
 
 export interface AgentSpec {
   version: string;
   name: string;
-  summary?: string;
+  summary?: string | undefined;
   imports: ImportSpec[];
   defaults?: {
-    runtime?: string;
-    model?: string;
-    effort?: string;
+    runtime?: string | undefined;
+    model?: string | undefined;
+    effort?: string | undefined;
     lifecycle?: LifecycleDefaults;
   };
   startup: StartupBlock;

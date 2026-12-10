@@ -82,7 +82,9 @@ function harness() {
       if (gate) await gate;
       // A client abort does not undo an accepted server request. Deliberately
       // do not pass its signal to the server side of this simulated transport.
-      const response = await app.request(url, { ...init, signal: undefined });
+      const serverInit = { ...init };
+      delete serverInit.signal;
+      const response = await app.request(url, serverInit);
       return corrupt ? new Response("{", { status: response.status }) : response;
     })();
     pending.push(server);
@@ -196,7 +198,7 @@ describe("queue unknown-write reconciliation", () => {
         let body = "";
         for await (const chunk of req) body += chunk;
         const response = await h.app.request(`http://queue.invalid${req.url}`, {
-          method: req.method, headers: req.headers as Record<string, string>, body,
+          ...(req.method === undefined ? {} : { method: req.method }), headers: req.headers as Record<string, string>, body,
         });
         res.writeHead(response.status, { "content-type": "application/json" });
         res.end(await response.text());
@@ -327,7 +329,7 @@ describe("queue unknown-write reconciliation", () => {
         let body = "";
         for await (const chunk of req) body += chunk;
         const response = await h.app.request(`http://queue.invalid${req.url}`, {
-          method: req.method, headers: req.headers as Record<string, string>, body,
+          ...(req.method === undefined ? {} : { method: req.method }), headers: req.headers as Record<string, string>, body,
         });
         if (received === 1) res.destroy();
         else { res.writeHead(response.status, { "content-type": "application/json" }); res.end(await response.text()); }

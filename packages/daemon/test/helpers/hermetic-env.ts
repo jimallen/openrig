@@ -300,7 +300,7 @@ export interface HermeticScaffold {
 
 export interface PrepareHermeticEnvOptions {
   /** Base environment to derive the clean child env from. Defaults to process.env. */
-  baseEnv?: EnvLike;
+  baseEnv?: EnvLike | undefined;
   /**
    * The A3-R3 injected clock. When set, the scaffold's child env carries
    * OPENRIG_TEST_CLOCK_NOW = this value (an ISO timestamp) so the compaction bridge

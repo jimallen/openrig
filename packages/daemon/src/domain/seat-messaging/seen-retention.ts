@@ -30,7 +30,7 @@ export interface SeenRetentionPolicy {
   /** True when any open or unsettled delivery/message row still exists for `messageId`. */
   readonly isMessageOpen: (messageId: string) => boolean;
   /** Minimum age in ms before a durable seen record may be pruned (default `SEEN_RETENTION_MS`). */
-  readonly retentionMs?: number;
+  readonly retentionMs?: number | undefined;
 }
 
 export interface SeenRetentionContext extends SeenRetentionPolicy {

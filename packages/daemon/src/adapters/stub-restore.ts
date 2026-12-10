@@ -45,7 +45,7 @@ export interface FireRestoreOpts {
    *  UserPromptSubmit — the bridge's own default and a real delivery trigger. */
   hookEventName?: string;
   /** Deterministic clock injection (an ISO instant) forwarded to the seam's stamps. */
-  injectClockNow?: string;
+  injectClockNow?: string | undefined;
   /** Upper bound in milliseconds for the restore bridge child process (workspaces-6rya). */
   timeoutMs?: number;
 }

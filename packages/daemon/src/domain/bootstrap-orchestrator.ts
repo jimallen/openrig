@@ -49,25 +49,25 @@ export type BootstrapMode = "plan" | "apply";
 export interface BootstrapOptions {
   mode: BootstrapMode;
   sourceRef: string;
-  sourceKind?: string;
-  cwdOverride?: string;
+  sourceKind?: string | undefined;
+  cwdOverride?: string | undefined;
   autoApprove?: boolean;
-  nonInterruptive?: boolean;
-  approvedActionKeys?: string[];
+  nonInterruptive?: boolean | undefined;
+  approvedActionKeys?: string[] | undefined;
   /** Pre-created run ID (route creates run for real-time started event) */
   runId?: string;
   /** Override install target root (required for bundle install apply) */
-  targetRoot?: string;
+  targetRoot?: string | undefined;
   /** A project rig whose project already has a stopped rig: "fresh" archives it and
    *  starts a new one; absent, the launch stops and asks (code project_rig_exists). */
-  onExisting?: "fresh";
+  onExisting?: "fresh" | undefined;
   /** OF-32: the spec as the operator named it, when that differs from `sourceRef` (a spec library link,
    *  which `sourceRef` reaches by its real path). Recorded only when it resolves to the same file. */
   specSourceRef?: string;
   /** The operator's explicit override of the bundle's declared minimum versions (workspaces-egy6.10). Absent, a too-new bundle is refused. */
   skipVersionCheck?: boolean;
   /** The calling CLI's version, when the client sends it; absent, the bundle's minimum CLI version is not judged. */
-  cliVersion?: string;
+  cliVersion?: string | undefined;
   /** HarnessTax 3B.1 (U7): declared configuration choice (`--preset`/`--seat`/`--runtime`) applied in memory
    *  against `<specDir>/configurations.yaml` so `specDir`, `spec_source_path`, `cwd`, and `project_rig` stay exact. */
   configuration?: DeclaredConfigurationChoice;
@@ -128,7 +128,7 @@ interface BootstrapOrchestratorDeps {
   rigInstantiator: RigInstantiator;
   fsOps: FsOps;
   bundleSourceResolver: BundleSourceResolver | null;
-  podInstantiator?: PodRigInstantiator;
+  podInstantiator?: PodRigInstantiator | undefined;
   podBundleSourceResolver?: PodBundleSourceResolver;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
   /** The rig repository (workspaces-yn3o.2): handed in on the same connection, never built from a database handle in the domain. */
@@ -1088,7 +1088,7 @@ export class BootstrapOrchestrator {
     rigRoot: string,
     stages: BootstrapStageResult[],
     errors: string[],
-  ): Promise<((rigId: RigId, replacedRigIds?: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined> {
+  ): Promise<((rigId: RigId, replacedRigIds?: readonly RigId[]) => Promise<{ ok: true; rollback?: (() => Promise<void>) | undefined } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined> {
     if (!this.deps.serviceOrchestrator) return undefined;
 
     // Parse and normalize via the canonical pod-aware codec/schema path

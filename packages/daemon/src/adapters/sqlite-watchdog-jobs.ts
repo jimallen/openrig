@@ -89,7 +89,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   // GHOST-STAGE (e/Class-B): resolve the ARMING occupant's atom-B generation so a job carries the
   // generation that registered it. null/absent ⇒ UNKNOWN → the column stays NULL and the swap-time
   // gen predicate never matches it (never dropped on unknown). Injected in startup (SessionRegistry).
-  private readonly resolveOccupantGeneration?: (sessionName: string) => string | null;
+  private readonly resolveOccupantGeneration: ((sessionName: string) => string | null) | undefined;
   private readonly hasGenColumn: boolean;
   private readonly hasTargetGenColumn: boolean;
   private readonly hasContextUsageColumns: boolean;

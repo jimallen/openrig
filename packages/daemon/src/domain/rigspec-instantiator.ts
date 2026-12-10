@@ -77,7 +77,7 @@ export class RigInstantiator {
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
   private preflight: RigSpecPreflight;
-  private tmuxAdapter?: SeatTerminal;
+  private tmuxAdapter: SeatTerminal | undefined;
 
   constructor(deps: RigInstantiatorDeps) {
     this.materialization = deps.materialization;
@@ -397,7 +397,7 @@ interface PodInstantiatorDeps {
   /** §6 reconciliation: main's managed Claude activity-hook delivery asset paths, forwarded to
    *  preflight (defaults to daemon-shipped assets; tests inject fixtures). Restores main's proven
    *  threading, dropped when the restacked 4.8 instantiator won the warnings-site conflicts. */
-  claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
+  claudeActivityAssets?: { relayPath?: string; manifestPath?: string } | undefined;
   adapters: Record<string, RuntimeAdapter>;
   tmuxAdapter?: SeatTerminal;
   /** PL-016 Item 4: optional agent-image library so AgentSpec
@@ -407,7 +407,7 @@ interface PodInstantiatorDeps {
   agentImageLibrary?: import("./agent-images/agent-image-library-service.js").AgentImageLibraryService;
   exec?: (cmd: string) => Promise<string>;
   /** workspaces-o9o.65: the Pi a seat would launch, probed on a seat's PATH for the preflight's version notice. */
-  probeSeatRuntime?: import("./rigspec-preflight.js").SeatRuntimeProbe;
+  probeSeatRuntime?: import("./rigspec-preflight.js").SeatRuntimeProbe | undefined;
   /** OPR.0.5.3.6 — resolves the typed topology.root so a spec's shipped
    *  `topology/` chain-file defaults install at materialization (copy-if-absent,
    *  best-effort). Absent → no defaults install (tests, legacy composition). */
@@ -475,12 +475,12 @@ export interface LaunchMaterializedNodeResult {
   logicalId: LogicalId;
   nodeId: string; // a failed member that never got a node carries "": a sentinel, not an id
   status: "launched" | "failed" | "attention_required";
-  error?: string;
-  sessionName?: SessionName;
+  error?: string | undefined;
+  sessionName?: SessionName | undefined;
 }
 
 export type LaunchMaterializedOutcome =
-  | { ok: true; result: { nodes: LaunchMaterializedNodeResult[]; warnings?: string[] } }
+  | { ok: true; result: { nodes: LaunchMaterializedNodeResult[]; warnings?: string[] | undefined } }
   | { ok: false; code: "validation_failed"; errors: string[] }
   | { ok: false; code: "target_rig_not_found"; message: string };
 
@@ -499,8 +499,8 @@ export interface AddMemberResult {
     logicalId: LogicalId;
     nodeId: string;
     status: "launched" | "failed" | "attention_required";
-    error?: string;
-    sessionName?: SessionName;
+    error?: string | undefined;
+    sessionName?: SessionName | undefined;
   };
   /** Pod-local edges persisted with the add (empty when none declared). The
    *  endpoints are qualified logical ids. Edges carry no runtime behavior yet
@@ -638,7 +638,7 @@ export class PodRigInstantiator {
   async materialize(
     rigSpecYaml: string,
     rigRoot: string,
-    opts?: { targetRigId?: RigId; suppressSummaryEvent?: boolean; cwdOverride?: string; admitSeats?: AdmitNewSeats },
+    opts?: { targetRigId?: RigId | undefined; suppressSummaryEvent?: boolean; cwdOverride?: string | undefined; admitSeats?: AdmitNewSeats },
   ): Promise<MaterializeOutcome> {
     let raw: unknown;
     try {
@@ -798,7 +798,7 @@ export class PodRigInstantiator {
     opts?: {
       targetRigId?: RigId;
       suppressSummaryEvent?: boolean;
-      cwdOverride?: string;
+      cwdOverride?: string | undefined;
       /** S9: ordinary member growth targets this already-persisted pod. */
       existingPodNamespace?: string;
       /** workspaces-gy8r: the task each new member was admitted for, by logical id, recorded on its node (nodes.task_ref). A node added to an
@@ -816,7 +816,7 @@ export class PodRigInstantiator {
     opts?: {
       targetRigId?: RigId;
       suppressSummaryEvent?: boolean;
-      cwdOverride?: string;
+      cwdOverride?: string | undefined;
       existingPodNamespace?: string;
       memberTasks?: AdmittedSeatTasks;
     },
@@ -1058,8 +1058,8 @@ export class PodRigInstantiator {
     memberFragment: Record<string, unknown>,
     rigRoot: string,
     opts: {
-      cwdOverride?: string;
-      edges?: Array<{ from: string; to: string; kind: string }>;
+      cwdOverride?: string | undefined;
+      edges?: Array<{ from: string; to: string; kind: string }> | undefined;
       cultureFile?: string;
       /** workspaces-gy8r: the add_member gate, required: every seat added to an existing rig is admitted for its task (the core refuses one
        *  with none). convergeOp, the only production caller (seat-creation census), passes the configured admission. */
@@ -1145,7 +1145,7 @@ export class PodRigInstantiator {
       return { ok: false, code: "validation_failed", errors: [resolved.message] };
     }
     const rigSpec = resolved.spec;
-    if (absoluteCulture) rigSpec.cultureFile = cultureFile;
+    if (absoluteCulture && cultureFile !== undefined) rigSpec.cultureFile = cultureFile;
     const member = rigSpec.pods[0]!.members[0]!;
     const qualifiedId = qualifyLogicalId(podNamespace, member.id);
 
@@ -1295,7 +1295,7 @@ export class PodRigInstantiator {
    * effects; no node, history, token or startup-context row is fabricated here. */
   async retryFirstStart(rigId: RigId, nodeId: NodeId, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
     { ok: false; code: string; message: string } |
-    { ok: true; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; status: "launched"; sessionName?: SessionName; warnings?: string[] }
+    { ok: true; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; status: "launched"; sessionName?: SessionName | undefined; warnings?: string[] | undefined }
   > {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(nodeId)) {
@@ -1400,7 +1400,7 @@ export class PodRigInstantiator {
     return { ok: true, rigId, nodeId, logicalId: node.logicalId, status: "launched", sessionName: result.sessionName, warnings: result.warnings };
   }
 
-  async instantiate(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean; cwdOverride?: string; installRoot?: string; specSourcePath?: string; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: (rigId: RigId, replacedRigIds: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }> }): Promise<InstantiateOutcome> {
+  async instantiate(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean | undefined; cwdOverride?: string | undefined; installRoot?: string | undefined; specSourcePath?: string | undefined; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: ((rigId: RigId, replacedRigIds: readonly RigId[]) => Promise<{ ok: true; rollback?: (() => Promise<void>) | undefined } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined }): Promise<InstantiateOutcome> {
     // #141: while an import may archive a stopped same-name generation, allow one import per rig name at
     // a time on this daemon. Otherwise two imports could each replace it, or one could archive the other's
     // in-progress replacement. Unrelated names are unaffected; an adapter that cannot probe keeps today's
@@ -1423,7 +1423,7 @@ export class PodRigInstantiator {
     }
   }
 
-  private async instantiateOnce(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean; cwdOverride?: string; installRoot?: string; specSourcePath?: string; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: (rigId: RigId, replacedRigIds: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }> }): Promise<InstantiateOutcome> {
+  private async instantiateOnce(rigSpecYaml: string, rigRoot: string, opts?: { nonInterruptive?: boolean | undefined; cwdOverride?: string | undefined; installRoot?: string | undefined; specSourcePath?: string | undefined; force?: boolean; replaceGoneGeneration?: boolean; prelaunchHook?: ((rigId: RigId, replacedRigIds: readonly RigId[]) => Promise<{ ok: true; rollback?: (() => Promise<void>) | undefined } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined }): Promise<InstantiateOutcome> {
     // 1. Parse + validate
     let rigSpec: PodRigSpec;
     try {
@@ -1538,7 +1538,7 @@ export class PodRigInstantiator {
     }
 
     // 5. Create pods + nodes + edges, then launch in topological order
-    const nodeResults: { logicalId: LogicalId; status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: SessionName; paneTail?: string }[] = [];
+    const nodeResults: { logicalId: LogicalId; status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; paneTail?: string }[] = [];
     const nodeIdMap: Record<string, NodeId> = {}; // "pod.member" -> node DB id
     const launchedSessionNames: string[] = []; // Track for orphan cleanup on total failure
     const podInstantiateWarnings = preflight.warnings;
@@ -1973,7 +1973,7 @@ export class PodRigInstantiator {
     launchedSessionNames: string[],
     warnings: string[],
     cwdOverride?: string,
-  ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string }> {
+  ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string | undefined }> {
     const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, cwdOverride, this.deps.cwdFs.exists);
     // Create node with sentinel values
     let nodeId: NodeId;
@@ -2038,7 +2038,7 @@ export class PodRigInstantiator {
    * mints a brand-new identity; nothing existing re-keys. The caller pushes the
    * returned `event` into its transaction's persisted-events list.
    */
-  private materializedMemberOptions(input: { qualifiedId: LogicalId; member: RigSpecPodMember; rigRoot: string; cwdOverride?: string; taskRef?: TaskRef }): NodeOptions {
+  private materializedMemberOptions(input: { qualifiedId: LogicalId; member: RigSpecPodMember; rigRoot: string; cwdOverride?: string | undefined; taskRef?: TaskRef }): NodeOptions {
     const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride, this.deps.cwdFs.exists);
     const claudeHome = memberClaudeConfigDir(input.member.claudeConfigDir, this.deps.host.environment());
     if (!claudeHome.ok) throw new MaterializeConflictError(`${input.qualifiedId}: claude_config_dir ${claudeHome.reason}`);
@@ -2087,8 +2087,8 @@ export class PodRigInstantiator {
     member: RigSpecPodMember;
     qualifiedId: LogicalId;
     nodeId: NodeId;
-    cwdOverride?: string;
-  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: SessionName; warnings?: string[]; paneTail?: string }> {
+    cwdOverride?: string | undefined;
+  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string }> {
     return input.member.agentRef === "builtin:terminal"
       ? this.launchExistingTerminalMember(input)
       : this.launchExistingAgentMember(input);
@@ -2188,13 +2188,13 @@ export class PodRigInstantiator {
     member: RigSpecPodMember;
     qualifiedId: LogicalId;
     nodeId: NodeId;
-    cwdOverride?: string;
+    cwdOverride?: string | undefined;
     /** P20 atom-4 — operator override: overwrite operator-edited (operator_conflict)
      *  projection targets instead of protecting them. Absent = protect (safe default). */
-    force?: boolean;
+    force?: boolean | undefined;
     resolveResult?: ReturnType<typeof resolveAgentRef> extends infer T ? T : never;
     configResult?: ReturnType<typeof resolveNodeConfig> extends infer T ? T : never;
-  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: SessionName; warnings?: string[]; paneTail?: string }> {
+  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string }> {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingAgentMember(input));
@@ -2517,8 +2517,8 @@ export class PodRigInstantiator {
     member: RigSpecPodMember;
     qualifiedId: LogicalId;
     nodeId: NodeId;
-    cwdOverride?: string;
-  }): Promise<{ status: "launched" | "failed"; error?: string; sessionName?: SessionName; warnings?: string[] }> {
+    cwdOverride?: string | undefined;
+  }): Promise<{ status: "launched" | "failed"; error?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined }> {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingTerminalMember(input));
@@ -2613,7 +2613,7 @@ export class PodRigInstantiator {
       resolvedSpecName: string;
       resolvedSpecVersion: string;
       resolvedSpecHash: string;
-      effort?: string;
+      effort?: string | undefined;
     },
   ): void {
     try {
@@ -2698,7 +2698,7 @@ export class PodRigInstantiator {
     rigRoot: string;
     pod: RigSpecPod;
     member: RigSpecPodMember;
-    cwdOverride?: string;
+    cwdOverride?: string | undefined;
   }): ReturnType<typeof resolveNodeConfig> {
     return resolveNodeConfig({
       homedir: this.deps.host.homeDir(),
@@ -2736,7 +2736,7 @@ export class PodRigInstantiator {
     adapter: RuntimeAdapter;
     tmuxSession: string | null;
     sessionName: string;
-    force?: boolean;
+    force?: boolean | undefined;
   }):
     | { ok: false; errors: string[] }
     | { ok: true; plan: ProjectionPlan; resolvedStartupFiles: ResolvedStartupFile[]; startupActions: StartupAction[]; conflictWarnings: string[] } {
@@ -3182,7 +3182,7 @@ export class PodRigInstantiator {
   private buildResolvedStartupFiles(
     agentSpec: { startup: { files: StartupFile[] } },
     agentSourcePath: string,
-    profile: { startup?: { files: StartupFile[] } } | undefined,
+    profile: { startup?: { files: StartupFile[] } | undefined } | undefined,
     rigSpec: PodRigSpec,
     rigRoot: string,
     pod: RigSpecPod,
@@ -3415,11 +3415,11 @@ export interface InstantiateResult {
   nodes: {
     logicalId: LogicalId;
     status: "launched" | "failed" | "attention_required";
-    error?: string;
-    sessionName?: SessionName;
-    evidence?: string;
+    error?: string | undefined;
+    sessionName?: SessionName | undefined;
+    evidence?: string | undefined;
     /** workspaces-o9o.3: a failed startup's pane tail (redacted), TRANSIENT: responses only, never `error`. */
     paneTail?: string;
   }[];
-  warnings?: string[];
+  warnings?: string[] | undefined;
 }

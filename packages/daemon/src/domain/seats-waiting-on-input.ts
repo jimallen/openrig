@@ -43,11 +43,11 @@ export interface SeatWaitingOnInput {
 }
 
 export interface SeatInputReaders {
-  arbitrated?: (sessionName: SessionName) => Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence" | "decidedBy" | "changedAt"> | null;
-  hook?: (sessionName: SessionName, now: Date) => AgentActivity | null;
+  arbitrated?: ((sessionName: SessionName) => Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence" | "decidedBy" | "changedAt"> | null) | undefined;
+  hook?: ((sessionName: SessionName, now: Date) => AgentActivity | null) | undefined;
   /** OF-286 (workspaces-icgv): the model-error-loop flag for a running Pi/OMP seat, or null. Only `.line` is read, so this stays
    *  decoupled from seat-model-error-loop; the caller (attention route) supplies store.modelErrorLoopFor, which already guards runtime. */
-  modelErrorLoop?: (sessionName: SessionName, runtime: string | null, now: Date) => { line: string } | null;
+  modelErrorLoop?: ((sessionName: SessionName, runtime: string | null, now: Date) => { line: string } | null) | undefined;
 }
 
 export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], readers: SeatInputReaders, now: Date): SeatWaitingOnInput[] {

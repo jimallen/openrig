@@ -77,7 +77,7 @@ export interface UsageHostOptions {
   /** For a hub: the fetch its calls to other hosts go through (the daemon's remoteFetchImpl seam). */
   remoteFetch?: typeof fetch;
   /** Rewrite this host's JSON answers on /api/provider/* and /api/config (a malformed, oversized or echoing host). */
-  rewrite?: (path: string, body: unknown) => unknown;
+  rewrite?: ((path: string, body: unknown) => unknown) | undefined;
 }
 
 const toEpoch = (iso: string) => Math.floor(Date.parse(iso) / 1000);

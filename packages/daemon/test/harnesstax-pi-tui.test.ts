@@ -1394,7 +1394,7 @@ const { pathToFileURL } = require("node:url");
           void Promise.resolve(app.request(req.url ?? "/", {
             method: req.method ?? "GET",
             headers: { "content-type": req.headers["content-type"] ?? "application/json" },
-            body: body.length > 0 ? body : undefined,
+            ...(body.length > 0 ? { body } : {}),
           })).then(async (honoRes) => {
             const text = await honoRes.text();
             res.writeHead(honoRes.status, { "content-type": honoRes.headers.get("content-type") ?? "application/json" });

@@ -49,7 +49,7 @@ interface RFNodeData {
   contextTotalOutputTokens: number | null;
   agentActivity?: AgentActivity | null;
   currentQitems?: CurrentQitemSummary[];
-  terminalActive?: boolean | null;
+  terminalActive?: boolean | null | undefined;
   hasAssignedWork?: boolean;
   assignedWorkCount?: number;
   pendingWorkCount?: number;
@@ -68,7 +68,7 @@ interface RFNode {
   type: string;
   position: { x: number; y: number };
   data: RFNodeData;
-  parentId?: string;
+  parentId?: string | undefined;
 }
 
 interface RFEdge {
@@ -101,9 +101,9 @@ export interface InventoryOverlay {
   contextAvailability?: string;
   contextTotalInputTokens?: number | null;
   contextTotalOutputTokens?: number | null;
-  agentActivity?: AgentActivity | null;
+  agentActivity?: AgentActivity | null | undefined;
   currentQitems?: CurrentQitemSummary[];
-  terminalActive?: boolean | null;
+  terminalActive?: boolean | null | undefined;
   hasAssignedWork?: boolean;
   assignedWorkCount?: number;
   pendingWorkCount?: number;

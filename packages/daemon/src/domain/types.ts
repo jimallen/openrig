@@ -55,7 +55,7 @@ export interface Node {
   claudeConfigDir?: string;
   /** OPR.0.7.0.7: the seat's explicit effort choice (rig seat set-effort); null = none. */
   effortChoice?: string | null;
-  codexConfigProfile?: string | null;
+  codexConfigProfile?: string | null | undefined;
   /** OPR.0.4.8.3 Seam B: attached permission_policy REF (builtin:<name> or spec-relative custom
    *  path), or null when none is attached (= the floor). */
   permissionPolicy?: string | null;
@@ -227,7 +227,7 @@ export type RigEvent =
   | { type: "seat.skills_drift_observed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
   | { type: "seat.fresh_launch_failed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
   | { type: "snapshot.created"; rigId: RigId; snapshotId: string; kind: string }
-  | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection; intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>; excludedNodes?: RestoreExcludedNode[] }
+  | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection | undefined; intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>; excludedNodes?: RestoreExcludedNode[] }
   | { type: "restore.completed"; rigId: RigId; snapshotId: string; result: RestoreResult }
   | { type: "restore.subset_completed"; rigId: RigId; snapshotId: string; result: RestoreResult }
   | { type: "node.held"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; reason: string }
@@ -235,7 +235,7 @@ export type RigEvent =
   // failed/attention_required restoreOutcome to operator_recovered after
   // visible-runtime-evidence preconditions hold. The original failure event
   // is preserved in the log; this event records the audit trail of the upgrade.
-  | { type: "restore.outcome_reconciled"; rigId: RigId; nodeId: NodeId; attemptId: number; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: { tmux: boolean; fgProcess: string; resumeTokenUsed: boolean; paneState: "usable" } | { source: string; reason?: string; kind?: string; state?: string; runtimeCwdVerified?: boolean } }
+  | { type: "restore.outcome_reconciled"; rigId: RigId; nodeId: NodeId; attemptId: number; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: { tmux: boolean; fgProcess: string; resumeTokenUsed: boolean; paneState: "usable" } | { source: string; reason?: string; kind?: string; state?: string | undefined; runtimeCwdVerified?: boolean } }
   | { type: "agent.activity"; rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null; activity: AgentActivity }
   // OPR.0.4.1.10 — audit record for a --dangerously-interact send that drove a target's interactive
   // prompt / permission block. overrideReason = caller's --reason; detectedReason/evidenceSource =
@@ -281,7 +281,7 @@ export type RigEvent =
   | { type: "bootstrap.planned"; runId: string; sourceRef: string; stages: number }
   | { type: "bootstrap.started"; runId: string; sourceRef: string }
   | { type: "bootstrap.completed"; runId: string; rigId: RigId; sourceRef: string }
-  | { type: "bootstrap.partial"; runId: string; sourceRef: string; rigId?: RigId; completed: number; failed: number }
+  | { type: "bootstrap.partial"; runId: string; sourceRef: string; rigId?: RigId | undefined; completed: number; failed: number }
   | { type: "bootstrap.failed"; runId: string; sourceRef: string; error: string }
   // Discovery events (cross-rig, no rigId)
   | { type: "session.discovered"; discoveredId: string; tmuxSession: SessionName; tmuxPane: string; runtimeHint: string; confidence: string }
@@ -330,7 +330,7 @@ export type RigEvent =
   // but the kernel itself is stuck — operator triage with `rig ps --rig kernel`.
   | { type: "kernel.agent.degraded"; agents: Array<{ sessionName: SessionName; runtime: string; startupStatus: string }>; firstUnreadySince: string | null; detail: string | null }
   // Chat events
-  | { type: "chat.message"; rigId: RigId; messageId: string; sender: string; kind: string; body: string; topic?: string }
+  | { type: "chat.message"; rigId: RigId; messageId: string; sender: string; kind: string; body: string; topic?: string | undefined }
   // Expansion events
   | { type: "rig.expanded"; rigId: RigId; podId: string; podNamespace: string; nodes: Array<{ logicalId: LogicalId; status: string }>; status: string }
   // Coordination primitive (PL-004 Phase A) — stream / queue / inbox.
@@ -518,7 +518,7 @@ export interface NodeInventoryEntry {
   resumeType: string | null;
   resumeToken: string | null;
   startupCompletedAt: string | null;
-  agentActivity?: AgentActivity;
+  agentActivity?: AgentActivity | undefined;
   /** OF-267 — what the seat's newest runtime hook supports saying about busy or idle (never busy from a stale hook). */
   seatPosture?: import("./seat-posture.js").SeatPosture;
   /** OF-278: messages waiting for this seat, when there is a wait worth saying (domain/seat-messaging/held-messages.ts). */
@@ -550,7 +550,7 @@ export interface NodeInventoryEntry {
    * core correctness item: this field is computed independently from
    * `hasAssignedWork`.
    */
-  terminalActive?: boolean | null;
+  terminalActive?: boolean | null | undefined;
   /** S19 — the arbitrated three-axis taxonomy state served from the ONE oracle
    *  (SeatActivityService ladder). `display` is computed server-side via the single
    *  deriveDisplayActivity bridge so no consumer re-derives vocabulary. Absent = old
@@ -562,11 +562,11 @@ export interface NodeInventoryEntry {
     /** workspaces-de3o: the arbitrated needs-input answer (arbitratedNeedsInputSignal, seat-status.ts) over the oracle's state: true (the
      *  seat waits), false (an authoritative rung observed it clear), null (no answer; the hook store decides). Absent on an older
      *  enrichment path. */
-    needsInputSignal?: boolean | null;
+    needsInputSignal?: boolean | null | undefined;
     decidedBy: string | null;
     seq: number;
     lastSwap: { generation: string; at: Instant } | null;
-  } | null;
+  } | null | undefined;
   /**
    * ARCH RULING 3a947fb1 (FR-7 additive) — the seat's RAW `lastActivityAt`
    * fact (SeatActivity.lastActivityAt), projected per-seat alongside
@@ -576,7 +576,7 @@ export interface NodeInventoryEntry {
    * ladder `terminalActive` uses. NO `ageSeconds` sibling: age is a VIEW
    * derived at the renderer from this fact + a reader clock (C3).
    */
-  lastActivityAt?: string | null;
+  lastActivityAt?: string | null | undefined;
   /**
    * Slice 15 — `has-work-to-do` primitive. Derived from queue/assignment
    * projection (pending, in-progress, or blocked qitems whose
@@ -656,58 +656,58 @@ export interface SeatActivity {
 
 interface ContinuityPolicySpec {
   enabled: boolean;
-  syncTriggers?: string[];
-  artifacts?: { sessionLog?: boolean; restoreBrief?: boolean; quiz?: boolean };
-  restoreProtocol?: { peerDriven?: boolean; verifyViaQuiz?: boolean };
+  syncTriggers?: string[] | undefined;
+  artifacts?: { sessionLog?: boolean | undefined; restoreBrief?: boolean | undefined; quiz?: boolean | undefined } | undefined;
+  restoreProtocol?: { peerDriven?: boolean | undefined; verifyViaQuiz?: boolean | undefined } | undefined;
 }
 
 export interface RigSpecPodMember {
   id: string;
-  label?: string;
+  label?: string | undefined;
   agentRef: string;
   profile: string;
   runtime: string;
-  codexConfigProfile?: string;
+  codexConfigProfile?: string | undefined;
   /** Codex MCP servers this member DECLARES (codex only). Off for every seat instance until one is
    *  switched on with `rig seat set-mcp`; see codex-mcp-servers.ts for the accepted shape. */
-  mcpServers?: import("./provider/codex/codex-mcp-servers.js").CodexMcpServers;
-  model?: string;
-  effort?: string;
+  mcpServers?: import("./provider/codex/codex-mcp-servers.js").CodexMcpServers | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
   /**
    * Start Claude Code Remote Control for this seat: every claude launch (fresh, resume, restore, fork)
    * carries `--remote-control <session name>`. claude-code only (validated); absent/false = no flag.
    * Settings cannot do this: claude ignores `remoteControlAtStartup` from project/local scope.
    */
-  remoteControl?: boolean;
+  remoteControl?: boolean | undefined;
   /** Start Claude with --chrome; absent or false leaves it off. */
-  chrome?: boolean;
+  chrome?: boolean | undefined;
   /**
    * `ask_in_modal`: every claude launch of this seat (fresh, resume, restore, fork, handover successor) carries a Stop hook
    * (ask-in-modal-guard.cjs) that sends the turn back when it ends with a question to the human in prose. claude-code only,
    * refused in the kernel rig (validated); absent/false = no hook.
    */
-  askInModal?: boolean;
+  askInModal?: boolean | undefined;
   /**
    * `code_mode` (workspaces-o9o.123): every claude launch of this seat (fresh, resume, restore, fork, handover successor, the
    * resumability probe) sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1, and the launch pre-answers Code Mode's one-time picker.
    * claude-code only, refused together with remote_control (Code Mode turns itself off under Remote Control); absent/false = no change.
    */
-  codeMode?: boolean;
+  codeMode?: boolean | undefined;
   /** `claude_config_dir`: this seat's own Claude Code config home (claude-code only), as written in the spec;
    *  stored on the node in canonical form (claude-config-dir.ts). Absent = the daemon's own selection. */
-  claudeConfigDir?: string;
+  claudeConfigDir?: string | undefined;
   /** A Pi seat's extra environment names (`env_passthrough`): its child keeps these, taken by name from the
    *  seat pane's environment. Names only. */
-  envPassthrough?: string[];
+  envPassthrough?: string[] | undefined;
   /** A Pi seat's model overrides (`model_overrides`, OF-270): { <provider>: { <model>: { contextWindow } } }, merged by the
    *  runner into the seat's models.json at every launch. Pi only. */
-  modelOverrides?: Record<string, Record<string, { contextWindow: number }>>;
+  modelOverrides?: Record<string, Record<string, { contextWindow: number }>> | undefined;
   /** A Pi seat's `pi: { link_operator_models: true }` (OF-279): the runner links the seat's models.json to the operator's at
    *  every launch. Only `true` is ever held (false and absent are the same). Pi only; never beside `modelOverrides`. */
-  piLinkOperatorModels?: boolean;
+  piLinkOperatorModels?: boolean | undefined;
   /** A Pi seat's `pi: { skills: ["!skills/**", "+skills/..."] }` (workspaces-sgwi): Pi native skill override entries,
    *  reconciled into `<stateRoot>/<seat>/agent/settings.json` at provisioning and launch. Absent = settings.json untouched. */
-  piSkills?: readonly PiSkillOverride[];
+  piSkills?: readonly PiSkillOverride[] | undefined;
   /**
    * OPR.0.4.6.FAC1: optional seat-side role declaration (writes the
    * existing `nodes.role` column via createMemberNode → addNode). The
@@ -715,24 +715,24 @@ export interface RigSpecPodMember {
    * dimension. Opt-in: a role-less member is never role-resolved and
    * stays reachable only via explicit preferred_targets.
    */
-  role?: string;
+  role?: string | undefined;
   /** OPR.0.4.8.3 Seam B: optional per-seat permission_policy REF (builtin:<name> or a spec-relative
    *  custom path). Absent = the floor. Overrides the rig-level ref. */
-  permissionPolicy?: string;
+  permissionPolicy?: string | undefined;
   cwd: string;
-  restorePolicy?: string;
+  restorePolicy?: string | undefined;
   /** OPR.0.5.6.20 — per-member continuity override (most-specific-wins; canonical or
    *  deprecated-alias spelling, normalized at resolution). Absent = inherit. */
-  compactionStrategy?: string;
+  compactionStrategy?: string | undefined;
   /** Per-member continuity mechanic override; resolves beside compactionStrategy. */
-  mechanic?: string;
-  startup?: StartupBlock;
+  mechanic?: string | undefined;
+  startup?: StartupBlock | undefined;
   /**
    * Optional fork source declaration. v1 MVP: mode="fork" with
    * ref.kind="native_id". Validated by `rigspec-schema.ts` and translated
    * to the runtime adapter's `forkSource` opt at launch time.
    */
-  sessionSource?: SessionSourceSpec;
+  sessionSource?: SessionSourceSpec | undefined;
   /**
    * Optional reference to a named starter registry entry.
    * See {@link StarterRefSpec}. Resolved by `AgentStarterResolver` at
@@ -740,7 +740,7 @@ export interface RigSpecPodMember {
    * member's startup-file chain. Mutually exclusive with
    * `sessionSource.mode: "fork"` per v0 schema (validateStarterRef).
    */
-  starterRef?: StarterRefSpec;
+  starterRef?: StarterRefSpec | undefined;
 }
 
 export interface RigSpecPodEdge {
@@ -758,9 +758,9 @@ export interface RigSpecCrossPodEdge {
 export interface RigSpecPod {
   id: string;
   label: string;
-  summary?: string;
-  continuityPolicy?: ContinuityPolicySpec;
-  startup?: StartupBlock;
+  summary?: string | undefined;
+  continuityPolicy?: ContinuityPolicySpec | undefined;
+  startup?: StartupBlock | undefined;
   members: RigSpecPodMember[];
   edges: RigSpecPodEdge[];
 }
@@ -771,27 +771,27 @@ interface RigSpecDoc {
 
 export interface RigSpec {
   /** Authored launch-warning choice; an explicit launch option takes precedence. */
-  nonInterruptive?: boolean;
+  nonInterruptive?: boolean | undefined;
   /** OF-278: `question_policy.auto_answer_after` (minutes, 0 = off). Absent: the default wait. */
-  questionPolicy?: { autoAnswerAfter?: number };
+  questionPolicy?: { autoAnswerAfter?: number | undefined };
   version: string;
   name: string;
-  summary?: string;
-  cultureFile?: string;
+  summary?: string | undefined;
+  cultureFile?: string | undefined;
   /** OPR.0.4.8.3 Seam B: optional rig-level permission_policy REF (builtin:<name> or a
    *  spec-relative custom path). Absent = the floor. A per-member ref overrides this. */
-  permissionPolicy?: string;
+  permissionPolicy?: string | undefined;
   /** #25: per-runtime managed-block destination. Absent = CLAUDE.md. */
-  managedBlocks?: import("./managed-blocks.js").RigManagedBlocks;
-  docs?: RigSpecDoc[];
-  startup?: StartupBlock;
-  services?: RigServicesSpec;
+  managedBlocks?: import("./managed-blocks.js").RigManagedBlocks | undefined;
+  docs?: RigSpecDoc[] | undefined;
+  startup?: StartupBlock | undefined;
+  services?: RigServicesSpec | undefined;
   /** PL-007 Workspace Primitive — optional typed workspace declaration. */
-  workspace?: WorkspaceSpec;
+  workspace?: WorkspaceSpec | undefined;
   pods: RigSpecPod[];
   edges: RigSpecCrossPodEdge[];
   /** workspaces-j6qm: optional per-host runtime/launch overlays keyed by non-reserved host id. */
-  hosts?: import("./rigspec-host-overlay.js").RigSpecHostsMap;
+  hosts?: import("./rigspec-host-overlay.js").RigSpecHostsMap | undefined;
 }
 
 export interface ValidationResult {

@@ -67,7 +67,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const TOKEN = "tok-lead";
 
-function mockTmux(opts: { noPane?: boolean } = {}): TmuxAdapter {
+function mockTmux(opts: { noPane?: boolean | undefined } = {}): TmuxAdapter {
   return stubOf<TmuxAdapter>({
     createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -93,7 +93,7 @@ const nodeFs = {
 interface SeatOptions {
   podAware?: boolean;
   runtime?: "claude-code" | "codex";
-  claudeManagedBlockFile?: "CLAUDE.md" | "CLAUDE.local.md";
+  claudeManagedBlockFile?: "CLAUDE.md" | "CLAUDE.local.md" | undefined;
   userText?: string;
   /** An extra "auto" startup file whose content marks it as a skill. */
   autoSkillFile?: boolean;

@@ -74,7 +74,7 @@ function refusedAccept(body: AcceptBody): string | null {
  */
 /** The From line of a content arrival names its host as this host knows it, and its reply line is a command that works here or says there is none
  *  (workspaces-o9o.16). `hosts` is this host's registry; without one, an arrival rides exactly as the sender wrote it. */
-export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }): Hono {
+export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: HostDirectory | undefined }): Hono {
   const router = createRouteApp();
 
   /** Whether this daemon's pump would carry a message to `seat`, under the name it knows it by. */

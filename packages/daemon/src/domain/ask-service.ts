@@ -20,7 +20,7 @@ export interface AskDeps {
     searchSession(sessionToken: string, question: string): Promise<SessionSearchResult>;
   };
   transcriptsEnabled: boolean;
-  whoamiService?: { resolve(query: { nodeId?: NodeId; sessionName?: SessionName }): WhoamiResult | null };
+  whoamiService?: { resolve(query: { nodeId?: NodeId | undefined; sessionName?: SessionName | undefined }): WhoamiResult | null };
 }
 
 export interface AskRigInfo {
@@ -35,17 +35,17 @@ export interface AskSeatEvidence {
   name: string;
   generations: number;
   hits: SeatHit[];
-  degraded?: { reason: string; message: string };
-  advisory?: string;
+  degraded?: { reason: string; message: string } | undefined;
+  advisory?: string | undefined;
 }
 
 export interface AskSessionEvidence {
   token: string;
   found: boolean;
-  path?: string;
+  path?: string | undefined;
   excerpts: string[];
-  degraded?: { reason: string; message: string };
-  advisory?: string;
+  degraded?: { reason: string; message: string } | undefined;
+  advisory?: string | undefined;
 }
 
 export interface AskResult {
@@ -54,14 +54,14 @@ export interface AskResult {
   evidence: {
     backend: string;
     excerpts: string[];
-    chatExcerpts?: string[];
+    chatExcerpts?: string[] | undefined;
   };
   /** L1 seat-scoped evidence — present only when a seat was addressed. */
   seat?: AskSeatEvidence;
   /** L2 session-scoped evidence — present only when a session token was addressed. */
   session?: AskSessionEvidence;
   insufficient: boolean;
-  guidance?: string;
+  guidance?: string | undefined;
 }
 
 interface StructuredAnswer {
@@ -77,7 +77,7 @@ export class AskService {
     this.deps = deps;
   }
 
-  async ask(rigName: string, question: string, context?: { nodeId?: NodeId; sessionName?: SessionName; seat?: string; session?: string }): Promise<AskResult> {
+  async ask(rigName: string, question: string, context?: { nodeId?: NodeId | undefined; sessionName?: SessionName | undefined; seat?: string | undefined; session?: string | undefined }): Promise<AskResult> {
     // Resolve rig
     const rigs = this.deps.rigRepo.findRigsByName(rigName);
 
@@ -250,7 +250,7 @@ export class AskService {
   private answerStructuredQuestion(
     rigId: RigId,
     question: string,
-    context?: { nodeId?: NodeId; sessionName?: SessionName },
+    context?: { nodeId?: NodeId | undefined; sessionName?: SessionName | undefined },
   ): StructuredAnswer | null {
     const normalized = question.trim().toLowerCase();
     if (!normalized) return null;
@@ -273,7 +273,7 @@ export class AskService {
     return null;
   }
 
-  private resolveIdentity(context?: { nodeId?: NodeId; sessionName?: SessionName }): WhoamiResult | null {
+  private resolveIdentity(context?: { nodeId?: NodeId | undefined; sessionName?: SessionName | undefined }): WhoamiResult | null {
     if (!context?.nodeId && !context?.sessionName) return null;
     return this.deps.whoamiService?.resolve(context) ?? null;
   }

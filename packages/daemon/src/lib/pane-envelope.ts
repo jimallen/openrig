@@ -35,14 +35,14 @@ export interface EnvelopeScope {
 export interface EnvelopeMeta {
   /** ISO-8601, stamped ONCE at the transport layer at send-time. Render READS it; never re-derives
    *  (the 51-02 wall-clock-in-projection forbids computing it at read). */
-  stampISO?: string;
+  stampISO?: string | undefined;
   scope?: EnvelopeScope;
   /** GHOST-STAGE (g): the SENDER's atom-B occupant generation-uuid, resolved ONCE at the transport
    *  layer at send-time (same seam as stampISO). Lets a recipient attribute a delayed lifecycle
    *  message to the composing generation rather than inheriting it as the current occupant's.
    *  ABSENT ⇒ UNKNOWN (cross-host --from relay whose sender isn't local, or pre-tenure daemon) —
    *  the render omits it, never forges a generation. Render is a PROJECTION of this machine truth. */
-  genUuid?: string;
+  genUuid?: string | undefined;
 }
 
 /** The To-line projection + anti-storm scale (header-alone distinguishability, ruling pin 2). */

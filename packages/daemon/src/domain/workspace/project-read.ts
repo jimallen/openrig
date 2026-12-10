@@ -9,7 +9,7 @@ import { readProjectCatalog, selectCatalogProject, yamlObject, ProjectReadError,
 export type ProjectReader = CatalogReader & Pick<FileReader, "readDirectory">;
 
 export interface ProjectReadDeps {
-  readonly reader?: ProjectReader;
+  readonly reader?: ProjectReader | undefined;
   readonly settingsStore: Pick<SettingsReader, "resolveOne"> | undefined;
 }
 

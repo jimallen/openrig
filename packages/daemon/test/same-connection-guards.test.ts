@@ -682,7 +682,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
   entry.isDirectory() ? walk(nodePath.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [nodePath.join(dir, entry.name)] : []);
 
 type GuardForm = "if" | "helper" | "call";
-interface Guard { site: string; line: number; text: string; code?: string; questions: number; form: GuardForm }
+interface Guard { site: string; line: number; text: string; code?: string | undefined; questions: number; form: GuardForm }
 
 /**
  * What a guard is made of, derived from the code rather than listed (a hand list goes stale the day a new question or helper lands):

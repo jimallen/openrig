@@ -123,7 +123,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
   });
 
   it("real upgrade path: the guard runs exactly once per upgrade; refused upgrades never open", async () => {
-    const attempt = (origin: string | undefined, host?: string) => new Promise<{ opened: boolean; status?: number }>((resolve) => {
+    const attempt = (origin: string | undefined, host?: string) => new Promise<{ opened: boolean; status?: number | undefined }>((resolve) => {
       const headers: Record<string, string> = {};
       if (host) headers["Host"] = host;
       const sock = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/s1`, { headers, ...(origin ? { origin } : {}) });

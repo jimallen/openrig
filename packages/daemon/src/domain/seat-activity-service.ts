@@ -43,7 +43,7 @@ export interface SeatActivityServiceDeps {
   tmux: Pick<SeatTerminalSurface, "readPaneLastActivity"> & Partial<Pick<SeatTerminalSurface, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
   defaultWindowSeconds: number;
   eventBus?: EventBus;
-  now?: () => Date;
+  now?: (() => Date) | undefined;
   /** S19: the self-report rung producer (Claude pid.json). Consulted per sweep for seats
    *  whose declared inventory staffs self-report; absent = the rung is absent. */
   selfReportReader?: (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null;

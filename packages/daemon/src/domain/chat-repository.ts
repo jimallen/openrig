@@ -13,11 +13,11 @@ export interface ChatMessage {
 }
 
 export interface HistoryOptions {
-  topic?: string;
-  limit?: number;
-  after?: string;
-  since?: TimeText;
-  sender?: string;
+  topic?: string | undefined;
+  limit?: number | undefined;
+  after?: string | undefined;
+  since?: TimeText | undefined;
+  sender?: string | undefined;
 }
 
 /** The chat aggregate's persistence and query contract. */

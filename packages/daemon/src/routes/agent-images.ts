@@ -76,7 +76,7 @@ function isAmbiguous(err: unknown): err is AgentImageError {
 }
 
 export interface AgentImageRoutesDeps {
-  forkSources?: ForkSources;
+  forkSources?: ForkSources | undefined;
   /** Spec-library roots scanned by the evidence guard. v0 includes
    *  the canonical user spec directory + workspace specs root. */
   specRoots: () => readonly string[];

@@ -49,7 +49,7 @@ export function createRunnerHcTitleSink(
 /** The one-line banner the runner prints first: `── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ──`. It names the seat
  *  and the runtime on the pane itself, where the title (a header, not pane text) is not seen. It carries none of the runner's
  *  protocol markers (`[pi-runner] READY`, `ERROR`, `EXITED`, `[openrig-msg ...]`) that the daemon looks for on the screen. */
-export function seatBannerLine(parts: { sessionName: string; runtime: string; model?: string }): string {
+export function seatBannerLine(parts: { sessionName: string; runtime: string; model?: string | undefined }): string {
   const fields = [parts.sessionName, parts.runtime];
   if (parts.model) fields.push(parts.model);
   return `── ${fields.join(" · ")} ──`;

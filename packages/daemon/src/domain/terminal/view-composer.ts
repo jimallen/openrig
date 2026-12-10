@@ -74,13 +74,13 @@ export interface ComposeContext {
   /** Resolve a host id to its registry entry, or null if the id is unknown. */
   resolveHost(id: string): HostEntry | null;
   /** Panes per page for the target provider; defaults to PANES_PER_PAGE. */
-  panesPerPage?: number;
+  panesPerPage?: number | undefined;
   /**
    * Absolute path of the hc executable the daemon resolves, so a provider started with a narrower
    * PATH can still run the attach (#707, now for hc). Absent → the bare `hc` token. Used for every
    * pane: a remote member also attaches through the local hc, which forwards over its machine link.
    */
-  localHc?: string;
+  localHc?: string | undefined;
   /** @deprecated tmux is gone; ignored. Kept only so terminal-service.ts, which still passes it, compiles until it is rewired. */
   localTmux?: string;
   /** @deprecated tmux is gone; ignored (see localTmux). */

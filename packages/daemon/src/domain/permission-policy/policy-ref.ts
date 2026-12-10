@@ -118,7 +118,7 @@ export interface ResolvedPolicyAttachment {
   /** origin=custom: the canonical (absolute) declaring RigSpec directory — restart-stable provenance. */
   declaringDir?: string;
   /** The resolved policy surface, when content was resolvable (custom) or known (built-in). */
-  surface?: PolicySurface;
+  surface?: PolicySurface | undefined;
   /** Flag-surface launch posture for per-seat binding (floor | full_bypass). */
   launchPosture: LaunchPosture;
   /** Guard round-2 (8232199a): TRUE only when custom CONTENT resolution genuinely

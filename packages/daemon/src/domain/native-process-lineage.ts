@@ -27,12 +27,12 @@ export interface NativeProcessRow {
   pid: number;
   ppid: number;
   command: string;
-  pgid?: number;
-  tpgid?: number;
-  executableName?: string;
+  pgid?: number | undefined;
+  tpgid?: number | undefined;
+  executableName?: string | undefined;
   /** OS executable path, not argv[0], for otherwise unresolved Claude rows. */
-  executablePath?: string;
-  startedAt?: string;
+  executablePath?: string | undefined;
+  startedAt?: string | undefined;
 }
 
 export type { NativeRuntime };
@@ -540,7 +540,7 @@ export interface ClaudeLaunchedProcess { pid: number; startedAt: ProcessStartSta
 
 /** The launched process a process-table row names: its pid and its start as a ProcessStartStamp, or null when the row has no start
  *  (absent or empty; workspaces-pocg.15). The one place a row becomes a ClaudeLaunchedProcess. */
-export function launchedProcessOf(row: { pid: number; startedAt?: string }): ClaudeLaunchedProcess | null {
+export function launchedProcessOf(row: { pid: number; startedAt?: string | undefined }): ClaudeLaunchedProcess | null {
   const startedAt = processStartStampOrNull(row.startedAt);
   return startedAt ? { pid: row.pid, startedAt } : null;
 }
@@ -611,11 +611,11 @@ function selectNativeProcess(rows: NativeProcessRow[], panePid: number, expected
 async function observeNativePaneProcess(input: {
   target: string;
   tmux: { getPanePid(target: string): Promise<number | null> };
-  listProcesses?: NativeProcessLister;
-  expectedToken?: string | null;
+  listProcesses?: NativeProcessLister | undefined;
+  expectedToken?: string | null | undefined;
   requireResume?: boolean;
   /** Canonical executable frozen by the managed launch, never re-resolved at observation time. */
-  selectedExecutable?: string;
+  selectedExecutable?: string | undefined;
   /** Claude only: the recorded rotation into `expectedToken` (`claudeResumeRotation`). Its process
    *  may name the rotation's token instead of `expectedToken`. */
   rotation?: ClaudeResumeRotation | null;
@@ -680,7 +680,7 @@ export async function claudeHookFromLaunchedProcess(input: {
 export async function observeClaudeResumeLaunch(input: {
   target: string;
   tmux: { getPanePid(target: string): Promise<number | null> };
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   token: string;
 }): Promise<ClaudeLaunchedProcess | null> {
   const native = await verifyClaudePaneProcess({ target: input.target, tmux: input.tmux, listProcesses: input.listProcesses,
@@ -885,7 +885,7 @@ export async function claudePaneOccupancy(input: {
 export async function nativePaneOccupancy(runtime: NativeRuntime, input: {
   target: string;
   tmux: { getPanePid(target: string): Promise<number | null> };
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
 }): Promise<"present" | "absent" | "unobservable"> {
   try {
     const panePid = await input.tmux.getPanePid(input.target);

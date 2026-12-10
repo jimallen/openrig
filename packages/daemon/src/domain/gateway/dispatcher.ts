@@ -17,7 +17,7 @@ export interface DispatcherDeps {
   /** The transport write (a framed unix-socket send in prod; an in-memory sink in tests). */
   send: (decision: OutboundDecision) => void;
   /** Injectable id source (tests pin decisionIds; prod = a UUID). */
-  newDecisionId?: () => string;
+  newDecisionId?: (() => string) | undefined;
 }
 
 export type DispatchResult =

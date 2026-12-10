@@ -77,7 +77,7 @@ export interface PiRetainedFields {
   envPassthrough: string[];
   modelOverrides: PiModelOverrides | undefined;
   piLinkOperatorModels: boolean;
-  piSkills?: readonly PiSkillOverride[];
+  piSkills?: readonly PiSkillOverride[] | undefined;
 }
 
 export type DeclaredRetainedFields =

@@ -42,7 +42,7 @@ export interface PiResumeFsOps {
 }
 
 interface PiResumeOptions {
-  seatLaunchEnvironment?: SeatLaunchEnvironment;
+  seatLaunchEnvironment?: SeatLaunchEnvironment | undefined;
   pollMs?: number;
   maxWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;

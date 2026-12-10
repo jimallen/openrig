@@ -63,7 +63,7 @@ export interface SweepNotice {
 /** The trigger events, as the event bus carries them (only `type` and `rigId` are read). */
 export interface SweepTriggerEvent {
   type: string;
-  rigId?: RigId;
+  rigId?: RigId | undefined;
   /** workspaces-2kk9 U1: a removed seat's working directory (node.removed), swept with the rig although the seat is gone. */
   cwd?: string;
 }

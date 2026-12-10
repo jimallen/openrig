@@ -39,7 +39,7 @@ export interface OutboundDecision {
  *  ack-gated drain). */
 export type Ack =
   | { kind: "ack"; decisionId: string; ok: true }
-  | { kind: "ack"; decisionId: string; ok: false; failed: { class: string; detail?: string } };
+  | { kind: "ack"; decisionId: string; ok: false; failed: { class: string; detail?: string | undefined } };
 
 export type GatewayMessage = CapabilityDescriptor | OutboundDecision | Ack;
 

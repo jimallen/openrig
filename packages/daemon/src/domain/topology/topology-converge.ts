@@ -23,7 +23,7 @@ import { admitSeat, noAdmissionWired, type SeatAdmission } from "../seat-tasks/s
 
 /** The complete topology-mutation op-kind set. */
 export type TopologyOp =
-  | { kind: "add_member"; pod: string; member: Record<string, unknown>; edges?: Array<{ from: string; to: string; kind: string }>;
+  | { kind: "add_member"; pod: string; member: Record<string, unknown>; edges?: Array<{ from: string; to: string; kind: string }> | undefined;
       /** The rig's culture file (relative to rigRoot, or absolute), delivered to the added seat like a launch would. */
       cultureFile?: string;
       /** workspaces-gy8r: the task the seat is added for, as the caller sent it (checked by the admission gate, never here). */
@@ -33,7 +33,7 @@ export type TopologyOp =
   // An imperative REPAIR op: not derivable from a declarative membership diff
   // (the node already exists; only the live-binding projection is stale), so
   // diffTopology does not classify it — convergeOp applies it directly.
-  | { kind: "reconcile_session"; sessionName: string; rigId?: RigId; logicalId?: LogicalId }
+  | { kind: "reconcile_session"; sessionName: string; rigId?: RigId | undefined; logicalId?: LogicalId | undefined }
   | { kind: "remove_member"; logicalId: LogicalId }
   | { kind: "move_member"; logicalId: LogicalId; toPod: string }
   | { kind: "fork_member"; logicalId: LogicalId; toMember: string }

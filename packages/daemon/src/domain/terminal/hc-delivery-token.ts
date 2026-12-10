@@ -40,7 +40,7 @@ export function withDeliveryToken(text: string, token: string): string {
  * caller's own delivery id (stable by construction), else nothing, and the message is its own: a fresh random key, so its
  * token is unique but a retry would not share it (an ad hoc `rig send` is retried by a person, who is told to check first).
  */
-export function deliveryKeyOf(opts: { committedOutboxIds?: readonly string[]; deliveryId?: string } | undefined): string {
+export function deliveryKeyOf(opts: { committedOutboxIds?: readonly string[] | undefined; deliveryId?: string | undefined } | undefined): string {
   if (opts?.committedOutboxIds && opts.committedOutboxIds.length > 0) return `outbox:${opts.committedOutboxIds.join(",")}`;
   if (opts?.deliveryId) return `delivery:${opts.deliveryId}`;
   return `once:${randomUUID()}`;

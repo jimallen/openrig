@@ -39,7 +39,7 @@ export interface ActivityRelayEvent {
   script?: ClaudeManagedHookScript;
   /** The hook group's tool matcher (OF-278: question-wait runs for AskUserQuestion only; workspaces-o9o.37: the relay is unscoped). Absent: unscoped. */
   matcher?: string;
-  timeout?: number;
+  timeout?: number | undefined;
   /** Claude Code's documented `async: true`: the hook "runs in the background without blocking". Set for events that
    *  fire on every tool call (PostToolUse), where a blocking relay (~135 ms per run, measured) would slow each call. */
   async?: boolean;

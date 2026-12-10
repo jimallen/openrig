@@ -240,8 +240,8 @@ export async function syncPiTuiActivityLog(opts: {
   activityLogPath: string;
   launchId: string;
   sessionName: string;
-  nodeId?: string;
-  generation?: string;
+  nodeId?: string | undefined;
+  generation?: string | undefined;
   syncState: PiTuiActivitySyncState;
   postUrl?: string;
   postActivity?: (payload: Record<string, unknown>) => Promise<boolean>;
@@ -371,8 +371,8 @@ export function startPiTuiActivityRelay(opts: {
   seatRoot: string;
   launchId: string;
   sessionName: string;
-  nodeId?: string;
-  generation?: string;
+  nodeId?: string | undefined;
+  generation?: string | undefined;
   postUrl?: string | null;
   postActivity?: (payload: Record<string, unknown>) => Promise<boolean>;
   watchDir?: (dir: string, listener: (eventType: string, filename: string | Buffer | null) => void) => PiTuiActivityWatcher;
@@ -458,7 +458,7 @@ export interface PiTuiUsageSyncState {
   postedIds: Set<string>;
   lastReportedMalformed: number;
   loggedUnsafeCountEntryIds: Set<string>;
-  lastCredentialEvidence?: PiCredentialEvidence;
+  lastCredentialEvidence?: PiCredentialEvidence | undefined;
   credentialTainted: string | null;
   chargeProvenance: Map<string, ChargeProvenance>;
 }
@@ -488,8 +488,8 @@ export function createPiTuiUsageSyncState(initialCredentialEvidence?: PiCredenti
 export async function syncPiTuiUsageFacts(opts: {
   sessionFile: string;
   sessionName: string;
-  nodeId?: string;
-  generation?: string;
+  nodeId?: string | undefined;
+  generation?: string | undefined;
   piSessionId: string;
   postedIds?: Set<string>;
   syncState?: PiTuiUsageSyncState;

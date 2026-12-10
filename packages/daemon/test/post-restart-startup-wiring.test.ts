@@ -37,7 +37,7 @@ const resultFor = (nodeId: string): RestoreResult => ({
   nodes: [{ nodeId: mintNodeId(nodeId), logicalId: mintLogicalId("dev.impl"), status: "resumed" }],
 });
 
-interface Call { sessionName: string; text: string; deliveryId?: string }
+interface Call { sessionName: string; text: string; deliveryId?: string | undefined }
 
 /** A rig with one running seat started at a fixed, old time, in any database handle. */
 function seed(db: import("better-sqlite3").Database, rigName: string) {

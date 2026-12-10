@@ -280,7 +280,7 @@ export class FarSeatDirectory implements SeatDirectory {
 export class OriginPollsSenderReturn implements SenderReturn {
   private readonly inner: SenderReturn;
   private readonly selfHost: () => string | null;
-  private readonly wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void };
+  private readonly wakeReturns: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void } | undefined;
   constructor(inner: SenderReturn, selfHost: () => string | null,
     wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void }) {
     this.inner = inner;

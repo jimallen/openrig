@@ -24,8 +24,8 @@ function decided<T>(decision: DeferredMaterialization<T>): T {
 
 export class SqliteRigMaterializationStore implements RigMaterializationStore {
   private readonly db: Database.Database;
-  private readonly pods?: PodRepository;
-  private readonly events?: EventBus;
+  private readonly pods: PodRepository | undefined;
+  private readonly events: EventBus | undefined;
   private readonly rigs: RigRepository;
   constructor(db: Database.Database, composedRigRepo: ComposedRigRepository, pods?: PodRepository, events?: EventBus) {
     this.db = db;

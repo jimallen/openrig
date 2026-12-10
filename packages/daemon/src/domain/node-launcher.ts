@@ -67,19 +67,19 @@ export interface NodeLauncherStorage {
 }
 
 export type LaunchResult =
-  | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] }
+  | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] | undefined }
   | { ok: false; code: string; message: string };
 
 interface LaunchOpts {
   sessionName?: SessionName;
-  cwd?: string;
+  cwd?: string | undefined;
   /**
    * Per-seat silence window override (seconds). Currently inert: the
    * live SeatActivityService poller uses the global default (3s) and
    * does not read per-seat windows. Retained for future per-seat-poller
    * decision. Caller plumbs from AgentSpec.profile.activity.
    */
-  silenceWindowSeconds?: number;
+  silenceWindowSeconds?: number | undefined;
   /** A deliberate fresh occupant is distinct from initial rig boot in the tenure ledger. */
   occupantKind?: OccupantKind;
   /** The operator asked for this seat to start fresh (a restore with `--fresh <seat>`); recorded on the session row. */
@@ -93,7 +93,7 @@ interface NodeLauncherDeps {
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
-  workspaceRepository?: WorkspaceRepository;
+  workspaceRepository?: WorkspaceRepository | undefined;
   storage: NodeLauncherStorage;
   rigRepo: RigRepository;
   /** U12c-4c: the in-flight launch ledger's service, shared with SeatHandoverService and the hook route (one instance, built in the composition root). */
@@ -104,13 +104,13 @@ interface NodeLauncherDeps {
   eventBus: EventBus;
   tmuxAdapter: SeatTerminalSurface;
   transcriptStore?: TranscriptStore;
-  sessionEnv?: Record<string, string | undefined>;
+  sessionEnv?: Record<string, string | undefined> | undefined;
   /** Extra launch env for one runtime only (OMP's provider keys), merged over
    *  sessionEnv so other runtimes' seats never receive it. */
   runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;
   /** workspaces-o9o.10: read-only access to a seat's own Claude home, for the no-default-model launch warning. Absent:
    *  no warning (nothing is read). The daemon wires node:fs at startup. */
-  claudeHomeRead?: ClaudeHomeReader;
+  claudeHomeRead?: ClaudeHomeReader | undefined;
   /** Default silence window (seconds). Currently used only as the
    *  SeatActivityService global default (3s). Per-seat override via
    *  LaunchOpts is currently inert. */
@@ -123,9 +123,9 @@ interface NodeLauncherDeps {
    * SuccessorSessionLauncher. When omitted (most unit tests), the launch path
    * skips option application entirely.
    */
-  tmuxOptionDefaults?: TmuxOptionDefaultsApplier;
+  tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
   /** OF-183: whether this daemon may change the shared Codex config.toml a seat home links to. Absent = unrestricted. */
-  codexConfigWritePolicy?: CodexConfigWritePolicy;
+  codexConfigWritePolicy?: CodexConfigWritePolicy | undefined;
   /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   codexSeatHomeFs?: CodexSeatHomeFs;
@@ -133,7 +133,7 @@ interface NodeLauncherDeps {
   projectRigFiles?: ProjectRigFiles;
   /** workspaces-o9o.50: the git worktree shim's file port. Absent: the seat gets no shim on PATH and nothing is written
    *  (most unit tests). The daemon wires src/adapters/node-shim-files.ts at startup. */
-  shimFiles?: ShimFiles;
+  shimFiles?: ShimFiles | undefined;
 }
 
 export class NodeLauncher {

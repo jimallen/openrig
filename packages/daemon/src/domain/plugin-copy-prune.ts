@@ -59,9 +59,9 @@ export function pruneDroppedPluginFiles(input: {
   cwd: string;
   targetDir: string;
   wanted: ReadonlySet<string>;
-  owner?: string;
-  ledger?: ProjectionLedger;
-  claims?: PluginCopyClaims;
+  owner?: string | undefined;
+  ledger?: ProjectionLedger | undefined;
+  claims?: PluginCopyClaims | undefined;
   fs: PluginCopyPruneFs;
   now?: () => Instant;
 }): string[] {

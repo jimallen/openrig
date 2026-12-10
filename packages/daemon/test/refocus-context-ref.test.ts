@@ -39,8 +39,8 @@ function runHook(options: {
   extraEnv?: NodeJS.ProcessEnv;
   instanceContent?: string;
   runtime?: "claude" | "codex";
-  whoamiStdout?: string;
-  whoamiStatus?: number;
+  whoamiStdout?: string | undefined;
+  whoamiStatus?: number | undefined;
   capturePython?: boolean;
 }) {
   if (root) rmSync(root, { recursive: true, force: true });

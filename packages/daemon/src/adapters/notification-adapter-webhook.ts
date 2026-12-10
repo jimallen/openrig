@@ -28,8 +28,8 @@ export interface WebhookBodyShape {
   schema_version: 1;
   title: string;
   body: string;
-  qitem_ref?: string;
-  tags?: string[];
+  qitem_ref?: string | undefined;
+  tags?: string[] | undefined;
   emitted_at: string;
 }
 

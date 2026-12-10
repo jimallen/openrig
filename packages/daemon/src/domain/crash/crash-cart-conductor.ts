@@ -26,14 +26,14 @@ export interface ConductorRigResult {
    *  list it restores from (the daemon builds names, the TUI does not resolve them); rigId stays for every consumer that keys on it. */
   rigName: string;
   outcome: PerRigOutcome;
-  receiptRef?: string | number;
+  receiptRef?: string | number | undefined;
   /** Per-rig triage rows (seats needing operator action) — the fleet
    *  attention_required is the UNION of these across the sequence. */
-  attention?: AttentionRow[];
+  attention?: AttentionRow[] | undefined;
   /** R3 — for a `not_attempted` rig, WHY it was skipped (no honest gap left blank). */
-  reason?: string;
+  reason?: string | undefined;
   /** R3 — the operator action that would let this rig be restored next time. */
-  remediation?: string;
+  remediation?: string | undefined;
 }
 
 export interface RestoreConductorDeps {
@@ -44,7 +44,7 @@ export interface RestoreConductorDeps {
    *  usable snapshot returns `not_attempted` (never a silent older/partial substitute). */
   restoreRig: (
     rigId: RigId,
-  ) => Promise<{ outcome: PerRigOutcome; receiptRef?: string | number; attention?: AttentionRow[]; reason?: string; remediation?: string }>;
+  ) => Promise<{ outcome: PerRigOutcome; receiptRef?: string | number | undefined; attention?: AttentionRow[]; reason?: string; remediation?: string }>;
   /** Cancel signal, polled at each rig BOUNDARY (stop-before-next-rig). Optional. */
   isCancelled?: () => boolean;
 }
@@ -244,7 +244,7 @@ async function adoptLivePanesRig(
 export function createDefaultRestoreRig(
   _deps: RestoreRigDeps,
   adoptDeps?: AdoptRigDeps,
-): (rigId: RigId) => Promise<{ outcome: PerRigOutcome; receiptRef?: number; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
+): (rigId: RigId) => Promise<{ outcome: PerRigOutcome; receiptRef?: number | undefined; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
   return async (rigId) => {
     if (adoptDeps) {
       const live = await adoptDeps.probeLiveSessions(rigId);

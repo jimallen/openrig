@@ -34,7 +34,7 @@ export interface DaemonUnverifiedEvidence {
 export interface DaemonStateFile {
   pid: number;
   port: number;
-  host?: string;
+  host?: string | undefined;
 }
 
 export interface ClassifyDaemonDeps {
@@ -42,7 +42,7 @@ export interface ClassifyDaemonDeps {
   readDaemonJson: (openrigHome: string) => DaemonStateFile | undefined;
   isProcessAlive: (pid: number) => boolean;
   probeHealthz: (url: string) => Promise<HealthzProbe>;
-  openrigUrl?: string;
+  openrigUrl?: string | undefined;
 }
 
 const DEFAULT_HOST = "127.0.0.1";

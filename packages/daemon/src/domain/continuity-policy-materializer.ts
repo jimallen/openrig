@@ -42,7 +42,7 @@ export interface ContinuityPolicyMaterializationInput {
   targetSession: string;
   watchedFilePath: string | null;
   /** Explicit cutover executor. Required only by apprentice-handover. */
-  mechanic?: string;
+  mechanic?: string | undefined;
   tokensPerMegabyte?: number;
   registeredBySession?: string;
   seatIdentity?: Partial<ContinuitySeatIdentity>;

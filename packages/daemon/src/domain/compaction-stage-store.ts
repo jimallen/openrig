@@ -4,7 +4,7 @@ export interface PersistedCompactionSeat {
   stage: "turn_boundary" | "restore_prompt" | "compliance_prompt" | null;
   stageGeneration: string | null;
   stageCycle: string | null;
-  manual: { stage: string; reason?: string; updatedAt: number; operatorInitiated?: boolean } | null;
+  manual: { stage: string; reason?: string | undefined; updatedAt: number; operatorInitiated?: boolean | undefined } | null;
   preparation: {
     attemptId: string; occupantGeneration: string | null; mapPath: string; marker: string; mode: "automatic" | "manual";
     status: "sending" | "waiting" | "stopped" | "compact-sent"; delivery: "pending" | "not_sent" | "delivered" | "uncertain";

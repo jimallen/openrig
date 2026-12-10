@@ -91,7 +91,7 @@ export interface KillRefusalRecord {
   readonly rule: KillRuleId;
   readonly rootPid: number;
   readonly ucomm: string;
-  readonly startedAt?: string;
+  readonly startedAt?: string | undefined;
   readonly reason: "executable_unverified" | "never_kill_in_subtree" | "disabled_by_env";
   readonly blockedPid?: number;
   readonly blockedReason?: NeverKillReason;
@@ -232,7 +232,7 @@ export function buildProtectedPidSet(
  *  `/Applications/Xcode.app/Contents/Developer/Toolchains/.../swiftpm-testing-helper` remain eligible for rules (a)/(b),
  *  while `Xcode`, `SWBBuildService`, `XCBBuildService`, simulators, `omlx-server`, agents, and daemon are strictly protected. */
 export function classifyNeverKill(
-  row: { readonly pid: number; readonly uid: number; readonly ucomm: string; readonly executablePath?: string | null },
+  row: { readonly pid: number; readonly uid: number; readonly ucomm: string; readonly executablePath?: string | null | undefined },
   protectedPids: ReadonlySet<number>,
   currentUid: number,
 ): { readonly protected: false } | { readonly protected: true; readonly reason: NeverKillReason } {
@@ -628,7 +628,7 @@ export function planHostMemoryKillAlerts(input: {
   readonly refusals: readonly KillRefusalRecord[];
   readonly chiefOfStaff: (rigId: RigId) => RigChiefOfStaffResult;
   readonly nowMs?: number;
-  readonly previousRefusalAlerts?: Readonly<Record<string, number>>;
+  readonly previousRefusalAlerts?: Readonly<Record<string, number>> | undefined;
 }): readonly PlannedKillAlert[] {
   const alerts: PlannedKillAlert[] = [];
 

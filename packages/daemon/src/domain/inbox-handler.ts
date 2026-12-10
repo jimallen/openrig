@@ -7,13 +7,13 @@ export type { InboxEntry, InboxState } from "./inbox-entries.js";
 import type { InboxEntry } from "./inbox-entries.js";
 
 export interface InboxDropInput {
-  inboxId?: string;
+  inboxId?: string | undefined;
   destinationSession: string;
   senderSession: string;
   body: string;
-  tags?: string[];
-  urgency?: string;
-  auditPointer?: string;
+  tags?: string[] | undefined;
+  urgency?: string | undefined;
+  auditPointer?: string | undefined;
   /** P21 §4 era-stamp: the route passes `transport:v1` (senderSession derived from the transport
    *  header chokepoint). Written onto the channel-of-record row; absence = claimed-era. */
   identityProvenance?: string | null;

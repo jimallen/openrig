@@ -102,9 +102,9 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
   async logs(opts: {
     composeFile: string;
     projectName: string;
-    profiles?: string[];
-    service?: string;
-    tail?: number;
+    profiles?: string[] | undefined;
+    service?: string | undefined;
+    tail?: number | undefined;
   }): Promise<ComposeLogsResult> {
     const args = this.baseArgs(opts.composeFile, opts.projectName, opts.profiles);
     const serviceArg = opts.service ? ` ${sq(opts.service)}` : "";

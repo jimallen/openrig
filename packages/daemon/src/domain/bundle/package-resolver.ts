@@ -18,7 +18,7 @@ export interface ResolvedPackage {
 export interface FsOps {
   readFile: (filePath: string) => string;
   exists: (filePath: string) => boolean;
-  listFiles?: (dirPath: string) => string[]; // relative paths of files in dir
+  listFiles?: ((dirPath: string) => string[]) | undefined; // relative paths of files in dir
 }
 
 export class PackageResolver {

@@ -71,7 +71,7 @@ export interface UserLoginLocations {
   /** The operator's Pi login folder, or null when the host declares none. */
   readonly piOperatorLoginDir: string | null;
   /** PI_CODING_AGENT_DIR from this process; undefined or empty means Pi default. */
-  readonly piRuntimeAgentDir?: string;
+  readonly piRuntimeAgentDir?: string | undefined;
   /** XDG_CONFIG_HOME from this process, where agy keeps its config folder; undefined or empty means ~/.config. Every consumer names it. */
   readonly xdgConfigHome: string | undefined;
 }

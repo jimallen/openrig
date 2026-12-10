@@ -46,7 +46,7 @@ export interface RuntimeSeatPortsDeps {
   codexSocket?: CodexSeatServer;
   foregroundGroup?: ForegroundGroupOf;
   /** Tests of the grace a Codex rollout may lag a long message's record (OF-229). Everything else takes the gate's own default. */
-  bodyGraceMs?: number;
+  bodyGraceMs?: number | undefined;
   /** Tests of the Claude hop's clock (its 40 s repeat window and the time a repeat is held against). Production takes the wall clock. */
   now?: () => number;
 }

@@ -332,7 +332,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         const stuck = await overdue();
         const recovery = await item("recovery for the stuck row");
         db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(`["recovery-for:${stuck.qitemId}", "x`, recovery.qitemId);
-        const recorded: Array<{ outcome: string; findings?: number }> = [];
+        const recorded: Array<{ outcome: string; findings?: number | undefined }> = [];
         const status = { record: (outcome: "clean" | "findings" | "failed", detail?: { error?: string; findings?: number }) => { recorded.push({ outcome, findings: detail?.findings }); } };
         const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => {}, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
         expect(result.findings.map((f) => f.action)).toEqual(["unreadable"]);

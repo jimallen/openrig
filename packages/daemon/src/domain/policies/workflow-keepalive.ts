@@ -63,8 +63,8 @@ export interface WorkflowKeepaliveDeps {
    *  untouched (send|skip|terminal stands — X5); the item is the
    *  injected helper's concern, dedup by occurrence. Failures are
    *  non-fatal to the evaluation. */
-  ensureStuckExceptionItem?: import("../workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem;
-  reconcileStuckExceptions?: (instanceId: string) => number;
+  ensureStuckExceptionItem?: import("../workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem | undefined;
+  reconcileStuckExceptions?: ((instanceId: string) => number) | undefined;
 }
 
 export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy {

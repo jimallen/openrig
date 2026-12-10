@@ -260,15 +260,15 @@ export interface ExpansionNodeOutcome {
   // session row's startup_status carries the same signal so `rig ps`
   // surfaces it. Distinct from `failed` (terminal).
   status: "launched" | "failed" | "attention_required";
-  error?: string;
-  sessionName?: SessionName;
+  error?: string | undefined;
+  sessionName?: SessionName | undefined;
 }
 
 export interface ExpansionRequest {
   rigId: RigId;
   pod: ExpansionPodFragment;
-  crossPodEdges?: Array<{ from: string; to: string; kind: string }>;
-  rigRoot?: string;
+  crossPodEdges?: Array<{ from: string; to: string; kind: string }> | undefined;
+  rigRoot?: string | undefined;
   /** workspaces-gy8r: the open task every seat this expansion adds is for (`rig expand --task`, `rig grow --new-pod --task`). Unchecked here: admission validates it. */
   task?: unknown;
   /** workspaces-j6qm: optional per-host runtime overlay block, validated and resolved through resolveRigSpecForHost. */
@@ -284,15 +284,15 @@ export type ExpansionResult =
 export interface ExpansionPodFragment {
   id: string;
   label: string;
-  summary?: string;
+  summary?: string | undefined;
   members: Array<{
     id: string;
     runtime: string;
     agentRef?: unknown;
-    profile?: string;
-    cwd?: string;
-    model?: string;
-    effort?: string;
+    profile?: string | undefined;
+    cwd?: string | undefined;
+    model?: string | undefined;
+    effort?: string | undefined;
     codexConfigProfile?: unknown;
     /** `mcp_servers`: carried RAW so presence is never erased; expansion refuses it (see rig-expansion-service). */
     mcpServers?: unknown;
@@ -316,7 +316,7 @@ export interface ExpansionPodFragment {
     /** `pda` block. Typed UNKNOWN: RAW presence is preserved so the canonical validator owns the shape. */
     pda?: unknown;
     restorePolicy?: unknown;
-    label?: string;
+    label?: string | undefined;
     /** Member `compaction_strategy`. Typed UNKNOWN (RAW presence preserved; the canonical validator owns the vocabulary). */
     compactionStrategy?: unknown;
     /** Member `mechanic` (seat@rig address). Typed UNKNOWN: the canonical validator rejects non-canonical values. */
@@ -332,7 +332,7 @@ export interface ExpansionPodFragment {
      */
     role?: unknown;
     /** Optional session source declaration; threaded through to launch. */
-    sessionSource?: SessionSourceSpec;
+    sessionSource?: SessionSourceSpec | undefined;
     /**
      * Optional reference to a named starter registry entry; threaded
      * through expansion → buildSyntheticSpec → daemon instantiation,

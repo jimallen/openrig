@@ -33,7 +33,7 @@ interface Core { path: string; wires: Wire[]; hellos: unknown[] }
 async function fakeCore(options: {
   hello?: Record<string, unknown>;
   attach?: (wire: Wire, id: number, params: unknown) => void;
-  onFrame?: (wire: Wire, f: { channel: number; kind: number; payload: Buffer }) => void;
+  onFrame?: ((wire: Wire, f: { channel: number; kind: number; payload: Buffer }) => void) | undefined;
 }): Promise<Core> {
   const dir = mkdtempSync(join(tmpdir(), "hc-attach-"));
   const path = join(dir, "c.sock");

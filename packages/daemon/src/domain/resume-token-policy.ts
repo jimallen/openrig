@@ -83,8 +83,8 @@ export interface ResumeTokenWriteFacts {
 export interface ResumeTokenWriteInput {
   type: string;
   token: string;
-  provenance?: ResumeWriteProvenance;
-  allowHeldByOtherSeat?: boolean;
+  provenance?: ResumeWriteProvenance | undefined;
+  allowHeldByOtherSeat?: boolean | undefined;
 }
 
 export type ResumeTokenWritePlan =

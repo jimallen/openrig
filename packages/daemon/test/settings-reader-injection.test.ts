@@ -182,6 +182,16 @@ describe("workspaces-6ul: every daemon site that builds a settings-reading domai
     expect(missingSettings(files, entries).missing).toEqual(["caller.ts:1 composeRestoreOrchestrator"]);
   });
 
+  it("checks explicitly undefined-capable optional readers", () => {
+    const files = {
+      "union.ts": "interface Deps { settings?: SettingsReader | undefined }; export function composeUnion(deps: Deps) {}",
+      "caller.ts": "composeUnion({}); composeUnion({ settings });",
+    };
+    const entries = settingsEntryPoints(files);
+    expect(entries).toContainEqual({ kind: "function", name: "composeUnion", index: 0, property: "settings" });
+    expect(missingSettings(files, entries).missing).toEqual(["caller.ts:1 composeUnion"]);
+  });
+
   it("a new entry point written with an optional reader is checked the day it is written", () => {
     const files = {
       "fresh.ts": "export function resolveNewThing(key: string, settings: SettingsReader = DEFAULT_SETTINGS) { return key; }",

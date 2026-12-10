@@ -71,11 +71,11 @@ export function usageSeriesRowView(row: UsageSeriesRow): UsageSeriesRowView {
 }
 
 export interface UsageSeriesQuery {
-  seatSession?: string;
-  lane?: "context" | "provider_window";
-  sinceIso?: TimeText;
-  untilIso?: TimeText;
-  limit?: number;
+  seatSession?: string | undefined;
+  lane?: "context" | "provider_window" | undefined;
+  sinceIso?: TimeText | undefined;
+  untilIso?: TimeText | undefined;
+  limit?: number | undefined;
 }
 
 /** A context-lane sample as the cost view reads it. */

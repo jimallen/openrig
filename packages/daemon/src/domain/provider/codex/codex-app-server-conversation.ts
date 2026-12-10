@@ -5,7 +5,7 @@
 export interface AppServerRequest {
   /** Arguments after `codex`. */
   args: readonly string[];
-  cwd?: string;
+  cwd?: string | undefined;
   env: NodeJS.ProcessEnv;
   /** Merge these overrides over the host environment when starting the child. */
   inheritEnvironment?: boolean;

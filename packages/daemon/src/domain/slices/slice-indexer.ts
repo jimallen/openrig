@@ -296,8 +296,8 @@ const STATUS_TO_BUCKET: Record<string, SliceStatus> = {
 
 export class SliceIndexer implements SliceIndex {
   readonly indexes: SliceIndexes | undefined;
-  readonly projectId?: string;
-  readonly missionId?: string;
+  readonly projectId: string | undefined;
+  readonly missionId: string | undefined;
   readonly slicesRoot: string;
   readonly additionalSliceRoots: string[];
   readonly dogfoodEvidenceRoot: string | null;

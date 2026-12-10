@@ -3,10 +3,10 @@ import type { RigId } from "./rig-id.js";
 import type { Instant, StoredTime } from "./time-values.js";
 
 export interface RigServicesWaitTarget {
-  service?: string;
-  condition?: "healthy";
-  url?: string;
-  tcp?: string;
+  service?: string | undefined;
+  condition?: "healthy" | undefined;
+  url?: string | undefined;
+  tcp?: string | undefined;
 }
 
 interface RigServicesSurfaceUrl {
@@ -20,25 +20,25 @@ interface RigServicesSurfaceCommand {
 }
 
 export interface RigServicesSurface {
-  urls?: RigServicesSurfaceUrl[];
-  commands?: RigServicesSurfaceCommand[];
+  urls?: RigServicesSurfaceUrl[] | undefined;
+  commands?: RigServicesSurfaceCommand[] | undefined;
 }
 
 export interface RigServicesCheckpointHook {
   id: string;
   exportCommand: string;
-  importCommand?: string;
+  importCommand?: string | undefined;
 }
 
 export interface RigServicesSpec {
   kind: "compose";
   composeFile: string;
   projectName?: string;
-  profiles?: string[];
-  downPolicy?: "leave_running" | "down" | "down_and_volumes";
-  waitFor?: RigServicesWaitTarget[];
-  surfaces?: RigServicesSurface;
-  checkpoints?: RigServicesCheckpointHook[];
+  profiles?: string[] | undefined;
+  downPolicy?: "leave_running" | "down" | "down_and_volumes" | undefined;
+  waitFor?: RigServicesWaitTarget[] | undefined;
+  surfaces?: RigServicesSurface | undefined;
+  checkpoints?: RigServicesCheckpointHook[] | undefined;
 }
 
 export interface EnvReceipt {

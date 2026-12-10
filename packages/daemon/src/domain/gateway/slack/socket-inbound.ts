@@ -39,11 +39,11 @@ export interface SocketInboundDeps {
   /** HTTP to Slack (o9o.183: required; the domain holds no default; production wires src/adapters/slack-http-transport.ts). */
   transport: SlackTransport;
   /** Open a Socket Mode WebSocket (default: global WebSocket). Injectable for tests. */
-  wsFactory?: (url: string) => WsLike;
+  wsFactory?: ((url: string) => WsLike) | undefined;
   /** Test seam: run N reconnect cycles then stop (default: forever, until stop()). */
-  inboundMaxConnects?: number;
+  inboundMaxConnects?: number | undefined;
   /** Dead-letter retry cadence WHILE the socket stays connected (default 5min). */
-  retryIntervalMs?: number;
+  retryIntervalMs?: number | undefined;
   /** How long a new socket may stay opening before it is abandoned and retried (default 30s). */
   openTimeoutMs?: number;
   /** Server WebSocket pings (default: undici's `undici:websocket:ping` diagnostics channel). */
@@ -58,7 +58,7 @@ export interface SocketInboundDeps {
   /** How often liveness is checked (default 5s). */
   livenessCheckMs?: number;
   receipts?: InboundReceiptStore;
-  recovery?: { run(): Promise<void>; stop(): void };
+  recovery?: { run(): Promise<void>; stop(): void } | undefined;
   log?: (msg: string) => void;
 }
 
@@ -81,16 +81,16 @@ export interface SocketInboundStatus {
   connectedAt?: string;
   disconnectedAt?: string;
   lastEventAt?: string;
-  lastEventTs?: string;
+  lastEventTs?: string | undefined;
   lastDisposition?: InboundReceiptStatus;
   delivery?: SocketDelivery;
   lastServerPingAt?: string;
   /** The oldest of our posts still waiting for its echo, once two have gone missing. */
-  eventsMissingSince?: string;
+  eventsMissingSince?: string | undefined;
   unechoedPosts?: number;
   lastAutoReconnect?: { at: string; reason: string };
   /** An automatic replacement the 5-minute limit is holding back, until this time. */
-  autoReconnectSuppressedUntil?: string;
+  autoReconnectSuppressedUntil?: string | undefined;
   /** Slack's `hello` count of this app's open connections, ours included. */
   numConnections?: number;
   /** Connections in `numConnections` that are not open on our side: above 0 means another consumer. */

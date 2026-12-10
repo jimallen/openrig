@@ -81,12 +81,12 @@ export interface WhoamiResult {
     sendExamples: string[];
     captureExamples: string[];
   };
-  contextUsage?: import("./context-usage-types.js").ContextUsage;
+  contextUsage?: import("./context-usage-types.js").ContextUsage | undefined;
   /** PL-012 Token / Context Usage Surface v0 — runtime-specific context
    *  detail surfaced alongside the cross-runtime contextUsage primitive.
    *  Codex: threadId from the stored resume token. Claude Code: resumeToken
    *  + current usage from the context-usage sample. Terminal: null. */
-  runtimeContext?: RuntimeContext | null;
+  runtimeContext?: RuntimeContext | null | undefined;
   /** PL-007 Workspace Primitive v0 — typed workspace block when the
    *  rig's RigSpec declares one. null when the rig has no workspace
    *  declaration; agents fall back to cwd-only orientation. */
@@ -206,7 +206,7 @@ export class WhoamiService {
     this.contextUsageStore = deps.contextUsageStore ?? null;
   }
 
-  resolve(query: { nodeId?: NodeId; sessionName?: string; targetRepoOverride?: string; compact?: boolean }): WhoamiResult | null {
+  resolve(query: { nodeId?: NodeId | undefined; sessionName?: string | undefined; targetRepoOverride?: string | undefined; compact?: boolean }): WhoamiResult | null {
     let nodeRow: WhoamiNode | undefined;
     let resolvedBy: "node_id" | "session_name";
     let currentSessionName: string | null;

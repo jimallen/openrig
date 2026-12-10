@@ -98,12 +98,12 @@ export interface RegisterWatchdogJobInput {
   specYaml: string;
   targetSession: string;
   intervalSeconds: number;
-  activeWakeIntervalSeconds?: number | null;
-  scanIntervalSeconds?: number | null;
+  activeWakeIntervalSeconds?: number | null | undefined;
+  scanIntervalSeconds?: number | null | undefined;
   registeredBySession: string;
   /** (i-c) opt-in: the occupant-generation this wake is bound to. Omit/null = ROLE-bound (the common
    *  case — fires at whoever occupies the seat, unchanged). Non-null opts into the fire-time gen-gate. */
-  targetGenerationUuid?: string | null;
+  targetGenerationUuid?: string | null | undefined;
   watchedFilePath?: string | null;
   thresholdBytes?: number | null;
   requiresJobId?: string | null;
@@ -113,7 +113,7 @@ export type EnsureAutoRegistrationInput = RegisterWatchdogJobInput;
 
 export class WatchdogJobsError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,

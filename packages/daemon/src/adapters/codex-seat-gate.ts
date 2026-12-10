@@ -75,7 +75,7 @@ export interface CodexSeatGateDeps {
   /** The rollout of the seat's current thread, when known. */
   rolloutPathOf: (seat: string) => string | null;
   /** How long the rollout may lag a long message's record before its text is taken as lost (see hook-seat-gate.ts). */
-  bodyGraceMs?: number;
+  bodyGraceMs?: number | undefined;
   now?: () => number;
   /** How many resends the gate allows a part whose text never shows on file (see hook-seat-gate.ts). */
   maxResends?: number;

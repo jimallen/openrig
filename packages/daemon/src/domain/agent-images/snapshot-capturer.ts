@@ -23,10 +23,10 @@ import { discoverResumeToken } from "./resume-token-discovery.js";
 export interface CaptureSnapshotOpts {
   sourceSession: string;
   name: string;
-  version?: string;
-  notes?: string;
-  estimatedTokens?: number;
-  lineage?: string[];
+  version?: string | undefined;
+  notes?: string | undefined;
+  estimatedTokens?: number | undefined;
+  lineage?: string[] | undefined;
   files?: Map<string, string>;
 }
 
@@ -42,7 +42,7 @@ export interface SnapshotCapturerDeps {
   /** Target install root — typically ~/.openrig/agent-images/. */
   targetRoot: string;
   /** Test seam — defaults to () => new Date(). */
-  now?: () => Date;
+  now?: (() => Date) | undefined;
 }
 
 export class SnapshotCapturer {

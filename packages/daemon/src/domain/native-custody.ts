@@ -7,13 +7,13 @@ export interface NativeClaimRequest {
   rows: ReadonlyArray<{ id: string | null; nonce: string }>;
   writtenAt: Instant;
   transcriptPath: string | null;
-  deliveryCustody?: DeliveryCustody;
+  deliveryCustody?: DeliveryCustody | undefined;
   committed: boolean;
   nodeId: NodeId;
   senderSession: string;
   destinationSession: string;
   body: string;
-  auditPointer?: string;
+  auditPointer?: string | undefined;
   identityProvenance: string | null;
 }
 

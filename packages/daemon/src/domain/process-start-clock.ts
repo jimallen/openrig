@@ -67,7 +67,7 @@ export function clockStartForPsStart(psLstartMs: number, clockStartMs: number | 
  *  second boundary. Two seconds apart is never the same reading of one process. */
 export const SAME_PROCESS_START_TOLERANCE_MS = 1_000;
 
-export interface ProcessIdentity { pid: number | null; startedAt?: string | null }
+export interface ProcessIdentity { pid: number | null; startedAt?: string | null | undefined }
 
 /**
  * Whether two stored/observed identities are one process. The pid must be equal, always. The start must be equal, or, where a
@@ -130,7 +130,7 @@ export function processStartStampOrNull(text: string | null | undefined): Proces
  * The same rows with each `startedAt` re-dated by the installed clock where it names the same process. Rows the clock cannot
  * date, and every row when no clock is installed or it fails, keep the `ps` string. Never throws.
  */
-export async function withTrueStartTimes<T extends { pid: number; startedAt?: string }>(rows: T[]): Promise<T[]> {
+export async function withTrueStartTimes<T extends { pid: number; startedAt?: string | undefined }>(rows: T[]): Promise<T[]> {
   const clock = installed;
   if (!clock || rows.length === 0) return rows;
   let starts: ReadonlyMap<number, number>;

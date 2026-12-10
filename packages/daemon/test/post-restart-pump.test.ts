@@ -25,7 +25,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const T0 = Date.parse("2026-10-30T18:00:00.000Z");
 const SEAT = mintSessionName("dev-a@rig1");
 const ID = postRestartDeliveryId(41, mintNodeId("node-a"));
-const restore = (createdAt?: string): { seq: number; rigId: ReturnType<typeof mintRigId>; result: RestoreResult; createdAt?: string } => ({
+const restore = (createdAt?: string): { seq: number; rigId: ReturnType<typeof mintRigId>; result: RestoreResult; createdAt?: string | undefined } => ({
   seq: 41, rigId: mintRigId("rig-1"), createdAt,
   result: { snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [], nodes: [{ nodeId: mintNodeId("node-a"), logicalId: mintLogicalId("dev.a"), status: "resumed" }] },
 });

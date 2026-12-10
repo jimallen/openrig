@@ -76,8 +76,9 @@ describe("deriveSeatPosture", () => {
 
   it("evidence of a dead tenure or an unresolvable generation says unknown, even when the retained event was a tool start", () => {
     // workspaces-9cx: the line gives the reason in words; the token stays the machine field (activity.reason).
-    for (const [reason, words] of [["generation_mismatch", "generation mismatch"], ["generation_unresolvable", "generation unresolvable"],
-      ["generation_unverifiable", "generation unverifiable"], ["generation_resolver_error", "generation resolver error"]]) {
+    const cases: Array<[string, string]> = [["generation_mismatch", "generation mismatch"], ["generation_unresolvable", "generation unresolvable"],
+      ["generation_unverifiable", "generation unverifiable"], ["generation_resolver_error", "generation resolver error"]];
+    for (const [reason, words] of cases) {
       const p = deriveSeatPosture(hook({ state: "unknown", reason, stale: true }), "pi", at(1));
       expect(p.kind, reason).toBe("unknown");
       expect(p.line).toBe(`unknown: ${words}`);

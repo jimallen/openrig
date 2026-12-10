@@ -175,7 +175,7 @@ export interface RestoreCheckResult {
 }
 
 export interface RestoreCheckOpts {
-  rig?: string;
+  rig?: string | undefined;
   noQueue?: boolean;
   noHooks?: boolean;
   compact?: boolean;
@@ -197,7 +197,7 @@ export interface RestoreCheckOpts {
 export interface RestoreParityDeps {
   /** startupToValidateForSeat, for this seat and these listed seats; `selectedCopy` is the checked snapshot's copy of
    *  the seat's startup context. Its `{ refuse }` is restore's own pre-restore refusal (OF-36). */
-  startupToValidate(rigId: RigId, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }, selectedCopy: NodeStartupSnapshot | null):
+  startupToValidate(rigId: RigId, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[] | undefined; startupFrom?: import("./seat-startup-source.js").StartupFrom | undefined }, selectedCopy: NodeStartupSnapshot | null):
     import("./restore/restore-preconditions.js").FreshSeatStartupOverride;
   /** predictListedSeatRefusals: logical id -> the text restore reports after "Fresh start refused: ". */
   predictListedSeatRefusals(rigId: RigId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
@@ -205,7 +205,7 @@ export interface RestoreParityDeps {
   listedRefusalRemedy?(rigId: RigId, logicalId: LogicalId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
   /** predictSeatStops (restore-seat-gates.ts): logical id -> why restore stops that seat before its startup files are
    *  looked at (removed seat, runtime differs from the snapshot's, resumable seat with no token, ...). */
-  predictSeatStops(rigId: RigId, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<LogicalId, SeatStop>;
+  predictSeatStops(rigId: RigId, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[] | undefined; startupFrom?: import("./seat-startup-source.js").StartupFrom | undefined }): Map<LogicalId, SeatStop>;
   /** The live seat facts restore validates with (liveSeatGateInputs), so pre-restore validation here skips and checks the
    *  seats restore does. Optional for older wiring: without it only the snapshot-only gates apply. */
   seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: NodeId; logicalId: LogicalId }) => import("./restore/restore-seat-gates.js").SeatGateInputs;
@@ -258,7 +258,7 @@ export interface RestoreCheckDeps {
   env: HostEnvVars;
   /** Probe whether a seat's tmux session is live (the tmux adapter's classified
    *  session probe). Optional: without it checkWithLiveness() behaves like check(). */
-  probeSeatLiveness?: (sessionName: string) => Promise<SeatLiveness>;
+  probeSeatLiveness?: ((sessionName: string) => Promise<SeatLiveness>) | undefined;
   /** Get all rigs as summaries */
   listRigs: () => Array<{ rigId: RigId; name: string; hasServices?: boolean }>;
   /** OF-152: the rig lookup advice names rigs by (ids across every rig, archived included; names among unarchived ones).
@@ -293,7 +293,7 @@ export interface RestoreCheckDeps {
   /** Read-only probe of the daemon SQLite queue store. */
   probeQueueStore?: () => QueueStoreProbeResult;
   /** Configured OpenRig instance root, matching the Claude adapter stateDir. */
-  stateDir?: string;
+  stateDir?: string | undefined;
   /** Relay-backed Claude hook events derived from the shipped hook manifest. */
   getClaudeActivityHookEvents?: () => string[];
   /** OF-32: the spec source a rig records (null: none). A seat started fresh re-reads it; advice says so. */
@@ -303,11 +303,11 @@ export interface RestoreCheckDeps {
    *  stays framework-free; production wires it (routes/restore-check.ts). Without it damage is not judged. */
   getSavedRowDamage?: (rigId: RigId) => Array<{ logicalId: LogicalId; damage: string[] }>;
   /** OF-32 follow-up: restore's own decisions about saved startup contexts and listed seats. */
-  restoreParity?: RestoreParityDeps;
+  restoreParity?: RestoreParityDeps | undefined;
   /** OF-40 review: restore's own classification of the rig's DB-running session rows against tmux
    *  (restore-running-sessions.ts classifyRunningSessions, over every running row, with a liveness probe). Without it
    *  (no tmux) whether restore would run is UNKNOWN for a rig with a running row, and the gate prediction says so. */
-  classifyRunningSessions?: (rigId: RigId, probe: (sessionName: SessionName) => Promise<SeatLiveness>) => Promise<NamedRunningClassification>;
+  classifyRunningSessions?: ((rigId: RigId, probe: (sessionName: SessionName) => Promise<SeatLiveness>) => Promise<NamedRunningClassification>) | undefined;
 }
 
 interface RigRollupInput {
@@ -315,7 +315,7 @@ interface RigRollupInput {
   rig: { rigId: RigId; name: string };
   nodes: NodeInventoryEntry[];
   checks: CheckEntry[];
-  preconditionError?: string;
+  preconditionError?: string | undefined;
 }
 
 interface RecoveryRigInput {
@@ -325,7 +325,7 @@ interface RecoveryRigInput {
   runningReadyNodes: number;
   blockingChecks: CheckEntry[];
   latestSnapshot: { id: string; kind: string } | null;
-  snapshotLookupError?: string;
+  snapshotLookupError?: string | undefined;
   /** Seats live in tmux that the DB also shows running: restore refuses (409) while any exists. */
   liveRunningSeats: string[];
   /** Seats live in tmux that the DB does NOT show running (DB out of step with tmux). */
@@ -460,7 +460,7 @@ export class RestoreCheckService {
     const deferredAssessmentChecks: CheckEntry[] = [];
     const rigRollupInputs: RigRollupInput[] = [];
     const recoveryRigInputs: RecoveryRigInput[] = [];
-    const restoreInputsByRig = new Map<string, { snapshot: { id: string; kind: string } | null; error?: string }>();
+    const restoreInputsByRig = new Map<string, { snapshot: { id: string; kind: string } | null; error?: string | undefined }>();
     const launchRuleByRig = new Map<string, LaunchRule>();
     const restoreRefusedByRig = new Map<string, boolean>();
     const restoreRunningRowsByRig = new Map<string, RecoveryRigInput["restoreRunningRows"]>();

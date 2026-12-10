@@ -279,8 +279,8 @@ export class ClassificationAttemptLedger {
     classifierVersion: string;
     taxonomyVersion: string;
     evidenceEpoch: string;
-    limit?: number;
-    afterSortKey?: string;
+    limit?: number | undefined;
+    afterSortKey?: string | undefined;
   }): EligiblePage {
     const identity = requireIdentity({ streamItemId: "-", ...opts });
     const limit = Math.max(1, Math.min(opts.limit ?? MAX_ELIGIBLE_PAGE, MAX_ELIGIBLE_PAGE));

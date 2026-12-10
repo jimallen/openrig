@@ -36,9 +36,9 @@ export interface MessagePumpDeps {
   held: HeldMessages;
   senders: SenderReturn;
   /** Absent: every message is wanted until a gate records it. */
-  obligations?: MessageObligations;
+  obligations?: MessageObligations | undefined;
   clock?: () => number;
-  timing?: Partial<MessagePumpTiming>;
+  timing?: Partial<MessagePumpTiming> | undefined;
   log?: (line: string) => void;
 }
 

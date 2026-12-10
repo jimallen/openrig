@@ -26,7 +26,7 @@ export interface InstallPlanEntry {
   targetPath: string;
   scope: string;
   sourcePath?: string; // Absent for requirements (no source file)
-  conflict?: ConflictInfo;
+  conflict?: ConflictInfo | undefined;
   deferred: boolean;
   deferReason?: string;
 }
@@ -43,7 +43,7 @@ export interface InstallPlan {
 }
 
 export interface PlanOptions {
-  roleName?: string;
+  roleName?: string | undefined;
 }
 
 /**

@@ -74,7 +74,7 @@ export interface SeatBindingExact extends Omit<SeatBinding, "attachmentKind"> {
 
 /** Partial/merging binding write accepted by bindTo. Omitting `attachmentKind` keeps the stored kind. */
 export interface SeatBindingUpdate {
-  readonly attachmentKind?: SeatBindingAttachmentKind;
+  readonly attachmentKind?: SeatBindingAttachmentKind | undefined;
   readonly tmuxSession: string | null;
   readonly tmuxWindow: string | null;
   readonly tmuxPane: string | null;

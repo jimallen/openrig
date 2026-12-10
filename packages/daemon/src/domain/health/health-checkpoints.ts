@@ -14,7 +14,7 @@ import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 export interface HealthCheckpoint {
   schema: "openrig.health-checkpoint/v0alpha1";
   lineageQitemId: QitemId;
-  includeHandoffs?: boolean;
+  includeHandoffs?: boolean | undefined;
   scope: HealthScope;
   startedAt: string;
   observedAt: string;

@@ -23,22 +23,22 @@ import type { SessionName } from "./session-name.js";
 export interface ResumeTokenCaptureDeps {
   contextUsageStore?: {
     readSidecar(sessionName: string): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
-  } | null;
+  } | null | undefined;
   /** Start time (`ps` lstart) of the Claude process now in the seat's pane, or null when unknown. */
-  claudeProcessStartedAt?: ((sessionName: string) => Promise<string | null>) | null;
+  claudeProcessStartedAt?: ((sessionName: string) => Promise<string | null>) | null | undefined;
   resumeTokenCapturer?: {
     captureCodexThreadId(sessionName: string): Promise<string | undefined>;
-  } | null;
+  } | null | undefined;
   /** OPR.0.4.6.PI1 FR-6 — reads the pi-runner's session-state sidecar (the
    *  runner persists sessionFile/sessionId from RPC get_state; a file read,
    *  same posture as the claude-code status-line sidecar). */
   piRunnerStateStore?: {
     readSessionFile(sessionName: string): { ok: true; sessionFile: string } | { ok: false; reason: string };
-  } | null;
+  } | null | undefined;
   /** Reads the agy seat's hook-authored status sidecar (`conversationId`). */
   agyStateStore?: {
     readConversationId(sessionName: string): { ok: true; conversationId: string } | { ok: false; reason: string };
-  } | null;
+  } | null | undefined;
 }
 
 export type ResumeTokenDeriveResult =

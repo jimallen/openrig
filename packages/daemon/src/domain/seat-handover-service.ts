@@ -172,21 +172,21 @@ interface SeatHandoverServiceDeps {
   /** OpenRig identity/activity env stamped onto a created successor session,
    *  mirroring the launch identity env. Defaults to {} (the three core identity
    *  vars are always derived internally). */
-  sessionEnv?: Record<string, string | undefined>;
+  sessionEnv?: Record<string, string | undefined> | undefined;
   /** Extra env for one runtime only (OMP's provider keys), merged over sessionEnv. */
-  runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;
+  runtimeSessionEnv?: Record<string, Record<string, string | undefined>> | undefined;
   /** Injectable id source for the successor session name (tests). */
   newSuccessorId?: () => string;
   /** Runtime adapters keyed by runtime — used to launch a fresh successor into
    *  a LIVE agent (B1) before commit. Absent → fresh handover cannot launch. */
-  runtimeAdapters?: Record<string, RuntimeAdapter>;
-  startupRecords?: SeatStartupRecords;
+  runtimeAdapters?: Record<string, RuntimeAdapter> | undefined;
+  startupRecords?: SeatStartupRecords | undefined;
   /** workspaces-950p: rig-name lookups for resolveFreshSeatStartup when re-reading the rig's recorded spec source. */
-  rigNames?: StartupRigNames;
+  rigNames?: StartupRigNames | undefined;
   /** workspaces-950p: re-reads a handover successor's startup policy and projection plan from the rig's recorded spec source (PodRigInstantiator). */
-  seatStartupSource?: SeatStartupSpecReader;
+  seatStartupSource?: SeatStartupSpecReader | undefined;
   /** workspaces-950p: persists the refreshed startup context once a spec-re-read successor launches. */
-  startupContextWriter?: SeatStartupContextWriter;
+  startupContextWriter?: SeatStartupContextWriter | undefined;
   readStartupFile?: (file: ResolvedStartupFile) => string;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   /** Claude sidecar reader for discovered-mode resume-token capture (B2). */
@@ -210,9 +210,9 @@ interface SeatHandoverServiceDeps {
    * the successor launcher so a FRESH handover successor gets the same
    * mouse/status/clipboard defaults as a NodeLauncher-launched seat.
    */
-  tmuxOptionDefaults?: TmuxOptionDefaultsApplier;
+  tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
   /** OF-183: forwarded to the successor launcher. */
-  codexConfigWritePolicy?: import("./provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy;
+  codexConfigWritePolicy?: import("./provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy | undefined;
   /** workspaces-o9o.10: forwarded to the successor launcher for the no-model warning. */
   claudeHomeRead?: import("./provider/claude/claude-config-dir.js").ClaudeHomeReader;
   /** workspaces-o9o.151: the successor launcher judges a codex seat's auth.json link with it (required: the route wires it). */
@@ -226,7 +226,7 @@ interface SeatHandoverServiceDeps {
    * keyed state. Optional: absent until the ghost-stage slice lands → the commit call is skipped (never
    * blocking the handover). See occupant-invalidator.ts.
    */
-  occupantInvalidator?: OccupantInvalidator;
+  occupantInvalidator?: OccupantInvalidator | undefined;
   /**
    * Resolves the predecessor's bounded from-record recap for the successor boot packet (claude
    * transcript_path / codex rollout_path → parseJsonlExchanges). Optional: absent → the recap
@@ -234,7 +234,7 @@ interface SeatHandoverServiceDeps {
    * preservation (alternate-screen seats keep no native scrollback); on codex seats the preserved
    * native scrollback is the money proof. Wired in production to ContextUsageStore + parseJsonlExchanges.
    */
-  predecessorRecapResolver?: PredecessorRecapResolver;
+  predecessorRecapResolver?: PredecessorRecapResolver | undefined;
   /**
    * OPR.0.5.3.5 mini-req 7 — resolves the AUTHORED seat recap (RECAP.md beside LEARNED, written by
    * the outgoing occupant) for the successor packet's pointer leg. Optional: absent -> the authored
@@ -249,7 +249,7 @@ interface SeatHandoverServiceDeps {
    * starts unpromoted (never inheriting the retiree's rung authority). Optional: absent
    * → skipped, never blocks a handover.
    */
-  activityOracle?: { declareOccupantSwap: (seatNodeId: NodeId, generation: string) => void };
+  activityOracle?: { declareOccupantSwap: (seatNodeId: NodeId, generation: string) => void } | undefined;
   /**
    * OPR.0.5.5.5 — resolves the seat's durable rebuild-priming chain (authored
    * recap chain, LEARNED, restore-packet record) in trust-precedence order for
@@ -355,7 +355,7 @@ export class SeatHandoverService {
   async handover(input: {
     seatRef: string;
     reason?: string | null;
-    source?: string | null;
+    source?: string | null | undefined;
     operator?: string | null;
     dryRun?: boolean;
     /** workspaces-o9o.93: the relaunch checks the operator overrides by name (lease, children). */
@@ -925,7 +925,7 @@ export class SeatHandoverService {
     operator: string | null;
     contextDelivered: boolean;
     /** Launch-scraped resume token for a fresh successor (persisted at commit). */
-    launchToken: { token: string; resumeType?: string } | null;
+    launchToken: { token: string; resumeType?: string | undefined } | null;
     /** Source-bound generation reserved before a fresh successor started; null for discovered seats. */
     occupantGeneration: string | null;
     /** Exact enforcing value returned by the launch adapter; absent for adopted/discovered successors. */
@@ -1139,7 +1139,7 @@ export class SeatHandoverService {
       departingSession: string;
       primedArtifacts: Array<{ address: string; label: string }>;
       gaps: string[];
-      emptyChainReason?: string;
+      emptyChainReason?: string | undefined;
     },
   ): Promise<{ ok: true } | { ok: false; message: string }> {
     const lines = [
@@ -1172,10 +1172,10 @@ export class SeatHandoverService {
       departingSession: string;
       capturedContext: string;
       /** The predecessor's bounded from-record recap + record path (omitted when unresolved). */
-      recap?: JsonlExchange[];
-      recordPath?: string;
+      recap?: JsonlExchange[] | undefined;
+      recordPath?: string | undefined;
       /** B16 — when the recap did not resolve, the NAMED reason (rendered, never silent). */
-      recapUnavailableReason?: string;
+      recapUnavailableReason?: string | undefined;
       authoredRecap?: { address: string; chainLength: number };
       authoredRecapAbsentReason?: string;
     },
@@ -1489,10 +1489,10 @@ export class SeatHandoverService {
     operator: string | null;
     discovered: ReturnType<DiscoveryRepository["getDiscoveredSession"]> & NonNullable<unknown>;
     contextDelivered: boolean;
-    launchToken: { token: string; resumeType?: string } | null;
+    launchToken: { token: string; resumeType?: string | undefined } | null;
     occupantGeneration: string | null;
     appliedLaunch: AppliedLaunchObservation | null;
-    roleEvidence?: DeliveredRoleEvidence;
+    roleEvidence?: DeliveredRoleEvidence | undefined;
       sourceOutcome?: SeatHandoverMutationResult["sourceOutcome"];
     codeMode?: boolean;
   }): SeatHandoverResult {
@@ -1623,12 +1623,12 @@ export function buildRestorePacket(info: {
   handoverAt: string;
   capturedContext: string;
   /** The last few predecessor exchanges read from the provider JSONL, bounded on count and per-exchange length. */
-  recap?: Array<{ role: string; content: string }>;
+  recap?: Array<{ role: string; content: string }> | undefined;
   /** The predecessor provider record path (claude transcript_path / codex rollout_path). */
-  recordPath?: string | null;
+  recordPath?: string | null | undefined;
   /** B16 — the NAMED reason when no recap resolved; rendered as its own labeled line so the absence
    *  is visible in the pane (honest-degraded means labeled, not silent). */
-  recapUnavailableReason?: string;
+  recapUnavailableReason?: string | undefined;
   /** OPR.0.5.3.5 mini-req 7 — the AUTHORED seat recap (decisions-with-rationale, written by the
    *  outgoing occupant): rendered as a POINTER to its address (no-copy composition — the packet
    *  never inlines the bytes; the successor pulls by address). */

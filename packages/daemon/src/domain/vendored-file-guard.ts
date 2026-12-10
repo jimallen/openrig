@@ -69,7 +69,7 @@ export class VendoredFileRefused extends Error {}
  * failure (route: 500) when nothing recovers it.
  */
 export class VendoredFileUnavailable extends Error {
-  readonly code?: string;
+  readonly code: string | undefined;
   constructor(message: string, code?: string) {
     super(message);
     this.code = code;

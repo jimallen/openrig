@@ -26,22 +26,22 @@ export interface WorkflowInstantiationCommit {
     readonly priority: "routine" | "urgent";
     readonly tier: string;
     readonly tags: string[];
-    readonly summary?: string;
-    readonly evidenceRef?: string;
+    readonly summary?: string | undefined;
+    readonly evidenceRef?: string | undefined;
     readonly identityProvenance: IdentityProvenance | null;
   };
-  readonly bindFrontierStepId?: string;
+  readonly bindFrontierStepId?: string | undefined;
   readonly gatePark?: {
     readonly actorSession: string;
     readonly identityProvenance: IdentityProvenance | null;
     readonly blockedOn: string;
     readonly transitionNote: string;
-  };
+  } | undefined;
   readonly initialStatus: "active" | "waiting";
   readonly keepalive: {
     readonly targetSession: string;
     readonly registeredBySession: string;
-    readonly packetId?: QitemId;
+    readonly packetId?: QitemId | undefined;
   };
   readonly event: Extract<RigEvent, { type: "workflow.instantiated" }>;
 }
@@ -88,7 +88,7 @@ export interface WorkflowResumeCommit {
     readonly priority: "routine" | "urgent";
     readonly tier: string;
     readonly tags: string[];
-    readonly chainOfRecord?: QitemId[];
+    readonly chainOfRecord?: QitemId[] | undefined;
   };
   readonly frontierBinding?: {
     readonly stepId: string;
@@ -98,7 +98,7 @@ export interface WorkflowResumeCommit {
   };
   readonly resolveOccurrence?: {
     readonly occurrenceId: string;
-    readonly decision?: string;
+    readonly decision?: string | undefined;
   };
   readonly closeExceptionPackets: readonly {
     readonly qitemId: QitemId;
@@ -145,23 +145,23 @@ export interface WorkflowRouteCommit {
     readonly tier: string;
     readonly tags: string[];
     readonly chainOfRecord: QitemId[];
-    readonly summary?: string;
-    readonly evidenceRef?: string;
-    readonly targetRepo?: string;
+    readonly summary?: string | undefined;
+    readonly evidenceRef?: string | undefined;
+    readonly targetRepo?: string | undefined;
   };
   readonly repark?: {
     readonly blockedOn: string;
     readonly transitionNote: string;
-    readonly wakeAfterSeconds?: number;
-    readonly wakeMaxSeconds?: number;
-    readonly wakeMessage?: string;
-  };
+    readonly wakeAfterSeconds?: number | undefined;
+    readonly wakeMaxSeconds?: number | undefined;
+    readonly wakeMessage?: string | undefined;
+  } | undefined;
   readonly rebindFrontier?: {
     readonly stepId: string;
     readonly branchDrive: number;
     readonly hopCount: number;
     readonly hopsBaseline: number;
-  };
+  } | undefined;
   readonly nextFrontier: QitemId[];
   /** Pure domain step-id resolver run inside the transaction after frontier bindings are updated. */
   readonly decideCurrentStepId: (bindings: readonly { readonly stepId: string }[]) => string;

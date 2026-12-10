@@ -25,9 +25,9 @@ export type FreshSeatStartupOverride =
 export function validatePreRestore(
   data: SnapshotData,
   opts: {
-    fsOps?: { exists(path: string): boolean };
+    fsOps?: { exists(path: string): boolean } | undefined;
     servicesRecord?: RigServicesRecord | null;
-    freshLogicalIds?: LogicalId[];
+    freshLogicalIds?: LogicalId[] | undefined;
     /** OF-32: for a seat this restore starts fresh, what it will replay when that is not the snapshot's copy.
      *  `"resolved_at_launch"`: a seat listed with `--fresh`, whose source is decided and checked per seat before its
      *  launch, so nothing is checked here. A context: the seat's own saved context, which it replays instead of an

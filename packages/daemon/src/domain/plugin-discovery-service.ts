@@ -225,16 +225,16 @@ export interface IgnoredVendoredPlugin {
 
 export interface ListPluginsOpts {
   /** Filter to plugins supporting a specific runtime. */
-  runtimeFilter?: PluginRuntime;
+  runtimeFilter?: PluginRuntime | undefined;
   /** Filter to plugins from a specific source root. */
-  sourceFilter?: PluginSourceKind;
+  sourceFilter?: PluginSourceKind | undefined;
   /**
    * Slice 3.3 fix-C — per-call rig cwd roots; overrides constructor option.
    * Each cwd contributes `<cwd>/.claude/plugins/*` + `<cwd>/.codex/plugins/*`
    * discoveries labeled `rig-cwd:<plugin>`. The API layer passes a single
    * `?cwd=<path>` query param down here.
    */
-  cwdScanRoots?: string[];
+  cwdScanRoots?: string[] | undefined;
 }
 
 const CLAUDE_MANIFEST_REL = ".claude-plugin/plugin.json";

@@ -98,7 +98,7 @@ export class OperatingPostureService {
   private readonly sessionNames: SessionNameLookup;
   private readonly files: OperatingPostureFiles;
   /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
-  private readonly catalogPath?: () => string | undefined;
+  private readonly catalogPath: (() => string | undefined) | undefined;
   constructor(records: OperatingPostureRecords, workflowInstances: WorkflowInstances, items: Pick<QueueItems, "postureContextOf">, modes: RigModeStore,
     reader: CatalogReader,
     workspaceRoot: () => string,
@@ -136,7 +136,8 @@ export class OperatingPostureService {
       const parts = ctx.workstreamId.split("/");
       if (parts.length !== 3) throw new Error("use project/mission/slice-id workstream identity");
       merge("projectId", parts[0], "workstream qualifier"); merge("missionId", parts[1], "workstream qualifier");
-      ctx.workstreamId = parts[2];
+      const sliceId = parts[2];
+      if (sliceId !== undefined) ctx.workstreamId = sliceId;
     }
     let destination: string | null = null;
     if (ctx.qitemId) {

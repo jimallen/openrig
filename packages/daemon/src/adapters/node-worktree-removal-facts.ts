@@ -9,7 +9,7 @@ import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 export interface CwdProbeResult {
   cwds: string[];
   unreadable: number;
-  processes?: readonly WorktreeProcess[];
+  processes?: readonly WorktreeProcess[] | undefined;
   processDetailsError?: string;
 }
 

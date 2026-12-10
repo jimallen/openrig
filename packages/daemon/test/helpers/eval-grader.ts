@@ -46,7 +46,7 @@ export interface OrderResult {
   getIndex: number;
   actionIndex: number;
   ok: boolean;
-  reason?: string;
+  reason?: string | undefined;
 }
 
 export interface GradeResult {
@@ -55,7 +55,7 @@ export interface GradeResult {
   /** The deterministic DOOR grade (what CE-08 thinning consumes). */
   pass: boolean;
   patternResults: PatternResult[];
-  order?: OrderResult;
+  order?: OrderResult | undefined;
 }
 
 /** First match index of a regex source in the transcript, or -1 if absent. */

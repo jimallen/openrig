@@ -55,9 +55,9 @@ export interface ViewQueryResult {
 }
 
 interface ViewShowOptions {
-  rig?: string;
-  limit?: number;
-  mission?: string;
+  rig?: string | undefined;
+  limit?: number | undefined;
+  mission?: string | undefined;
   project?: ProjectRead | null;
 }
 

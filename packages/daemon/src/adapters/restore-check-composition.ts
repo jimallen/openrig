@@ -44,7 +44,7 @@ export function createRestoreCheckService(
   opts?: {
     probeTimeoutMs?: number;
     /** Queue aggregate reader; missing means the store cannot be inspected. */
-    queueItems?: Pick<QueueItems, "assertStoreQueryable">;
+    queueItems?: Pick<QueueItems, "assertStoreQueryable"> | undefined;
     /** The runtime adapters restore is given (the app's `runtimeAdapters`) and the seam it re-reads a seat's spec
      *  through (`podInstantiator`). With them the check asks restore's own decisions (restoreParity) what restore would
      *  validate and refuse; without them it judges a seat's saved context from `getStartupContext` alone. */

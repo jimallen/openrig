@@ -35,9 +35,9 @@ export type ClaudeAuthAnswer = { auth: ClaudeAuthFacts };
 export type ClaudeAuthReader = () => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
 
 export interface ClaudeAuthReaderOptions {
-  launchPath?: string;
+  launchPath?: string | undefined;
   home?: string;
-  claudeConfigDir?: string;
+  claudeConfigDir?: string | undefined;
   timeoutMs?: number;
   /** How long a stopped process group gets after TERM before KILL (and after KILL before giving up). */
   graceMs?: number;

@@ -1242,7 +1242,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const storage = createSqliteWakeLadderStorage(db);
 
     // 1. In-progress escalation forwards retainedClaimBlocker inside the transaction
-    const appended: Array<{ closureTarget?: string | null }> = [];
+    const appended: Array<{ closureTarget?: string | null | undefined }> = [];
     let blockerCalls = 0;
     storage.appendEscalationMembers(
       {

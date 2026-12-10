@@ -77,16 +77,24 @@ it("does not classify a body beyond the bounded inspection limit as guidance", a
 
 it.each([301, 302, 303, 307, 308])("follows an unguided %i response with the normal method", async (status) => {
   const seen: string[] = [];
+  const bodies: string[] = [];
   const server = createServer((request, response) => {
     seen.push(`${request.method} ${request.url}`);
-    if (request.url === "/first") { response.writeHead(status, { location: "/next" }); response.end('{"what_to_do":"  "}'); }
-    else response.end("{}");
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk: string) => { body += chunk; });
+    request.on("end", () => {
+      bodies.push(body);
+      if (request.url === "/first") { response.writeHead(status, { location: "/next" }); response.end('{"what_to_do":"  "}'); }
+      else response.end("{}");
+    });
   });
   const url = await listen(server);
   try {
     const result = await redirectPolicyFetch(fetch, guidedRedirectPolicy)(`${url}/first`, { method: "POST", body: "body" });
     expect(result.status).toBe(200);
     expect(seen).toEqual(["POST /first", `${status === 307 || status === 308 ? "POST" : "GET"} /next`]);
+    expect(bodies).toEqual(["body", status === 307 || status === 308 ? "body" : ""]);
     await result.text();
   } finally { await close(server); }
 });

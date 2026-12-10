@@ -17,7 +17,7 @@ export interface TmuxOptionDefaultsDeps {
    * OPR.0.4.6.02 S1 — platform selector for the server-scope `copy-command`
    * table. Defaults to `process.platform`; injectable for the scope tests.
    */
-  platform?: NodeJS.Platform;
+  platform?: NodeJS.Platform | undefined;
   /**
    * OPR.0.4.6.02 S1 — cheap `command -v <bin>` probe for the linux
    * copy-command fallback chain. Defaults to a real shell probe; injectable

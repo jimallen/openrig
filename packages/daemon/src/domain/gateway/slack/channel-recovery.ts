@@ -28,7 +28,7 @@ export class ChannelRecovery {
   private readonly store: ChannelCoverageStore;
   private readonly now: () => number;
   private coverage?: ChannelCoverage;
-  private pass?: Promise<void>;
+  private pass: Promise<void> | undefined;
   private stopped = false;
   private state = "not-started";
   private reason: string | undefined;

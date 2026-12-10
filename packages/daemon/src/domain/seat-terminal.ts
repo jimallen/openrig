@@ -104,9 +104,9 @@ export type BlockedDeliveryPolicy = "refuse" | "allow";
 
 export interface SeatDelivery {
   /** The guard every delivery to a managed seat goes through. Absent: unguarded (tests, a bare daemon). */
-  deliveryGuard?: SeatDeliveryGuard;
+  deliveryGuard?: SeatDeliveryGuard | undefined;
   /** The held-message pump's hand-off. Absent: the pump is off. */
-  messageHandOff?: MessageHandOff;
+  messageHandOff?: MessageHandOff | undefined;
   /** Hand a message to the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
   sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean; blocked?: BlockedDeliveryPolicy }): Promise<TerminalResult>;
   /** Press named keys in the seat's terminal. */
@@ -155,7 +155,7 @@ export interface SessionLifecycle {
   respawnPane(
     paneTarget: string,
     command?: string,
-    opts?: { cwd?: string; env?: Record<string, string>; unsetEnv?: readonly string[] } & SeatLaunchHints,
+    opts?: { cwd?: string | undefined; env?: Record<string, string>; unsetEnv?: readonly string[] } & SeatLaunchHints,
   ): Promise<TerminalResult>;
   /** The launch's binding is complete: a fresh managed session is no longer treated as just launched. */
   finishLaunchBinding(session: string): void;

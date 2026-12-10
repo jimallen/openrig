@@ -328,8 +328,8 @@ export interface ClaudeHopDeps {
   eligibility(seat: string): Promise<NativeEligibility>;
   writeToSeat(endpoint: NativeEndpointRow, sender: string, text: string): Promise<"none" | "all" | "partial">;
   spool?: SeatSpool;
-  foregroundGroup?: ForegroundGroupOf;
-  now?: () => number;
+  foregroundGroup?: ForegroundGroupOf | undefined;
+  now?: (() => number) | undefined;
   /** Tests of the on state. Everything else takes `CLAUDE_SPOOL_ROUTE`. */
   spoolRoute?: boolean;
   /** How long a long message waits for a socket before it goes in inline parts. Default `LONG_INLINE_AFTER_MS`. */
@@ -557,8 +557,8 @@ export interface CodexHopDeps {
   client: HopClient;
   input: HcHopInput;
   spool?: SeatSpool;
-  foregroundGroup?: ForegroundGroupOf;
-  socket?: CodexSeatServer;
+  foregroundGroup?: ForegroundGroupOf | undefined;
+  socket?: CodexSeatServer | undefined;
   inRollout?: (seat: string, marker: SeatMarker) => boolean | null;
   inGate?: (seat: string, marker: SeatMarker) => boolean;
 }

@@ -65,8 +65,8 @@ export interface StuckExceptionDeps {
     exceptionClass: WorkflowExceptionClass,
     boundRig?: string | null,
   ) => ExceptionRoute | null;
-  humanFallbackSeat?: WorkflowHumanDestination;
-  log?: (line: string) => void;
+  humanFallbackSeat?: WorkflowHumanDestination | undefined;
+  log?: ((line: string) => void) | undefined;
 }
 
 export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureStuckExceptionItem {

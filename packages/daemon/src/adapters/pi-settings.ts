@@ -203,7 +203,7 @@ export function preflightPiSkillsSettings(opts: {
   stateRoot: string;
   agentDir: string;
   skills: readonly PiSkillOverride[] | undefined;
-  fsOps?: PiSettingsFs;
+  fsOps?: PiSettingsFs | undefined;
 }): { ok: true } | { ok: false; error: string } {
   if (opts.skills === undefined) return { ok: true };
   if (!normalizePiSkills(opts.skills)) {
@@ -240,7 +240,7 @@ export function preflightPiSkillsSettings(opts: {
 export function preflightPiProjectSkillsSettings(opts: {
   cwd: string;
   skills: readonly PiSkillOverride[] | undefined;
-  fsOps?: PiSettingsFs;
+  fsOps?: PiSettingsFs | undefined;
 }): { ok: true } | { ok: false; error: string } {
   if (opts.skills === undefined) return { ok: true };
   if (!normalizePiSkills(opts.skills)) {
@@ -287,7 +287,7 @@ export function applyPiSkillsSettings(opts: {
   stateRoot: string;
   agentDir: string;
   skills: readonly PiSkillOverride[] | undefined;
-  fsOps?: PiSettingsFs;
+  fsOps?: PiSettingsFs | undefined;
   tempSuffix?: () => string;
 }): ApplyPiSkillsSettingsResult {
   if (opts.skills === undefined) return { ok: true, wrote: false, changed: false };
@@ -309,7 +309,7 @@ export function applyPiSkillsSettings(opts: {
 export function applyPiProjectSkillsSettings(opts: {
   cwd: string;
   skills: readonly PiSkillOverride[] | undefined;
-  fsOps?: PiSettingsFs;
+  fsOps?: PiSettingsFs | undefined;
   tempSuffix?: () => string;
 }): ApplyPiSkillsSettingsResult {
   if (opts.skills === undefined) return { ok: true, wrote: false, changed: false };

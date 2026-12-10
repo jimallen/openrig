@@ -93,7 +93,7 @@ export interface WorkflowRuntimeDeps {
   /** Environment values read once at the composition root (workspaces-egy6.13). */
   ambient?: WorkflowAmbient;
   /** The workspace repository the workflow guidance locates a catalog's work tree through (startup.ts hands the node adapter); none handed: unavailable. */
-  workspaceRepository?: WorkspaceRepository;
+  workspaceRepository?: WorkspaceRepository | undefined;
   /** Filesystem port for workflow guidance and planning context readers (wired by composeWorkflowRuntime). */
   guidanceFiles: WorkflowGuidanceFiles;
   /** Filesystem port for project lifecycle manifest compilation (wired by composeWorkflowRuntime). */
@@ -116,7 +116,7 @@ export interface WorkflowRuntimeDeps {
     queueRepo: QueueRepository;
     instanceStore: WorkflowInstanceStore;
     trailLog: WorkflowStepTrailLog;
-    watchdogJobsRepo?: WatchdogJobsRepository;
+    watchdogJobsRepo?: WatchdogJobsRepository | undefined;
   }) => WorkflowRuntimeCommitter;
   /** The stored workflow specs the spec cache reads and writes (wired over the runtime's connection where it is composed). */
   workflowSpecs: WorkflowSpecs;
@@ -124,7 +124,7 @@ export interface WorkflowRuntimeDeps {
   inventory: SeatInventory;
   eventBus: EventBus;
   queueRepo: QueueRepository;
-  now?: () => Date;
+  now?: (() => Date) | undefined;
   /**
    * OPR.0.4.6.WF1 FR-3: when supplied, instantiate + handoff
    * projections auto-arm the per-instance workflow-keepalive watchdog
@@ -155,7 +155,7 @@ export interface InstantiateInput {
    * Override default entry-step owner. v1 falls back to spec
    * preferred_targets[0] for the entry step's role.
    */
-  entryOwnerSession?: string;
+  entryOwnerSession?: string | undefined;
   /**
    * OPR.0.4.6.FAC1 (AC-1): the rig this instance binds to. Overrides
    * the spec's `target.rig` DEFAULT; the effective binding
@@ -163,7 +163,7 @@ export interface InstantiateInput {
    * `WorkflowInstance.boundRig` and scopes role-capability resolution.
    * Absent AND no spec default = unbound (today's behavior).
    */
-  targetRig?: string;
+  targetRig?: string | undefined;
   lifecycle?: {
     operationKey: string;
     compiledInputDigest: string;
@@ -353,8 +353,8 @@ export class WorkflowRuntime {
     rootObjective: string;
     createdBySession: string;
     identityProvenance?: IdentityProvenance | null;
-    entryOwnerSession?: string;
-    targetRig?: string;
+    entryOwnerSession?: string | undefined;
+    targetRig?: string | undefined;
   }): Promise<InstantiateResult & { compilation: LifecycleCompilation }> {
     if (this.recoverOperation(input.operationKey)?.kind === "revision") {
       throw new WorkflowProjectorError("lifecycle_operation_conflict", "This key already records a graph revision; inspect workflow operation before choosing a new creation key.");
@@ -1153,8 +1153,8 @@ export class WorkflowRuntime {
    */
   async resume(input: {
     instanceId: string;
-    occurrenceId?: string;
-    decision?: string;
+    occurrenceId?: string | undefined;
+    decision?: string | undefined;
     actorSession: string;
     identityProvenance?: IdentityProvenance | null;
   }): Promise<{
@@ -1319,7 +1319,7 @@ export class WorkflowRuntime {
     instanceId: string,
     failedPacketId: QitemId,
     stepId: string,
-    input: { actorSession: string; decision?: string },
+    input: { actorSession: string; decision?: string | undefined },
   ): Array<{ qitemId: QitemId; transitionNote: string }> {
     const openItems = this.queueRepo.itemReads.workflowFailureExceptionIds(instanceId, failedPacketId);
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
@@ -1333,8 +1333,8 @@ export class WorkflowRuntime {
 
   private async resumeFailureOccurrence(input: {
     instanceId: string;
-    occurrenceId?: string;
-    decision?: string;
+    occurrenceId?: string | undefined;
+    decision?: string | undefined;
     actorSession: string;
     identityProvenance?: IdentityProvenance | null;
   }): Promise<{
@@ -1484,11 +1484,11 @@ export class WorkflowRuntime {
 
   async route(input: {
     instanceId: string;
-    packetId?: QitemId;
+    packetId?: QitemId | undefined;
     toSession: string;
     actorSession: string;
     identityProvenance?: IdentityProvenance | null;
-    reason?: string;
+    reason?: string | undefined;
   }): Promise<{
     instanceId: string;
     stepId: string | null;
@@ -1796,7 +1796,7 @@ export type WorkflowInstanceWithInspection = WorkflowInstanceWithDeadline & {
 function workflowInstantiateBody(input: {
   binding?: GuidanceInput["binding"];
   library?: GuidanceInput["library"];
-  openrigHome?: string;
+  openrigHome?: string | undefined;
   repository: WorkspaceRepository;
   files: WorkflowGuidanceFiles;
   spec: Pick<WorkflowSpec, "id" | "version" | "context_refs">;

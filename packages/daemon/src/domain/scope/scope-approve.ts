@@ -54,13 +54,13 @@ export interface ScopeApproveInput {
    *  window ever exists. */
   reApprove?: boolean;
   /** REQUIRED with reApprove (a reasoned deliberate act, never an accident). */
-  reason?: string | null;
+  reason?: string | null | undefined;
   /** The missions root the CALLER named (`rig scope --workspace`), absolute and
    *  already resolved client-side. When given it is the tree this approval
    *  stamps, so a second worktree of the same repo is stamped where the caller
    *  asked instead of in the daemon's own workspace (#995). Omitted (the TUI,
    *  MCP and pre-#995 clients) ⇒ the daemon's own root, as before. */
-  missionsRoot?: string | null;
+  missionsRoot?: string | null | undefined;
   /** PLAN-LOCK ONLY — the stamper's EXPLICIT locked-artifact set (slice-relative paths). When
    *  present it REPLACES the derived default entirely: the set is chosen, not inherited. Each path
    *  must exist in the slice directory. Ignored for delivery/mission approvals. */
@@ -89,7 +89,7 @@ export interface ScopeApproveResult {
 
 export class ScopeApproveError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,

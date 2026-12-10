@@ -228,7 +228,7 @@ describe("env routes", () => {
     const res = await app.request("/api/rigs/rig-1/env/down", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body,
+      ...(body === undefined ? {} : { body }),
     });
     expect(res.status).toBe(200);
     expect(capturedOpts).toBeUndefined();

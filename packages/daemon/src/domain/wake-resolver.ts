@@ -20,7 +20,7 @@ export interface WakeSessionRow {
 export interface WakeResolveInput {
   seat: string;
   /** 1 = newest tenure (default), 2 = next-older, … */
-  generation?: number;
+  generation?: number | undefined;
 }
 
 export interface KnownTenure {

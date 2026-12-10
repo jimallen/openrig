@@ -138,7 +138,7 @@ export class AgentImageError extends Error {
       | "image_pinned"
       | "runtime_mismatch"
       | "stats_write_failed";
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code:
       | "manifest_missing"

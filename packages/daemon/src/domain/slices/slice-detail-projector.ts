@@ -281,7 +281,7 @@ export interface SliceDetailProjectorOpts {
    *  workflow_instance's spec for spec-graph + phase + current-step
    *  projection. When omitted, the projector silently degrades to v0
    *  behavior (everything renders as before; v1 fields are null). */
-  workflowSpecCache?: WorkflowSpecCache;
+  workflowSpecCache?: WorkflowSpecCache | undefined;
   /** workspaces-pocg.9 U9a: the workflow instance store, asked which instance binds the slice (required: wired in startup.ts). */
   workflowInstances: WorkflowInstances;
   /** workspaces-pocg.9 U9c-1: the workflow step trail store, asked which step closed each packet (required: wired in startup.ts). */

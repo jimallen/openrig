@@ -82,9 +82,9 @@ export class BundleAuditWriter {
 /** Filters supported by the audit reader (subset of /api/bundles/history). */
 export interface BundleAuditFilters {
   /** When set, only return records whose targetRigName equals this value. */
-  rig?: string;
+  rig?: string | undefined;
   /** When set, only return records whose installedAt is >= this ISO timestamp. */
-  since?: string;
+  since?: string | undefined;
 }
 
 /** Reader for the bundle install audit JSONL file. */

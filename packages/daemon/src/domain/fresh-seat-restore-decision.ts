@@ -47,7 +47,7 @@ type LiveRig = { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: Lo
  */
 export function startupToValidateForSeat(
   deps: { startupRecords: SeatStartupRecords; rigNames: StartupRigNames; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; specReader?: SeatStartupSpecReader | null },
-  input: { rigId: RigId; logicalId: LogicalId; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: LogicalId[]; startupFrom?: StartupFrom; selectedCopy?: NodeStartupSnapshot | null },
+  input: { rigId: RigId; logicalId: LogicalId; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: LogicalId[] | undefined; startupFrom?: StartupFrom | undefined; selectedCopy?: NodeStartupSnapshot | null },
 ): FreshSeatStartupOverride {
   const rig = deps.rigRepo.getRig(input.rigId);
   const live = rig?.nodes.find((candidate) => candidate.logicalId === input.logicalId);

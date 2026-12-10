@@ -18,25 +18,25 @@ import {
 import type { StoredTime, TimeText } from "../time-values.js";
 
 export interface AuditQueryInput {
-  qitemId?: string;
-  actionVerb?: string;
-  actorSession?: string;
+  qitemId?: string | undefined;
+  actionVerb?: string | undefined;
+  actorSession?: string | undefined;
   /** ISO timestamp; rows with acted_at >= since are included. */
-  since?: TimeText;
+  since?: TimeText | undefined;
   /** ISO timestamp; rows with acted_at <= until are included. */
-  until?: TimeText;
+  until?: TimeText | undefined;
   /** Default 50; capped at 200. */
-  limit?: number;
+  limit?: number | undefined;
   /** Pagination cursor: returns rows whose action_id < beforeId. */
-  beforeId?: string;
+  beforeId?: string | undefined;
   /** OPR.0.4.4.19 FR-9 — the scope-approval target filters (the pinned
    *  audit_notes_json shape's read path). These make Packet 2's one-query
    *  UNVERIFIED-stamp cross-check real: filter by the stable scope target
    *  (tier + dot-ID + canonical path) and/or approval scope. */
-  scopeTier?: string;
-  scopeId?: string;
-  scopePath?: string;
-  approvalScope?: string;
+  scopeTier?: string | undefined;
+  scopeId?: string | undefined;
+  scopePath?: string | undefined;
+  approvalScope?: string | undefined;
 }
 
 export interface AuditQueryResult {
@@ -57,7 +57,7 @@ const MAX_LIMIT = 200;
 
 export class MissionControlAuditQueryError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,

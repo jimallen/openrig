@@ -540,7 +540,7 @@ export function resolvePluginSkills(input: {
   pluginId: string;
   pluginRoot: string;
   runtime: NativeRuntime;
-  pluginType?: PluginType;
+  pluginType?: PluginType | undefined;
   include?: readonly string[];
 }): { entries: CatalogSkill[]; warnings: string[] } {
   const pluginRoot = nodePath.resolve(input.pluginRoot);

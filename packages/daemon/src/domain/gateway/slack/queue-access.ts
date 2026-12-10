@@ -20,8 +20,8 @@ export interface QueueItem {
   tags?: string[] | null;
   state?: string | null;
   tier?: string | null;
-  humanIntent?: "decision" | "update" | null;
-  humanDetail?: string | null;
+  humanIntent?: "decision" | "update" | null | undefined;
+  humanDetail?: string | null | undefined;
   replyTo?: QitemId | null;
   humanQuestions?: HumanQuestion[] | null;
   summary?: string | null;

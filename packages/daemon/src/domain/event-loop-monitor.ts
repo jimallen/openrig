@@ -119,7 +119,7 @@ export class EventLoopMonitor {
   private started = false;
   private monotonicTick: number;
   private readonly monotonicNow: () => number;
-  private readonly onTick?: (at: number, previous: number) => void;
+  private readonly onTick: ((at: number, previous: number) => void) | undefined;
 
   constructor(opts: EventLoopMonitorOptions = {}) {
     this.now = opts.now ?? Date.now;

@@ -1223,7 +1223,7 @@ describe("git-worktree-shim", () => {
     const openrigHome = path.join(fakeOs, ".openrig");
     await fs.mkdir(openrigHome, { recursive: true });
 
-    const captured: Array<{ name: string; env?: Record<string, string> }> = [];
+    const captured: Array<{ name: string; env?: Record<string, string> | undefined }> = [];
     const createSession = vi.fn((name: string, _c?: string, env?: Record<string, string>) => {
       captured.push({ name, env });
       return Promise.resolve({ ok: true as const });

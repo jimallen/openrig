@@ -33,7 +33,7 @@ export interface LsofCwdsIo {
   openrigRootPids?(): Promise<ReadonlySet<number>> | ReadonlySet<number>;
   /** PIDs of live `lsof`/`ps` probe children currently spawned by OpenRig's darwin cwd adapter. */
   ownProbePids?(): ReadonlySet<number>;
-  details?: typeof processDetails;
+  details?: typeof processDetails | undefined;
 }
 
 /** Active child PIDs currently running via `systemCommandRunner` across all darwin cwd probes in this daemon. */

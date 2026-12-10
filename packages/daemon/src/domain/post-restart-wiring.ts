@@ -32,7 +32,7 @@ export interface PostRestartWiringOptions {
   readSwitch: () => boolean;
   log: (line: string) => void;
   /** Timing and clock overrides (tests, and the daemon option that shortens them). */
-  timing?: Pick<PostRestartDeps, "now" | "sleep" | "firstDelayMs" | "retryEveryMs" | "windowMs" | "waitForIdleMs">;
+  timing?: Pick<PostRestartDeps, "now" | "sleep" | "firstDelayMs" | "retryEveryMs" | "windowMs" | "waitForIdleMs"> | undefined;
 }
 
 export interface PostRestartWiring {

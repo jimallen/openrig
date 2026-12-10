@@ -26,25 +26,25 @@ export const OUTBOUND_OP = "post_message";
  *  qitemId rides along as the idempotency anchor (seen-state key + the H reconcile marker). */
 export interface OutboundPostPayload {
   qitemId: QitemId;
-  notificationKey?: string | null;
-  ownerNotificationKind?: string | null;
-  ownerNotificationLevel?: import("../../queue-transition-log.js").OwnerNotificationLevel | null;
-  humanIntent?: "decision" | "update" | null;
-  humanDetail?: string | null;
+  notificationKey?: string | null | undefined;
+  ownerNotificationKind?: string | null | undefined;
+  ownerNotificationLevel?: import("../../queue-transition-log.js").OwnerNotificationLevel | null | undefined;
+  humanIntent?: "decision" | "update" | null | undefined;
+  humanDetail?: string | null | undefined;
   /** #96: an update posted into this earlier qitem's thread (subsystem-resolved). */
-  replyTo?: QitemId | null;
-  humanQuestions?: import("../../human-questions.js").HumanQuestion[] | null;
-  summary?: string | null;
-  body?: string | null;
-  destinationSession?: string | null;
-  sourceSession?: string | null;
-  evidenceRef?: string | null;
+  replyTo?: QitemId | null | undefined;
+  humanQuestions?: import("../../human-questions.js").HumanQuestion[] | null | undefined;
+  summary?: string | null | undefined;
+  body?: string | null | undefined;
+  destinationSession?: string | null | undefined;
+  sourceSession?: string | null | undefined;
+  evidenceRef?: string | null | undefined;
   /** F: the loudness discriminators (interim rule: escalations mention, all else quiet). */
-  tier?: string | null;
-  tags?: string[] | null;
+  tier?: string | null | undefined;
+  tags?: string[] | null | undefined;
   /** #1013 — the row's state, so the renderer can tell a gate PARKED on a human
    *  (state=blocked) from the same row while an agent seat owns it. */
-  state?: string | null;
+  state?: string | null | undefined;
   /** v3 delivery-digest post metadata (set by delivery-digest-flush policy). */
   deliveryDigestPost?: boolean;
   digestId?: string;
@@ -62,7 +62,7 @@ export interface OutboundDriverDeps {
   /** Called by the delivery layer's ack path? No — the WIRE acks; the driver learns success by
    *  the seen-store the delivery layer marks. This callback seam is for tests observing sweeps. */
   onSweep?: (result: SweepResult) => void;
-  intervalMs?: number;
+  intervalMs?: number | undefined;
   log?: (msg: string) => void;
 }
 

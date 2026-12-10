@@ -52,7 +52,7 @@ function fullGate(overrides: Partial<Record<"guard" | "qa" | "rev1-r1" | "rev1-r
   const base = { guard: "CLEAR", qa: "PASS", "rev1-r1": "CLEAR", "rev1-r2": "CLEAR" } as const;
   return (Object.keys(base) as Array<keyof typeof base>)
     .filter((r) => overrides[r] !== undefined ? overrides[r] !== null : true)
-    .map((r) => artifact({ artifactType: r, verdict: r in overrides ? overrides[r] : base[r] }));
+    .map((r) => artifact({ artifactType: r, verdict: overrides[r] ?? base[r] }));
 }
 
 function baseInputs(over: Partial<SliceComposeInputs> = {}): SliceComposeInputs {

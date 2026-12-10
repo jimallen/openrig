@@ -196,11 +196,11 @@ function writeInstallAudit(opts: {
   auditFsOps: BundleIo["fsOps"]["audit"];
   bundlePath: string;
   outcome: "success" | "failed" | "partial";
-  targetRigId?: RigId;
-  targetRigName?: string;
-  cliVersion?: string;
+  targetRigId?: RigId | undefined;
+  targetRigName?: string | undefined;
+  cliVersion?: string | undefined;
   bundleManifest?: Record<string, unknown>;
-  routingFailures?: Array<{ kind: string; error: string }>;
+  routingFailures?: Array<{ kind: string; error: string }> | undefined;
 }): void {
   try {
     const writer = new BundleAuditWriter({
@@ -227,7 +227,7 @@ function writeInstallAudit(opts: {
 }
 
 /** Describe this artifact; inspecting an older archive never substitutes the current daemon's version. */
-function bundleBuildIdentity(manifest: { provenance?: BundleProvenance; configuration?: { id: string }; integrity?: { files: Record<string, string> }; assembler?: { openrigVersion: string; commit?: string } }, archiveHash: string | null) {
+function bundleBuildIdentity(manifest: { provenance?: BundleProvenance | undefined; configuration?: { id: string } | undefined; integrity?: { files: Record<string, string> } | undefined; assembler?: { openrigVersion: string; commit?: string } | undefined }, archiveHash: string | null) {
   return {
     source: manifest.provenance?.source ?? null,
     configurationId: manifest.configuration?.id ?? null,

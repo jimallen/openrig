@@ -156,7 +156,7 @@ export interface StubRunnerLaunchOpts {
    *  BOTH fresh and resume paths (floor is the usability default). */
   posture: "floor" | "full_bypass" | "auto";
   /** Exact resume token (a prior session marker) for the restore path. */
-  resumeToken?: string;
+  resumeToken?: string | undefined;
 }
 
 /** The command typed into the seat's tmux pane. The runner owns everything past

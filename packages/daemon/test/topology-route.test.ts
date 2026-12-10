@@ -45,7 +45,7 @@ function realFsOps() {
 interface BootstrapCall {
   sourceRef: string;
   sourceKind: string;
-  autoApprove?: boolean;
+  autoApprove?: boolean | undefined;
 }
 
 const databases: Database.Database[] = [];

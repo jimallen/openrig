@@ -57,8 +57,8 @@ export interface ReconcileSessionOptions {
   sessionName: string;
   /** Optional explicit disambiguation; when given they are authoritative and
    *  cross-checked against the session-name mapping. */
-  rigId?: RigId;
-  logicalId?: LogicalId;
+  rigId?: RigId | undefined;
+  logicalId?: LogicalId | undefined;
 }
 
 /** What reconciling a session asks of the terminal: the delivery guard, the pane it runs in and what that pane prints, and the session's options. */

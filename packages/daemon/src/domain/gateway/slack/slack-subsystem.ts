@@ -740,7 +740,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       ...(bot ? {
         // A stopped run posts nothing, and its rate-limit wait ends with the run: after a restart the click's
         // redelivery belongs to the new router, which must not race a stale retry from this one.
-        acknowledgeAnswer: async ({ channel, threadTs, text }: { channel?: string; threadTs: string; text: string }) => {
+        acknowledgeAnswer: async ({ channel, threadTs, text }: { channel?: string | undefined; threadTs: string; text: string }) => {
           const target = channel ?? cfg.channel;
           if (!target || runCtl.signal.aborted) return false;
           const r = await postChatMessage(bot, { channel: target, thread_ts: threadTs, text }, opts.transport, undefined,

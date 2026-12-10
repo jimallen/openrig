@@ -41,7 +41,7 @@ export interface StubRunnerArgs {
   cwd: string;
   launchId: string;
   posture: "floor" | "full_bypass" | "auto";
-  resumeToken?: string;
+  resumeToken?: string | undefined;
 }
 
 /** Parse the runner argv (the flags buildStubRunnerCommand emits). Pure. */
@@ -110,10 +110,10 @@ export const STUB_MID_TURN_DEATH_EXIT_CODE = 137;
 /** The seat's activity identity (mirror pi-runner). runtime is always "stub". */
 export interface StubActivityIdentity {
   sessionName: string;
-  nodeId?: string;
+  nodeId?: string | undefined;
   /** The occupant generation the launcher gives the seat (OPENRIG_OCCUPANT_GENERATION). The activity store resolves a hook without
    *  it to unknown (generation_unverifiable), so a stub seat sends it as pi-runner does (workspaces-mai). */
-  generation?: string;
+  generation?: string | undefined;
 }
 
 /** Build a canonical /api/activity/hooks payload — the SAME field shape the real

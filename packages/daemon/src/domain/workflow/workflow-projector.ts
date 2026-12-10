@@ -67,7 +67,7 @@ export function renderWorkflowProjectCommand(input: {
   instanceId: string;
   packetId: QitemId;
   ownerSession: string;
-  step?: Pick<WorkflowStepSpec, "acceptance">;
+  step?: Pick<WorkflowStepSpec, "acceptance"> | undefined;
 }): string {
   const base = `rig workflow project --instance ${input.instanceId} --current-packet ${input.packetId} --exit <handoff|waiting|done|failed> --actor-session ${input.ownerSession}`;
   const acceptance = input.step?.acceptance;
@@ -87,16 +87,16 @@ function workflowMethodLines(input: GuidanceInput): string[] {
  * carrying a stale packet id or owner forward in copied body text. */
 export function withWorkflowContinuation(input: {
   body: string;
-  contextRefs?: string[];
+  contextRefs?: string[] | undefined;
   binding?: GuidanceInput["binding"];
   library?: GuidanceInput["library"];
-  openrigHome?: string;
+  openrigHome?: string | undefined;
   repository: WorkspaceRepository;
   files: WorkflowGuidanceFiles;
   instanceId: string;
   packetId: QitemId;
   ownerSession: string;
-  step?: Pick<WorkflowStepSpec, "acceptance"> & { id?: string };
+  step?: Pick<WorkflowStepSpec, "acceptance"> & { id?: string } | undefined;
 }): string {
   const lines = input.body
     .split("\n")
@@ -146,7 +146,7 @@ export function nodeRuntimeOf(directory: WorkflowRigDirectory, session: string, 
 
 export class WorkflowProjectorError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,
@@ -166,11 +166,11 @@ export interface ProjectStepInput {
   /** What kind of exit closes this packet. */
   exit: WorkflowExitKind;
   /** Free-form closure result text (POC: --result). */
-  resultNote?: string;
+  resultNote?: string | undefined;
   /** For waiting exits: the blocker reference (qitem id, gate name). */
-  blockedOn?: string;
+  blockedOn?: string | undefined;
   /** Operator-supplied evidence for the closure record (audit). */
-  closureEvidence?: Record<string, unknown>;
+  closureEvidence?: Record<string, unknown> | undefined;
   /** Session that closed the packet (owner-as-author). */
   actorSession: string;
   /** workspaces-81xl / imsb: typed provenance stamp for actorSession (null = unstamped/daemon-initiated). */
@@ -181,7 +181,7 @@ export interface ProjectStepInput {
    * actor_role + role.preferred_targets[]. Required when no
    * preferred_targets are declared OR none are operator-resolvable.
    */
-  nextOwnerSession?: string;
+  nextOwnerSession?: string | undefined;
 }
 
 export interface ProjectStepResult {
@@ -211,7 +211,7 @@ export interface ProjectStepResult {
 /** Values the daemon reads from its process environment once, where it is composed, and hands the workflow domain (workspaces-egy6.13). */
 export interface WorkflowAmbient {
   /** The OpenRig home for `$OPENRIG_HOME/` catalog addresses; absent when the process names none. */
-  openrigHome?: string;
+  openrigHome?: string | undefined;
   /** Test-only: hold the step-advance transaction this long (ms) so a process-kill proof has a deterministic window. 0 or absent: no hold. */
   txnHoldMs?: number;
 }
@@ -225,8 +225,8 @@ export interface ProjectedPacketCreate {
   readonly priority: "routine" | "urgent";
   readonly tier: string;
   readonly tags: string[];
-  readonly summary?: string;
-  readonly evidenceRef?: string;
+  readonly summary?: string | undefined;
+  readonly evidenceRef?: string | undefined;
   readonly chainOfRecord: QitemId[];
   readonly identityProvenance: IdentityProvenance | null;
   readonly gatePark?: {
@@ -262,14 +262,14 @@ export interface ProjectedFailureException {
 export interface ProjectedPacketClose {
   readonly state: "handed-off" | "blocked" | "done";
   readonly closureReason: string;
-  readonly closureTarget?: string;
-  readonly handedOffTo?: string;
-  readonly blockedOn?: string;
+  readonly closureTarget?: string | undefined;
+  readonly handedOffTo?: string | undefined;
+  readonly blockedOn?: string | undefined;
   readonly transitionNote: string;
-  readonly wakeMaxSeconds?: number;
-  readonly wakeProgressEvidence?: Record<string, unknown>;
-  readonly wakeAfterSeconds?: number;
-  readonly wakeMessage?: string;
+  readonly wakeMaxSeconds?: number | undefined;
+  readonly wakeProgressEvidence?: Record<string, unknown> | undefined;
+  readonly wakeAfterSeconds?: number | undefined;
+  readonly wakeMessage?: string | undefined;
 }
 
 /** Post-write frontier/status snapshot read inside the DAG projection transaction. */
@@ -298,7 +298,7 @@ export interface LinearProjectionPlan {
   readonly identityProvenance: IdentityProvenance | null;
   readonly closePacket: ProjectedPacketClose;
   readonly nextPacket: ProjectedPacketCreate | null;
-  readonly txnHoldMs?: number;
+  readonly txnHoldMs?: number | undefined;
   readonly trailEntry: {
     readonly stepId: string;
     readonly stepRole: string;
@@ -318,13 +318,13 @@ export interface LinearProjectionPlan {
   };
   readonly instanceKeepalive?:
     | { readonly action: "arm"; readonly targetSession: string }
-    | { readonly action: "disarm"; readonly reason: string };
+    | { readonly action: "disarm"; readonly reason: string } | undefined;
   readonly stepClosedEvent: Extract<RigEvent, { type: "workflow.step_closed" }>;
   readonly terminalEvent:
     | Extract<RigEvent, { type: "workflow.completed" }>
     | Extract<RigEvent, { type: "workflow.failed" }>
     | null;
-  readonly failureException?: ProjectedFailureException;
+  readonly failureException?: ProjectedFailureException | undefined;
 }
 
 /** Atomic persistence plan for a dependency-graph (DAG) workflow step projection (workspaces-pocg.9.65, U9 Slice 2). */
@@ -335,7 +335,7 @@ export interface DependencyGraphProjectionPlan {
   readonly identityProvenance: IdentityProvenance | null;
   readonly closePacket: ProjectedPacketClose;
   readonly removeCurrentFrontierBinding: boolean;
-  readonly disarmPacketKeepaliveReason?: string;
+  readonly disarmPacketKeepaliveReason?: string | undefined;
   readonly nextPackets: readonly ProjectedPacketCreate[];
   readonly failureOccurrence?: {
     readonly stepId: string;
@@ -343,8 +343,8 @@ export interface DependencyGraphProjectionPlan {
     readonly hopCount: number;
     readonly hopsBaseline: number;
     readonly failureReason: string | null;
-  };
-  readonly failureException?: ProjectedFailureException;
+  } | undefined;
+  readonly failureException?: ProjectedFailureException | undefined;
   readonly nextFrontier: QitemId[];
   readonly decidePostWrite: (snapshot: DependencyGraphPostWriteSnapshot) => DependencyGraphPostWriteDecision;
   readonly frontierMeta: {
@@ -405,10 +405,10 @@ export class WorkflowProjector {
    *  itself). hostDefault is read LIVE per exception (dial flips apply
    *  to future items only). Absent = engine defaults (orchestrator-
    *  first chain with registered-human selection). */
-  private readonly exceptionDial?: {
+  private readonly exceptionDial: {
       hostDefault: () => "orchestrator" | "human_only" | null;
       humanFallbackSeat: WorkflowHumanDestination;
-    };
+    } | undefined;
   private readonly guidanceLibrary?: GuidanceInput["library"];
   private readonly ambient: WorkflowAmbient;
   private readonly guidanceFiles: WorkflowGuidanceFiles;
@@ -1851,7 +1851,7 @@ export function compileGate(
 
 function workflowHandoffBody(input: {
   library?: GuidanceInput["library"];
-  openrigHome?: string;
+  openrigHome?: string | undefined;
   repository: WorkspaceRepository;
   files: WorkflowGuidanceFiles;
   spec: WorkflowSpec;

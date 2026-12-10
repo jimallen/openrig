@@ -78,7 +78,7 @@ export interface ModelDivergenceMonitorDeps {
    *  into every readEffectiveModel call (lazy: a pass with every seat settled spawns nothing). */
   processCensus?: { cycleLister(): () => Promise<Array<{ pid: number; ppid: number; command: string }>> };
   /** In-daemon send to a session (the watchdog delivery seam). */
-  sendToSession: (sessionName: string, message: string, occurrenceId?: string) => Promise<{ ok: boolean; error?: string; outcome?: string }>;
+  sendToSession: (sessionName: string, message: string, occurrenceId?: string) => Promise<{ ok: boolean; error?: string | undefined; outcome?: string | undefined }>;
   /** The seat's own rig's orchestrator seats (session names). */
   resolveOrchSeats: (rigName: string) => string[];
   /** The configured operator seat (derived from config, never hardcoded). Null = unconfigured. */

@@ -85,7 +85,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
   });
 
   it("remote hostId: forwards the SAME body (minus hostId) with no Authorization (workspaces-06u5); origin's SUCCESS response passes through verbatim; LOCAL write contract untouched", async () => {
-    const capture: { url?: string; init?: RequestInit } = {};
+    const capture: { url?: string; init?: RequestInit | undefined } = {};
     const { app, localActs } = makeApp({
       fetchImpl: (url: string | URL | Request, init?: RequestInit) => {
         capture.url = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
@@ -116,7 +116,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
   });
 
   it("P21 forward PRESERVES claimed-era: a HEADERLESS (browser UI) action forwarded carries the claimed actor + X-OpenRig-Provenance=claimed:v1 — never upgraded to transport:v1", async () => {
-    const capture: { init?: RequestInit } = {};
+    const capture: { init?: RequestInit | undefined } = {};
     const { app, localActs } = makeApp({
       fetchImpl: (_url: string | URL | Request, init?: RequestInit) => {
         capture.init = init;

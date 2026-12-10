@@ -182,7 +182,11 @@ describe("ContextMonitor readiness ownership", () => {
       expect(state(session.id)).toMatchObject({ status: "running", startup_status: ready ? "ready" : "attention_required" });
       const inventory = inventoryOver(db).ofRig(rig.id);
       expect(inventory).toMatchObject([{ nodeId: node.id, startupStatus: ready ? "ready" : "attention_required" }]);
-      expect(compactNodeProjection(inventory.map((entry) => ({ ...entry })))).toMatchObject([{ startupStatus: ready ? "ready" : "attention_required" }]);
+      expect(compactNodeProjection(inventory.map((entry) => {
+        const { terminalActive, activityState, agentActivity, ...rest } = entry;
+        return { ...rest, ...(terminalActive === undefined ? {} : { terminalActive }),
+          ...(activityState === undefined ? {} : { activityState }), ...(agentActivity === undefined ? {} : { agentActivity }) };
+      }))).toMatchObject([{ startupStatus: ready ? "ready" : "attention_required" }]);
       expect(check).toHaveBeenCalledWith(expect.objectContaining({ nodeId: node.id, tmuxSession: session.sessionName }));
       const first = state(session.id);
       await monitor.pollOnce();

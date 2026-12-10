@@ -4,14 +4,16 @@
 import { describe, expect, it } from "vitest";
 import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 import { HERDR_APP_PANES_PER_PAGE, HerdrAppProvider } from "../src/domain/terminal/herdr-app-provider.js";
-import { TerminalService, type TerminalServiceDeps } from "../src/domain/terminal/terminal-service.js";
+import { TerminalService } from "../src/domain/terminal/terminal-service.js";
 import type { ComposedView } from "../src/domain/terminal/terminal-provider.js";
 import { PANES_PER_PAGE } from "../src/domain/terminal/view-composer.js";
+import { sessionName } from "../src/domain/session-name.js";
+import { logicalId } from "../src/domain/logical-id.js";
 
 const RIG = "big";
 const rows = Array.from({ length: 17 }, (_, i) => {
   const s = `seat-${String(i + 1).padStart(2, "0")}@${RIG}`;
-  return { canonicalSessionName: s, attachmentType: "hc" as const, tmuxSession: s, rigName: RIG, logicalId: `pod.s${i + 1}` };
+  return { canonicalSessionName: sessionName(s), attachmentType: "hc" as const, tmuxSession: sessionName(s), rigName: RIG, logicalId: logicalId(`pod.s${i + 1}`) };
 });
 
 function appFake(): { app: AppPort; commands: Array<{ command: string; args: Record<string, unknown> }> } {
@@ -48,7 +50,7 @@ function service(provider: HerdrAppProvider, seats = rows): TerminalService {
     listRigSeats: (r) => (r === RIG ? seats : null),
     listPodSeats: () => null, listScopeSeats: () => null, listRigNames: () => [RIG],
     resolveHost: () => null, hasSession: () => true,
-  } as TerminalServiceDeps);
+  });
 }
 
 describe("S08 — the rig opens as one Herdr space, 16 cells per tab", () => {
@@ -84,7 +86,7 @@ describe("S08 correction — catalog pages match the Herdr open", () => {
       ...(batch ? { listRigSeatsBatch: (names: string[]) => new Map(names.map((n) => [n, n === RIG ? ten : []])) } : {}),
       listPodSeats: () => null, listScopeSeats: () => null, listRigNames: () => [RIG],
       resolveHost: () => null, hasSession: () => true,
-    } as TerminalServiceDeps);
+    });
   }
 
   for (const batch of [false, true]) {

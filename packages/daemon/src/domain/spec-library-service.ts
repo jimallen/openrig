@@ -17,7 +17,7 @@ export interface SpecLibraryEntry {
   linkPath?: string;
   relativePath: string;
   updatedAt: string;
-  summary?: string;
+  summary?: string | undefined;
   hasServices?: boolean;
   /** Workflows in Spec Library v0 — workflow-only metadata (kind === "workflow"). */
   isBuiltIn?: boolean;

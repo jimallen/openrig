@@ -272,7 +272,7 @@ export function runPreMigrationBackup(
     appliedCount: number;
     pendingNames: readonly string[];
     now: Date;
-    keep?: string | number | null;
+    keep?: string | number | null | undefined;
   },
   port: PreMigrationBackupPort,
   log?: (message: string) => void,

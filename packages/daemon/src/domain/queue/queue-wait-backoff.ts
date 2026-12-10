@@ -17,8 +17,8 @@ interface WaitState {
   initialSeconds: number;
   maxSeconds: number;
   eventPending: boolean;
-  attentionRevision?: string;
-  notice?: { transition: number | null; attentionRevision?: string; at: string; deliveryStatus: string };
+  attentionRevision?: string | undefined;
+  notice?: { transition: number | null; attentionRevision?: string | undefined; at: string; deliveryStatus: string };
 }
 
 /** Opt-in to S01's explicit {scope, revision} input. The canonical reader owns
@@ -61,16 +61,16 @@ function blockerTransition(transitions: Pick<QueueTransitions, "lastMeaningfulOf
 }
 
 export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, input: {
-  previousJobId?: string;
+  previousJobId?: string | undefined;
   qitemId: QitemId;
   blocker: string | null;
-  evidence?: Record<string, unknown>;
+  evidence?: Record<string, unknown> | undefined;
   initialSeconds: number;
   maxSeconds: number;
   message: string;
   owner: string;
   actor: string;
-  proofFs?: ProofReadFs;
+  proofFs?: ProofReadFs | undefined;
 }): WatchdogJob {
   const prior = input.previousJobId ? jobs.getById(input.previousJobId) : null;
   const old = prior?.state === "active" ? readWait(prior) : null;

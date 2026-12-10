@@ -19,7 +19,7 @@ export interface OccupantInvalidator {
   invalidateRetiringOccupant(args: {
     retiringSessionName: SessionName;
     successorSessionName: SessionName;
-    retiringGeneration?: string;
+    retiringGeneration?: string | undefined;
   }): void;
 }
 

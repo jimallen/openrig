@@ -115,10 +115,10 @@ export function sanitizeUserToken(raw: string | null | undefined, isKnownSeat?: 
 }
 
 export interface NonSeatSenderInput {
-  label?: string | null;
-  host?: string | null;
-  osUser?: string | null;
-  isKnownSeat?: (name: string) => boolean;
+  label?: string | null | undefined;
+  host?: string | null | undefined;
+  osUser?: string | null | undefined;
+  isKnownSeat?: ((name: string) => boolean) | undefined;
 }
 
 /** Format a non-seat sender's display attribution (`shell:<who>:on:<host>` or `shell:on:<host>`).

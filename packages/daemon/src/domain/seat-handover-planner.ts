@@ -75,7 +75,7 @@ export class SeatHandoverPlanner {
   plan(input: {
     seatRef: string;
     reason?: string | null;
-    source?: string | null;
+    source?: string | null | undefined;
     operator?: string | null;
     dryRun?: boolean;
   }): SeatHandoverPlanResult {

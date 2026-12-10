@@ -10,7 +10,7 @@ export interface UpsertData {
   tmuxPane: string;
   tmuxWindow?: string;
   pid?: number;
-  cwd?: string;
+  cwd?: string | undefined;
   activeCommand?: string;
   runtimeHint: RuntimeHint;
   confidence: Confidence;

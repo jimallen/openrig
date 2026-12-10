@@ -106,7 +106,7 @@ export async function codexNetworkDefaultArg(
 
 export interface CodexNetworkReaderOptions {
   /** The PATH the seat's launch command runs with. */
-  launchPath?: string;
+  launchPath?: string | undefined;
   /** The HOME and CODEX_HOME the seat's session gets. */
   home?: string;
   codexHome?: string;

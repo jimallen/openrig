@@ -40,7 +40,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
   private readonly queueRepo: QueueRepository;
   private readonly instanceStore: WorkflowInstanceStore;
   private readonly trailLog: WorkflowStepTrailLog;
-  private readonly watchdogJobsRepo?: WatchdogJobsRepository;
+  private readonly watchdogJobsRepo: WatchdogJobsRepository | undefined;
   constructor(
     db: Database.Database,
     queueRepo: QueueRepository,

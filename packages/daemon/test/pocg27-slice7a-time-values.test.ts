@@ -69,8 +69,8 @@ function readInterfaceMethodParam(relPath: string, interfaceName: string, method
 
 describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () => {
   it("pins all 5 Slice 7a fields and port parameters to TimeText / Instant", () => {
-    expect(readInterfaceProp("../src/domain/usage-samples.ts", "UsageSeriesQuery", "sinceIso")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/usage-samples.ts", "UsageSeriesQuery", "untilIso")).toBe("TimeText");
+    expect(readInterfaceProp("../src/domain/usage-samples.ts", "UsageSeriesQuery", "sinceIso")).toBe("TimeText | undefined");
+    expect(readInterfaceProp("../src/domain/usage-samples.ts", "UsageSeriesQuery", "untilIso")).toBe("TimeText | undefined");
     expect(readInterfaceMethodParam("../src/domain/usage-samples.ts", "UsageSamples", "appendContextSample", "capturedAt")).toBe("Instant");
     expect(readInterfaceMethodParam("../src/domain/usage-samples.ts", "UsageSamples", "appendProviderWindowSample", "capturedAt")).toBe("Instant");
     expect(readInterfaceProp("../src/domain/provider/claude-usage-windows.ts", "Snapshot", "at")).toBe("Instant");

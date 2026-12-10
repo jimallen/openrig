@@ -89,7 +89,7 @@ export const STAGE_CONTENT_HOLD_LAPSE_MS_DEFAULT = 90_000;
 export interface EnforcerInput {
   sessionName: string;
   /** Registered launch workspace, shared by the manual route and context monitor. */
-  cwd?: string | null;
+  cwd?: string | null | undefined;
   runtime: string | null;
   usedPercentage: number | null;
   transcriptPath?: string | null;
@@ -116,12 +116,12 @@ export type ManualCompactionStage =
 
 export interface ManualCompactionStatus {
   stage: ManualCompactionStage;
-  reason?: string;
+  reason?: string | undefined;
   updatedAt: number;
   /** GHOST-STAGE fix (a) — was this manual sequence started by a real OPERATOR (vs automation
    *  calling the manual verb)? Only an operator-initiated sequence is exempt from the disabled
    *  drain gate; automation is NOT exempt (PM pin — the exemption must not launder a drain). */
-  operatorInitiated?: boolean;
+  operatorInitiated?: boolean | undefined;
 }
 
 export type ManualCompactionOutcome =
@@ -300,8 +300,8 @@ function resolvePostCompactExtra(
 export function buildPostCompactRestorePrompt(input: {
   sessionName: string;
   openrigHome: string;
-  transcriptPath?: string | null;
-  sessionId?: string | null;
+  transcriptPath?: string | null | undefined;
+  sessionId?: string | null | undefined;
   postCompactInstruction?: string | null;
   postCompactInstructionFilePath?: string | null;
   ignoredWrongSeatExtra?: boolean;
@@ -427,15 +427,15 @@ export class ClaudeCompactionEnforcer {
   // Seat Messaging S4e: in memory, as the pump's own hold is: a restart takes it again from the persisted stage.
   private readonly contentLaneHolds = new Map<string, ContentLaneHold>();
   private readonly stageContentHoldLapseMs: number;
-  private readonly stageStore?: CompactionStageStore;
+  private readonly stageStore: CompactionStageStore | undefined;
   private readonly files: CompactionEnforcerFiles;
-  private readonly resolveOccupantGeneration?: (sessionName: string) => string | null;
-  private readonly onPostRestoreComplete?: (receipt: {
+  private readonly resolveOccupantGeneration: ((sessionName: string) => string | null) | undefined;
+  private readonly onPostRestoreComplete: ((receipt: {
     sessionName: string;
     occupantGeneration: string | null;
     postRestoreUsedPercentage: number;
     saturationBoundPercentage: number;
-  }) => Promise<void> | void;
+  }) => Promise<void> | void) | undefined;
 
   constructor(
     settingsStore: SettingsStore,
@@ -444,7 +444,7 @@ export class ClaudeCompactionEnforcer {
     host: Pick<HostEnvironment, "homeDir" | "openrigHome">,
     opts: {
       dedupWindowMs?: number;
-      openrigHome?: string;
+      openrigHome?: string | undefined;
       postCompactRestoreCooldownMs?: number;
       manualPrepWaitMs?: number;
       now?: () => number;
@@ -1107,7 +1107,7 @@ export class ClaudeCompactionEnforcer {
     this.persist(sessionName);
   }
 
-  private async sendPreparedCompact(input: EnforcerInput, attempt: PreparationAttempt, skipMap: boolean): Promise<{ok: boolean; reason?: string}> {
+  private async sendPreparedCompact(input: EnforcerInput, attempt: PreparationAttempt, skipMap: boolean): Promise<{ok: boolean; reason?: string | undefined}> {
     const check = () => {
       this.reconcilePreparations();
       if (this.pendingPreCompactPrep.get(input.sessionName) !== attempt || attempt.status !== "waiting" || attempt.controller.signal.aborted)

@@ -208,7 +208,7 @@ export class RigSpecSchema {
    * @param raw - parsed YAML object
    * @returns validation result
    */
-  static validate(raw: unknown, opts?: { externalQualifiedIds?: Iterable<string> }): ValidationResult {
+  static validate(raw: unknown, opts?: { externalQualifiedIds?: Iterable<string> | undefined }): ValidationResult {
     const errors: string[] = [];
     // OPR.0.5.3.3 — fail-open advisories (never affect `valid`); e.g. alias-form model pins.
     const advisories: string[] = [];

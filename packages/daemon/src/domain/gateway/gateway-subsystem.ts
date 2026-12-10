@@ -20,7 +20,7 @@ import type { OutboundDecision } from "./protocol.js";
 
 /** The in-process delivery outcome (mirrors the retired connector's DeliveryOutcome shape so
  *  the slice-11 delivery semantics carry over verbatim at cutover). */
-export type SubsystemDeliveryOutcome = { ok: true } | { ok: false; class: string; detail?: string };
+export type SubsystemDeliveryOutcome = { ok: true } | { ok: false; class: string; detail?: string | undefined };
 export type SubsystemDeliverFn = (decision: OutboundDecision) => Promise<SubsystemDeliveryOutcome>;
 
 /** What a wiring step yields: the live dispatcher, its teardown, and (optionally) the

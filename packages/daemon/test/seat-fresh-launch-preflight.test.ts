@@ -280,7 +280,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
   });
 
   describe("agy ambient isolation fences run before --stop", () => {
-    function setupAgyFixture(opts?: { platform?: string; perSeatHome?: boolean; includeDaemonHome?: boolean }) {
+    function setupAgyFixture(opts?: { platform?: string; perSeatHome?: boolean | undefined; includeDaemonHome?: boolean }) {
       const fakeHome = makeTempDir("q0o2-home-");
       const seatCwd = makeTempDir("q0o2-cwd-");
       const stateRoot = makeTempDir("q0o2-agy-state-");

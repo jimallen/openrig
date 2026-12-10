@@ -16,17 +16,45 @@
 import http from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
-import { WebSocketServer } from "ws";
+import WebSocket, { WebSocketServer } from "ws";
 import { rawHeaderOf, upgradeHostNeedsEarlyDecision } from "../middleware/browser-boundary.js";
 
 /** The `websocket` option for one `serve()` call. */
+type SendData = Parameters<WebSocket["send"]>[0];
+type SendOptions = Parameters<WebSocket["send"]>[1];
+type SendCallback = (err?: Error) => void;
+
+/** ws supports an omitted options argument; Hono's socket port models that call explicitly. */
+class HonoSocket extends WebSocket {
+  override send(data: SendData, callback?: SendCallback): void;
+  override send(data: SendData, options: SendOptions, callback?: SendCallback): void;
+  override send(data: SendData, options?: { compress?: boolean }): void;
+  override send(data: SendData, options?: SendOptions | SendCallback, callback?: SendCallback): void {
+    if (typeof options === "function") super.send(data, options);
+    else if (options === undefined) super.send(data, callback);
+    else super.send(data, options, callback);
+  }
+}
+
+function makeHonoSocketServer() {
+  return new WebSocketServer({ WebSocket: HonoSocket, noServer: true });
+}
+
+type HonoSocketServer = ReturnType<typeof makeHonoSocketServer>;
+
 export interface NodeWebSocketOption {
-  server: WebSocketServer;
+  server: HonoSocketServer & { options: { noServer: boolean } };
 }
 
 /** A fresh option for one listener. */
 export function newNodeWebSocketOption(): NodeWebSocketOption {
-  return { server: new WebSocketServer({ noServer: true }) };
+  const server = makeHonoSocketServer();
+  assertNoServerMode(server);
+  return { server };
+}
+
+function assertNoServerMode(server: HonoSocketServer): asserts server is HonoSocketServer & { options: { noServer: boolean } } {
+  if (server.options.noServer !== true) throw new Error("WebSocket server must use noServer mode");
 }
 
 type AppFetch = (request: Request, env: { incoming: IncomingMessage; outgoing: undefined }) => Response | Promise<Response>;

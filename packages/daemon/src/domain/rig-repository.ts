@@ -59,42 +59,42 @@ export function archiveWhereClause(col: string, filter?: RigArchiveFilter): stri
 }
 
 export interface NodeOptions {
-  role?: string;
-  runtime?: string;
-  model?: string;
-  effort?: string;
+  role?: string | undefined;
+  runtime?: string | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
   /** `remote_control: true` on the member: persisted so restore and successor launches know it. */
-  remoteControl?: boolean;
-  chrome?: boolean;
+  remoteControl?: boolean | undefined;
+  chrome?: boolean | undefined;
   /** `ask_in_modal: true` on the member: persisted so restore and successor launches know it. */
-  askInModal?: boolean;
+  askInModal?: boolean | undefined;
   /** `code_mode: true` on the member: persisted so restore, handover and the resume probe know it. */
-  codeMode?: boolean;
+  codeMode?: boolean | undefined;
   /** workspaces-gy8r: the task the add_member gate admitted this seat for (nodes.task_ref). Absent for a seat a spec path created. */
   taskRef?: TaskRef;
   /** The seat's own Claude config home, already canonical (claude-config-dir.ts): persisted as nodes.claude_config_dir. */
   claudeConfigDir?: string;
   /** A Pi seat's extra environment names (spec `env_passthrough`): persisted as nodes.env_passthrough. */
-  envPassthrough?: string[];
+  envPassthrough?: string[] | undefined;
   /** A Pi seat's model overrides (spec `model_overrides`): persisted as nodes.model_overrides (JSON text). */
-  modelOverrides?: PiModelOverrides;
+  modelOverrides?: PiModelOverrides | undefined;
   /** A Pi seat's `pi.link_operator_models` (OF-279): persisted as nodes.pi_link_operator_models (1; NULL = not declared). */
-  piLinkOperatorModels?: boolean;
+  piLinkOperatorModels?: boolean | undefined;
   /** A Pi seat's `pi.skills` (workspaces-sgwi): persisted as nodes.pi_skills (JSON array; NULL = not declared). */
-  piSkills?: readonly PiSkillOverride[];
-  codexConfigProfile?: string;
+  piSkills?: readonly PiSkillOverride[] | undefined;
+  codexConfigProfile?: string | undefined;
   /** OPR.0.4.8.3 Seam B: per-seat permission_policy REF (builtin:<name> or spec-relative path). */
-  permissionPolicy?: string;
-  cwd?: string;
-  surfaceHint?: string;
-  workspace?: string;
-  restorePolicy?: string;
-  packageRefs?: string[];
-  podId?: string;
+  permissionPolicy?: string | undefined;
+  cwd?: string | undefined;
+  surfaceHint?: string | undefined;
+  workspace?: string | undefined;
+  restorePolicy?: string | undefined;
+  packageRefs?: string[] | undefined;
+  podId?: string | undefined;
   agentRef?: string;
   profile?: string;
-  label?: string;
-  sessionSource?: SessionSourceSpec;
+  label?: string | undefined;
+  sessionSource?: SessionSourceSpec | undefined;
   resolvedSpecName?: string;
   resolvedSpecVersion?: string;
   resolvedSpecHash?: string;

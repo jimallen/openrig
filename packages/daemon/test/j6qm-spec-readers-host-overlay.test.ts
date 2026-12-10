@@ -610,7 +610,7 @@ ${extraHostsYaml}`,
   });
 
   it("N2: expansion launch applies hosts: overlay through resolveRigSpecForHost (pi launched on stu, base agy on unmatched host, ambiguous refuses)", async () => {
-    const launched: Array<{ runtime: string; model?: string }> = [];
+    const launched: Array<{ runtime: string; model?: string | undefined }> = [];
     const trackingAdapter = (runtime: string): RuntimeAdapter => ({
       runtime,
       listInstalled: () => Promise.resolve([]),
@@ -692,7 +692,7 @@ ${extraHostsYaml}`,
     expect(launched).toEqual([{ runtime: "pi", model: "gemini-app/gemini-neon" }]);
 
     // Unmatched host with readable host identity keeps base agy.
-    const unmatchedLaunched: Array<{ runtime: string; model?: string }> = [];
+    const unmatchedLaunched: Array<{ runtime: string; model?: string | undefined }> = [];
     const unmatchedAdapter = (runtime: string): RuntimeAdapter => ({
       runtime,
       listInstalled: () => Promise.resolve([]),

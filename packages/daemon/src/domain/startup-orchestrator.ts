@@ -102,9 +102,9 @@ export interface StartupInput {
   /** Session name for harness launch (used as --name flag). */
   sessionName?: SessionName;
   /** Resume token for restore path. Mutually exclusive with forkSource. */
-  resumeToken?: string;
+  resumeToken?: string | undefined;
   /** Runtime-native type for resumeToken (for example claude_id or codex_id). */
-  resumeType?: string;
+  resumeType?: string | undefined;
   /**
    * Fork-source for new-seat-from-prior-conversation path. Mutually
    * exclusive with resumeToken. v1: kind="native_id" only. The captured
@@ -209,7 +209,7 @@ export type StartupResult = { warnings?: string[] } & (
   // outcomes so restore-orchestrator's per-node mapping can populate
   // `attentionEvidence` on the RestoreNodeResult. Internal type only;
   // not persisted on the failure event.
-  | { ok: false; startupStatus: "attention_required" | "failed"; errors: string[]; evidence?: string; recovery?: string; missingConversation?: true;
+  | { ok: false; startupStatus: "attention_required" | "failed"; errors: string[]; evidence?: string | undefined; recovery?: string; missingConversation?: true;
       /** workspaces-l6g3: the Claude background session the conversation is running in, when that is why the resume was refused. */
       backgroundSession?: string;
       /** workspaces-o9o.3: the pane's last lines (redacted), TRANSIENT: callers show it and never store it. `errors` (which
@@ -220,8 +220,8 @@ export type StartupResult = { warnings?: string[] } & (
 export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, "hasSession">;
 
 interface StartupOrchestratorDeps {
-  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
-  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
+  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter | undefined;
+  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence | undefined;
   startupContext: StartupContextWriter;
   /** Generation-scoped launch evidence, on this orchestrator's connection. */
   launchObservations: AppliedLaunchObservationWriter;
@@ -238,19 +238,19 @@ interface StartupOrchestratorDeps {
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
   /** Read file content for concrete-hint resolution. */
-  readFile?: (path: string) => string;
+  readFile?: ((path: string) => string) | undefined;
   /** workspaces-c2w: the shared guarded file reader a startup file flagged `guardedRead` (the rig culture overlay) is read through.
    *  Required: production passes adapters/node-guarded-file-reader.ts nodeGuardedReadOps. */
   guardedRead: GuardedReadOps;
   /** Sleep between paste and submit for tmux-driven TUIs. */
-  sleep?: (ms: number) => Promise<void>;
-  readinessSettings?: SettingsReader;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
+  readinessSettings?: SettingsReader | undefined;
   /** Process observation for a Claude resume launch's own record of its process (#1077). */
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   /** Wall clock for the guarded-send memo (R5); tests inject it. */
   now?: () => number;
   /** workspaces-sgoa: whether a seat's launch line is still pending in its shell (the host implements it). Absent: never told. */
-  launchLines?: LaunchLineObservation;
+  launchLines?: LaunchLineObservation | undefined;
   /** How long one text may take to reach the seat's gate (tests shorten it). */
   startupTextWaitMs?: number;
 }

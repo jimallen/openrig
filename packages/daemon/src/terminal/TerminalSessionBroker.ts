@@ -87,7 +87,7 @@ export interface BrokerOptions {
   /** File-tail poll interval (ms). Default 50. */
   pollMs?: number;
   /** Session-liveness probe interval (ms). Default 2000. */
-  livenessMs?: number;
+  livenessMs?: number | undefined;
   /** Canonical pane width. Default CANONICAL_COLS (90). */
   cols?: number;
   /** Canonical pane height. Default CANONICAL_ROWS (27). */
@@ -95,7 +95,7 @@ export interface BrokerOptions {
   /** Bounded size of the recent-output history ring in bytes. Default 64KB. */
   maxHistoryBytes?: number;
   /** Called when the broker has no remaining subscribers (or open failed). */
-  onEmpty?: (sessionName: SessionName) => void;
+  onEmpty?: ((sessionName: SessionName) => void) | undefined;
 }
 
 /** Client-driven input. There is deliberately NO resize message (FR-7). */
@@ -178,7 +178,7 @@ export class TerminalSessionBroker {
   private readonly cols: number;
   private readonly rows: number;
   private readonly maxHistoryBytes: number;
-  private readonly onEmpty?: (sessionName: SessionName) => void;
+  private readonly onEmpty: ((sessionName: SessionName) => void) | undefined;
 
   private readonly subscribers = new Set<TerminalSubscriber>();
   // Subscribers whose attach is still in flight (awaiting the pipe open or their seed), not yet in `subscribers` (workspaces-6pvj).

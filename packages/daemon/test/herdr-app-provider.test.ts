@@ -218,10 +218,10 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
   });
 
   describe("the layout is the domain's, mapped from the tool's wire answer (the boundary contains the wire)", () => {
-    interface WireTerminal { terminal?: string; pane?: string; pane_id?: string; cwd?: string }
-    interface WireTab { id?: string; name: string; extra: number; terminals?: WireTerminal[]; views?: WireTerminal[] }
-    interface WireSpace { id?: string; name: string; extra: string; tabs?: WireTab[]; panels?: WireTab[] }
-    interface Wire { spaces?: WireSpace[]; workspaces?: WireSpace[] }
+    interface WireTerminal { terminal?: string; pane?: string; pane_id?: string | undefined; cwd?: string }
+    interface WireTab { id?: string; name: string; extra: number; terminals?: WireTerminal[]; views?: WireTerminal[] | undefined }
+    interface WireSpace { id?: string; name: string; extra: string; tabs?: WireTab[]; panels?: WireTab[] | undefined }
+    interface Wire { spaces?: WireSpace[]; workspaces?: WireSpace[] | undefined }
     const wireOf = (): Wire => ({ spaces: [{ id: "sp1", name: "rig:a", extra: "dropped", tabs: [{ id: "tb1", name: "lead", extra: 1, terminals: [{ terminal: "t1", pane: "pn1", cwd: "/x" }, { terminal: "t2", pane: "pn2" }] }] }] });
     const firstSpace = (w: Wire): WireSpace => w.spaces![0]!;
     const firstTab = (w: Wire): WireTab => firstSpace(w).tabs![0]!;

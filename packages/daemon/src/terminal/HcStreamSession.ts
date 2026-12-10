@@ -21,7 +21,7 @@ import type { SessionName } from "../domain/session-name.js";
 
 /** The part of HcViewer the stream broker drives. */
 export interface BrokerStreamHost {
-  humanInput?<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  humanInput?: (<T>(name: string, fn: () => Promise<T>) => Promise<T>) | undefined;
   view(target: string, handlers: ViewHandlers): Promise<ViewOpen>;
   /** Plain history and screen text, for the scroll-back window. */
   readHistory(target: string, lines: number): Promise<string | null>;
@@ -64,7 +64,7 @@ function clip(reason: string): string {
 export class HcStreamSession {
   readonly sessionName: SessionName;
   private readonly host: BrokerStreamHost;
-  private readonly onEmpty?: (sessionName: SessionName) => void;
+  private readonly onEmpty: ((sessionName: SessionName) => void) | undefined;
   private readonly seats = new Map<TerminalSubscriber, Seat>();
   // Subscribers whose view is still opening, not yet in `seats` (workspaces-8cq1, the rule 6pvj gave the tmux broker). A detach
   // of one withdraws it here; when its open resumes it is never added, its view is closed, and the session ends if nobody else

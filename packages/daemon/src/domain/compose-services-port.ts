@@ -29,7 +29,7 @@ export interface ComposeLogsResult {
 export interface ComposeProject {
   composeFile: string;
   projectName: string;
-  profiles?: string[];
+  profiles?: string[] | undefined;
 }
 
 export interface ComposeServicesPort {

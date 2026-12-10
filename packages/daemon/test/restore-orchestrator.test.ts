@@ -235,8 +235,8 @@ describe("RestoreOrchestrator", () => {
   function seedRigAndSnapshot(opts?: {
     edges?: { sourceLogical: string; targetLogical: string; kind: string }[];
     nodes?: { logicalId: string; role: string; runtime: string; cwd?: string }[];
-    resumeType?: string;
-    resumeToken?: string | null;
+    resumeType?: string | undefined;
+    resumeToken?: string | null | undefined;
     restorePolicy?: string;
     withCheckpoint?: string; // node logicalId to add checkpoint to
     withBinding?: string; // node logicalId to add binding to
@@ -4193,7 +4193,7 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
+    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string | undefined }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
       .mockResolvedValueOnce({ ok: false as const, error: "Claude resume failed: no conversation found for the requested session", recovery: "retry_fresh", missingConversation: true as const })
       .mockResolvedValueOnce({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" });
     const mockAdapter = {
@@ -4273,7 +4273,7 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
+    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string | undefined }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
       .mockResolvedValueOnce({ ok: false as const, error: "Codex resume failed: no saved session found for the requested session", recovery: "retry_fresh", missingConversation: true as const })
       .mockResolvedValueOnce({ ok: true as const, resumeToken: "fresh-codex-token", resumeType: "codex_id" });
     const mockAdapter = {
@@ -4310,7 +4310,7 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
+    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string | undefined }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
       .mockResolvedValueOnce({ ok: false as const, error: "Codex resume failed: no saved session found for the requested session", recovery: "retry_fresh", missingConversation: true as const })
       .mockResolvedValueOnce({ ok: true as const, resumeToken: "stable-codex-token", resumeType: "codex_id" });
     const mockAdapter = {

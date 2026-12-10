@@ -35,7 +35,7 @@ export interface GenerationNodeLookup {
 }
 
 export interface SeatDirectory {
-  fate(seat: string, target?: { readonly generation: string | null; readonly acceptedAt: Instant | null; readonly admitted?: TargetNode; readonly previousOccupant?: string | null; readonly guardNodeId?: NodeId | null }): SeatFate;
+  fate(seat: string, target?: { readonly generation: string | null; readonly acceptedAt: Instant | null; readonly admitted?: TargetNode | undefined; readonly previousOccupant?: string | null; readonly guardNodeId?: NodeId | null }): SeatFate;
 }
 
 /** The identity a typing guard captured when it held a message. */

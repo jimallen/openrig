@@ -40,12 +40,12 @@ export interface CreateWorkflowInstanceInput {
     operationKey: string;
     compiledInputDigest: string;
     binding: Record<string, unknown>;
-  };
+  } | undefined;
 }
 
 export class WorkflowInstanceError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,

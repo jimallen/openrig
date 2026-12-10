@@ -90,9 +90,9 @@ export function nodeClaudeLspWrapperFsOps(): ClaudeLspWrapperFsOps {
  */
 export function resolveClaudeSeatConfigDir(opts: {
   seatConfigDir?: string | null;
-  explicitConfigDir?: string | null;
+  explicitConfigDir?: string | null | undefined;
   env?: NodeJS.ProcessEnv;
-  homedir?: string;
+  homedir?: string | undefined;
 }): string | null {
   if (opts.seatConfigDir) return opts.seatConfigDir;
   if (opts.explicitConfigDir) return opts.explicitConfigDir;

@@ -291,7 +291,7 @@ export function deriveCurrentWork(
 
   if (!missionsRoot) return refuse("no missions root configured");
 
-  const typed: { mission: string; slice: string; qitemId?: QitemId | null }[] = [];
+  const typed: { mission: string; slice: string; qitemId?: QitemId | null | undefined }[] = [];
   const conflicts: string[] = [];
   for (const r of rows) {
     if (r.state !== "in-progress") continue;

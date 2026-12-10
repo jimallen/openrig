@@ -49,7 +49,7 @@ const DAEMON_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 
 class RecordingSeatWriter extends SqliteSeatWriter {
   readonly boundSeats: SeatId[] = [];
-  readonly supersededSeats: Array<{ id: SeatId; clearBinding?: boolean }> = [];
+  readonly supersededSeats: Array<{ id: SeatId; clearBinding?: boolean | undefined }> = [];
   readonly replacedBindings: Array<{ id: SeatId; binding: SeatBindingExact | null; rollbackOfSessionId?: string }> = [];
   readonly supersededCurrentSeats: SeatId[] = [];
   readonly detachedSeats: SeatId[] = [];

@@ -139,7 +139,7 @@ interface RowEpisodeState {
   /** This seat's last reserve for the set, open or closed, when that wake is recorded as delivered (a
    *  reserve alone isn't proof of delivery) to the seat's current occupant. Null otherwise, or before
    *  its first wake. */
-  lastDelivered: { ts: string; transitionId?: number } | null;
+  lastDelivered: { ts: string; transitionId?: number | undefined } | null;
 }
 
 /** Derive the episode state for one idsHash from the primary row's transitions.
@@ -154,7 +154,7 @@ function rowEpisode(transitions: RowTransitionView[], idsHash: string, seat: str
   let openKey: string | null = null;
   let lastKey: string | null = null;
   let lastGeneration: string | null = null;
-  let lastReserve: { ts: string; transitionId?: number } | null = null;
+  let lastReserve: { ts: string; transitionId?: number | undefined } | null = null;
   let reserves = 0;
   // listTransitions returns oldest-first; walk newest-first.
   for (let i = transitions.length - 1; i >= 0; i--) {
@@ -194,7 +194,7 @@ function atOrBeforeReserve(ts: string, reserveTs: string): boolean {
  *  itself or a state change. Notes by other seats and system bookkeeping (this consumer's own
  *  reserve and close notes) aren't changes. A transition the view can't attribute counts as one, and
  *  so does a state with no baseline state to compare it with. */
-function changedSince(listTransitions: (qitemId: QitemId) => RowTransitionView[], ids: QitemId[], seat: string, since: { ts: string; transitionId?: number }): boolean {
+function changedSince(listTransitions: (qitemId: QitemId) => RowTransitionView[], ids: QitemId[], seat: string, since: { ts: string; transitionId?: number | undefined }): boolean {
   for (const id of ids) {
     let prior: string | undefined;
     for (const t of listTransitions(id)) {

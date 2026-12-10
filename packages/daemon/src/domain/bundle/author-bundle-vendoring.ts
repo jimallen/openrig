@@ -17,7 +17,7 @@ import {
  */
 export interface AuthorBundleCrossPrimitives {
   warnings?: string[];
-  preconditions?: BundlePrecondition[];
+  preconditions?: BundlePrecondition[] | undefined;
   skills?: string[];
   plugins?: BundlePluginReference[];
   workflowSpecs?: string[];

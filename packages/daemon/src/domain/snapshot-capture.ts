@@ -64,7 +64,7 @@ export class SnapshotCapture {
   logicalIdOf(nodeId: NodeId): string | undefined { return this.store.logicalIdOf(nodeId); }
 
   captureSnapshot(rigId: RigId, kind: string, opts?: {
-    intendedNodeIds?: NodeId[];
+    intendedNodeIds?: NodeId[] | undefined;
     /** N-C3: with this, a seat whose saved startup context has a column that is not JSON is captured with no copy
      *  (null) and reported here, instead of failing the whole capture. Every automatic capture passes it, through
      *  `captureSkippingUnreadable`; the manual `rig snapshot` capture does not. */

@@ -89,15 +89,15 @@ export interface MissionControlReadResult {
     rowCount: number;
     rigsRunningStaleCli?: number;
     rigsWithUnknownCliCapabilities?: number;
-    degradedFields?: string[];
-    sourceFallback?: string;
+    degradedFields?: string[] | undefined;
+    sourceFallback?: string | undefined;
   };
 }
 
 interface ReadLayerDeps {
   queueRepo: QueueRepository;
   viewProjector: ViewProjector;
-  streamStore?: StreamStore;
+  streamStore?: StreamStore | undefined;
   fleetCliCapability: MissionControlFleetCliCapability;
   /** Operator's default human-seat session for `my-queue`. */
   defaultOperatorSession?: string;
@@ -148,7 +148,7 @@ export class MissionControlReadLayer {
 
   async readView(
     viewName: MissionControlViewName,
-    opts?: { operatorSession?: string },
+    opts?: { operatorSession?: string | undefined },
   ): Promise<MissionControlReadResult> {
     switch (viewName) {
       case "my-queue":

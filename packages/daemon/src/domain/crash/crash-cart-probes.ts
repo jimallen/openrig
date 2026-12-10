@@ -13,8 +13,8 @@ import type { DaemonStateFile, HealthzProbe, HealthzProbeResult } from "./crash-
  *  as a terminal attempt (its code, typically absent, then counts — conservatively). */
 const MAX_WALK_DEPTH = 10; // real Undici chains are 2–3 deep; this is generous. Beyond it = UNRESOLVED.
 
-function collectTerminalAttempts(err: unknown): Array<{ code?: string; name?: string; unresolved?: boolean }> {
-  const attempts: Array<{ code?: string; name?: string; unresolved?: boolean }> = [];
+function collectTerminalAttempts(err: unknown): Array<{ code?: string | undefined; name?: string | undefined; unresolved?: boolean }> {
+  const attempts: Array<{ code?: string | undefined; name?: string | undefined; unresolved?: boolean }> = [];
   const onPath = new Set<object>(); // cycle detection by IDENTITY (a back-edge cannot be resolved)
   const visit = (e: unknown, depth: number): void => {
     // A non-object rejection (string/undefined/…) is not a resolvable terminal → unknown (non-refused).

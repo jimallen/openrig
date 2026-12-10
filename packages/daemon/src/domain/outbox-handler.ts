@@ -129,7 +129,7 @@ export function isUnconfirmedHcSend(res: { ok: boolean; reason?: string }): bool
   return !res.ok && (res.reason === "waiting_on_person" || res.reason === "delivery_outcome_unknown");
 }
 
-export function labelForTmuxSend(res: { ok: boolean; sent?: boolean; verified?: boolean; outcome?: string; reason?: string; path?: string; hcPending?: unknown }): OutboxOutcomeLabel {
+export function labelForTmuxSend(res: { ok: boolean; sent?: boolean; verified?: boolean; outcome?: string; reason?: string; path?: string | undefined; hcPending?: unknown }): OutboxOutcomeLabel {
   if (res.path === "hc") return labelForHcSend(res);
   if (res.outcome === "retained") return { path: "tmux", evidence: "retained", detail: res.reason ?? null };
   // workspaces-hkrk: the text was pasted and only its Enter failed, so it is in the pane. That is not a failed send (which
@@ -193,13 +193,13 @@ export interface OutboxEntry {
   /** workspaces-eb1z.2: the message that superseded this one under its sender's replace key (the Supersession). Absent on any other row. */
   supersededBy?: MessageId;
   /** Native comms step 1 (migration 117): present only on a database that has the columns; null = settled unlabelled. */
-  deliveryPath?: OutboxDeliveryPath | null;
+  deliveryPath?: OutboxDeliveryPath | null | undefined;
   ackEvidence?: OutboxAckEvidence | null;
   ackDetail?: string | null;
   /** Native comms step 3 (migration 118). The nonce is internal: routes must not return it. */
-  nativeNonce?: string | null;
-  nativeWrittenAt?: Instant | null;
-  nativeWrittenAtText?: string | null;
+  nativeNonce?: string | null | undefined;
+  nativeWrittenAt?: Instant | null | undefined;
+  nativeWrittenAtText?: string | null | undefined;
   nativeTranscriptPath?: string | null;
   /** Seat Messaging (migration 122): the id every attempt of this message carries. Differs from `outboxId` only on a native
    *  repeat's per-attempt row (`<id>.r<n>`). Older rows have none: their `outboxId` is their message id. */
@@ -231,29 +231,29 @@ export const OUTBOX_ORIGIN_MANUAL_RECORD_TAG = "origin:manual-record";
 
 export interface OutboxRecordInput {
   /** Refuse admission if the schema cannot persist the bound node. */
-  requireTargetNode?: boolean;
+  requireTargetNode?: boolean | undefined;
   /** Internal: this row deliberately uses the mixed-version unbound compatibility path. */
-  farBindingMode?: "far_unbound";
-  farRequestedSeat?: string;
-  outboxId?: string;
+  farBindingMode?: "far_unbound" | undefined;
+  farRequestedSeat?: string | undefined;
+  outboxId?: string | undefined;
   senderSession: string;
   destinationSession: string;
   body: string;
-  tags?: string[];
-  urgency?: string;
-  auditPointer?: string;
+  tags?: string[] | undefined;
+  urgency?: string | undefined;
+  auditPointer?: string | undefined;
   /** P21 §4 era-stamp: the route passes `transport:v1` (senderSession derived from the transport
    *  header chokepoint). Written onto the outbox row; absence = claimed-era. */
-  identityProvenance?: string | null;
+  identityProvenance?: string | null | undefined;
   /** Set only by the manual audit route; stamps OUTBOX_ORIGIN_MANUAL_RECORD_TAG onto the row. */
   origin?: "manual-record";
   /** Seat Messaging (migration 122). `messageId` defaults to the row's id. All are dropped on a database before 122. A row with a
    *  `messageState` is one the pump may carry: only the message ledger sets it. */
   messageId?: string;
-  messageClass?: SeatMessageClass;
+  messageClass?: SeatMessageClass | undefined;
   lane?: SeatMessageLane | null;
   occupantGeneration?: string | null;
-  messageState?: SeatMessageState;
+  messageState?: SeatMessageState | undefined;
 }
 
 export class OutboxHandlerError extends Error {

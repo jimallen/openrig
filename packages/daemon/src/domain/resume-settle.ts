@@ -31,7 +31,7 @@ export async function paneForegroundState(runtime: NativeRuntime, input: {
   session: string | null | undefined;
   pane?: string | null;
   tmux: PaneReader;
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   memo?: PresentMemo;
   now?: () => number;
 }): Promise<PaneForegroundState> {
@@ -67,9 +67,9 @@ export type SettledResume =
 export async function settleResume(runtime: NativeRuntime, input: {
   session: string;
   tmux: Pick<SeatTerminalSurface, "getPaneCommand" | "getPanePid" | "capturePaneContent"> & TerminalEndedHost;
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   sleep: (ms: number) => Promise<void>;
-  settleMs?: number;
+  settleMs?: number | undefined;
 }): Promise<SettledResume> {
   try {
     await input.sleep(input.settleMs ?? RESUME_SETTLE_MS);

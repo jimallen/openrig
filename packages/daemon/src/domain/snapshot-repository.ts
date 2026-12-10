@@ -203,7 +203,7 @@ export interface SnapshotData {
   checkpoints: Record<string, Checkpoint | null>;
   pods?: Pod[];
   continuityStates?: ContinuityState[];
-  nodeStartupContext?: Record<string, NodeStartupSnapshot | null>;
+  nodeStartupContext?: Record<string, NodeStartupSnapshot | null> | undefined;
   envReceipt?: EnvReceipt | null;
 }
 
@@ -219,9 +219,9 @@ interface PersistedProjectionEntry {
   sourcePath: string;
   resourcePath: string;
   absolutePath: string;
-  resourceType?: string;
-  mergeStrategy?: string;
-  target?: string;
+  resourceType?: string | undefined;
+  mergeStrategy?: string | undefined;
+  target?: string | undefined;
 }
 
 export interface NodeStartupSnapshot {

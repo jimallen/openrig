@@ -27,7 +27,7 @@ export interface AgentActivity {
   evidenceSource: AgentActivityEvidenceSource;
   sampledAt: Instant | TimeText;
   evidence: string | null;
-  eventAt?: Instant | TimeText | null;
+  eventAt?: Instant | TimeText | null | undefined;
   rawEvent?: string | null;
   rawSubtype?: string | null;
   /** workspaces-o9o.4: the tool call a PreToolUse/PostToolUse/PostToolUseFailure belongs to (Claude's tool_use_id, a runner's toolCallId), so
@@ -48,7 +48,7 @@ export interface AgentActivity {
    *  `unresolved` = null on either side, so the claim is DELIVERED carrying this honest label rather
    *  than dropped or bare-attributed (pm ruling 2026-08-08, the P21 claimed-era pattern). Absent when
    *  no resolver is wired (legacy clock-only path). */
-  generationProvenance?: "resolved" | "unresolved";
+  generationProvenance?: "resolved" | "unresolved" | undefined;
   /** OF-278: this wait is a question put to the human (Claude's AskUserQuestion dialog), whatever the hook that reported it was called. Survives
    *  the stale and generation transforms, which replace `reason`: a question open for hours must still read as one. */
   dialog?: "question";

@@ -34,7 +34,7 @@ export interface AssembleOptions {
    * for test determinism). Missing block = no provenance recorded
    * (backward compat).
    */
-  provenance?: BundleProvenance;
+  provenance?: BundleProvenance | undefined;
   /**
    * Optional Item-2 compatibility input. Caller declares minimum
    * daemon + CLI versions and optional schema_version reaffirmation.
@@ -42,7 +42,7 @@ export interface AssembleOptions {
    * install-time version check at /api/bundles/install (Checkpoint 3.3)
    * is a no-op for bundles without compatibility.
    */
-  compatibility?: BundleCompatibility;
+  compatibility?: BundleCompatibility | undefined;
 }
 
 /**

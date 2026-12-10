@@ -53,7 +53,7 @@ export class WatchdogScheduler {
   private readonly now: () => Date;
   private readonly setTimer: (cb: () => void, ms: number) => NodeJS.Timeout;
   private readonly clearTimer: (handle: NodeJS.Timeout) => void;
-  private readonly beforeTick?: () => void;
+  private readonly beforeTick: (() => void) | undefined;
   private readonly onTickError: (err: unknown) => void;
 
   private timer: NodeJS.Timeout | null = null;

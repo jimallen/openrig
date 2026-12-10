@@ -65,9 +65,9 @@ export interface PostRestartDeps {
     markIndeterminate: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
   };
   /** The pump's hand-off, read when a restore is handled: boot wires it after this notifier. Absent or null: the pump is off. */
-  handOff?: () => Pick<MessageHandOff, "takes" | "accept"> | null;
+  handOff?: (() => Pick<MessageHandOff, "takes" | "accept"> | null) | undefined;
   /** The seat's occupant now, or null when unknown. */
-  occupantGenerationOf?: (sessionName: string) => string | null;
+  occupantGenerationOf?: ((sessionName: string) => string | null) | undefined;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   /** Before the first attempt: the resumed process settles and registers its hooks (default 20 s). */
@@ -131,7 +131,7 @@ export class PostRestartNotifier {
    * judged replaced. `pumpOnly`: the restore is past the window (a daemon booting late). Only a seat the pump serves is handled, because the
    * pump has no window and carries the row until the gate records it; a seat with no gate keeps the loop and its window, so it is left alone.
    */
-  async onRestoreCompleted(event: { seq: number; rigId: RigId; result: RestoreResult; createdAt?: string; pumpOnly?: boolean }): Promise<PostRestartOutcome[]> {
+  async onRestoreCompleted(event: { seq: number; rigId: RigId; result: RestoreResult; createdAt?: string | undefined; pumpOnly?: boolean }): Promise<PostRestartOutcome[]> {
     if (!this.deps.enabled()) return [];
     const nodes = event.result.nodes.filter(needsPostRestartPrompt);
     if (nodes.length === 0) return [];

@@ -60,7 +60,7 @@ export interface DeliveryOutcome {
   /** `unconfirmed`: an hc send the core may still deliver (or whose reply was lost). Not a failure and not a delivery: it is not
    *  sent again, and its condition receipt is banked, because the next scan would otherwise queue the same wake a second time. */
   status: "ok" | "failed" | "retained" | "unconfirmed";
-  outboxIds?: string[];
+  outboxIds?: string[] | undefined;
   error?: string;
   reason?: string;
   /** Structured continuity custody was durably created or identified. */
@@ -118,7 +118,7 @@ interface WatchdogPolicyEngineDeps {
   /** The pump serves this seat, so a wake is durable once `deliver` commits its row. Absent: none is. */
   pumpCarries?: (session: string) => boolean;
   parseSpec?: PolicyContextParser;
-  now?: () => Date;
+  now?: (() => Date) | undefined;
   /**
    * PL-004 Phase D extension point (orch-ratified per slice IMPL):
    * additional policies to register alongside the Phase C built-in
@@ -144,7 +144,7 @@ interface WatchdogPolicyEngineDeps {
   resolveQueueWait?: (input: { jobId: string }) => PolicyEvaluation | null | undefined;
   /** Queue owns the lifecycle and schedule of its generated park timers. */
   isParkGeneratedTimer?: (input: { jobId: string }) => boolean;
-  onWakeAttempt?: (attempt: { jobId: string; deliveryStatus: string }) => void;
+  onWakeAttempt?: ((attempt: { jobId: string; deliveryStatus: string }) => void) | undefined;
   /** Where the engine names a failure it survives (default console.warn). Writes no history row, event or receipt. */
   log?: (line: string) => void;
 }
@@ -239,15 +239,15 @@ export class WatchdogPolicyEngine {
   private readonly historyLog: WatchdogHistory;
   private readonly eventBus: EventBus;
   private readonly deliver: DeliveryFn;
-  private readonly pumpCarries?: (session: string) => boolean;
+  private readonly pumpCarries: ((session: string) => boolean) | undefined;
   private readonly parseSpec: PolicyContextParser;
   private readonly now: () => Date;
   private readonly policies: Map<string, Policy>;
-  private readonly resolveTargetGeneration?: (sessionName: string) => string | null;
-  private readonly resolvePreDeliveryTerminalReason?: (input: { jobId: string }) => string | null;
+  private readonly resolveTargetGeneration: ((sessionName: string) => string | null) | undefined;
+  private readonly resolvePreDeliveryTerminalReason: ((input: { jobId: string }) => string | null) | undefined;
   private readonly resolveQueueWait?: WatchdogPolicyEngineDeps["resolveQueueWait"];
   private readonly isParkGeneratedTimer?: WatchdogPolicyEngineDeps["isParkGeneratedTimer"];
-  private readonly onWakeAttempt?: (attempt: { jobId: string; deliveryStatus: string }) => void;
+  private readonly onWakeAttempt: ((attempt: { jobId: string; deliveryStatus: string }) => void) | undefined;
   private readonly log: (line: string) => void;
 
   constructor(deps: WatchdogPolicyEngineDeps) {

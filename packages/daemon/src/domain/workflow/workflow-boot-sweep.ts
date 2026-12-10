@@ -57,7 +57,7 @@ export interface WorkflowBootSweepDeps {
    *  crash-surviving never-lost leg — re-detection re-creates a missed
    *  item). Optional so pre-WF-5 embedders keep working; startup wires
    *  the real closure. Failures are non-fatal to the sweep. */
-  ensureStuckExceptionItem?: EnsureStuckExceptionItem;
+  ensureStuckExceptionItem?: EnsureStuckExceptionItem | undefined;
   reconcileStuckExceptions?: () => number;
 }
 

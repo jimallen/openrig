@@ -34,8 +34,8 @@ export interface SeatStatusInput {
 export interface SeatStatusFields extends Pick<NodeInventoryEntry,
   "sessionStatus" | "startupStatus" | "storedStartupStatus" | "lifecycleState" | "heldReason" | "intentionallyStopped" | "activityState" | "terminalActive"> {
   identityVerdict?: Pick<SeatIdentityVerdict, "verdict" | "reason"> | null;
-  agentActivity?: Pick<AgentActivity, "state" | "reason"> | null;
-  modelErrorLoop?: { line: string } | null;
+  agentActivity?: Pick<AgentActivity, "state" | "reason"> | null | undefined;
+  modelErrorLoop?: { line: string } | null | undefined;
 }
 
 // workspaces-de3o: the needs-input rules moved here from ps-projection.ts, unchanged, so the status reads the one rule the rig count and

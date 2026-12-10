@@ -25,14 +25,14 @@ export interface WaitingItem {
  */
 /** Criteria for a creation-ordered queue listing. */
 export interface QueueListQuery {
-  states?: readonly string[];
+  states?: readonly string[] | undefined;
   activeOnly: boolean;
-  destinationSession?: string;
-  sourceSession?: string;
-  involving?: string;
-  rig?: string;
-  tag?: string;
-  targetRepo?: string;
+  destinationSession?: string | undefined;
+  sourceSession?: string | undefined;
+  involving?: string | undefined;
+  rig?: string | undefined;
+  tag?: string | undefined;
+  targetRepo?: string | undefined;
   attention: boolean;
   limit: number;
   activeFirst: boolean;
@@ -211,7 +211,7 @@ export interface ExecutionMissionRow {
 }
 
 /** Filter applied to Queue-backed built-in views. */
-export interface QueueViewOptions { rig?: string; includeFixtures: boolean; limit: number }
+export interface QueueViewOptions { rig?: string | undefined; includeFixtures: boolean; limit: number }
 export interface QueueViewItem { qitemId: QitemId; sourceSession: string; destinationSession: string; state: string; updatedAt: StoredTime }
 export interface RecentQueueViewItem extends QueueViewItem { priority: string; tier: string | null; body: string | null }
 export interface FounderQueueViewItem extends QueueViewItem { priority: string; tier: string | null }

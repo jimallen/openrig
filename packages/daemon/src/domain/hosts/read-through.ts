@@ -134,7 +134,7 @@ export interface ReadThroughForwardDeps {
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
   hostRegistryPath: () => string;
   /** The registry loader (tests swap it; production reads the registry). */
-  registryLoader?: () => ReturnType<typeof loadHostRegistry>;
+  registryLoader?: (() => ReturnType<typeof loadHostRegistry>) | undefined;
   /** The port to the origin daemon (workspaces-o9o.161); the adapter side decides its transport. */
   remoteDaemon: RemoteDaemonClient;
 }

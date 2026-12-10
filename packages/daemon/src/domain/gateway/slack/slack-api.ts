@@ -74,7 +74,7 @@ export interface WebApiResult {
   status: number;
   grantedScopes: string[]; // parsed from x-oauth-scopes response header (item 5)
   json: Record<string, unknown>;
-  error?: string;
+  error?: string | undefined;
 }
 
 /** S10 shape-fix — the per-method REQUEST SHAPE. Slack's read methods (conversations.info /
@@ -166,7 +166,7 @@ export async function getGrantedScopes(
   token: string,
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<{ ok: boolean; granted: string[]; error?: string }> {
+): Promise<{ ok: boolean; granted: string[]; error?: string | undefined }> {
   const r = await callWebApi("auth.test", token, {}, transport, timeoutMs);
   return { ok: r.ok, granted: r.grantedScopes, error: r.error };
 }
@@ -251,7 +251,7 @@ export interface ScopeVerdict {
   ok: boolean;
   granted: string[];
   missing: string[];
-  error?: string;
+  error?: string | undefined;
 }
 
 /** Item 5: verify the token actually HAS the required scopes (from the header, not config). */
@@ -274,7 +274,7 @@ export async function verifyChannelMembership(
   channel: string,
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<{ ok: boolean; isMember: boolean; name?: string; error?: string }> {
+): Promise<{ ok: boolean; isMember: boolean; name?: string | undefined; error?: string | undefined }> {
   const r = await callWebApi("conversations.info", token, { channel }, transport, timeoutMs, "get-query");
   if (!r.ok) return { ok: false, isMember: false, error: r.error };
   const ch = (r.json["channel"] ?? {}) as { is_member?: boolean; name?: string };
@@ -286,7 +286,7 @@ export async function openSocketConnection(
   appToken: string,
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<{ ok: boolean; url?: string; error?: string }> {
+): Promise<{ ok: boolean; url?: string; error?: string | undefined }> {
   const r = await callWebApi("apps.connections.open", appToken, {}, transport, timeoutMs);
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, url: r.json["url"] as string };
@@ -305,7 +305,7 @@ export async function getUploadURLExternal(
   length: number,
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<{ ok: boolean; uploadUrl?: string; fileId?: string; error?: string }> {
+): Promise<{ ok: boolean; uploadUrl?: string; fileId?: string; error?: string | undefined }> {
   const r = await callWebApi("files.getUploadURLExternal", token, { filename, length }, transport, timeoutMs, "form-post");
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, uploadUrl: r.json["upload_url"] as string, fileId: r.json["file_id"] as string };
@@ -340,7 +340,7 @@ export async function completeUploadExternal(
   input: { files: { id: string; title?: string }[]; channelId: string; threadTs?: string; initialComment?: string },
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string | undefined }> {
   const body: Record<string, unknown> = { files: input.files, channel_id: input.channelId };
   if (input.threadTs) body["thread_ts"] = input.threadTs;
   if (input.initialComment) body["initial_comment"] = input.initialComment;
@@ -360,7 +360,7 @@ export async function fetchRecentMessageTexts(
   limit = 100,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
   reconcileMarker?: string,
-): Promise<{ ok: boolean; texts: string[]; messages: { text: string; ts: string }[]; error?: string; incomplete?: string }> {
+): Promise<{ ok: boolean; texts: string[]; messages: { text: string; ts: string }[]; error?: string | undefined; incomplete?: string }> {
   const method = threadTs ? "conversations.replies" : "conversations.history";
   const messages: { text: string; ts: string }[] = [];
   const result = (ok: boolean, error?: string) => ({ ok, texts: messages.map((m) => m.text), messages, error });
@@ -400,12 +400,12 @@ export interface PostChatMessageInput {
   text: string; // notification fallback — always set (affordance-verified: keep a text arg on all posts)
   blocks?: unknown[];
   /** Thread reply: the PARENT message's ts (never a reply's ts — the affordance discriminator). */
-  thread_ts?: string;
+  thread_ts?: string | undefined;
 }
 
 export type PostChatMessageResult =
   | { ok: true; status: number; ts: string }
-  | { ok: false; status: number; error?: string };
+  | { ok: false; status: number; error?: string | undefined };
 
 /** The longest Retry-After `postChatMessage` waits for inline. A 429 means Slack
  *  rejected the post WITHOUT accepting it, so one bounded wait and one retry can

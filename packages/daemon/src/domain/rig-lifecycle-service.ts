@@ -51,7 +51,7 @@ export type RemoveNodeResult =
       warnings?: string[];
       /** #174: the session name belonged to another node's seat (logical id @ rig), so it was kept. */
       sessionKeptFor?: string;
-      fallbackDestination?: string;
+      fallbackDestination?: string | undefined;
       reroutedQitemIds: string[];
       /** workspaces-k5id (Jim, 2026-12-07): seat messages still open for the removed seat. The pump ends them undeliverable on its next pass
        *  and returns each to its sender with `seat <seat> was removed from rig <rig>`. */
@@ -64,7 +64,7 @@ export type RemoveNodeResult =
       code: "rig_not_found" | "node_not_found" | "active_qitems" | "fallback_not_running" | "fallback_in_target" | "kill_failed";
       error: string;
       activeQitemIds?: QitemId[];
-      fallbackDestination?: string;
+      fallbackDestination?: string | undefined;
       reroutedQitemIds?: string[];
     };
 
@@ -110,7 +110,7 @@ export type ShrinkPodResult =
       namespace: string;
       removedLogicalIds: LogicalId[];
       sessionsKilled: number;
-      fallbackDestination?: string;
+      fallbackDestination?: string | undefined;
       reroutedQitemIds: string[];
       /** OF-211: the seat messages still open for the removed members (each removal reports its own, as `rig remove` does, OF-209). They are not
        *  closed: they wait for a successor at the same address and go back to their senders only if the rig is archived first. */
@@ -131,7 +131,7 @@ export type ShrinkPodResult =
       code: "rig_not_found" | "pod_not_found" | "active_qitems" | "fallback_not_running" | "fallback_in_target" | "kill_failed";
       error: string;
       activeQitemIds?: QitemId[];
-      fallbackDestination?: string;
+      fallbackDestination?: string | undefined;
       reroutedQitemIds?: string[];
     };
 
@@ -157,7 +157,7 @@ export interface RigLifecycleDeps {
   storage: RigLifecycleStorage;
   rigRepo: RigRepository;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
-  sessionRecords?: SessionRecords;
+  sessionRecords?: SessionRecords | undefined;
   eventBus: EventBus;
   /** The rig record's atomic writes (the delete commit); checked at the SQLite composition edge. */
   rigRecords: RigRecords;
@@ -168,7 +168,7 @@ export interface RigLifecycleDeps {
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
   /** OF-208: erases a removed seat's attributed, shut-down simulators after the delete committed. */
-  simulatorLifecycle?: SimulatorLifecycle;
+  simulatorLifecycle?: SimulatorLifecycle | undefined;
   worktreeWarnings?: (rigId: RigId, nodeId: NodeId, sessionNames: readonly string[]) => Promise<string[]>;
 }
 
@@ -347,7 +347,7 @@ export class RigLifecycleService {
   async removeNode(
     rigId: RigId,
     nodeRef: string,
-    opts?: { fallbackDestination?: string },
+    opts?: { fallbackDestination?: string | undefined },
   ): Promise<RemoveNodeResult> {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {
@@ -482,7 +482,7 @@ export class RigLifecycleService {
   async shrinkPod(
     rigId: RigId,
     podRef: string,
-    opts?: { fallbackDestination?: string },
+    opts?: { fallbackDestination?: string | undefined },
   ): Promise<ShrinkPodResult> {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) {

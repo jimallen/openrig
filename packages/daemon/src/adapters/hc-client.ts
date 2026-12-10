@@ -30,7 +30,7 @@ export interface HcTerminal {
   turn?: number;
   /** The title the program set (schema `Terminal.title`, default ""). */
   title?: string;
-  status?: { state: string; kind?: string | null } | null;
+  status?: { state: string; kind?: string | null } | null | undefined;
   foreground?: { pid: number; name: string; argv: string[]; cwd: string } | null;
 }
 
@@ -292,7 +292,7 @@ export class HcClient {
   readonly socketPath: string;
   private readonly defaultTimeoutMs: number;
   private readonly enforcePin: boolean;
-  private readonly ownCheck?: HcHelloCheck;
+  private readonly ownCheck: HcHelloCheck | undefined;
   /** `enforcePin` is false only for the core watch's own probe (probeCore): the watch judges and pins that hello itself and must see a
    *  refused core as `present`. A structural test (hc-unchecked-connections.test.ts) fails on any other construction that turns it off.
    *  `ownCheck` (workspaces-87f): a further check every hello of this client must pass, beside the per-socket one; the core watch's own

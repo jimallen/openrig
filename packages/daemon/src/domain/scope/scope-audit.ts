@@ -69,7 +69,7 @@ export interface ScopeAuditInput {
   // caller has no proof-dir context; the check is inert (no false findings).
   // Media files (video/screenshot) are exempt by construction — callers list
   // .md artifacts only.
-  proofArtifacts?: Array<{ path: string; frontmatterRaw: string | null }>;
+  proofArtifacts?: Array<{ path: string; frontmatterRaw: string | null }> | undefined;
   // OPR.0.4.4.19 FR-10 (C7 backstop) — whether IMPLEMENTATION-PRD.md exists
   // at the slice root. Undefined = inert (caller has no fs context).
   implementationPrdExists?: boolean;

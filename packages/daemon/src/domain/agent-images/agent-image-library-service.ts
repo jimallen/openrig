@@ -195,7 +195,7 @@ export class AgentImageLibraryService {
    */
   recordConsumption(
     id: string,
-    optsOrNow?: { incrementForkCount?: boolean; now?: () => Date; root?: string } | (() => Date),
+    optsOrNow?: { incrementForkCount?: boolean; now?: () => Date; root?: string | undefined } | (() => Date),
   ): void {
     const opts = typeof optsOrNow === "function"
       ? { incrementForkCount: true, now: optsOrNow, choice: {} }

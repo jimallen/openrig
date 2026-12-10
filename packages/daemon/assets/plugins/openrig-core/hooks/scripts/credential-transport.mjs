@@ -446,11 +446,10 @@ function credentialFetch(fallback, ownership, locality, trustLoopback = false, p
 }
 async function followRedirects(input, init, hop, fallback, headers, policy, credentialed = false, initialUrl) {
   let url = initialUrl ?? new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-  let options = {
-    ...init,
-    method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
-    signal: init.signal ?? (input instanceof Request ? input.signal : void 0)
-  };
+  const signal = init.signal ?? (input instanceof Request ? input.signal : void 0);
+  let options = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase() };
+  if (signal === void 0) delete options.signal;
+  else options.signal = signal;
   const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
   let stripped = false;
   for (let redirects = 0; ; redirects++) {
@@ -480,7 +479,8 @@ async function followRedirects(input, init, hop, fallback, headers, policy, cred
       for (const name of ["authorization", "proxy-authorization", "cookie", SEAT_CREDENTIAL_HEADER]) headers.delete(name);
     }
     if (response.status === 303 && options.method !== "HEAD" || (response.status === 301 || response.status === 302) && options.method === "POST") {
-      options = { ...options, method: "GET", body: void 0 };
+      options = { ...options, method: "GET" };
+      delete options.body;
       for (const name of ["content-encoding", "content-language", "content-location", "content-type", "content-length"]) headers.delete(name);
     }
     await response.body?.cancel();

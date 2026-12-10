@@ -5,12 +5,12 @@ export interface TelemetrySource {
     bootEpoch: string | null;
 }
 export interface TelemetryRead {
-    cursor?: string;
-    start?: string;
-    limit?: string;
-    nodeId?: string;
-    rigId?: string;
-    qitemId?: string;
+    cursor?: string | undefined;
+    start?: string | undefined;
+    limit?: string | undefined;
+    nodeId?: string | undefined;
+    rigId?: string | undefined;
+    qitemId?: string | undefined;
 }
 export const TELEMETRY_LIMITS: { readonly rows: 128; readonly responseBytes: number; readonly recordBytes: 4096; readonly cursorBytes: 2048 } = { rows: 128, responseBytes: 128 * 1024, recordBytes: 4096, cursorBytes: 2048 } as const;
 export type Row = Record<string, string | null> & {
@@ -35,7 +35,7 @@ export interface TelemetryHistoryFacts {
     eventPage(after: bigint, through: bigint, limit: number): Row[];
     tenurePage(nodeId: string, after: bigint, through: bigint, limit: number, previous: boolean): Row[];
     /** Queue-transitions reader bound to the same snapshot as this history port (omitted when unwired). */
-    readonly queueTransitions?: QueueTransitionTelemetry;
+    readonly queueTransitions?: QueueTransitionTelemetry | undefined;
 }
 type Cursor = {
     v: 1;

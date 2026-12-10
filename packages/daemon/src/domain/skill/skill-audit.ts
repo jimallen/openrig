@@ -240,7 +240,7 @@ export interface SkillAuditResult {
 
 export function auditSkills(
   entries: SkillProvenanceEntry[],
-  opts: { files: SkillAuditFiles; mirrorDrift?: MirrorDriftResult; bundledSources?: BundledSkillSource[] },
+  opts: { files: SkillAuditFiles; mirrorDrift?: MirrorDriftResult | undefined; bundledSources?: BundledSkillSource[] },
 ): SkillAuditResult {
   const mirrorDriftFindings: AuditFinding[] = [];
   if (opts?.mirrorDrift?.stale) {

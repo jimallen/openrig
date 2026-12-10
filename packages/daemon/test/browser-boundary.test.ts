@@ -24,7 +24,7 @@ function guarded(opts: Partial<BrowserBoundaryOptions> = {}) {
     ...opts,
   }));
   app.all("/api/*", (c) => { hits++; return c.json({ ok: true }); });
-  const send = async (h: { host?: string; origin?: string; auth?: string; method?: string; path?: string }) => {
+  const send = async (h: { host?: string | undefined; origin?: string; auth?: string; method?: string; path?: string }) => {
     const headers: Record<string, string> = {};
     if (h.host !== undefined) headers["Host"] = h.host;
     if (h.origin !== undefined) headers["Origin"] = h.origin;

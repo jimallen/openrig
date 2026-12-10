@@ -5,7 +5,7 @@ export interface ClaudeAuthStatusRequest {
   /** The absolute path of the claude executable. */
   file: string;
   env: NodeJS.ProcessEnv;
-  cwd?: string;
+  cwd?: string | undefined;
   timeoutMs: number;
   /** How long a stopped process group gets after TERM before KILL (and after KILL before giving up). */
   graceMs: number;

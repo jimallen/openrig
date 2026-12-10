@@ -218,7 +218,7 @@ describe("config routes (User Settings v0)", () => {
       const res = await app.request("/api/config/context.packs_root", {
         method,
         headers: { "Content-Type": "application/json" },
-        body: method === "POST" ? JSON.stringify({ value: "/legacy" }) : undefined,
+        ...(method === "POST" ? { body: JSON.stringify({ value: "/legacy" }) } : {}),
       });
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ replacement: "context.root" });

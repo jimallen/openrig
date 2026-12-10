@@ -39,14 +39,14 @@ export interface QueueTransitionInput {
   qitemId: QitemId;
   state: string;
   actorSession: string;
-  transitionNote?: string;
-  closureReason?: ClosureReason;
-  closureTarget?: string;
+  transitionNote?: string | undefined;
+  closureReason?: ClosureReason | undefined;
+  closureTarget?: string | undefined;
   /** P21 §4 era-stamp: the route passes `transport:v1` when actorSession came from the transport
    *  header chokepoint; omit (null) for system/claimed-era transitions — absence is the marker. */
   identityProvenance?: string | null;
-  ownerNotificationKind?: string | null;
-  ownerNotificationLevel?: OwnerNotificationLevel | null;
+  ownerNotificationKind?: string | null | undefined;
+  ownerNotificationLevel?: OwnerNotificationLevel | null | undefined;
 }
 
 /** What the execution view shows of a qitem's newest transition. */
@@ -300,7 +300,7 @@ export interface QueueTransitions {
   /** Live-log markers for one qitem after an exclusive transition id, oldest first; absent table is empty. */
   ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[];
   /** The activity view; absent transition history is empty, unreadable history throws. */
-  activityForView(opts: { rig?: string; includeFixtures: boolean; limit: number }): QueueActivityRow[];
+  activityForView(opts: { rig?: string | undefined; includeFixtures: boolean; limit: number }): QueueActivityRow[];
   /**
    * Append a transition. Designed to be called inside an outer caller-managed transaction so the transition row is
    * atomic with the queue_items UPDATE that produced it.

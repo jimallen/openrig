@@ -27,20 +27,20 @@ export interface WorkflowGuidance {
 }
 export interface GuidanceInput {
   instanceId: string;
-  contextRefs?: string[];
-  binding?: Record<string, unknown> | null;
-  stepId?: string;
-  ownerSession?: string;
-  packetId?: QitemId;
-  component?: string;
+  contextRefs?: string[] | undefined;
+  binding?: Record<string, unknown> | null | undefined;
+  stepId?: string | undefined;
+  ownerSession?: string | undefined;
+  packetId?: QitemId | undefined;
+  component?: string | undefined;
   full?: boolean;
-  library?: ContextPackLibraryService;
+  library?: ContextPackLibraryService | undefined;
   /** The workspace repository the catalog root is located through (a work tree's top). */
   repository: WorkspaceRepository;
   /** Filesystem port for reading authored manifests and catalogs (production: adapters/node-workflow-guidance-files.ts). */
   files: WorkflowGuidanceFiles;
   /** The OpenRig home a `$OPENRIG_HOME/` catalog address resolves against, read once at the composition root; absent = unavailable, and such an address is refused. */
-  openrigHome?: string;
+  openrigHome?: string | undefined;
 }
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const asRecord = (value: unknown): Mapping | undefined =>

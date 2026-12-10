@@ -54,7 +54,7 @@ export interface ResolvedNodeConfig {
    * inert: the live poller uses the global 3s default and does not
    * read per-seat windows. Retained for a future per-seat decision.
    */
-  activity?: { silenceWindowSeconds?: number };
+  activity?: { silenceWindowSeconds?: number } | undefined;
   /** Effective managed sources, including explicitly selected bundle overrides.
    *  Runtime projection uses these for exact-byte ownership reconciliation. */
   skillLoadout?: SkillLoadout;
@@ -66,8 +66,8 @@ export interface ResolutionContext {
   importedSpecs: ResolvedAgentSpec[];
   collisions: ResourceCollision[];
   profileName: string;
-  specRoot?: string;
-  cwdOverride?: string;
+  specRoot?: string | undefined;
+  cwdOverride?: string | undefined;
   member: RigSpecPodMember;
   pod: RigSpecPod;
   rig: RigSpec;
@@ -83,7 +83,7 @@ export interface ResolutionContext {
    *  one is optional and its absence changes the catalog-root judgement (n31). */
   pluginHome: string;
   /** Config-resolved managed skill catalog root. */
-  skillsRoot?: string;
+  skillsRoot?: string | undefined;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo: PathJudgeIo;
   /** Required outbound port for the catalog git judgement; production passes the adapter and tests pass an adapter or fake. */
@@ -94,10 +94,10 @@ export interface ResolutionContext {
   openrigHome?: string;
   /** System World-owned managed skill identities. When absent, the legacy
    *  catalog.yaml selector remains the compatibility fallback. */
-  systemSkills?: string[];
+  systemSkills?: string[] | undefined;
   /** A selected System World that could not be resolved. This is a launch
    *  refusal, never a silent fallback to the legacy catalog selector. */
-  systemWorldError?: string;
+  systemWorldError?: string | undefined;
 }
 
 export type ResolutionResult =

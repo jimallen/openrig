@@ -36,7 +36,7 @@ export interface OrphanReaperTargets {
    */
   environ?: string[];
   /** The process whose death triggers the reaping; default: this process. */
-  ownerPid?: number;
+  ownerPid?: number | undefined;
   /** Test seam: which clock orders start times, "proc" (Linux, /proc ticks; the default there) or "ps" (`ps -o lstart=`; the default elsewhere). A Linux test can run the macOS arm with "ps". */
   startSource?: "proc" | "ps";
   /** Test seam: the process whose ancestors are protected besides the owner's (default: this process, the one that arms). */

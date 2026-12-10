@@ -59,7 +59,7 @@ export interface SeatInventoryFact {
   resumeToken: string | null;
   sessionCodeMode: boolean;
   /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
-  sessionClaudeConfigDir?: string | null;
+  sessionClaudeConfigDir?: string | null | undefined;
   startupCompletedAt: StoredTime | null;
   bindingAttachmentType: string | null;
   bindingId: string | null;

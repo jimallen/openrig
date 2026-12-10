@@ -155,8 +155,8 @@ export interface PassiveCeremony {
 }
 
 export interface HealthRecordDraft {
-  episodeKey?: string;
-  ceremony?: PassiveCeremony;
+  episodeKey?: string | undefined;
+  ceremony?: PassiveCeremony | undefined;
   detector: string;
   category: HealthCategory;
   scope: HealthScope;
@@ -174,7 +174,7 @@ export interface HealthRecordDraft {
 
 export interface HealthRecord {
   operatingPosture?: OperatingPosture;
-  ceremony?: PassiveCeremony;
+  ceremony?: PassiveCeremony | undefined;
   policyVersion?: string;
   schema: typeof HEALTH_RECORD_SCHEMA;
   id: string;

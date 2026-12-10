@@ -35,7 +35,7 @@ export interface NotificationDispatcherDeps {
    * trigger by default (per planner brief mandatory trigger).
    */
   includeVerbCompletion?: boolean;
-  missionControlBaseUrl?: string;
+  missionControlBaseUrl?: string | undefined;
   now?: () => Date;
 }
 
@@ -85,8 +85,8 @@ export class MissionControlNotificationDispatcher {
     mechanism: string;
     target: string;
     ok: boolean;
-    ack?: string;
-    error?: string;
+    ack?: string | undefined;
+    error?: string | undefined;
   }> {
     const payload: NotificationPayload = {
       title: "Mission Control test notification",

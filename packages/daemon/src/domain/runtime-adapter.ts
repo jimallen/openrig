@@ -10,8 +10,8 @@ import type { SessionName } from "./session-name.js";
 
 export interface NodeBinding extends Binding {
   cwd: string;
-  model?: string;
-  effort?: string;
+  model?: string | undefined;
+  effort?: string | undefined;
   /** The seat declared `remote_control: true` (nodes.remote_control): every claude launch of it carries
    *  `--remote-control <session name>` (claude-code only; absent/false = command unchanged). */
   remoteControl?: boolean;
@@ -19,26 +19,26 @@ export interface NodeBinding extends Binding {
   chrome?: boolean;
   /** The seat declared `ask_in_modal: true` (nodes.ask_in_modal): every claude launch of it carries the ask-in-modal Stop hook
    *  in its one `--settings` (claude-code only; never on a kernel-authority launch; absent/false = settings unchanged). */
-  askInModal?: boolean;
+  askInModal?: boolean | undefined;
   /** The seat declared `code_mode: true` (nodes.code_mode): every claude launch of it sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1
    *  and pre-answers Code Mode's one-time picker (claude-code only; absent/false = launch unchanged). */
   codeMode?: boolean;
-  codexConfigProfile?: string;
+  codexConfigProfile?: string | undefined;
   /** OPR.0.4.8.3 Seam B: the seat's RESOLVED launch posture from its permission_policy
    * attachment (member > rig precedence, resolved by the core resolver at materialize /
    * restore). Absent = no policy attached → the env-driven floor/YOLO decision stands.
    * Present = authoritative for this seat (overrides the env read in BOTH directions). */
-  launchPosture?: "floor" | "full_bypass" | "auto";
+  launchPosture?: "floor" | "full_bypass" | "auto" | undefined;
   /** Explicit Claude native mode; checked against the bound managed executable. */
-  permissionMode?: string;
+  permissionMode?: string | undefined;
   /** Persisted rig opt-in to per-launch warning acceptance, only at full_bypass. */
-  nonInterruptive?: boolean;
+  nonInterruptive?: boolean | undefined;
   /** Launch-only operational default, derived from the persisted kernel rig and explicit selections. */
-  kernelAuthority?: boolean;
+  kernelAuthority?: boolean | undefined;
   /** Derived at launch only when no authored policy, seat choice or native profile applies. */
-  teamPermissionDefault?: boolean;
+  teamPermissionDefault?: boolean | undefined;
   /** Reserved successor generation; current tenure remains the input fence until commit. */
-  launchGeneration?: string;
+  launchGeneration?: string | undefined;
   /** #25: the rig's `managed_blocks.claude-code` file. Absent = CLAUDE.md. Only the Claude adapter reads it. */
   claudeManagedBlockFile?: import("./managed-blocks.js").ClaudeManagedBlockFile;
   /** #64: the rig's `managed_blocks.codex` destination (`AGENTS.md` or `seat_home`). Absent = AGENTS.md. */
@@ -59,7 +59,7 @@ export interface ResolvedStartupFile {
   required: boolean;
   appliesOn: ("fresh_start" | "restore")[];
   /** Optional discriminator; startup artifacts are files only. */
-  kind?: "file";
+  kind?: "file" | undefined;
   /** Read this file through the shared guarded reader (culture-file-guard.ts readGuardedStartupFileWith; the adapters call adapters/node-guarded-file-reader.ts readGuardedStartupFile):
    *  regular file, one link, size cap, one descriptor. Set on the rig culture overlay. */
   guardedRead?: boolean;
@@ -123,7 +123,7 @@ export type HarnessLaunchRecovery = "retry_fresh" | "attention_required";
 // `launchedProcess` (Claude resume launches): the first process the launch's own readiness check
 // pinned as the one it started, kept even when a later sample saw it replaced (#1077).
 export type HarnessLaunchResult =
-  | { ok: true; resumeToken?: string; resumeType?: string; appliedLaunch?: import("./permission-drift.js").AppliedLaunchObservation;
+  | { ok: true; resumeToken?: string | undefined; resumeType?: string | undefined; appliedLaunch?: import("./permission-drift.js").AppliedLaunchObservation;
     launchedProcess?: import("./native-process-lineage.js").ClaudeLaunchedProcess;
     /** Observations that did not stop the launch and the operator should see (workspaces-o9o.123: a Code Mode answer not written). */
     warnings?: string[] }
@@ -305,7 +305,7 @@ export type FreshLaunchPreflightResult =
  */
 export interface RuntimeAdapter {
   /** Claude's managed capability/launch seam, shared with seat selection. */
-  readonly claudeManagedLaunch?: import("./provider/claude/claude-managed-launch.js").ClaudeManagedLaunch;
+  readonly claudeManagedLaunch?: import("./provider/claude/claude-managed-launch.js").ClaudeManagedLaunch | undefined;
   readonly runtime: string;
   /** The file an adapter's project() writes for a skill when it lives outside
    *  the Claude project tree, for "already in place" detection. Absent = the
@@ -343,7 +343,7 @@ export interface RuntimeAdapter {
    */
   launchHarness(
     binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: ForkSource; readinessTimeoutMs?: number },
+    opts: { name: string; resumeToken?: string | undefined; forkSource?: ForkSource; readinessTimeoutMs?: number },
   ): Promise<HarnessLaunchResult>;
 
   /** Check if the runtime harness is responsive and ready. */
@@ -367,9 +367,9 @@ export interface RuntimeAdapter {
 
   /** "unsupported": the runtime owns the conversation and has no fresh start, so a
    *  `--fresh` request is refused at the shared fresh decision (L2a). Absent = "supported" (adapterFreshStart). */
-  readonly freshStart?: "supported" | "unsupported";
+  readonly freshStart?: "supported" | "unsupported" | undefined;
 
   /** "withhold": OpenRig delivers no startup content, actions, preload or proof challenge
    *  to this runtime (the orchestrator gate is L2a). Absent = "deliver" (adapterStartupContent). */
-  readonly startupContent?: "deliver" | "withhold";
+  readonly startupContent?: "deliver" | "withhold" | undefined;
 }

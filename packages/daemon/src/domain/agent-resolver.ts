@@ -26,7 +26,7 @@ export interface AgentResolverFsOps {
    *  from adapters/agents-release-root.ts). Unset, such a ref is refused. */
   agentsReleaseRoot?: string;
   /** The judge of an `agents-release:` persona folder. Unset in production: the real filesystem (agent-ref-guard.ts). */
-  pathJudgeIo?: PathJudgeIo;
+  pathJudgeIo?: PathJudgeIo | undefined;
   readPersonaFile?(path: string): string;
 }
 

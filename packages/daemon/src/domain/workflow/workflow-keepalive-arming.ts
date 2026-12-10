@@ -86,7 +86,7 @@ export function ensureWorkflowKeepaliveArmed(
     instanceId: string;
     targetSession: string;
     registeredBySession: string;
-    packetId?: QitemId;
+    packetId?: QitemId | undefined;
   },
 ): { jobId: string; newlyArmed: boolean } {
   const existing = findArmedKeepaliveJob(repo, input.instanceId, input.packetId);

@@ -131,9 +131,9 @@ export interface ClaudeSignalInput {
   /** false = the statusline cache has not been written yet (before the first API response). */
   cachePresent: boolean;
   /** Present only when the cache exists and carried a rate_limits object. */
-  reading?: ClaudeStatuslineReading;
+  reading?: ClaudeStatuslineReading | undefined;
   asOf: string;
-  staleAfter?: string;
+  staleAfter?: string | undefined;
 }
 
 export const CLAUDE_UNKNOWN_REASON = {

@@ -178,7 +178,7 @@ export function startQueueRetentionScheduler(db: import("better-sqlite3").Databa
  *  repository is absent (direct-construction harnesses).
  */
 export function startStuckSweepScheduler(deps: {
-  queueRepo?: import("./domain/queue-repository.js").QueueRepository;
+  queueRepo?: import("./domain/queue-repository.js").QueueRepository | undefined;
   stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;
 }): ReturnType<typeof setInterval> | null {
   const queueRepo = deps.queueRepo;
@@ -204,7 +204,7 @@ export function startStuckSweepScheduler(deps: {
  *  (stopped on shutdown), or null when the queue repository is absent.
  *  `db` is the daemon's connection, handed in by the composition root (workspaces-yn3o.1; it was read off the rig repository). */
 export function startWakeLadderScheduler(db: import("better-sqlite3").Database, deps: {
-  queueRepo?: import("./domain/queue-repository.js").QueueRepository;
+  queueRepo?: import("./domain/queue-repository.js").QueueRepository | undefined;
   wakeLadderStatus?: import("./domain/queue-wake-ladder.js").WakeLadderStatus;
   providerService?: Pick<ProviderService, "getReadModel">;
   usageLimitJitterSeconds?: number;

@@ -64,7 +64,7 @@ export interface ComposedView {
   /** `opened` chunked into ≤ PANES_PER_PAGE grids; a provider renders one tab per page. */
   pages: ComposedPane[][];
   /** Fixed columns for a composed layout; omitted views use the provider's auto-grid. */
-  columns?: number;
+  columns?: number | undefined;
   /** A person-facing name for the view's space and tabs (the default kernel view). */
   spaceLabel?: string;
 }

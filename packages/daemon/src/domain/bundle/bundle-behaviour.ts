@@ -25,7 +25,7 @@ export interface BehaviourIdentity {
   integrity: { digestValid: boolean; filesVerified: boolean };
 }
 interface FileFact {
-  seat?: string;
+  seat?: string | undefined;
   kind: string;
   pathOrRef: string;
   resolution: Resolution;

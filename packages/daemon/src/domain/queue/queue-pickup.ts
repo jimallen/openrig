@@ -54,9 +54,9 @@ export interface PickupFacts {
   lastHeartbeat: string | null | undefined;
   /** Count of transitions strictly after the claim, excluding the claim's own transition. */
   postClaimMotionCount: number;
-  lastMeaningfulAt?: string;
-  activity?: string;
-  needsInput?: number;
+  lastMeaningfulAt?: string | undefined;
+  activity?: string | undefined;
+  needsInput?: number | undefined;
   now?: Date;
   thresholdMinutes?: number;
 }

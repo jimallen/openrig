@@ -185,9 +185,9 @@ export interface SimulatorLifecycleDeps {
    *  until `enableRealSimctl()`; only the real launch path calls that. */
   simctl?: SimctlExec;
   /** The configured cap in whole GB (`simulators.size_cap_gb`), read fresh for each sweep. */
-  capGb?: () => number;
+  capGb?: (() => number) | undefined;
   /** The configured claim directories (`simulators.claim_dirs`, split), read fresh for each run and again before each erase. Default none. */
-  claimDirs?: () => string[];
+  claimDirs?: (() => string[]) | undefined;
   /** Default: only darwin has simulators; elsewhere the timer never starts. */
   platform?: string;
   log?: (line: string) => void;

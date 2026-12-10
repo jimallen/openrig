@@ -169,10 +169,10 @@ export interface HealthObservationSource {
 
 export interface HealthListQuery {
   limit?: number;
-  scopeType?: HealthScope["type"];
-  scopeId?: string;
-  severity?: HealthSeverity;
-  status?: HealthStatus;
+  scopeType?: HealthScope["type"] | undefined;
+  scopeId?: string | undefined;
+  severity?: HealthSeverity | undefined;
+  status?: HealthStatus | undefined;
 }
 
 export interface HealthListProjection {
@@ -207,8 +207,8 @@ export function canonicalDetectorJson(records: readonly HealthRecord[]): string 
 
 export class HealthProjectionService {
   private readonly source: HealthObservationSource | readonly HealthObservationSource[];
-  private readonly policy?: () => EffectiveHealthPolicy;
-  private readonly operatingPosture?: (record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>;
+  private readonly policy: (() => EffectiveHealthPolicy) | undefined;
+  private readonly operatingPosture: ((record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>) | undefined;
   private lastCoverage: HealthSourceCoverage[] = [];
 
   constructor(source: HealthObservationSource | readonly HealthObservationSource[], policy?: () => EffectiveHealthPolicy,

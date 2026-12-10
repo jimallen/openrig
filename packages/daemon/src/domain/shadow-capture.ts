@@ -26,7 +26,7 @@ export class ShadowCapture {
   readonly config: ShadowConfig;
   private readonly open: ShadowWriterOpener;
   readonly observer: CaptureObserver;
-  private writer?: ShadowWriter;
+  private writer: ShadowWriter | undefined;
   private written = 0;
   private bytes = 0;
   private completedRecords = 0;
@@ -36,7 +36,7 @@ export class ShadowCapture {
   private error: string | null = null;
   private stopped = false;
   private collecting = true;
-  private activeDrain?: Promise<number>;
+  private activeDrain: Promise<number> | undefined;
   private stopping?: Promise<ReturnType<ShadowCapture["status"]>>;
   constructor(config: ShadowConfig, open: ShadowWriterOpener) {
     this.config = config;

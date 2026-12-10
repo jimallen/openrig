@@ -29,13 +29,13 @@ export interface SurfaceContext {
 
 export interface ReadSurfaceOptions {
   /** The seat a surface read is scoped to (pane/transcript). */
-  seat?: string;
+  seat?: string | undefined;
   /** Timeout for a socket/CLI read (ms). */
   timeoutMs?: number;
   /** The mission a scope read audits (D3): `rig scope audit` has --mission as a
    *  requiredOption, so a scope read without it can never succeed. Sourced from
    *  the scenario's env.scope_mission (validator-required for scope expects). */
-  scopeMission?: string;
+  scopeMission?: string | undefined;
   /** Lines for a transcript read's `--tail <lines>` (a value-taking option). */
   transcriptTail?: number;
   /** workspaces-o9o.172: when the expect making this read began (the runner clock, wall time in a real run). */

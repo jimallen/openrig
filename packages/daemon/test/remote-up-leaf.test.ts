@@ -20,7 +20,7 @@ const upLeaf = (body: Parameters<typeof remoteUpLeaf>[0], host: HttpHostEntry, t
 const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433" };
 const HOST_SLASH: HttpHostEntry = { id: "vps-f", transport: "http", url: "http://vps-f:7433/" };
 
-function fetchStub(status: number, payload?: unknown, capture?: { url?: string; init?: RequestInit }) {
+function fetchStub(status: number, payload?: unknown, capture?: { url?: string; init?: RequestInit | undefined }) {
   return ((url: string | URL | Request, init?: RequestInit) => {
     if (capture) {
       capture.url = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;

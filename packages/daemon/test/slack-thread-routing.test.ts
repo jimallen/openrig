@@ -159,7 +159,7 @@ describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () =
     map.open({ threadTs: "T-OPEN", channel: "C1", human: "mike@external", seat: "dev-driver@v-openrig-build", conversationId: "q-open" });
     map.open({ threadTs: "T-CLOSED", channel: "C1", human: "mike@external", seat: "review-r1@v-openrig-build", conversationId: "q-closed" });
     map.close("T-CLOSED");
-    const creates: { destination: string; tags?: string[] }[] = [];
+    const creates: { destination: string; tags?: string[] | undefined }[] = [];
     const fs = memFs();
     const router = new InboundRouter({
       queue: { createQitem: (i) => { creates.push({ destination: i.destination, tags: i.tags }); return Promise.resolve(mintQitemId(`qitem-${creates.length}`)); } },

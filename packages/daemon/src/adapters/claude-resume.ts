@@ -35,7 +35,7 @@ import type { SessionName } from "../domain/session-name.js";
 export { isClaudeResumeType };
 
 interface ClaudeResumeOptions {
-  seatLaunchEnvironment?: SeatLaunchEnvironment;
+  seatLaunchEnvironment?: SeatLaunchEnvironment | undefined;
   /** Native comms step 3: `transport.native_claude`, read at each resume launch. */
   nativeInboxEnabled?: () => boolean;
   claudeManagedLaunch?: ClaudeManagedLaunch;
@@ -50,7 +50,7 @@ interface ClaudeResumeOptions {
   /** workspaces-o9o.123: records Code Mode's one-time answer in the Claude home a code_mode seat's restore reads (the launch
    *  adapter's ensureCodeModeAccepted). Best effort: a failure is logged and the restore goes ahead. */
   /** workspaces-o9o.123: records Code Mode's one-time answer in the seat's own Claude home; returns what it did not do, as warnings. */
-  prepareCodeMode?: (binding: { nodeId?: NodeId; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
+  prepareCodeMode?: (binding: { nodeId?: NodeId | undefined; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
   /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`). */
   readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
   /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */

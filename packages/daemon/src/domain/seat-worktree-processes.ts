@@ -27,7 +27,7 @@ function rigWorktreesParentOf(cwd: string): string | null {
 
 /** The warnings for a seat's removal: each worktree it owns, left behind, with the processes still inside it. Failures are warnings, not evidence that nothing is there. */
 export async function seatWorktreeWarnings(input: {
-  cwds: readonly string[]; seatCwd?: string | null; nodeId: string; sessionNames: readonly string[];
+  cwds: readonly string[]; seatCwd?: string | null | undefined; nodeId: string; sessionNames: readonly string[];
   inventory: WorktreeInventory; processCwds(): Promise<ProcessCwds>;
 }): Promise<string[]> {
   const warnings: string[] = [];

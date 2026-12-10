@@ -13,7 +13,7 @@ const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 /** Build an isolated restore fixture with saved seat history and mocked terminal effects. */
-function fixture(opts: { status?: string; noRow?: boolean; token?: string | null; policy?: string; kind?: Parameters<ReturnType<typeof createTestApp>["snapshotCapture"]["captureSnapshot"]>[1] } = {}) {
+function fixture(opts: { status?: string; noRow?: boolean; token?: string | null; policy?: string | undefined; kind?: Parameters<ReturnType<typeof createTestApp>["snapshotCapture"]["captureSnapshot"]>[1] } = {}) {
   const db = createFullTestDb(); databases.push(db);
   const live = new Set<string>();
   const createSession = vi.fn((name: string) => { live.add(name); return Promise.resolve({ ok: true as const }); });

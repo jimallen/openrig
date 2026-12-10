@@ -52,7 +52,7 @@ export interface ExceptionRouteInput {
    *  (workflow-runtime owns runtime matching). null = unresolvable. */
   resolveRoleTarget: (roleName: string) => string | null;
   /** Lazy: a valid agent route must not require human configuration. */
-  humanFallbackSeat?: WorkflowHumanDestination;
+  humanFallbackSeat?: WorkflowHumanDestination | undefined;
 }
 
 export interface ExceptionRoute {

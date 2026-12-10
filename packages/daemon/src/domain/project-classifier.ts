@@ -59,32 +59,32 @@ export interface ProjectClassifyInput {
    * Optional attempt-ledger binding; marked `written` in the same transaction.
    * Omit it for a manual classification (not ledger-bound).
    */
-  attemptId?: string;
+  attemptId?: string | undefined;
   /** Required with attemptId: the executionId from the begin() that produced this result. */
-  executionId?: string;
-  classificationType?: string;
-  classificationUrgency?: string;
-  classificationMaturity?: string;
-  classificationConfidence?: string;
-  classificationDestination?: string;
-  action?: string;
-  area?: string;
-  scopeRef?: string;
-  duplicateOfStreamItemId?: string;
-  needsHuman?: boolean | null;
-  classifierVersion?: string;
-  taxonomyVersion?: string;
-  candidateSetVersion?: string;
+  executionId?: string | undefined;
+  classificationType?: string | undefined;
+  classificationUrgency?: string | undefined;
+  classificationMaturity?: string | undefined;
+  classificationConfidence?: string | undefined;
+  classificationDestination?: string | undefined;
+  action?: string | undefined;
+  area?: string | undefined;
+  scopeRef?: string | undefined;
+  duplicateOfStreamItemId?: string | undefined;
+  needsHuman?: boolean | null | undefined;
+  classifierVersion?: string | undefined;
+  taxonomyVersion?: string | undefined;
+  candidateSetVersion?: string | undefined;
 }
 
 export interface ProjectListOptions {
-  classifierSession?: string;
-  classificationDestination?: string;
-  area?: string;
-  scopeRef?: string;
+  classifierSession?: string | undefined;
+  classificationDestination?: string | undefined;
+  area?: string | undefined;
+  scopeRef?: string | undefined;
   /** "true" | "false" | "unknown" (NULL). */
-  needsHuman?: "true" | "false" | "unknown";
-  limit?: number;
+  needsHuman?: "true" | "false" | "unknown" | undefined;
+  limit?: number | undefined;
 }
 
 export class ProjectClassifierError extends Error {

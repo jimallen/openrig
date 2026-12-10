@@ -24,7 +24,7 @@ function terminal(over: Partial<HcTerminal> = {}): HcTerminal {
   return { address: "t4", name: ADDRESS, labels: {}, argv: [], cwd: "/", state: "live", created_ms: 0, screen: "exact", cols: 120, rows: 40, ...over };
 }
 
-type Call = { method: string; params: Record<string, unknown>; timeoutMs?: number };
+type Call = { method: string; params: Record<string, unknown>; timeoutMs?: number | undefined };
 
 /** A client that answers from a table of method to result-or-error, and records every call. */
 function fakeClient(answers: Record<string, unknown>): { client: HcClient; calls: Call[] } {
@@ -435,8 +435,8 @@ function noFiles(): TmuxFileOps {
 describe("HcInput.sendShellCommand", () => {
   const PATH = "/tmp/openrig-tmux-send-1-00000000-0000-0000-0000-000000000000.txt";
 
-  function files(): { ops: TmuxFileOps; written: Array<{ path: string; content: string; mode?: number; flag?: string }>; unlinked: string[] } {
-    const written: Array<{ path: string; content: string; mode?: number; flag?: string }> = [];
+  function files(): { ops: TmuxFileOps; written: Array<{ path: string; content: string; mode?: number | undefined; flag?: string | undefined }>; unlinked: string[] } {
+    const written: Array<{ path: string; content: string; mode?: number | undefined; flag?: string | undefined }> = [];
     const unlinked: string[] = [];
     return {
       written, unlinked,

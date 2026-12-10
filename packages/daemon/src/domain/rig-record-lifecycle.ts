@@ -123,7 +123,7 @@ export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: 
  * during the wait is not erased) passes what it read; the other two sites read at the call, as they always did.
  */
 export function deleteRigRecord(
-  ports: { transitions: Pick<RigRecordTransitions, "delete">; broadcast: LifecycleBroadcast; simulators?: SeatSimulators },
+  ports: { transitions: Pick<RigRecordTransitions, "delete">; broadcast: LifecycleBroadcast; simulators?: SeatSimulators | undefined },
   rigId: RigId,
   removedSeats: RemovedSeat[] = seatsRemovedWith(ports.simulators, rigId),
 ): void {

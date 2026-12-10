@@ -267,7 +267,7 @@ describe("NodeLauncher", () => {
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     rigRepo.addNode(rig.id, mintLogicalId("build-impl"), { role: "worker", runtime: "claude-code" });
 
-    const captured: Array<{ name: string; env?: Record<string, string> }> = [];
+    const captured: Array<{ name: string; env?: Record<string, string> | undefined }> = [];
     const createSession = vi.fn(
       (name: string, _cwd?: string, env?: Record<string, string>) => {
         captured.push({ name, env });
@@ -498,7 +498,7 @@ describe("NodeLauncher", () => {
   describe("workspaces-8en0: the launch's seat credential", () => {
     const credentialsOn = (enforcementEnabled = false) => new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: new SqliteSessionRecords(db), enforcementEnabled });
     const launcherCapturing = (seatCredentials: SeatCredentials, result: TmuxResult = { ok: true }) => {
-      const seen: { env?: Record<string, string> } = {};
+      const seen: { env?: Record<string, string> | undefined } = {};
       const launcher = createLauncher(mockTmuxAdapter({ createSession: (_name, _cwd, env) => { seen.env = env; return Promise.resolve(result); } }),
         undefined, undefined, undefined, testLaunchGenerations(db), undefined, seatCredentials);
       return { launcher, seen };

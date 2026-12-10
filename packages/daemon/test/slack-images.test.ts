@@ -28,7 +28,7 @@ function memFs(): StateFsOps {
 const clock = () => new Date("2026-08-27T00:00:00.000Z");
 const defaultReadLocalImage = (ref: string) => readLocalImage(ref, NO_PROTECTED_PATHS);
 
-interface Call { url: string; contentType?: string; body?: unknown }
+interface Call { url: string; contentType?: string | undefined; body?: unknown }
 function slackFetch(failLeg?: "get-url" | "put" | "complete"): { transport: SlackTransport; calls: Call[] } {
   const calls: Call[] = [];
   return {

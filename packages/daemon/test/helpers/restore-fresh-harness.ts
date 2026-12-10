@@ -108,7 +108,7 @@ export interface RestoreHarness {
   restore: RestoreOrchestrator; delivered: ResolvedStartupFile[][];
   /** The trust the instantiator judges a recorded spec source by; a row that needs an untrusted source empties `roots`. */
   specSourceTrust: SpecSourceTrust;
-  launchRig(opts?: { record?: boolean }): Promise<{ rigId: string; nodeId: string; sessionName: string }>;
+  launchRig(opts?: { record?: boolean | undefined }): Promise<{ rigId: string; nodeId: string; sessionName: string }>;
   down(rigId: string): Promise<string>;
   retarget(sha: string): void;
   cleanup(): void;

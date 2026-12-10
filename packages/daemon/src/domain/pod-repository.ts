@@ -3,8 +3,8 @@ import type { RigId } from "./rig-id.js";
 
 /** A new pod's optional fields. */
 export interface PodOptions {
-  summary?: string;
-  continuityPolicyJson?: string;
+  summary?: string | undefined;
+  continuityPolicyJson?: string | undefined;
 }
 
 /**

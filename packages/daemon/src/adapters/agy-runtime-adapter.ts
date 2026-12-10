@@ -63,7 +63,7 @@ export interface AgyRuntimeAdapterDeps {
   /** Daemon/operator HOME directory used as the read-only source for per-seat auth seeds and 2A resume copy-in. */
   daemonHome?: string;
   /** Daemon's original XDG_CONFIG_HOME (if set), restored inside child shells by restore-child-home.sh. */
-  daemonXdgConfigHome?: string;
+  daemonXdgConfigHome?: string | undefined;
   /** Platform override for tests (defaults to process.platform; per-seat HOME is linux-only in dlno.4). */
   platform?: string;
   /** Explicit opt-in for per-seat HOME isolation (defaults to false in dlno.4 until dlno.5 wires 3B skills). */
@@ -86,24 +86,24 @@ export interface AgyRuntimeAdapterDeps {
 export class AgyRuntimeAdapter implements RuntimeAdapter {
   readonly runtime: typeof AGY_RUNTIME = AGY_RUNTIME;
   private tmux: AgyTmuxSurface;
-  private seatLaunchEnvironment?: SeatLaunchEnvironment;
+  private seatLaunchEnvironment: SeatLaunchEnvironment | undefined;
   private fs: AgyAdapterFsOps;
   private stateRoot: string;
   private statusHookPath: string;
-  private operatorGeminiConfigDir?: string;
-  private daemonHome?: string;
-  private daemonXdgConfigHome?: string;
+  private operatorGeminiConfigDir: string | undefined;
+  private daemonHome: string | undefined;
+  private daemonXdgConfigHome: string | undefined;
   private platform: string;
   private perSeatHome: boolean;
   private nodeExecPath: string;
-  private binary?: string;
+  private binary: string | undefined;
   private sleep: (ms: number) => Promise<void>;
   private newLaunchId: () => string;
   private now: () => Date;
   private readonly workspaceRepository: WorkspaceRepository;
   private readinessPollMs: number;
   private readinessAttempts: number;
-  private isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
+  private isSharedCwdAgents: ((cwdAgentsPath: string, sessionName: SessionName) => boolean) | undefined;
 
   constructor(deps: AgyRuntimeAdapterDeps) {
     this.tmux = deps.tmux;

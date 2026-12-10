@@ -68,8 +68,8 @@ export interface OwnerLookup {
 
 /** What a mint may carry beyond the seat and the kind. */
 export interface MintTenureOptions {
-  nativeSessionIdAtBoot?: string | null;
-  reservedGeneration?: string | null;
+  nativeSessionIdAtBoot?: string | null | undefined;
+  reservedGeneration?: string | null | undefined;
   continuesConversation?: boolean;
 }
 
@@ -90,7 +90,7 @@ export interface ResumeContext {
 export interface RegisterSessionOptions {
   kind?: OccupantKind;
   /** The generation reserved before the process started (the tenure minted carries it). */
-  reservedGeneration?: string | null;
+  reservedGeneration?: string | null | undefined;
   /** The launch is a fresh start by the operator's choice, recorded on the row. */
   freshStart?: boolean;
   /** The launch resumes the seat's saved conversation: the generation is new, the conversation is the predecessor's. */
@@ -99,13 +99,13 @@ export interface RegisterSessionOptions {
 
 export interface RegisterClaimedOptions {
   kind?: OccupantKind;
-  reservedGeneration?: string | null;
+  reservedGeneration?: string | null | undefined;
   /** Who started the process: `claimed` (the person started it, OpenRig adopted it) or `launched` (a handover successor OpenRig launched). */
-  origin?: "claimed" | "launched";
+  origin?: "claimed" | "launched" | undefined;
   /** The Claude home a re-adopted process was launched with, when the caller knows it. */
-  launchedClaudeHome?: string | null;
+  launchedClaudeHome?: string | null | undefined;
   /** The Code Mode a re-adopted process runs in, when the caller knows it. */
-  launchedCodeMode?: boolean;
+  launchedCodeMode?: boolean | undefined;
 }
 
 /** Session facts for a live preview; storage timestamps retain their exact text. */

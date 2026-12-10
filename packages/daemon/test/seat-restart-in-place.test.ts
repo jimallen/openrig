@@ -78,9 +78,9 @@ interface WorldOptions {
   serverLingers?: boolean;
   facts?: Partial<Record<number, ProcessFacts | null>>;
   identityFails?: boolean;
-  rollout?: string | null;
+  rollout?: string | null | undefined;
   /** Printed in the pane after the restart (the operator's /status). */
-  screen?: string;
+  screen?: string | undefined;
   /** Already in the pane before the restart. */
   screenBefore?: string;
   throwAt?: "signalPid" | "sendResumeCommand" | "readProcessAfter" | "signalPaneProcess" | "respawnPane" | "verifyResumeInPane" | "restorePaneOption";

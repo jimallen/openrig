@@ -47,7 +47,7 @@ export interface ProcessMemoryRow {
   readonly rssBytes: number;
   readonly ucomm: string;
   readonly startedAt: string;
-  readonly executablePath?: string;
+  readonly executablePath?: string | undefined;
 }
 
 export type ProcessTableParseResult =

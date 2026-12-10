@@ -231,7 +231,7 @@ export function queueRoutes(): Hono {
   function createInputRefusal(
     c: Context,
     sourceSession: string,
-    body: { destinationSession?: string; body?: string; targetRepo?: string | null },
+    body: { destinationSession?: string; body?: string; targetRepo?: string | null | undefined },
   ): Response | null {
     if (!body.destinationSession) return c.json({ error: "destinationSession is required" }, 400);
     if (!body.body) return c.json({ error: "body is required" }, 400);
@@ -394,15 +394,15 @@ export function queueRoutes(): Hono {
     body: {
       fromSession: string;
       toSession: string;
-      body?: string;
-      transitionNote?: string;
-      priority?: QueuePriority;
-      tier?: string;
-      tags?: string[];
-      targetRepo?: string;
-      summary?: string | null;
-      evidenceRef?: string | null;
-      nudge?: boolean;
+      body?: string | undefined;
+      transitionNote?: string | undefined;
+      priority?: QueuePriority | undefined;
+      tier?: string | undefined;
+      tags?: string[] | undefined;
+      targetRepo?: string | undefined;
+      summary?: string | null | undefined;
+      evidenceRef?: string | null | undefined;
+      nudge?: boolean | undefined;
       steer?: boolean;
     },
     createSuccessor: (forwardBody: QueueCreateInput) => Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> =

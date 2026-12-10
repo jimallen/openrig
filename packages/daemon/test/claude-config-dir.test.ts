@@ -154,7 +154,7 @@ describe("persistence and the fresh launch env", () => {
     expect(rigRepo.addNode(rig.id, mintLogicalId("dev.peer"), { runtime: "claude-code" })).not.toHaveProperty("claudeConfigDir");
   });
 
-  function launcher(captured: Array<{ name: string; env?: Record<string, string> }>) {
+  function launcher(captured: Array<{ name: string; env?: Record<string, string> | undefined }>) {
     const tmux = partial<TmuxAdapter>({
       createSession: (name: string, _cwd?: string, env?: Record<string, string>) => { captured.push({ name, env }); return Promise.resolve({ ok: true as const }); },
       killSession: () => Promise.resolve({ ok: true as const }), listPanes: () => Promise.resolve([]),
@@ -183,7 +183,7 @@ describe("persistence and the fresh launch env", () => {
   // default and OpenRig said nothing. The launch warns; it never refuses.
   describe("a seat home with no default model (workspaces-o9o.10)", () => {
     const fsRead = { exists: fs.existsSync, isDirectory: (p: string) => fs.statSync(p).isDirectory(), readFile: (p: string) => fs.readFileSync(p, "utf8") };
-    function readingLauncher(captured: Array<{ name: string; env?: Record<string, string> }>) {
+    function readingLauncher(captured: Array<{ name: string; env?: Record<string, string> | undefined }>) {
       const tmux = partial<TmuxAdapter>({
         createSession: (name: string, _cwd?: string, env?: Record<string, string>) => { captured.push({ name, env }); return Promise.resolve({ ok: true as const }); },
         killSession: () => Promise.resolve({ ok: true as const }), listPanes: () => Promise.resolve([]),
@@ -291,7 +291,7 @@ describe("respawn and channel: the home survives a daemon restart and is argv-sa
 });
 
 describe("managed launch and bootstrap use the seat's home", () => {
-  function fixture(opts: { seatHome: "set" | "none" | "missing"; daemonSelection?: "alternate" }) {
+  function fixture(opts: { seatHome: "set" | "none" | "missing"; daemonSelection?: "alternate" | undefined }) {
     const root = scratch("ccd-managed-");
     const cwd = path.join(root, "seat");
     const home = path.join(root, "home");

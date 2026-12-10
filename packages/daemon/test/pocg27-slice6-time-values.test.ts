@@ -54,11 +54,11 @@ function countIdentifierCalls(relPath: string, calleeName: string): number {
 
 describe("workspaces-pocg.27 Slice 6: Query Bounds (Chat, Stream, Audit Browse)", () => {
   it("pins all 5 Slice 6 query-bound fields to TimeText and verifies route boundary minting", () => {
-    expect(readInterfaceProp("../src/domain/chat-repository.ts", "HistoryOptions", "since")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/stream-store.ts", "StreamListOptions", "since")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/stream-store.ts", "StreamListOptions", "until")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/mission-control/audit-browse.ts", "AuditQueryInput", "since")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/mission-control/audit-browse.ts", "AuditQueryInput", "until")).toBe("TimeText");
+    expect(readInterfaceProp("../src/domain/chat-repository.ts", "HistoryOptions", "since")).toBe("TimeText | undefined");
+    expect(readInterfaceProp("../src/domain/stream-store.ts", "StreamListOptions", "since")).toBe("TimeText | undefined");
+    expect(readInterfaceProp("../src/domain/stream-store.ts", "StreamListOptions", "until")).toBe("TimeText | undefined");
+    expect(readInterfaceProp("../src/domain/mission-control/audit-browse.ts", "AuditQueryInput", "since")).toBe("TimeText | undefined");
+    expect(readInterfaceProp("../src/domain/mission-control/audit-browse.ts", "AuditQueryInput", "until")).toBe("TimeText | undefined");
 
     expect(countIdentifierCalls("../src/routes/chat.ts", "timeTextOf")).toBeGreaterThanOrEqual(1);
     expect(countIdentifierCalls("../src/routes/stream.ts", "timeTextOf")).toBeGreaterThanOrEqual(2);

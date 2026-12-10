@@ -116,7 +116,7 @@ const MIN_CLAUDE_READY_COLUMNS = 31;
 export class ClaudeCodeAdapter implements RuntimeAdapter {
   readonly runtime = "claude-code";
   private tmux: TmuxAdapter;
-  private seatLaunchEnvironment?: SeatLaunchEnvironment;
+  private seatLaunchEnvironment: SeatLaunchEnvironment | undefined;
   private fs: ClaudeAdapterFsOps;
   private sessionIdFactory: () => string;
   private sleep: (ms: number) => Promise<void>;
@@ -137,9 +137,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       ...(disabledPlugins && disabledPlugins.length > 0 ? { disabledPlugins } : {}),
     };
   }
-  private listProcesses?: NativeProcessLister;
+  private listProcesses: NativeProcessLister | undefined;
   private autoLaunches = new Map<string, { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess }>();
-  readonly claudeManagedLaunch?: ClaudeManagedLaunch;
+  readonly claudeManagedLaunch: ClaudeManagedLaunch | undefined;
   private activityRelayPath: string | null;
   private claudeHooksManifestPath: string | null;
   /** OF-250: the rig-body guard hook script (DI for tests; default is the shipped asset). */
@@ -147,10 +147,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   /** P20 — called after a projected file is written to a target, so the manifest
    *  records what we last wrote (→ operator-vs-stale discrimination). No-op by default. */
   private recordProjection: (targetPath: string, content: string) => void;
-  private projectionLedger?: ProjectionLedger;
-  private pluginCopyClaims?: PluginCopyClaims;
-  private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
-  private mcpTrustIo?: PathJudgeIo;
+  private projectionLedger: ProjectionLedger | undefined;
+  private pluginCopyClaims: PluginCopyClaims | undefined;
+  private readSeatMcpServers: ((nodeId: NodeId) => SeatMcpSelection) | undefined;
+  private mcpTrustIo: PathJudgeIo | undefined;
   private mcpConfigRoot: string | null;
   private mcpFilterProxyPath: string;
   private lspWrapperRoot: string | null;
@@ -162,7 +162,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     /** The workspace repository the generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
     workspaceRepository?: WorkspaceRepository;
     tmux: TmuxAdapter;
-    seatLaunchEnvironment?: SeatLaunchEnvironment;
+    seatLaunchEnvironment?: SeatLaunchEnvironment | undefined;
     fsOps: ClaudeAdapterFsOps;
     sessionIdFactory?: () => string;
     sleep?: (ms: number) => Promise<void>;
@@ -648,14 +648,14 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
   /** workspaces-o9o.123: the restore path's seam (claude-resume.ts) for Code Mode's one-time answer: a restored seat newly declared
    *  code_mode resumes a session started without Code Mode, and that resume shows the picker too (measured, Claude Code 2.1.327). */
-  ensureCodeModeAccepted(binding: { nodeId?: NodeId; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }): string[] {
+  ensureCodeModeAccepted(binding: { nodeId?: NodeId | undefined; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }): string[] {
     return this.provisionCodeModeAccepted(binding);
   }
 
   /** Best-effort public seam for user-scope Claude bootstrap used by managed sessions. Returns the guard refusals (each a launch-aborting
    *  delivery failure: the state file or a seat's own home is a DETECTED link or wrong-typed path) and the non-fatal warnings (any other
    *  reason, a file system that cannot guard included — the real adapter always wires the no-follow primitives, so that is test-only). */
-  ensureManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
+  ensureManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null | undefined; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     return this.provisionManagedBootstrap(binding);
   }
 
@@ -985,7 +985,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     return resolveConcreteHint(path, content);
   }
 
-  private provisionManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
+  private provisionManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null | undefined; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     // OPR.0.4.8.2 agnostic rip-out: provisionRigPermissions (C2) removed — OpenRig no longer
     // authors any config-file permission policy. Trust/onboarding (C3/C4) are neutral plumbing, kept.
     const home = this.fs.homedir ?? (typeof process !== "undefined" ? process.env["HOME"] : undefined);
@@ -1046,7 +1046,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    *  - only ABSENT keys (codeModeAnswerPlan): a present answer that is not true is kept, and said so.
    *  Every field other than the keys is kept, an answered file is not rewritten (running Claude processes write it too), and nothing
    *  here stops the launch. Returns what it did not do, as warnings naming the file and key, for the launch result. */
-  private provisionCodeModeAccepted(binding: { nodeId?: NodeId }): string[] {
+  private provisionCodeModeAccepted(binding: { nodeId?: NodeId | undefined }): string[] {
     const seatHome = binding.nodeId ? this.claudeManagedLaunch?.seatConfigDir(binding.nodeId) ?? null : null;
     if (!seatHome) {
       return ["code_mode: this seat has no claude_config_dir of its own, so Code Mode's one-time answer was not written (the launch may stop at the picker); OpenRig writes it only into a seat's own Claude home"];

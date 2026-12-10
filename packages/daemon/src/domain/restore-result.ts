@@ -34,7 +34,7 @@ export interface RestoreResult {
   nodes: RestoreNodeResult[];
   warnings: string[];
   blockers?: RestoreValidationBlocker[];
-  snapshotSelection?: RestoreSnapshotSelection;
+  snapshotSelection?: RestoreSnapshotSelection | undefined;
   intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
   excludedNodes?: RestoreExcludedNode[];
 }

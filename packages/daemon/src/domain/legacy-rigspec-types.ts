@@ -12,12 +12,12 @@ export interface LegacyRigSpec {
 export interface LegacyRigSpecNode {
   id: string;
   runtime: string;
-  role?: string;
-  model?: string;
-  effort?: string;
-  cwd?: string;
-  surfaceHint?: string;
-  workspace?: string;
+  role?: string | undefined;
+  model?: string | undefined;
+  effort?: string | undefined;
+  cwd?: string | undefined;
+  surfaceHint?: string | undefined;
+  workspace?: string | undefined;
   restorePolicy?: string;
   packageRefs?: string[];
 }

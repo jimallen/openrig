@@ -237,7 +237,7 @@ export interface ClassifyPaneOptions {
   /** Treat a timer-less live status row above the composer as work in progress. */
   timerlessStatusIsLive?: boolean;
   /** Seat runtime when known by the caller. */
-  runtime?: string | null;
+  runtime?: string | null | undefined;
   /** Runtime-dispatched framed composer parser port wired by composition root. */
   paneComposerParsers?: RuntimePaneComposerParsers;
 }
@@ -652,14 +652,14 @@ export async function probeSessionActivity(input: {
   host: Pick<HostEnvironment, "hostKind"> & Partial<Pick<HostEnvironment, "environment">>;
   now?: Date;
   /** S01/S02 P2: optional read-only observer of the capture this probe already takes. */
-  captureObserver?: CaptureObserverSink;
-  binding?: Omit<ObservedBinding, "sessionName">;
+  captureObserver?: CaptureObserverSink | undefined;
+  binding?: Omit<ObservedBinding, "sessionName"> | undefined;
   /** See ClassifyPaneOptions.timerlessStatusIsLive. */
   timerlessStatusIsLive?: boolean;
   /** A nudge must observe the pane even for runtimes without a supported draft classifier. */
   forcePaneRead?: boolean;
   /** Runtime-dispatched framed composer parser port wired by composition root. */
-  paneComposerParsers?: RuntimePaneComposerParsers;
+  paneComposerParsers?: RuntimePaneComposerParsers | undefined;
 }): Promise<AgentActivity> {
   // Capture routing and observation labels must share the entry context. The
   // caller may reuse/mutate its input while hasSession is pending.
@@ -979,7 +979,7 @@ export type TargetSpec =
   // reported honestly against the exact seat).
   | { sessions: string[] }
   | { rig: string }
-  | { pod: string; rig?: string }
+  | { pod: string; rig?: string | undefined }
   | { global: true };
 
 export type ResolveResult =
@@ -1133,14 +1133,14 @@ export interface SendOpts {
   /** Internal: a bound far accept persists this node even if the seat changes while committing. */
   admissionNodeId?: NodeId;
   /** Internal: a replay may type only into the node whose identity it checked. */
-  expectedNodeId?: NodeId;
+  expectedNodeId?: NodeId | undefined;
   /** Internal managed lifecycle prerequisite; never accepted from HTTP send options. */
   beforeWrite?: () => void;
   /** Stable caller request ID, reused for readback after transport uncertainty. */
-  deliveryId?: string;
-  auditPointer?: string;
+  deliveryId?: string | undefined;
+  auditPointer?: string | undefined;
   /** Internal queue seam: already committed original members, never client-supplied. */
-  committedOutboxIds?: string[];
+  committedOutboxIds?: string[] | undefined;
   /** Internal: this send IS the pump's attempt, so it is not handed to the pump. Never client-supplied. */
   pumpAttempt?: boolean;
   pumpCustody?: PumpCustody;
@@ -1163,9 +1163,9 @@ export interface SendOpts {
   /** The sender's priority for a seat the pump serves: `urgent` may go ahead of unattempted routine messages. Absent: routine.
    *  A seat the pump does not serve has no pump to read it, and its send is unchanged. */
   urgency?: SeatMessageUrgency;
-  verify?: boolean;
-  force?: boolean;
-  waitForIdleMs?: number;
+  verify?: boolean | undefined;
+  force?: boolean | undefined;
+  waitForIdleMs?: number | undefined;
   /** Internal, hc seats only: a string the delivered text carries and nothing else does. Found on the screen it proves a
    *  landing (see HcDelivery), so a send whose reply was lost can be settled without a resend. Never client-supplied. */
   deliveryToken?: string;
@@ -1188,13 +1188,13 @@ export interface SendOpts {
   // it). It requires `reason` and writes an auditable `transport.prompt_override` record before the
   // send. `actorSession` is the caller identity recorded in that audit. (`--raw` is purely a CLI-side
   // envelope concern — the daemon guard behaves identically for raw and wrapped text.)
-  dangerouslyInteract?: boolean;
+  dangerouslyInteract?: boolean | undefined;
   /** Internal (native comms step 3): the deadline sweeper's fallback, which must take the tmux path. Never client-supplied. */
   forceTmux?: boolean;
   /** Internal ownership of this attempt's rows; never accepted from an API request. */
-  deliveryCustody?: DeliveryCustody;
-  reason?: string;
-  actorSession?: string | null;
+  deliveryCustody?: DeliveryCustody | undefined;
+  reason?: string | undefined;
+  actorSession?: string | null | undefined;
   /** workspaces-utzs: non-seat sender display attribution (e.g. `shell:openrig-23:on:stu`). Recorded on
    *  outbox_entries/seat_messages and rendered in Claude native `from-name` when `actorSession` is null,
    *  while `actorSession` stays null so audit, provenance, and routing remain strictly honest. */
@@ -1207,8 +1207,8 @@ export interface SendOpts {
   // requires `expectedStagedText`, and the pane must actually contain it before the Enter lands —
   // a bare Enter at anything else (e.g. a permission prompt) is refused as staged_mismatch. The
   // caller's `text` argument must be empty in this mode.
-  submitOnly?: boolean;
-  expectedStagedText?: string;
+  submitOnly?: boolean | undefined;
+  expectedStagedText?: string | undefined;
   /** Internal startup caller needs a bounded view of an expanded multiline composer. */
   submitOnlyCaptureLines?: 50 | 200;
   /** Internal startup only: require complete visible composer identity before Enter. */
@@ -1218,7 +1218,7 @@ export interface SendOpts {
   /** Round-2 (r2 HIGH-1): the walked piece's own line count — placeholder identity. A large paste
    *  renders as "[Pasted text #N +X lines]"; X must match this count for the placeholder to count
    *  as evidence of THIS piece. */
-  expectedStagedLineCount?: number;
+  expectedStagedLineCount?: number | undefined;
 }
 
 /** The reason this attempt may reach a transport. The fallback's authority
@@ -1234,9 +1234,9 @@ type AttemptAuthority =
 // so a multi/pod/rig `rig send` gives each seat its own `To:` header. Absent for
 // `rig broadcast` (raw-to-all, unchanged) and for the CLI --raw / --dangerously-interact paths.
 export interface BroadcastOpts extends SendOpts {
-  envelopeSender?: string;
+  envelopeSender?: string | undefined;
   /** workspaces-utzs: non-seat From and closing reply lines for an enveloped fan-out with no seat actor. */
-  nonSeatEnvelope?: { fromLine: string; replyLine: string };
+  nonSeatEnvelope?: { fromLine: string; replyLine: string } | undefined;
   // stampISO (ruling 03c35295: the transport ISO stamp, computed ONCE at send-time, injectable for
   // deterministic tests) now lives on the base SendOpts — (h) send() reads it for delivered-latency.
 }
@@ -1325,16 +1325,16 @@ interface SessionTransportDeps {
   // OPR.0.4.1.10 — required only for the --dangerously-interact audit path. When absent, a dangerous
   // override fails closed (refuses) rather than sending unaudited. Non-danger sends never need it.
   eventBus?: EventBus;
-  now?: () => Date;
+  now?: (() => Date) | undefined;
   sleep?: (ms: number) => Promise<void>;
   waitForIdlePollMs?: number;
   // OPR.0.4.1.10 — send-readiness freshness override (default SEND_READINESS_FRESHNESS_MS). Test seam.
   sendReadinessFreshnessMs?: number;
-  slowOpRecorder?: SlowOperationInstrumentation;
+  slowOpRecorder?: SlowOperationInstrumentation | undefined;
   activityEndpointFile?: () => { baseUrl: string } | null;
   /** S01/S02 P2: optional read-only capture observer. Absent by default (no activation). */
-  captureObserver?: CaptureObserverSink;
-  listProcesses?: NativeProcessLister;
+  captureObserver?: CaptureObserverSink | undefined;
+  listProcesses?: NativeProcessLister | undefined;
   /** A runner-hosted seat's own send readiness. Startup wires
    *  it in startup.ts as `runnerSendReadinessFromAdapters(adapterMap)`. Absent = no runtime answers (today).
    *  The transport asks only a runtime the source declares, and believes an answer only while the pane's
@@ -1452,23 +1452,23 @@ export class SessionTransport {
   private sessionRecords: SessionRecords;
   private tmuxAdapter: SessionTransportTerminal;
   private host: Pick<HostEnvironment, "hostKind"> & Partial<Pick<HostEnvironment, "environment">>;
-  private agentActivityStore?: AgentActivityStore;
-  private nativeInbox?: ClaudeNativeInbox;
-  private eventBus?: EventBus;
+  private agentActivityStore: AgentActivityStore | undefined;
+  private nativeInbox: ClaudeNativeInbox | undefined;
+  private eventBus: EventBus | undefined;
   private now: () => Date;
   private sleep: (ms: number) => Promise<void>;
   private waitForIdlePollMs: number;
   private sendReadinessFreshnessMs: number;
-  private slowOpRecorder?: SlowOperationInstrumentation;
+  private slowOpRecorder: SlowOperationInstrumentation | undefined;
   private activityEndpointFile: () => { baseUrl: string } | null;
-  private captureObserver?: CaptureObserverSink;
-  private listProcesses?: NativeProcessLister;
+  private captureObserver: CaptureObserverSink | undefined;
+  private listProcesses: NativeProcessLister | undefined;
   private readonly seatHistory: SeatHistory | undefined;
   private runnerSendReadiness?: SessionTransportDeps["runnerSendReadiness"];
-  private paneComposerParsers?: RuntimePaneComposerParsers;
-  private hcDelivery?: HcSeatDelivery;
-  private seatTerminalStatus?: SeatTerminalStatusReader;
-  private codexOpenCalls?: SeatOpenCallsSource;
+  private paneComposerParsers: RuntimePaneComposerParsers | undefined;
+  private hcDelivery: HcSeatDelivery | undefined;
+  private seatTerminalStatus: SeatTerminalStatusReader | undefined;
+  private codexOpenCalls: SeatOpenCallsSource | undefined;
 
   /** The outbox custody port this transport writes through, exposed for adapter-edge composition (workspaces-pocg.30 P2b). */
   get outbox(): OutboxCustody {
@@ -3071,8 +3071,8 @@ export class SessionTransport {
     runtime: string | null;
     attachmentType: string | null;
     timeoutMs: number;
-    signal?: AbortSignal;
-    binding?: ObservedBinding;
+    signal?: AbortSignal | undefined;
+    binding?: ObservedBinding | undefined;
     readinessFromPaneOnly?: boolean;
     // Optional display value for timeout messages. The deadline always comes
     // from timeoutMs; when set, expiry reports this value instead, so a
@@ -3164,7 +3164,7 @@ export class SessionTransport {
   /** One readiness observation, raced against the time left before the wait's deadline. Null
    *  when the deadline wins; the abandoned observation is ignored, never delivered on. */
   private async observeReadinessWithin(
-    input: { sessionName: string; runtime: string | null; attachmentType: string | null; binding?: ObservedBinding; readinessFromPaneOnly?: boolean },
+    input: { sessionName: string; runtime: string | null; attachmentType: string | null; binding?: ObservedBinding | undefined; readinessFromPaneOnly?: boolean },
     remainingMs: number,
   ): Promise<AgentActivity | null> {
     const observation = this.classifySendReadiness(input);
@@ -3229,7 +3229,7 @@ export class SessionTransport {
    *  - an answer that throws, a pane-command read that throws or returns nothing, and a shell foreground
    *    all read unknown from the runner (never idle), and refuse on every path (RUNNER_SEAM_FAILURES).
    *  One rule, at the seam, for every runtime. */
-  private async runnerReadiness(input: { sessionName: string; runtime: string | null; binding?: ObservedBinding }): Promise<AgentActivity | null> {
+  private async runnerReadiness(input: { sessionName: string; runtime: string | null; binding?: ObservedBinding | undefined }): Promise<AgentActivity | null> {
     const source = this.runnerSendReadiness;
     if (!source || !input.runtime) return null;
     if (!source.runtimes.has(input.runtime)) return null;
@@ -3279,7 +3279,7 @@ export class SessionTransport {
     sessionName: string;
     runtime: string | null;
     attachmentType: string | null;
-    binding?: ObservedBinding;
+    binding?: ObservedBinding | undefined;
     readinessFromPaneOnly?: boolean;
   }): Promise<AgentActivity> {
     // A runner-hosted seat answers from its runner, before any hook or pane
@@ -3533,7 +3533,7 @@ export class SessionTransport {
     }
   }
 
-  async capture(sessionName: string, opts?: { lines?: number }): Promise<CaptureResult> {
+  async capture(sessionName: string, opts?: { lines?: number | undefined }): Promise<CaptureResult> {
     const sessionMeta = this.getSessionMeta(sessionName);
     if (sessionMeta.attachmentType === "external_cli") {
       return {

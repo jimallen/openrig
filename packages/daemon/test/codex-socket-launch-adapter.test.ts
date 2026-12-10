@@ -70,7 +70,7 @@ function seatTmux(hostKind: "hc" | "tmux", ids: Record<string, string>): { tmux:
 const gitDirs = (dirs: string[]) => () => Promise.resolve(dirs);
 const quietDeps = { listProcesses: () => [], sleep: async () => {} };
 
-function fixture(opts: { longHome?: boolean } = {}) {
+function fixture(opts: { longHome?: boolean | undefined } = {}) {
   // A short root keeps the socket inside sun_path; longHome pushes it past 107 bytes.
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "csla-")); roots.push(root);
   const instance = opts.longHome ? path.join(root, "i".repeat(90)) : path.join(root, "i");

@@ -21,7 +21,7 @@ import { instantOf, timeTextOf } from "./time-values.js";
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 
 export interface ClaudeContextProvisioner {
-  ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: SessionName | null }): void;
+  ensureContextCollector(binding: { cwd?: string | null | undefined; tmuxSession?: SessionName | null }): void;
   checkReady?(binding: NodeBinding): Promise<ReadinessResult>;
 }
 

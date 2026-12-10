@@ -36,8 +36,8 @@ export interface MissionControlActionRecordInput {
   actedAt: Instant;
   beforeState?: Record<string, unknown> | null;
   afterState?: Record<string, unknown> | null;
-  reason?: string | null;
-  annotation?: string | null;
+  reason?: string | null | undefined;
+  annotation?: string | null | undefined;
   notifyAttempted?: boolean;
   notifyResult?: string | null;
   auditNotes?: Record<string, unknown> | null;
@@ -74,7 +74,7 @@ export function missionControlActionView(action: StoredMissionControlAction): Mi
 
 export class MissionControlActionLogError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,

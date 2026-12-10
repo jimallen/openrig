@@ -45,7 +45,7 @@ export function seatGitEditorEnv(
   sources: {
     sessionEnv?: Readonly<Record<string, string | undefined>>;
     runtimeEnv?: Readonly<Record<string, Readonly<Record<string, string | undefined>>>>;
-    inheritedEnv?: Readonly<Record<string, string | undefined>>;
+    inheritedEnv?: Readonly<Record<string, string | undefined>> | undefined;
   } = {},
 ): Partial<Record<SeatGitEditorKey, string | undefined>> {
   if (!needsNonInteractiveGitEditor(runtime)) return {};

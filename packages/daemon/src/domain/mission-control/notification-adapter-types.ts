@@ -10,9 +10,9 @@ export interface NotificationPayload {
   /** Longer body. May contain qitem id, source rig, action verb. */
   body: string;
   /** Optional qitem reference (URL or id) for click-through. */
-  qitemRef?: string;
+  qitemRef?: string | undefined;
   /** Operator-supplied tags for downstream routing (Slack channel, etc.). */
-  tags?: string[];
+  tags?: string[] | undefined;
 }
 
 export interface NotificationDeliveryResult {

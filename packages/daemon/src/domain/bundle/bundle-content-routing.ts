@@ -26,11 +26,11 @@ import { registerBundleProject, type ProjectRegistrationResult } from "../worksp
 export type BundleContentKind = "bundle" | "skills" | "plugins" | "workflowSpecs" | "contextPacks" | "agentImages" | "project";
 
 export interface BundleContentRouting {
-  skillsRouting?: RouteSkillsResult;
-  pluginsRouting?: RoutePluginsResult;
-  workflowSpecsRouting?: RouteWorkflowSpecsResult;
-  contextPacksRouting?: RouteContextPacksResult;
-  agentImagesRouting?: RouteAgentImagesResult;
+  skillsRouting?: RouteSkillsResult | undefined;
+  pluginsRouting?: RoutePluginsResult | undefined;
+  workflowSpecsRouting?: RouteWorkflowSpecsResult | undefined;
+  contextPacksRouting?: RouteContextPacksResult | undefined;
+  agentImagesRouting?: RouteAgentImagesResult | undefined;
   /** The bundle's project in the workspace catalog, and this rig's association with it. */
   projectRegistration?: ProjectRegistrationResult;
   routingFailures?: Array<{ kind: BundleContentKind; error: string }>;

@@ -56,6 +56,10 @@ const ALLOWED_PREFS_KEYS = new Set(["deliveryClass", "away", "availability"]);
 // whole-field-absent (the D1 convention); a present-but-conflicting pair is
 // refused at validation, never silently resolved.
 export const HUMAN_AVAILABILITY_MODES: Set<string> = new Set(["available", "focus", "away", "off"]);
+
+function isHumanAvailabilityMode(value: unknown): value is NonNullable<HumanPrefs["availability"]> {
+  return typeof value === "string" && HUMAN_AVAILABILITY_MODES.has(value);
+}
 function unknownKey(obj: Record<string, unknown>, allowed: Set<string>): string | undefined {
   for (const k of Object.keys(obj)) if (!allowed.has(k)) return k;
   return undefined;
@@ -198,8 +202,9 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   if (prefs["away"] !== undefined && typeof prefs["away"] !== "boolean") {
     return { ok: false, error: "prefs.away must be a boolean when present" };
   }
-  if (prefs["availability"] !== undefined && (typeof prefs["availability"] !== "string" || !HUMAN_AVAILABILITY_MODES.has(prefs["availability"]))) {
-    return { ok: false, error: `prefs.availability "${formatVal(prefs["availability"])}" must be one of available|focus|away|off` };
+  const availability = prefs["availability"];
+  if (availability !== undefined && !isHumanAvailabilityMode(availability)) {
+    return { ok: false, error: `prefs.availability "${formatVal(availability)}" must be one of available|focus|away|off` };
   }
   // Two spellings of one truth are refused: a present availability is the
   // authority; legacy away may only AGREE with it (away:true + availability=away).
@@ -208,7 +213,7 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   }
   const validatedPrefs: HumanPrefs = { deliveryClass: prefs["deliveryClass"] as HumanPrefs["deliveryClass"] };
   if (prefs["away"] !== undefined) validatedPrefs.away = prefs["away"];
-  if (prefs["availability"] !== undefined) validatedPrefs.availability = prefs["availability"] as HumanPrefs["availability"];
+  if (availability !== undefined) validatedPrefs.availability = availability;
 
   return {
     ok: true,

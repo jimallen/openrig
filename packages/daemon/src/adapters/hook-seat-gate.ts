@@ -27,10 +27,10 @@ export interface HookSeatGateDeps {
   /** Given, a record that names its text is believed only when this says the file holds it. null: the file cannot be read. Claude's gate gives none. */
   bodyOnFile?: (path: string, bodySha256: string) => boolean | null;
   /** How long the agent's file may lag a record before the text is taken as lost. Default `BODY_GRACE_MS`. */
-  bodyGraceMs?: number;
-  now?: () => number;
+  bodyGraceMs?: number | undefined;
+  now?: (() => number) | undefined;
   /** How many times a part's record may be cleared and the part sent again for want of its text on file, before the gate stops (default `MAX_UNCONFIRMED_RESENDS`). */
-  maxResends?: number;
+  maxResends?: number | undefined;
 }
 
 /** OF-243. A rollout path that is wrong for good would clear the record, and send the part, every grace period for ever. Three: each resend is one more

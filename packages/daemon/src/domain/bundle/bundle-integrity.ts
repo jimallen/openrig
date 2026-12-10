@@ -99,7 +99,7 @@ export interface VerifyResult {
  */
 export function verifyIntegrity(
   dir: string,
-  manifest: { integrity?: { algorithm: string; files: Record<string, string> } },
+  manifest: { integrity?: { algorithm: string; files: Record<string, string> } | undefined },
   fsOps: IntegrityFsOps,
 ): VerifyResult {
   const result: VerifyResult = {

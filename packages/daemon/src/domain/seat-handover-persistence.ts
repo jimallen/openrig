@@ -100,8 +100,8 @@ export interface HandoverCommitInput {
   discovered: NonNullable<ReturnType<DiscoveryRepository["getDiscoveredSession"]>>;
   decision: HandoverCommitDecision;
   occupantGeneration: string | null; appliedLaunch: AppliedLaunchObservation | null;
-  roleEvidence?: import("./startup-role-delivery.js").DeliveredRoleEvidence;
-  sourceOutcome?: HandoverSourceOutcome; codeMode?: boolean;
+  roleEvidence?: import("./startup-role-delivery.js").DeliveredRoleEvidence | undefined;
+  sourceOutcome?: HandoverSourceOutcome | undefined; codeMode?: boolean;
   handoverAt: Instant;
 }
 /**
@@ -128,7 +128,7 @@ export interface SeatHandoverTransitions {
 export interface HandoverPersistenceDependencies {
   rigRepo: RigRepository; sessionRegistry: SessionRegistry; sessionRecords: SessionRecords;
   discoveryRepo: DiscoveryRepository; eventBus: EventBus; launchGenerations: LaunchGenerations;
-  occupantInvalidator?: OccupantInvalidator;
+  occupantInvalidator?: OccupantInvalidator | undefined;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
 }
 export type SeatHandoverPersistenceFactory = (deps: HandoverPersistenceDependencies) => { facts: SeatHandoverFacts; transitions: SeatHandoverTransitions };

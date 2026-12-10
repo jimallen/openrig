@@ -104,7 +104,7 @@ function queueEvidence(input: {
   transitionId: number;
   observedAt: string;
   qitemId?: string;
-  state?: string;
+  state?: string | undefined;
 }): HealthEvidenceReference {
   return adaptQueueTransitionEvidence({
     transitionId: input.transitionId,

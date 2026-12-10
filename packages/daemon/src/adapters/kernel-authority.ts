@@ -42,7 +42,7 @@ export const TEAM_CLAUDE_ASK: string[] = [
 
 type LaunchChoice = Pick<NodeBinding, "kernelAuthority" | "teamPermissionDefault" | "nonInterruptive" | "launchPosture" | "permissionMode" | "askInModal">
   & { /** Native comms step 3: the daemon's `transport.native_claude` at launch time. */ nativeInbox?: boolean;
-      /** OF-250: the hook script the rig-body guard points at (tests); default is the shipped asset. */ rigBodyGuardScript?: string;
+      /** OF-250: the hook script the rig-body guard points at (tests); default is the shipped asset. */ rigBodyGuardScript?: string | undefined;
       /** The hook script the ask-in-modal guard points at (tests); default is the shipped asset. */ askInModalGuardScript?: string;
       /** workspaces-pszz: marketplace plugin IDs shadowed by OpenRig's per-seat LSP wrapper (Claude only). */ disabledPlugins?: readonly string[] };
 

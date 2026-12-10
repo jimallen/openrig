@@ -72,7 +72,7 @@ export interface PiRuntimeAdapterDeps {
   /** The workspace repository the generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   tmux: TmuxAdapter;
-  seatLaunchEnvironment?: SeatLaunchEnvironment;
+  seatLaunchEnvironment?: SeatLaunchEnvironment | undefined;
   fsOps: PiAdapterFsOps;
   /** Root under which every Pi seat gets its isolated state dir (FR-7).
    *  Typically <OPENRIG_HOME>/state/pi. */
@@ -83,7 +83,7 @@ export interface PiRuntimeAdapterDeps {
    *  `ask` silently skips in RPC mode). Default: "no-approve" (the
    *  conservative floor; seat-level guidance/skills live in the seat's
    *  managed agent dir, which needs no project trust). */
-  trustPosture?: "approve" | "no-approve";
+  trustPosture?: "approve" | "no-approve" | undefined;
   sleep?: (ms: number) => Promise<void>;
   /** Launch-attempt id minting (tests inject; defaults to randomUUID). */
   newLaunchId?: () => string;
@@ -119,7 +119,7 @@ export interface PiRuntimeAdapterDeps {
 export class PiRuntimeAdapter implements RuntimeAdapter {
   readonly runtime: RunnerRuntime = "pi";
   private tmux: TmuxAdapter;
-  private seatLaunchEnvironment?: SeatLaunchEnvironment;
+  private seatLaunchEnvironment: SeatLaunchEnvironment | undefined;
   private fs: PiAdapterFsOps;
   protected stateRoot: string;
   private runnerEntryPath: string;
@@ -132,13 +132,13 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private modelOverridesFor: (sessionName: SessionName) => PiModelOverrides | undefined;
   private operatorLoginDirFor: () => string | undefined;
   private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
-  private piSkillsFor?: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
-  private piSettingsFs?: PiSettingsFs;
+  private piSkillsFor: ((sessionName: SessionName) => readonly PiSkillOverride[] | undefined) | undefined;
+  private piSettingsFs: PiSettingsFs | undefined;
   private now: () => Date;
   private launchMode: PiLaunchMode;
-  private tuiAssetsDir?: string;
-  private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
-  private mcpTrustIo?: PathJudgeIo;
+  private tuiAssetsDir: string | undefined;
+  private readSeatMcpServers: ((nodeId: NodeId) => SeatMcpSelection) | undefined;
+  private mcpTrustIo: PathJudgeIo | undefined;
 
   private readonly workspaceRepository: WorkspaceRepository;
 

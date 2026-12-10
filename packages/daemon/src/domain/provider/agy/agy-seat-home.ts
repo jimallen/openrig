@@ -47,9 +47,9 @@ export function isAgyPerSeatHomeSupported(platform: string): boolean {
  *  supported platform (`linux`), and given an absolute `daemonHome`. Otherwise the caller MUST keep the
  *  full oc6z/dlno.1 fail-closed ambient refusal fence active (never both off). */
 export function isAgyPerSeatHomeActive(opts: {
-  perSeatHome?: boolean;
+  perSeatHome?: boolean | undefined;
   platform: string;
-  daemonHome?: string;
+  daemonHome?: string | undefined;
 }): boolean {
   return opts.perSeatHome === true
     && isAgyPerSeatHomeSupported(opts.platform)
@@ -99,7 +99,7 @@ export function renderChildHomeRestoreScript(opts: {
   seatHome: string;
   seatXdgConfigHome: string;
   daemonHome: string;
-  daemonXdgConfigHome?: string;
+  daemonXdgConfigHome?: string | undefined;
 }): string {
   const xdgRestoreLine = opts.daemonXdgConfigHome && opts.daemonXdgConfigHome.length > 0
     ? `  export XDG_CONFIG_HOME=${shellQuote(opts.daemonXdgConfigHome)}`
@@ -127,7 +127,7 @@ export function buildAgyPerSeatHomeEnv(opts: {
   seatXdgConfigHome: string;
   childHomeRestoreScriptPath: string;
   daemonHome: string;
-  gitConfigGlobal?: string;
+  gitConfigGlobal?: string | undefined;
 }): Record<string, string> {
   const env: Record<string, string> = {
     HOME: opts.seatHome,

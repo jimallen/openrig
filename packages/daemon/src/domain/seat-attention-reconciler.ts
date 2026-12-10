@@ -52,7 +52,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   /** Exact-resume Claude callers only: a recorded rotation into `expectedResumeToken`, accepted in
    *  the same per-process check (`findExactNativeResumeProcess`). */
   resumeRotation?: ClaudeResumeRotation | null;
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   /** Roadmap #41: live Pi runner sidecar reader port for exact Pi resume identity proof. */
   piIdentityReader?: PiSeatIdentityReader;
   now?: () => Date;
@@ -239,7 +239,7 @@ export interface ClearAttentionResult {
   derivedEvidence?: {
     source: string;
     kind?: string;
-    state?: string;
+    state?: string | undefined;
     reason?: string;
     runtimeCwdVerified?: boolean;
     attemptId?: number;
@@ -247,7 +247,7 @@ export interface ClearAttentionResult {
     fgProcess?: string;
     resumeTokenUsed?: boolean;
     paneState?: "usable";
-  };
+  } | undefined;
 }
 
 export interface SendVerifyFn {
@@ -271,7 +271,7 @@ interface ClearAttentionDeps {
   /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Required: a composition root that forgets it fails to compile. */
   seatWriter: SeatWriter;
   tmux?: PaneIdentityTmux;
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   reconcileRestoreOutcome?: (rigId: RigId, nodeId: NodeId) => Promise<
     | {
         ok: true;

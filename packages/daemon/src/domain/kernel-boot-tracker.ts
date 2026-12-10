@@ -73,7 +73,7 @@ export interface KernelBootTrackerDeps {
    *  Default 90_000 (90s) per IMPL-PRD §6.3 amendment. Tests pass
    *  shorter values; daemon startup honors the OPENRIG_KERNEL_DEGRADED_MS
    *  env override resolved by startup.ts. */
-  degradedTimeoutMs?: number;
+  degradedTimeoutMs?: number | undefined;
 }
 
 export class KernelBootTracker {

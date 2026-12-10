@@ -254,20 +254,20 @@ export interface QueueNudgeTransport {
     // (h): stampISO threads the nudge's compose time so the transport's delivered-latency calc can
     // measure the wait for a handoff nudge too (the real impl is SessionTransport, which accepts it).
     text: string,
-    opts?: { verify?: boolean; stampISO?: string; actorSession?: string; committedOutboxIds?: string[]; deliveryCustody?: DeliveryCustody; deliveryId?: string; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId }
+    opts?: { verify?: boolean; stampISO?: string; actorSession?: string | undefined; committedOutboxIds?: string[] | undefined; deliveryCustody?: DeliveryCustody | undefined; deliveryId?: string | undefined; auditPointer?: string; messageClass?: SeatMessageClass; freezeBody?: boolean; expectedNodeId?: import("./node-id.js").NodeId | undefined }
   ): Promise<{ ok: boolean; sent?: boolean; verified?: boolean; error?: string; reason?: string; outcome?: string; path?: "native" | "hc"; hcPending?: unknown }>;
 }
 
 export interface QueueCreateInput {
-  qitemId?: QitemId;
+  qitemId?: QitemId | undefined;
   sourceSession: string;
   destinationSession: string;
   body: string;
-  priority?: QueuePriority;
-  tier?: string;
-  tags?: string[];
-  expiresAt?: string;
-  chainOfRecord?: string[];
+  priority?: QueuePriority | undefined;
+  tier?: string | undefined;
+  tags?: string[] | undefined;
+  expiresAt?: string | undefined;
+  chainOfRecord?: string[] | undefined;
   /** 0.5.1-53 Atom 2b — supersession back-link. When this qitem is the SUCCESSOR of a
    *  cancel-and-replace (the original recorded state=canceled + closure_reason=superseded +
    *  closure_target=<this>), handedOffFrom records the original so the successor is traversable
@@ -276,33 +276,33 @@ export interface QueueCreateInput {
   handedOffFrom?: string | null;
   /** PL-007 — typed repo scope for this qitem. Route validates against
    *  source rig's workspace.repos[]; unknown names rejected upstream. */
-  targetRepo?: string | null;
+  targetRepo?: string | null | undefined;
   /** Explicit human delivery intent; omission preserves legacy decisions. */
-  humanIntent?: "decision" | "update" | null;
+  humanIntent?: "decision" | "update" | null | undefined;
   /** Explicit supplemental thread content, never an automatic split of the primary body. */
-  humanDetail?: string | null;
+  humanDetail?: string | null | undefined;
   /** #96 — post this update into the named earlier qitem's Slack thread. Updates only; if
    *  that thread can't be used (e.g. a live human gate, see hasLiveHumanGate), it posts
    *  top-level and the row records why. */
-  replyTo?: QitemId | null;
+  replyTo?: QitemId | null | undefined;
   /** #822 — Slack inbound only: the item whose OpenRig thread a person's reply was typed in.
    *  Stored as this row's replyTo, so an update that answers this row (--reply-to it) walks on
    *  to that thread. It never steers this row's own posts: delivery reads replyTo on updates
    *  only. An item that does not exist is dropped, never a reason to lose the message. */
   inboundReplyTo?: QitemId | null;
   /** #193 — 1–4 structured questions; accepted only with humanIntent "decision". */
-  humanQuestions?: HumanQuestion[] | null;
-  summary?: string | null;
+  humanQuestions?: HumanQuestion[] | null | undefined;
+  summary?: string | null | undefined;
   /** OPR.0.4.4.19 FR-5 — optional durable-artifact pointer. Persisted when
    *  present; required at the domain layer only for human-routed items. */
-  evidenceRef?: string | null;
+  evidenceRef?: string | null | undefined;
   /**
    * R1 fix (PL-004 Phase A revision): Phase A is durable + waking by default.
    * When true (or omitted), the repository nudges the destination after the
    * create transaction commits and persists last_nudge_attempt + last_nudge_result.
    * Operators opt out with `nudge: false` for cold-queue cases.
    */
-  nudge?: boolean;
+  nudge?: boolean | undefined;
   /** workspaces-mn5k: the wake goes as an urgent seat message, so a working Codex seat takes it inside its current turn. Only the sender
    *  names it; the item's priority never does. Needs a wake: with `nudge: false` there is none to steer. */
   steer?: boolean;
@@ -314,9 +314,9 @@ export interface QueueCreateInput {
 export interface QueueUpdateInput {
   qitemId: QitemId;
   actorSession: string;
-  state?: QueueState;
+  state?: QueueState | undefined;
   /** Explicit acknowledgment for a deliberate terminal → active repair. */
-  reopen?: boolean;
+  reopen?: boolean | undefined;
   /** workspaces-ldf4.5 (Option 3b): explicitly adopt a prior-node qitem onto the current live node. */
   adopt?: boolean;
   /**
@@ -333,34 +333,34 @@ export interface QueueUpdateInput {
    * boundary — a correctness foot-gun guard (pm ruling: prevention).
    */
   viaWorkflowVerb?: boolean;
-  transitionNote?: string;
-  closureReason?: string;
-  closureTarget?: string;
+  transitionNote?: string | undefined;
+  closureReason?: string | undefined;
+  closureTarget?: string | undefined;
   /**
    * PL-004 Phase D extension: when set, persists the queue_items.handed_off_to
    * column. Used by workflow-projector for state=handed-off transitions so
    * the canonical "next owner" pointer is recoverable from queue state alone.
    * Optional to preserve backward compatibility with existing update() callers.
    */
-  handedOffTo?: string;
+  handedOffTo?: string | undefined;
   /**
    * PL-004 Phase D extension: when set, persists the queue_items.blocked_on
    * column. Used by workflow-projector for state=blocked transitions so the
    * blocker reference (qitem id, gate name) is recoverable from queue state.
    */
-  blockedOn?: string;
+  blockedOn?: string | undefined;
   /** OPR.0.5.5.03 — park continuation. Exactly one explicit wake form may
    *  accompany a blocked transition; a live qitem blocker is inferred. */
-  wakeWatchdogId?: string;
-  wakeAfterSeconds?: number;
+  wakeWatchdogId?: string | undefined;
+  wakeAfterSeconds?: number | undefined;
   /** Internal opt-in to repeating, event-first park reminders. Evidence is
    * compared structurally; an acknowledgment note is never progress. */
-  wakeMaxSeconds?: number;
-  wakeProgressEvidence?: Record<string, unknown>;
+  wakeMaxSeconds?: number | undefined;
+  wakeProgressEvidence?: Record<string, unknown> | undefined;
   /** Internal caller-supplied text for an atomic timer. Public queue routes do
    *  not expose this; workflow projection uses it to re-present the exact
    *  occurrence-bound continuation action instead of a generic reminder. */
-  wakeMessage?: string;
+  wakeMessage?: string | undefined;
   /**
    * OPR.0.4.4.19 FR-6 — park-time inputs. summary + evidence_ref are
    * updatable with any state change, not create-only: `rig queue block
@@ -371,8 +371,8 @@ export interface QueueUpdateInput {
    * evidence link); the update route reports any value
    * the stored row doesn't carry, so a caller never believes it was saved.
    */
-  summary?: string | null;
-  evidenceRef?: string | null;
+  summary?: string | null | undefined;
+  evidenceRef?: string | null | undefined;
   /** P21 §4 era-stamp: the route passes `transport:v1` (actorSession derived from the transport
    *  header chokepoint). Threaded onto the transition; absence = claimed-era. */
   identityProvenance?: string | null;
@@ -384,26 +384,26 @@ export interface QueueHandoffInput {
   qitemId: QitemId;
   fromSession: string;
   toSession: string;
-  body?: string;
-  transitionNote?: string;
-  priority?: QueuePriority;
-  tier?: string;
-  tags?: string[];
+  body?: string | undefined;
+  transitionNote?: string | undefined;
+  priority?: QueuePriority | undefined;
+  tier?: string | undefined;
+  tags?: string[] | undefined;
   /** Default true; nudge the destination after the close+create transaction. */
-  nudge?: boolean;
+  nudge?: boolean | undefined;
   /** workspaces-mn5k: the wake goes as an urgent seat message, so a working Codex seat takes it inside its current turn. Only the sender
    *  names it; the item's priority never does. Needs a wake: with `nudge: false` there is none to steer. */
   steer?: boolean;
   /** PL-007 — typed repo scope for the new qitem. When omitted, the new
    *  qitem inherits the source's targetRepo. */
-  targetRepo?: string | null;
+  targetRepo?: string | null | undefined;
   /** OPR.0.4.1.18 — optional ~1–2 sentence summary for the NEW qitem. NOT
    *  inherited from the source (a handoff authors its own summary); omitted
    *  → NULL → Story degrade. */
-  summary?: string | null;
+  summary?: string | null | undefined;
   /** OPR.0.4.4.19 FR-5 — optional durable-artifact pointer for the NEW qitem.
    *  NOT inherited from the source (same authorship semantics as summary). */
-  evidenceRef?: string | null;
+  evidenceRef?: string | null | undefined;
   /** P21 §4 era-stamp: the route passes `transport:v1` (fromSession derived from the transport
    *  header chokepoint). Threaded onto both the source-close and new-item transitions. */
   identityProvenance?: string | null;
@@ -431,15 +431,15 @@ export interface QueueClaimInput {
 export interface QueueListOptions {
   /** Exact tag selection before the result bound (used by diagnostic occurrences). */
   tag?: string;
-  destinationSession?: string;
-  sourceSession?: string;
-  state?: QueueState | QueueState[];
+  destinationSession?: string | undefined;
+  sourceSession?: string | undefined;
+  state?: QueueState | QueueState[] | undefined;
   /** PL-007 — filter qitems by target_repo. Exact match. */
-  targetRepo?: string;
-  limit?: number;
-  asSession?: string;
+  targetRepo?: string | undefined;
+  limit?: number | undefined;
+  asSession?: string | undefined;
   compact?: boolean;
-  rig?: string;
+  rig?: string | undefined;
   activeOnly?: boolean;
 }
 
@@ -536,8 +536,8 @@ export type CompactQueueItem = Omit<QueueItem, (typeof COMPACT_ELIDED_FIELDS)[nu
 
 /** OF-117: `damage` "mark" serves a row whose saved JSON column is damaged flagged `unreadable` (the listing routes and the stuck
  *  sweep, which names the row and moves on); the default "refuse" throws UnreadableRowError for the first damaged row. */
-type FindOverdueOptions = { now?: string; rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
-type FindUndeliveredOptions = { rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
+type FindOverdueOptions = { now?: string; rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" };
+type FindUndeliveredOptions = { rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" };
 
 const ISO_OFFSET_INSTANT = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?[+-](\d{2}):(\d{2})$/;
 
@@ -727,7 +727,7 @@ export function isWakeTimeoutSignal(s: string | undefined): boolean {
 
 export interface QueueRepositoryOptions {
   validateRig?: (sessionRef: string) => boolean;
-  destinationAdvisory?: (sessionRef: string) => UnmatchedDestinationSeat | null;
+  destinationAdvisory?: ((sessionRef: string) => UnmatchedDestinationSeat | null) | undefined;
   /**
    * R1 fix (PL-004 Phase A revision): durable+waking-by-default transport
    * for create / handoff / handoff-and-complete. When provided, the
@@ -753,12 +753,12 @@ export interface QueueRepositoryOptions {
    * SessionRegistry.currentOccupantGenerationForSession in). Absent ⇒ UNKNOWN ⇒ the gen suffix
    * is omitted (never forged).
    */
-  resolveOccupantGeneration?: (sessionName: string) => string | null;
+  resolveOccupantGeneration?: ((sessionName: string) => string | null) | undefined;
   loadHumanRegistry?: () => LoadResult;
   /** The daemon's settings (pickup, waiting and wake-ladder timings); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   /** The operator's wake-suspend override, read once at the composition root (workspaces-egy6.13). */
-  wakeSuspendOverride?: string;
+  wakeSuspendOverride?: string | undefined;
 }
 
 export class QueueRepository {
@@ -793,7 +793,7 @@ export class QueueRepository {
   /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in with the pump (attachMessagePump). */
   private pumpedNudgesReaderOf: (() => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
-  private resolveOccupantGeneration?: (sessionName: string) => string | null;
+  private resolveOccupantGeneration: ((sessionName: string) => string | null) | undefined;
   private readonly wakeRepo: QueueWakes;
   private readonly proofFs: import("./proof/judgments.js").ProofReadFs | undefined;
   /** Narrow wake reads for consumers on this repository's guarded connection. */
@@ -957,7 +957,7 @@ export class QueueRepository {
     nextState: QueueState;
     nextBlockedOn?: string | null;
     explicitKind?: QueueUpdateInput["ownerNotificationKind"];
-    humanIntent?: "decision" | "update" | null;
+    humanIntent?: "decision" | "update" | null | undefined;
   }): { kind: string; level: OwnerNotificationLevel } | null {
     if (input.explicitKind === "human-decision-resolved") {
       return { kind: input.explicitKind, level: "NOTICE" };
@@ -1052,7 +1052,7 @@ export class QueueRepository {
     toSession: string;
     identityProvenance: string | null;
     bareBody: string;
-    tags?: string[];
+    tags?: string[] | undefined;
     steer?: boolean;
     admittedTarget?: TargetNode;
   }): string | null {
@@ -2291,7 +2291,7 @@ export class QueueRepository {
       toSession: string;
       hostId: string;
       terminalState: "handed-off" | "done";
-      transitionNote?: string;
+      transitionNote?: string | undefined;
       overrides: HandoffSuccessorOverrides<QueuePriority>;
     },
     createSuccessor: (successor: { qitemId: QitemId; fields: HandoffSuccessorFields<QueuePriority> }) =>
@@ -2359,7 +2359,7 @@ export class QueueRepository {
     closureTarget: string;
     /** `handed-off` for /handoff; `done` for /handoff-and-complete. */
     terminalState: "handed-off" | "done";
-    transitionNote?: string;
+    transitionNote?: string | undefined;
   }): { item: QueueItem; absorbed: boolean } {
     const source = this.getById(input.qitemId);
     if (!source) {
@@ -2446,7 +2446,7 @@ export class QueueRepository {
    *
    * Per PL-004 Phase A § Routes: GET /api/queue/whoami.
    */
-  whoami(session: string, opts?: { recentLimit?: number }): {
+  whoami(session: string, opts?: { recentLimit?: number | undefined }): {
     session: string;
     asDestination: { pending: number; inProgress: number; blocked: number; recent: QueueItem[] };
     asSource: { total: number };
@@ -2506,7 +2506,7 @@ export class QueueRepository {
     readonly qitem: QueueItem;
     readonly actorSession: string;
     readonly verb: "claim" | "update";
-    readonly adopt?: boolean;
+    readonly adopt?: boolean | undefined;
     readonly exempt?: boolean;
   }): { readonly adopted: false } | { readonly adopted: true; readonly adoptedTarget: TargetNode; readonly priorLabel: string } {
     if (opts.exempt) return { adopted: false };
@@ -3690,11 +3690,11 @@ export class QueueRepository {
   }
 
   listAttention(opts?: {
-    limit?: number;
-    state?: QueueState | QueueState[];
-    destinationSession?: string;
-    sourceSession?: string;
-    targetRepo?: string;
+    limit?: number | undefined;
+    state?: QueueState | QueueState[] | undefined;
+    destinationSession?: string | undefined;
+    sourceSession?: string | undefined;
+    targetRepo?: string | undefined;
   }): QueueItem[] {
     const limit = opts?.limit ?? 100;
     const states = opts?.state

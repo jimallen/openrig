@@ -16,18 +16,18 @@ export const DEFAULT_BODY_EXCERPT: typeof SLACK_SECTION_CAP = SLACK_SECTION_CAP;
 
 export interface QitemLike {
   qitemId: QitemId;
-  summary?: string | null;
-  body?: string | null;
-  destinationSession?: string | null;
+  summary?: string | null | undefined;
+  body?: string | null | undefined;
+  destinationSession?: string | null | undefined;
   /** #193 — structured questions, rendered as one button row per question. */
-  humanQuestions?: readonly HumanQuestion[] | null;
+  humanQuestions?: readonly HumanQuestion[] | null | undefined;
   /** #1013 — row state + tags, so a workflow gate PARKED on a human seat can be
    *  re-rendered for the person instead of posting the seat's agent packet. */
-  state?: string | null;
-  tags?: readonly string[] | null;
+  state?: string | null | undefined;
+  tags?: readonly string[] | null | undefined;
   /** #1013 — the structured evidenceRef: for a parked gate it rides the evidence link/media
    *  path when it is an https ref, else it renders as one Evidence line (never the packet). */
-  evidenceRef?: string | null;
+  evidenceRef?: string | null | undefined;
 }
 
 /** #1013 — a workflow gate row parked on a human seat (the projector parks it
@@ -54,24 +54,24 @@ export interface SlackMediaRef {
 export interface OutboundMessageOpts {
   sourceLabel: string; // where the queue lives (host/box/rig), from config — never hardcoded
   /** @deprecated Ignored: complete briefs are rendered or explicitly refused. */
-  bodyExcerpt?: number;
+  bodyExcerpt?: number | undefined;
   /** @deprecated Refused without an accessible projection; use mediaRefs. */
   extraBlocks?: unknown[];
   /** M1 A5b: outbound image attachments, rendered as Block Kit `image` blocks (the wired seam). */
-  mediaRefs?: SlackMediaRef[];
+  mediaRefs?: SlackMediaRef[] | undefined;
   /** #47 — an https evidenceRef that is NOT an image (GitLab issue link, PROOF.md URL, …),
    *  rendered as a plain link in the message text + a context block. NEVER a Block Kit
    *  `image` block: Slack rejects the ENTIRE message with `invalid_blocks` when an image
    *  block's URL is not a real image, silently and permanently breaking delivery. */
-  evidenceLink?: string | null;
+  evidenceLink?: string | null | undefined;
   /** S10 / A1.2 — the structured seat-attribution header (rig/host/seat/session), rendered as
    *  one sender context line in ONE honest bot identity. Authorship lives in OUR record;
    *  Slack's transport actor stays the app. NEVER a per-message username/icon override. */
-  attribution?: SeatAttribution;
+  attribution?: SeatAttribution | undefined;
   /** S10 interim loudness rule: an escalation MENTIONS its human (`<@Uxxx>`); everything else
    *  stays quiet-threaded. The value is the Slack USER ID (mention semantics require the id,
    *  never a display name). */
-  mentionUserId?: string;
+  mentionUserId?: string | undefined;
   /** Stable decision/part identity. Included in the complete fallback budget. */
   reconcileMarker?: string;
 }
@@ -79,7 +79,7 @@ export interface OutboundMessageOpts {
 /** A1.2 — the four attribution fields. */
 export interface SeatAttribution {
   seat: string;
-  rig?: string;
+  rig?: string | undefined;
   host?: string;
   session: string;
 }

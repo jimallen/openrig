@@ -15,8 +15,8 @@ export type ScopeTier = "project" | "mission" | "slice" | "sub-slice";
 export interface DotId {
   project: string;       // 2-3 letter project prefix
   version: string;       // semver-shaped (release) or escape-band (99.x.y)
-  n?: number;            // slice ordinal
-  m?: number;            // sub-slice ordinal
+  n?: number | undefined;            // slice ordinal
+  m?: number | undefined;            // sub-slice ordinal
 }
 
 export interface MissionInfo {

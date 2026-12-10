@@ -238,11 +238,11 @@ export function effectiveOperatorContextModeView(effective: EffectiveOperatorCon
  * picks the most-specific applicable binding.
  */
 export interface OperatorContextReadContext {
-  rigId?: string;
-  projectId?: string;
-  missionId?: string;
-  workstreamId?: string;
-  qitemId?: string;
+  rigId?: string | undefined;
+  projectId?: string | undefined;
+  missionId?: string | undefined;
+  workstreamId?: string | undefined;
+  qitemId?: string | undefined;
 }
 
 /** Mission IDs are project-qualified; identical mission names never share a binding. */

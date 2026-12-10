@@ -24,7 +24,7 @@ export interface ArtifactPoolSpec {
   /** Absolute path to the pool directory. POC contract: one path per pool. */
   path?: string;
   /** Convenience array form; expanded to one pool per path. */
-  paths?: string[];
+  paths?: string[] | undefined;
   /** File extensions to include (default: ['.md']). */
   extensions?: string[];
   /** Filter on frontmatter `status:` field. Empty/absent = include all. */

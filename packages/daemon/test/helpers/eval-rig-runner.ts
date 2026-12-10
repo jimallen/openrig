@@ -24,9 +24,9 @@ export type GenerationRecordReader = (seat: string) => Promise<GenerationRecord>
 
 export interface RunnerReaderDeps {
   /** OpenRig state dir (default: $OPENRIG_HOME); the sidecar lives at <stateDir>/context/<seat>.json. */
-  stateDir?: string;
+  stateDir?: string | undefined;
   /** Read a transcript file (default: fs.readFileSync utf-8) — injectable for the entry discriminator. */
-  readFile?: (path: string) => string;
+  readFile?: ((path: string) => string) | undefined;
 }
 
 /**

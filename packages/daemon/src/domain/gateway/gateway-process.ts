@@ -27,7 +27,7 @@ export interface GatewayProcessOpts {
   dial: DialConnector;
   home: string;
   /** Re-dial cadence while disconnected (also the heartbeat/keepalive tick). */
-  reconnectMs?: number;
+  reconnectMs?: number | undefined;
   onError?: (error: Error) => void;
   onProtocolError?: (error: string) => void;
 }

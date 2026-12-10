@@ -12,6 +12,6 @@ export interface ActivitySession {
 }
 
 export interface AgentActivitySessions {
-  resolve(input: { sessionName?: string | null; nodeId?: NodeId | null }): ActivitySession | null;
+  resolve(input: { sessionName?: string | null | undefined; nodeId?: NodeId | null | undefined }): ActivitySession | null;
   newestIdOnNode(sessionName: SessionName, nodeId: NodeId): string | null;
 }

@@ -125,7 +125,7 @@ export interface ValidationError {
 export interface ValidatedScenario {
   scenario: string;
   topology: string;
-  env?: Record<string, unknown>;
+  env?: Record<string, unknown> | undefined;
   steps: Array<Record<string, unknown>>;
 }
 
@@ -139,7 +139,7 @@ export interface ValidateScenarioOptions {
    * whole test system stands up runtime:stub seats), so this defaults to "stub".
    * `usage_limit` emit is permitted ONLY when this is "real".
    */
-  topologyKind?: "stub" | "real";
+  topologyKind?: "stub" | "real" | undefined;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

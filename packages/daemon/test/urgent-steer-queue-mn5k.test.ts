@@ -53,7 +53,9 @@ function harness() {
     const url = input instanceof Request ? input.url : input.toString();
     const raw = typeof init?.body === "string" ? init.body : "{}";
     posted.push({ path: new URL(url).pathname, body: JSON.parse(raw) as Record<string, unknown> });
-    const response = Promise.resolve(app.request(url, { ...init, signal: undefined }));
+    const serverInit = { ...init };
+    delete serverInit.signal;
+    const response = Promise.resolve(app.request(url, serverInit));
     pending.push(response);
     return response;
   };

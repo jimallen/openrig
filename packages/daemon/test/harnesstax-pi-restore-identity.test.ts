@@ -58,7 +58,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function buildPiRestoreOrchestrator(opts: {
   paneCommand: string;
-  piIdentityReader?: PiSeatIdentityReader;
+  piIdentityReader?: PiSeatIdentityReader | undefined;
 }) {
   const db = createFullTestDb();
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;

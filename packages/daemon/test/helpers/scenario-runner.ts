@@ -29,13 +29,13 @@ export interface ScenarioRunnerDeps {
   /** Read a shipped surface for an `expect`. */
   /** `since` (workspaces-o9o.172): the runner clock when the expect began, so a reader can say whether what it read was confirmed during
    *  this step (the tui_view reader's confirmedDuringStep). */
-  observe: (surface: ExpectSurface, opts: { seat?: string; since?: number }) => Promise<unknown>;
+  observe: (surface: ExpectSurface, opts: { seat?: string | undefined; since?: number }) => Promise<unknown>;
   /** Injected monotonic clock (ms) for the poll bound. */
   now: () => number;
   /** Injected sleep between polls. */
   sleep: (ms: number) => Promise<void>;
   /** Optional run-record sink (append-only ledger). */
-  appendRecord?: (rec: RunRecord) => void;
+  appendRecord?: ((rec: RunRecord) => void) | undefined;
   /** The single default within/poll pair (overridable per-expect). */
   defaults: { withinMs: number; pollIntervalMs: number };
   /**
@@ -43,7 +43,7 @@ export interface ScenarioRunnerDeps {
    * rides 51-03 shaping; v1 accepts the interface). Given a surface + its observed
    * value, return the normalized comparison form.
    */
-  normalizer?: (surface: ExpectSurface, value: unknown) => unknown;
+  normalizer?: ((surface: ExpectSurface, value: unknown) => unknown) | undefined;
 }
 
 /**

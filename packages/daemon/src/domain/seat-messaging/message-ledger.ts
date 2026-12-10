@@ -28,13 +28,13 @@ export interface AcceptInput {
   body: string;
   sender: string;
   identityProvenance: string;
-  auditPointer?: string;
+  auditPointer?: string | undefined;
   messageClass?: SeatMessageClass;
-  lane?: SeatMessageLane;
+  lane?: SeatMessageLane | undefined;
   occupantGeneration?: string | null;
   /** The row's body wins over `body`: for a caller that rebuilds its text per attempt from a stamp or a clock. Off, a different body
    *  under the same id is a conflict. */
-  freezeBody?: boolean;
+  freezeBody?: boolean | undefined;
 }
 
 export type AcceptOutcome =
@@ -150,7 +150,7 @@ export class MessageLedger {
   }
 
   /** Settle only the attempt that holds custody. */
-  settleClaimed(custody: DeliveryCustody, result: AttemptResult, opts?: { keepOpenOnRefusal?: boolean }): void {
+  settleClaimed(custody: DeliveryCustody, result: AttemptResult, opts?: { keepOpenOnRefusal?: boolean | undefined }): void {
     const id = custody.ids[0]!;
     // At base, a sequential reattempt can write again, but a terminal row's
     // recorded outcome does not move. The claim is temporary in that case.
@@ -176,7 +176,7 @@ export class MessageLedger {
   }
 
   /** The outcome of one attempt. Only a row still open moves, so a retained, native or already settled row is left as it is. */
-  settle(id: string, result: AttemptResult, opts?: { keepOpenOnRefusal?: boolean }): void {
+  settle(id: string, result: AttemptResult, opts?: { keepOpenOnRefusal?: boolean | undefined }): void {
     if (!this.hasTable || result.outcome === "retained") return;
     if (result.path === "native") { this.outbox.closeMessageState(id); return; }
     this.outbox.returnToPending(id);

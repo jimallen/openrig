@@ -59,7 +59,7 @@ function fixture(
   });
   app.route("/api/activity", activityRoutes);
   const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-  async function hook(input: { sessionName?: string; nodeId?: string; hookEvent?: string; subtype?: string; generation?: string } = {}) {
+  async function hook(input: { sessionName?: string | undefined; nodeId?: string; hookEvent?: string; subtype?: string; generation?: string | undefined } = {}) {
     const count = db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get() as { n: number };
     const response = await app.request("/api/activity/hooks", { method: "POST",
       headers: { authorization: "Bearer fixture-token", "Content-Type": "application/json" },

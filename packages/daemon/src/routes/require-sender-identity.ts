@@ -141,7 +141,7 @@ export type SenderIdentity =
 
 export function requireSenderIdentity(
   c: Context,
-  opts?: { verb?: string; bodyClaim?: string | null },
+  opts?: { verb?: string; bodyClaim?: string | null | undefined },
 ): SenderIdentity {
   const verb = opts?.verb ?? "this action";
   const session = transportSenderSession(c);
@@ -191,7 +191,7 @@ export function requireSenderIdentity(
  * a held bearer before, workspaces-kzjz). With no actor named, the caller is asked to run from a seat (400 actor_required). Routes that only
  * record who did something keep requireSenderIdentity.
  */
-export function requireActingIdentity(c: Context, opts: { verb: string; route: SeatActingRoute; bodyClaim?: string | null }): SenderIdentity {
+export function requireActingIdentity(c: Context, opts: { verb: string; route: SeatActingRoute; bodyClaim?: string | null | undefined }): SenderIdentity {
   const refused = unprovenSeatRefusal(c, opts.route);
   if (refused) return { ok: false, response: refused };
   const session = actingSenderSession(c, opts.route);
@@ -240,7 +240,7 @@ export type ActorWithDeferral =
  */
 export function resolveActorWithDeferral(
   c: Context,
-  opts?: { verb?: string; bodyClaim?: string | null },
+  opts?: { verb?: string; bodyClaim?: string | null | undefined },
 ): ActorWithDeferral {
   const verb = opts?.verb ?? "this action";
   const session = transportSenderSession(c);

@@ -62,8 +62,8 @@ export interface SuccessorNode {
    *  carries (populated by the caller from node provenance; absent = env decision). */
   launchPosture?: "floor" | "full_bypass" | "auto";
   nonInterruptive?: boolean;
-  kernelAuthority?: boolean;
-  teamPermissionDefault?: boolean;
+  kernelAuthority?: boolean | undefined;
+  teamPermissionDefault?: boolean | undefined;
   permissionMode?: string;
   /** 0.5.2-07 model fidelity: the seat's SPEC-pinned model (nodes.model). The successor is a continuity
    *  edge of the same seat, so its launch must READ THE SPEC — a launch path that drops it makes the
@@ -71,7 +71,7 @@ export interface SuccessorNode {
    *  absent → the adapter emits no model flag (unchanged for legacy/unpinned seats). */
   model?: string | null;
   /** #75: the seat's effort, from the shared resolver (OPR.0.7.0.7 seat-effort.ts). Carried to successor launch. */
-  effort?: string | null;
+  effort?: string | null | undefined;
   /** The seat's declared remote_control (nodes.remote_control): the successor launches with
    *  `--remote-control <its session name>` exactly as the departing occupant did. */
   remoteControl?: boolean;
@@ -87,7 +87,7 @@ export interface SuccessorNode {
   /** 0.5.2-07 A4-profile: the seat's SPEC-pinned codex config profile (nodes.codex_config_profile).
    *  Same continuity rationale as model — populated by the caller from node provenance; absent → the
    *  adapter emits no -p flag (unchanged for legacy/unpinned seats). */
-  codexConfigProfile?: string | null;
+  codexConfigProfile?: string | null | undefined;
 }
 
 export type SuccessorLaunchResult =
@@ -96,9 +96,9 @@ export type SuccessorLaunchResult =
       discoveredId: string;
       tmuxSession: SessionName;
       tmuxPane: string;
-      resumeToken?: string;
-      resumeType?: string;
-      appliedLaunch?: AppliedLaunchObservation;
+      resumeToken?: string | undefined;
+      resumeType?: string | undefined;
+      appliedLaunch?: AppliedLaunchObservation | undefined;
       /**
        * OPR.0.4.6.02 S1 — non-fatal tmux option-default warnings from the
        * fresh successor's launch (mouse/status/clipboard). Present only when
@@ -144,25 +144,25 @@ export class SuccessorSessionLauncher {
     opts: {
       /** Which terminal host the daemon runs on and its home, for the Codex seat folders a successor's seat uses when nothing names one (the HostEnvironment startup.ts builds). */
       host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
-      sessionEnv?: Record<string, string | undefined>;
+      sessionEnv?: Record<string, string | undefined> | undefined;
       /** Extra env for one runtime only, merged over sessionEnv (see NodeLauncher). */
-      runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;
-      newId?: () => string;
+      runtimeSessionEnv?: Record<string, Record<string, string | undefined>> | undefined;
+      newId?: (() => string) | undefined;
       /** Runtime adapters keyed by runtime, used to launch + ready-probe the
        *  successor agent. Absent → a fresh successor cannot be launched. */
-      runtimeAdapters?: Record<string, RuntimeAdapter>;
+      runtimeAdapters?: Record<string, RuntimeAdapter> | undefined;
       /** Explicit readiness timeout in ms; otherwise use the runtime setting. */
-      readinessTimeoutMs?: number;
-      readinessSettings?: SettingsReader;
+      readinessTimeoutMs?: number | undefined;
+      readinessSettings?: SettingsReader | undefined;
       /** Injectable sleep (tests). */
-      sleep?: (ms: number) => Promise<void>;
+      sleep?: ((ms: number) => Promise<void>) | undefined;
       /**
        * OPR.0.4.6.02 S1 — the SHARED tmux option-defaults applier. A FRESH
        * successor is a new operator/agent seat (same launch-only class as
        * NodeLauncher), so it gets the same mouse/status/clipboard defaults on
        * its just-created session. Omitted → option application is skipped.
        */
-      tmuxOptionDefaults?: TmuxOptionDefaultsApplier;
+      tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
       /** OF-183: whether this daemon may change the shared Codex config.toml a seat home links to. Absent = unrestricted. */
       codexConfigWritePolicy?: CodexConfigWritePolicy;
       /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required). */
@@ -494,7 +494,7 @@ export class SuccessorSessionLauncher {
     forkSource?: ForkSource,
     launchGeneration?: string | null,
     startupDelivery?: { beforeLaunch(adapter: RuntimeAdapter, binding: NodeBinding): Promise<void>; afterReady(adapter: RuntimeAdapter, binding: NodeBinding): Promise<void> },
-  ): Promise<{ ok: true; resumeToken?: string; resumeType?: string; appliedLaunch?: AppliedLaunchObservation; warnings?: string[] } | { ok: false; code: string; message: string }> {
+  ): Promise<{ ok: true; resumeToken?: string | undefined; resumeType?: string | undefined; appliedLaunch?: AppliedLaunchObservation | undefined; warnings?: string[] } | { ok: false; code: string; message: string }> {
     const adapter = node.runtime ? this.runtimeAdapters[node.runtime] : undefined;
     if (!adapter) {
       return {

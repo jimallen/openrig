@@ -131,14 +131,14 @@ export interface InPlaceRestartDeps {
   tmux: InPlaceRestartTmux;
   codex: InPlaceCodexLauncher;
   activity?: { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } | null;
-  listProcesses?: NativeProcessLister;
+  listProcesses?: NativeProcessLister | undefined;
   /** Reads a process's HOME (the node adapter's, wired from the composition root); none handed: no home is known. */
-  resolveHomeDirByPid?: ResolveHomeDirByPid;
-  io?: Partial<InPlaceRestartIo>;
-  timing?: Partial<PaneCutoverTiming>;
+  resolveHomeDirByPid?: ResolveHomeDirByPid | undefined;
+  io?: Partial<InPlaceRestartIo> | undefined;
+  timing?: Partial<PaneCutoverTiming> | undefined;
   now?: () => Date;
   /** When this daemon process started. A started restart older than this can't still be running. */
-  daemonStartedAt?: Date;
+  daemonStartedAt?: Date | undefined;
 }
 
 /** The seat as the caller resolved it, under its lifecycle lease. */
@@ -213,7 +213,7 @@ export interface InPlaceRestartReport {
   /** kox5 F1 re-review: why a socket seat's restart failed, as its wrapper recorded it. */
   restartCause?: { cause: SeatRestartCause; detail: string };
   remainingStep?: string;
-  recoveryCommand?: string;
+  recoveryCommand?: string | undefined;
   couldNotSee?: string[];
   warnings: string[];
 }

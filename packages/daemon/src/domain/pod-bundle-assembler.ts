@@ -54,13 +54,13 @@ export interface PodAssembleOptions {
    * for test determinism). Missing block = no provenance recorded
    * (backward compat).
    */
-  provenance?: BundleProvenance;
+  provenance?: BundleProvenance | undefined;
   /**
    * Optional Item-2 compatibility input. Caller declares minimum
    * daemon + CLI versions and optional schema_version reaffirmation.
    * Missing block = no compatibility recorded (backward compat).
    */
-  compatibility?: BundleCompatibility;
+  compatibility?: BundleCompatibility | undefined;
 }
 
 export interface PodAssembleResult {

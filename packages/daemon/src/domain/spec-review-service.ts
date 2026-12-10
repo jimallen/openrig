@@ -17,17 +17,17 @@ export interface SpecGraphData {
 export interface RigSpecServicesReview {
   kind: "compose";
   composeFile: string;
-  projectName?: string;
-  downPolicy?: string;
+  projectName?: string | undefined;
+  downPolicy?: string | undefined;
   waitFor: Array<{
-    service?: string;
-    url?: string;
-    tcp?: string;
-    condition?: "healthy";
+    service?: string | undefined;
+    url?: string | undefined;
+    tcp?: string | undefined;
+    condition?: "healthy" | undefined;
   }>;
   surfaces?: {
-    urls?: Array<{ name: string; url: string }>;
-    commands?: Array<{ name: string; command: string }>;
+    urls?: Array<{ name: string; url: string }> | undefined;
+    commands?: Array<{ name: string; command: string }> | undefined;
   };
   composePreview?: {
     services: Array<{ name: string; image?: string }>;
@@ -39,8 +39,8 @@ interface RigSpecReviewBase {
   kind: "rig";
   name: string;
   version: string;
-  summary?: string;
-  cultureFile?: string;
+  summary?: string | undefined;
+  cultureFile?: string | undefined;
   services?: RigSpecServicesReview;
   graph: SpecGraphData;
   raw: string;
@@ -50,9 +50,9 @@ export interface PodAwareRigSpecReview extends RigSpecReviewBase {
   format: "pod_aware";
   pods: Array<{
     id: string;
-    namespace?: string;
-    label?: string;
-    members: Array<{ id: string; agentRef: string; runtime: string; profile?: string }>;
+    namespace?: string | undefined;
+    label?: string | undefined;
+    members: Array<{ id: string; agentRef: string; runtime: string; profile?: string | undefined }>;
     edges: Array<{ from: string; to: string; kind: string }>;
   }>;
   edges: Array<{ from: string; to: string; kind: string }>;
@@ -60,7 +60,7 @@ export interface PodAwareRigSpecReview extends RigSpecReviewBase {
 
 export interface LegacyRigSpecReview extends RigSpecReviewBase {
   format: "legacy";
-  nodes: Array<{ id: string; runtime: string; role?: string; model?: string }>;
+  nodes: Array<{ id: string; runtime: string; role?: string | undefined; model?: string | undefined }>;
   edges: Array<{ from: string; to: string; kind: string }>;
 }
 
@@ -73,8 +73,8 @@ export interface AgentSpecReview {
   kind: "agent";
   name: string;
   version: string;
-  description?: string;
-  profiles: Array<{ name: string; description?: string }>;
+  description?: string | undefined;
+  profiles: Array<{ name: string; description?: string | undefined }>;
   resources: {
     skills: string[];
     guidance: string[];

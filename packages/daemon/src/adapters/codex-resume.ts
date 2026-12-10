@@ -28,8 +28,8 @@ export type { ResumeResult };
 interface CodexResumeOptions {
   prepareTeamWorkspace?: PrepareCodexTeamWorkspace;
   seatLaunchEnvironment?: SeatLaunchEnvironment;
-  launchPath?: string;
-  codexHome?: string;
+  launchPath?: string | undefined;
+  codexHome?: string | undefined;
   pollMs?: number;
   maxWaitMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -39,7 +39,7 @@ interface CodexResumeOptions {
   listProcesses?: NativeProcessLister;
   exec?: (cmd: string) => Promise<string>;
   /** #69: whether the installed Codex supports --no-daemon; absent keeps the existing invocation. */
-  detectDaemonSupport?: CodexDaemonSupportDetector;
+  detectDaemonSupport?: CodexDaemonSupportDetector | undefined;
   /** hc host only: the Codex version a seat would run, checked against the floor (hc-runtime-requirements.ts). */
   detectVersion?: CodexVersionDetector;
   /** #275: Codex's own answer on the plain floor's network default; absent keeps the existing invocation. */

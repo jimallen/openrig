@@ -95,7 +95,7 @@ export interface SeatLifecycleDeps {
     exactDepthRoot: () => string;
     /** workspaces-o9o.91: the running install's daemon folder, whose enclosing git tree does not make its specs untrusted. */
     runningInstall?: () => string | null;
-  };
+  } | undefined;
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupStore: StartupReadPorts;
   /** All persistence collaborators are supplied as one checked lifecycle store. */
@@ -105,10 +105,10 @@ export interface SeatLifecycleDeps {
   /** Reads a process's HOME (the node adapter's, wired from the composition root); none handed: no home is known. */
   resolveHomeDirByPid?: ResolveHomeDirByPid;
   nodeLauncher?: NodeLauncher;
-  startupOrchestrator?: StartupOrchestrator;
-  runtimeAdapters?: Record<string, RuntimeAdapter>;
-  occupantInvalidator?: OccupantInvalidator;
-  activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: string): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null };
+  startupOrchestrator?: StartupOrchestrator | undefined;
+  runtimeAdapters?: Record<string, RuntimeAdapter> | undefined;
+  occupantInvalidator?: OccupantInvalidator | undefined;
+  activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: string): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null } | undefined;
   /** Test seams for the in-place restart's OS reads and stop timing; production uses the defaults. */
   inPlaceRestartIo?: Partial<InPlaceRestartIo>;
   /** The host, for the home the in-place restart's default thread-id read falls back to. */
@@ -116,18 +116,18 @@ export interface SeatLifecycleDeps {
   inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
   inPlaceRestartDaemonStartedAt?: Date;
   /** OF-32: re-reads a fresh seat's startup policy from its rig's recorded spec source (PodRigInstantiator). */
-  seatStartupSource?: SeatStartupSpecReader;
+  seatStartupSource?: SeatStartupSpecReader | undefined;
   /** Where a session's native transcript is (the context-usage store); without it native effort is NOT VERIFIED. */
   /** workspaces-o9o.8: the seat's leases and folder, read before a fresh launch stops a live occupant. The daemon always wires it (the
    *  seat route's service factory); a service built without it runs no relaunch checks and looks for no handover file. */
-  relaunchChecks?: RelaunchCheckPort;
+  relaunchChecks?: RelaunchCheckPort | undefined;
   /** workspaces-o9o.8: where `rig seat lease` registers a seat's leases. Absent: the verb is unavailable. */
   seatLeases?: SeatLeaseRegistry;
-  transcripts?: { readSidecar(sessionName: SessionName): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readCodexTranscriptPath(threadId: string): string | null };
+  transcripts?: { readSidecar(sessionName: SessionName): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readCodexTranscriptPath(threadId: string): string | null } | undefined;
   /** Reads the trailing bytes of a native transcript for effort verification. */
   readTranscriptTail?: TranscriptTailReader;
   /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
-  specHostSelector?: SpecHostSelectorResolver;
+  specHostSelector?: SpecHostSelectorResolver | undefined;
 }
 
 class ApplySpecNotSaved extends Error {}
@@ -296,7 +296,7 @@ export type SetEffortResult =
       emitted: "not_yet";
       observed: "not_observed";
       /** Set when the level isn't one the runtime is known to accept; the choice is saved anyway. */
-      warning?: string;
+      warning?: string | undefined;
       effect: string;
     }
   | SeatRefusal;
@@ -332,11 +332,11 @@ export type LaunchFreshResult =
       sessionId: string;
       generation: string;
       model: string | null;
-      effort?: string | null;
+      effort?: string | null | undefined;
       startupPolicyHash: string;
       startupSource: FreshStartupSource;
       supersededSessionIds: string[];
-      warnings?: string[];
+      warnings?: string[] | undefined;
       handOver?: LaunchHandOver;
       /** workspaces-o9o.8: what the checks found before the live occupant was stopped (absent when none was). */
       relaunchChecks?: RelaunchChecks;
@@ -348,7 +348,7 @@ export type LaunchFreshResult =
       sessionName?: SessionName;
       sessionId?: string;
       generation?: string;
-      warnings?: string[];
+      warnings?: string[] | undefined;
       handOver?: LaunchHandOver;
       relaunchChecks?: RelaunchChecks;
     });
@@ -360,7 +360,7 @@ export type FreshLaunchPlanRefusal = Omit<SeatRefusal, "previewMessage"> & { pla
 export interface FreshLaunchPlan {
   ok: true; planOnly: true; complete: boolean; launchable: boolean | null;
   seat: SeatDescriptor; sessionName: SessionName; currentOccupant: string; stopRequired: boolean | null; wouldStop: boolean | null;
-  blockers: Array<{ code: string; message: string; guidance?: string }>;
+  blockers: Array<{ code: string; message: string; guidance?: string | undefined }>;
   warnings: string[];
   siblings: Array<{ logicalId: LogicalId; sessionName: SessionName | null; effect: "unchanged" }>;
   relaunchChecks?: RelaunchChecks;
@@ -446,24 +446,24 @@ export class SeatLifecycleService {
   private readonly inPlaceRestart: SeatInPlaceRestart;
   private readonly eventBus: EventBus;
   private readonly tmuxAdapter: SeatTerminal;
-  private readonly listProcesses?: NativeProcessLister;
+  private readonly listProcesses: NativeProcessLister | undefined;
   private readonly resolveHomeDirByPid: ResolveHomeDirByPid;
   private readonly nodeLauncher: NodeLauncher | null;
   private readonly startupOrchestrator: StartupOrchestrator | null;
   private readonly runtimeAdapters: Record<string, RuntimeAdapter>;
   private readonly occupantInvalidator: OccupantInvalidator | null;
   private readonly activityOracle: SeatLifecycleDeps["activityOracle"] | null;
-  private readonly inPlaceRestartIo?: Partial<InPlaceRestartIo>;
+  private readonly inPlaceRestartIo: Partial<InPlaceRestartIo> | undefined;
   private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
-  private readonly inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
-  private readonly inPlaceRestartDaemonStartedAt?: Date;
+  private readonly inPlaceRestartTiming: Partial<PaneCutoverTiming> | undefined;
+  private readonly inPlaceRestartDaemonStartedAt: Date | undefined;
   private readonly transcripts: SeatLifecycleDeps["transcripts"] | null;
   private readonly readTranscriptTail: TranscriptTailReader | null;
   private readonly seatStartupSource: SeatStartupSpecReader | null;
   private readonly relaunchCheckPort: RelaunchCheckPort | null;
   private readonly seatLeases: SeatLeaseRegistry | null;
 
-  private readonly mcpTrust?: SeatLifecycleDeps["mcpTrust"];
+  private readonly mcpTrust?: SeatLifecycleDeps["mcpTrust"] | undefined;
   private readonly specHostSelector: SpecHostSelectorResolver | null;
   private readonly claudeHomeRead: ClaudeHomeRead | undefined;
   private readonly cwdFs: import("./cwd-resolution.js").CwdFs | undefined;
@@ -1108,7 +1108,7 @@ export class SeatLifecycleService {
   /** The transcript of the conversation the observed process is on, or why that join can't be made.
    *  The recorded conversation (Codex: the session's resume token; Claude: the status sidecar's session)
    *  must be the one the process itself names, by argv or, for a Codex that names none, by its own logs. */
-  private async joinedTranscript(runtime: NativeRuntime, session: LatestSessionRow, process: { pid: number; command: string; startedAt?: string }):
+  private async joinedTranscript(runtime: NativeRuntime, session: LatestSessionRow, process: { pid: number; command: string; startedAt?: string | undefined }):
     Promise<{ path: string | null } | { detail: string }> {
     if (!this.transcripts) return { detail: "The native transcript for this session isn't known to OpenRig." };
     const mismatch = "The process in the pane isn't on the conversation recorded for this seat (or its conversation couldn't be read), so no native turn can be attributed to it.";
@@ -1330,7 +1330,7 @@ export class SeatLifecycleService {
     return ended;
   }
 
-  async cleanSeat(input: { seatRef: string; reason: string; operator?: string | null }): Promise<CleanSeatResult> {
+  async cleanSeat(input: { seatRef: string; reason: string; operator?: string | null | undefined }): Promise<CleanSeatResult> {
     const required = this.requireReason(input.reason);
     if (required) return required;
     const resolved = this.resolveSeat(input.seatRef);
@@ -1618,7 +1618,7 @@ export class SeatLifecycleService {
    * Errors are reduced to safe codes;
    * startup text, credentials and process output are not included in the response.
    */
-  async planFresh(input: { seatRef: string; fresh: boolean; stop?: boolean; startupFrom?: StartupFrom; storedEscape?: StoredEscape; despite?: readonly RelaunchCheckName[] }): Promise<FreshLaunchPlan | FreshLaunchPlanRefusal> {
+  async planFresh(input: { seatRef: string; fresh: boolean; stop?: boolean; startupFrom?: StartupFrom | undefined; storedEscape?: StoredEscape; despite?: readonly RelaunchCheckName[] }): Promise<FreshLaunchPlan | FreshLaunchPlanRefusal> {
     const refusal = ({ previewMessage, ...error }: SeatRefusal) => ({
       ...error, planOnly: true as const, complete: error.code !== "tmux_probe_failed", launchable: false as const,
       // Parser/probe errors can embed persisted startup content or process output.
@@ -1631,7 +1631,7 @@ export class SeatLifecycleService {
     if ("code" in prepared) return refusal(prepared);
     const { seat, rig, node, startup, canonicalSessionName } = prepared;
     const seatSettings = this.relaunchCheckPort ? this.seatRelaunchSettings(seat, node) : { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS };
-    const blockers: Array<{ code: string; message: string; guidance?: string }> = [];
+    const blockers: Array<{ code: string; message: string; guidance?: string | undefined }> = [];
     const warnings = ["Snapshot only; execution resolves and validates again. Native readiness is not checked.", ...startup.sourceWarnings];
     let complete = true;
     let tmuxUnknown = false;
@@ -1717,7 +1717,7 @@ export class SeatLifecycleService {
     stop?: boolean;
     operator?: string | null;
     /** OF-32: "spec" (default) re-reads the rig's spec source; "stored" replays the context saved by the last successful launch. */
-    startupFrom?: StartupFrom;
+    startupFrom?: StartupFrom | undefined;
     /** OF-38: how a refused re-read names the stored escape: "flag" (default) for a caller that can pass `startupFrom`, "command" for one that cannot. */
     storedEscape?: StoredEscape;
     /** workspaces-o9o.7: what the stopped occupant took from this time on (ISO) goes to the fresh one. Absent: the moment this launch began, and
@@ -2461,7 +2461,7 @@ export class SeatLifecycleService {
     model: string | null;
     effort?: string | null;
     reason: string;
-    operator?: string | null;
+    operator?: string | null | undefined;
     errors: string[];
   }): Promise<"zero" | "attention"> {
     const kill = await this.tmuxAdapter.killSession(input.launch.sessionName);

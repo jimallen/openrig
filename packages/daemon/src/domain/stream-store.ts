@@ -18,28 +18,28 @@ export interface StreamItem {
 }
 
 export interface StreamEmitInput {
-  streamItemId?: string;
+  streamItemId?: string | undefined;
   sourceSession: string;
   body: string;
-  format?: string;
+  format?: string | undefined;
   hintType?: string | null;
   hintUrgency?: string | null;
   hintDestination?: string | null;
   hintTags?: string[] | null;
-  interrupt?: boolean;
+  interrupt?: boolean | undefined;
   /** P21 §4 era-stamp: the route passes `transport:v1` (sourceSession derived from the transport
    *  header chokepoint). Written onto the stream row; absence = claimed-era. */
   identityProvenance?: string | null;
 }
 
 export interface StreamListOptions {
-  limit?: number;
-  afterSortKey?: string;
-  sourceSession?: string;
-  hintDestination?: string;
-  hintTag?: string;
-  since?: TimeText;
-  until?: TimeText;
+  limit?: number | undefined;
+  afterSortKey?: string | undefined;
+  sourceSession?: string | undefined;
+  hintDestination?: string | undefined;
+  hintTag?: string | undefined;
+  since?: TimeText | undefined;
+  until?: TimeText | undefined;
   includeArchived?: boolean;
   direction?: "chronological" | "latest";
 }

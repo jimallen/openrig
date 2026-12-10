@@ -956,7 +956,7 @@ describe("QueueRepository", () => {
     });
 
     it("(h) HG-5 baseline: the handoff nudge now carries a Sent: stamp + the source's gen suffix, and threads stampISO to send", async () => {
-      const sends: Array<{ session: string; text: string; opts?: { verify?: boolean; stampISO?: string } }> = [];
+      const sends: Array<{ session: string; text: string; opts?: { verify?: boolean; stampISO?: string } | undefined }> = [];
       const stubTransport = {
         send: (session: string, text: string, opts?: { verify?: boolean; stampISO?: string }) => {
           sends.push({ session, text, opts });

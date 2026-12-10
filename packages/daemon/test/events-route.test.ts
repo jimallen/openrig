@@ -39,8 +39,8 @@ function takeSSEBlocks(buffer: string, events: SSEEvent[]): string {
 function readOrTimeout(reader: ReadableStreamDefaultReader<Uint8Array>, untilMs: number): Promise<Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>> {
   return Promise.race([
     reader.read(),
-    new Promise<{ value: undefined; done: true }>((resolve) =>
-      setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, untilMs - Date.now()))
+    new Promise<{ done: true }>((resolve) =>
+      setTimeout(() => resolve({ done: true }), Math.max(1, untilMs - Date.now()))
     ),
   ]);
 }

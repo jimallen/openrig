@@ -36,7 +36,7 @@ export interface SavedViewMember {
   /** Structured host id (never a `member@rig@host` string). Omitted for a local seat. */
   host?: string;
   /** The tmux session to attach to. */
-  tmuxSession?: string;
+  tmuxSession?: string | undefined;
   /** View-only / read-only attach. Omitted (defaults false) when not read-only. */
   readOnly?: boolean;
 }

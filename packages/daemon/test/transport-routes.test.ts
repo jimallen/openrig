@@ -91,7 +91,7 @@ function mockTmux(overrides?: Partial<{
   });
 }
 
-function createApp(deps: { sessionTransport: SessionTransport; outboxHandler?: OutboxHandler; operatorSeatName?: string; hosts?: HostDirectory }): Hono<{ Variables: Record<string, unknown> }> {
+function createApp(deps: { sessionTransport: SessionTransport; outboxHandler?: OutboxHandler; operatorSeatName?: string | undefined; hosts?: HostDirectory | undefined }): Hono<{ Variables: Record<string, unknown> }> {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     c.set("sessionTransport", deps.sessionTransport);

@@ -106,7 +106,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
   let queueRepo: ComposedQueueRepository;
   let outbox: OutboxCustody;
   let lifecycle: RigLifecycleService;
-  let sentWakes: Array<{ session: string; text: string; expectedNodeId?: NodeId }>;
+  let sentWakes: Array<{ session: string; text: string; expectedNodeId?: NodeId | undefined }>;
   let liveSeats: Set<string>;
 
   function readDestCols(qitemId: string): DestCols {
@@ -484,7 +484,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.
     await new Promise<void>((resolve) => setImmediate(resolve));
 
-    const drained: Array<{ session: string; expectedNodeId?: NodeId }> = [];
+    const drained: Array<{ session: string; expectedNodeId?: NodeId | undefined }> = [];
     noTransportRepo.attachTransport({
       send: (session, _text, opts) => {
         drained.push({ session, expectedNodeId: opts?.expectedNodeId });
@@ -517,7 +517,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.
     await new Promise<void>((resolve) => setImmediate(resolve));
 
-    const drained: Array<{ session: string; expectedNodeId?: NodeId }> = [];
+    const drained: Array<{ session: string; expectedNodeId?: NodeId | undefined }> = [];
     noTransportRepo.attachTransport({
       send: (session, _text, opts) => {
         drained.push({ session, expectedNodeId: opts?.expectedNodeId });

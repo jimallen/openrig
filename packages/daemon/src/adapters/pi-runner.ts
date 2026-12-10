@@ -275,7 +275,7 @@ export interface RunnerIo {
   /** The entry ids of a complete, valid Pi session file (a fork's parent); null when it isn't one. Never blocks. */
   readSessionEntryIds?(path: string): Promise<ReadonlySet<string> | null>;
   /** hc cutover W37: tell herdr-core what the seat is doing (OSC 7501 on the pane). Absent outside an hc terminal. */
-  reportHcStatus?(state: RunnerHcState): void;
+  reportHcStatus?: ((state: RunnerHcState) => void) | undefined;
   now(): string;
 }
 
@@ -369,10 +369,10 @@ export async function readPiSessionEntryIds(
 
 export class RunnerCore {
   private io: RunnerIo;
-  private identity: { sessionName: string; nodeId?: string; launchId?: string; generation?: string };
-  private opts: { catchUpSince?: string; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
+  private identity: { sessionName: string; nodeId?: string | undefined; launchId?: string; generation?: string | undefined };
+  private opts: { catchUpSince?: string | undefined; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
       /** K4: the credential observation taken before Pi was spawned. */
-      launchCredentialEvidence?: PiCredentialEvidence;
+      launchCredentialEvidence?: PiCredentialEvidence | undefined;
       /** S2: the seat gate. Absent in a test that isn't about it; every launch from main() has one. */
       gate?: SeatGateStore };
   private streaming = false;
@@ -438,10 +438,10 @@ export class RunnerCore {
 
   constructor(
     io: RunnerIo,
-    identity: { sessionName: string; nodeId?: string; launchId?: string; generation?: string },
-    opts: { catchUpSince?: string; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
+    identity: { sessionName: string; nodeId?: string | undefined; launchId?: string; generation?: string | undefined },
+    opts: { catchUpSince?: string | undefined; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
       /** K4: the credential observation taken before Pi was spawned. */
-      launchCredentialEvidence?: PiCredentialEvidence;
+      launchCredentialEvidence?: PiCredentialEvidence | undefined;
       /** S2: the seat gate. Absent in a test that isn't about it; every launch from main() has one. */
       gate?: SeatGateStore } = {},
   ) {
@@ -1496,7 +1496,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   }
   // The one Pi child argv (census: test/pi-runner-rig-body-guard.test.ts), for the launch and for a transport reset's restart (o9o.13),
   // which resumes the session file the first child opened and never forks again.
-  const childArgsFor = (resume: { sessionFile?: string; forkRef?: string }) => buildPiChildArgs({
+  const childArgsFor = (resume: { sessionFile?: string | undefined; forkRef?: string | undefined }) => buildPiChildArgs({
     sessionsDir: paths.sessionsDir,
     sessionName: args.sessionName,
     model: args.model,

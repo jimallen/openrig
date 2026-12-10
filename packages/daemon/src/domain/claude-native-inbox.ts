@@ -96,14 +96,14 @@ export interface NativeInboxDeps {
   resolveExecPath?: (pid: number) => Promise<string | null>;
   /** OF-191: when the process with this pid started (null when unknown). Lets a re-registration of the same process keep
    *  its earlier pass when the binary file can no longer be read; absent, nothing is kept. */
-  processStartedAt?: (pid: number) => Promise<Date | null>;
+  processStartedAt?: ((pid: number) => Promise<Date | null>) | undefined;
   /** OF-212: a `claude` binary found by name (the daemon's PATH, symlinks resolved), for a process whose own path the OS cannot
    *  name (macOS lsof shows a bare `/claude` once the file was replaced). A candidate only: it passes the probe solely when
    *  `runningVersion` proves the process runs that file's version. */
   fallbackExecPath?: () => string | null;
   /** OF-212: the version the running process wrote into its own transcript on or after `since` (its start), or null. The one
    *  evidence of what a process runs that survives its binary being replaced on disk. */
-  runningVersion?: (transcriptPath: string | null, since: Date) => string | null;
+  runningVersion?: ((transcriptPath: string | null, since: Date) => string | null) | undefined;
   /** OF-212: the least time between two re-probes of one seat's failed endpoint (default 30 s). */
   reprobeIntervalMs?: number;
   /** The node's live occupant generation, or null when unknown. */
@@ -111,14 +111,14 @@ export interface NativeInboxDeps {
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   /** How long a send waits for the ack before returning unconfirmed (default 1.5 s; an idle seat acked in 48 ms, measured). */
-  ackWindowMs?: number;
+  ackWindowMs?: number | undefined;
   /** Past this age an unacked row is checked for a proven non-take. */
-  deadlineMs?: number;
+  deadlineMs?: number | undefined;
   /** Past this age a row with no boundary since its write is dead-lettered (indeterminate), never re-sent. */
   hardDeadlineMs?: number;
   /** Called after a native row settles (review F3 and the R3 sender notice): the queue records the outcome on the
    *  row's qitem, and the sender is told when the outcome is not a delivery. Errors are the callback's own. */
-  onSettled?: (row: OutboxEntry, outcome: NativeSettlement) => void;
+  onSettled?: ((row: OutboxEntry, outcome: NativeSettlement) => void) | undefined;
   /** OF-180 N2: called once per row, by the sweep, when a native row is past `deadlineMs` with no prompt boundary since its
    *  write. An idle seat takes a queued message at once (measured), so a long silence is either a busy seat or a message held
    *  behind a prompt the argv check cannot see (a managed or policy `crossSessionInbound` override: not measured). */
@@ -431,7 +431,7 @@ export class ClaudeNativeInbox {
    *  BEFORE the write (R1). Nothing written: the claim is released and the caller uses tmux. */
   async deliver(input: {
     sessionName: string; senderSession: string; text: string; endpoint: NativeEndpointRow;
-    committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string | null; identityProvenance?: string | null; deliveryCustody?: DeliveryCustody;
+    committedOutboxIds?: string[] | undefined; deliveryId?: string | undefined; auditPointer?: string | null; identityProvenance?: string | null; deliveryCustody?: DeliveryCustody;
     beforeWrite?: () => void;
   }): Promise<NativeDeliverResult> {
     if (input.committedOutboxIds && (!input.deliveryCustody || input.committedOutboxIds.some(id => !input.deliveryCustody!.ids.includes(id)))) {

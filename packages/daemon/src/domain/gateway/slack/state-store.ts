@@ -209,10 +209,10 @@ export interface InboundReceipt {
   at: string;
   generation: number;
   status: InboundReceiptStatus;
-  envelopeId?: string;
-  eventTs?: string;
-  channel?: string;
-  reason?: string;
+  envelopeId?: string | undefined;
+  eventTs?: string | undefined;
+  channel?: string | undefined;
+  reason?: string | undefined;
   /** Slack's `hello` count of this app's open Socket Mode connections. */
   connections?: number;
 }
@@ -262,8 +262,8 @@ export interface ChannelCoverage {
   coverageStart: string;
   coveredThrough: string;
   seedBasis: "newest-durable-landing" | "feature-adoption";
-  pending?: { upper: string; nextLatest: string };
-  nextRetryAt?: number;
+  pending?: { upper: string; nextLatest: string } | undefined;
+  nextRetryAt?: number | undefined;
   /** Available history was scanned, but Slack reported older history beyond its plan limit. */
   historyLimited?: boolean;
 }

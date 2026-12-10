@@ -26,7 +26,7 @@ export function queryUsageSeries(samples: UsageSamples, q: UsageSeriesQuery): Us
 export interface TopBurnQuery {
   windowHours: number;
   nowIso: string;
-  topN?: number;
+  topN?: number | undefined;
 }
 
 export interface WindowVelocity {
@@ -264,7 +264,7 @@ export interface CostViewResult {
   note: string;
 }
 
-export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
+export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso: string; seatSession?: string | undefined; staleAfterMs?: number }): CostViewResult {
   const note = "Costs are what each harness reports: a client-side estimate is not an invoice, and no subscription window is shown in dollars.";
   const withCost = samples.recordsCostEstimates();
   const rows = samples.contextCostSamples(q.seatSession);

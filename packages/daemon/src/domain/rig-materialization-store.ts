@@ -28,13 +28,13 @@ export interface RigPolicyPlan {
 export interface TopologyMaterialization {
   name: string;
   version: string;
-  targetRigId?: RigId;
-  existingPodNamespace?: string;
-  suppressSummaryEvent?: boolean;
+  targetRigId?: RigId | undefined;
+  existingPodNamespace?: string | undefined;
+  suppressSummaryEvent?: boolean | undefined;
   workspace?: RigSpec["workspace"];
   managedBlocks?: RigSpec["managedBlocks"];
   rigPolicy?: RigPolicyPlan;
-  pods: Array<{ id: string; label: string; summary?: string; continuityPolicy?: RigSpecPod["continuityPolicy"]; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
+  pods: Array<{ id: string; label: string; summary?: string | undefined; continuityPolicy?: RigSpecPod["continuityPolicy"]; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
   edges: RigSpec["edges"];
 }
 
@@ -54,10 +54,10 @@ export interface RigMaterializationStore {
   /** Archive only the generations just confirmed stopped and create the replacement with its rig-row metadata atomically. */
   createRigGeneration(input: {
     name: string;
-    installRoot?: string;
-    specSourcePath?: string;
-    nonInterruptive?: boolean;
-    questionAutoAnswerMinutes?: number;
+    installRoot?: string | undefined;
+    specSourcePath?: string | undefined;
+    nonInterruptive?: boolean | undefined;
+    questionAutoAnswerMinutes?: number | undefined;
     workspace?: RigSpec["workspace"];
     managedBlocks?: RigSpec["managedBlocks"];
     rigPolicy?: RigPolicyPlan;

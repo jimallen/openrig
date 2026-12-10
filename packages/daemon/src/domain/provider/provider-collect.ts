@@ -30,7 +30,7 @@ export interface ProviderCollectDeps {
   /** The current seat universe (node-inventory across all rigs). */
   listSeats: () => ProviderSeat[];
   /** signals[] — empty until the live Codex/Claude/reactive collection lane is wired. */
-  collectSignals?: () => ProviderSignal[];
+  collectSignals?: (() => ProviderSignal[]) | undefined;
   /** A real caller-provided clock; the read model's asOf (anomalies borrow it, never invented). */
   now: () => string;
 }

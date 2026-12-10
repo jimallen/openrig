@@ -1,9 +1,9 @@
 import { shellQuote } from "./shell-quote.js";
 
 interface LaunchChoice {
-  nonInterruptive?: boolean;
-  launchPosture?: "floor" | "full_bypass" | "auto";
-  permissionMode?: string;
+  nonInterruptive?: boolean | undefined;
+  launchPosture?: "floor" | "full_bypass" | "auto" | undefined;
+  permissionMode?: string | undefined;
 }
 
 /** Per-launch overrides only. This choice never changes permissions or native settings files.

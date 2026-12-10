@@ -350,7 +350,7 @@ function readyRuntimeAdapter(runtime: string): RuntimeAdapter {
 export function createTestApp(
   db: Database.Database,
   opts?: {
-    tmux?: TmuxAdapter;
+    tmux?: TmuxAdapter | undefined;
     /** The daemon version the bootstrap operation judges a bundle's min_daemon_version against (workspaces-egy6.10); the real reader by default. */
     daemonVersion?: () => string;
     /** workspaces-l6g3: handed to the restore orchestrator (the daemon files the held-seat notice through it). */
@@ -409,7 +409,7 @@ export function createTestApp(
      *  delivery-gap warning through the real /api/up route. */
     claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
     /** The host the PodRigInstantiator asks (home, environment); default: fixedHostEnvironment() (workspaces-ilu0 slice 2: a test that needs a `~/` expanded names its HOME here). */
-    podInstantiatorHost?: HostEnvironment;
+    podInstantiatorHost?: HostEnvironment | undefined;
     /** Wire the ready runtime adapters into the routes' `runtimeAdapters`, as startup does, so a
      *  route launch can start harnesses. Off by default: existing tests keep no route adapters. */
     wireRuntimeAdapters?: boolean;

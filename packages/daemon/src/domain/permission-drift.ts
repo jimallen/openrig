@@ -245,7 +245,7 @@ export function diagnoseRuntimePosture(input: {
   cwd: string | null;
   applied: AppliedLaunchObservation | null;
   fs: PermissionDriftFs;
-  now?: () => Date;
+  now?: (() => Date) | undefined;
 }): PermissionDriftDiagnostic {
   // This store records launch arguments, including older records without a reason.
   // Preserve their bytes; generation matching does not prove native enforcement.

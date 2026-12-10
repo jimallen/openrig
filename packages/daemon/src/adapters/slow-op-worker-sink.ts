@@ -71,7 +71,7 @@ const WORKER_SOURCE = String.raw`
 `;
 
 interface PendingEntry {
-  readonly onSettled?: (outcome: SlowOpSinkWriteOutcome) => void;
+  readonly onSettled?: ((outcome: SlowOpSinkWriteOutcome) => void) | undefined;
   readonly resolve?: () => void;
   readonly reject?: (error: unknown) => void;
 }

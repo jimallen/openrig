@@ -32,14 +32,14 @@ export interface ObligationRow {
   qitemId: QitemId;
   state: "pending" | "in-progress" | "blocked";
   summary?: string | null;
-  destinationTarget?: TargetNode;
+  destinationTarget?: TargetNode | undefined;
 }
 
 export interface ParkWakeDiagnosis {
   kind: "watchdog" | "timer" | "blocker";
   ref: string;
   live: boolean;
-  phase?: "armed" | "fired";
+  phase?: "armed" | "fired" | undefined;
   deliveryStatus?: string | null;
   unconsumed: boolean;
   recoveryOwner?: "queue-stuck-sweep";

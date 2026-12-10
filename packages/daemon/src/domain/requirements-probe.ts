@@ -8,7 +8,7 @@ export type ProbeStatus = "installed" | "missing" | "unsupported" | "unknown";
 export interface RequirementSpec {
   name: string;
   kind: "cli_tool" | "system_package";
-  installHints?: Record<string, string>;
+  installHints?: Record<string, string> | undefined;
 }
 
 /** Result of probing a single requirement */

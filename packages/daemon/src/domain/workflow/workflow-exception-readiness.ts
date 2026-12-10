@@ -28,10 +28,10 @@ export interface ExceptionReadiness {
 /** Read the same lazy resolver as detection. Failed reads stay unavailable;
  * inspection never writes, routes work, or imposes an admission gate. */
 export function inspectExceptionReadiness(input: {
-  rigDirectory: WorkflowRigDirectory; inventory: SeatInventory; spec: WorkflowSpec; source: string; boundRig?: string | null;
+  rigDirectory: WorkflowRigDirectory; inventory: SeatInventory; spec: WorkflowSpec; source: string; boundRig?: string | null | undefined;
   hostDefault: () => ExceptionRouteInput["hostDialDefault"];
   humanFallbackSeat?: ExceptionRouteInput["humanFallbackSeat"];
-  instanceId?: string;
+  instanceId?: string | undefined;
 }): ExceptionReadiness {
   const { spec } = input;
   const role = spec.exception_routing?.orchestrator_role ?? null;

@@ -38,7 +38,7 @@ export interface AllowlistRoot {
 
 export class FilePathSafetyError extends Error {
   public readonly code: "root_unknown" | "path_escape" | "path_invalid" | "path_protected" | "stat_failed" | "not_a_file" | "not_a_directory";
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: "root_unknown" | "path_escape" | "path_invalid" | "path_protected" | "stat_failed" | "not_a_file" | "not_a_directory",
     message: string,

@@ -1090,7 +1090,7 @@ export interface SliceComposeInputs {
   /** Raw file contents (null = absent). */
   readme: string | null;
   /** Which node filename supplied `readme`; absent preserves legacy caller behavior. */
-  nodeFileName?: "SPEC.md" | "README.md";
+  nodeFileName?: "SPEC.md" | "README.md" | undefined;
   prd: string | null;
   proofMd: string | null;
   artifacts: ProofArtifact[];

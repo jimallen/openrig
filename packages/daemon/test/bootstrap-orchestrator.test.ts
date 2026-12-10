@@ -193,8 +193,8 @@ describe("BootstrapOrchestrator", () => {
   function buildOrchestrator(opts?: {
     exec?: ExecFn;
     instantiator?: BootstrapDeps["rigInstantiator"];
-    podInstantiator?: { db: Database.Database; instantiate: (...args: Parameters<PodInstantiatorArg["instantiate"]>) => Promise<unknown>; deps?: Record<string, unknown>; catalogJudge?: () => Record<string, unknown> };
-    bundleSourceResolver?: BootstrapDeps["bundleSourceResolver"];
+    podInstantiator?: { db: Database.Database; instantiate: (...args: Parameters<PodInstantiatorArg["instantiate"]>) => Promise<unknown>; deps?: Record<string, unknown>; catalogJudge?: PodInstantiatorArg["catalogJudge"] };
+    bundleSourceResolver?: BootstrapDeps["bundleSourceResolver"] | undefined;
     host?: HostEnvironment;
     composedRigRepo?: ReturnType<typeof composeRigRepository>;
   }) {
@@ -334,7 +334,7 @@ describe("BootstrapOrchestrator", () => {
     const projectSpec = (flag = "project_rig: true\n") => `version: "0.2"\nname: team\n${flag}pods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}, {id: two, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`;
 
     it("launches into the --cwd project, named after it, one workspace folder per member", async () => {
-      const instantiate = vi.fn<(yaml: string, root: string, opts?: { cwdOverride?: string }) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "p-rig", specName: "eztrack", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn<(yaml: string, root: string, opts?: { cwdOverride?: string | undefined }) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "p-rig", specName: "eztrack", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const project = path.join(tmpDir, "eztrack");
       fs.mkdirSync(project);
@@ -561,7 +561,7 @@ describe("BootstrapOrchestrator", () => {
 
     it("OF-63: plan mode does not call a project rig's own not-yet-created workspace folders missing, but does for an ordinary spec's missing --cwd", async () => {
       const fsOps = { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), realpath: (p: string) => fs.realpathSync(p), readPersonaFile: (p: string) => fs.readFileSync(p, "utf-8") };
-      const orch = buildOrchestrator({ podInstantiator: { db, instantiate: vi.fn(), deps: { fsOps }, catalogJudge: () => ({ catalogTreeReads: NODE_CATALOG_TREE_READS }) } });
+      const orch = buildOrchestrator({ podInstantiator: { db, instantiate: vi.fn(), deps: { fsOps }, catalogJudge: () => stubOf<ReturnType<PodInstantiatorArg["catalogJudge"]>>({ catalogTreeReads: NODE_CATALOG_TREE_READS }) } });
       const project = path.join(tmpDir, "plan-cwd-project");
       fs.mkdirSync(project);
       const preflightErrors = (r: Awaited<ReturnType<typeof orch.bootstrap>>) =>
@@ -578,7 +578,7 @@ describe("BootstrapOrchestrator", () => {
     });
 
     it("an ordinary spec keeps --cwd for every member", async () => {
-      const instantiate = vi.fn<(yaml: string, root: string, opts?: { cwdOverride?: string }) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "o-rig", specName: "team", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn<(yaml: string, root: string, opts?: { cwdOverride?: string | undefined }) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "o-rig", specName: "team", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const project = path.join(tmpDir, "plain");
       fs.mkdirSync(project);

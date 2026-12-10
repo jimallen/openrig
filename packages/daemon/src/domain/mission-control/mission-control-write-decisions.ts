@@ -22,24 +22,24 @@ export interface MissionControlActionInput {
    *  the transport chokepoint); omitted/null ⇒ claimed-era, never re-labeled. Recorded on the audit row. */
   identityProvenance?: string | null;
   /** Required for `route` and `handoff`. */
-  destinationSession?: string;
+  destinationSession?: string | undefined;
   /** Body for the new packet on `route`/`handoff`; defaults to source body. */
-  body?: string;
+  body?: string | undefined;
   /** Required for `annotate`. */
-  annotation?: string;
+  annotation?: string | undefined;
   /** Required for `hold` and `drop`; optional advisory text otherwise. */
-  reason?: string;
+  reason?: string | undefined;
   /** OPR.0.4.4.19 FR-7 — required for `resolve`: the human's non-empty
    *  decision text. Lands durably in queue_transitions.transition_note. */
-  decision?: string;
+  decision?: string | undefined;
   /** Operator-supplied audit context. */
-  auditNotes?: Record<string, unknown>;
+  auditNotes?: Record<string, unknown> | undefined;
   /**
    * For handoff: opt-in best-effort wake. Default true (PL-004 Phase A R1
    * pattern: durable + waking by default; operators opt out for cold queues).
    * notify failure does NOT roll back durable state.
    */
-  notify?: boolean;
+  notify?: boolean | undefined;
 }
 
 /** A refusal, as data. */

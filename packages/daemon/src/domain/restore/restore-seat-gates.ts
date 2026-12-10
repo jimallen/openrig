@@ -61,7 +61,7 @@ export interface SeatPreLaunchInput<T extends SeatGateSessionRow = SeatGateSessi
   /** The seat is listed with `--fresh`. */
   freshRequested: boolean;
   rigName: string;
-  startupFrom?: StartupFrom;
+  startupFrom?: StartupFrom | undefined;
   /** The seat's `continuity_state.status` (null: none, or the seat is in no pod). */
   continuityStatus: string | null;
   /** The seat's occupant when the caller has already resolved it from rows that are not a captured snapshot (the plan's
@@ -187,7 +187,7 @@ export function liveSeatGateInputs(
  */
 export function predictSeatStops(
   deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; startupRecords: SeatStartupRecords; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
-  input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[]; startupFrom?: StartupFrom },
+  input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[] | undefined; startupFrom?: StartupFrom | undefined },
 ): Map<LogicalId, SeatStop> {
   const stops = new Map<LogicalId, SeatStop>();
   const rig = deps.rigRepo.getRig(input.rigId);

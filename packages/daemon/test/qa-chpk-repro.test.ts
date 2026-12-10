@@ -28,7 +28,7 @@ class FakeApp implements AppPort {
 class FakeCore extends HcClient {
   private readonly app: FakeApp;
   private readonly oldTab: string;
-  private readonly where?: string;
+  private readonly where: string | undefined;
   private live: HcTerminal | undefined;
   constructor(app: FakeApp, oldTab: string, where?: string) {
     super("/not-used");

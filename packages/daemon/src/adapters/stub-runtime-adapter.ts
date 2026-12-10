@@ -73,7 +73,7 @@ export interface StubRuntimeAdapterDeps {
    *  goes under it. ONE source: the caller passes it, and the adapter never reads HOME from the env itself (verify-qa review: with HOME
    *  unset the env has none while the seat is still given os.homedir()). Absent or empty: no record is written, and the runner reports
    *  the miss. */
-  daemonHome?: string;
+  daemonHome?: string | undefined;
 }
 
 /** In-memory launch record: the readiness fallback for the hermetic path (no
@@ -87,8 +87,8 @@ interface StubLaunchRecord {
 export class StubRuntimeAdapter implements RuntimeAdapter {
   readonly runtime: string;
   private tmux: TmuxAdapter;
-  private fsOps?: StubAdapterFsOps;
-  private runnerEntryPath?: string;
+  private fsOps: StubAdapterFsOps | undefined;
+  private runnerEntryPath: string | undefined;
   private sleep: (ms: number) => Promise<void>;
   private newLaunchId: () => string;
   private readonly daemonHome: string | undefined;

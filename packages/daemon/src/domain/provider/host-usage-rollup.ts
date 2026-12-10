@@ -41,11 +41,11 @@ export type HostUsageState = "ok" | "nearing" | "limited" | "explicit_unknown";
 
 export interface HostUsageWindowFact {
   window: SignalWindow | "unknown";
-  usedPercent?: number;
-  resetsAt?: string;
+  usedPercent?: number | undefined;
+  resetsAt?: string | undefined;
   asOf: string;
   /** The contributing seat (topology identity, never an account identity). */
-  seatSession?: string;
+  seatSession?: string | undefined;
 }
 
 export interface HostUsageConflictAnomaly {

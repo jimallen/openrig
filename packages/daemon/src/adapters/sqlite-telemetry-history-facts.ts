@@ -23,7 +23,7 @@ function bounds(db: Database.Database, table: string, key: string, nodeId?: stri
 
 export class SqliteTelemetryHistoryFacts implements TelemetryHistoryFacts {
   private readonly db: Database.Database;
-  readonly queueTransitions?: QueueTransitionTelemetry;
+  readonly queueTransitions: QueueTransitionTelemetry | undefined;
   constructor(db: Database.Database, queue?: QueueTransitionTelemetry) {
     this.db = db;
     if (queue !== undefined && !sqliteConnectionOf(queue).sharesConnectionWith(this.db)) {

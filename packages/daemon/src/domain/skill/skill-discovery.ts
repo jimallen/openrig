@@ -40,7 +40,7 @@ export interface SkillDiscoveryPaths {
   /** The rig-spec install dir — bundled domain skills live under
    *  <specInstallDir>/skills/<name>/. Optional: undefined means the
    *  rig was installed in-place and no separate install-dir applies. */
-  specInstallDir?: string;
+  specInstallDir?: string | undefined;
   /** Config-resolved managed catalog root. Defaults to the legacy
    *  <homedir>/.openrig/skills path when omitted for compatibility. */
   skillsRoot?: string;

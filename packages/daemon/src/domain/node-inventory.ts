@@ -48,7 +48,7 @@ function computeRecoveryGuidance(input: {
   resumeToken: string | null;
   cwd: string | null;
   sessionName: SessionName | null;
-  codexConfigProfile?: string | null;
+  codexConfigProfile?: string | null | undefined;
   /** workspaces-o9o.123: the latest conversation runs in Code Mode, so every claude line it shows sets the variable. */
   codeMode?: boolean;
   /** workspaces-8ul: the latest conversation's Claude config home, which every claude line it shows exports. */
@@ -262,7 +262,7 @@ function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, 
   const map = new Map<string, RestoreProjection>();
   const attempts = new Map<string, {
     seq: number;
-    start?: Record<string, unknown>;
+    start?: Record<string, unknown> | undefined;
     completed: boolean;
     outcomes: Map<string, string>;
   }>();
@@ -948,12 +948,12 @@ export function attachTerminalActivityAndWork(
   deps: {
     /** The open work assigned to each destination session (the inventory's `assignedWorkBySession`). */
     assignedWork: () => Map<string, AssignedWorkCounts>;
-    seatActivity?: SeatActivityService;
+    seatActivity?: SeatActivityService | undefined;
     /** OF-34 — the cached structural observation, read ONLY to let an arbitrated idle yield to a
      *  background job in this DISPLAY projection. SeatActivityService itself is not changed: the
      *  idle-gate watchdog, execution view and rig-tier ps read its arbitrated state as a decision
      *  input and must keep seeing idle-at-prompt for a seat with a shell running. */
-    structuralActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null };
+    structuralActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null } | undefined;
   },
 ): NodeInventoryEntry[] {
   const seatActivity = deps.seatActivity ?? null;
@@ -1105,11 +1105,11 @@ export async function attachAgentActivity(
     tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
   host: Pick<HostEnvironment, "hostKind">;
-    activityStore?: AgentActivityStore;
+    activityStore?: AgentActivityStore | undefined;
     /** 5b82324b — the cached STRUCTURAL pane observation (SeatStructuralActivityService). READ-only
      *  and capture-FREE: lifts structural motion into the ACTIVITY signal on the DEFAULT path so a
      *  live hook-less/stale-hook seat stops rendering as `unknown`. Absent = the pre-5b behavior. */
-    structuralActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null };
+    structuralActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null } | undefined;
     /** ACTIVITY D1+D2 — the cached MOTION observation (SeatActivityService, tmux
      *  `#{window_activity}` at 1Hz). READ-only and capture-FREE, same as `structuralActivity`.
      *
@@ -1121,18 +1121,18 @@ export async function attachAgentActivity(
     seatActivity?: {
       getSeatActivity(sessionName: SessionName): SeatActivity | null;
       getSeatStateBySession?(sessionName: string): ArbitratedSeatState | null;
-    };
+    } | undefined;
     /** OF-34 — the structural cache read ONLY for the background-job lift, for callers (node detail)
      *  that must keep their live-probe verdict ladder and so do not pass `structuralActivity`.
      *  Falls back to `structuralActivity` when absent. */
-    backgroundJobActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null };
+    backgroundJobActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null } | undefined;
     now?: Date;
     /** OF-267 (B): a Pi seat's herdr-core terminal status, read only for a seat whose hooks left an open turn. */
-    seatTerminalStatus?: SeatTerminalStatusReader;
+    seatTerminalStatus?: SeatTerminalStatusReader | undefined;
     /** Runtime-dispatched framed composer parser port wired by composition root. */
-    paneComposerParsers?: RuntimePaneComposerParsers;
+    paneComposerParsers?: RuntimePaneComposerParsers | undefined;
     /** workspaces-o9o.31: a Codex seat's open tool calls, from its rollout (Codex relays no tool hook). Absent = no tool shown for Codex, as before. */
-    codexOpenCalls?: SeatOpenCallsSource;
+    codexOpenCalls?: SeatOpenCallsSource | undefined;
     // OPR.0.4.3 healthz-wedge amplification fix: cheap by default. The per-node
     // tmux `capturePaneContent` fallback (probeSessionActivity) is the storm that
     // amplifies fleet-scale under the CLI `rig ps --nodes` fan-out + the graph/nodes
@@ -1146,8 +1146,8 @@ export async function attachAgentActivity(
     // the per-node tmux capture — needs-input surfaces (useNeedsInputSeats, node
     // detail) request it explicitly.
     captureFallback?: boolean;
-    captureObserver?: Pick<CaptureObserver, "record">;
-    observationBinding?: (entry: NodeInventoryEntry) => Omit<ObservedBinding, "sessionName">;
+    captureObserver?: Pick<CaptureObserver, "record"> | undefined;
+    observationBinding?: ((entry: NodeInventoryEntry) => Omit<ObservedBinding, "sessionName">) | undefined;
   },
 ): Promise<NodeInventoryEntry[]> {
   const sampledAt = deps.now ?? new Date();
@@ -1439,7 +1439,7 @@ export interface NodeDetailEntry extends NodeInventoryEntry {
 export interface NodeDetailPeer {
   logicalId: LogicalId;
   canonicalSessionName: SessionName | null;
-  attachmentType?: BindingAttachmentType | null;
+  attachmentType?: BindingAttachmentType | null | undefined;
   runtime: string | null;
 }
 

@@ -106,7 +106,7 @@ function verdictOf(c: RoleSeatCandidateFacts, disqualifier: string): RoleCandida
  */
 export function selectRoleSeat(input: {
   role: string;
-  harness?: string;
+  harness?: string | undefined;
   candidates: RoleSeatCandidateFacts[];
 }): RoleSelectionResult {
   const disqualified: RoleCandidateVerdict[] = [];

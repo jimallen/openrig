@@ -38,7 +38,7 @@ function makeSettingsStore(dir: string, workspaceRoot: string | null): SettingsS
 }
 
 function mountApp(opts: {
-  fileIo?: FileIo | { reader: Record<string, never> };
+  fileIo?: FileIo | { reader: Record<string, never> } | undefined;
   settingsStore?: SettingsStore;
   proofSourceWatch?: ProofSourceWatch;
   sliceIndexer?: Pick<SliceIndexer, "isReady" | "slicesRoot">;

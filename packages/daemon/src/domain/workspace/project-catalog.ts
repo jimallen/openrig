@@ -7,7 +7,7 @@ export type CatalogReader = Pick<FileReader, "exists" | "readBytes" | "realPath"
 
 export class ProjectReadError extends Error {
   readonly code: string;
-  readonly candidates?: string[];
+  readonly candidates: string[] | undefined;
   constructor(code: string, message: string, candidates?: string[]) {
     super(message);
     this.code = code;

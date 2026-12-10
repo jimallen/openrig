@@ -37,7 +37,7 @@ function mapDb(): Database.Database {
 /** LIVE-MIRROR queue port: accepts only canonical bare member@rig destinations, exactly like
  *  the daemon topology validator (a triple greedy-parses to an unknown rig and is refused). */
 function mirrorQueuePort() {
-  const creates: { qitemId?: string; destination: string; tags?: string[] }[] = [];
+  const creates: { qitemId?: string | undefined; destination: string; tags?: string[] | undefined }[] = [];
   return {
     creates,
     createQitem: (i: { qitemId?: string; destination: string; tags?: string[] }) => {

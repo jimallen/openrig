@@ -8,7 +8,7 @@ export interface StartupFile {
   /** Explicit per-seat role orientation; never inferred from the filename. */
   orientation?: "role";
   /** Startup artifacts are files; context packs are composed separately. */
-  kind?: "file";
+  kind?: "file" | undefined;
   path: string;
   deliveryHint: "auto" | "guidance_merge" | "skill_install" | "send_text";
   required: boolean;

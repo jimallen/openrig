@@ -426,7 +426,7 @@ interface DaemonOptions {
   /** Seat Messaging: gives a crash test the closure a Codex seat's restart runs, so the test runs that very closure. */
   onCodexReconcileReady?: (reconcile: (sessionName: SessionName, threadId: string | null) => void) => void;
   /** Seat Messaging S3: a test's shorter schedule. */
-  messagePumpTiming?: Partial<import("./domain/seat-messaging/message-pump.js").MessagePumpTiming>;
+  messagePumpTiming?: Partial<import("./domain/seat-messaging/message-pump.js").MessagePumpTiming> | undefined;
   /** Tests of how long a Codex rollout may lag a long message's gate record before the text is taken as lost (OF-229). Default: the gate's own. */
   seatGateBodyGraceMs?: number;
   /** S20 — the effective bind plan (mode/hosts/tailscaleDetected/ignoredRoutingHost),

@@ -189,7 +189,7 @@ export class ContextPackError extends Error {
       // it mirrors add's operator-writable contract (never rmSyncs shipped
       // assets under the package directory).
       | "pack_not_removable";
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code:
       | "manifest_missing"

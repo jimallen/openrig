@@ -116,7 +116,7 @@ export interface ProviderSignal {
   resetsAt?: string;
   windowDurationMins?: number;
   asOf: string;
-  staleAfter?: string;
+  staleAfter?: string | undefined;
   unknownReason?: string;
   supportsNotification?: boolean;
   automationUse: AutomationUse; // BR-2: unknown/stale/advisory are never allow_switch_decision

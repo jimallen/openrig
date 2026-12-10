@@ -35,11 +35,11 @@ export interface ConnectOpts {
   dial: DialConnector;
   buffer: DispatchBuffer;
   /** LOUD surface for a refused/malformed frame (never a silent drop). */
-  onProtocolError?: (error: string) => void;
+  onProtocolError?: ((error: string) => void) | undefined;
   /** Socket-level error (connector down / dropped). A handler is ALWAYS attached so an
    *  ECONNREFUSED/EPIPE never crashes the daemon — the durable buffer already guarantees
    *  no-loss and the spawn wrapper drives reconnect; this is only the observability surface. */
-  onError?: (error: Error) => void;
+  onError?: ((error: Error) => void) | undefined;
   /** The socket closed (connector went away). The spawn wrapper uses this to re-dial. */
   onClose?: () => void;
   newDecisionId?: () => string;

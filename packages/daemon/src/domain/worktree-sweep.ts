@@ -79,7 +79,7 @@ export interface SweepRepo {
   /** Why a configured target is unusable, distinct from an absent target. */
   mergeTargetError?: string;
   /** Validated per-repo branch globs excluded from sweep notices (`openrig.sweepExcludeBranch`). */
-  sweepExcludeBranches?: readonly string[];
+  sweepExcludeBranches?: readonly string[] | undefined;
   /** Why `openrig.sweepExcludeBranch` could not be read or validated (fail-closed: excludes nothing). */
   sweepExcludeBranchError?: string;
 }

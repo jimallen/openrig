@@ -14,11 +14,11 @@ import { programOfNative } from "../../runtime.js";
 
 export interface ClaudeLaunchTarget {
   nodeId: NodeId;
-  cwd?: string;
+  cwd?: string | undefined;
   session?: string;
   pane?: string | null;
   /** A successor may have a reserved generation before its tenure is committed. */
-  generation?: string;
+  generation?: string | undefined;
 }
 
 export interface ClaudeLaunchTargetSnapshot {

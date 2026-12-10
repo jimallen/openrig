@@ -169,9 +169,9 @@ interface NodesResponseBody {
     agentActivity: {
       state: string;
       evidenceSource: string;
-      generationProvenance?: string;
-      rawEvent?: string | null;
-      rawSubtype?: string | null;
+      generationProvenance?: string | undefined;
+      rawEvent?: string | null | undefined;
+      rawSubtype?: string | null | undefined;
     } | null;
   }>;
 }

@@ -3,12 +3,12 @@ import { validateStartupAction } from "./startup-validation.js";
 
 export interface StartupLayerInputs {
   specStartup: StartupBlock;
-  profileStartup?: StartupBlock;
-  rigCultureFile?: string;
-  rigStartup?: StartupBlock;
-  podStartup?: StartupBlock;
-  memberStartup?: StartupBlock;
-  operatorStartup?: StartupBlock;
+  profileStartup?: StartupBlock | undefined;
+  rigCultureFile?: string | undefined;
+  rigStartup?: StartupBlock | undefined;
+  podStartup?: StartupBlock | undefined;
+  memberStartup?: StartupBlock | undefined;
+  operatorStartup?: StartupBlock | undefined;
 }
 
 /**

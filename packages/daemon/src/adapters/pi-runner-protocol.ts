@@ -76,13 +76,13 @@ export interface PiRunnerState {
    *  into every sidecar write. Readiness/resume polls IGNORE any state whose
    *  launchId differs — durable artifacts from prior runner instances can
    *  never false-green a new launch or false-fail it with a stale exit. */
-  launchId?: string;
+  launchId?: string | undefined;
   /** Absolute session-file path from RPC get_state — the resume token. */
-  sessionFile?: string;
+  sessionFile?: string | undefined;
   /** UUIDv7 session id from get_state — display/fallback metadata. */
-  sessionId?: string;
+  sessionId?: string | undefined;
   /** Durable catch-up cursor: last session-entry id projected to the bus. */
-  lastEntryId?: string;
+  lastEntryId?: string | undefined;
   /** ISO timestamp of the last sidecar write. */
   updatedAt: string;
   /** Set when the pi process exited; the seat is honestly non-running. */
@@ -267,7 +267,7 @@ export function providerFromModel(model: string | undefined): string | null {
  *  the runner's own env; only allowlisted names cross the boundary. */
 export function buildPiChildEnv(
   source: Record<string, string | undefined>,
-  opts: { agentDir: string; sessionsDir: string; model?: string; runtime?: RunnerRuntime; sessionName?: string; nodeId?: string; openrigHome?: string; openrigUrl?: string; extraNames?: readonly string[] },
+  opts: { agentDir: string; sessionsDir: string; model?: string | undefined; runtime?: RunnerRuntime; sessionName?: string; nodeId?: string | undefined; openrigHome?: string | undefined; openrigUrl?: string | undefined; extraNames?: readonly string[] | undefined },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of [...PI_ENV_BASELINE_VARS, ...PI_ENV_OPENRIG_VARS]) {
@@ -310,11 +310,11 @@ export interface PiRunnerLaunchOpts {
   /** Managed working directory for the Pi session. */
   cwd: string;
   /** Optional `provider/id` model declaration (FR-7). */
-  model?: string;
+  model?: string | undefined;
   /** Explicit posture; OMP maps it to --approval-mode, Pi to resource trust. */
   trust: "approve" | "no-approve";
   /** Exact session file to resume (FR-6). Mutually exclusive with forkRef. */
-  sessionFile?: string;
+  sessionFile?: string | undefined;
   /** OPR.0.7.0.2: Pi only — the runner reports usage facts from persisted entries (usage.pi_cost_facts). */
   usageFacts?: boolean;
   /** OPR.0.7.0.2 K4: Pi only, with usageFacts — the runner looks up OpenRouter's charge (usage.pi_openrouter_charge). */
@@ -322,15 +322,15 @@ export interface PiRunnerLaunchOpts {
   /** The seat's extra environment names (spec `env_passthrough`); names only, refused names dropped. */
   envPassthrough?: readonly string[];
   /** OF-270: Pi only. The seat's model overrides (spec `model_overrides`); the runner merges them into the seat's models.json. */
-  modelOverrides?: PiModelOverrides;
+  modelOverrides?: PiModelOverrides | undefined;
   /** OF-279: Pi only. The host's operator Pi login folder (`pi.operator_login_dir`); the runner links the seat's auth.json to <it>/auth.json. Unset or "" = no link. */
-  operatorLoginDir?: string;
+  operatorLoginDir?: string | undefined;
   /** OF-279: Pi only. The member's `pi.link_operator_models`: the runner also links models.json to <operatorLoginDir>/models.json. */
   linkOperatorModels?: boolean;
   /** workspaces-sgwi: Pi only. The member's `pi.skills`: the runner reconciles "skills" into agent/settings.json. */
-  piSkills?: readonly PiSkillOverride[];
+  piSkills?: readonly PiSkillOverride[] | undefined;
   /** Session file path or id to fork from via CLI --fork (FR-6). */
-  forkRef?: string;
+  forkRef?: string | undefined;
   /** Launch-attempt scope stamped into every runner sidecar write. */
   launchId: string;
 }
@@ -378,14 +378,14 @@ export function buildPiRunnerCommand(opts: PiRunnerLaunchOpts): string {
 export function buildPiChildArgs(opts: {
   sessionsDir: string;
   sessionName: string;
-  model?: string;
+  model?: string | undefined;
   trust: "approve" | "no-approve";
-  sessionFile?: string;
-  forkRef?: string;
+  sessionFile?: string | undefined;
+  forkRef?: string | undefined;
   runtime?: RunnerRuntime;
   /** OF-249: Pi extension files loaded with `--extension` (command-line extensions load regardless of project trust and
    *  of discovery settings). The runner passes the rig-body guard here for every Pi seat. Pi only: not passed to OMP. */
-  extensions?: string[];
+  extensions?: string[] | undefined;
 }): string[] {
   const args = [
     "--mode", "rpc",

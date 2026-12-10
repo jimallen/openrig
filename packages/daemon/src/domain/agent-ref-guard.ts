@@ -114,7 +114,7 @@ export interface AgentRefFs {
    *  (adapters/agents-release-root.ts). Unset, an `agents-release:` ref is refused rather than guessed. */
   agentsReleaseRoot?: string;
   /** How an `agents-release:` persona folder is judged: the file-system reads of the path trust rule. Absent: such a ref is refused. */
-  pathJudgeIo?: PathJudgeIo;
+  pathJudgeIo?: PathJudgeIo | undefined;
 }
 
 

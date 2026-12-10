@@ -37,7 +37,7 @@ export interface AgyResumeOptions {
   seatLaunchEnvironment?: SeatLaunchEnvironment;
   operatorGeminiConfigDir?: string;
   daemonHome?: string;
-  daemonXdgConfigHome?: string;
+  daemonXdgConfigHome?: string | undefined;
   platform?: string;
   perSeatHome?: boolean;
   workspaceRepository?: WorkspaceRepository;

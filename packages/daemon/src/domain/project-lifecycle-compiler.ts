@@ -79,7 +79,7 @@ type Mapping = Record<string, unknown>;
  */
 export function compileProjectLifecycle(input: {
   missionPath: string;
-  operationKey?: string;
+  operationKey?: string | undefined;
   files: ProjectLifecycleFiles;
 }): LifecycleCompilation {
   const { files } = input;

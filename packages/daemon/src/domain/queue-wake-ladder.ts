@@ -225,7 +225,7 @@ export interface WakeLadderStorage {
 export interface WakeLadderDeps {
   storage: WakeLadderStorage;
   /** The operator's wake-suspend override (the OPENRIG_WAKE_SUSPEND value, `session:untilIso,...`), read once where the daemon is composed. Absent: none. */
-  wakeSuspendOverride?: string;
+  wakeSuspendOverride?: string | undefined;
   queueRepo: QueueRepository;
   status?: WakeLadderStatus;
   /** Attempt a wake to `target` for `qitemId`; returns the outcome in the queue nudge
@@ -258,7 +258,7 @@ export interface WakeLadderDeps {
   loadHumanRegistry?: () => LoadResult;
   /** The daemon's settings (the ladder's cadence, cap, windows, operator seat and human rung); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
-  settings?: SettingsReader;
+  settings?: SettingsReader | undefined;
 }
 
 export interface WakeLadderAction {
@@ -1050,8 +1050,8 @@ export function classifyPromptAfterRefusal(
 export function makePromptStateReader(deps: {
   nodeRuntime: (nodeId: NodeId) => string | null;
   sessionNames: SessionNameLookup;
-  getSeatState?: (nodeId: NodeId) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined;
-  getLatestHook?: (sessionName: string) => AgentActivity | null | undefined;
+  getSeatState?: ((nodeId: NodeId) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined) | undefined;
+  getLatestHook?: ((sessionName: string) => AgentActivity | null | undefined) | undefined;
 }): (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown" {
   return (destination, refusedAt) => {
     const nodeId = resolveSessionNodeId(deps.sessionNames, destination);

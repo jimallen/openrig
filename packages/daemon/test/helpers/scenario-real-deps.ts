@@ -66,7 +66,7 @@ export interface RealDepsOptions {
    * the stub readiness sidecar — never pollute the launch cwd). Omitted → the
    * shipped default (the daemon's cwd).
    */
-  seatCwd?: string;
+  seatCwd?: string | undefined;
   /** Injected `rig` runner (defaults to the real subprocess runner; tests inject a spy). */
   runRig?: (
     args: string[],
@@ -88,14 +88,14 @@ export interface RealDepsOptions {
   normalizer?: (surface: ExpectSurface, value: unknown) => unknown;
   /** The mission scope reads audit (D3) — threaded from the scenario's
    *  env.scope_mission into `rig scope audit --mission <name> --json`. */
-  scopeMission?: string;
+  scopeMission?: string | undefined;
   /** Arm a named, scenario-local test fault (or explicitly record its healthy
    * control). The paired harness owns injection timing and verifies the actual
    * failing observation; this must never invoke a production `rig` command. */
   seedRegression?: (regressionClass: string) => Promise<ActionResult>;
   /** workspaces-o9o.132 (ROUTING R-12): the scenario file's folder, which a per-step `up: {topology: <path>}` is relative to. Host mode
    *  without staged scripts passes it; where it is absent (staged or container topologies) a per-step topology fails loud. */
-  scenarioDir?: string;
+  scenarioDir?: string | undefined;
 }
 
 /** `rig up` is heavy (real tmux seat launch) — give it a generous ceiling. */
@@ -209,7 +209,7 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
     }
   };
 
-  const observe = (surface: ExpectSurface, o: { seat?: string; since?: number }): Promise<unknown> =>
+  const observe = (surface: ExpectSurface, o: { seat?: string | undefined; since?: number }): Promise<unknown> =>
     readSurface(
       surface,
       { rigBin, readEnv: daemon.readEnv, baseUrl: daemon.baseUrl },

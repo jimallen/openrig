@@ -27,7 +27,7 @@ interface RigSpecPreflightDeps {
   tmuxAdapter: SessionLifecycle;
   exec: ShellExec;
   /** When given, the Pi version is the one a seat would run; without it, the daemon's own `pi --version` (and the notice says so). */
-  probeSeatRuntime?: SeatRuntimeProbe;
+  probeSeatRuntime?: SeatRuntimeProbe | undefined;
   cwdFs?: CwdFs;
 }
 
@@ -36,8 +36,8 @@ export class RigSpecPreflight {
   private rigRepo: RigRepository;
   private tmuxAdapter: SessionLifecycle;
   private exec: ShellExec;
-  private probeSeatRuntime?: SeatRuntimeProbe;
-  private readonly cwdFs?: CwdFs;
+  private probeSeatRuntime: SeatRuntimeProbe | undefined;
+  private readonly cwdFs: CwdFs | undefined;
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
 
   constructor(deps: RigSpecPreflightDeps) {
@@ -180,12 +180,12 @@ export interface RigPreflightInput {
   host: Pick<HostEnvironment, "homeDir" | "openrigHome" | "environment">;
   rigSpecYaml: string;
   rigRoot: string;
-  cwdOverride?: string;
+  cwdOverride?: string | undefined;
   /** See PreflightSpecContext.cwdsCreatedByLaunch. */
   cwdsCreatedByLaunch?: readonly string[];
   fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
-  skillsRoot?: string;
+  skillsRoot?: string | undefined;
   /** The path judge for the managed skill catalog root (workspaces-n31). */
   catalogPathJudgeIo: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
@@ -195,9 +195,9 @@ export interface RigPreflightInput {
   openrigHome?: string;
   systemSkills?: string[];
   systemWorldError?: string;
-  rigNameOverride?: string;
-  externalQualifiedIds?: Iterable<string>;
-  claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
+  rigNameOverride?: string | undefined;
+  externalQualifiedIds?: Iterable<string> | undefined;
+  claudeActivityAssets?: { relayPath?: string; manifestPath?: string } | undefined;
   inheritedPermissionPolicy?: PreflightSpecContext["inheritedPermissionPolicy"];
   /** The Codex MCP trust rule's file-system reads. */
   mcpTrustIo?: PreflightSpecContext["mcpTrustIo"];
@@ -216,17 +216,17 @@ export interface PreflightSpecContext {
   host: Pick<HostEnvironment, "homeDir" | "openrigHome" | "environment">;
   /** Seat directories the launch itself creates before any seat starts (a project rig's workspace folders). A plan
    *  runs before that step, so these alone may be missing at preflight time. */
-  cwdsCreatedByLaunch?: readonly string[];
+  cwdsCreatedByLaunch?: readonly string[] | undefined;
   /** False when the seat's folder is its recorded one (a fresh re-read), not the spec's: the refusal then does not
    *  offer changing the spec's cwd. Absent = first launch, where the spec decides. */
   specDecidesSeatCwd?: boolean;
   /** The Codex MCP trust rule's file-system reads. */
   mcpTrustIo?: import("./provider/codex/codex-mcp-servers.js").PathJudgeIo;
   rigRoot: string;
-  cwdOverride?: string;
+  cwdOverride?: string | undefined;
   fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
-  skillsRoot?: string;
+  skillsRoot?: string | undefined;
   /** The path judge for the managed skill catalog root (workspaces-n31). */
   catalogPathJudgeIo: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
@@ -236,23 +236,23 @@ export interface PreflightSpecContext {
   openrigHome?: string;
   systemSkills?: string[];
   systemWorldError?: string;
-  rigNameOverride?: string;
+  rigNameOverride?: string | undefined;
   /** Effective persisted target-rig attachment for structured expansion.
    * Explicit member/fragment refs still win; this is the inherited fallback. */
   inheritedPermissionPolicy?: Pick<
     ResolvedPolicyAttachment,
     "ref" | "origin" | "resolvedTarget" | "declaringDir" | "launchPosture"
-  >;
+  > | undefined;
   /** OPR.0.3.4.7 — exec for async probes (Codex profile-LOAD). When omitted,
    *  the Codex profile probe is skipped (backwards-compatible for callers that
    *  cannot provide exec, e.g. legacy sync-only test paths). */
-  exec?: (cmd: string) => Promise<string>;
+  exec?: ((cmd: string) => Promise<string>) | undefined;
   /** workspaces-o9o.65: the Pi a seat would launch, probed on the seat's PATH (see RigSpecPreflightDeps.probeSeatRuntime). */
-  probeSeatRuntime?: SeatRuntimeProbe;
+  probeSeatRuntime?: SeatRuntimeProbe | undefined;
   /** Managed Claude activity-hook delivery asset paths (relay + canonical manifest). Defaults to
    *  the daemon-shipped assets (same as the ClaudeCodeAdapter); tests inject fixtures. Validated
    *  via the SHARED delivery check so preflight + adapter cannot drift. */
-  claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
+  claudeActivityAssets?: { relayPath?: string; manifestPath?: string } | undefined;
   /** When true, attach per-seat estimated boot/prefix token footprints to PreflightResult. */
   includeFootprints?: boolean;
   /** workspaces-j6qm: this host's overlay selector (`host.name` + `self_host_identity`). */
@@ -346,7 +346,7 @@ function seatCwdPresenceError(resolvedCwd: string, ctx: PreflightSpecContext): s
  * @param input - rig spec YAML, rig root, and filesystem ops
  * @returns PreflightResult
  */
-export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: string) => Promise<string>; probeSeatRuntime?: SeatRuntimeProbe }): Promise<PreflightResult> {
+export async function rigPreflight(input: RigPreflightInput & { exec?: ((cmd: string) => Promise<string>) | undefined; probeSeatRuntime?: SeatRuntimeProbe | undefined }): Promise<PreflightResult> {
   // FRONT-END (OPR.0.3.3.24): YAML is only the input adapter. Parse + validate +
   // normalize, then delegate every actual check to the structured core so
   // callers holding an already-parsed+validated spec (expand / add_member)

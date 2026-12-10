@@ -86,8 +86,8 @@ export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "au
   seat: string;
   sender: string;
   body: string;
-  occupantGeneration?: string | null;
-  lane?: SeatMessageLane;
+  occupantGeneration?: string | null | undefined;
+  lane?: SeatMessageLane | undefined;
   /** Absent reads as content. A `command` is refused here: it stays with its owner (`/compact` with the compaction enforcer). */
   messageClass?: SeatMessageClass;
   /** Null or absent: at once. */

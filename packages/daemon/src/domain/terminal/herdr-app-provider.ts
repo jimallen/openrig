@@ -53,7 +53,7 @@ export function balancedSplits(count: number): Array<{ pane: number; direction: 
  *  what the operator can do about THIS cause, written for the host the daemon runs on: a machine without the app cannot
  *  "start" it, and one with no desktop session cannot show it. */
 export class HerdrAppUnavailableError extends Error {
-  readonly fix?: string;
+  readonly fix: string | undefined;
   constructor(message: string, fix?: string) {
     super(message);
     this.fix = fix;

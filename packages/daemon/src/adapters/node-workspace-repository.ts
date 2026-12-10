@@ -19,7 +19,7 @@ const VIEW_BOUND_MS = 5000;
 function git(
   dir: string,
   args: readonly string[],
-  opts: { boundMs?: number; defaultBoundMs?: number; input?: string; allowAbsent?: boolean } = {},
+  opts: { boundMs?: number | undefined; defaultBoundMs?: number | undefined; input?: string; allowAbsent?: boolean } = {},
 ): string {
   const boundMs = Math.max(1, Math.trunc(opts.boundMs ?? opts.defaultBoundMs ?? DEFAULT_SYNC_GIT_BOUND_MS));
   try {

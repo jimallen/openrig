@@ -17,7 +17,7 @@ import type { ManualCompactionSessions } from "../domain/manual-compaction-sessi
  * The enforcer owns the reject reasons (non-Claude / no-usage) so there is one
  * source of truth for the guided-sequence contract.
  */
-export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions }): Hono {
+export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions | undefined }): Hono {
   const router = createRouteApp();
 
   router.post("/trigger", async (c) => {

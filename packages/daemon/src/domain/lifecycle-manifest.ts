@@ -19,7 +19,7 @@ export interface LifecycleMissionMember {
 
 export class LifecycleManifestValidationError extends Error {
   public readonly code: string;
-  public readonly details?: Record<string, unknown>;
+  public readonly details: Record<string, unknown> | undefined;
   constructor(
     code: string,
     message: string,

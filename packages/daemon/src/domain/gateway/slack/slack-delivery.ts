@@ -30,7 +30,7 @@ export interface SubsystemSlackDeliveryOpts {
   channel: string;
   /** #192: the channel for this payload (the channel map). Absent = `channel` for every post.
    *  Post, reconcile scan and upload all use the one resolved channel. */
-  resolveChannel?: (payload: OutboundPostPayload) => string;
+  resolveChannel?: ((payload: OutboundPostPayload) => string) | undefined;
   /** #192: decide a post's channel ONCE, at its first attempt, and record it in `attempted`;
    *  every retry or replay of that post reuses it, so the channel/thread pair always names one
    *  conversation and reconciliation scans where the first attempt went. A recorded channel is
@@ -59,10 +59,10 @@ export interface SubsystemSlackDeliveryOpts {
   /** E (thread routing): resolve the thread anchor for this payload; undefined = new root.
    *  Wired by the thread-seat map; absent in the pre-routing composition. `channel` is the
    *  channel this attempt posts to, so a thread is only ever chosen within it. */
-  resolveThreadTs?: (payload: OutboundPostPayload, channel: string) => string | undefined;
+  resolveThreadTs?: ((payload: OutboundPostPayload, channel: string) => string | undefined) | undefined;
   /** E: record a NEW root's ts (and the channel it was posted in) so the conversation threads
    *  from here on. */
-  onPostedRoot?: (payload: OutboundPostPayload, ts: string, channel: string) => void;
+  onPostedRoot?: ((payload: OutboundPostPayload, ts: string, channel: string) => void) | undefined;
   /** Receipt hook for every successful post, root or threaded. */
   onPosted?: (payload: OutboundPostPayload, messageTs: string, threadTs?: string) => void;
   /** #899 — receipt hook for every message posted (or reconciled) into a thread: a long ask's reply
@@ -75,11 +75,11 @@ export interface SubsystemSlackDeliveryOpts {
    *  the row's transport-failed ledger transition (class + API error), so a
    *  delivery failure is as legible on the row as a success. `partlyPosted` marks an ask whose
    *  remaining parts can't be posted although part of it may already be in Slack (#897). */
-  onTransportFailed?: (payload: OutboundPostPayload, failureClass: string, detail: string, partlyPosted?: boolean) => void;
+  onTransportFailed?: ((payload: OutboundPostPayload, failureClass: string, detail: string, partlyPosted?: boolean) => void) | undefined;
   /** F (interim loudness rule): return the Slack USER ID to mention for an ESCALATION payload,
    *  undefined for everything else (quiet-threaded). The composition wires the registry lookup
    *  + the escalation predicate; delivery just renders what it is told. */
-  resolveMentionUserId?: (payload: OutboundPostPayload) => string | undefined;
+  resolveMentionUserId?: ((payload: OutboundPostPayload) => string | undefined) | undefined;
   /** G — read a LOCAL file the evidenceRef points at (the founder screenshot class: a seat's
    *  file has no public URL, so it rides the EXTERNAL-UPLOAD flow into the thread). Injectable
    *  at the composition root (the Node adapter caps it at LOCAL_ATTACHMENT_MAX_BYTES). Return null = not a local attachment; { skipped } = an
@@ -633,7 +633,7 @@ export function subsystemSlackDeliver(opts: SubsystemSlackDeliveryOpts): Subsyst
 
     const rootPrefix = `${decision.decisionId}::primary-receipt::`;
     const retained = [...opts.attempted.load()].find((key) => key.startsWith(rootPrefix));
-    let primary: { messageTs: string; threadTs?: string } | undefined = retained
+    let primary: { messageTs: string; threadTs?: string | undefined } | undefined = retained
       ? (JSON.parse(Buffer.from(retained.slice(rootPrefix.length), "base64url").toString("utf8")) as { messageTs: string; threadTs?: string })
       : undefined;
     for (const [index, part] of parts.entries()) {

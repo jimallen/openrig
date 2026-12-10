@@ -18,7 +18,7 @@ export interface ContextUsageStoreOpts {
   stateDir: string;
   codexHomeDir?: string | null;
   /** Explicit CODEX_HOME. codexHomeDir above is the legacy OS-home input. */
-  codexHome?: string;
+  codexHome?: string | undefined;
   // GHOST-STAGE (c-id): resolve the LIVE occupant's boot time (atom-B tenure) for a node, so a
   // reading sampled BEFORE the current occupant booted (a prior generation) is rejected instead of
   // driving the threshold. null = UNKNOWN → the gate is inert (note-2).
@@ -30,7 +30,7 @@ export class ContextUsageStore {
   readonly healthSamples: ContextUsageSamples | undefined;
   private readonly sources: ContextUsageSources;
 
-  private readonly resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
+  private readonly resolveOccupantBootAt: ((nodeId: NodeId) => string | null) | undefined;
   constructor(records: ContextUsageRecords, opts: ContextUsageStoreOpts, sources: ContextUsageSources) {
     this.records = records;
     this.healthSamples = opts.healthSamples;

@@ -22,7 +22,7 @@ export class InvalidTimeValueError extends Error {
   readonly kind: "instant" | "boot-epoch" | "evidence-epoch";
   readonly value: unknown;
   readonly reason: string;
-  readonly where?: string;
+  readonly where: string | undefined;
   readonly code = "invalid_time_value";
   constructor(kind: "instant" | "boot-epoch" | "evidence-epoch", value: unknown, reason: string, where?: string) {
     super(`${where ? `${where}: ` : ""}${kind} ${JSON.stringify(typeof value === "string" ? value.slice(0, 80) : String(value))} is invalid: ${reason}`);

@@ -52,7 +52,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
   }
   fs.writeFileSync(path.join(cwd, "cleanup-marker"), "remove me");
 
-  const received: Array<{ url?: string; auth?: string; body: unknown }> = [];
+  const received: Array<{ url?: string | undefined; auth?: string | undefined; body: unknown }> = [];
   const server = http.createServer((req, res) => {
     let data = "";
     req.setEncoding("utf8");

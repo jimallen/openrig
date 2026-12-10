@@ -18,7 +18,7 @@ export interface ChannelMapEntry {
 
 export interface ChannelMapConfig {
   channel: string | null;
-  channelMap?: ChannelMapEntry[];
+  channelMap?: ChannelMapEntry[] | undefined;
 }
 
 const ENTRY_KEYS = new Set(["match", "channel"]);
@@ -40,7 +40,7 @@ export function unsupportedChannelMapFields(cfg: ChannelMapConfig): string[] {
  *  `allowUnknownFields` is for READING a config: a field written by a newer OpenRig is ignored
  *  there (and reported by unsupportedChannelMapFields) so a downgrade keeps Slack running.
  *  Writing a config never allows one. */
-export function validateChannelMap(cfg: ChannelMapConfig, opts: { allowUnknownFields?: boolean } = {}): void {
+export function validateChannelMap(cfg: ChannelMapConfig, opts: { allowUnknownFields?: boolean | undefined } = {}): void {
   const map = cfg.channelMap;
   if (map === undefined) return;
   if (!Array.isArray(map)) throw new Error("channelMap must be an array of { match, channel } entries");

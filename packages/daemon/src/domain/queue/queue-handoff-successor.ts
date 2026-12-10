@@ -22,12 +22,12 @@ export interface HandoffSuccessorSource<P extends HandoffPriority = HandoffPrior
 
 /** What the handoff request says about the successor; an absent field is inherited. */
 export interface HandoffSuccessorOverrides<P extends HandoffPriority = HandoffPriority> {
-  body?: string;
-  priority?: P;
-  tier?: string;
-  tags?: string[];
+  body?: string | undefined;
+  priority?: P | undefined;
+  tier?: string | undefined;
+  tags?: string[] | undefined;
   /** Undefined inherits the source's; null clears it. */
-  targetRepo?: string | null;
+  targetRepo?: string | null | undefined;
 }
 
 /** The successor's inherited fields. Summary and evidence ref are never inherited: a handoff authors its own. */

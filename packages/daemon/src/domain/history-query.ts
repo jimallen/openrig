@@ -46,7 +46,7 @@ export interface SeatSearchResult {
   /** honest-degraded signal — never a silent zero-hits that implies the seat never spoke */
   degraded?: { reason: SeatDegradeReason; message: string };
   /** large-file advisory (pin 5) — surfaced, never a silent slow read */
-  advisory?: string;
+  advisory?: string | undefined;
 }
 
 export interface ChatSearchResult {
@@ -77,7 +77,7 @@ export interface SessionSearchResult {
   excerpts: string[];
   insufficient: boolean;
   degraded?: { reason: "session_not_found" | "unreadable"; message: string };
-  advisory?: string;
+  advisory?: string | undefined;
 }
 
 const STOP_WORDS = new Set([
@@ -170,7 +170,7 @@ export class HistoryQuery {
   private readonly transcriptsRoot: string;
   private readonly exec: ExecDep;
   private readonly files: HistoryQueryFiles;
-  private readonly chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
+  private readonly chatSearchFn: ((rigId: RigId, pattern: string) => ChatSearchResult[]) | undefined;
   private readonly claudeProjectsRoot: string;
   private readonly seatClaudeProjectsRoots: () => string[];
 

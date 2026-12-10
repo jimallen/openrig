@@ -26,17 +26,17 @@ export interface ProjectionEntry {
   sourcePath: string;
   resourcePath: string;
   absolutePath: string;
-  resourceType?: string;
+  resourceType?: string | undefined;
   classification: ProjectionClassification;
   conflictDetail?: { reason: string; existingHash?: string; sourceHash?: string };
-  mergeStrategy?: "managed_block" | "append";
-  target?: string;
+  mergeStrategy?: "managed_block" | "append" | undefined;
+  target?: string | undefined;
   /** Plugin runtime applicability hint. Only meaningful for category=plugin.
    *  - "claude" / "codex": explicit operator override; only the named runtime adapter projects
    *  - "auto" or undefined: adapter detects manifest dirs (.claude-plugin/ vs .codex-plugin/)
    *    and projects only when its runtime-specific manifest is present
    */
-  pluginType?: PluginType;
+  pluginType?: PluginType | undefined;
 }
 
 export interface ProjectionPlan {
@@ -349,7 +349,7 @@ export function projectionConflictWarnings(plan: Pick<ProjectionPlan, "conflicts
 export function filterProtectedProjections(
   files: ResolvedStartupFile[],
   plan: Pick<ProjectionPlan, "conflicts">,
-  opts?: { force?: boolean },
+  opts?: { force?: boolean | undefined },
 ): { delivered: ResolvedStartupFile[]; protected: ResolvedStartupFile[] } {
   if (opts?.force) return { delivered: [...files], protected: [] };
   const protectedRoots = new Set(

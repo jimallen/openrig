@@ -18,7 +18,7 @@ export interface PolicyJob {
    */
   target: { session: string };
   /** Optional top-level message override (POC pattern: `job.message`). */
-  message?: string;
+  message?: string | undefined;
   intervalSeconds: number;
   activeWakeIntervalSeconds: number | null;
   scanIntervalSeconds: number | null;

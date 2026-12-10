@@ -23,7 +23,7 @@ export interface NativeSettlementDeps {
 }
 
 /** System-authored text typed into the sender's pane, so it is stripped like every system sender's (OF-169). */
-export function nativeNoticeText(row: Pick<OutboxEntry, "outboxId" | "destinationSession"> & { nativeWrittenAtText?: string | null }, what: string, targetReplaced = false): string {
+export function nativeNoticeText(row: Pick<OutboxEntry, "outboxId" | "destinationSession"> & { nativeWrittenAtText?: string | null | undefined }, what: string, targetReplaced = false): string {
   // ncomms-3b: the message may still arrive (a late native take is the delivery), so a resend is invited only after a check.
   return inertStartupText(`OpenRig delivery notice: your message to ${row.destinationSession} (outbox ${row.outboxId}, written ${row.nativeWrittenAtText ?? "earlier"}) ${what} `
     + `${targetReplaced ? "A later native take is blocked as a duplicate; the original seat may already have taken it." : "It may still arrive."} Before resending, check the seat (${setOff(`rig capture ${shellWord(row.destinationSession)}`)}), so it is not sent twice.`);

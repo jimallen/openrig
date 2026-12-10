@@ -9,10 +9,10 @@ export interface PackageManifest {
   summary: string;
   compatibility: { runtimes: string[] };
   exports: PackageExports;
-  requirements?: PackageRequirements;
-  installPolicy?: InstallPolicy;
-  verification?: VerificationConfig;
-  roles?: RoleDefinition[];
+  requirements?: PackageRequirements | undefined;
+  installPolicy?: InstallPolicy | undefined;
+  verification?: VerificationConfig | undefined;
+  roles?: RoleDefinition[] | undefined;
 }
 
 export interface PackageExports {
@@ -41,49 +41,49 @@ export interface GuidanceExport {
 
 export interface AgentExport {
   source: string;
-  name?: string;
-  supportedScopes?: string[];
-  defaultScope?: string;
+  name?: string | undefined;
+  supportedScopes?: string[] | undefined;
+  defaultScope?: string | undefined;
 }
 
 export interface HookExport {
   source: string;
-  supportedRuntimes?: string[];
-  supportedScopes?: string[];
-  defaultScope?: string;
+  supportedRuntimes?: string[] | undefined;
+  supportedScopes?: string[] | undefined;
+  defaultScope?: string | undefined;
 }
 
 export interface McpExport {
   source: string;
-  supportedRuntimes?: string[];
-  supportedScopes?: string[];
-  defaultScope?: string;
+  supportedRuntimes?: string[] | undefined;
+  supportedScopes?: string[] | undefined;
+  defaultScope?: string | undefined;
 }
 
 export interface PackageRequirements {
-  cliTools?: Array<{ name: string; requiredFor?: string[]; installHints?: Record<string, string> }>;
-  systemPackages?: Array<{ name: string }>;
+  cliTools?: Array<{ name: string; requiredFor?: string[] | undefined; installHints?: Record<string, string> | undefined }> | undefined;
+  systemPackages?: Array<{ name: string }> | undefined;
 }
 
 export interface InstallPolicy {
-  requireReviewForExternalInstalls?: boolean;
-  allowUserGlobalWrites?: boolean;
-  allowAgentMergeOfGuidance?: boolean;
+  requireReviewForExternalInstalls?: boolean | undefined;
+  allowUserGlobalWrites?: boolean | undefined;
+  allowAgentMergeOfGuidance?: boolean | undefined;
 }
 
 export interface RoleDefinition {
   name: string;
-  description?: string;
-  skills?: string[];
-  guidance?: string[];
-  hooks?: string[];
-  context?: string[];
+  description?: string | undefined;
+  skills?: string[] | undefined;
+  guidance?: string[] | undefined;
+  hooks?: string[] | undefined;
+  context?: string[] | undefined;
 }
 
 export interface VerificationCheck {
   type: string;
-  name?: string;
-  command?: string;
+  name?: string | undefined;
+  command?: string | undefined;
 }
 
 export interface VerificationConfig {

@@ -10,7 +10,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface Session {
-  screen: string; env: Record<string, string>; pipedTo?: string;
+  screen: string; env: Record<string, string>; pipedTo?: string | undefined;
   command?: string; pid?: number; options?: Record<string, string>; size?: string;
   dead?: boolean; cursor?: string; activity?: number; respawned?: boolean; viewed?: boolean;
 }

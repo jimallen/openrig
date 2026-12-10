@@ -115,7 +115,7 @@ function resolvePieces(input: {
   situation: ComposeSituation;
   /** Collects the atoms this compose skipped (post-compaction absent seat recap only). */
   skipped: Array<{ atomId: string; address: string }>;
-  sourceKindFor?: (atom: ContextPackAtom) => SourceKind;
+  sourceKindFor?: ((atom: ContextPackAtom) => SourceKind) | undefined;
   phaseId?: string;
 }): ComposedPiece[] {
   return input.atoms.flatMap((a): ComposedPiece[] => {

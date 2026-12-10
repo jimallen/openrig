@@ -85,7 +85,7 @@ describe("SessionTransport.broadcast", () => {
   });
 
   it("each recipient is sent the same enveloped text with the broadcast's scale line, under its own delivery id, as before", async () => {
-    const seen: Array<{ name: string; text: string; deliveryId?: string }> = [];
+    const seen: Array<{ name: string; text: string; deliveryId?: string | undefined }> = [];
     vi.spyOn(transport, "send").mockImplementation((name, text, opts) => { seen.push({ name, text, deliveryId: opts?.deliveryId }); return Promise.resolve(ok(name)); });
     await transport.broadcast({ sessions: sessions(3) }, "body", { envelopeSender: "boss@bc-rig", deliveryId: "D1" });
     expect(seen).toHaveLength(3);

@@ -35,7 +35,7 @@ interface FakeCaptureResult {
 }
 
 class FakeSessionTransport {
-  public calls: Array<{ sessionName: string; lines?: number }> = [];
+  public calls: Array<{ sessionName: string; lines?: number | undefined }> = [];
   public response: FakeCaptureResult = { ok: true, sessionName: "x", content: "captured\nline2", lines: 50 };
 
   capture(sessionName: string, opts?: { lines?: number }): Promise<FakeCaptureResult> {

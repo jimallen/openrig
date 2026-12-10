@@ -85,7 +85,7 @@ interface TeardownDeps {
   files: RigTeardownFiles;
   rigRepo: RigRepository;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
-  sessionRecords?: SessionRecords;
+  sessionRecords?: SessionRecords | undefined;
   tmuxAdapter: SeatTerminal;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
@@ -94,7 +94,7 @@ interface TeardownDeps {
   resumeMetadataRefresher?: ResumeMetadataRefresher;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
   /** OF-208: erases a deleted rig's attributed, shut-down simulators after the delete committed. */
-  simulatorLifecycle?: SimulatorLifecycle;
+  simulatorLifecycle?: SimulatorLifecycle | undefined;
   /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for managed-block cleanup. */
   seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
   /** #64 / U6: symlink-safe atomic file operations port for seat_home cleanup (wired at startup.ts). */

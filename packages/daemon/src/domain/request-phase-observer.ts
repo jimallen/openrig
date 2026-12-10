@@ -17,7 +17,7 @@ export interface ResponseState { status: number; headSent: boolean; fullyWritten
 export interface RequestLifecycle { abandoned(): void; responseCompleted(): void; responseEnded(): void }
 /** A request arriving at the HTTP edge, as the observer needs to know it. The edge's adapter builds it from whatever server it runs on. */
 export interface ArrivingRequest {
-  method?: string; url?: string;
+  method?: string | undefined; url?: string | undefined;
   /** Diagnostic header name and value, in arrival order, duplicates kept; no other header crosses the edge. */
   headers: ReadonlyArray<readonly [name: string, value: string]>;
   /** Opaque identity the edge later hands to `begin` for the same request. */

@@ -32,7 +32,7 @@ export interface RetainedPiFields {
   envPassthrough: string[];
   modelOverrides: ModelOverrides | undefined;
   piLinkOperatorModels: boolean;
-  piSkills?: readonly PiSkillOverride[];
+  piSkills?: readonly PiSkillOverride[] | undefined;
 }
 
 export type PiRetainedFieldName = "env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills";

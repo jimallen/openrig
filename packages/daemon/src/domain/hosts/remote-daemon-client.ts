@@ -15,7 +15,7 @@ export interface RemoteJsonRequest {
   /** P21: extra request headers (e.g. the re-stamped X-OpenRig-Session + X-OpenRig-Relay on a
    *  cross-host forward). Merged AFTER Content-Type so a forwarder's identity re-stamp
    *  is what the remote reads — never the inbound body claim. */
-  headers?: Record<string, string>;
+  headers?: Record<string, string> | undefined;
   /** Stop reading an answer larger than this many bytes (a failure, never parsed). Absent: no bound (today's default). */
   maxBytes?: number;
   /** Absent: fetch's default (follow). "manual": a 3xx comes back as the http failure it is, never followed, and its

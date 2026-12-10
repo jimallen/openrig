@@ -132,7 +132,7 @@ export interface ProofArtifactOpts {
   candidateSha: string;
   artifactType: C1ArtifactType;
   /** Pass an out-of-set string to fixture an invalid verdict; omit for a missing one. */
-  verdict?: string;
+  verdict?: string | undefined;
   moneyEvidence?: string;
   evidences?: string[];
   selfCheck?: string;

@@ -60,7 +60,7 @@ export type PiCredentialSource =
   | { kind: "unknown" };
 
 export function piCredentialSource(opts: {
-  model?: string;
+  model?: string | undefined;
   agentDir: string;
   env: Readonly<Record<string, string | undefined>>;
   readFile: (file: string) => string;
@@ -113,7 +113,7 @@ export function piCredentialSource(opts: {
 
 /** Advisory launch notice from {@link piCredentialSource}. */
 export function piCredentialNotice(opts: {
-  model?: string;
+  model?: string | undefined;
   agentDir: string;
   env: Readonly<Record<string, string | undefined>>;
   readFile: (file: string) => string;

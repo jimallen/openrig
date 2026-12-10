@@ -232,7 +232,7 @@ export function auditMissionTree(
   const missionShadow = shadowedNodeFileFinding(reader, missionDir, "mission");
   if (missionShadow) missionResult.findings.push(missionShadow);
 
-  const sliceResults: Array<{ name: string; result: ScopeAuditResult; attestations?: AttestationLineage }> = [];
+  const sliceResults: Array<{ name: string; result: ScopeAuditResult; attestations?: AttestationLineage | undefined }> = [];
 
   if (reader.exists(slicesDir)) {
     const listedSlices = reader.readDirectory(slicesDir);

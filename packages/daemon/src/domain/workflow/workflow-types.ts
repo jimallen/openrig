@@ -67,7 +67,7 @@ export interface WorkflowStepSpec {
   /** Human description of the step's intent. */
   objective?: string;
   /** Allowed exit kinds for this step. Subset of WorkflowExitKind values. */
-  allowed_exits?: WorkflowExitKind[];
+  allowed_exits?: WorkflowExitKind[] | undefined;
   /** Optional one-shot re-presentation deadline for an intentional, unmapped
    *  `waiting` exit. Compiles to the queue's existing atomic park timer; the
    *  agent still interprets evidence and selects the next authored exit. */
@@ -92,7 +92,7 @@ export interface WorkflowStepSpec {
    *  resolution picks the first preferred_target whose node runtime
    *  matches; no match = structured routing failure (never a silent
    *  mis-route). Absent = today's preferred_targets[0] exactly. */
-  harness?: WorkflowAgentHarness;
+  harness?: WorkflowAgentHarness | undefined;
   /** OPR.0.4.6.WF2 FR-3: pin this step to a host — "local" (or absent:
    *  full execution today) or a registered hosts.yaml id. A REMOTE pin
    *  validates as language but fails loud at instantiate with the MH-3
@@ -177,9 +177,9 @@ export interface WorkflowExceptionRoutingSpec {
 export interface WorkflowSpec {
   id: string;
   version: string;
-  objective?: string;
+  objective?: string | undefined;
   /** Addressed context for the agent; references are carried, never interpreted. */
-  context_refs?: string[];
+  context_refs?: string[] | undefined;
   /**
    * OPR.0.4.6.FAC1: `target.rig` is a DEFAULT, not a hardcode — the
    * instantiate-time `targetRig` param overrides it, and the effective
@@ -187,17 +187,17 @@ export interface WorkflowSpec {
    * No routing path reads this field at runtime (display/label
    * surfaces only); it is kept, never removed/deprecated here.
    */
-  target?: { rig?: string };
-  entry?: { role?: string };
+  target?: { rig?: string } | undefined;
+  entry?: { role?: string | undefined } | undefined;
   roles: Record<string, WorkflowRoleSpec>;
   steps: WorkflowStepSpec[];
-  invariants?: WorkflowInvariants;
-  closure?: WorkflowClosureMessages;
-  loop_guards?: WorkflowLoopGuards;
+  invariants?: WorkflowInvariants | undefined;
+  closure?: WorkflowClosureMessages | undefined;
+  loop_guards?: WorkflowLoopGuards | undefined;
   /** OPR.0.4.6.WF5 FR-2: the maturity dial — see WorkflowExceptionRoutingSpec. */
-  exception_routing?: WorkflowExceptionRoutingSpec;
+  exception_routing?: WorkflowExceptionRoutingSpec | undefined;
   /** Coordination terminal-turn rule; defaults to "hot_potato". */
-  coordination_terminal_turn_rule?: string;
+  coordination_terminal_turn_rule?: string | undefined;
 }
 
 export type WorkflowInstanceStatus = "active" | "waiting" | "completed" | "failed" | "aborted";

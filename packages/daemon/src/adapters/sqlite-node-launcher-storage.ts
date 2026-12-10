@@ -19,7 +19,7 @@ export interface SqliteNodeLauncherStorageDeps {
   readonly sessionRecords: SessionRecords;
   readonly launchGenerations: LaunchGenerations;
   readonly seatWriter: SeatWriter;
-  readonly personaLaunchWriter?: PersonaLaunchWriter;
+  readonly personaLaunchWriter?: PersonaLaunchWriter | undefined;
 }
 
 /**

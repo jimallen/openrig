@@ -81,7 +81,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
   let nodeId: string;
   let firstGen: string;
   let hop: RecordingHop;
-  let returned: Array<{ id: string; sender: string; reason: string; evidence?: string }>;
+  let returned: Array<{ id: string; sender: string; reason: string; evidence?: string | undefined }>;
   let now: number;
 
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>;

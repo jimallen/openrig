@@ -273,7 +273,7 @@ export class ClassifierLeaseManager {
    * + reclaim_reason, and emits classifier.reclaimed. The next acquire
    * (by ANY session) can then succeed.
    */
-  reclaim(byClassifierSession: string, opts?: { ifDead?: boolean; reason?: string }): ClassifierLease {
+  reclaim(byClassifierSession: string, opts?: { ifDead?: boolean | undefined; reason?: string | undefined }): ClassifierLease {
     const active = this.getActiveLease();
     if (!active) {
       throw new ClassifierLeaseError(

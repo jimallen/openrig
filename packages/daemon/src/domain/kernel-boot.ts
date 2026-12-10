@@ -79,7 +79,7 @@ export interface KernelBootDeps {
   log?: (level: "info" | "warn" | "error", message: string) => void;
   /** Degraded-timer override (ms). Forward-fix #3 default 90s; tests
    *  pass short values to exercise the timer path quickly. */
-  degradedTimeoutMs?: number;
+  degradedTimeoutMs?: number | undefined;
 }
 
 /** Entry point. Idempotent: safe to call on every daemon startup.

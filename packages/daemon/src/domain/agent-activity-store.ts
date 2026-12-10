@@ -17,7 +17,7 @@ export interface HookActivityInput {
   sessionName?: string | null;
   nodeId?: NodeId | null;
   hookEvent: string;
-  subtype?: string | null;
+  subtype?: string | null | undefined;
   /** OF-278 / workspaces-o9o.56: on an AskUserQuestion end, the digest of the questions it ended (seat-question-policy questionKeyOf);
    *  workspaces-o9o.59: on an AskUserQuestion PermissionRequest, the digest of the questions it asks. */
   questionKey?: string | null;
@@ -26,7 +26,7 @@ export interface HookActivityInput {
    *  supplies it at fire time; the route ingests it). NOT inferred from record-time state — that
    *  inference mis-attributes a delayed prior-occupant hook to the live occupant. Absent on a legacy,
    *  excluded, or no-tenure emitting path ⇒ stamped null ⇒ unresolved at read (never false-fresh). */
-  generation?: string | null;
+  generation?: string | null | undefined;
   /** workspaces-o9o.4: the tool call a tool event belongs to; kept only on PreToolUse/PostToolUse/PostToolUseFailure. */
   toolCallId?: string | null;
   /** workspaces-o9o.59: set only by the OF-278 question-wait hold when it puts a question on record itself (the relay's PermissionRequest had not
@@ -47,7 +47,7 @@ interface AgentActivityStoreDeps {
   sessions: AgentActivitySessions;
   eventBus: EventBus;
   now?: () => Date;
-  freshnessMs?: number;
+  freshnessMs?: number | undefined;
   /** W2a-1 — resolve the LIVE occupant generation for a node (the shipped occupant-tenure
    *  generation_uuid), or null when UNKNOWN. Injected (not self-constructed) so the store stays
    *  decoupled from SessionRegistry and unit-testable with a fake. When ABSENT the store applies no
@@ -72,11 +72,11 @@ export class AgentActivityStore {
   private readonly now: () => Date;
   /** The window within which a stored hook counts as recent (read-only for diagnostics). */
   readonly freshnessMs: number;
-  private readonly resolveOccupantGeneration?: (nodeId: NodeId) => string | null;
-  private readonly isRegisteredOccupantGeneration?: (nodeId: NodeId, generation: string) => boolean;
-  private readonly heldMessages?: (sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null;
-  private readonly modelErrorLoop?: (sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null;
-  private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: SessionName }) => void;
+  private readonly resolveOccupantGeneration: ((nodeId: NodeId) => string | null) | undefined;
+  private readonly isRegisteredOccupantGeneration: ((nodeId: NodeId, generation: string) => boolean) | undefined;
+  private readonly heldMessages: ((sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null) | undefined;
+  private readonly modelErrorLoop: ((sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null) | undefined;
+  private readonly onActivityRecorded: ((activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: SessionName }) => void) | undefined;
 
   constructor(deps: AgentActivityStoreDeps) {
     this.sessions = deps.sessions;
@@ -427,7 +427,7 @@ export class AgentActivityStore {
     };
   }
 
-  resolveSession(input: { sessionName?: string | null; nodeId?: NodeId | null; runtime?: string | null }): { sessionId: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null {
+  resolveSession(input: { sessionName?: string | null | undefined; nodeId?: NodeId | null | undefined; runtime?: string | null | undefined }): { sessionId: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null {
     const row = this.sessions.resolve(input);
     if (!row) return null;
     const sessionId = row.sessionId;

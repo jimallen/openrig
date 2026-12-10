@@ -52,20 +52,20 @@ export interface BuildPiTuiChildPlanOptions {
   sessionName: string;
   stateRoot: string;
   cwd: string;
-  model?: string;
+  model?: string | undefined;
   trust: "approve" | "no-approve";
-  sessionFile?: string;
-  forkRef?: string;
+  sessionFile?: string | undefined;
+  forkRef?: string | undefined;
   launchId: string;
-  envPassthrough?: readonly string[];
+  envPassthrough?: readonly string[] | undefined;
   extraTools?: readonly string[];
   noMcp?: boolean;
-  assetsDir?: string;
+  assetsDir?: string | undefined;
   exists?: (filePath: string) => boolean;
   sourceEnv?: Record<string, string | undefined>;
-  nodeId?: string;
-  openrigHome?: string;
-  openrigUrl?: string;
+  nodeId?: string | undefined;
+  openrigHome?: string | undefined;
+  openrigUrl?: string | undefined;
 }
 
 export type BuildPiTuiChildPlanResult =
@@ -147,10 +147,10 @@ export function preparePiTuiSeatAgentDir(opts: {
   stateRoot: string;
   sessionName: string;
   cwd?: string;
-  modelOverrides?: PiModelOverrides;
-  operatorLoginDir?: string;
-  linkOperatorModels?: boolean;
-  piSkills?: readonly PiSkillOverride[];
+  modelOverrides?: PiModelOverrides | undefined;
+  operatorLoginDir?: string | undefined;
+  linkOperatorModels?: boolean | undefined;
+  piSkills?: readonly PiSkillOverride[] | undefined;
 }): { ok: true } | { ok: false; error: string } {
   const paths = piSeatPaths(opts.stateRoot, opts.sessionName);
   if (opts.linkOperatorModels && opts.modelOverrides !== undefined) {

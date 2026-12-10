@@ -21,7 +21,7 @@ const RIG = mintRigId("rig-a");
 const OTHER = mintRigId("rig-b");
 const NODE = mintNodeId("node-1");
 
-interface Calls { insertNode: number; upserts: Array<{ rigId: RigId; record: ServicesRecordWrite }>; insertRig: Array<{ id: RigId; name: string; installRoot?: string }> }
+interface Calls { insertNode: number; upserts: Array<{ rigId: RigId; record: ServicesRecordWrite }>; insertRig: Array<{ id: RigId; name: string; installRoot?: string | undefined }> }
 
 function fake(over: Partial<RigRepositoryRecords> = {}): { records: RigRepositoryRecords; calls: Calls } {
   const calls: Calls = { insertNode: 0, upserts: [], insertRig: [] };

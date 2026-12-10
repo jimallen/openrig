@@ -505,7 +505,7 @@ async function seedSeatPackages(seatFs: CodexSeatHomeFs, home: string, shared: s
 export async function ensureCodexSeatHome(
   sessionName: SessionName,
   /** credentialFiles (o9o.151): how the seat's auth.json link and the shared login are judged; required, wired by the launchers. */
-  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs },
+  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string | undefined; sharedCodexHome?: string | undefined; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs },
 ): Promise<CodexSeatHome> {
   const seatFs = opts.fs;
   const openrigHome = opts.openrigHome ?? opts.host.openrigHome();

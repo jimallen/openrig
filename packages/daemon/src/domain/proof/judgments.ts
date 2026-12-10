@@ -284,7 +284,7 @@ export function resolveProofScope(root: string, scope: string, io: ProofReadFs):
 }
 
 export interface JudgeInput {
-  scope: string; item: string; verdict: JudgmentVerdict; evidence?: string[];
+  scope: string; item: string; verdict: JudgmentVerdict; evidence?: string[] | undefined;
   subject?: Judgment["subject"]; expectedEvidence?: Evidence[]; reason: string; expectedRevision: string;
   expectedPrevious: string | null; operationId?: string; replace?: boolean;
 }

@@ -214,14 +214,14 @@ export interface AppDeps {
   authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
-  bindPlan?: import("./domain/network/bind-plan.js").BindPlan;
+  bindPlan?: import("./domain/network/bind-plan.js").BindPlan | undefined;
   /** workspaces-annq: the bind plan as it is now (a late tailnet listener included); read per request, wins over bindPlan. */
-  bindStatus?: () => import("./domain/network/bind-plan.js").BindPlan;
+  bindStatus?: (() => import("./domain/network/bind-plan.js").BindPlan) | undefined;
   /** workspaces-d3a7: applied database schema version read through the persistence port (absent = legacy healthz body). */
   schemaVersion?: import("./domain/schema-version.js").SchemaVersionReader;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */
-  telemetryHistory?: (queue?: import("./domain/finite-telemetry.js").QueueTransitionTelemetry) => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
-  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/provider/pi/pi-usage-ledger.js").PiUsage };
+  telemetryHistory?: ((queue?: import("./domain/finite-telemetry.js").QueueTransitionTelemetry) => import("./domain/finite-telemetry.js").TelemetryHistoryFacts) | undefined;
+  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/provider/pi/pi-usage-ledger.js").PiUsage } | undefined;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The seat handover service's persistence ports, composed over the daemon's store (workspaces-pocg.9.25a). */
@@ -283,7 +283,7 @@ export interface AppDeps {
   rigExpansionService?: import("./domain/rig-expansion-service.js").RigExpansionService;
   rigLifecycleService?: RigLifecycleService;
   /** OF-208: erases seats' simulators on removal and over the size cap; absent in harnesses that do not wire it. */
-  simulatorLifecycle?: import("./domain/simulator-lifecycle.js").SimulatorLifecycle;
+  simulatorLifecycle?: import("./domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
   /**
    * Slice 15 — Seat-activity service (terminal-active primitive). The
    * daemon owns one instance and wires it into PsProjectionService and
@@ -292,11 +292,11 @@ export interface AppDeps {
    */
   seatActivityService?: import("./domain/seat-activity-service.js").SeatActivityService;
   /** OF-267 (B): reads a Pi seat's herdr-core terminal status for the busy report in `rig ps` (absent without an hc core). */
-  seatTerminalStatus?: import("./domain/seat-posture.js").SeatTerminalStatusReader;
+  seatTerminalStatus?: import("./domain/seat-posture.js").SeatTerminalStatusReader | undefined;
   /** workspaces-o9o.31: a Codex seat's open tool calls, from its rollout, for the busy report in `rig ps` and the node views. */
   codexOpenCalls?: import("./domain/codex-open-calls.js").SeatOpenCallsSource;
   /** 5b82324b — the structural pane-activity cache; feeds attachAgentActivity so ACTIVITY is real. */
-  seatStructuralActivityService?: import("./domain/seat-structural-activity-service.js").SeatStructuralActivityService;
+  seatStructuralActivityService?: import("./domain/seat-structural-activity-service.js").SeatStructuralActivityService | undefined;
   /** OPR.0.4.3.19 — periodic liveness identity reconciler (started post-bind). */
   seatIdentityReconciler?: import("./domain/seat-identity-reconciler.js").SeatIdentityReconciler;
   /** OF-286: tells a rig's Chief of Staff when a Pi or OMP seat starts and stops looping on model errors; index.ts starts it after bind and stops it on shutdown. */
@@ -320,9 +320,9 @@ export interface AppDeps {
   podBundleSourceResolver: PodBundleSourceResolver | null;
   /** The bundle context's file and archive I/O, built once by the composition root (workspaces-egy6.1). */
   bundleIo: BundleIo;
-  runtimeAdapters?: Record<string, import("./domain/runtime-adapter.js").RuntimeAdapter>;
+  runtimeAdapters?: Record<string, import("./domain/runtime-adapter.js").RuntimeAdapter> | undefined;
   transcriptStore?: TranscriptStore;
-  sessionTransport?: SessionTransport;
+  sessionTransport?: SessionTransport | undefined;
   /** Seat Messaging across hosts: the client of the far daemons, shared with the pump's far ports. */
   farDaemons?: FarDaemons;
   /** This host's names for other hosts, for the From and reply lines of a cross-host arrival (workspaces-o9o.16). Default: this host's registry. */
@@ -332,9 +332,9 @@ export interface AppDeps {
   chatRepo?: ChatMessages;
   streamStore?: StreamStore;
   classifierOccupants?: ClassifierOccupants;
-  slowOpRecorder?: SlowOperationInstrumentation;
-  requestPhaseObserver?: import("./domain/request-phase-observer.js").RequestPhaseObserver;
-  queueRepo?: ComposedQueueRepository;
+  slowOpRecorder?: SlowOperationInstrumentation | undefined;
+  requestPhaseObserver?: import("./domain/request-phase-observer.js").RequestPhaseObserver | undefined;
+  queueRepo?: ComposedQueueRepository | undefined;
   /** S02 — the standing stuck sweep's observable heartbeat (ADDITIVE on healthz;
    *  absent = legacy body). Set by the index.ts scheduler when the loop starts. */
   stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;
@@ -354,11 +354,11 @@ export interface AppDeps {
   /** workspaces-gy8r: every live seat with the open task that represents it (GET /api/seat/representation). */
   seatRepresentation?: SeatRepresentationReader;
   /** workspaces-gy8r PR-B: the add_member gate's tracker (members and fork routes). Absent refuses every add (fail closed). */
-  seatAdmission?: SeatAdmission;
+  seatAdmission?: SeatAdmission | undefined;
   /** workspaces-rang: every live seat with where this host's Herdr app shows it (GET /api/seat/placement). */
   seatPlacement?: SeatPlacementReader;
-  shadowCapture?: import("./domain/shadow-capture.js").ShadowCapture;
-  shadowCaptureError?: string;
+  shadowCapture?: import("./domain/shadow-capture.js").ShadowCapture | undefined;
+  shadowCaptureError?: string | undefined;
   projectClassifier?: ProjectClassifier;
   classifierLeaseManager?: ClassifierLeaseManager;
   /** 0.6.0 S02 P1: durable classification attempt ledger. */
@@ -518,7 +518,7 @@ export interface AppDeps {
    * startup.ts and shared with ContextMonitor (same instance, so manual +
    * auto share one back-half state machine — no second restore path).
    */
-  compactionEnforcer?: ClaudeCompactionEnforcer;
+  compactionEnforcer?: ClaudeCompactionEnforcer | undefined;
   /**
    * GHOST-STAGE (e/Class-B) — the canonical OccupantInvalidator, constructed once in startup and
    * injected so SeatHandoverService.commit()'s re-key call actually FIRES (dev-driver's fold added
@@ -543,7 +543,7 @@ export interface AppDeps {
    *  + custom daemon compositions may construct AppDeps without auto-
    *  booting the kernel; the route returns 503 with a clear message
    *  when the tracker isn't wired. */
-  kernelBootTracker?: import("./domain/kernel-boot-tracker.js").KernelBootTracker;
+  kernelBootTracker?: import("./domain/kernel-boot-tracker.js").KernelBootTracker | undefined;
   /** Slice 09 (OPR.0.3.2.9) — operator-context-mode bindings store.
    *  Optional: when absent, the rig-policy routes return 503. */
   rigModeStore?: import("./domain/rig-mode/rig-mode-store.js").RigModeStore;
@@ -555,13 +555,13 @@ export interface AppDeps {
    * surfaced on the enriched `/healthz` payload as the wedge-detection
    * evidence (loop lag / last-tick age / utilization / healthy verdict).
    */
-  eventLoopMonitor?: import("./domain/event-loop-monitor.js").EventLoopMonitor;
+  eventLoopMonitor?: import("./domain/event-loop-monitor.js").EventLoopMonitor | undefined;
   /**
    * OPR.0.4.3.21 — request-duration recorder for the expensive topology
    * routes. Optional (same rationale). When present, one timing middleware is
    * registered and the rolling last/max per route is surfaced on `/healthz`.
    */
-  routeTimingRecorder?: import("./domain/route-timing-recorder.js").RouteTimingRecorder;
+  routeTimingRecorder?: import("./domain/route-timing-recorder.js").RouteTimingRecorder | undefined;
   /**
    * OPR.0.4.3.04 — OpenRig identity/activity env stamped onto a successor
    * tmux session created by the seat-handover full-cycle composer, mirroring

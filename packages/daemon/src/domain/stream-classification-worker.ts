@@ -88,7 +88,7 @@ export interface WakeResult {
   nextWakeAt: string;
   reason?: string;
   moreEligible: boolean;
-  outcomes: { streamItemId: string; status: string; reason?: string }[];
+  outcomes: { streamItemId: string; status: string; reason?: string | undefined }[];
 }
 
 /**

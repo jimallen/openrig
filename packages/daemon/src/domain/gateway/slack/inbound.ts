@@ -22,23 +22,23 @@ import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 export interface SlackEvent {
   type?: string;
-  subtype?: string;
-  user?: string;
+  subtype?: string | undefined;
+  user?: string | undefined;
   bot_id?: string;
   text?: string;
   ts?: string;
   /** S10 thread routing: present on a threaded reply (= the PARENT root's ts). Absent on a
    *  top-level channel message. The affordance discriminator: thread_ts==ts parent,
    *  thread_ts!=ts reply, absent plain. */
-  thread_ts?: string;
-  channel?: string;
+  thread_ts?: string | undefined;
+  channel?: string | undefined;
   files?: unknown[];
   /** #899 — a `reaction_added` event: the emoji name, the message it was added to, and when. */
   reaction?: string;
   item?: { type?: string; channel?: string; ts?: string };
   event_ts?: string;
   /** Internal history provenance, retained across dead-letter retry. */
-  recoveredAfterGap?: boolean;
+  recoveredAfterGap?: boolean | undefined;
 }
 
 /** #193 — the parts of a Socket Mode `block_actions` payload (a button click) we read. */
@@ -126,7 +126,7 @@ export function ingestDecision(ev: SlackEvent): { ingest: true } | { ingest: fal
 /** OPR.0.5.6.2 — the inbound file-transfer PORT: injected so this core stays
  *  pure/testable; the subsystem wires the real download+store implementation
  *  (see makeInboundFilePort). Results are per-file and NAMED both ways. */
-export interface StoredInboundFile { name: string; localPath: string; mimetype?: string; bytes: number }
+export interface StoredInboundFile { name: string; localPath: string; mimetype?: string | undefined; bytes: number }
 export interface FailedInboundFile { name: string; error: string }
 export interface InboundFileResult { stored: StoredInboundFile[]; failed: FailedInboundFile[] }
 export interface InboundFilePort { transfer(files: unknown[], eventTs: string, eventChannel?: string): Promise<InboundFileResult> }
@@ -156,18 +156,18 @@ export interface InboundDeps {
    *  shape, and the fallback the tests pin). */
   resolveRoute?: (ev: SlackEvent) => { destination: string; tags?: string[]; correlationQitemId?: QitemId };
   /** Continue an exact human gate through the existing Mission Control resolve primitive. */
-  resolveHumanReply?: (input: { qitemId: QitemId; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">;
+  resolveHumanReply?: ((input: { qitemId: QitemId; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">) | undefined;
   /** #193 — record a clicked answer on the decision the clicked message belongs to. */
   recordHumanAnswer?: RecordHumanAnswer;
   /** #193 — clicks whose continuation (reply row + resolve) failed; retried with the event
    *  dead-letters. Absent → a failed click is only logged. */
   actionDeadLetter?: DeadLetterStore<SlackBlockActions>;
   /** #193 — tell the human in the decision's thread what a click did. Best-effort; false when the post failed. */
-  acknowledgeAnswer?: (input: { channel?: string; threadTs: string; text: string }) => Promise<boolean | void>;
+  acknowledgeAnswer?: ((input: { channel?: string | undefined; threadTs: string; text: string }) => Promise<boolean | void>) | undefined;
   /** OPR.0.5.6.2 — inbound file transfer. Absent with a file-bearing event →
    *  every file is a NAMED failure on the row ("transfer unavailable"), never
    *  a silent drop of message or file. */
-  files?: InboundFilePort;
+  files?: InboundFilePort | undefined;
   sourceLabel?: string;
   log?: (msg: string) => void;
 }
@@ -232,8 +232,8 @@ export class InboundRouter {
     landed: boolean;
     qitemId?: QitemId;
     reason?: "dup" | "inflight" | "inactive" | "create_failed" | "resolve_failed" | "unregistered";
-    correlationQitemId?: QitemId;
-    replyResolution?: "resolved" | "already-resolved" | "not-applicable";
+    correlationQitemId?: QitemId | undefined;
+    replyResolution?: "resolved" | "already-resolved" | "not-applicable" | undefined;
   }> {
     const ts = ev.ts ?? "";
     const eventId = this.inboundEventId(ev);
@@ -325,11 +325,11 @@ export class InboundRouter {
    */
   async route(ev: SlackEvent, attempts = 0, isCurrent: () => boolean = () => true): Promise<{
     landed: boolean;
-    qitemId?: QitemId;
+    qitemId?: QitemId | undefined;
     disposition: "accepted" | "ignored" | "refused" | "dead-lettered";
-    reason?: string;
-    correlationQitemId?: QitemId;
-    replyResolution?: "resolved" | "already-resolved" | "not-applicable";
+    reason?: string | undefined;
+    correlationQitemId?: QitemId | undefined;
+    replyResolution?: "resolved" | "already-resolved" | "not-applicable" | undefined;
   }> {
     const r = await this.attemptLand(ev, isCurrent);
     if (!r.landed && (r.reason === "create_failed" || r.reason === "resolve_failed")) {
@@ -454,7 +454,7 @@ export class InboundRouter {
    * reaction event, so a redelivery or a retry finds the same row; a failed create is
    * dead-lettered and retried like a message.
    */
-  async routeReaction(ev: SlackEvent, attempts = 0): Promise<{ status: InboundDisposition; reason?: string }> {
+  async routeReaction(ev: SlackEvent, attempts = 0): Promise<{ status: InboundDisposition; reason?: string | undefined }> {
     const r = await this.attemptReaction(ev);
     if (r.status !== "handler-failed") return r;
     this.deps.deadLetter.append(ev, attempts + 1);
@@ -602,7 +602,7 @@ export async function handleEnvelope(
   router: InboundRouter,
   log?: (m: string) => void,
   onReceived?: () => void,
-): Promise<{ status: InboundDisposition; reason?: string }> {
+): Promise<{ status: InboundDisposition; reason?: string | undefined }> {
   if (env.envelope_id) ack(); // fast-ack, unconditional, first
   onReceived?.(); // diagnostic receipt follows ACK but precedes every handler filter
   if (env.type === "disconnect") return { status: "ignored", reason: "disconnect" };

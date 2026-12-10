@@ -156,7 +156,7 @@ export function createDaemonShutdown(options: {
   phases: Array<[string, () => unknown]>;
   markClean: () => void;
   receiptPath: string;
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   exit?: (code: number) => void;
   log?: (message: string) => void;
   /** What a phase still has open, named in the receipt when the budget runs out during it (method and path, never a query). */

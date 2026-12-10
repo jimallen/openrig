@@ -40,7 +40,7 @@ export interface InstallRepository {
   listInstalls(packageId?: string): Install[];
   createJournalEntry(opts: {
     installId: string; action: string; exportType: string; classification: string; targetPath: string;
-    backupPath?: string; beforeHash?: string; afterHash?: string; status?: string;
+    backupPath?: string | undefined; beforeHash?: string | undefined; afterHash?: string | undefined; status?: string;
   }): JournalEntry;
   getJournalEntries(installId: string): JournalEntry[];
 }

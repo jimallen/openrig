@@ -44,11 +44,11 @@ export type ActiveSnapshotSessionResolution =
 /** The resume-identity and launch-outcome fields the failed-launch rule reads. Optional so rows that do not
  *  carry them (older serialized snapshots, narrow preview rows) simply never qualify as a failed launch. */
 interface ResumeIdentityFields {
-  resumeType?: string | null;
-  resumeToken?: string | null;
-  resumeProvenance?: string | null;
-  resumeLastVerified?: string | null;
-  resumeLastProbeStatus?: string | null;
+  resumeType?: string | null | undefined;
+  resumeToken?: string | null | undefined;
+  resumeProvenance?: string | null | undefined;
+  resumeLastVerified?: string | null | undefined;
+  resumeLastProbeStatus?: string | null | undefined;
   startupStatus?: string | null;
   startupCompletedAt?: string | null;
   freshStart?: boolean | null;

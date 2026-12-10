@@ -657,9 +657,9 @@ export function stripShadowingCwdAgentsManagedBlocks(
   opts: {
     cwd: string;
     workspaceAgentsMdPath: string;
-    isSharedCwdAgents?: (cwdAgentsPath: string) => boolean;
+    isSharedCwdAgents?: ((cwdAgentsPath: string) => boolean) | undefined;
     workspaceRepository?: ManagedBlockGitTrackingPort;
-    warnings?: string[];
+    warnings?: string[] | undefined;
   },
 ): AgyCwdAgentsCleanupResult {
   if (!opts.cwd || !opts.cwd.trim()) {
@@ -786,7 +786,7 @@ export function prepareAgyPerSeatHome(
   fsOps: AgyAmbientReadFsOps,
   stateRoot: string,
   seat: AgySeatPaths,
-  opts: { daemonHome: string; daemonXdgConfigHome?: string },
+  opts: { daemonHome: string; daemonXdgConfigHome?: string | undefined },
 ): Record<string, string> {
   if (!fsOps.lstat) {
     throw new Error("Refused: lstat is required to prepare symlink-free agy per-seat HOME");
@@ -1200,23 +1200,23 @@ export interface BuildAgyCommandOptions {
   workspaceDir: string;
   settingsPath: string;
   logPath: string;
-  model?: string;
-  effort?: string;
+  model?: string | undefined;
+  effort?: string | undefined;
   posture: AgyPermissionPosture;
-  resumeToken?: string;
-  binary?: string;
+  resumeToken?: string | undefined;
+  binary?: string | undefined;
   /** Option 1A per-seat HOME env assignments emitted via `env` when per-seat HOME isolation is active. */
-  perSeatHomeEnv?: Readonly<Record<string, string>>;
+  perSeatHomeEnv?: Readonly<Record<string, string>> | undefined;
 }
 
 /** Resolve agy permission posture cleanly. Unset, `teamPermissionDefault`, and `kernelAuthority`
  *  default to `accept_edits` (parity with Claude's `--permission-mode acceptEdits` and Codex's
  *  `workspace-write` floor), never silently widening to `full_bypass` or `auto`. */
 export function resolveAgyPosture(opts: {
-  launchPosture?: "floor" | "full_bypass" | "auto";
+  launchPosture?: "floor" | "full_bypass" | "auto" | undefined;
   yolo?: boolean;
-  kernelAuthority?: boolean;
-  teamPermissionDefault?: boolean;
+  kernelAuthority?: boolean | undefined;
+  teamPermissionDefault?: boolean | undefined;
 }): AgyPermissionPosture {
   if (opts.launchPosture) return opts.launchPosture;
   if (opts.yolo) return "full_bypass";

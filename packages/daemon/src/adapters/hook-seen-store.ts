@@ -230,7 +230,7 @@ export class HookSeenStore {
     activeTranscripts: ReadonlySet<string>;
     presentKeys: ReadonlySet<string>;
     isMessageOpen: (messageId: string) => boolean;
-    retentionMs?: number;
+    retentionMs?: number | undefined;
     records?: readonly SeenRecord[];
   }): SeatMarker[] {
     const records = input.records ?? this.list(seat);

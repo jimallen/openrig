@@ -85,8 +85,8 @@ export interface QueuePrecondition {
   id: string;
   source: string;
   destination: string;
-  summary?: string;
-  body?: string;
+  summary?: string | undefined;
+  body?: string | undefined;
   /** Claim the created qitem so it lands in-progress + owned by `destination`. */
   claim?: boolean;
 }
@@ -175,7 +175,7 @@ export type LoadScenarioResult =
   | { ok: false; errors: ValidationError[] };
 
 export interface LoadScenarioOptions {
-  topologyKind?: "stub" | "real";
+  topologyKind?: "stub" | "real" | undefined;
 }
 
 /** Read + parse + validate a scenario file. Throws ScenarioLoadError on I/O/YAML failure. */

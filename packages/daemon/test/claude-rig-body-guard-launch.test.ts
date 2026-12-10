@@ -433,7 +433,7 @@ describe("composition order with the native-inbox key", () => {
 });
 
 // ---- the launch matrix ------------------------------------------------------------------------------------------------------------------
-type Variant = { name: string; binding: Partial<NodeBinding>; nativeInbox: boolean; expectsKey?: string };
+type Variant = { name: string; binding: Partial<NodeBinding>; nativeInbox: boolean; expectsKey?: string | undefined };
 const VARIANTS: Variant[] = [
   { name: "plain", binding: {}, nativeInbox: false },
   { name: "team default", binding: { teamPermissionDefault: true }, nativeInbox: false, expectsKey: "permissions" },

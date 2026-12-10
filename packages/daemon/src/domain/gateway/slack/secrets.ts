@@ -29,7 +29,7 @@ export function parseEnvFile(text: string): Record<string, string> {
 }
 
 export interface SecretLookupOpts {
-  envFile?: string; // path to the 0600 env file (optional)
+  envFile?: string | undefined; // path to the 0600 env file (optional)
   /** The environment the OPENRIG_SLACK_* names are read from (required: the composition root and the routes hand in process.env; the domain reads none). */
   env: Record<string, string | undefined>;
   /** How the env file is read (required: the composition root passes the production reader). */

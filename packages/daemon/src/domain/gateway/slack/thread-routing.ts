@@ -30,7 +30,7 @@ export function makeThreadRouteResolver(opts: {
   /** The orchestrator slot for unrouted signals (first-class config: inboundDestination). */
   unroutedDestination: string;
   log?: (msg: string) => void;
-}): (ev: SlackEvent & { thread_ts?: string }) => InboundRoute {
+}): (ev: SlackEvent & { thread_ts?: string | undefined }) => InboundRoute {
   const log = opts.log ?? (() => {});
   return (ev) => {
     const threadTs = (ev as { thread_ts?: string }).thread_ts;

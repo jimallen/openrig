@@ -25,7 +25,7 @@ export type HandOffResult =
 export interface MessageHandOff {
   takes(seat: string): boolean;
   targetAtAdmission(seat: string): TargetNode;
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): HandOffResult;
+  accept(input: MessageAcceptInput & { freezeBody?: boolean | undefined }, target?: TargetNode): HandOffResult;
   /** Rows a drain claimed: they become the pump's, so the drain's send stops here and its final write finds nothing to move. Several rows are one
    *  wake group, and go out as one text. */
   adoptClaimed(ids: readonly string[], options?: { deferPump?: boolean }): void;

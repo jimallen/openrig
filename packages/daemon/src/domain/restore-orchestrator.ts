@@ -165,8 +165,8 @@ export interface NarrowLaunchResult {
   alreadyRunning?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
   failedTargets?: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
   targetNodes?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
-  unmatchedIds?: string[];
-  warnings?: string[];
+  unmatchedIds?: string[] | undefined;
+  warnings?: string[] | undefined;
   snapshotSelection?: RestoreSnapshotSelection;
   nonTargetEffects?: {
     mode: "unchanged" | "detach_and_hold";
@@ -187,9 +187,9 @@ export interface RestoreOrchestratorDeps {
   seatEffortReads: SeatEffortReads;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
-  notifyHeldSeats?: (rigId: RigId, snapshotId: string, attemptId: number, result: RestoreResult) => void | Promise<void>;
+  notifyHeldSeats?: ((rigId: RigId, snapshotId: string, attemptId: number, result: RestoreResult) => void | Promise<void>) | undefined;
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
-  workspaceRepository?: WorkspaceRepository;
+  workspaceRepository?: WorkspaceRepository | undefined;
   /** Generation-scoped launch evidence for resumed seats. */
   launchObservations: AppliedLaunchObservationWriter;
   /** The seat's native permission decisions for a resume. */
@@ -213,32 +213,32 @@ export interface RestoreOrchestratorDeps {
   codexResume: CodexSeatResume;
   /** OPR.0.4.6.PI1 FR-6 — optional so older wiring/tests keep working; a Pi
    *  resume without the adapter falls through to the honest no-adapter error. */
-  piResume?: PiSeatResume;
+  piResume?: PiSeatResume | undefined;
   /** Antigravity CLI (`agy`) resume adapter; optional for older wiring/tests. */
-  agyResume?: AgySeatResume;
+  agyResume?: AgySeatResume | undefined;
   /** Roadmap #41: live Pi runner sidecar reader port for full-restore reconciliation. */
-  piIdentityReader?: PiSeatIdentityReader;
+  piIdentityReader?: PiSeatIdentityReader | undefined;
   /** #64: resolves a Codex or Pi seat's isolated `<seat_home>/AGENTS.md` path for restore guidance repair/check. */
-  seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
+  seatHomeAgentsPath?: ((runtime: string, sessionName: SessionName) => string | null) | undefined;
   /** #64 / U6 F3: symlink-safe atomic file operations port for seat_home guidance repair (wired at startup.ts). */
-  seatHomeFs?: SeatHomeAgentsFsOps;
+  seatHomeFs?: SeatHomeAgentsFsOps | undefined;
   /** workspaces-o9o.71: the seats' leases (rig seat lease). A seat this restore would start fresh is not launched while one is held.
    *  Absent: no lease is judged (as before). */
-  seatLeases?: Pick<RelaunchCheckPort, "leases">;
-  transcriptStore?: TranscriptStore;
-  serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
-  listProcesses?: NativeProcessLister;
+  seatLeases?: Pick<RelaunchCheckPort, "leases"> | undefined;
+  transcriptStore?: TranscriptStore | undefined;
+  serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator | undefined;
+  listProcesses?: NativeProcessLister | undefined;
   /** OF-32: re-reads a fresh seat's startup policy from its rig's recorded spec (PodRigInstantiator), the reader
    *  `rig seat launch --fresh` uses. Without it a rig that records a source cannot start a seat fresh
    *  (launch_unavailable), exactly as on `rig seat launch --fresh`. */
-  seatStartupSource?: SeatStartupSpecReader;
+  seatStartupSource?: SeatStartupSpecReader | undefined;
 }
 
 /** Per-seat restore inputs threaded from restore / launch into each seat's launch. */
 type RestoreSeatOpts = {
-  adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
-  fsOps?: { exists(path: string): boolean };
-  freshLogicalIds?: LogicalId[];
+  adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter> | undefined;
+  fsOps?: { exists(path: string): boolean } | undefined;
+  freshLogicalIds?: LogicalId[] | undefined;
   /** OF-32: where a seat this restore starts fresh takes its startup policy from (default: the rig's spec now). */
   startupFrom?: StartupFrom;
   /** Review F4: the snapshot copy pre-restore validation chose (and checked) for a seat, by logical id. The seat's
@@ -329,7 +329,7 @@ export class RestoreOrchestrator {
   }
 
   async restore(snapshotId: string, opts?: {
-    adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
+    adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter> | undefined;
     fsOps?: { exists(path: string): boolean };
     /**
      * OPR.0.3.4.2 — operation B opt-in: logical ids the operator explicitly
@@ -338,16 +338,16 @@ export class RestoreOrchestrator {
      * blank-slate session, reported as `fresh-primed`. Unlisted unresumable
      * resume-policy seats STOP as `awaiting-decision` instead.
      */
-    freshLogicalIds?: LogicalId[];
+    freshLogicalIds?: LogicalId[] | undefined;
     /** OF-32: where the seats this restore starts fresh take their startup policy from: the rig's spec as it is now
      *  (`spec`, the default) or the context saved by each seat's last successful launch (`stored`). An exact resume
      *  never reads either: it keeps the stored context. */
     startupFrom?: StartupFrom;
     /** Explicit rig launch choice; persisted only after restore preconditions pass. */
-    nonInterruptive?: boolean;
+    nonInterruptive?: boolean | undefined;
     /** Selection evidence from an automatic caller. Direct restore defaults
      * to explicit because its public door names the snapshot id. */
-    snapshotSelection?: RestoreSnapshotSelection;
+    snapshotSelection?: RestoreSnapshotSelection | undefined;
     /**
      * L3: fired with the persisted `restore.started` event seq as soon as the
      * orchestrator commits to running per-node restore. Routes use this to
@@ -587,16 +587,16 @@ export class RestoreOrchestrator {
   async launchNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
-    holdReason?: string;
-    snapshotId?: string;
+    holdReason?: string | undefined;
+    snapshotId?: string | undefined;
   }): Promise<NarrowLaunchResult> {
     return this.launchNodeTargets(rigId, logicalIds, { ...opts, nonTargetMode: "detach_and_hold" });
   }
 
   planNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {
-    holdReason?: string;
-    snapshotId?: string;
-    nonTargetMode?: "unchanged" | "detach_and_hold";
+    holdReason?: string | undefined;
+    snapshotId?: string | undefined;
+    nonTargetMode?: "unchanged" | "detach_and_hold" | undefined;
   }): NarrowLaunchResult {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig ${rigId} not found` };
@@ -639,7 +639,7 @@ export class RestoreOrchestrator {
   async launchSingleNode(rigId: RigId, logicalId: LogicalId, opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
-    snapshotId?: string;
+    snapshotId?: string | undefined;
   }): Promise<NarrowLaunchResult> {
     return this.launchNodeTargets(rigId, [logicalId], { ...opts, nonTargetMode: "unchanged" });
   }
@@ -647,8 +647,8 @@ export class RestoreOrchestrator {
   private async launchNodeTargets(rigId: RigId, logicalIds: LogicalId[], opts: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
-    holdReason?: string;
-    snapshotId?: string;
+    holdReason?: string | undefined;
+    snapshotId?: string | undefined;
     nonTargetMode: "unchanged" | "detach_and_hold";
   }): Promise<NarrowLaunchResult> {
     const rig = this.rigRepo.getRig(rigId);
@@ -2193,7 +2193,7 @@ export class RestoreOrchestrator {
     | { kind: "resumed"; launchedProcess?: ClaudeLaunchedProcess }
     | { kind: "retry_fresh" }
     | { kind: "failed"; message: string }
-    | { kind: "attention_required"; message: string; evidence?: string }
+    | { kind: "attention_required"; message: string; evidence?: string | undefined }
   > {
     const launchGeneration = this.sessionRecords.currentTenureOf(nodeId)?.generationUuid;
     const nodeRig = this.restoreSeatFacts.restoreRig(nodeId);
@@ -2211,14 +2211,14 @@ export class RestoreOrchestrator {
       resolvedPosture = override.launchPosture ?? resolvedPosture;
       permissionMode = override.permissionMode ?? (resolvedPosture === "auto" && runtime === "claude-code" ? "auto" : undefined);
     } catch (error) { return { kind: "failed", message: `Permission selection: ${(error as Error).message}` }; }
-    const launchTail: [effort?: string | null, nonInterruptive?: boolean, kernelAuthority?: boolean, teamPermissionDefault?: boolean] = teamPermissionDefault
+    const launchTail: [effort?: string | null | undefined, nonInterruptive?: boolean, kernelAuthority?: boolean, teamPermissionDefault?: boolean] = teamPermissionDefault
       ? [effort, nonInterruptive, false, true] : kernelAuthority
       ? [effort, nonInterruptive, true] : nonInterruptive ? [effort, true] : effort !== undefined ? [effort] : [];
     if (this.claudeResume.canResume(resumeType, resumeToken)) {
       // The variable-length launchTail cannot take a trailing positional, so a declared remote_control
       // gets the full five-slot tail, a declared ask_in_modal the six-slot one and a declared code_mode the seven-slot one (o9o.123);
       // an undeclared seat keeps today's exact call shape.
-      const claudeTail: [effort?: string | null, nonInterruptive?: boolean, kernelAuthority?: boolean, teamPermissionDefault?: boolean, remoteControl?: boolean, askInModal?: boolean, codeMode?: boolean, chrome?: boolean] = chrome
+      const claudeTail: [effort?: string | null | undefined, nonInterruptive?: boolean, kernelAuthority?: boolean, teamPermissionDefault?: boolean, remoteControl?: boolean, askInModal?: boolean, codeMode?: boolean, chrome?: boolean] = chrome
         ? [effort, nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl === true, askInModal === true, codeMode === true, true]
         : codeMode
         ? [effort, nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl === true, askInModal === true, true]

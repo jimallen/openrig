@@ -197,7 +197,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
       ["POST", "/api/hosts/pair"],
       ["GET", "/api/hosts/pair/p1"],
     ] as const) {
-      const res = await app.request(url, { method, headers: auth, body: method === "PUT" || method === "POST" || method === "PATCH" ? JSON.stringify({ id: "vps-a" }) : undefined });
+      const res = await app.request(url, { method, headers: auth, ...(method === "PUT" || method === "POST" || method === "PATCH" ? { body: JSON.stringify({ id: "vps-a" }) } : {}) });
       expect(res.status, `${method} ${url} must not exist`).toBe(404);
     }
   });

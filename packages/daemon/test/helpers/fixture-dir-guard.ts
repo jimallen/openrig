@@ -87,7 +87,7 @@ export interface FixtureDirGuard {
 
 export interface FixtureDirGuardOptions {
   /** The process whose death triggers the sweep; default: this process (the test worker). */
-  ownerPid?: number;
+  ownerPid?: number | undefined;
   /** Test seam: the cap on one pass's selection (default orphan-reaper's WATCHDOG_SELECTION_CAP). */
   maxSelected?: number;
   /** Test seam: a file descriptor for the watchdog's stderr (default: this process's stderr). */

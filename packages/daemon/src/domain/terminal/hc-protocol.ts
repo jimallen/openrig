@@ -32,7 +32,7 @@ export class HcOutcomeUnknownError extends Error {
 export class HcError extends Error {
   readonly kind: string;
   readonly code: number;
-  readonly hint?: string;
+  readonly hint: string | undefined;
   constructor(message: string, kind: string, code: number, hint?: string) {
     super(message);
     this.kind = kind;

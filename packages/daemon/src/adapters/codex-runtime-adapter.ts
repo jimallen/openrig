@@ -147,22 +147,22 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    *  drift (workspaces-fq2f F1: a seat launched before the hc title override has no tui.terminal_title, its relaunch does). */
   readonly presentationConfigKeys: readonly string[] = [CODEX_HC_TITLE_KEY];
   private tmux: TmuxAdapter;
-  private seatLaunchEnvironment?: SeatLaunchEnvironment;
+  private seatLaunchEnvironment: SeatLaunchEnvironment | undefined;
   /** workspaces-hfdb.3: `transport.codex_socket` (read at each launch) and the seat-home files a socket launch needs. */
-  private codexSocket?: { enabled: () => boolean; files: CodexSeatSocketFiles };
+  private codexSocket: { enabled: () => boolean; files: CodexSeatSocketFiles } | undefined;
   private fs: CodexAdapterFsOps;
   private listProcesses: () => CodexProcess[] | Promise<CodexProcess[]>;
   /** workspaces-o9o.25: record what a plugin projection wrote, so a later projection can drop what the source dropped. */
   private recordProjection: (targetPath: string, content: string) => void;
-  private projectionLedger?: ProjectionLedger;
-  private pluginCopyClaims?: PluginCopyClaims;
+  private projectionLedger: ProjectionLedger | undefined;
+  private pluginCopyClaims: PluginCopyClaims | undefined;
   private readThreadIdByPid: (pid: number) => Promise<string | undefined> | string | undefined;
   private sleep: (ms: number) => Promise<void>;
   private resolveHomeDirByPid: ResolveHomeDirByPid;
-  private codexHome?: string;
+  private codexHome: string | undefined;
   /** workspaces-o9o.76: OPENRIG_HOME, where the record of the managed relay path is written. */
-  private stateDir?: string;
-  private launchPath?: string;
+  private stateDir: string | undefined;
+  private launchPath: string | undefined;
   // Housekeeping B1 fixback (guard-blocking, arch HK-AR-1 = whole-probe DI):
   // the Codex profile-LOAD probe is an injectable dep in the adapter's
   // established optional-deps shape. Default = the REAL probe
@@ -172,29 +172,29 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   private verifyProfilePreflight: (profile: string, cwd: string) => Promise<CodexProfileProbeResult>;
   // #69: whether the installed Codex supports --no-daemon. Startup wires the real probe;
   // absent (unit tests, other embedders) keeps the existing invocation unchanged.
-  private detectDaemonSupport?: CodexDaemonSupportDetector;
-  private detectVersion?: CodexVersionDetector;
+  private detectDaemonSupport: CodexDaemonSupportDetector | undefined;
+  private detectVersion: CodexVersionDetector | undefined;
   // #275: Codex's own answer on whether the plain floor may get network access. Startup wires the
   // real reader; absent keeps every invocation unchanged.
-  private readNetworkDefault?: CodexNetworkDefaultReader;
+  private readNetworkDefault: CodexNetworkDefaultReader | undefined;
   // The seat's switched-on Codex MCP servers (rig seat set-mcp), read by node id at every launch.
   // Absent (unit tests, other embedders) renders nothing: every command stays byte-identical.
-  private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
+  private readSeatMcpServers: ((nodeId: NodeId) => SeatMcpSelection) | undefined;
   // The MCP trust rule's file-system reads. Production never sets it; tests anchor fixtures with it.
-  private mcpTrustIo?: PathJudgeIo;
+  private mcpTrustIo: PathJudgeIo | undefined;
   // Server names other Codex config layers define for this launch (shared config, profile, project layers).
-  private existingMcpServerNames?: (launch: { cwd: string; sessionName: string; profile: string | null }) => ReturnType<typeof codexConfigServerNames>;
+  private existingMcpServerNames: ((launch: { cwd: string; sessionName: string; profile: string | null }) => ReturnType<typeof codexConfigServerNames>) | undefined;
   // Issue #121: git metadata dirs for the fresh-launch `--add-dir`s (a linked worktree's `.git` is a file).
   // Default = the real resolver; tests may inject a controlled one.
   private resolveGitAddDirs: CodexGitAddDirResolver;
-  private prepareTeamWorkspace?: PrepareCodexTeamWorkspace;
+  private prepareTeamWorkspace: PrepareCodexTeamWorkspace | undefined;
   // OPR.0.4.1.10 FR-B — absolute path to the daemon's own shipped activity-relay.cjs,
   // resolved by startup from import.meta.dirname. Used by ensureCodexActivityHooks
   // (FR-A) to write config-layer [hooks] command entries that are cwd-independent and
   // version-matched to the running daemon (NOT ${PLUGIN_ROOT}, NOT a per-cwd copy).
-  private activityRelayPath?: string;
+  private activityRelayPath: string | undefined;
   // S2: settle the seat's seen store against its rollout. Called only with the old process gone, before the resume is typed.
-  private reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
+  private reconcileSeatGate: ((sessionName: SessionName, threadId: string | null) => void) | undefined;
   // OF-183: whether this daemon may change a given Codex config.toml. Startup always injects the real policy; absent
   // (unit tests, other embedders) keeps every write as it was.
   private configWritePolicy: CodexConfigWritePolicy;
@@ -223,12 +223,12 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     activityRelayPath?: string;
     reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
     /** Explicit CODEX_HOME; absent preserves the legacy OS/PID home behavior. */
-    codexHome?: string;
+    codexHome?: string | undefined;
     stateDir?: string;
     /** Match the daemon's prerequisite probe even if the pane's login shell rewrites PATH. */
-    launchPath?: string;
+    launchPath?: string | undefined;
     verifyProfilePreflight?: (profile: string) => Promise<CodexProfileProbeResult>;
-    detectDaemonSupport?: CodexDaemonSupportDetector;
+    detectDaemonSupport?: CodexDaemonSupportDetector | undefined;
     /** hc host only: the Codex version a seat would run, checked against the floor (hc-runtime-requirements.ts). */
     detectVersion?: CodexVersionDetector;
     readNetworkDefault?: CodexNetworkDefaultReader;
@@ -281,7 +281,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    * that lived inside the auto-injected activity-hook provisioning path
    * pre-rip (plugin-primitive Phase 3a slice 3.1).
    */
-  ensureCodexFeatureFlag(enabled: boolean, opts?: { codexVersion?: string }): void {
+  ensureCodexFeatureFlag(enabled: boolean, opts?: { codexVersion?: string | undefined }): void {
     if (!enabled) return;
     if (!opts?.codexVersion) return;
     if (isCodex013xOrLater(opts.codexVersion)) return;
@@ -1783,7 +1783,7 @@ function escapeRegExp(value: string): string {
 // production, execFn runs the real `codex -p <profile> mcp list` via execSync
 // (utf-8, piped stdio, 10s timeout). Injected as the adapter's default
 // verifyProfilePreflight; tests substitute a controlled stub.
-async function defaultProfilePreflight(profile: string, selected?: { cwd: string; codexHome: string; launchPath?: string }): Promise<CodexProfileProbeResult> {
+async function defaultProfilePreflight(profile: string, selected?: { cwd: string; codexHome: string; launchPath?: string | undefined }): Promise<CodexProfileProbeResult> {
   const { verifyCodexProfileLoads } = await import("../domain/provider/codex/codex-profile-preflight.js");
   const { execSync } = await import("node:child_process");
   const execFn = (cmd: string): Promise<string> => {

@@ -38,7 +38,7 @@ export interface CliCapabilityObservation {
   /** Null means unobserved; an empty array means all required fields were supported. */
   unsupportedFields: string[] | null;
   /** Independent version evidence, never inferred from missing fields. */
-  versionOutdated?: boolean;
+  versionOutdated?: boolean | undefined;
 }
 
 export interface CliCapabilityDeps {
@@ -49,9 +49,9 @@ export interface CliCapabilityDeps {
    * Optional observation of a rig's CLI version and supported list fields.
    * Without an observation, both remain unknown.
    */
-  probeRig?: (rigName: string) => Promise<CliCapabilityObservation>;
+  probeRig?: ((rigName: string) => Promise<CliCapabilityObservation>) | undefined;
   /** Override clock for tests. */
-  now?: () => Date;
+  now?: (() => Date) | undefined;
 }
 
 /** How many of a rig's newest queue rows the rollup reads. */

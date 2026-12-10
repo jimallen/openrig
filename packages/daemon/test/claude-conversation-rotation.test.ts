@@ -104,7 +104,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     });
     app.route("/api/activity", activityRoutes);
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
-    const hook = async (token: string, occurredAt?: string, evidence: { source?: string; generation?: string; resumeLaunch?: string; hookPid?: number; resumeLaunchFirst?: boolean } = {}, persisted = true) => {
+    const hook = async (token: string, occurredAt?: string, evidence: { source?: string | undefined; generation?: string; resumeLaunch?: string | undefined; hookPid?: number; resumeLaunchFirst?: boolean } = {}, persisted = true) => {
       const response = await app.request("/api/activity/hooks", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "fixture" },

@@ -55,7 +55,7 @@ export interface RunningNameGuardDeps {
 export type LifecycleHeld = (nodeId: NodeId) => boolean;
 
 /** The lease reader of an adapter that carries a delivery guard, or undefined. */
-export function lifecycleHeldOf(tmux: { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined): LifecycleHeld | undefined {
+export function lifecycleHeldOf(tmux: { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } | undefined } | undefined): LifecycleHeld | undefined {
   const guard = tmux?.deliveryGuard;
   return guard ? (nodeId) => guard.lifecycleHeld(nodeId) : undefined;
 }
@@ -85,7 +85,7 @@ export function goneGenerationRefusal(
   /** A bundle install names its install folder: archiving the team does NOT let the same folder be reinstalled (the archived
    *  team no longer owns its files, so they block it with target_conflict), so a bundle's ways forward differ from a spec's. */
   bundle?: {
-    targetRoot?: string; /** the attempted target as the filesystem names it (realpath), for comparison with the recorded root */ canonicalTargetRoot?: string;
+    targetRoot?: string | undefined; /** the attempted target as the filesystem names it (realpath), for comparison with the recorded root */ canonicalTargetRoot?: string | undefined;
     /** The install folder recorded for a bundle-installed rig (rigs.install_root; null for a rig that was not bundle-installed or predates the
      *  binding): RigRepository.getRigInstallRoot, passed in so this module does not read the table a second way. */
     installRootOf(rigId: RigId): string | null;

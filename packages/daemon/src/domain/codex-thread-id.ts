@@ -61,7 +61,7 @@ export class CodexThreadIdResolver {
       host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
       defaultHome?: string;
       /** Explicit provider root; never search another home's logs on a miss. */
-      codexHome?: string;
+      codexHome?: string | undefined;
       /** The native `threads.source` values that count as the process's conversation. Default `cli`, a Codex TUI's own threads.
        *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
       threadSources?: readonly string[];
@@ -119,7 +119,7 @@ export class CodexThreadIdResolver {
       host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
       defaultHome?: string;
       /** Explicit provider root; never search another home's logs on a miss. */
-      codexHome?: string;
+      codexHome?: string | undefined;
       /** The native `threads.source` values that count as the process's conversation. Default `cli`, a Codex TUI's own threads.
        *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
       threadSources?: readonly string[];

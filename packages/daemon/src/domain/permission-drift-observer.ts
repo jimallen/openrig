@@ -65,7 +65,7 @@ export class PermissionDriftObserver implements PermissionDriftReader {
       now?: () => Date;
     };
   private readonly fs: PermissionDriftFs;
-  private readonly now?: () => Date;
+  private readonly now: (() => Date) | undefined;
 
   constructor(
     input: {

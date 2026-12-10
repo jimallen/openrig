@@ -48,7 +48,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
 
-  async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom; noAdapters?: boolean }) {
+  async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom | undefined; noAdapters?: boolean | undefined }) {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
@@ -59,7 +59,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     return { status: pre.status, evidence: pre.evidence };
   }
 
-  async function runRestore(snapshotId: string, opts: { listed: boolean; startupFrom?: StartupFrom; noAdapters?: boolean }): Promise<{ outcome: Outcome; refusal: string | null }> {
+  async function runRestore(snapshotId: string, opts: { listed: boolean; startupFrom?: StartupFrom | undefined; noAdapters?: boolean | undefined }): Promise<{ outcome: Outcome; refusal: string | null }> {
     try {
       const out = await h.restore.restore(snapshotId, {
         adapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, fsOps: { exists },

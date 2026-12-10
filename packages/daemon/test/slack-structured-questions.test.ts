@@ -310,7 +310,7 @@ describe("structured human questions (#193)", () => {
 
     let clicks = 0;
     // A block_actions envelope, as Socket Mode delivers a button click on the root message "1.1".
-    async function click(questionId: string, optionId: string, opts: { user?: string; actionTs?: string; root?: string } = {}): Promise<{ status: string; reason?: string }> {
+    async function click(questionId: string, optionId: string, opts: { user?: string; actionTs?: string; root?: string } = {}): Promise<{ status: string; reason?: string | undefined }> {
       const actionTs = opts.actionTs ?? `${1000 + ++clicks}.5`;
       const before = finals(`e-${actionTs}`).length;
       socket.onmessage?.({ data: JSON.stringify({

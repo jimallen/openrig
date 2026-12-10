@@ -53,13 +53,13 @@ interface ResumeMetadataRefresherDeps {
   resolveHomeDirByPid?: ResolveHomeDirByPid;
   sleep?: (ms: number) => Promise<void>;
   homeDir?: string;
-  codexHome?: string;
+  codexHome?: string | undefined;
   // OPR.0.4.3.20 FR-4 — the Claude status-line sidecar reader, for null-fill of a
   // Claude session's resume token from live state during snapshot refresh.
   // Optional + structurally typed (older wirings/tests omit it → Claude null-fill
   // is a silent no-op, Codex behavior unchanged).
   contextUsageStore?: {
-    readSidecar(sessionName: SessionName): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
+    readSidecar(sessionName: SessionName): { ok: true; data: { session_id?: string | undefined; sampled_at?: string } } | { ok: false; reason: string };
   };
   /** #421 — start time of the pane's current Claude process; a sidecar sampled earlier is not used. */
   claudeProcessStartedAt?: ResumeTokenCaptureDeps["claudeProcessStartedAt"];
@@ -313,9 +313,9 @@ export class ResumeMetadataRefresher {
     opts?: {
       /** OPR.0.5.3.10 mini-req 2 — snapshot refresh passes 1: the retry loop is
        *  for the adoption boundary racing a booting codex, never a recurring tick. */
-      attempts?: number;
+      attempts?: number | undefined;
       /** Cycle-scoped census override (one `ps` per tick, all seats). */
-      listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
+      listProcesses?: (() => Promise<Array<{ pid: number; ppid: number; command: string }>>) | undefined;
     },
   ): Promise<string | undefined> {
     if (!this.tmuxAdapter.getPanePid) return undefined;

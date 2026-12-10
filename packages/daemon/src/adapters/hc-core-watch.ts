@@ -32,7 +32,7 @@ export interface HcCorePin {
    *  it to make a real core's own version the refused one. The daemon never sets it. */
   versions?: readonly string[];
   /** The core id seen first. A different one later is another core, with its own terminals. */
-  coreId?: string;
+  coreId?: string | undefined;
 }
 
 /** Throws HcCoreRefusedError unless the core speaks this build's generation, an accepted hc version (hc-version.ts: the tested

@@ -289,9 +289,9 @@ function fakeIo(files: Map<string, string>, clock = { t: 0 }): HostReadinessIo &
   };
 }
 
-function fakeTerminal(onSend?: () => void, create: { ok: true } | { ok: false; code: string; message: string } = { ok: true }): SeatShellProbeTerminal & { killed: string[]; sent: Array<{ command: string; options?: { sourceInPane?: boolean } }> } {
+function fakeTerminal(onSend?: () => void, create: { ok: true } | { ok: false; code: string; message: string } = { ok: true }): SeatShellProbeTerminal & { killed: string[]; sent: Array<{ command: string; options?: { sourceInPane?: boolean } | undefined }> } {
   const killed: string[] = [];
-  const sent: Array<{ command: string; options?: { sourceInPane?: boolean } }> = [];
+  const sent: Array<{ command: string; options?: { sourceInPane?: boolean } | undefined }> = [];
   return {
     killed,
     sent,

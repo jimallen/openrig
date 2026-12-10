@@ -688,7 +688,7 @@ async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha
   return { value: INDETERMINATE, basis: `merge-base failed in ${repoCtx}${refContext}: ${answer.message.slice(0, 120)}` };
 }
 
-export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string; rig?: string; project?: string }): Promise<Record<string, unknown>> {
+export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string | undefined; rig?: string | undefined; project?: string | undefined }): Promise<Record<string, unknown>> {
   const now = deps.now ?? (() => new Date());
   const repository = deps.repository;
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
@@ -880,7 +880,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;
   };
-  const waveOfSlice = (id: string): { wave: string; rank: number; review_model?: string } | null => {
+  const waveOfSlice = (id: string): { wave: string; rank: number; review_model?: string | undefined } | null => {
     if (arrangement?.state === "valid") {
       const facts = slices.find((slice) => slice.id === id);
       const item = arrangementSlice(id, facts?.dir);

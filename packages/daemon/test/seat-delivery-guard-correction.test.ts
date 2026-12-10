@@ -28,7 +28,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
-function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
+function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
   const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('r','fixture');
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','r','worker');

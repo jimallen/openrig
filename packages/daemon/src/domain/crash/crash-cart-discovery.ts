@@ -57,7 +57,7 @@ export interface AssertDaemonDownDeps {
   /** GET `<url>` → true if ANY daemon answered (the control-plane is live). Never throws. */
   probeHealthz: (url: string) => Promise<boolean>;
   /** `OPENRIG_URL` override — when set, its /healthz is probed too (bypasses the state file, like getDaemonStatus). */
-  openrigUrl?: string;
+  openrigUrl?: string | undefined;
 }
 
 const DEFAULT_HOST = "127.0.0.1";

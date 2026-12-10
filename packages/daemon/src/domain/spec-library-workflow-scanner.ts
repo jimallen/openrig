@@ -36,7 +36,7 @@ export interface SpecLibraryWorkflowEntry {
   sourcePath: string;
   relativePath: string;
   updatedAt: string;
-  summary?: string;
+  summary?: string | undefined;
   /** True iff sourcePath is under the daemon's bundled built-in dir. */
   isBuiltIn: boolean;
   /** Cheap counts surfaced in the row summary line. */

@@ -57,13 +57,13 @@ export const DEFAULT_PROVIDER: TerminalProviderName = "herdr";
 
 export interface OpenViewRequest {
   /** Provider name. Omitted: herdr. */
-  provider?: string;
+  provider?: string | undefined;
   /** The view argument: a rig name | `mission:<id>` | `slice:<id>` | a saved-view id. */
   view: string;
   /** Preview fingerprint. A changed membership/layout must be previewed again. */
   expectedPlan?: string;
   /** Measured width of the viewing terminal; unknown widths keep the narrow default. */
-  viewportColumns?: number;
+  viewportColumns?: number | undefined;
 }
 
 export interface TerminalPreview {

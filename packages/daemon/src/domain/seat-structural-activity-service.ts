@@ -59,7 +59,7 @@ export class SeatStructuralActivityService {
   private readonly now: () => Date;
   private readonly captureLines: number;
   private readonly staleAfterMs: number;
-  private composerParsers?: RuntimePaneComposerParsers;
+  private composerParsers: RuntimePaneComposerParsers | undefined;
   private readonly latestBySession = new Map<string, StructuralObservation>();
   /** For the idle skip (OF-176), per cached observation: when its capture was ISSUED (epoch ms; the pane was read no
    *  earlier, so output after this instant cannot be older than it), and which window/pane `=<session>:` resolved to. */

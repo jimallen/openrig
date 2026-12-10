@@ -29,7 +29,7 @@ export type CodexUsageReader = () => Promise<CodexUsageReadOutcome>;
 
 export interface CodexUsageReaderOptions {
   /** The PATH, HOME and CODEX_HOME a seat session gets. */
-  launchPath?: string;
+  launchPath?: string | undefined;
   home?: string;
   codexHome?: string;
   /** Answers must arrive within this; then stdin EOF, and TERM/KILL of the reader's process group. */

@@ -129,8 +129,8 @@ export class SeatLaunchEnvironment {
   private readonly sessionEnv: Readonly<Record<string, string | undefined>>;
   private readonly daemonCwd: string;
   private readonly files: SeatLaunchEnvironmentFiles;
-  private readonly cliPath?: string;
-  private readonly codexHome?: string;
+  private readonly cliPath: string | undefined;
+  private readonly codexHome: string | undefined;
   /** How long to wait for a fresh pane's foreground process to be known (see foreground()). */
   private readonly foregroundWait: { timeoutMs: number; pollMs: number };
   constructor(tmux: SeatTerminal,
@@ -218,7 +218,7 @@ export class SeatLaunchEnvironment {
   }
 
   async command(session: string, command: string, target: {
-    codexCwd?: string; nodeId?: NodeId; generation?: string; runtime?: string;
+    codexCwd?: string; nodeId?: NodeId | undefined; generation?: string | undefined; runtime?: string;
     /** workspaces-hfdb.3: the whole program to run, given the resolved Codex entry words. Used only on the corrected path; when
      *  the correction is unavailable the legacy `command` runs unchanged, so a wrap can never cost a seat its launch. */
     codexWrap?: (entry: string) => string;

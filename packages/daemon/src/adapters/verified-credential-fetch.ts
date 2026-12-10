@@ -104,7 +104,7 @@ function withheldNextStep(reason: WithheldReason): string {
 /** A credential-bearing request was withheld before the unverified peer received it. */
 export class PeerUidUnverifiedError extends Error {
   readonly reason: WithheldReason;
-  readonly source?: string;
+  readonly source: string | undefined;
   readonly code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
   readonly attempts?: number;
   readonly elapsedMs?: number;
@@ -235,8 +235,10 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
 async function followRedirects(input: string | URL | Request, init: RequestInit, hop: RedirectHop,
   fallback: typeof fetch, headers: Headers, policy?: RedirectPolicy, credentialed = false, initialUrl?: URL): Promise<Response> {
   let url = initialUrl ?? new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-  let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
-    signal: init.signal ?? (input instanceof Request ? input.signal : undefined) };
+  const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
+  let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase() };
+  if (signal === undefined) delete options.signal;
+  else options.signal = signal;
   const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
   let stripped = false;
   for (let redirects = 0; ; redirects++) {
@@ -265,7 +267,8 @@ async function followRedirects(input: string | URL | Request, init: RequestInit,
     }
     if (response.status === 303 && options.method !== "HEAD"
       || (response.status === 301 || response.status === 302) && options.method === "POST") {
-      options = { ...options, method: "GET", body: undefined };
+      options = { ...options, method: "GET" };
+      delete options.body;
       for (const name of ["content-encoding", "content-language", "content-location", "content-type", "content-length"]) headers.delete(name);
     }
     await response.body?.cancel();

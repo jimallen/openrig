@@ -51,7 +51,7 @@ export interface QueuePorts {
   watchdogJobs: WatchdogJobs;
   recoveryOwner: WaitingRecoveryOwner;
   /** The finite-telemetry page reader over the same log (Q2c-1). Optional: only the production bundle builds it. */
-  telemetry?: QueueTransitionTelemetry;
+  telemetry?: QueueTransitionTelemetry | undefined;
   /** Filesystem port for reading proof readiness during queue-wait attention revision checks. */
   proofFs?: ProofReadFs;
   /** Executes dynamic multi-port queue mutations and isolated best-effort savepoints atomically. */

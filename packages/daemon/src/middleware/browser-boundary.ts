@@ -25,11 +25,11 @@ import { detectTailscaleInterface } from "./peer-trust-gate.js";
 export interface BrowserBoundaryOptions {
   webUiEnabled: boolean;
   /** OPENRIG_ALLOWED_ORIGINS: browser origins only. */
-  allowedOrigins?: string;
+  allowedOrigins?: string | undefined;
   /** OPENRIG_ALLOWED_HOSTS: target names only. */
-  allowedHosts?: string;
+  allowedHosts?: string | undefined;
   /** Returns this machine's own extra names (Tailscale MagicDNS). Absent: no discovery. */
-  discoverSelfNames?: () => Promise<string[]>;
+  discoverSelfNames?: (() => Promise<string[]>) | undefined;
   discoveryTimeoutMs?: number;
   /** Minimum gap between lookups triggered by unrecognized names. */
   rediscoverAfterMs?: number;
@@ -37,7 +37,7 @@ export interface BrowserBoundaryOptions {
   warn?: (line: string) => void;
   now?: () => number;
   /** Test hook: one call per guarded request. */
-  onDecision?: (decision: { outcome: "allow" | "refuse"; code?: BoundaryCode }) => void;
+  onDecision?: ((decision: { outcome: "allow" | "refuse"; code?: BoundaryCode }) => void) | undefined;
 }
 
 export type BoundaryCode = "untrusted_host" | "browser_origin_refused";
