@@ -43,11 +43,12 @@ const relayRecord = () => join(home, "state", "codex-activity-hooks", "relay-pat
 const stanzaAsText = () => ["# BEGIN OPENRIG MANAGED ACTIVITY HOOKS", "[[hooks.Stop]]", "[[hooks.Stop.hooks]]", 'type = "command"',
   `command = 'node "${daemonRelay}"'`, "# END OPENRIG MANAGED ACTIVITY HOOKS"].join("\n");
 
-function runRelay(path: string, payload: Record<string, unknown>, asPlugin: boolean, runtime = "codex"): Promise<string> {
+function runRelay(path: string, payload: Record<string, unknown>, asPlugin: boolean, runtime = "codex", extra: Record<string, string> = {}): Promise<string> {
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: join(root, "user-home"),
     OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime, OPENRIG_HOME: home,
     CODEX_HOME: codexHome,
+    ...extra,
     ...(asPlugin ? { PLUGIN_ROOT: pluginRoot, CLAUDE_PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: join(root, "pdata"), CLAUDE_PLUGIN_DATA: join(root, "pdata") } : {}),
   };
   return new Promise((done, fail) => {
@@ -103,6 +104,20 @@ afterEach(async () => {
 });
 
 describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when the openrig-core plugin is also installed", () => {
+  it.each([["codex", false], ["codex", true], ["claude-code", false], ["claude-code", true]] as const)("a mixed wake group reaches %s with concurrent=%s", async (runtime, concurrent) => {
+    const nonce = "a9".repeat(16);
+    const key = (n: string) => runtime === "codex" ? { turn_id: n } : { prompt_id: n };
+    const old = `[openrig-msg old:${nonce}]`;
+    const fresh = `[openrig-msg new:${nonce}]`;
+    const previous = { hook_event_name: "UserPromptSubmit", prompt: `old\n${old}`, ...key("old") };
+    expect(await runRelay(daemonRelay, previous, false, runtime)).not.toContain('"decision":"block"');
+    const group = { hook_event_name: "UserPromptSubmit", prompt: `group\n${old}\n${fresh}`, ...key("group") };
+    const outputs = concurrent
+      ? await Promise.all([runRelay(daemonRelay, group, false, runtime), runRelay(daemonRelay, group, false, runtime)])
+      : [await runRelay(daemonRelay, group, false, runtime), await runRelay(daemonRelay, group, false, runtime)];
+    expect(outputs.join("")).not.toContain('"decision":"block"');
+    expect(await runRelay(daemonRelay, { ...group, ...key("later") }, false, runtime)).toContain('"decision":"block"');
+  });
   it("a rewritten config with an existing relay lets a first message through and still blocks its duplicate", async () => {
     const oldGroup = `[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ntype = "command"\ncommand = ${JSON.stringify(`node "${daemonRelay}"`)}\ntimeout = 5\n`;
     writeConfig(daemonRelay, oldGroup);
@@ -147,6 +162,19 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
     expect(await runRelay(daemonRelay, { ...input, prompt_id: "prompt-2" }, false, "claude-code")).toContain('"decision":"block"');
   });
 
+  it("a second copy makes no activity or acknowledgement posts", async () => {
+    const prompt = `message\n[openrig-msg posts-7kyy:${"f7".repeat(16)}]`;
+    const input = { hook_event_name: "UserPromptSubmit", prompt, prompt_id: "prompt-1" };
+    const env = { CLAUDE_CODE_MESSAGING_SOCKET: join(root, "socket") };
+    await runRelay(daemonRelay, input, false, "claude-code", env);
+    const first = routes();
+    expect(first).toContain("/api/activity/hooks UserPromptSubmit");
+    expect(first).not.toContain("/api/activity/native-endpoint "); // endpoint registration is SessionStart only
+    expect(first).toContain("/api/activity/native-ack ");
+    await runRelay(daemonRelay, input, false, "claude-code", env);
+    expect(routes()).toEqual(first);
+  });
+
   it.each([
     ["another turn", { turn_id: "turn-2" }, ""],
     ["another session", { session_id: "another-session", turn_id: "turn-1" }, ""],
@@ -169,8 +197,11 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
     mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), "spooled fixture");
     const prompt = `OpenRig: long message. Its text comes with this prompt as additional context. If you do not see it, OpenRig sends it again. (${tag})\n[openrig-msg ${id}:${nonce}]`;
     const input = { hook_event_name: "UserPromptSubmit", prompt, turn_id: "turn-1" };
-    const outputs = await Promise.all([runRelay(daemonRelay, input, false), runRelay(daemonRelay, input, false)]);
-    expect(outputs.join("")).toContain("spooled fixture");
+    const barrier = join(root, "spool-barrier"); mkdirSync(barrier);
+    const preload = resolve(import.meta.dirname, "helpers/spool-read-barrier.cjs");
+    const env = { NODE_OPTIONS: `--require=${preload}`, SPOOL_BARRIER: barrier };
+    const outputs = await Promise.all([runRelay(daemonRelay, input, false, "codex", env), runRelay(daemonRelay, input, false, "codex", env)]);
+    expect(outputs.filter((output) => output.includes("spooled fixture"))).toHaveLength(2);
     expect(outputs.join("")).not.toContain('"decision":"block"');
     expect(await runRelay(daemonRelay, input, false)).toBe("");
     expect(await runRelay(daemonRelay, { ...input, turn_id: "turn-2" }, false)).toContain('"decision":"block"');

@@ -431,6 +431,7 @@ function writeDurable(file, text) {
   try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 }
 
+// Seat Messaging invariant: one showing per message, except for accepted fail-open cases.
 // Two byte-identical inputs in the same Codex turn cannot be distinguished here;
 // a repeated input can therefore be shown twice, rather than a message being lost.
 function submissionOf(payload, env) {
@@ -474,6 +475,7 @@ function recordSeen(seenDir, marker, record) {
 // passes. A crash after the text and before the record gives a second copy, the safe way round. The agent sees nothing until this process ends, and
 // takes nothing at all from one that is killed or fails (measured on Codex 0.166.0, OF-229): a kill after the record leaves a record and no text. The
 // record therefore proves nothing alone; it carries `bodySha256`, and the daemon waits for the text to show in the agent's own file (hook-seat-gate.ts).
+// Concurrent hooks can both read the spool before either records, so they can both inject the text; this favors duplicate text over loss.
 const SPOOLED_NOTE = /^OpenRig: long message(?:, part \d+ of \d+)?(?:, resent: not confirmed on file)?\. Its text comes with this prompt as additional context\. If you do not see it, OpenRig sends it again\. \(([a-f0-9]{16})\)$/;
 
 function spooledMarker(prompt) {
@@ -535,7 +537,7 @@ function runSeatGate(providerPayload, env = process.env, now = () => new Date())
   const seenDir = path.join(dir, "seen");
   const made = [];
   const submission = submissionOf(providerPayload, env);
-  let allSame = true;
+  let anySame = false;
   try {
     fs.mkdirSync(seenDir, { recursive: true, mode: 0o700 });
     const agentPid = Number(firstString(env.CLAUDE_PID));
@@ -549,12 +551,12 @@ function runSeatGate(providerPayload, env = process.env, now = () => new Date())
       if (name) made.push(name);
       else {
         const existing = crypto.createHash("sha256").update(`${marker.id}:${marker.nonce}`).digest("hex");
-        if (!sameSubmission(seenDir, existing, submission)) allSame = false;
+        if (sameSubmission(seenDir, existing, submission)) anySame = true;
       }
     }
     const dirFd = fs.openSync(seenDir, "r");
     try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
-    return made.length > 0 ? "pass" : allSame ? "same" : "repeat";
+    return made.length > 0 ? "pass" : anySame ? "same" : "repeat";
   } catch {
     for (const name of made) { try { fs.rmSync(path.join(seenDir, name), { force: true }); } catch { /* a record stays: a resend is then refused, never doubled */ } }
     return "unrecorded";
