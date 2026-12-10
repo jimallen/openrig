@@ -45,10 +45,10 @@ export function assessSpecLiveDrift(rawParsed: unknown, live: LiveRigTopology | 
       topologyFromRigSpec({
         pods: rawPods.map((pod) => {
           const p = isRecord(pod) ? pod : null;
-          const rawMembers = Array.isArray(p?.members) ? p.members : [];
+          const rawMembers = Array.isArray(p?.["members"]) ? p["members"] : [];
           return {
-            id: p?.id,
-            members: rawMembers.map((member) => ({ id: isRecord(member) ? member.id : undefined })),
+            id: p?.["id"],
+            members: rawMembers.map((member) => ({ id: isRecord(member) ? member["id"] : undefined })),
           };
         }),
       }),
@@ -58,7 +58,7 @@ export function assessSpecLiveDrift(rawParsed: unknown, live: LiveRigTopology | 
   if (!rawNodes) return null;
   return compareSpecToLive(
     topologyFromLegacyRigSpec({
-      nodes: rawNodes.map((node) => ({ id: isRecord(node) ? node.id : undefined })),
+      nodes: rawNodes.map((node) => ({ id: isRecord(node) ? node["id"] : undefined })),
     }),
     topologyFromLiveNodeIds(liveIds),
   );

@@ -179,12 +179,12 @@ function inspectClaude(
     return unknownEnforcement("permission", expected, sourcePath, "settings_invalid_shape");
   }
 
-  const permissions = (parsed as Record<string, unknown>).permissions;
+  const permissions = (parsed as Record<string, unknown>)["permissions"];
   if (typeof permissions !== "object" || permissions === null || Array.isArray(permissions)) {
     return unknownEnforcement("permission", expected, sourcePath, permissions === undefined ? "permissions_missing" : "permissions_invalid_shape");
   }
   const record = permissions as Record<string, unknown>;
-  const defaultMode = record.defaultMode;
+  const defaultMode = record["defaultMode"];
   if (typeof defaultMode !== "string") {
     return unknownEnforcement("permission", expected, sourcePath, "default_mode_missing");
   }
@@ -201,9 +201,9 @@ function inspectClaude(
   if (!supportedModes.has(defaultMode)) {
     return unknownEnforcement("permission", expected, sourcePath, "unsupported_default_mode");
   }
-  const allow = parseStringArray(record.allow);
-  const ask = parseStringArray(record.ask);
-  const deny = parseStringArray(record.deny);
+  const allow = parseStringArray(record["allow"]);
+  const ask = parseStringArray(record["ask"]);
+  const deny = parseStringArray(record["deny"]);
   if (!allow || !ask || !deny) {
     return unknownEnforcement("permission", expected, sourcePath, "permission_rules_invalid_shape");
   }

@@ -20,11 +20,11 @@ export function yamlObject(reader: CatalogReader, file: string): Record<string, 
 /** The existing workspace.yaml catalog, shared by work-install and project reads. */
 export function readProjectCatalog(reader: CatalogReader, catalogPath: string): Array<{ id: string; root: string }> | null {
   if (!reader.exists(catalogPath)) return null;
-  const entries = yamlObject(reader, catalogPath).projects;
+  const entries = yamlObject(reader, catalogPath)["projects"];
   const isCatalogEntry = (e: unknown): e is { id: string; root: string } =>
     typeof e === "object" && e !== null && !Array.isArray(e)
-    && typeof (e as Record<string, unknown>).id === "string"
-    && typeof (e as Record<string, unknown>).root === "string";
+    && typeof (e as Record<string, unknown>)["id"] === "string"
+    && typeof (e as Record<string, unknown>)["root"] === "string";
   if (!Array.isArray(entries) || !entries.every(isCatalogEntry))
     throw new ProjectReadError("workspace_catalog_invalid", `${catalogPath} projects must each declare string id and root values`);
   const ids = entries.map(e => e.id);
@@ -56,7 +56,7 @@ export type CatalogInferenceBasis = "rig" | "cwd" | "unclaimed";
 
 function catalogEntries(reader: CatalogReader, catalogPath: string): unknown[] {
   try {
-    const value = yamlObject(reader, catalogPath).projects;
+    const value = yamlObject(reader, catalogPath)["projects"];
     return Array.isArray(value) ? value : [];
   } catch { return []; }
 }

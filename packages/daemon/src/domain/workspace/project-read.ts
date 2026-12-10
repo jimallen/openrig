@@ -80,12 +80,12 @@ function projectEntry(reader: ProjectReader, id: string, root: string): ProjectR
     p.root = insideRealPath(reader, root);
     const manifest = path.join(p.root, "project.yaml");
     const value = reader.exists(manifest) ? yamlObject(reader, insideProject(reader, p.root, manifest)) : {};
-    const metadata = asRecord(value.metadata);
-    const declared = value.id ?? metadata?.id;
+    const metadata = asRecord(value["metadata"]);
+    const declared = value["id"] ?? metadata?.["id"];
     if (declared && declared !== id) throw new ProjectReadError("project_identity_conflict", `Catalog ${id} conflicts with project identity ${typeof declared === "string" || typeof declared === "number" ? String(declared) : JSON.stringify(declared)}`);
-    p.name = typeof metadata?.name === "string" ? metadata.name : id;
-    const missionsConfig = asRecord(value.missions);
-    const missions = missionsConfig?.root ?? "missions";
+    p.name = typeof metadata?.["name"] === "string" ? metadata["name"] : id;
+    const missionsConfig = asRecord(value["missions"]);
+    const missions = missionsConfig?.["root"] ?? "missions";
     if (typeof missions !== "string" || path.isAbsolute(missions) || missions.split(/[\\/]/).includes("..")) throw new ProjectReadError("missions_root_escape", "Invalid project missions.root");
     p.missionsRoot = path.resolve(p.root, missions);
     p.sourcePath = workSource(reader, p.root, p.root);
@@ -101,8 +101,8 @@ export function listProjects(deps: ProjectReadDeps): { catalogPath: string; proj
   // Uncatalogued workspaces keep their existing single-project authority.
   const manifest = path.join(workspace, "project.yaml");
   const value = reader.exists(manifest) ? yamlObject(reader, manifest) : {};
-  const metadata = asRecord(value.metadata);
-  const rawId = value.id ?? metadata?.id;
+  const metadata = asRecord(value["metadata"]);
+  const rawId = value["id"] ?? metadata?.["id"];
   const projectId = typeof rawId === "string" && rawId ? rawId : "workspace";
   return { catalogPath: catalog, projects: [projectEntry(reader, projectId, workspace)] };
 }

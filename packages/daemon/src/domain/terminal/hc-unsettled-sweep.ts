@@ -45,14 +45,14 @@ export function parsePending(detail: string | null | undefined): HcPendingSend |
   const v = value as Record<string, unknown>;
   const isString = (x: unknown): x is string => typeof x === "string" && x.length > 0;
   const isNumber = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-  if (v.version !== 1 || !isString(v.seat) || !isString(v.address) || !isNumber(v.sendStartedAtMs) || !isNumber(v.preTurn)) return null;
-  if (v.pasteEchoes !== undefined && typeof v.pasteEchoes !== "boolean") return null;
+  if (v["version"] !== 1 || !isString(v["seat"]) || !isString(v["address"]) || !isNumber(v["sendStartedAtMs"]) || !isNumber(v["preTurn"])) return null;
+  if (v["pasteEchoes"] !== undefined && typeof v["pasteEchoes"] !== "boolean") return null;
   // `preScreen` came later too: absent reads as null, the side that never claims "gone".
-  if (v.preScreen !== undefined && v.preScreen !== null && !isString(v.preScreen)) return null;
+  if (v["preScreen"] !== undefined && v["preScreen"] !== null && !isString(v["preScreen"])) return null;
   // `commandLed` came after the first records were saved: absent reads as true, the side that never settles a row "gone".
-  if (v.commandLed !== undefined && typeof v.commandLed !== "boolean") return null;
-  if (!(v.token === null || isString(v.token)) || !(v.preStatus === null || typeof v.preStatus === "string") || typeof v.preReported !== "boolean") return null;
-  return { version: 1, seat: v.seat, address: v.address, token: v.token, sendStartedAtMs: v.sendStartedAtMs, preTurn: v.preTurn, preStatus: v.preStatus, preReported: v.preReported, commandLed: v.commandLed ?? true, preScreen: typeof v.preScreen === "string" ? v.preScreen : null, pasteEchoes: v.pasteEchoes === true };
+  if (v["commandLed"] !== undefined && typeof v["commandLed"] !== "boolean") return null;
+  if (!(v["token"] === null || isString(v["token"])) || !(v["preStatus"] === null || typeof v["preStatus"] === "string") || typeof v["preReported"] !== "boolean") return null;
+  return { version: 1, seat: v["seat"], address: v["address"], token: v["token"], sendStartedAtMs: v["sendStartedAtMs"], preTurn: v["preTurn"], preStatus: v["preStatus"], preReported: v["preReported"], commandLed: v["commandLed"] ?? true, preScreen: typeof v["preScreen"] === "string" ? v["preScreen"] : null, pasteEchoes: v["pasteEchoes"] === true };
 }
 
 /** Where the next pass starts in the sweepable list (kept by the caller between passes). */

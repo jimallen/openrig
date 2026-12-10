@@ -66,7 +66,7 @@ export class ProviderServiceImpl implements ProviderService {
 
   getReadModel(): Promise<FourBlockReadModel> {
     const env = this.deps.env;
-    const codexHome = resolveSharedCodexHome(this.deps.sharedCodexHome ?? env.CODEX_HOME, env.HOME ?? this.deps.host.homeDir());
+    const codexHome = resolveSharedCodexHome(this.deps.sharedCodexHome ?? env["CODEX_HOME"], env["HOME"] ?? this.deps.host.homeDir());
     const asOf = (this.deps.now ?? (() => new Date().toISOString()))();
     let auth: CodexAuthMetadata | undefined;
     let seats: ProviderSeat[] | undefined;
@@ -115,8 +115,8 @@ export class ProviderServiceImpl implements ProviderService {
       usage: allUsage,
       claudeSamples: this.deps.usageWindows!.claude?.seatSamples() ?? null,
       codexHome,
-      claudeConfigDir: env.CLAUDE_CONFIG_DIR,
-      home: env.HOME ?? this.deps.host.homeDir(),
+      claudeConfigDir: env["CLAUDE_CONFIG_DIR"],
+      home: env["HOME"] ?? this.deps.host.homeDir(),
       claudeHomeLogins: this.claudeHomeLogins,
     });
     return Promise.resolve({ ...model, usage: allUsage, seatAccounts });

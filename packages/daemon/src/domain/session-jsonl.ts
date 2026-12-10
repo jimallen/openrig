@@ -43,13 +43,13 @@ function toExchange(obj: unknown): JsonlExchange | null {
   if (!obj || typeof obj !== "object") return null;
   const o = obj as Record<string, unknown>;
   // claude-projects: {type:"user"|"assistant", message:{role, content}}
-  const msg = o.message as { role?: unknown; content?: unknown } | undefined;
+  const msg = o["message"] as { role?: unknown; content?: unknown } | undefined;
   if (msg && typeof msg.role === "string") {
     const content = extractText(msg.content);
     return content.length > 0 ? { role: msg.role, content } : null;
   }
   // codex rollout: {payload:{type:"message", role, content}}
-  const payload = o.payload as { type?: unknown; role?: unknown; content?: unknown } | undefined;
+  const payload = o["payload"] as { type?: unknown; role?: unknown; content?: unknown } | undefined;
   if (payload && payload.type === "message" && typeof payload.role === "string") {
     const content = extractText(payload.content, true);
     return content.length > 0 ? { role: payload.role, content } : null;

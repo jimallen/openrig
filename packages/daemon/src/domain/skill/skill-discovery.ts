@@ -115,10 +115,10 @@ export function parseSkillFrontmatter(content: string): ParseResult {
   }
   const fm = parsed as Record<string, unknown>;
 
-  if (typeof fm.name !== "string" || fm.name.trim().length === 0) {
+  if (typeof fm["name"] !== "string" || fm["name"].trim().length === 0) {
     return { ok: false, reason: "frontmatter missing required `name` field" };
   }
-  if (typeof fm.description !== "string" || fm.description.trim().length === 0) {
+  if (typeof fm["description"] !== "string" || fm["description"].trim().length === 0) {
     return { ok: false, reason: "frontmatter missing required `description` field" };
   }
 
@@ -128,7 +128,7 @@ export function parseSkillFrontmatter(content: string): ParseResult {
 
   return {
     ok: true,
-    frontmatter: { ...fm, name: fm.name, description: fm.description },
+    frontmatter: { ...fm, name: fm["name"], description: fm["description"] },
     body,
   };
 }

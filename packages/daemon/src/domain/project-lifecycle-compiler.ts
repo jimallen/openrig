@@ -96,11 +96,11 @@ export function compileProjectLifecycle(input: {
   const projectPath = join(workspaceRoot, "project.yaml");
   const project = readManifest(projectPath, "project", files);
   const mission = readManifest(missionPath, "mission", files);
-  const projectId = requiredString(asMapping(project.metadata, `${projectPath}: metadata`).id, `${projectPath}: metadata.id`);
-  const missionName = requiredString(asMapping(mission.metadata, `${missionPath}: metadata`).name, `${missionPath}: metadata.name`);
-  const lifecycle = asMapping(project.lifecycle, `${projectPath}: lifecycle`, true);
+  const projectId = requiredString(asMapping(project["metadata"], `${projectPath}: metadata`)["id"], `${projectPath}: metadata.id`);
+  const missionName = requiredString(asMapping(mission["metadata"], `${missionPath}: metadata`)["name"], `${missionPath}: metadata.name`);
+  const lifecycle = asMapping(project["lifecycle"], `${projectPath}: lifecycle`, true);
   if (lifecycle) knownKeys(lifecycle, ["profile", "profiles", "public_owner", "retention"], `${projectPath}: lifecycle`);
-  const lifecycleProfile = optionalString(lifecycle?.profile, `${projectPath}: lifecycle.profile`);
+  const lifecycleProfile = optionalString(lifecycle?.["profile"], `${projectPath}: lifecycle.profile`);
   let members: LifecycleMissionMember[];
   try {
     members = validateMissionComposition(mission, missionPath, files);
@@ -114,24 +114,24 @@ export function compileProjectLifecycle(input: {
   const roles: WorkflowSpec["roles"] = {};
   const unknowns: string[] = [];
   const advisories: string[] = [];
-  const boundary = asMapping(mission.lifecycle, `${missionPath}: lifecycle`, true);
+  const boundary = asMapping(mission["lifecycle"], `${missionPath}: lifecycle`, true);
   if (boundary) {
     knownKeys(boundary, ["profile", "mode", "workflow"], `${missionPath}: lifecycle`);
-    if (requiredString(boundary.profile, `${missionPath}: lifecycle.profile`) !== lifecycleProfile) {
+    if (requiredString(boundary["profile"], `${missionPath}: lifecycle.profile`) !== lifecycleProfile) {
       throw manifestError("lifecycle_profile_mismatch", "Mission lifecycle.profile must match the profile selected by project.yaml");
     }
   }
-  const projectRefs = stringList(asMapping(project.install, `${projectPath}: install`, true)?.context, `${projectPath}: install.context`, true);
+  const projectRefs = stringList(asMapping(project["install"], `${projectPath}: install`, true)?.["context"], `${projectPath}: install.context`, true);
   const commonRefs = [projectPath, missionPath, ...projectRefs.map((ref) => address(workspaceRoot, ref))];
   const parseBoundary = (workflow: Mapping, path: string, root: string): WorkflowSpec => parseWorkflowSpec(stringify({ workflow: {
     id: `lifecycle-${projectId}-${missionName}`, version: "1", ...workflow,
-    steps: Array.isArray(workflow.steps) ? workflow.steps.map((step: Mapping) => {
-      if (!step || !Array.isArray(step.allowed_exits) || !step.allowed_exits.includes("waiting")) return step;
-      const initial = step.re_present_after_seconds ?? 300;
+    steps: Array.isArray(workflow["steps"]) ? workflow["steps"].map((step: Mapping) => {
+      if (!step || !Array.isArray(step["allowed_exits"]) || !step["allowed_exits"].includes("waiting")) return step;
+      const initial = step["re_present_after_seconds"] ?? 300;
       return { ...step, re_present_after_seconds: initial,
-        re_present_max_seconds: step.re_present_max_seconds ?? Math.max(3600, typeof initial === "number" ? initial : 300) };
-    }) : workflow.steps,
-    context_refs: [...new Set([...commonRefs, ...stringList(workflow.context_refs, `${path}.context_refs`, true).map((ref) => address(root, ref))])],
+        re_present_max_seconds: step["re_present_max_seconds"] ?? Math.max(3600, typeof initial === "number" ? initial : 300) };
+    }) : workflow["steps"],
+    context_refs: [...new Set([...commonRefs, ...stringList(workflow["context_refs"], `${path}.context_refs`, true).map((ref) => address(root, ref))])],
   } }), path);
 
   const graphSource: LifecycleGraphSource = {
@@ -139,49 +139,49 @@ export function compileProjectLifecycle(input: {
   };
   let authoredBoundary: WorkflowSpec | null = null;
   if (lifecycle && Object.hasOwn(lifecycle, "profiles")) {
-    const profiles = asMapping(lifecycle.profiles, `${projectPath}: lifecycle.profiles`);
+    const profiles = asMapping(lifecycle["profiles"], `${projectPath}: lifecycle.profiles`);
     if (!lifecycleProfile || !Object.hasOwn(profiles, lifecycleProfile)) {
       throw manifestError("lifecycle_profile_not_found", "project.lifecycle.profile must select an existing lifecycle.profiles entry");
     }
     const source = `${projectPath}#lifecycle.profiles.${lifecycleProfile}`;
     const profile = asMapping(profiles[lifecycleProfile], source);
     knownKeys(profile, ["required_steps", "workflow"], source);
-    const required = stringList(profile.required_steps, `${source}.required_steps`);
+    const required = stringList(profile["required_steps"], `${source}.required_steps`);
     if (required.length === 0) throw manifestError("lifecycle_required_steps_empty", `${source}: required_steps must name the boundary obligations`);
-    const base = parseBoundary(asMapping(profile.workflow, `${source}.workflow`), `${source}.workflow`, workspaceRoot);
+    const base = parseBoundary(asMapping(profile["workflow"], `${source}.workflow`), `${source}.workflow`, workspaceRoot);
     validateObligations(base, required);
     authoredBoundary = base;
     Object.assign(graphSource, { mode: "project-profile", profileSource: source, requiredSteps: required });
     if (boundary && (Object.hasOwn(boundary, "workflow") || Object.hasOwn(boundary, "mode"))) {
-      if (boundary.mode !== "extend" && boundary.mode !== "override") {
+      if (boundary["mode"] !== "extend" && boundary["mode"] !== "override") {
         throw manifestError("lifecycle_override_ambiguous", "Mission lifecycle.workflow over a project profile requires mode: extend or override");
       }
-      const addition = asMapping(boundary.workflow, `${missionPath}: lifecycle.workflow`);
+      const addition = asMapping(boundary["workflow"], `${missionPath}: lifecycle.workflow`);
       const missionSource = `${missionPath}#lifecycle.workflow`;
-      if (boundary.mode === "extend") {
+      if (boundary["mode"] === "extend") {
         knownKeys(addition, ["steps", "roles", "context_refs"], missionSource);
-        if (!Array.isArray(addition.steps)) throw manifestError("lifecycle_extension_invalid", "An extension must declare a steps list");
+        if (!Array.isArray(addition["steps"])) throw manifestError("lifecycle_extension_invalid", "An extension must declare a steps list");
         const ids = new Set(base.steps.map((step) => step.id));
-        if (addition.steps.some((step) => ids.has(asMapping(step, missionSource).id as string))) {
+        if (addition["steps"].some((step) => ids.has(asMapping(step, missionSource)["id"] as string))) {
           throw manifestError("lifecycle_extension_collision", "An extension cannot replace an inherited step; use explicit mode: override");
         }
-        const extraSteps: unknown[] = addition.steps;
+        const extraSteps: unknown[] = addition["steps"];
         authoredBoundary = parseBoundary({ ...base, ...addition,
-          roles: { ...base.roles, ...asMapping(addition.roles, `${missionSource}.roles`, true) },
+          roles: { ...base.roles, ...asMapping(addition["roles"], `${missionSource}.roles`, true) },
           steps: [...base.steps, ...extraSteps],
-          context_refs: [...new Set([...(base.context_refs ?? []), ...stringList(addition.context_refs, `${missionSource}.context_refs`, true).map((ref) => address(missionDir, ref))])],
+          context_refs: [...new Set([...(base.context_refs ?? []), ...stringList(addition["context_refs"], `${missionSource}.context_refs`, true).map((ref) => address(missionDir, ref))])],
         }, missionSource, missionDir);
       } else {
         authoredBoundary = parseBoundary({ ...addition,
-          context_refs: [...new Set([...(base.context_refs ?? []), ...stringList(addition.context_refs, `${missionSource}.context_refs`, true).map((ref) => address(missionDir, ref))])],
+          context_refs: [...new Set([...(base.context_refs ?? []), ...stringList(addition["context_refs"], `${missionSource}.context_refs`, true).map((ref) => address(missionDir, ref))])],
         }, missionSource, missionDir);
       }
       validateObligations(authoredBoundary, required, base);
-      Object.assign(graphSource, { mode: `mission-${boundary.mode}`, missionSource });
+      Object.assign(graphSource, { mode: `mission-${boundary["mode"]}`, missionSource });
     }
   } else if (boundary) {
     if (Object.hasOwn(boundary, "mode")) throw manifestError("lifecycle_override_without_profile", "Mission mode requires a project-owned profile graph");
-    authoredBoundary = parseBoundary(asMapping(boundary.workflow, `${missionPath}: lifecycle.workflow`), `${missionPath}#lifecycle.workflow`, missionDir);
+    authoredBoundary = parseBoundary(asMapping(boundary["workflow"], `${missionPath}: lifecycle.workflow`), `${missionPath}#lifecycle.workflow`, missionDir);
     Object.assign(graphSource, { mode: "legacy-mission", missionSource: `${missionPath}#lifecycle.workflow` });
   }
   if (!graphSource.profileSource) advisories.push("Legacy lifecycle: no project-owned profile graph is selected; only the authored mission or slice graph applies.");
@@ -190,8 +190,8 @@ export function compileProjectLifecycle(input: {
     const { normalizedRef, path: slicePath } = member;
     const slice = readManifest(slicePath, "slice", files);
     sources.push(digestSource("slice", slicePath, files));
-    const sliceComposition = asMapping(slice.composition, `${slicePath}: composition`);
-    const missionRef = requiredString(sliceComposition.mission, `${slicePath}: composition.mission`);
+    const sliceComposition = asMapping(slice["composition"], `${slicePath}: composition`);
+    const missionRef = requiredString(sliceComposition["mission"], `${slicePath}: composition.mission`);
     if (isAbsolute(missionRef)) {
       throw manifestError("lifecycle_path_escape", `${slicePath}: composition.mission must be relative`, { slicePath, missionRef });
     }
@@ -202,27 +202,27 @@ export function compileProjectLifecycle(input: {
 
     // A mission boundary is explicitly authored; slice SDLC never manufactures its steps.
     if (authoredBoundary || !member.active) return;
-    const execution = asMapping(slice.execution, `${slicePath}: execution`, true);
+    const execution = asMapping(slice["execution"], `${slicePath}: execution`, true);
     if (!execution) {
       unknowns.push(`${normalizedRef}: execution contract missing`);
       return;
     }
-    const stepId = optionalString(asMapping(slice.metadata, `${slicePath}: metadata`, true)?.id, `${slicePath}: metadata.id`) ?? basename(dirname(slicePath));
-    const actorRole = requiredString(execution.actor_role, `${slicePath}: execution.actor_role`);
-    const preferredTargets = stringList(execution.preferred_targets, `${slicePath}: execution.preferred_targets`, true);
+    const stepId = optionalString(asMapping(slice["metadata"], `${slicePath}: metadata`, true)?.["id"], `${slicePath}: metadata.id`) ?? basename(dirname(slicePath));
+    const actorRole = requiredString(execution["actor_role"], `${slicePath}: execution.actor_role`);
+    const preferredTargets = stringList(execution["preferred_targets"], `${slicePath}: execution.preferred_targets`, true);
     roles[actorRole] ??= preferredTargets.length > 0 ? { preferred_targets: preferredTargets } : {};
-    const dependsOn = stringList(execution.depends_on, `${slicePath}: execution.depends_on`, true);
-    const allowedExits = stringList(execution.allowed_exits, `${slicePath}: execution.allowed_exits`, true);
+    const dependsOn = stringList(execution["depends_on"], `${slicePath}: execution.depends_on`, true);
+    const allowedExits = stringList(execution["allowed_exits"], `${slicePath}: execution.allowed_exits`, true);
     const step: WorkflowStepSpec = {
       id: stepId,
       actor_role: actorRole,
-      ...(optionalString(execution.objective, `${slicePath}: execution.objective`) ? { objective: String(execution.objective) } : {}),
+      ...(optionalString(execution["objective"], `${slicePath}: execution.objective`) ? { objective: String(execution["objective"]) } : {}),
       ...(allowedExits.length > 0 ? { allowed_exits: allowedExits as WorkflowStepSpec["allowed_exits"] } : {}),
       depends_on: dependsOn,
-      ...(optionalString(execution.harness, `${slicePath}: execution.harness`) ? { harness: execution.harness as WorkflowStepSpec["harness"] } : {}),
-      ...(optionalString(execution.host, `${slicePath}: execution.host`) ? { host: String(execution.host) } : {}),
-      ...(execution.gate ? { gate: parseGate(asMapping(execution.gate, `${slicePath}: execution.gate`), `${slicePath}: execution.gate`) } : {}),
-      ...(execution.acceptance ? { acceptance: parseAcceptance(asMapping(execution.acceptance, `${slicePath}: execution.acceptance`), `${slicePath}: execution.acceptance`) } : {}),
+      ...(optionalString(execution["harness"], `${slicePath}: execution.harness`) ? { harness: execution["harness"] as WorkflowStepSpec["harness"] } : {}),
+      ...(optionalString(execution["host"], `${slicePath}: execution.host`) ? { host: String(execution["host"]) } : {}),
+      ...(execution["gate"] ? { gate: parseGate(asMapping(execution["gate"], `${slicePath}: execution.gate`), `${slicePath}: execution.gate`) } : {}),
+      ...(execution["acceptance"] ? { acceptance: parseAcceptance(asMapping(execution["acceptance"], `${slicePath}: execution.acceptance`), `${slicePath}: execution.acceptance`) } : {}),
     };
     steps.push(step);
   });
@@ -328,7 +328,7 @@ function readManifest(path: string, kind: string, files: ProjectLifecycleFiles):
   try { parsed = parseYaml(files.readText(path)); }
   catch (error) { throw manifestError("lifecycle_manifest_invalid", `${kind} manifest at ${path} is invalid YAML: ${error instanceof Error ? error.message : String(error)}`, { path, kind }); }
   const mapping = asMapping(parsed, path);
-  if (mapping.kind !== kind) throw manifestError("lifecycle_manifest_kind_mismatch", `${path}: expected kind ${kind}, got ${JSON.stringify(mapping.kind)}`, { path, expected: kind, actual: mapping.kind });
+  if (mapping["kind"] !== kind) throw manifestError("lifecycle_manifest_kind_mismatch", `${path}: expected kind ${kind}, got ${JSON.stringify(mapping["kind"])}`, { path, expected: kind, actual: mapping["kind"] });
   return mapping;
 }
 
@@ -359,9 +359,9 @@ function stringList(value: unknown, label: string, optional = false): string[] {
 
 function parseGate(m: Mapping, label: string): NonNullable<WorkflowStepSpec["gate"]> {
   knownKeys(m, ["target", "summary", "evidence_ref"], label);
-  const target = requiredString(m.target, `${label}.target`);
-  const summary = optionalString(m.summary, `${label}.summary`);
-  const evidenceRef = optionalString(m.evidence_ref, `${label}.evidence_ref`);
+  const target = requiredString(m["target"], `${label}.target`);
+  const summary = optionalString(m["summary"], `${label}.summary`);
+  const evidenceRef = optionalString(m["evidence_ref"], `${label}.evidence_ref`);
   return {
     target,
     ...(summary !== null ? { summary } : {}),
@@ -371,12 +371,12 @@ function parseGate(m: Mapping, label: string): NonNullable<WorkflowStepSpec["gat
 
 function parseAcceptance(m: Mapping, label: string): NonNullable<WorkflowStepSpec["acceptance"]> {
   knownKeys(m, ["candidate", "verdicts", "evidence_ref"], label);
-  const candidate = requiredString(m.candidate, `${label}.candidate`);
-  const verdicts = stringList(m.verdicts, `${label}.verdicts`, false);
+  const candidate = requiredString(m["candidate"], `${label}.candidate`);
+  const verdicts = stringList(m["verdicts"], `${label}.verdicts`, false);
   if (verdicts.length === 0) {
-    throw manifestError("lifecycle_field_invalid", `${label}.verdicts must be a non-empty list of strings`, { label: `${label}.verdicts`, value: m.verdicts });
+    throw manifestError("lifecycle_field_invalid", `${label}.verdicts must be a non-empty list of strings`, { label: `${label}.verdicts`, value: m["verdicts"] });
   }
-  const evidenceRef = requiredString(m.evidence_ref, `${label}.evidence_ref`);
+  const evidenceRef = requiredString(m["evidence_ref"], `${label}.evidence_ref`);
   return { candidate, verdicts, evidence_ref: evidenceRef };
 }
 

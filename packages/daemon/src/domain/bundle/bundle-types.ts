@@ -42,13 +42,13 @@ const BUNDLE_CONTROL_CHARS = new RegExp(`[${String.fromCharCode(0x00)}-${String.
 export function normalizeBundleSource(raw: unknown): BundleSourceIdentity | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const s = raw as Record<string, unknown>;
-  if (typeof s.repository !== "string" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(s.repository)
-    || typeof s.folder !== "string" || BUNDLE_CONTROL_CHARS.test(s.folder) || (s.folder !== "." && !isRelativeSafePath(s.folder))
-    || typeof s.requestedRef !== "string" || !s.requestedRef || BUNDLE_CONTROL_CHARS.test(s.requestedRef)
-    || typeof s.resolvedCommit !== "string" || !/^[a-f0-9]{40}$/.test(s.resolvedCommit)) return undefined;
-  const expected = `${s.repository}/tree/${s.resolvedCommit}${s.folder === "." ? "" : "/" + s.folder.split("/").map(encodeURIComponent).join("/")}`;
-  if (s.canonicalUrl !== expected) return undefined;
-  return { repository: s.repository, folder: s.folder, requestedRef: s.requestedRef, resolvedCommit: s.resolvedCommit, canonicalUrl: expected };
+  if (typeof s["repository"] !== "string" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(s["repository"])
+    || typeof s["folder"] !== "string" || BUNDLE_CONTROL_CHARS.test(s["folder"]) || (s["folder"] !== "." && !isRelativeSafePath(s["folder"]))
+    || typeof s["requestedRef"] !== "string" || !s["requestedRef"] || BUNDLE_CONTROL_CHARS.test(s["requestedRef"])
+    || typeof s["resolvedCommit"] !== "string" || !/^[a-f0-9]{40}$/.test(s["resolvedCommit"])) return undefined;
+  const expected = `${s["repository"]}/tree/${s["resolvedCommit"]}${s["folder"] === "." ? "" : "/" + s["folder"].split("/").map(encodeURIComponent).join("/")}`;
+  if (s["canonicalUrl"] !== expected) return undefined;
+  return { repository: s["repository"], folder: s["folder"], requestedRef: s["requestedRef"], resolvedCommit: s["resolvedCommit"], canonicalUrl: expected };
 }
 
 /**
@@ -101,13 +101,13 @@ function validateProvenanceBlock(raw: unknown, errors: string[]): void {
       errors.push(`provenance.${field} must be a string`);
     }
   }
-  if (p.source !== undefined && !normalizeBundleSource(p.source)) errors.push("provenance.source must name a credential-free GitHub folder at a full commit");
+  if (p["source"] !== undefined && !normalizeBundleSource(p["source"])) errors.push("provenance.source must name a credential-free GitHub folder at a full commit");
 }
 
 /** Serialize a typed BundleProvenance to the snake_case YAML record shape. */
 function provenanceToYamlRecord(p: BundleProvenance): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  if (p.source) out.source = p.source;
+  if (p.source) out["source"] = p.source;
   if (p.createdAt !== undefined) out["created_at"] = p.createdAt;
   if (p.sourceHost !== undefined) out["source_host"] = p.sourceHost;
   if (p.authorSession !== undefined) out["author_session"] = p.authorSession;
@@ -395,7 +395,7 @@ export function normalizeProvenanceBlock(raw: unknown): BundleProvenance | undef
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const p = raw as Record<string, unknown>;
   const result: BundleProvenance = {};
-  const source = normalizeBundleSource(p.source);
+  const source = normalizeBundleSource(p["source"]);
   if (source) result.source = source;
   if (typeof p["created_at"] === "string") result.createdAt = p["created_at"];
   if (typeof p["source_host"] === "string") result.sourceHost = p["source_host"];

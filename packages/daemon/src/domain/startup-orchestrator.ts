@@ -78,7 +78,7 @@ export function readFreshStartupPending(events: RigEventLog, nodeId: NodeId, ses
   if (!row) return "not_pending";
   const event = readStoredJsonObject(row.payload);
   if (!event) return "unreadable";
-  return event.type === "node.startup_failed" && event.sessionId === sessionId && event.freshContextPending === true ? "pending" : "not_pending";
+  return event["type"] === "node.startup_failed" && event["sessionId"] === sessionId && event["freshContextPending"] === true ? "pending" : "not_pending";
 }
 
 /** Whether a fresh delivery is pending. An unreadable newest startup event is NOT pending (never replay an uncertain

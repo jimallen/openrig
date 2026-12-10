@@ -14,7 +14,7 @@ export function validateRigSpecImport(yaml: string): ValidationResult {
   } catch (err) {
     throw new RigSpecParseError(err instanceof Error ? err.message : String(err), { cause: err });
   }
-  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).pods);
+  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>)["pods"]);
   return isPodAware ? RigSpecSchema.validate(raw) : LegacyRigSpecSchema.validate(raw);
 }
 

@@ -194,12 +194,12 @@ export function readTelemetryPage(history: TelemetryHistoryFacts, source: Teleme
                     if (JSON.stringify(candidates[++i]) !== JSON.stringify(raw))
                         conflict = true;
                 }
-                const matches = (!nodeId || raw.nodeId === nodeId) && (!rigId || raw.rigId === rigId) && (!qitemId || raw.qitemId === qitemId);
+                const matches = (!nodeId || raw["nodeId"] === nodeId) && (!rigId || raw["rigId"] === rigId) && (!qitemId || raw["qitemId"] === qitemId);
                 const record: Record<string, string | null> = { [stream === "events" ? "seq" : stream === "tenures" ? "generationOrdinal" : "transitionId"]: raw._id };
                 for (const [key, value] of Object.entries(raw))
                     if (!key.startsWith("_"))
                         record[key] = value;
-                record[stream === "tenures" ? "bootAt" : "createdAt"] = utc(raw.originalTimestamp ?? null);
+                record[stream === "tenures" ? "bootAt" : "createdAt"] = utc(raw["originalTimestamp"] ?? null);
                 const size = Buffer.byteLength(JSON.stringify(record));
                 // Reserve 16 KiB for the bounded envelope/cursors/gap details.
                 if (matches && !conflict && size <= TELEMETRY_LIMITS.recordBytes && rowBytes + size + 1 > TELEMETRY_LIMITS.responseBytes - 16 * 1024) {
@@ -220,7 +220,7 @@ export function readTelemetryPage(history: TelemetryHistoryFacts, source: Teleme
                 for (const [key, value] of Object.entries(raw))
                     if (key.startsWith("_gap_") && value)
                         gap({ code: value, id: raw._id, field: key.slice(5) });
-                if (raw.originalTimestamp !== null && !record[stream === "tenures" ? "bootAt" : "createdAt"])
+                if (raw["originalTimestamp"] !== null && !record[stream === "tenures" ? "bootAt" : "createdAt"])
                     gap({ code: "invalid_timestamp", id: raw._id });
                 if (!matches) {
                     filtered++;

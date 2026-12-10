@@ -43,7 +43,7 @@ export interface AuditFinding {
 }
 
 function isExempt(frontmatter: Record<string, unknown>, body: string): boolean {
-  if (frontmatter.status === "historical-reference") return true;
+  if (frontmatter["status"] === "historical-reference") return true;
   if (/^\s*>\s*\*?\*?legacy/im.test(body)) return true;
   return false;
 }
@@ -86,7 +86,7 @@ function scalarToString(value: unknown): string {
 }
 
 function extractVerified(frontmatter: Record<string, unknown>, skillPath: string): VerifiedStatus {
-  const topVerified = frontmatter.verified;
+  const topVerified = frontmatter["verified"];
   if (typeof topVerified === "string") {
     const match = /^(\d{4}-\d{2}-\d{2})\s+against\s+(.+)$/i.exec(topVerified.trim());
     if (match && isValidDate(match[1]!) && !isSelfReferential(match[2]!, skillPath)) {
@@ -97,9 +97,9 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
     }
   }
 
-  const meta = frontmatter.metadata as Record<string, unknown> | undefined;
-  const openrig = meta?.openrig as Record<string, unknown> | undefined;
-  const lastVerified = openrig?.last_verified;
+  const meta = frontmatter["metadata"] as Record<string, unknown> | undefined;
+  const openrig = meta?.["openrig"] as Record<string, unknown> | undefined;
+  const lastVerified = openrig?.["last_verified"];
   if (!lastVerified) return { status: "missing_verified" };
 
   const dateStr = scalarToString(lastVerified).trim();
@@ -107,7 +107,7 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
     return { status: "bare_verified", date: dateStr };
   }
 
-  const rawSource = openrig?.source_evidence ?? openrig?.sourced_from;
+  const rawSource = openrig?.["source_evidence"] ?? openrig?.["sourced_from"];
   const realSource = extractRealSource(rawSource, skillPath);
   if (!realSource) {
     return { status: "bare_verified", date: dateStr };
@@ -255,15 +255,15 @@ export function auditSkills(
   }
   const results = entries.map((entry) => {
     const fm = entry.frontmatter as Record<string, unknown>;
-    const meta = fm.metadata as Record<string, unknown> | undefined;
-    const openrig = meta?.openrig as Record<string, unknown> | undefined;
+    const meta = fm["metadata"] as Record<string, unknown> | undefined;
+    const openrig = meta?.["openrig"] as Record<string, unknown> | undefined;
 
-    const stage = openrig?.stage ? scalarToString(openrig.stage) || null : null;
+    const stage = openrig?.["stage"] ? scalarToString(openrig["stage"]) || null : null;
     const bundled = matchBundledSource(opts.files, entry.path, opts.bundledSources ?? []);
     const bundledFrom = bundled ? { plugin: bundled.plugin, version: bundled.version } : null;
     // A bundled copy's provenance is the plugin that shipped it; frontmatter values still win where present.
-    const owner = openrig?.owner ? scalarToString(openrig.owner) || null : bundled ? bundled.plugin : null;
-    const rawSourceRef = openrig?.source_ref ?? openrig?.version;
+    const owner = openrig?.["owner"] ? scalarToString(openrig["owner"]) || null : bundled ? bundled.plugin : null;
+    const rawSourceRef = openrig?.["source_ref"] ?? openrig?.["version"];
     const sourceRef = rawSourceRef
       ? scalarToString(rawSourceRef) || null
       : bundled ? `${bundled.plugin}@${bundled.version}` : null;
@@ -319,7 +319,7 @@ export function auditSkills(
 
     const state: SkillAuditEntry["state"] = exempt
       ? "exempt"
-      : fm.status === "legacy" || fm.status === "historical-reference"
+      : fm["status"] === "legacy" || fm["status"] === "historical-reference"
         ? "legacy"
         : findings.some((f) => f.class === "stale_verified" || f.class === "bare_verified")
           ? "stale"

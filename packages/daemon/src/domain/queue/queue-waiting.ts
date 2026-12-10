@@ -150,10 +150,10 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
       try {
         const parsed: unknown = JSON.parse(timer.specYaml);
         const ctx = parsed !== null && typeof parsed === "object"
-          ? (parsed as Record<string, unknown>).context
+          ? (parsed as Record<string, unknown>)["context"]
           : undefined;
         const rawState = ctx !== null && typeof ctx === "object"
-          ? (ctx as Record<string, unknown>).queue_wait
+          ? (ctx as Record<string, unknown>)["queue_wait"]
           : undefined;
         const state = rawState !== null && typeof rawState === "object"
           ? rawState as {

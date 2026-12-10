@@ -33,7 +33,7 @@ export const PARENT_SESSION_ENV_KEYS = [
  * configuration unless CLAUDECODE shows a parent Claude Code session set it. */
 export function parentSessionEnvKeys(env: Readonly<Record<string, string | undefined>>): string[] {
   const keys: string[] = [...PARENT_SESSION_ENV_KEYS];
-  if (env.CLAUDECODE) keys.push("CLAUDE_EFFORT");
+  if (env["CLAUDECODE"]) keys.push("CLAUDE_EFFORT");
   return keys.filter((key) => key in env);
 }
 

@@ -691,12 +691,12 @@ function destinationValidationError(
   loadRegistry: () => LoadResult,
 ): QueueRepositoryError {
   const teaching = destinationRefusalTeaching(session, loadRegistry);
-  if (teaching?.registryLoadError === true) {
+  if (teaching?.["registryLoadError"] === true) {
     return new QueueRepositoryError(
       "human_registry_unavailable",
       NOBODY_REGISTERED_TEACHINGS.has(teaching)
-        ? `${field} ${session} cannot be admitted because no human is registered yet: ${String(teaching.registryError)}`
-        : `${field} ${session} cannot be admitted because the human registry failed to load: ${String(teaching.registryError)}`,
+        ? `${field} ${session} cannot be admitted because no human is registered yet: ${String(teaching["registryError"])}`
+        : `${field} ${session} cannot be admitted because the human registry failed to load: ${String(teaching["registryError"])}`,
       teaching,
     );
   }

@@ -315,13 +315,13 @@ export function classifyTextAuthStatus(out: AuthProbeOutput): RuntimeAuthStatus 
  *  API-billed kernel is visible. Choosing a variant by billing method is a product rule, not made here. */
 export function classifyClaudeAuthStatus(out: AuthProbeOutput): ClaudeAuthClassification {
   const json = parseAuthStatusJson(out.stdout);
-  const authMethod = json && typeof json.authMethod === "string" && /^[A-Za-z0-9._-]{1,32}$/.test(json.authMethod)
-    ? json.authMethod
+  const authMethod = json && typeof json["authMethod"] === "string" && /^[A-Za-z0-9._-]{1,32}$/.test(json["authMethod"])
+    ? json["authMethod"]
     : undefined;
   const withMethod = (status: RuntimeAuthStatus): ClaudeAuthClassification =>
     authMethod ? { status, authMethod } : { status };
   if (out.exitCode !== 0) return withMethod("unavailable");
-  if (json && typeof json.loggedIn === "boolean") return withMethod(json.loggedIn ? "ok" : "unavailable");
+  if (json && typeof json["loggedIn"] === "boolean") return withMethod(json["loggedIn"] ? "ok" : "unavailable");
   return withMethod(classifyTextAuthStatus(out));
 }
 

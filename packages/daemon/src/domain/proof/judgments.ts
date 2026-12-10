@@ -91,10 +91,10 @@ function policyOf(dir: string, io: ScopeFsDeps, readManifest = manifest, rootOve
     for (const name of ["slice.yaml", "mission.yaml", "project.yaml"]) {
       const file = path.join(p, name), doc = readManifest(io, file);
       if (doc && Object.hasOwn(doc, "proofPolicy")) {
-        const policy = mapping(doc.proofPolicy, `${file}: proofPolicy`);
+        const policy = mapping(doc["proofPolicy"], `${file}: proofPolicy`);
         if (Object.keys(policy).some(k => k !== "judges")) throw new JudgmentError("policy_invalid", `${file}: proofPolicy supports judges only`);
-        if (!Array.isArray(policy.judges) || !policy.judges.length || policy.judges.some(x => typeof x !== "string" || !x.trim())) throw new JudgmentError("policy_invalid", `${file}: proofPolicy.judges must name authorized actors`);
-        const judges = [...new Set(policy.judges as string[])].sort();
+        if (!Array.isArray(policy["judges"]) || !policy["judges"].length || policy["judges"].some(x => typeof x !== "string" || !x.trim())) throw new JudgmentError("policy_invalid", `${file}: proofPolicy.judges must name authorized actors`);
+        const judges = [...new Set(policy["judges"] as string[])].sort();
         return { judges, source: file, revision: hash(judges) };
       }
     }
@@ -122,7 +122,7 @@ export function createProofPolicyRead(): ProofPolicyRead {
 export function readProofContract(dir: string, io: ScopeFsDeps) {
   const files = { prd: "IMPLEMENTATION-PRD.md", readme: "README.md", spec: "SPEC.md" };
   const contents = Object.fromEntries(Object.entries(files).map(([key, file]) => [key, io.readFile(path.join(dir, file))]));
-  const selected = extractProofContractSelected(contents.prd ?? null, contents.readme ?? null, contents.spec ?? null);
+  const selected = extractProofContractSelected(contents["prd"] ?? null, contents["readme"] ?? null, contents["spec"] ?? null);
   if (!selected.source || !selected.items.length) return [];
   const file = files[selected.source], section = resolveAddress(contents[selected.source]!, ["proof-contract"]);
   const logical = parseLogicalCheckboxes(section.text);
@@ -144,43 +144,43 @@ function ledger(dir: string, io: ScopeFsDeps): Judgment[] {
     const fm = raw && /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(raw);
     if (!fm) throw new JudgmentError("journal_invalid", `${home}/${name}: incomplete judgment`);
     const obj = mapping(YAML.parse(fm[1]!), name), { id, ...payload } = obj;
-    if (id !== hash(payload) || obj.version !== 1 || obj.sequence !== receipts.length + 1 || typeof obj.itemId !== "string" || typeof obj.itemRevision !== "string" || typeof obj.policyRevision !== "string" || typeof obj.actor !== "string" || typeof obj.operationId !== "string" || typeof obj.intent !== "string" || !["accept", "reject", "withdraw"].includes(String(obj.verdict)) || !Array.isArray(obj.evidence)) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed or changed judgment; inspect history`);
-    const subject = mapping(obj.subject, name);
+    if (id !== hash(payload) || obj["version"] !== 1 || obj["sequence"] !== receipts.length + 1 || typeof obj["itemId"] !== "string" || typeof obj["itemRevision"] !== "string" || typeof obj["policyRevision"] !== "string" || typeof obj["actor"] !== "string" || typeof obj["operationId"] !== "string" || typeof obj["intent"] !== "string" || !["accept", "reject", "withdraw"].includes(String(obj["verdict"])) || !Array.isArray(obj["evidence"])) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed or changed judgment; inspect history`);
+    const subject = mapping(obj["subject"], name);
     const isValidEvidence = (e: unknown): e is Evidence => {
       if (!e || typeof e !== "object") return false;
       const rec = e as Record<string, unknown>;
-      return typeof rec.ref === "string" && !!rec.ref && typeof rec.sha256 === "string" && /^[a-f0-9]{64}$/.test(rec.sha256);
+      return typeof rec["ref"] === "string" && !!rec["ref"] && typeof rec["sha256"] === "string" && /^[a-f0-9]{64}$/.test(rec["sha256"]);
     };
-    const verdict = obj.verdict === "accept" || obj.verdict === "reject" || obj.verdict === "withdraw" ? obj.verdict : null;
-    const subjectKind = subject.kind === "artifact" || subject.kind === "commit" || subject.kind === "patch-equivalent" ? subject.kind : null;
-    if (typeof obj.scope !== "string" || !obj.scope.trim() || typeof obj.itemId !== "string" || !obj.itemId.trim() || typeof obj.itemRevision !== "string" || !obj.itemRevision.trim() || typeof obj.policyRevision !== "string" || !obj.policyRevision.trim() || typeof obj.policySource !== "string" || !obj.policySource.trim() || typeof obj.actor !== "string" || !obj.actor.trim() || typeof obj.operationId !== "string" || !obj.operationId.trim() || typeof obj.intent !== "string" || !obj.intent.trim() || typeof obj.reason !== "string" || !obj.reason.trim() || typeof obj.provenance !== "string" || !obj.provenance.trim() || typeof obj.at !== "string" || !obj.at.trim() || !Number.isFinite(Date.parse(obj.at)) || !verdict || !subjectKind || typeof subject.ref !== "string" || !subject.ref.trim() || (subject.comparison !== undefined && typeof subject.comparison !== "string") || !obj.evidence.every(isValidEvidence)) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed judgment fields`);
-    if (receipts.some(r => r.operationId === obj.operationId)) throw new JudgmentError("journal_conflict", `${home}/${name}: repeated operation identity`);
-    const prior = receipts.filter(r => r.itemId === obj.itemId).at(-1);
+    const verdict = obj["verdict"] === "accept" || obj["verdict"] === "reject" || obj["verdict"] === "withdraw" ? obj["verdict"] : null;
+    const subjectKind = subject["kind"] === "artifact" || subject["kind"] === "commit" || subject["kind"] === "patch-equivalent" ? subject["kind"] : null;
+    if (typeof obj["scope"] !== "string" || !obj["scope"].trim() || typeof obj["itemId"] !== "string" || !obj["itemId"].trim() || typeof obj["itemRevision"] !== "string" || !obj["itemRevision"].trim() || typeof obj["policyRevision"] !== "string" || !obj["policyRevision"].trim() || typeof obj["policySource"] !== "string" || !obj["policySource"].trim() || typeof obj["actor"] !== "string" || !obj["actor"].trim() || typeof obj["operationId"] !== "string" || !obj["operationId"].trim() || typeof obj["intent"] !== "string" || !obj["intent"].trim() || typeof obj["reason"] !== "string" || !obj["reason"].trim() || typeof obj["provenance"] !== "string" || !obj["provenance"].trim() || typeof obj["at"] !== "string" || !obj["at"].trim() || !Number.isFinite(Date.parse(obj["at"])) || !verdict || !subjectKind || typeof subject["ref"] !== "string" || !subject["ref"].trim() || (subject["comparison"] !== undefined && typeof subject["comparison"] !== "string") || !obj["evidence"].every(isValidEvidence)) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed judgment fields`);
+    if (receipts.some(r => r.operationId === obj["operationId"])) throw new JudgmentError("journal_conflict", `${home}/${name}: repeated operation identity`);
+    const prior = receipts.filter(r => r.itemId === obj["itemId"]).at(-1);
     const previous = prior?.id ?? null;
-    if (obj.previous !== previous) throw new JudgmentError("journal_conflict", `${home}/${name}: conflicting correction lineage`);
+    if (obj["previous"] !== previous) throw new JudgmentError("journal_conflict", `${home}/${name}: conflicting correction lineage`);
     receipts.push({
       version: 1,
-      sequence: obj.sequence,
-      scope: obj.scope,
+      sequence: obj["sequence"],
+      scope: obj["scope"],
       id,
-      operationId: obj.operationId,
-      itemId: obj.itemId,
-      itemRevision: obj.itemRevision,
-      policyRevision: obj.policyRevision,
-      policySource: obj.policySource,
+      operationId: obj["operationId"],
+      itemId: obj["itemId"],
+      itemRevision: obj["itemRevision"],
+      policyRevision: obj["policyRevision"],
+      policySource: obj["policySource"],
       previous,
-      actor: obj.actor,
-      provenance: obj.provenance,
-      at: obj.at,
+      actor: obj["actor"],
+      provenance: obj["provenance"],
+      at: obj["at"],
       verdict,
-      reason: obj.reason,
-      evidence: obj.evidence,
+      reason: obj["reason"],
+      evidence: obj["evidence"],
       subject: {
         kind: subjectKind,
-        ref: subject.ref,
-        ...(subject.comparison !== undefined ? { comparison: subject.comparison } : {}),
+        ref: subject["ref"],
+        ...(subject["comparison"] !== undefined ? { comparison: subject["comparison"] } : {}),
       },
-      intent: obj.intent,
+      intent: obj["intent"],
     });
   }
   return receipts;
@@ -344,8 +344,8 @@ export function readMissionReadiness(missionDir: string, io: ProofReadFs, readPo
   try {
     const doc = manifest(io, path.join(missionDir, "mission.yaml"));
     if (!doc) return { revision: hash("legacy"), state: "legacy", slices, issues, historicalStatus };
-    const metadata = doc.metadata != null ? mapping(doc.metadata, "mission metadata") : {};
-    historicalStatus = typeof metadata.status === "string" ? metadata.status : null;
+    const metadata = doc["metadata"] != null ? mapping(doc["metadata"], "mission metadata") : {};
+    historicalStatus = typeof metadata["status"] === "string" ? metadata["status"] : null;
     const members = validateMissionComposition(doc, path.join(missionDir, "mission.yaml"), {
       exists: (p) => io.exists(p),
       isSymbolicLink: (p) => io.isSymbolicLink(p),
@@ -353,10 +353,10 @@ export function readMissionReadiness(missionDir: string, io: ProofReadFs, readPo
     }).filter(m => m.active);
     for (const member of members) {
       const dir = path.dirname(member.path), data = manifest(io, member.path);
-      const execution = data?.execution as { depends_on?: unknown } | undefined;
+      const execution = data?.["execution"] as { depends_on?: unknown } | undefined;
       const depends = execution?.depends_on ?? [];
       if (!Array.isArray(depends) || depends.some(x => typeof x !== "string")) throw new JudgmentError("dependencies_invalid", `${member.path}: execution.depends_on must be a list`);
-      const id = (data?.metadata as { id?: unknown } | undefined)?.id ?? path.basename(dir);
+      const id = (data?.["metadata"] as { id?: unknown } | undefined)?.id ?? path.basename(dir);
       if (typeof id !== "string" || !id || slices.some(s => s.id === id)) throw new JudgmentError("dependency_identity", `${member.path}: missing or repeated slice identity`);
       slices.push({ scope: path.basename(dir), id, readiness: readSliceReadiness(dir, io, readPolicy, root), dependsOn: depends as string[], eligible: null });
     }

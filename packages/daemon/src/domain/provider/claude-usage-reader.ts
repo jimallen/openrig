@@ -152,9 +152,9 @@ function validRateLimits(value: unknown): ClaudeStatuslineReading | undefined {
     const raw = source[key];
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const window = raw as Record<string, unknown>;
-    if (typeof window.usedPercent === "number" && Number.isFinite(window.usedPercent)
-      && typeof window.resetsAt === "string") {
-      reading[key] = { usedPercent: window.usedPercent, resetsAt: window.resetsAt };
+    if (typeof window["usedPercent"] === "number" && Number.isFinite(window["usedPercent"])
+      && typeof window["resetsAt"] === "string") {
+      reading[key] = { usedPercent: window["usedPercent"], resetsAt: window["resetsAt"] };
     }
   }
   return reading.five_hour || reading.seven_day ? reading : undefined;

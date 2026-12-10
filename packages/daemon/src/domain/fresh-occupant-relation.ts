@@ -27,10 +27,10 @@ export function freshOccupantRelations(generations: ReadonlyArray<{ nodeId: Node
       if (row.nodeId && current.has(row.nodeId)) relation[row.nodeId] = null;
       continue;
     }
-    if (typeof event.nodeId !== "string") continue;
-    const eventNodeId = mintNodeId(event.nodeId); // the id a stored event names: the text becomes a NodeId here
-    if (!current.has(eventNodeId) || event.newGeneration !== current.get(eventNodeId)) continue;
-    const id = typeof event.sessionId === "string" && event.sessionId ? event.sessionId : null;
+    if (typeof event["nodeId"] !== "string") continue;
+    const eventNodeId = mintNodeId(event["nodeId"]); // the id a stored event names: the text becomes a NodeId here
+    if (!current.has(eventNodeId) || event["newGeneration"] !== current.get(eventNodeId)) continue;
+    const id = typeof event["sessionId"] === "string" && event["sessionId"] ? event["sessionId"] : null;
     if (Object.prototype.hasOwnProperty.call(relation, eventNodeId) && relation[eventNodeId] !== id) {
       relation[eventNodeId] = null; // contradictory current effects remain unavailable
     } else relation[eventNodeId] = id;

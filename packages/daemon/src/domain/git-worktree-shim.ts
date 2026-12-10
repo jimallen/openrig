@@ -372,8 +372,8 @@ export async function ensureGitWorktreeShim(openrigHome: string, files: ShimFile
 
 /** Seat PATH: shim first. Inert when the caller's PATH is absent (tests). */
 export function withWorktreeShimPath(env: Record<string, string>, openrigHome: string): void {
-  if (typeof env.PATH === "string") {
-    env.PATH = shimDir(openrigHome) + path.delimiter + env.PATH;
+  if (typeof env["PATH"] === "string") {
+    env["PATH"] = shimDir(openrigHome) + path.delimiter + env["PATH"];
   }
 }
 

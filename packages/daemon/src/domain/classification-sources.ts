@@ -43,7 +43,7 @@ export function classificationSources(
     const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
     const parsedFront: unknown = front ? parse(front[1]!) : undefined;
     const id: unknown = parsedFront !== null && typeof parsedFront === "object" && !Array.isArray(parsedFront)
-      ? (parsedFront as Record<string, unknown>).id
+      ? (parsedFront as Record<string, unknown>)["id"]
       : undefined;
     if (typeof id !== "string" || !(missionId ? isSliceDotId(id) && id.startsWith(missionId + ".") : isMissionDotId(id))) {
       throw Error(`canonical ${missionId ? "slice" : "mission"} ID unavailable: ${source}`);

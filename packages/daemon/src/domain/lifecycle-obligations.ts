@@ -10,7 +10,7 @@ export interface LifecycleObligation {
 }
 
 export function requiredLifecycleSteps(binding: Record<string, unknown> | null): string[] {
-  const graph = binding?.graphSource as { requiredSteps?: unknown } | undefined;
+  const graph = binding?.["graphSource"] as { requiredSteps?: unknown } | undefined;
   return Array.isArray(graph?.requiredSteps)
     ? graph.requiredSteps.filter((id): id is string => typeof id === "string") : [];
 }
@@ -21,7 +21,7 @@ export function lifecycleObligations(
   instances: WorkflowInstances, instanceId: string, binding: Record<string, unknown> | null,
   steps: Pick<WorkflowStepSpec, "id">[], frontier: string[],
 ): LifecycleObligation[] {
-  const graph = binding?.graphSource as { requiredSteps?: unknown } | undefined;
+  const graph = binding?.["graphSource"] as { requiredSteps?: unknown } | undefined;
   if (!Array.isArray(graph?.requiredSteps)) return [];
   const required = requiredLifecycleSteps(binding);
   const { closures: trails, packets } = instances.readLifecycleObligationFacts(instanceId);

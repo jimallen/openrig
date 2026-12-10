@@ -175,8 +175,8 @@ export class OperatingPostureService {
       }
       const projectPath = join(projectRoot, "project.yaml");
       const project = yamlFile(this.files, projectPath)!;
-      const projectMeta = asRecord(project.metadata);
-      const projectId = projectMeta?.id ?? projectMeta?.name ?? project.project;
+      const projectMeta = asRecord(project["metadata"]);
+      const projectId = projectMeta?.["id"] ?? projectMeta?.["name"] ?? project["project"];
       merge("projectId", projectId, projectPath);
       if (!ctx.projectId) throw new Error("project identity missing");
       requiredSegment(ctx.projectId, "project");
@@ -185,8 +185,8 @@ export class OperatingPostureService {
       if (ctx.missionId) {
         requiredSegment(ctx.missionId, "mission");
         const workNodeFiles = { readdir: (d: string) => this.files.readdir(d), readText: (p: string) => this.files.readText(p) };
-        const projectMissions = asRecord(project.missions);
-        const rawMissionsRoot = projectMissions?.root ?? "missions";
+        const projectMissions = asRecord(project["missions"]);
+        const rawMissionsRoot = projectMissions?.["root"] ?? "missions";
         if (typeof rawMissionsRoot !== "string") throw new Error("invalid missions.root in " + projectPath);
         const missions = inside(this.files, projectRoot, resolve(projectRoot, rawMissionsRoot));
         const matches = resolveWorkNodeDirs(missions, ctx.missionId, workNodeFiles);
@@ -196,10 +196,10 @@ export class OperatingPostureService {
         ctx.paths.mission = missionRoot;
         const missionPath = join(missionRoot, "mission.yaml");
         const mission = yamlFile(this.files, missionPath)!;
-        const missionMeta = asRecord(mission.metadata);
-        const missionRelease = asRecord(mission.release);
-        if (missionMeta?.name && missionMeta.name !== ctx.missionId) throw new Error("mission manifest identity conflicts with directory");
-        const phase = missionRelease?.phase ?? missionMeta?.status;
+        const missionMeta = asRecord(mission["metadata"]);
+        const missionRelease = asRecord(mission["release"]);
+        if (missionMeta?.["name"] && missionMeta["name"] !== ctx.missionId) throw new Error("mission manifest identity conflicts with directory");
+        const phase = missionRelease?.["phase"] ?? missionMeta?.["status"];
         if (typeof phase !== "string" || !phase) throw new Error("mission phase/status missing");
         if (!ctx.phase.value) ctx.phase = { value: phase, source: missionPath };
         ctx.sources.push(missionPath);
@@ -213,12 +213,12 @@ export class OperatingPostureService {
           const spec = this.files.readText(specPath);
           if (Buffer.byteLength(spec) > 65536) throw new Error("slice source exceeds 64 KiB");
           const fm = parseFrontmatter(spec);
-          if (typeof fm.id !== "string" || !fm.id) throw new Error("slice identity missing");
-          requiredSegment(fm.id, "slice");
-          if (fm.mission && fm.mission !== ctx.missionId) throw new Error("slice mission identity conflicts");
+          if (typeof fm["id"] !== "string" || !fm["id"]) throw new Error("slice identity missing");
+          requiredSegment(fm["id"], "slice");
+          if (fm["mission"] && fm["mission"] !== ctx.missionId) throw new Error("slice mission identity conflicts");
           // The workstream is the existing authored work node, qualified by its project and mission.
-          ctx.workstreamId = ctx.projectId + "/" + ctx.missionId + "/" + fm.id;
-          if (!ctx.phase.source?.startsWith("workflow:")) ctx.phase = { value: typeof fm.stage === "string" ? fm.stage : typeof fm.status === "string" ? fm.status : null, source: specPath };
+          ctx.workstreamId = ctx.projectId + "/" + ctx.missionId + "/" + fm["id"];
+          if (!ctx.phase.source?.startsWith("workflow:")) ctx.phase = { value: typeof fm["stage"] === "string" ? fm["stage"] : typeof fm["status"] === "string" ? fm["status"] : null, source: specPath };
           ctx.sources.push(specPath);
         }
       }

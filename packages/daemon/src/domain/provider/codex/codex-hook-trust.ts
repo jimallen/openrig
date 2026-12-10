@@ -112,9 +112,9 @@ export function computeCodexHookTrust(
     timeout: input.timeoutSec,
     async: false,
   };
-  if (input.statusMessage != null) handler.statusMessage = input.statusMessage;
+  if (input.statusMessage != null) handler["statusMessage"] = input.statusMessage;
   const identity: Record<string, unknown> = { event_name: label, hooks: [handler] };
-  if (input.matcher != null) identity.matcher = input.matcher;
+  if (input.matcher != null) identity["matcher"] = input.matcher;
 
   const serialized = JSON.stringify(canonicalizeJsonValue(identity));
   const hex = createHash("sha256").update(serialized, "utf8").digest("hex");

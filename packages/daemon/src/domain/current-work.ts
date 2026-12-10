@@ -84,21 +84,21 @@ export function deriveRole(
     if (!saved) return { state: "no-record", files: [] };
     const entries: unknown = saved.entries;
     if (!Array.isArray(entries) || entries.some(entry => !entry || typeof entry !== "object"
-      || Array.isArray(entry) || ((entry as Record<string, unknown>).orientation !== undefined && (entry as Record<string, unknown>).orientation !== "role"))) {
+      || Array.isArray(entry) || ((entry as Record<string, unknown>)["orientation"] !== undefined && (entry as Record<string, unknown>)["orientation"] !== "role"))) {
       return unknown("malformed startup record");
     }
-    const marked = (entries as Array<Record<string, unknown>>).filter(entry => entry.orientation === "role");
+    const marked = (entries as Array<Record<string, unknown>>).filter(entry => entry["orientation"] === "role");
     const validMarked: Array<{ path: string; absolutePath: string; ownerRoot: string }> = [];
     for (const entry of marked) {
       if (
-        typeof entry.path !== "string" || !entry.path.trim()
-        || typeof entry.absolutePath !== "string" || !entry.absolutePath.trim()
-        || typeof entry.ownerRoot !== "string" || !entry.ownerRoot.trim()
-        || !path.isAbsolute(entry.absolutePath) || !path.isAbsolute(entry.ownerRoot)
+        typeof entry["path"] !== "string" || !entry["path"].trim()
+        || typeof entry["absolutePath"] !== "string" || !entry["absolutePath"].trim()
+        || typeof entry["ownerRoot"] !== "string" || !entry["ownerRoot"].trim()
+        || !path.isAbsolute(entry["absolutePath"]) || !path.isAbsolute(entry["ownerRoot"])
       ) {
         return unknown("malformed role binding");
       }
-      validMarked.push({ path: entry.path, absolutePath: entry.absolutePath, ownerRoot: entry.ownerRoot });
+      validMarked.push({ path: entry["path"], absolutePath: entry["absolutePath"], ownerRoot: entry["ownerRoot"] });
     }
     const exists = (p: string) => { try { return files.isFile(p); } catch { return false; } };
     const roleFiles: RoleOrientation["files"] = validMarked.map(entry => {

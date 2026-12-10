@@ -249,7 +249,7 @@ export class BootstrapOrchestrator {
 
           try {
             const parsedSpec = parsePodBundleManifest(rawYaml) as Record<string, unknown>;
-            const context = this.bundleInstallFacts.contextOf(typeof parsedSpec?.name === "string" ? parsedSpec.name : "", {
+            const context = this.bundleInstallFacts.contextOf(typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "", {
               name: podSource.manifest.name, version: podSource.manifest.version, source: sourceRef,
             }, lifecycleHeldOf(this.deps.podInstantiator?.["deps"]?.tmuxAdapter));
             // The refusal's own ways forward replace the context's "retry to replace the stopped team" for a crashed team (plan and apply).
@@ -269,8 +269,8 @@ export class BootstrapOrchestrator {
               // plan says the same thing as a warning, so it does not promise a replacement apply will refuse.
               if (opts.onExisting !== "fresh") {
                 const repo = this.deps.rigRepo;
-                const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, typeof parsedSpec?.name === "string" ? parsedSpec.name : "",
-                  repo.findUnarchivedRigsByName(typeof parsedSpec?.name === "string" ? parsedSpec.name : "").map((rig) => rig.id),
+                const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "",
+                  repo.findUnarchivedRigsByName(typeof parsedSpec?.["name"] === "string" ? parsedSpec["name"] : "").map((rig) => rig.id),
                   { targetRoot: opts.targetRoot ? nodePath.resolve(opts.targetRoot) : undefined, canonicalTargetRoot: opts.targetRoot ? realOfNearestExisting(this.deps.bundleIo.reader, opts.targetRoot) : undefined,
                     installRootOf: (rigId) => repo.getRigInstallRoot(rigId) });
                 if (refusal && mode === "plan") {

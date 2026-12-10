@@ -111,17 +111,17 @@ const HELD_REMEDY = "Remedy: attach a live watchdog id, arm an atomic timer, or 
 function parseWake(value: unknown): ParkWakeDiagnosis | null {
   if (!value || typeof value !== "object") return null;
   const wake = value as Record<string, unknown>;
-  if (!(["watchdog", "timer", "blocker"] as unknown[]).includes(wake.kind)) return null;
-  if (typeof wake.ref !== "string" || typeof wake.live !== "boolean") return null;
+  if (!(["watchdog", "timer", "blocker"] as unknown[]).includes(wake["kind"])) return null;
+  if (typeof wake["ref"] !== "string" || typeof wake["live"] !== "boolean") return null;
   return {
-    kind: wake.kind as ParkWakeDiagnosis["kind"],
-    ref: wake.ref,
-    live: wake.live,
-    phase: wake.phase === "armed" || wake.phase === "fired" ? wake.phase : undefined,
-    deliveryStatus: typeof wake.deliveryStatus === "string" ? wake.deliveryStatus : null,
-    unconsumed: wake.unconsumed === true,
-    ...(wake.recoveryOwner === "queue-stuck-sweep" ? { recoveryOwner: "queue-stuck-sweep" as const } : {}),
-    ...(typeof wake.expiresAt === "string" ? { expiresAt: wake.expiresAt } : {}),
+    kind: wake["kind"] as ParkWakeDiagnosis["kind"],
+    ref: wake["ref"],
+    live: wake["live"],
+    phase: wake["phase"] === "armed" || wake["phase"] === "fired" ? wake["phase"] : undefined,
+    deliveryStatus: typeof wake["deliveryStatus"] === "string" ? wake["deliveryStatus"] : null,
+    unconsumed: wake["unconsumed"] === true,
+    ...(wake["recoveryOwner"] === "queue-stuck-sweep" ? { recoveryOwner: "queue-stuck-sweep" as const } : {}),
+    ...(typeof wake["expiresAt"] === "string" ? { expiresAt: wake["expiresAt"] } : {}),
   };
 }
 

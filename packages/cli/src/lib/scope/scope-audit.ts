@@ -188,7 +188,7 @@ function parseStatusFromFrontmatter(raw: string | null): string | null {
   try {
     const parsed: unknown = YAML.parse(raw);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const status = (parsed as Record<string, unknown>).status;
+      const status = (parsed as Record<string, unknown>)["status"];
       return typeof status === "string" ? status : null;
     }
   } catch {
@@ -234,11 +234,11 @@ function c1ArtifactProblems(frontmatterRaw: string | null): string[] | null {
   const problems: string[] = [];
   const missing = C1_REQUIRED_FIELDS.filter((f) => typeof fm[f] !== "string" || fm[f].trim().length === 0);
   if (missing.length > 0) problems.push(`missing field(s): ${missing.join(", ")}`);
-  if (typeof fm.artifact_type === "string" && !(C1_ARTIFACT_TYPES as readonly string[]).includes(fm.artifact_type)) {
-    problems.push(`artifact_type '${fm.artifact_type}' not in closed set (${C1_ARTIFACT_TYPES.join(" | ")})`);
+  if (typeof fm["artifact_type"] === "string" && !(C1_ARTIFACT_TYPES as readonly string[]).includes(fm["artifact_type"])) {
+    problems.push(`artifact_type '${fm["artifact_type"]}' not in closed set (${C1_ARTIFACT_TYPES.join(" | ")})`);
   }
-  if (typeof fm.verdict === "string" && !(C1_VERDICTS as readonly string[]).includes(fm.verdict)) {
-    problems.push(`verdict '${fm.verdict}' not in closed set (${C1_VERDICTS.join(" | ")})`);
+  if (typeof fm["verdict"] === "string" && !(C1_VERDICTS as readonly string[]).includes(fm["verdict"])) {
+    problems.push(`verdict '${fm["verdict"]}' not in closed set (${C1_VERDICTS.join(" | ")})`);
   }
   return problems.length > 0 ? problems : null;
 }
@@ -337,7 +337,7 @@ export function classifyScopeItem(input: ScopeAuditInput): ScopeAuditResult {
         ? parsed as Record<string, unknown>
         : {};
       parsedFrontmatter = fm;
-      const id = typeof fm.id === "string" ? fm.id : null;
+      const id = typeof fm["id"] === "string" ? fm["id"] : null;
 
       if (!id) {
         findings.push({
@@ -418,8 +418,8 @@ export function classifyScopeItem(input: ScopeAuditInput): ScopeAuditResult {
     // audit command flips its exit code on HIGH findings only, and these
     // are low/info by construction — they record and advise, never gate.
     // Inert when the caller provided no content context (undefined inputs).
-    const frontmatterIntent = typeof parsedFrontmatter.intent === "string"
-      && parsedFrontmatter.intent.trim().length > 0;
+    const frontmatterIntent = typeof parsedFrontmatter["intent"] === "string"
+      && parsedFrontmatter["intent"].trim().length > 0;
     const currentSpec = input.nodeFileName === "SPEC.md"
       || (input.nodeFileName === undefined && frontmatterIntent);
     const nodeFileName = currentSpec ? "SPEC.md" : "README.md";

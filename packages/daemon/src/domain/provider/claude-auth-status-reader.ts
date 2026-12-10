@@ -53,7 +53,7 @@ const stringOrNull = (value: unknown): string | null => (typeof value === "strin
 
 /** The `claude` executable on the reader's own PATH, as an absolute path, or null. */
 export function resolveClaudeExecutable(env: NodeJS.ProcessEnv, files: ClaudeExecutableFiles): string | null {
-  for (const dir of (env.PATH ?? "").split(path.delimiter)) {
+  for (const dir of (env["PATH"] ?? "").split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, programOfNative("claude-code"));
     if (files.isExecutableFile(candidate)) return path.resolve(candidate);
@@ -70,10 +70,10 @@ export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: Host
     if (key.startsWith("OPENRIG_") || key.startsWith("RIGGED_") || key.startsWith("CLAUDE_CODE_")) continue;
     env[key] = value;
   }
-  if (options.launchPath) env.PATH = options.launchPath;
-  if (options.home) env.HOME = options.home;
-  if (options.claudeConfigDir) env.CLAUDE_CONFIG_DIR = options.claudeConfigDir;
-  env.DISABLE_AUTOUPDATER = "1";
+  if (options.launchPath) env["PATH"] = options.launchPath;
+  if (options.home) env["HOME"] = options.home;
+  if (options.claudeConfigDir) env["CLAUDE_CONFIG_DIR"] = options.claudeConfigDir;
+  env["DISABLE_AUTOUPDATER"] = "1";
   return env;
 }
 
@@ -95,19 +95,19 @@ export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<Host
     if (r.code !== 0) {
       // Facts come only from a command that succeeded. The one exception is Claude's documented logged-out answer:
       // exit 1 exactly. Any other exit (9, a signal...) is an unexpected failure, whatever the JSON says.
-      if (!r.signal && r.code === 1 && isRecord(parsed) && parsed.loggedIn === false) {
+      if (!r.signal && r.code === 1 && isRecord(parsed) && parsed["loggedIn"] === false) {
         return fail("not_logged_in", `claude auth status reports no login (exit ${r.code ?? "?"})`);
       }
       return fail("auth_status_failed", `claude auth status failed (${r.signal ? `signal ${r.signal}` : `exit ${r.code ?? "?"}`})`);
     }
     if (!isRecord(parsed)) return fail("auth_status_failed", "claude auth status returned no JSON (exit 0)");
     const auth: ClaudeAuthFacts = {
-      loggedIn: parsed.loggedIn === true,
-      authMethod: stringOrNull(parsed.authMethod),
-      email: stringOrNull(parsed.email),
-      orgId: stringOrNull(parsed.orgId),
-      orgName: stringOrNull(parsed.orgName),
-      subscriptionType: stringOrNull(parsed.subscriptionType),
+      loggedIn: parsed["loggedIn"] === true,
+      authMethod: stringOrNull(parsed["authMethod"]),
+      email: stringOrNull(parsed["email"]),
+      orgId: stringOrNull(parsed["orgId"]),
+      orgName: stringOrNull(parsed["orgName"]),
+      subscriptionType: stringOrNull(parsed["subscriptionType"]),
     };
     if (!auth.loggedIn) return fail("not_logged_in", "claude auth status reports no login");
     if (auth.authMethod !== "claude.ai") {

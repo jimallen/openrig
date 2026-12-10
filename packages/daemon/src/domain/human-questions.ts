@@ -53,31 +53,31 @@ export function parseHumanQuestions(value: unknown): HumanQuestionsParse {
   for (const [questionIndex, raw] of value.entries()) {
     const q = (raw ?? {}) as Record<string, unknown>;
     const where = `question ${questionIndex + 1}`;
-    if (typeof q.id !== "string" || !ID_PATTERN.test(q.id)) return fail(`${where}: ${ID_RULE}`);
-    if (questionIds.has(q.id)) return fail(`${where}: duplicate question id "${q.id}".`);
-    questionIds.add(q.id);
-    if (typeof q.question !== "string" || !q.question.trim()) return fail(`${where}: question text is required.`);
-    if (q.question.length > MAX_QUESTION_TEXT) return fail(`${where}: question text is over ${MAX_QUESTION_TEXT} characters.`);
-    if (!Array.isArray(q.options) || q.options.length < MIN_OPTIONS || q.options.length > MAX_OPTIONS) {
+    if (typeof q["id"] !== "string" || !ID_PATTERN.test(q["id"])) return fail(`${where}: ${ID_RULE}`);
+    if (questionIds.has(q["id"])) return fail(`${where}: duplicate question id "${q["id"]}".`);
+    questionIds.add(q["id"]);
+    if (typeof q["question"] !== "string" || !q["question"].trim()) return fail(`${where}: question text is required.`);
+    if (q["question"].length > MAX_QUESTION_TEXT) return fail(`${where}: question text is over ${MAX_QUESTION_TEXT} characters.`);
+    if (!Array.isArray(q["options"]) || q["options"].length < MIN_OPTIONS || q["options"].length > MAX_OPTIONS) {
       return fail(`${where}: give ${MIN_OPTIONS} to ${MAX_OPTIONS} options.`);
     }
     const optionIds = new Set<string>();
     const options: HumanQuestionOption[] = [];
     let recommended = 0;
-    for (const [optionIndex, rawOption] of q.options.entries()) {
+    for (const [optionIndex, rawOption] of q["options"].entries()) {
       const o = (rawOption ?? {}) as Record<string, unknown>;
       const optionWhere = `${where} option ${optionIndex + 1}`;
-      if (typeof o.id !== "string" || !ID_PATTERN.test(o.id)) return fail(`${optionWhere}: ${ID_RULE}`);
-      if (optionIds.has(o.id)) return fail(`${optionWhere}: duplicate option id "${o.id}".`);
-      optionIds.add(o.id);
-      if (typeof o.label !== "string" || !o.label.trim()) return fail(`${optionWhere}: label is required.`);
-      if (o.label.length > MAX_OPTION_LABEL) return fail(`${optionWhere}: label is over Slack's ${MAX_OPTION_LABEL}-character button limit.`);
-      if (o.recommended != null && typeof o.recommended !== "boolean") return fail(`${optionWhere}: recommended must be true or false.`);
-      if (o.recommended) recommended++;
-      options.push(o.recommended ? { id: o.id, label: o.label, recommended: true } : { id: o.id, label: o.label });
+      if (typeof o["id"] !== "string" || !ID_PATTERN.test(o["id"])) return fail(`${optionWhere}: ${ID_RULE}`);
+      if (optionIds.has(o["id"])) return fail(`${optionWhere}: duplicate option id "${o["id"]}".`);
+      optionIds.add(o["id"]);
+      if (typeof o["label"] !== "string" || !o["label"].trim()) return fail(`${optionWhere}: label is required.`);
+      if (o["label"].length > MAX_OPTION_LABEL) return fail(`${optionWhere}: label is over Slack's ${MAX_OPTION_LABEL}-character button limit.`);
+      if (o["recommended"] != null && typeof o["recommended"] !== "boolean") return fail(`${optionWhere}: recommended must be true or false.`);
+      if (o["recommended"]) recommended++;
+      options.push(o["recommended"] ? { id: o["id"], label: o["label"], recommended: true } : { id: o["id"], label: o["label"] });
     }
     if (recommended > 1) return fail(`${where}: mark at most one option as recommended.`);
-    questions.push({ id: q.id, question: q.question, options });
+    questions.push({ id: q["id"], question: q["question"], options });
   }
   return { ok: true, questions };
 }

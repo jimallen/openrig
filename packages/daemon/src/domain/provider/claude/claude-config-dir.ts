@@ -59,7 +59,7 @@ export function normalizeClaudeConfigDir(raw: unknown, home: string | undefined)
 
 /** The daemon's HOME, as the launch environment gives it to seats. */
 export function daemonHomeForClaudeConfigDir(env: HostEnvVars): string | undefined {
-  return env.HOME;
+  return env["HOME"];
 }
 
 /** Launch-time check: the stored home must still be a directory. OpenRig never creates one: a new home has no login. */

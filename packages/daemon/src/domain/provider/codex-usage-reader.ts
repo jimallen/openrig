@@ -69,7 +69,7 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
       onResponse: (message, send) => {
         if (message.error !== undefined) {
           const method = message.id === 1 ? "initialize" : message.id === 2 ? "account/read" : "account/rateLimits/read";
-          const text = isRecord(message.error) && typeof message.error.message === "string" ? `: ${message.error.message.split("\n")[0]}` : "";
+          const text = isRecord(message.error) && typeof message.error["message"] === "string" ? `: ${message.error["message"].split("\n")[0]}` : "";
           return fail("rpc_error", `codex app-server returned an error for ${method}${text}`);
         }
         if (message.id === 1) {

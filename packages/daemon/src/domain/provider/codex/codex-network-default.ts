@@ -43,32 +43,32 @@ const no = (reason: string): CodexNetworkDecision => ({ apply: false, reason });
  * the effective value are checked too, and anything unrecognized adds nothing.
  */
 export function decideCodexNetworkDefault(configRead: unknown, requirementsRead: unknown): CodexNetworkDecision {
-  if (!isRecord(configRead) || !isRecord(configRead.config) || !isRecord(configRead.origins)) {
+  if (!isRecord(configRead) || !isRecord(configRead["config"]) || !isRecord(configRead["origins"])) {
     return no("config/read returned an unrecognized shape");
   }
   const { config, origins } = configRead;
   const sandboxOrigin = origins["sandbox_mode"];
-  if (config.sandbox_mode !== "workspace-write" || !isRecord(sandboxOrigin) || !isRecord(sandboxOrigin.name)
-    || sandboxOrigin.name.type !== "sessionFlags") {
+  if (config["sandbox_mode"] !== "workspace-write" || !isRecord(sandboxOrigin) || !isRecord(sandboxOrigin["name"])
+    || sandboxOrigin["name"]["type"] !== "sessionFlags") {
     return no("the effective sandbox is not OpenRig's workspace-write launch flag");
   }
-  if (config.profile != null) return no("a Codex configuration profile is selected");
-  if (config.default_permissions != null) return no("a Codex permission profile is selected");
+  if (config["profile"] != null) return no("a Codex configuration profile is selected");
+  if (config["default_permissions"] != null) return no("a Codex permission profile is selected");
   if ("sandbox_workspace_write.network_access" in origins || "sandbox_workspace_write" in origins) {
     return no("network access is set explicitly in Codex configuration");
   }
-  const workspaceWrite = config.sandbox_workspace_write;
+  const workspaceWrite = config["sandbox_workspace_write"];
   if (workspaceWrite != null) {
     if (!isRecord(workspaceWrite)) return no("config/read returned an unrecognized sandbox_workspace_write");
-    if (workspaceWrite.network_access === true) return no("network access is already on");
-    if (workspaceWrite.network_access != null && workspaceWrite.network_access !== false) {
+    if (workspaceWrite["network_access"] === true) return no("network access is already on");
+    if (workspaceWrite["network_access"] != null && workspaceWrite["network_access"] !== false) {
       return no("config/read returned an unrecognized network_access value");
     }
   }
   if (!isRecord(requirementsRead) || !("requirements" in requirementsRead)) {
     return no("configRequirements/read returned an unrecognized shape");
   }
-  const requirements = requirementsRead.requirements;
+  const requirements = requirementsRead["requirements"];
   if (requirements !== null) {
     if (!isRecord(requirements)) return no("configRequirements/read returned an unrecognized shape");
     for (const [key, value] of Object.entries(requirements)) {
@@ -146,7 +146,7 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
           return undefined;
         }
         answers.set(message.id, message);
-        if (answers.has(2) && answers.has(3)) return decideCodexNetworkDefault(answers.get(2)!.result, answers.get(3)!.result);
+        if (answers.has(2) && answers.has(3)) return decideCodexNetworkDefault(answers.get(2)!["result"], answers.get(3)!["result"]);
         return undefined;
       },
       onEnd: (end) => {

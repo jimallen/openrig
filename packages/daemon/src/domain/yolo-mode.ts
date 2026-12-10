@@ -24,7 +24,7 @@ export function yoloEnabled(
   resolvedPosture?: ResolvedLaunchPosture,
 ): boolean {
   if (resolvedPosture) return resolvedPosture === "full_bypass";
-  const v = env.OPENRIG_YOLO;
+  const v = env["OPENRIG_YOLO"];
   return v === "1" || v === "true";
 }
 
@@ -116,6 +116,6 @@ export function piTrust(
  * launch command, or "" when disabled (then the command is byte-identical to pre-OPR.0.5.3.1).
  */
 export function claudeClassicRendererEnvPrefix(env: NodeJS.ProcessEnv): string {
-  const v = env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN;
+  const v = env["OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN"];
   return v === "0" || v === "false" ? "" : "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 ";
 }

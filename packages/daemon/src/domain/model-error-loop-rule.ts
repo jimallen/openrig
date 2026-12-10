@@ -60,9 +60,9 @@ function hasExplicitEmptyContent(content: unknown): boolean {
     if (typeof part === "string" && part.trim().length > 0) return false;
     if (part === null || typeof part !== "object") continue;
     const rec = part as Record<string, unknown>;
-    if (rec.type === "text" || rec.type === "thinking") {
-      if (typeof rec.text === "string" && rec.text.trim().length > 0) return false;
-      if (typeof rec.thinking === "string" && rec.thinking.trim().length > 0) return false;
+    if (rec["type"] === "text" || rec["type"] === "thinking") {
+      if (typeof rec["text"] === "string" && rec["text"].trim().length > 0) return false;
+      if (typeof rec["thinking"] === "string" && rec["thinking"].trim().length > 0) return false;
       continue;
     }
     // Any toolCall / tool_use / image / structured content block counts as non-empty answer content.

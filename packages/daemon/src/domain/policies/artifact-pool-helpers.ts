@@ -141,7 +141,7 @@ function statusAllowed(status: string | null, pool: ArtifactPoolSpec): boolean {
  * for non-string scalars so include_statuses comparisons remain stable.
  */
 function statusFromFrontmatter(fm: Record<string, unknown>): string | null {
-  const v = fm.status;
+  const v = fm["status"];
   if (v === undefined || v === null) return null;
   if (typeof v === "string") return v;
   if (v instanceof Date) return v.toISOString();

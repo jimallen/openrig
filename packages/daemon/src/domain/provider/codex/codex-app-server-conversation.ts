@@ -26,7 +26,7 @@ export type AppServerEnd =
   | { kind: "deadline" };
 
 /** One JSON-RPC response to a request of ours: it has a numeric id and no `method` (notifications and server requests carry one). */
-export type AppServerResponse = Record<string, unknown> & { id: number };
+export type AppServerResponse = Record<string, unknown> & { id: number; result?: unknown; error?: unknown };
 
 export type SendToAppServer = (message: Record<string, unknown>) => void;
 

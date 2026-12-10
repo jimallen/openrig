@@ -91,31 +91,31 @@ function memberPath(base: string, ref: string): string | undefined {
 /** Read archive declarations only. This function has no process, filesystem, network or database dependency. */
 export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehaviour {
   const { manifest, files } = input;
-  const integrityFiles = object(object(manifest.integrity).files);
+  const integrityFiles = object(object(manifest["integrity"])["files"]);
   const digests = Object.entries(integrityFiles).filter((entry): entry is [string, string] => typeof entry[1] === "string");
   const identity: BehaviourIdentity = {
     source: input.source ?? null,
     configurationId: input.configurationId ?? null,
-    packageDigest: manifest.integrity ? packageDigest(Object.fromEntries(digests)) : null,
+    packageDigest: manifest["integrity"] ? packageDigest(Object.fromEntries(digests)) : null,
     assembler: input.assembler ?? null,
     generator: input.generator,
     compatibility: {
-      ...(text(object(manifest.compatibility).min_daemon_version) ? { minDaemonVersion: object(manifest.compatibility).min_daemon_version } : {}),
-      ...(text(object(manifest.compatibility).min_cli_version) ? { minCliVersion: object(manifest.compatibility).min_cli_version } : {}),
+      ...(text(object(manifest["compatibility"])["min_daemon_version"]) ? { minDaemonVersion: object(manifest["compatibility"])["min_daemon_version"] } : {}),
+      ...(text(object(manifest["compatibility"])["min_cli_version"]) ? { minCliVersion: object(manifest["compatibility"])["min_cli_version"] } : {}),
     },
-    statedProvenance: object(manifest.provenance),
+    statedProvenance: object(manifest["provenance"]),
     integrity: { digestValid: input.digestValid, filesVerified: input.filesVerified },
   };
   const unavailable = (reason: string): BundleBehaviour => ({
     schema: "openrig.bundle-behaviour/v1", state: "not_generated", identity, reason,
     localInspectCommand: "rig bundle inspect <archive> --json",
   });
-  if (manifest.schema_version !== 2) return unavailable("A schema-1 archive has no pods or agent refs to describe.");
+  if (manifest["schema_version"] !== 2) return unavailable("A schema-1 archive has no pods or agent refs to describe.");
   try {
-    const rigPath = memberPath("", text(manifest.rig_spec) ?? "rig.yaml");
+    const rigPath = memberPath("", text(manifest["rig_spec"]) ?? "rig.yaml");
     if (!rigPath || !files.has(rigPath)) return unavailable("The rig spec is not readable inside this archive.");
     const rig = object(parseYaml(files.get(rigPath)!));
-    if (!Array.isArray(rig.pods)) return unavailable("This archive has no pod-aware rig spec to describe.");
+    if (!Array.isArray(rig["pods"])) return unavailable("This archive has no pod-aware rig spec to describe.");
     const rigRoot = path.dirname(rigPath);
     const view: GeneratedBehaviour = {
       schema: "openrig.bundle-behaviour/v1", state: "generated", identity,
@@ -161,30 +161,30 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
       if (content === undefined) return undefined;
       return { spec: normalizeAgentSpec(parseAgentSpec(content)), dir, file };
     };
-    for (const podValue of rig.pods) {
+    for (const podValue of rig["pods"]) {
       const pod = object(podValue);
-      for (const memberValue of list(pod.members)) {
+      for (const memberValue of list(pod["members"])) {
         const member = object(memberValue);
-        const podId = text(pod.id);
-        const memberId = text(member.id);
-        const agentRef = text(member.agent_ref);
+        const podId = text(pod["id"]);
+        const memberId = text(member["id"]);
+        const agentRef = text(member["agent_ref"]);
         if (!podId || !memberId || !agentRef) return unavailable("A member is missing its pod, id or agent reference.");
         const seat = qualifyLogicalId(podId, memberId);
         const sourceRefs = [{ path: rigPath, field: `pods.${podId}.members.${memberId}` }];
         const agent = loadAgent(agentRef, rigRoot);
-        if (!agent && agentRef !== "builtin:terminal" && !text(member.runtime)) {
+        if (!agent && agentRef !== "builtin:terminal" && !text(member["runtime"])) {
           return unavailable(`Runtime for ${seat} depends on an AgentSpec that is not readable in this archive.`);
         }
-        const profileName = text(member.profile) ?? "default";
+        const profileName = text(member["profile"]) ?? "default";
         const profile = agent?.spec.profiles[profileName];
-        const runtime = text(member.runtime) ?? profile?.preferences?.runtime ?? agent?.spec.defaults?.runtime ?? (agentRef === "builtin:terminal" ? "terminal" : "claude-code");
-        const model = text(member.model) ?? profile?.preferences?.model ?? agent?.spec.defaults?.model;
-        view.team.push({ seat, pod: String(pod.id), member: String(member.id), agentRef, profile: profileName, runtime, ...(model ? { model } : {}), cwd: text(member.cwd) ?? "." });
+        const runtime = text(member["runtime"]) ?? profile?.preferences?.runtime ?? agent?.spec.defaults?.runtime ?? (agentRef === "builtin:terminal" ? "terminal" : "claude-code");
+        const model = text(member["model"]) ?? profile?.preferences?.model ?? agent?.spec.defaults?.model;
+        view.team.push({ seat, pod: String(pod["id"]), member: String(member["id"]), agentRef, profile: profileName, runtime, ...(model ? { model } : {}), cwd: text(member["cwd"]) ?? "." });
         view.needs.push({ seat, kind: "runtime", name: runtime, status: "not_checked", sourceRefs });
         if (runtime !== "terminal") view.needs.push({ seat, kind: "login", name: `${runtime}: the user's own runtime account or provider configuration`, status: "not_checked", sourceRefs });
         let posture: "floor" | "full_bypass" | "auto" | undefined;
         let policySurface: "flag" | "config" | undefined;
-        const policy = text(member.permission_policy) ?? text(rig.permission_policy);
+        const policy = text(member["permission_policy"]) ?? text(rig["permission_policy"]);
         let basis: "explicit" | "product_default" | "unresolved" = policy ? "explicit" : "product_default";
         if (policy === "builtin:yolo") { posture = "full_bypass"; policySurface = "flag"; }
         else if (policy === "builtin:auto") { posture = "auto"; policySurface = "flag"; }
@@ -195,11 +195,11 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
           const raw = p ? files.get(p) : undefined;
           const parsed = raw === undefined ? undefined : parsePolicySpec(raw);
           if (parsed && !("error" in parsed) && validatePolicySpec(parsed.frontmatter).ok) {
-            policySurface = parsed.frontmatter.surface as "flag" | "config";
-            if (policySurface === "flag") posture = parsed.frontmatter.launch_posture as "floor" | "full_bypass" | "auto";
+            policySurface = parsed.frontmatter["surface"] as "flag" | "config";
+            if (policySurface === "flag") posture = parsed.frontmatter["launch_posture"] as "floor" | "full_bypass" | "auto";
           } else { basis = "unresolved"; unknown(policy, "Permission policy could not be resolved from the archive.", sourceRefs, seat); }
         }
-        const codexProfile = text(member.codex_config_profile);
+        const codexProfile = text(member["codex_config_profile"]);
         const access = runtime === "terminal" ? "Terminal shell; no native agent permission flag"
           : basis === "unresolved" ? `unresolved policy: ${policy}`
           : runtime === "pi" ? `${posture === "full_bypass" ? "Permission prompts: off; Pi gets full resource trust (full_bypass / approve)" : "resource trust resolved at launch"}; not a native permission policy`
@@ -214,17 +214,17 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
           : runtime === "codex" ? (codexProfile ? `native profile ${codexProfile}; sandbox and approvals resolved at launch` : "workspace-write (conditional launch floor); approval policy resolved at launch")
           : "runtime-specific access; resolved at launch";
         const selection = policy && basis !== "unresolved" ? `${access}; declared policy: ${policy}` : access;
-        const hostCodexProfile = runtime === "codex" && text(member.codex_config_profile);
+        const hostCodexProfile = runtime === "codex" && text(member["codex_config_profile"]);
         const nativePermissionSurface = runtime === "claude-code" || runtime === "codex";
         const permissionPrompts = posture === "full_bypass" ? "off"
           : !nativePermissionSurface || hostCodexProfile || policySurface === "config" ? undefined
           : posture === "auto" ? (runtime === "codex" ? "on" : undefined)
           : policySurface === "flag" && posture === "floor" ? "on"
           : basis === "product_default" ? "default" : undefined;
-        view.posture.push({ seat, shellAccess: "Can run shell commands as the launching user, subject to runtime and host policy.", selection, basis, ...(permissionPrompts ? { permissionPrompts } : {}), ...(posture === "full_bypass" && nativePermissionSurface ? { nonInterruptive: "available" as const, ...(typeof rig.non_interruptive === "boolean" ? { nonInterruptiveDefault: rig.non_interruptive } : {}) } : {}),
-          ...(posture === "full_bypass" && runtime === "claude-code" && rig.non_interruptive !== true ? { firstRunWarnings: { claudeBypass: "harness_asks_once" as const } } : {}),
+        view.posture.push({ seat, shellAccess: "Can run shell commands as the launching user, subject to runtime and host policy.", selection, basis, ...(permissionPrompts ? { permissionPrompts } : {}), ...(posture === "full_bypass" && nativePermissionSurface ? { nonInterruptive: "available" as const, ...(typeof rig["non_interruptive"] === "boolean" ? { nonInterruptiveDefault: rig["non_interruptive"] } : {}) } : {}),
+          ...(posture === "full_bypass" && runtime === "claude-code" && rig["non_interruptive"] !== true ? { firstRunWarnings: { claudeBypass: "harness_asks_once" as const } } : {}),
           nativeEffect: "unknown", sourceRefs });
-        const managedBlocksObj = object(rig.managed_blocks);
+        const managedBlocksObj = object(rig["managed_blocks"]);
         if (runtime === "claude-code") {
           const managed = text(managedBlocksObj["claude-code"]) ?? "CLAUDE.md";
           write(seat, "managed_guidance", "seat_cwd", managed, sourceRefs, "merge managed blocks");
@@ -311,62 +311,62 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
             }
           }
         } else if (agentRef !== "builtin:terminal") unknown(agentRef, "AgentSpec is not readable in this archive; its selected resources are unknown.", sourceRefs, seat);
-        if (text(rig.culture_file)) {
-          const fact = fileFact(seat, "culture", String(rig.culture_file), rigRoot, [{ path: rigPath, field: "culture_file" }]);
+        if (text(rig["culture_file"])) {
+          const fact = fileFact(seat, "culture", String(rig["culture_file"]), rigRoot, [{ path: rigPath, field: "culture_file" }]);
           const content = fact.resolution === "archive" ? files.get(fact.pathOrRef) : undefined;
           view.toldFiles.push({ ...fact, delivery: content === undefined ? "auto" : resolveConcreteHint(fact.pathOrRef, content) });
         }
         // These overlays use the RigSpec directory, unlike AgentSpec/profile startup.
-        for (const [raw, field] of [[rig.startup, "startup"], [pod.startup, `pods.${podId}.startup`], [member.startup, `pods.${podId}.members.${memberId}.startup`]] as const) {
+        for (const [raw, field] of [[rig["startup"], "startup"], [pod["startup"], `pods.${podId}.startup`], [member["startup"], `pods.${podId}.members.${memberId}.startup`]] as const) {
           if (raw) startup(normalizeAgentSpec({ name: "overlay", version: "1", startup: raw }).startup, rigRoot, [{ path: rigPath, field }]);
         }
-        if (member.session_source || member.starter_ref) unknown(seat, "Prior conversation, starter and rebuild inputs are resolved at launch.", sourceRefs, seat);
+        if (member["session_source"] || member["starter_ref"]) unknown(seat, "Prior conversation, starter and rebuild inputs are resolved at launch.", sourceRefs, seat);
         // Declared Codex MCP servers: a program Codex starts for the seat, on the installing host, at
         // every launch of a seat instance that an operator switched on (`rig seat set-mcp`). Off by default.
-        for (const [name, server] of Object.entries(object(member.mcp_servers))) {
-          const command = text(object(server).command);
+        for (const [name, server] of Object.entries(object(member["mcp_servers"]))) {
+          const command = text(object(server)["command"]);
           view.alsoRuns.push({ seat, kind: "codex_mcp_server", pathOrRef: command ?? name, resolution: "host_at_launch",
             trigger: `Codex MCP server "${name}"; off by default, started at each launch of a seat instance switched on with rig seat set-mcp; runs outside Codex's sandbox with the user's rights`,
             sourceRefs: [{ path: rigPath, field: `pods.${podId}.members.${memberId}.mcp_servers.${name}` }] });
         }
       }
     }
-    if (rig.services) {
-      const services = object(rig.services);
+    if (rig["services"]) {
+      const services = object(rig["services"]);
       const refs = [{ path: rigPath, field: "services" }];
-      view.alsoRuns.push({ ...fileFact(undefined, "services", text(services.compose_file) ?? "compose.yaml", rigRoot, refs), trigger: "before agent launch; existing health checks still apply" });
+      view.alsoRuns.push({ ...fileFact(undefined, "services", text(services["compose_file"]) ?? "compose.yaml", rigRoot, refs), trigger: "before agent launch; existing health checks still apply" });
       view.needs.push({ kind: "tool", name: "Docker Compose and the declared services", status: "not_checked", sourceRefs: refs });
-      for (const hook of list(services.checkpoints)) {
+      for (const hook of list(services["checkpoints"])) {
         for (const field of ["export_command", "import_command"]) {
           const command = text(object(hook)[field]);
           if (command) view.alsoRuns.push({ kind: "service_checkpoint", pathOrRef: command, resolution: "archive", trigger: field, sourceRefs: refs });
         }
       }
     }
-    const preconditions = normalizePreconditionsBlock(manifest.preconditions);
-    if (manifest.preconditions !== undefined && !preconditions) unknown("Bundle preconditions", "The archive's setup declarations could not be described; no setup was checked or executed.", [{ path: "bundle.yaml", field: "preconditions" }]);
+    const preconditions = normalizePreconditionsBlock(manifest["preconditions"]);
+    if (manifest["preconditions"] !== undefined && !preconditions) unknown("Bundle preconditions", "The archive's setup declarations could not be described; no setup was checked or executed.", [{ path: "bundle.yaml", field: "preconditions" }]);
     for (const [index, precondition] of (preconditions ?? []).entries()) {
       view.needs.push({ kind: "precondition", ...precondition, status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${index}]` }] });
     }
     for (const [key, name] of [["min_daemon_version", "OpenRig daemon"], ["min_cli_version", "OpenRig CLI"]] as const) {
-      const versionConstraint = text(object(manifest.compatibility)[key]);
+      const versionConstraint = text(object(manifest["compatibility"])[key]);
       if (versionConstraint) view.needs.push({ kind: "version", name, versionConstraint: `>=${versionConstraint}`, status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `compatibility.${key}` }] });
     }
     write(undefined, "bundle_files", "install_target", ".", [{ path: "bundle.yaml" }], "materialize archive");
     for (const [key, destinationBase] of Object.entries({ skills: "openrig_home/packages", plugins: "openrig_home/plugins", workflow_specs: "workspace.specs/workflows", context_packs: "context.root", agent_images: "openrig_home/agent-images" })) {
       for (const entry of list(manifest[key])) {
-        const ref = text(entry) ?? text(object(object(entry).source).path);
+        const ref = text(entry) ?? text(object(object(entry)["source"])["path"]);
         if (ref) {
-          const destination = key === "plugins" ? text(object(entry).id) ?? ref
+          const destination = key === "plugins" ? text(object(entry)["id"]) ?? ref
             : key === "context_packs" ? path.basename(path.dirname(ref))
             : key === "skills" ? ref.replace(/^(packages|skills)\//, "") : path.basename(ref);
           write(undefined, key, destinationBase, destination, [{ path: "bundle.yaml", field: key }], "add to configured library");
         }
       }
     }
-    if (text(object(manifest.project).id)) {
+    if (text(object(manifest["project"])["id"])) {
       const refs = [{ path: "bundle.yaml", field: "project" }];
-      write(undefined, "project_files", "workspace.projects_root", String(object(manifest.project).id), refs, "materialize carried project if absent");
+      write(undefined, "project_files", "workspace.projects_root", String(object(manifest["project"])["id"]), refs, "materialize carried project if absent");
       write(undefined, "project_registration", "workspace.catalog_path", ".", refs, "register carried project and associate installed rig");
     }
     const domains = new Map<string, SourceRef[]>();

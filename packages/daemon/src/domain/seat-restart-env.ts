@@ -31,10 +31,10 @@ export function seatRestartEnv(identity: Readonly<Record<string, string>>, sourc
   // The same home NodeLauncher gives the shim: the seat's own OPENRIG_HOME, else the daemon's, else the default.
   const home = sources.sessionEnv["OPENRIG_HOME"] ?? sources.host.openrigHome();
   withWorktreeShimPath(env, home);
-  const actor = identity.OPENRIG_SESSION_NAME === undefined ? undefined : seatBeadsActor(identity.OPENRIG_SESSION_NAME, runtime, sources.runtimeSessionEnv);
+  const actor = identity["OPENRIG_SESSION_NAME"] === undefined ? undefined : seatBeadsActor(identity["OPENRIG_SESSION_NAME"], runtime, sources.runtimeSessionEnv);
   // The identity the labels kept wins over the daemon's values, except the runtime: that is the record's, so a label cannot say it.
   const result: Record<string, string> = { ...env, ...identity, ...(runtime ? { OPENRIG_RUNTIME: runtime } : {}) };
-  if (identity.OPENRIG_SESSION_NAME !== undefined || runtime !== undefined) {
+  if (identity["OPENRIG_SESSION_NAME"] !== undefined || runtime !== undefined) {
     const gitEditors = seatGitEditorEnv(runtime, {
       sessionEnv: sources.sessionEnv,
       runtimeEnv: sources.runtimeSessionEnv,
@@ -47,7 +47,7 @@ export function seatRestartEnv(identity: Readonly<Record<string, string>>, sourc
       else result[key] = value;
     }
   }
-  delete result.BEADS_ACTOR;
-  if (actor !== undefined) result.BEADS_ACTOR = actor;
+  delete result["BEADS_ACTOR"];
+  if (actor !== undefined) result["BEADS_ACTOR"] = actor;
   return result;
 }

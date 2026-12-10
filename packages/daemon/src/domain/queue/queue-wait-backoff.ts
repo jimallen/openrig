@@ -24,7 +24,7 @@ interface WaitState {
 /** Opt-in to S01's explicit {scope, revision} input. The canonical reader owns
  * the answer; an event only asks for a fresh read and cannot author acceptance. */
 function attentionRevision(evidence: Record<string, unknown> | null, proofFs: ProofReadFs = UNAVAILABLE_PROOF_FS): string | undefined {
-  const attention = evidence?.attention as { scope?: unknown; revision?: unknown } | undefined;
+  const attention = evidence?.["attention"] as { scope?: unknown; revision?: unknown } | undefined;
   return typeof attention?.scope === "string" && typeof attention.revision === "string"
     ? readSliceReadiness(attention.scope, proofFs).attention.revision : undefined;
 }
@@ -36,10 +36,10 @@ interface WaitSpec {
 
 function isWaitSpec(value: unknown): value is WaitSpec {
   if (value === null || typeof value !== "object") return false;
-  const ctx = (value as Record<string, unknown>).context;
+  const ctx = (value as Record<string, unknown>)["context"];
   if (ctx === null || typeof ctx !== "object") return false;
-  const qw = (ctx as Record<string, unknown>).queue_wait;
-  return qw !== null && typeof qw === "object" && Boolean((qw as Record<string, unknown>).qitemId);
+  const qw = (ctx as Record<string, unknown>)["queue_wait"];
+  return qw !== null && typeof qw === "object" && Boolean((qw as Record<string, unknown>)["qitemId"]);
 }
 
 // Owned by the queue's atomic park, persisted on its existing watchdog job.
@@ -173,9 +173,9 @@ export function queueWaitNotice(specYaml: string): WaitState["notice"] | undefin
   try {
     const spec: unknown = JSON.parse(specYaml);
     if (spec === null || typeof spec !== "object") return undefined;
-    const ctx = (spec as Record<string, unknown>).context;
+    const ctx = (spec as Record<string, unknown>)["context"];
     if (ctx === null || typeof ctx !== "object") return undefined;
-    const qw = (ctx as Record<string, unknown>).queue_wait;
+    const qw = (ctx as Record<string, unknown>)["queue_wait"];
     if (qw === null || typeof qw !== "object") return undefined;
     return (qw as Partial<WaitState>).notice;
   } catch { return undefined; }

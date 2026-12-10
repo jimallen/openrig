@@ -94,7 +94,7 @@ export class ClaudeManagedLaunch {
   /** The state file under the daemon's own non-empty CLAUDE_CONFIG_DIR, or undefined when the daemon
    * selects none. Classic bootstrap provisions it in addition to HOME/.claude.json. */
   selectedStatePath(cwd: string): string | undefined {
-    return this.sessionEnv.CLAUDE_CONFIG_DIR ? this.configPaths(cwd).statePath : undefined;
+    return this.sessionEnv["CLAUDE_CONFIG_DIR"] ? this.configPaths(cwd).statePath : undefined;
   }
 
   private context(cwd: string, seatHome: string | null, head: readonly string[]) {
@@ -109,8 +109,8 @@ export class ClaudeManagedLaunch {
     // Session storage needs a directory, but exporting the default changes
     // Claude's global config selection. Preserve an unset native selection.
     // `env -i` drops the pane's environment, so a seat's own home is stated here.
-    if (seatHome || CLAUDE_CONFIG_DIR !== undefined) env.CLAUDE_CONFIG_DIR = configDir;
-    if (claudeClassicRendererEnvPrefix(this.rendererEnv)) env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1";
+    if (seatHome || CLAUDE_CONFIG_DIR !== undefined) env["CLAUDE_CONFIG_DIR"] = configDir;
+    if (claudeClassicRendererEnvPrefix(this.rendererEnv)) env["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] = "1";
     const executable = this.files.findExecutable(search, programOfNative("claude-code"));
     if (!executable) throw new Error("Claude managed launch executable is unavailable on the intended PATH; no fallback was selected.");
     return Object.freeze({ env: Object.freeze(env), configDir, executable,

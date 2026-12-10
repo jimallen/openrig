@@ -1030,7 +1030,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       .filter((r) => (sliceOfRow(r) === s.id || sliceOfRow(r) === s.dir) && r.blockedOn
         && ["pending", "in-progress", "blocked"].includes(r.state))
       .map((r) => ({ qitem_id: r.qitemId, blocked_on: r.blockedOn }));
-    const claimedLane = lanes.some((l) => l.slice === s.id || l.slice === s.dir);
+    const claimedLane = lanes.some((l) => l["slice"] === s.id || l["slice"] === s.dir);
     const ownFolded = (await ladderFor(s))["folded"] as Rung;
     let nextUp: boolean | Indeterminate;
     let nextUpBasis: string;

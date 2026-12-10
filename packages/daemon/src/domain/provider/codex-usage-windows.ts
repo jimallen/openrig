@@ -24,14 +24,14 @@ const stringOrNull = (value: unknown): string | null => (typeof value === "strin
 
 function readWindow(window: "primary" | "secondary", raw: unknown): ReadWindow | null | "bad" {
   if (raw === null || raw === undefined) return null;
-  if (!isRecord(raw) || typeof raw.usedPercent !== "number" || !Number.isFinite(raw.usedPercent)) return "bad";
-  const resetsAt = typeof raw.resetsAt === "number" && Number.isFinite(raw.resetsAt)
-    ? new Date(raw.resetsAt * 1000).toISOString()
+  if (!isRecord(raw) || typeof raw["usedPercent"] !== "number" || !Number.isFinite(raw["usedPercent"])) return "bad";
+  const resetsAt = typeof raw["resetsAt"] === "number" && Number.isFinite(raw["resetsAt"])
+    ? new Date(raw["resetsAt"] * 1000).toISOString()
     : null;
-  const durationMins = typeof raw.windowDurationMins === "number" && Number.isFinite(raw.windowDurationMins)
-    ? raw.windowDurationMins
+  const durationMins = typeof raw["windowDurationMins"] === "number" && Number.isFinite(raw["windowDurationMins"])
+    ? raw["windowDurationMins"]
     : null;
-  return { window, durationMins, usedPercent: raw.usedPercent, resetsAt };
+  return { window, durationMins, usedPercent: raw["usedPercent"], resetsAt };
 }
 
 /**
@@ -42,8 +42,8 @@ function readWindow(window: "primary" | "secondary", raw: unknown): ReadWindow |
  * are not identity. Codex 0.153.4's answer has no `workspaceRouting`, so it yields null there.
  */
 export function accountReadWorkspaceId(account: unknown): string | null {
-  if (!isRecord(account) || !isRecord(account.workspaceRouting)) return null;
-  return stringOrNull(account.workspaceRouting.chatgptAccountId);
+  if (!isRecord(account) || !isRecord(account["workspaceRouting"])) return null;
+  return stringOrNull(account["workspaceRouting"]["chatgptAccountId"]);
 }
 
 /**
@@ -55,18 +55,18 @@ export function accountReadWorkspaceId(account: unknown): string | null {
 export function normalizeCodexUsage(account: unknown, rateLimits: unknown, observedAt: string):
   { ok: true; readings: Reading[] } | { ok: false; detail: string } {
   if (!isRecord(rateLimits)) return { ok: false, detail: "account/rateLimits/read returned an unrecognized shape" };
-  const accountInfo = isRecord(account) && isRecord(account.account) ? account.account : null;
-  const email = accountInfo ? stringOrNull(accountInfo.email) : null;
-  const accountPlan = accountInfo ? stringOrNull(accountInfo.planType) : null;
-  const accountId = stringOrNull(rateLimits.accountId);
+  const accountInfo = isRecord(account) && isRecord(account["account"]) ? account["account"] : null;
+  const email = accountInfo ? stringOrNull(accountInfo["email"]) : null;
+  const accountPlan = accountInfo ? stringOrNull(accountInfo["planType"]) : null;
+  const accountId = stringOrNull(rateLimits["accountId"]);
   const workspaceId = accountId === null ? accountReadWorkspaceId(account) : null;
   const source: UsageAllowanceIdentity["source"] = accountId !== null
     ? "account/rateLimits/read accountId"
     : workspaceId !== null ? "account/read workspace routing" : "unresolved";
-  const buckets: Array<[string, unknown]> = isRecord(rateLimits.rateLimitsByLimitId)
-    ? Object.entries(rateLimits.rateLimitsByLimitId)
-    : isRecord(rateLimits.rateLimits)
-      ? [[stringOrNull(rateLimits.rateLimits.limitId) ?? "codex", rateLimits.rateLimits]]
+  const buckets: Array<[string, unknown]> = isRecord(rateLimits["rateLimitsByLimitId"])
+    ? Object.entries(rateLimits["rateLimitsByLimitId"])
+    : isRecord(rateLimits["rateLimits"])
+      ? [[stringOrNull(rateLimits["rateLimits"]["limitId"]) ?? "codex", rateLimits["rateLimits"]]]
       : [];
   if (buckets.length === 0) return { ok: false, detail: "account/rateLimits/read returned no rate-limit buckets" };
   const readings: Reading[] = [];
@@ -84,11 +84,11 @@ export function normalizeCodexUsage(account: unknown, rateLimits: unknown, obser
         workspaceId,
         limitId,
         email,
-        planType: stringOrNull(snapshot.planType) ?? accountPlan,
+        planType: stringOrNull(snapshot["planType"]) ?? accountPlan,
         source,
       },
       windows,
-      limitEvidence: stringOrNull(snapshot.rateLimitReachedType),
+      limitEvidence: stringOrNull(snapshot["rateLimitReachedType"]),
       observedAt,
     });
   }

@@ -32,12 +32,12 @@ export const SEAT_PUBLIC_ENV_KEYS = [
 export function publicSeatEnvironment(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const result: Record<string, string> = {};
   for (const key of SEAT_PUBLIC_ENV_KEYS) if (env[key] !== undefined) result[key] = env[key]!;
-  if (result.OPENRIG_URL) {
+  if (result["OPENRIG_URL"]) {
     try {
-      const url = new URL(result.OPENRIG_URL);
+      const url = new URL(result["OPENRIG_URL"]);
       if (url.username || url.password || url.search || url.hash) throw new Error("Not a public URL");
     } catch {
-      delete result.OPENRIG_URL;
+      delete result["OPENRIG_URL"];
       // The existing tmux environment channel still carries it. Never log its value.
       console.warn("[seat launch] URL omitted from typed metadata; retaining the existing environment channel.");
     }
@@ -53,7 +53,7 @@ const POSIX_PANE_SHELLS: readonly string[] = ["bash", "zsh", "sh", "dash", "ksh"
  *  every clone with side effects outside the repo, and the guard sees only the git a seat types, not one inside a script.
  *  Appended after any GIT_CONFIG_COUNT entries the daemon's environment already gives seats, never replacing them. */
 export function seatGitHookOverride(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
-  const count = env.GIT_CONFIG_COUNT !== undefined && /^\d+$/.test(env.GIT_CONFIG_COUNT) ? Number(env.GIT_CONFIG_COUNT) : 0;
+  const count = env["GIT_CONFIG_COUNT"] !== undefined && /^\d+$/.test(env["GIT_CONFIG_COUNT"]) ? Number(env["GIT_CONFIG_COUNT"]) : 0;
   return { GIT_CONFIG_COUNT: String(count + 1), [`GIT_CONFIG_KEY_${count}`]: "core.hooksPath", [`GIT_CONFIG_VALUE_${count}`]: "/dev/null" };
 }
 
@@ -62,7 +62,7 @@ export function seatGitHookOverride(env: Readonly<Record<string, string | undefi
  *  daemon starts), so these are what a seat already has: the daemon hands them to the launch environment, which appends after them.
  *  An unset or non-numeric count is no entries. */
 export function inheritedGitConfig(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
-  const raw = env.GIT_CONFIG_COUNT;
+  const raw = env["GIT_CONFIG_COUNT"];
   if (raw === undefined || !/^\d+$/.test(raw) || Number(raw) === 0) return {};
   const result: Record<string, string> = { GIT_CONFIG_COUNT: raw };
   for (let n = 0; n < Number(raw); n++) {
@@ -166,10 +166,10 @@ export class SeatLaunchEnvironment {
 
   private rigBin(): string {
     const cli = this.files.realpath(this.cliPath ?? pairedCli(this.files));
-    if (!this.files.isExecutableFile(cli) || !this.sessionEnv.OPENRIG_HOME) throw new Error("Paired CLI or instance home unavailable");
+    if (!this.files.isExecutableFile(cli) || !this.sessionEnv["OPENRIG_HOME"]) throw new Error("Paired CLI or instance home unavailable");
     // Separate aliases for concurrent installed versions; never retarget another
     // daemon's link. Only rig is exposed, not the other tools in a shared bin.
-    const bin = path.resolve(this.daemonCwd, this.sessionEnv.OPENRIG_HOME, "run", "seat-bin", createHash("sha256").update(cli).digest("hex"));
+    const bin = path.resolve(this.daemonCwd, this.sessionEnv["OPENRIG_HOME"], "run", "seat-bin", createHash("sha256").update(cli).digest("hex"));
     this.files.mkdirp(bin);
     const link = path.join(bin, "rig");
     try { this.files.symlink(cli, link); }
@@ -183,7 +183,7 @@ export class SeatLaunchEnvironment {
    *  The one place that order is defined; the launch command and the managed launch both take it from here. */
   pathHead(): string[] {
     const seatBin = this.rigBin();
-    return [seatBin, shimDir(path.resolve(this.daemonCwd, this.sessionEnv.OPENRIG_HOME!))];
+    return [seatBin, shimDir(path.resolve(this.daemonCwd, this.sessionEnv["OPENRIG_HOME"]!))];
   }
 
   /** workspaces-f286 review: the git hook override alone, in front of `command`, through /usr/bin/env (any pane shell runs it). For a
@@ -208,7 +208,7 @@ export class SeatLaunchEnvironment {
      *  the correction is unavailable the legacy `command` runs unchanged, so a wrap can never cost a seat its launch. */
     codexWrap?: (entry: string) => string;
   } = {}): Promise<string> {
-    const searchPath = this.sessionEnv.PATH;
+    const searchPath = this.sessionEnv["PATH"];
     const codexEnv = target.codexCwd !== undefined
       ? [searchPath ? `PATH=${shellQuote(searchPath)}` : "", this.codexHome ? `CODEX_HOME=${shellQuote(this.codexHome)}` : ""].filter(Boolean)
       : [];
@@ -230,16 +230,16 @@ export class SeatLaunchEnvironment {
       for (const key of ["OPENRIG_NODE_ID", "OPENRIG_SESSION_NAME", "OPENRIG_RUNTIME", "OPENRIG_OCCUPANT_GENERATION"]) {
         identity[key] = await this.tmux.getSessionEnv(session, key);
       }
-      if (!identity.OPENRIG_NODE_ID || !identity.OPENRIG_SESSION_NAME) {
+      if (!identity["OPENRIG_NODE_ID"] || !identity["OPENRIG_SESSION_NAME"]) {
         throw new LaunchCorrectionUnavailable("identity_missing");
       }
-      if (target.nodeId !== undefined && identity.OPENRIG_NODE_ID !== target.nodeId) {
+      if (target.nodeId !== undefined && identity["OPENRIG_NODE_ID"] !== target.nodeId) {
         throw new LaunchCorrectionUnavailable("identity_mismatch");
       }
       // Handover respawns an existing pane with -e; tmux's session environment
       // still names the predecessor. The caller owns the reserved generation.
-      if (target.runtime !== undefined) identity.OPENRIG_RUNTIME = target.runtime;
-      if (target.generation !== undefined) identity.OPENRIG_OCCUPANT_GENERATION = target.generation;
+      if (target.runtime !== undefined) identity["OPENRIG_RUNTIME"] = target.runtime;
+      if (target.generation !== undefined) identity["OPENRIG_OCCUPANT_GENERATION"] = target.generation;
       // Codex help/preflight uses the daemon PATH. Preserve its executable and
       // interpreter selection while child tools retain the user's PATH.
       if (target.codexCwd !== undefined) {
@@ -253,7 +253,7 @@ export class SeatLaunchEnvironment {
       const head = `PATH=${this.pathHead().map(shellQuote).join(":")}:"$PATH"`;
       step = "internal";
       const env = publicSeatEnvironment({ OPENRIG_TRANSCRIPTS_LINES: "", OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS: "", ...this.sessionEnv, ...identity });
-      if (target.codexCwd !== undefined && this.codexHome) env.CODEX_HOME = this.codexHome;
+      if (target.codexCwd !== undefined && this.codexHome) env["CODEX_HOME"] = this.codexHome;
       Object.assign(env, gitEnv);
       // Classic Claude may be an rc alias or function, not a PATH executable.
       // Its caller sources the staged command in a pane-shell subshell. Leading

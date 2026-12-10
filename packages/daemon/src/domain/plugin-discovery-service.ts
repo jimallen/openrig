@@ -628,12 +628,12 @@ function readManifest(ops: GuardedReadOps, files: PluginDiscoveryFiles, manifest
     const raw = readGuardedJson(ops, manifestPath) as Record<string, unknown>;
     return {
       raw,
-      name: typeof raw.name === "string" ? raw.name : null,
-      version: typeof raw.version === "string" ? raw.version : null,
-      description: typeof raw.description === "string" ? raw.description : null,
-      homepage: typeof raw.homepage === "string" ? raw.homepage : null,
-      repository: typeof raw.repository === "string" ? raw.repository : null,
-      license: typeof raw.license === "string" ? raw.license : null,
+      name: typeof raw["name"] === "string" ? raw["name"] : null,
+      version: typeof raw["version"] === "string" ? raw["version"] : null,
+      description: typeof raw["description"] === "string" ? raw["description"] : null,
+      homepage: typeof raw["homepage"] === "string" ? raw["homepage"] : null,
+      repository: typeof raw["repository"] === "string" ? raw["repository"] : null,
+      license: typeof raw["license"] === "string" ? raw["license"] : null,
     };
   } catch {
     return null;
@@ -661,8 +661,8 @@ function readMcpServers(
     let transport: string | null = null;
     if (value && typeof value === "object") {
       const config = value as Record<string, unknown>;
-      if (typeof config.command === "string") command = config.command;
-      if (typeof config.transport === "string") transport = config.transport;
+      if (typeof config["command"] === "string") command = config["command"];
+      if (typeof config["transport"] === "string") transport = config["transport"];
     }
     out.push({ runtime, name, command, transport });
   }
@@ -691,13 +691,13 @@ function readJsonObject(ops: GuardedReadOps, path: string): Record<string, unkno
 }
 
 function removeObsoleteLabRefocusCommands(registry: Record<string, unknown>): boolean {
-  if (!isObject(registry.hooks)) return false;
+  if (!isObject(registry["hooks"])) return false;
 
   let changed = false;
-  for (const [event, rawGroups] of Object.entries(registry.hooks)) {
+  for (const [event, rawGroups] of Object.entries(registry["hooks"])) {
     if (!Array.isArray(rawGroups)) {
       if (isObsoleteLabRefocusHook(rawGroups)) {
-        delete registry.hooks[event];
+        delete registry["hooks"][event];
         changed = true;
       }
       continue;
@@ -709,7 +709,7 @@ function removeObsoleteLabRefocusCommands(registry: Record<string, unknown>): bo
         groups.push(rawGroup);
         continue;
       }
-      if (!Array.isArray(rawGroup.hooks)) {
+      if (!Array.isArray(rawGroup["hooks"])) {
         if (isObsoleteLabRefocusHook(rawGroup)) {
           changed = true;
         } else {
@@ -718,29 +718,29 @@ function removeObsoleteLabRefocusCommands(registry: Record<string, unknown>): bo
         continue;
       }
 
-      const hooks = rawGroup.hooks.filter((hook) => {
+      const hooks = rawGroup["hooks"].filter((hook) => {
         const obsolete = isObsoleteLabRefocusHook(hook);
         if (obsolete) changed = true;
         return !obsolete;
       });
       if (hooks.length > 0) {
-        groups.push(hooks.length === rawGroup.hooks.length ? rawGroup : { ...rawGroup, hooks });
+        groups.push(hooks.length === rawGroup["hooks"].length ? rawGroup : { ...rawGroup, hooks });
       }
     }
 
-    if (groups.length > 0) registry.hooks[event] = groups;
-    else delete registry.hooks[event];
+    if (groups.length > 0) registry["hooks"][event] = groups;
+    else delete registry["hooks"][event];
   }
   return changed;
 }
 
 function isObsoleteLabRefocusHook(value: unknown): boolean {
-  if (!isObject(value) || typeof value.command !== "string") return false;
-  return /(?:^|[\\/])hooks[\\/]scripts[\\/]refocus\.cjs(?:["'\s]|$)/.test(value.command);
+  if (!isObject(value) || typeof value["command"] !== "string") return false;
+  return /(?:^|[\\/])hooks[\\/]scripts[\\/]refocus\.cjs(?:["'\s]|$)/.test(value["command"]);
 }
 
 function hasHookRegistrations(registry: Record<string, unknown>): boolean {
-  return isObject(registry.hooks) && Object.keys(registry.hooks).length > 0;
+  return isObject(registry["hooks"]) && Object.keys(registry["hooks"]).length > 0;
 }
 
 /**
@@ -811,14 +811,14 @@ export function hookIdentitiesOf(registry: unknown, runtime: PluginRuntime, plug
     for (const rawGroup of groups) {
       if (!rawGroup || typeof rawGroup !== "object") continue;
       const group = rawGroup as Record<string, unknown>;
-      const matcher = typeof group.matcher === "string" ? group.matcher : "";
-      const rawHooks = Array.isArray(group.hooks) ? group.hooks : [group];
+      const matcher = typeof group["matcher"] === "string" ? group["matcher"] : "";
+      const rawHooks = Array.isArray(group["hooks"]) ? group["hooks"] : [group];
       for (const rawHook of rawHooks) {
         if (!rawHook || typeof rawHook !== "object") continue;
         const hook = rawHook as Record<string, unknown>;
-        if (typeof hook.command !== "string") continue;
-        const type = typeof hook.type === "string" ? hook.type : "command";
-        const command = hook.command
+        if (typeof hook["command"] !== "string") continue;
+        const type = typeof hook["type"] === "string" ? hook["type"] : "command";
+        const command = hook["command"]
           .split(pluginPath).join("<plugin-root>")
           .replace(/\$\{(?:CLAUDE_)?PLUGIN_ROOT\}/g, "<plugin-root>")
           .replace(/\s+/g, " ")
@@ -880,8 +880,8 @@ function readResourcesPlugins(spec: unknown): string[] {
   if (!Array.isArray(plugins)) return [];
   const ids: string[] = [];
   for (const p of plugins) {
-    if (p && typeof p === "object" && typeof (p as Record<string, unknown>).id === "string") {
-      ids.push((p as Record<string, unknown>).id as string);
+    if (p && typeof p === "object" && typeof (p as Record<string, unknown>)["id"] === "string") {
+      ids.push((p as Record<string, unknown>)["id"] as string);
     } else if (typeof p === "string") {
       // tolerate shorthand string form for forward-compat
       ids.push(p);

@@ -4,5 +4,5 @@ export function seatBeadsActor(
   runtime: string | null | undefined,
   runtimeEnv: Readonly<Record<string, Readonly<Record<string, string | undefined>>>>,
 ): string {
-  return (runtime ? runtimeEnv[runtime]?.BEADS_ACTOR : undefined) ?? session;
+  return (runtime ? runtimeEnv[runtime]?.["BEADS_ACTOR"] : undefined) ?? session;
 }

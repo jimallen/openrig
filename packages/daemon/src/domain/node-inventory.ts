@@ -280,44 +280,44 @@ function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, 
       // does. Missing/corrupt receipts cannot become continuity proof.
       attempt.completed = true;
       const start = attempt.start;
-      const result = eventObject(event?.result);
-      const roster = start?.intendedRoster ?? result?.intendedRoster ?? result?.nodes;
-      if (start?.rigId === row.rigId && event?.rigId === row.rigId
-        && typeof start?.snapshotId === "string"
-        && event?.snapshotId === start.snapshotId && result?.snapshotId === start.snapshotId
-        && Array.isArray(result?.nodes) && Array.isArray(roster)) {
-        const intended = new Set((roster as unknown[]).map((node) => eventObject(node)?.nodeId));
-        for (const rawNode of result.nodes as unknown[]) {
+      const result = eventObject(event?.["result"]);
+      const roster = start?.["intendedRoster"] ?? result?.["intendedRoster"] ?? result?.["nodes"];
+      if (start?.["rigId"] === row.rigId && event?.["rigId"] === row.rigId
+        && typeof start?.["snapshotId"] === "string"
+        && event?.["snapshotId"] === start["snapshotId"] && result?.["snapshotId"] === start["snapshotId"]
+        && Array.isArray(result?.["nodes"]) && Array.isArray(roster)) {
+        const intended = new Set((roster as unknown[]).map((node) => eventObject(node)?.["nodeId"]));
+        for (const rawNode of result["nodes"] as unknown[]) {
           const node = eventObject(rawNode);
-          if (typeof node?.nodeId === "string" && intended.has(node.nodeId) && typeof node.status === "string") {
-            attempt.outcomes.set(node.nodeId, node.status);
+          if (typeof node?.["nodeId"] === "string" && intended.has(node["nodeId"]) && typeof node["status"] === "string") {
+            attempt.outcomes.set(node["nodeId"], node["status"]);
           }
         }
       }
     }
     if (!event) continue;
     if (row.type === "restore.outcome_reconciled") {
-      if (typeof event.nodeId !== "string") continue;
-      const evidence = eventObject(event.evidence);
-      const strict = event.rigId === row.rigId && event.nodeId === row.nodeId
-        && event.to === "operator_recovered" && (event.from === "failed" || event.from === "attention_required")
-        && !!attempt && attempt.seq === event.attemptId && attempt.outcomes.get(event.nodeId) === event.from
-        && evidence?.tmux === true && evidence.resumeTokenUsed === true && evidence.paneState === "usable"
-        && isVendor(evidence.fgProcess);
-      const resumedVendor: unknown = evidence?.fgProcess;
-      map.set(restoreKey(row.rigId, mintNodeId(event.nodeId)), {
-        outcome: mapStatus(typeof event.to === "string" ? event.to : ""),
+      if (typeof event["nodeId"] !== "string") continue;
+      const evidence = eventObject(event["evidence"]);
+      const strict = event["rigId"] === row.rigId && event["nodeId"] === row.nodeId
+        && event["to"] === "operator_recovered" && (event["from"] === "failed" || event["from"] === "attention_required")
+        && !!attempt && attempt.seq === event["attemptId"] && attempt.outcomes.get(event["nodeId"]) === event["from"]
+        && evidence?.["tmux"] === true && evidence["resumeTokenUsed"] === true && evidence["paneState"] === "usable"
+        && isVendor(evidence["fgProcess"]);
+      const resumedVendor: unknown = evidence?.["fgProcess"];
+      map.set(restoreKey(row.rigId, mintNodeId(event["nodeId"])), {
+        outcome: mapStatus(typeof event["to"] === "string" ? event["to"] : ""),
         ...(strict && isVendor(resumedVendor) ? { resumedRuntime: nativeRuntimeOf(resumedVendor) } : {}),
       });
       continue;
     }
-    const resultObj = eventObject(event.result);
-    if (!Array.isArray(resultObj?.nodes)) continue;
-    for (const rawNode of [...(resultObj.nodes as unknown[])].reverse()) {
+    const resultObj = eventObject(event["result"]);
+    if (!Array.isArray(resultObj?.["nodes"])) continue;
+    for (const rawNode of [...(resultObj["nodes"] as unknown[])].reverse()) {
       const node = eventObject(rawNode);
-      if (typeof node?.nodeId === "string") {
-        map.set(restoreKey(row.rigId, node.nodeId), {
-          outcome: mapStatus(typeof node.status === "string" ? node.status : ""),
+      if (typeof node?.["nodeId"] === "string") {
+        map.set(restoreKey(row.rigId, node["nodeId"]), {
+          outcome: mapStatus(typeof node["status"] === "string" ? node["status"] : ""),
         });
       }
     }
@@ -384,9 +384,9 @@ function mapProjectionEntries(entries: unknown[]): Array<{ id: string; category:
   return entries.map((e: unknown) => {
     const entry = e as Record<string, string>;
     return {
-      id: entry.effectiveId ?? entry.id ?? "",
-      category: entry.category ?? "",
-      targetPath: entry.target ?? entry.targetPath ?? "",
+      id: entry["effectiveId"] ?? entry["id"] ?? "",
+      category: entry["category"] ?? "",
+      targetPath: entry["target"] ?? entry["targetPath"] ?? "",
     };
   });
 }

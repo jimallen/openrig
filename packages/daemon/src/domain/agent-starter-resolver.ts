@@ -111,7 +111,7 @@ export class AgentStarterResolver {
       return fromEnv;
     }
     const homeBase = opts.homeDirRoot
-      ?? join(env.HOME ?? opts.host.homeDir(), DEFAULT_HOME_SUBPATH);
+      ?? join(env["HOME"] ?? opts.host.homeDir(), DEFAULT_HOME_SUBPATH);
     if (exists(homeBase)) {
       return homeBase;
     }

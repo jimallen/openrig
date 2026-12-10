@@ -40,7 +40,7 @@ const SERVER_SANDBOX_KEYS = ["writable_roots", "network_access"];
 
 function narrowsBeyondServer(table: TomlTable): boolean {
   if (CODEX_NARROWING_TOP_KEYS.some((key) => key in table)) return true;
-  const ww = table.sandbox_workspace_write;
+  const ww = table["sandbox_workspace_write"];
   return isTable(ww) && Object.keys(ww).some((key) => !SERVER_SANDBOX_KEYS.includes(key));
 }
 
@@ -88,17 +88,17 @@ export function codexSeatProfile(input: {
     }
     if (narrowsBeyondServer(table)) return { ok: false, reason: "named_profile_narrows_beyond_server" };
   }
-  if (decision.sandbox) table.sandbox_mode = decision.sandbox;
-  if (decision.approval) table.approval_policy = decision.approval;
+  if (decision.sandbox) table["sandbox_mode"] = decision.sandbox;
+  if (decision.approval) table["approval_policy"] = decision.approval;
   if (input.writableRoots.length > 0 || input.networkAccess) {
-    const own = isTable(table.sandbox_workspace_write) ? { ...table.sandbox_workspace_write } : {};
+    const own = isTable(table["sandbox_workspace_write"]) ? { ...table["sandbox_workspace_write"] } : {};
     if (input.writableRoots.length > 0) {
-      const roots = Array.isArray(own.writable_roots) ? own.writable_roots.filter((r): r is string => typeof r === "string") : [];
+      const roots = Array.isArray(own["writable_roots"]) ? own["writable_roots"].filter((r): r is string => typeof r === "string") : [];
       for (const root of input.writableRoots) if (!roots.includes(root)) roots.push(root);
-      own.writable_roots = roots;
+      own["writable_roots"] = roots;
     }
-    if (input.networkAccess) own.network_access = true;
-    table.sandbox_workspace_write = own;
+    if (input.networkAccess) own["network_access"] = true;
+    table["sandbox_workspace_write"] = own;
   }
   return { ok: true, toml: stringifyToml(table), serverArgs: serverPermissionArgs(table) };
 }
@@ -123,8 +123,8 @@ export function codexSeatProfileHolds(expectedToml: string, actualText: string |
 }
 
 function permissionKeys(table: TomlTable): unknown {
-  const ww = isTable(table.sandbox_workspace_write) ? table.sandbox_workspace_write : {};
-  return [table.sandbox_mode, table.approval_policy, ww.writable_roots, ww.network_access];
+  const ww = isTable(table["sandbox_workspace_write"]) ? table["sandbox_workspace_write"] : {};
+  return [table["sandbox_mode"], table["approval_policy"], ww["writable_roots"], ww["network_access"]];
 }
 
 function holdsAll(expected: TomlTable, actual: TomlTable): boolean {
@@ -149,12 +149,12 @@ function sameValue(a: unknown, b: unknown): boolean {
 function serverPermissionArgs(table: TomlTable): string[] {
   const args: string[] = [];
   const add = (key: string, value: unknown) => { args.push("-c", `${key}=${tomlValue(value)}`); };
-  if (table.sandbox_mode !== undefined) add("sandbox_mode", table.sandbox_mode);
-  if (table.approval_policy !== undefined) add("approval_policy", table.approval_policy);
-  const ww = table.sandbox_workspace_write;
+  if (table["sandbox_mode"] !== undefined) add("sandbox_mode", table["sandbox_mode"]);
+  if (table["approval_policy"] !== undefined) add("approval_policy", table["approval_policy"]);
+  const ww = table["sandbox_workspace_write"];
   if (isTable(ww)) {
-    if (ww.writable_roots !== undefined) add("sandbox_workspace_write.writable_roots", ww.writable_roots);
-    if (ww.network_access !== undefined) add("sandbox_workspace_write.network_access", ww.network_access);
+    if (ww["writable_roots"] !== undefined) add("sandbox_workspace_write.writable_roots", ww["writable_roots"]);
+    if (ww["network_access"] !== undefined) add("sandbox_workspace_write.network_access", ww["network_access"]);
   }
   return args;
 }
@@ -263,7 +263,7 @@ export function codexServerWritableRoots(args: readonly string[]): string[] | nu
   }
   if (value === undefined) return [];
   try {
-    const roots = parseToml(`v = ${value}`).v;
+    const roots = parseToml(`v = ${value}`)["v"];
     return Array.isArray(roots) && roots.every((root): root is string => typeof root === "string") ? roots : null;
   } catch {
     return null;
