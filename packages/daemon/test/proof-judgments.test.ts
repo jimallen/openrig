@@ -1,7 +1,7 @@
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { composeDelivered, extractProofContract } from "../src/domain/review/compose.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -9,8 +9,9 @@ import YAML from "yaml";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { nodeEvidenceAt as evidenceAt, readNodeSliceReadiness as readSliceReadiness, readNodeMissionReadiness as readMissionReadiness, readNodeProjectReadiness as readProjectReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
-import { watchProofSources } from "../src/domain/proof/source-watch.js";
+import { watchProofSources, type SourceTreeWatcher } from "../src/domain/proof/source-watch.js";
 import { nodeSourceTreeWatcher } from "../src/adapters/proof-source-watcher.js";
+import { nodeProofFs } from "../src/adapters/node-proof-fs.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { Hono } from "hono";
 import { proofRoutes } from "../src/routes/proof.js";
@@ -272,6 +273,9 @@ describe("retained authority negative controls", () => {
       emit: (event) => { events.push(event); return stubOf<PersistedEvent>({}); },
     }), { watcher: nodeSourceTreeWatcher() });
     try {
+      // Without a live watch (inotify exhausted) the "unavailable" event would end the wait below; fail here, naming the cause.
+      const claim = watch.observation();
+      expect(claim.state, claim.cause).toBe("watching");
       f.write(manifest, original.replace("status: active", "status: draft"));
       const after = readMissionReadiness(f.mission);
       expect(after.historicalStatus).toBe("draft");
@@ -297,18 +301,32 @@ describe("retained authority negative controls", () => {
       expect(watch.observation().revision).toBe(changed);
     } finally { watch.close(); }
   }, 20_000 * MAX_LOAD_SCALE);
-  it("pushes changed source truth, keeps sibling basis, and ignores unchanged source bytes", async () => {
+  // workspaces-w9l2: this is the watch's rule (which bytes push), so the file events and the 40 ms settle are driven here. With
+  // the real watcher a host that could not give a live inotify watch emitted "unavailable" before any write. Real file events
+  // are covered by "invalidates proof sources when only mission status changes" and proof-source-watch-liveness.test.ts.
+  it("pushes changed source truth, keeps sibling basis, and ignores unchanged source bytes", () => {
     const f = fixture(); f.judge(); const sibling = readSliceReadiness(f.beta).revision;
     const events: Array<{ type: string; revision?: string }> = []; let invalidated = 0;
-    const watch = watchProofSources(f.missions, () => { invalidated++; }, stubOf<EventBus>({ emit: (e) => { events.push(e); return stubOf<PersistedEvent>({}); } }), { watcher: nodeSourceTreeWatcher() });
+    let fileChanged: (() => void) | undefined;
+    const watcher: SourceTreeWatcher = {
+      proofFs: nodeProofFs,
+      watch: (_dir, _options, onChange) => { fileChanged = () => onChange("evidence.md"); return { close() {} }; },
+      unwatched: () => [],
+    };
+    vi.useFakeTimers();
+    const watch = watchProofSources(f.missions, () => { invalidated++; }, stubOf<EventBus>({ emit: (e) => { events.push(e); return stubOf<PersistedEvent>({}); } }), { watcher });
     try {
+      const armed = watch.observation();
+      expect(armed.state, armed.cause).toBe("watching");
       const file = join(f.alpha, "proof/evidence.md"); fs.writeFileSync(file, fs.readFileSync(file));
-      await new Promise(r => setTimeout(r, 100)); expect(events).toEqual([]);
+      fileChanged!(); vi.advanceTimersByTime(1_000); expect(events).toEqual([]);
       fs.writeFileSync(file, "Measured outcome changed.\n");
-      await expect.poll(() => events.length, { timeout: 5000 }).toBe(1);
-      expect(events[0]!.type).toBe("proof.sources_changed"); expect(invalidated).toBe(1);
+      fileChanged!(); vi.advanceTimersByTime(1_000);
+      const changed = watch.observation();
+      expect(changed.state).toBe("watching"); expect(changed.revision).not.toBe(armed.revision);
+      expect(events).toEqual([{ type: "proof.sources_changed", scope: f.missions, revision: changed.revision }]); expect(invalidated).toBe(1);
       expect(readSliceReadiness(f.alpha).state).toBe("unknown"); expect(readSliceReadiness(f.beta).revision).toBe(sibling);
-    } finally { watch.close(); }
+    } finally { watch.close(); vi.useRealTimers(); }
   });
 });
 
