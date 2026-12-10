@@ -22,8 +22,8 @@ if (scripts.length === 0) {
   process.exit(1);
 }
 for (const file of scripts) {
-  if (/^[ \t]*#[ \t]*shellcheck\b[^\r\n]*\bdisable[ \t]*=/m.test(readFileSync(file, "utf8"))) {
-    console.error(`lint:shell: disable directive in ${file}`);
+  if (/#[ \t]*shellcheck[ \t]+[^\s=]+[ \t]*=/.test(readFileSync(file, "utf8"))) {
+    console.error(`lint:shell: ShellCheck directive in ${file}`);
     process.exit(1);
   }
 }

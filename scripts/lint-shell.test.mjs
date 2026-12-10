@@ -40,9 +40,25 @@ for (const directive of ["disable=SC2086", "shell=sh disable=SC2086", "source=/d
     writeFileSync(file, `#!/bin/sh\n# shellcheck ${directive}\nprintf '%s\\n' \${HOME}\n`);
     const result = check();
     assert.notEqual(result.status, 0, "a suppression directive must fail the gate");
-    assert.match(result.stderr, /disable directive/);
+    assert.match(result.stderr, /ShellCheck directive/);
   });
 }
+
+test("refuses a directive trailing shell code", (t) => {
+  const { file, check } = fixture(t);
+  writeFileSync(file, "#!/bin/sh\n{ # shellcheck disable=SC2086\nprintf '%s\\n' ${HOME}\n}\n");
+  const result = check();
+  assert.notEqual(result.status, 0, "a trailing directive must fail the gate");
+  assert.match(result.stderr, /directive/);
+});
+
+test("refuses shell dialect override directives", (t) => {
+  const { file, check } = fixture(t);
+  writeFileSync(file, '#!/bin/sh\n# shellcheck shell=bash\n[[ -n "${HOME}" ]]\n');
+  const result = check();
+  assert.notEqual(result.status, 0, "a shell override must fail the gate");
+  assert.match(result.stderr, /directive/);
+});
 
 test("ambient ShellCheck options cannot suppress a finding", (t) => {
   const { file, check } = fixture(t);
