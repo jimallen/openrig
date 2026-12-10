@@ -267,6 +267,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
         dangerously_interact_requires_reason: 400,
         wait_for_idle_timeout: 409,
         target_needs_input: 409,
+        target_needs_input_unconfirmed: 409,
         target_activity_unknown: 409,
         seat_identity_ambiguous: 409,
         prompt_override_audit_unavailable: 500,

@@ -722,6 +722,37 @@ describe("transport routes", () => {
     expect(((await res.json()) as TransportJson).reason).toBe("dangerously_interact_requires_reason");
   });
 
+  it("reports an unconfirmed prompt for a bare Enter as a target-state refusal", async () => {
+    seedRig();
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() });
+    const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session: "dev-impl@my-rig", text: "\r", dangerouslyInteract: true, reason: "select prompt" }),
+    });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as TransportJson).reason).toBe("target_needs_input_unconfirmed");
+  });
+
+  it("routes a bare Enter to the named Codex prompt through the real transport", async () => {
+    seedRig();
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = mockTmux({ sendKeys, sendText, capturePaneContent: () => Promise.resolve("Hooks need review\n› 1. Review hooks\n  2. Trust all and continue") });
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, eventBus, agentActivityStore });
+    const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session: "dev-qa@my-rig", text: "\r", dangerouslyInteract: true, reason: "review prompt" }),
+    });
+    expect(res.status).toBe(200);
+    expect(sendText).not.toHaveBeenCalled();
+    expect(sendKeys).toHaveBeenCalledExactlyOnceWith("dev-qa@my-rig", ["Enter"], undefined, { blocked: "allow" });
+    const rows = db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override'").all() as Array<{ payload: string }>;
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.payload)).toMatchObject({ sessionName: "dev-qa@my-rig", overrideReason: "review prompt" });
+  });
+
   it("OF-148: POST /send with a paste-end sequence in the text returns 400 paste_terminator_in_text and sends nothing", async () => {
     seedRig();
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));

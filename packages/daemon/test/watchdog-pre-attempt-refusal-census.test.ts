@@ -440,6 +440,7 @@ const UNCONFIRMED_SEND_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   "prompt_override_audit_unavailable",
   "runner_input_no_override",
   "target_activity_unknown",
+  "target_needs_input_unconfirmed",
   "typing_guard_enabled",
   "wait_for_idle_timeout",
   // Bucket 5 — shared pre- and post-paste recipient change:

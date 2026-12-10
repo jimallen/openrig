@@ -400,6 +400,37 @@ describe("SessionTransport.send to an hc seat", () => {
   });
 
   describe("an audited prompt answer", () => {
+    it("sends exactly one Enter to the named seat for a bare carriage return", async () => {
+      bindAs("hc");
+      agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: SEAT, hookEvent: "Notification", subtype: "permission_prompt" });
+      const { tmux, calls } = mockTmux();
+      const hc = hcDelivery(delivered());
+      const result = await transport(tmux, hc).send(SEAT, "\r", { dangerouslyInteract: true, reason: "select prompt" });
+      expect(result.ok).toBe(true);
+      expect(calls.sendText).not.toHaveBeenCalled();
+      expect(calls.sendKeys).toHaveBeenCalledExactlyOnceWith(SEAT, ["Enter"], undefined, { blocked: "allow" });
+      expect(hc.deliver).not.toHaveBeenCalled();
+    });
+
+    it("does not send a bare Enter when no prompt is confirmed", async () => {
+      bindAs("hc");
+      const { tmux, calls } = mockTmux();
+      const hc = hcDelivery(delivered());
+      const result = await transport(tmux, hc).send(SEAT, "\r", { dangerouslyInteract: true, reason: "select prompt" });
+      expect(result).toMatchObject({ ok: false, reason: "target_needs_input_unconfirmed" });
+      expect(calls.sendKeys).not.toHaveBeenCalled();
+      expect(calls.sendText).not.toHaveBeenCalled();
+      expect(hc.deliver).not.toHaveBeenCalled();
+    });
+
+    it("does not send Enter to a different seat when the named seat is absent", async () => {
+      bindAs("hc");
+      const { tmux, calls } = mockTmux();
+      const result = await transport(tmux).send("missing@my-rig", "\r", { dangerouslyInteract: true, reason: "select prompt" });
+      expect(result.ok).toBe(false);
+      expect(calls.sendKeys).not.toHaveBeenCalled();
+      expect(calls.sendText).not.toHaveBeenCalled();
+    });
     // The answer must reach a dialog that `terminal.send` refuses, so it stages text and presses Enter itself, each call
     // saying it may answer a dialog (hc's keys and a staged paste have no refusal of their own; HcInput makes one by default).
     it("keeps the staged path on an hc seat and says blocked: allow on the text and on the Enter", async () => {

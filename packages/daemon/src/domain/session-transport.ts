@@ -2879,6 +2879,14 @@ export class SessionTransport {
     const targetFailure = await checkClaudeTarget();
     if (targetFailure) return observe(targetFailure);
 
+    // A lone CR is an explicit key, never a message or an implicit submit retry.
+    if (opts?.dangerouslyInteract && text === "\r") {
+      if (!promptOverride) return observe({ ok: false, sessionName, sent: false, reason: "target_needs_input_unconfirmed", error: "A bare Enter requires a detected, auditable prompt. Nothing was sent." });
+      const result = await this.tmuxAdapter.sendKeystrokes(sessionName, ["Enter"], opts.beforeWrite, { blocked: "allow" });
+      if (!result.ok) return observe({ ok: false, sessionName, sent: false, reason: "submit_failed", error: `Enter failed for '${sessionName}': ${result.message}` });
+      return observe({ ok: true, sessionName, sent: true, verified: false, outcome: "rendered-unconfirmed", promptInteraction: "enter-sent" });
+    }
+
     // A nudge never adds text to a visible draft, even when a fresh hook says idle.
     // When the pane is blind, the latest settled typed outcome is the only retained
     // evidence that this node may still hold our own unsubmitted text.

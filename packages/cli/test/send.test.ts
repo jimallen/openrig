@@ -1075,6 +1075,22 @@ describe("Send CLI", () => {
     expect("actorSession" in (lastSendBody ?? {})).toBe(true);
   });
 
+  it("sends a bare carriage return as an explicit prompt interaction", async () => {
+    await captureLogs(async () => {
+      await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "\r", "--dangerously-interact", "--reason", "select prompt"]);
+    });
+    expect(lastSent()?.text).toBe("\r");
+    expect(lastSent()?.dangerouslyInteract).toBe(true);
+  });
+
+  it("refuses a bare carriage return without the explicit interaction override", async () => {
+    const { exitCode } = await captureLogs(async () => {
+      await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "\r"]);
+    });
+    expect(exitCode).toBe(1);
+    expect(lastSent()).toBeNull();
+  });
+
   it("send --dangerously-interact without --reason is rejected before contacting the daemon", async () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "1", "--dangerously-interact"]);

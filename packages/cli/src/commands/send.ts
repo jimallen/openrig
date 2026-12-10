@@ -295,7 +295,7 @@ export function sendCommand(depsOverride?: SendDeps): Command {
     .option("--force", "Back-compat no-op: a mid-task/busy pane already sends-with-advisory by default; --force never bypasses the interactive-prompt/permission guard")
     .option("--wait-for-idle <seconds>", "Wait until the target is explicitly idle before sending")
     .option("--raw", "Send exact text/keystrokes without the From/To messaging envelope (still guarded against interactive prompts)")
-    .option("--dangerously-interact", "DANGEROUS: type an answer as keystrokes into an interactive prompt (implies --raw; requires --reason). Letters can select menu shortcuts; CR/ESC act as keys. Enter is added only for the complete visibly staged answer.")
+    .option("--dangerously-interact", "DANGEROUS: type an answer as keystrokes into an interactive prompt (implies --raw; requires --reason). Send a lone Enter with $'\\r'; it requires a detected prompt. Enter is otherwise added only for the complete visibly staged answer.")
     .option("--reason <text>", "Why the prompt is being driven (required with --dangerously-interact; recorded in the audit log)")
     .option("--host <id>", "Send on a remote host declared in ~/.openrig/hosts.yaml (ssh hosts shell out; http hosts go CLI-direct to the remote daemon)")
     .option("--from <session>", "DEPRECATED + IGNORED (P21 I4). The rendered From:/actor now DERIVES from the transport identity ($OPENRIG_SESSION_NAME, stamped as X-OpenRig-Session) — never a caller-supplied string, which was specimen-5's forgeable surface. Cross-host origin is carried by the relay re-stamping from its authenticated context.")
@@ -540,7 +540,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         process.exitCode = 1;
         return;
       }
-      if (!opts.context && refuseEmptyMessage(text!, "send", Boolean(opts.json))) return;
+      if (!opts.context && !(opts.dangerouslyInteract && text === "\r") && refuseEmptyMessage(text!, "send", Boolean(opts.json))) return;
 
       // The endpoint selects delivery; the local durable store identifies the origin.
       const localTarget = await resolveLocalDaemonTarget(deps);
@@ -625,7 +625,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         const warn = walkSizedWarning(resolved, session);
         if (warn && !opts.json) console.log(`Advisory: ${warn}`);
       }
-      if (refuseEmptyMessage(payload, "send", Boolean(opts.json))) return;
+      if (!(opts.dangerouslyInteract && payload === "\r") && refuseEmptyMessage(payload, "send", Boolean(opts.json))) return;
       // Send/broadcast header (ruling 03c35295): a directed `rig send` is a DM — stamp it at send-time
       // (Sent: MM-DD HH:MMZ) so transcripts are timestamped; the To line stays the single recipient.
       // workspaces-o9o.34: a shell's send relayed here over ssh carries the shell's own label and host, not this host's operator name.
