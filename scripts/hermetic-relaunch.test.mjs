@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const vitest = join(root, "node_modules/vitest/vitest.mjs");
+const cases = [
+  ["root", root, ["run", "packages/daemon/test/fixtures/hermetic-relaunch/probe.test.ts"]],
+  ["daemon", join(root, "packages/daemon"), ["run", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
+  ["daemon reused worker", join(root, "packages/daemon"), ["run", "--no-isolate", "--maxWorkers=1", "test/fixtures/hermetic-relaunch/probe.test.ts", "test/parent-session-env.test.ts"]],
+  ["daemon opt-in", join(root, "packages/daemon"), ["run", "-c", "vitest.opt-in.config.ts", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
+  ["cli", join(root, "packages/cli"), ["run", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
+  ["cli opt-in", join(root, "packages/cli"), ["run", "-c", "vitest.opt-in.config.ts", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
+  ["tui", join(root, "packages/tui"), ["run", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
+  ["npm test", join(root, "packages/cli"), ["run", "test", "--", "test/fixtures/hermetic-relaunch/probe.test.ts"], "npm"],
+  ["npm exec", join(root, "packages/daemon"), ["exec", "--", "vitest", "run", "test/fixtures/hermetic-relaunch/probe.test.ts"], "npm"],
+];
+
+for (const [name, cwd, args, executable] of cases) {
+  test(`${name}: relaunches with filtered selectors and preserves status`, { timeout: 120000 }, (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "openrig-relaunch-test-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const log = join(dir, "launches.jsonl"), preload = join(dir, "preload.cjs");
+    writeFileSync(preload, `const fs=require('node:fs'); if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/vitest.mjs')) fs.appendFileSync(process.env.HERMETIC_PROBE_LOG, JSON.stringify({openrig:process.env.OPENRIG_ZZ_FUTURE ?? null,hc:process.env.HC_ZZ_FUTURE ?? null,rigged:process.env.RIGGED_ZZ_FUTURE ?? null})+'\\n');`);
+    const env = { ...process.env, TMPDIR: dir, OPENRIG_ZZ_FUTURE: "sentinel", HC_ZZ_FUTURE: "sentinel", RIGGED_ZZ_FUTURE: "sentinel", OPENRIG_TEST_RELAUNCH_CONTROL: "kept", HERMETIC_PROBE_CONTROL: "kept", HERMETIC_PROBE_LOG: log, NODE_OPTIONS: `--require=${preload}` };
+    const run = (extra = {}) => {
+      const options = { cwd, env: { ...env, ...extra }, encoding: "utf8", timeout: 60000 };
+      return executable === "npm"
+        ? spawnSync("npm", args, options)
+        : spawnSync(process.execPath, [vitest, ...args], options);
+    };
+    const ok = run();
+    assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+    const launches = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(launches, [{ openrig: "sentinel", hc: "sentinel", rigged: "sentinel" }, { openrig: null, hc: null, rigged: null }]);
+    const failing = run({ HERMETIC_PROBE_FAIL: "yes" });
+    assert.equal(failing.status, 1, failing.stderr || failing.stdout);
+    assert.deepEqual(readdirSync(dir).filter((entry) => entry.startsWith(".openrig-test-fixture-")), []);
+  });
+}
+
+test("setup refuses an unfiltered environment before a test runs", { timeout: 120000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "openrig-relaunch-assert-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "executed"), config = join(dir, "vitest.config.mjs");
+  writeFileSync(config, `export default { test: { globals: true, setupFiles: [${JSON.stringify(join(root, "test/hermetic-env.setup.ts"))}], include: ["probe.test.mjs"] } };`);
+  writeFileSync(join(dir, "probe.test.mjs"), `import { writeFileSync } from 'node:fs'; test('should not run', () => writeFileSync(${JSON.stringify(marker)}, 'ran'));`);
+  const result = spawnSync(process.execPath, [vitest, "run", "--root", dir, "--config", config], {
+    cwd: root, env: { ...process.env, OPENRIG_ZZ_FUTURE: "sentinel", HC_ZZ_FUTURE: "sentinel" }, encoding: "utf8", timeout: 60000,
+  });
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  assert.match(result.stderr + result.stdout, /Inherited test environment selectors:/);
+  assert.match(result.stderr + result.stdout, /OPENRIG_ZZ_FUTURE/);
+  assert.match(result.stderr + result.stdout, /HC_ZZ_FUTURE/);
+  assert.throws(() => readFileSync(marker), { code: "ENOENT" });
+});
+
+test("a clean environment runs without an extra Vitest process", { timeout: 120000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "openrig-relaunch-clean-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const log = join(dir, "launches"), preload = join(dir, "preload.cjs");
+  writeFileSync(preload, `const fs=require('node:fs'); if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/vitest.mjs')) fs.appendFileSync(process.env.HERMETIC_PROBE_LOG, 'launch\\n');`);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_") && !key.startsWith("HC_")));
+  Object.assign(env, { HERMETIC_PROBE_LOG: log, NODE_OPTIONS: `--require=${preload}` });
+  const result = spawnSync(process.execPath, [vitest, "run", "test/fixtures/hermetic-relaunch/probe.test.ts"], {
+    cwd: join(root, "packages/daemon"), env, encoding: "utf8", timeout: 60000,
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(readFileSync(log, "utf8"), "launch\n");
+});

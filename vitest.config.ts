@@ -1,3 +1,4 @@
+import "./test/hermetic-relaunch.js";
 // B15 — root-invocation hermeticity (r1-reviewed shape: test.projects, NOT the deprecated
 // workspace file). The Node per-package vitest configs carry the hermetic-env setup (D12: scrub
 // connection env, fixture-scoped OPENRIG_HOME, fetch guard), but a bare

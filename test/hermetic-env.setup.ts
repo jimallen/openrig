@@ -31,6 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll } from "vitest";
 import { withoutSeatPath } from "../scripts/seat-path.mjs";
+import { isInheritedTestSelector } from "./hermetic-env-policy.js";
 
 // workspaces-o9o.77: a suite run from a seat finds the seat's git worktree shim and its own `rig` first on PATH; drop both, so a
 // run from a seat equals one from a plain shell (scripts/seat-path.mjs).
@@ -38,20 +39,12 @@ if (process.env["PATH"] !== undefined) process.env["PATH"] = withoutSeatPath(pro
 
 // Remember a fixture home for nested runners before scrubbing the seat environment.
 const existingHome = process.env["OPENRIG_HOME"];
-// Drop all inherited instance and identity values before product modules load. Test
-// harness controls and the explicit real-Codex opt-in remain available to the setup.
-// Tests may set their own instance overrides after setup.
-const testControls = new Set([
-  "OPENRIG_E2E_REAL_CODEX",
-  "OPENRIG_HC_TRIPWIRE_PROBE_BASE",
-  "OPENRIG_HC_TRIPWIRE_PROBE_BREAK_REGISTRY",
-  "OPENRIG_HC_TRIPWIRE_PROBE_CLEANS",
-]);
-for (const key of Object.keys(process.env)) {
-  if ((key.startsWith("OPENRIG_") && !key.startsWith("OPENRIG_TEST_") && !testControls.has(key)) || key.startsWith("RIGGED_")) {
-    delete process.env[key];
-  }
-}
+// Reused, non-isolated workers already hold the exact values established by this setup. No other selector is accepted.
+const setupStateKey = Symbol.for("openrig.test.hermeticEnvironment");
+const previousSetup: unknown = Reflect.get(globalThis, setupStateKey);
+const inheritedSelectors = Object.keys(process.env).filter((key) => isInheritedTestSelector(key)
+  && !(previousSetup instanceof Map && previousSetup.get(key) === process.env[key]));
+if (inheritedSelectors.length) throw new Error(`Inherited test environment selectors: ${inheritedSelectors.join(", ")}`);
 
 // (1b) hc cutover W8: scrub the herdr-core (`hc`) selectors. After the cutover the suites run inside seats whose env
 // carries the seat's own core (HC_SOCKET, HC_SESSION, HC_SCOPE, HC_TERMINAL_ID, HC_TERMINAL_SOCKET), and
@@ -72,10 +65,6 @@ process.env["OPENRIG_HOST_MEMORY_WATCH_KILL"] = "0";
 // home is a fixture (below), never the default ~/.openrig, so it takes the loopback test listener (decision D2): a client computes
 // 127.0.0.1, as a daemon a test starts listens there. A test about the tailnet plan sets or deletes it itself.
 process.env["OPENRIG_TEST_LISTENER"] = "loopback";
-for (const key of Object.keys(process.env)) {
-  if (key.startsWith("HC_")) delete process.env[key];
-}
-
 // (2) FORCE a fixture-scoped home — BEFORE importing openrig-compat (whose
 // OPENRIG_HOME const is eager). Node builtins above do not load it; the dynamic
 // imports below run only AFTER this assignment, so the const captures the fixture.
@@ -103,11 +92,13 @@ const fixtureHome =
         if (registry) {
           try { fs.writeFileSync(path.join(registry, path.basename(h)), h); } catch { /* best effort */ }
         }
-        afterAll(() => {
-          for (const dir of [h, `${h}-user-home`]) {
-            try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
-          }
-        });
+        if (!(registry && process.env["OPENRIG_TEST_VITEST_NO_ISOLATE"] === "1")) {
+          afterAll(() => {
+            for (const dir of [h, `${h}-user-home`]) {
+              try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
+            }
+          });
+        }
         return h;
       })();
 process.env["OPENRIG_HOME"] = fixtureHome;
@@ -184,3 +175,7 @@ assertFixtureScopedHome(OPENRIG_HOME);
 // in-process fixture registers its origin (allowFetchTarget) when it binds.
 const { installFetchGuard } = await import("../packages/cli/test/fetch-guard.js");
 installFetchGuard();
+Reflect.set(globalThis, setupStateKey, new Map([
+  ["OPENRIG_HC_NO_START_CORE", "1"], ["OPENRIG_NO_PLUGIN_FETCH", "1"],
+  ["OPENRIG_HOST_MEMORY_WATCH_KILL", "0"], ["OPENRIG_HOME", fixtureHome],
+]));

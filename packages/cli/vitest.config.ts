@@ -1,3 +1,4 @@
+import "../../test/hermetic-relaunch.js";
 import { defineConfig } from "vitest/config";
 import { LptVitestSequencer } from "../../scripts/vitest-lpt-sequencer.mjs";
 

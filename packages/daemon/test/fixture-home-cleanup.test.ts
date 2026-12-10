@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { teardown as globalTeardown } from "../../../test/hermetic-env.global.js";
 
 const SETUP = path.resolve(__dirname, "../../../test/hermetic-env.setup.ts");
+const RELAUNCH = path.resolve(__dirname, "../../../test/hermetic-relaunch.ts");
 const CLI_SETUP = path.resolve(__dirname, "../../cli/test/hermetic-env.setup.ts");
 const GLOBAL_SETUP = path.resolve(__dirname, "../../../test/hermetic-env.global.ts");
 const VITEST_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
@@ -35,7 +36,7 @@ function nestedRun(outcome: "pass" | "fail", opts: { skippedFile?: boolean; glob
   fs.mkdirSync(nestedTmp);
   try {
     fs.writeFileSync(path.join(root, "vitest.config.mjs"),
-      `export default { test: { globals: true, ${opts.globalSetup ? `globalSetup: [${JSON.stringify(GLOBAL_SETUP)}], ` : ""}setupFiles: [${JSON.stringify(opts.setup ?? SETUP)}], include: ["*.test.mjs"] } };\n`);
+      `import ${JSON.stringify(RELAUNCH)};\nexport default { test: { globals: true, ${opts.globalSetup ? `globalSetup: [${JSON.stringify(GLOBAL_SETUP)}], ` : ""}setupFiles: [${JSON.stringify(opts.setup ?? SETUP)}], include: ["*.test.mjs"] } };\n`);
     fs.writeFileSync(path.join(root, "probe.test.mjs"), probe(outcome) + (opts.identityProbe ? `test("identity", () => { fs.writeFileSync("identity-seen", JSON.stringify([process.env.OPENRIG_SEAT_CREDENTIAL ?? null, process.env.OPENRIG_IDENTITY_FUTURE ?? null, process.env.RIGGED_IDENTITY_FUTURE ?? null, process.env.UNRELATED_SENTINEL, process.env.OPENRIG_TEST_SENTINEL, process.env.OPENRIG_HC_TRIPWIRE_PROBE_BASE])); });\n` : ""));
     if (opts.skippedFile) fs.writeFileSync(path.join(root, "skipped.test.mjs"), `describe.skip("all skipped", () => { test("never runs", () => {}); });\n`);
     const r = spawnSync(process.execPath, [VITEST_BIN, "run", "--root", root, "--config", path.join(root, "vitest.config.mjs")], {
