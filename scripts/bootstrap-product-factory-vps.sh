@@ -28,9 +28,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "$ARTIFACT" ]] || { echo "--artifact is required (@openrig/cli@X.Y.Z or a packaged tarball path)" >&2; exit 1; }
-[[ -n "$AUTHORIZED_KEY" ]] || { echo "--authorized-key is required (the HOME-BASE public key)" >&2; exit 1; }
-[[ "$(id -u)" == "0" ]] || { echo "run as root (fresh-VPS bootstrap)" >&2; exit 1; }
+[[ -n "${ARTIFACT}" ]] || { echo "--artifact is required (@openrig/cli@X.Y.Z or a packaged tarball path)" >&2; exit 1; }
+[[ -n "${AUTHORIZED_KEY}" ]] || { echo "--authorized-key is required (the HOME-BASE public key)" >&2; exit 1; }
+uid=$(id -u)
+[[ "${uid}" == "0" ]] || { echo "run as root (fresh-VPS bootstrap)" >&2; exit 1; }
 
 step() { echo; echo "==> $*"; }
 
@@ -42,8 +43,8 @@ if ! id -u openrig >/dev/null 2>&1; then
   chmod 0440 /etc/sudoers.d/90-openrig
 fi
 install -d -m 0700 -o openrig -g openrig /home/openrig/.ssh
-grep -qF "$AUTHORIZED_KEY" /home/openrig/.ssh/authorized_keys 2>/dev/null \
-  || echo "$AUTHORIZED_KEY" >> /home/openrig/.ssh/authorized_keys
+grep -qF "${AUTHORIZED_KEY}" /home/openrig/.ssh/authorized_keys 2>/dev/null \
+  || echo "${AUTHORIZED_KEY}" >> /home/openrig/.ssh/authorized_keys
 chown openrig:openrig /home/openrig/.ssh/authorized_keys
 chmod 0600 /home/openrig/.ssh/authorized_keys
 
@@ -71,8 +72,8 @@ step "4/8 Tailscale (tag:openrig-vps; no routes, no exit node, no ts-ssh)"
 if ! command -v tailscale >/dev/null 2>&1; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
-if [[ -n "$TS_AUTHKEY" ]]; then
-  tailscale up --authkey "$TS_AUTHKEY" --advertise-tags=tag:openrig-vps --accept-routes=false
+if [[ -n "${TS_AUTHKEY}" ]]; then
+  tailscale up --authkey "${TS_AUTHKEY}" --advertise-tags=tag:openrig-vps --accept-routes=false
 else
   echo "   (no --ts-authkey given; run 'tailscale up --advertise-tags=tag:openrig-vps --accept-routes=false' interactively)"
 fi
@@ -80,7 +81,11 @@ tailscale set --ssh=false >/dev/null 2>&1 \
   || echo "   (Tailscale SSH disable skipped; after tailscale up, run: tailscale set --ssh=false)"
 
 step "5/8 Node 22 + tmux (LTS — odd majors are refused by the CLI's ABI guard)"
-if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'process.versions.node.split(".")[0] % 2')" != "0" ]]; then
+node_parity=1
+if command -v node >/dev/null 2>&1; then
+  node_parity=$(node -p 'process.versions.node.split(".")[0] % 2')
+fi
+if [[ "${node_parity}" != "0" ]]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y -qq nodejs >/dev/null
 fi
@@ -93,7 +98,7 @@ tmux -V
 
 step "6/8 OpenRig from the published artifact (no manual package patching)"
 # workspaces-ix8: under umask 022, so a login umask of 002 cannot leave the package group-writable (a launch then refuses its specs).
-sudo -u openrig -H bash -lc "umask 022 && { npm install -g '$ARTIFACT' || sudo npm install -g '$ARTIFACT'; }"
+sudo -u openrig -H bash -lc "umask 022 && { npm install -g '${ARTIFACT}' || sudo npm install -g '${ARTIFACT}'; }"
 sudo -u openrig -H bash -lc "rig --version"
 
 step "7/8 daemon + kernel"

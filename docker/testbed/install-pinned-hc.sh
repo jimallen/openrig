@@ -20,28 +20,31 @@ pin=$1
 dest=$2
 releases=${HC_RELEASES_URL:-https://releases.herdr.dev}
 
-[ -r "$pin" ] || fail "cannot read the pin file $pin"
-HC_VERSION=
-for v in $(env | sed -n 's/^\(HC_SHA256_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
-# shellcheck disable=SC1090
-. "$pin"
-[ -n "$HC_VERSION" ] || fail "$pin names no HC_VERSION"
+[ -r "${pin}" ] || fail "cannot read the pin file ${pin}"
+# Pin files are literal KEY=value data, never shell programs.
+pin_value() {
+  awk -F= -v key="$1" '$1 == key { count++; value = substr($0, length(key) + 2) } END { if (count > 1) { print "duplicate " key > "/dev/stderr"; exit 1 }; if (count == 1) print value }' "${pin}"
+}
+HC_VERSION=$(pin_value HC_VERSION)
+[ -n "${HC_VERSION}" ] || fail "${pin} names no HC_VERSION"
 
 target=${3:-}
-if [ -z "$target" ]; then
-  case "$(uname -s)-$(uname -m)" in
+if [ -z "${target}" ]; then
+  host_os=$(uname -s)
+  host_arch=$(uname -m)
+  case "${host_os}-${host_arch}" in
     Linux-x86_64 | Linux-amd64) target=linux-x86_64 ;;
     Linux-aarch64 | Linux-arm64) target=linux-aarch64 ;;
     Darwin-arm64 | Darwin-aarch64) target=macos-aarch64 ;;
-    *) fail "no pinned build for $(uname -s) $(uname -m)" ;;
+    *) fail "no pinned build for ${host_os} ${host_arch}" ;;
   esac
 fi
 
-var="HC_SHA256_$(printf '%s' "$target" | tr 'a-z-' 'A-Z_')"
-want=$(eval "printf '%s' \"\${$var:-}\"")
-[ -n "$want" ] || fail "no pinned checksum for $target in $pin ($var)"
-case $want in *[!0-9a-f]* | "") fail "$var in $pin is not a 64-digit sha256" ;; esac
-[ ${#want} -eq 64 ] || fail "$var in $pin is not a 64-digit sha256"
+var="HC_SHA256_$(printf '%s' "${target}" | tr 'a-z-' 'A-Z_')"
+want=$(pin_value "${var}")
+[ -n "${want}" ] || fail "no pinned checksum for ${target} in ${pin} (${var})"
+case ${want} in *[!0-9a-f]* | "") fail "${var} in ${pin} is not a 64-digit sha256" ;; *) : ;; esac
+[ ${#want} -eq 64 ] || fail "${var} in ${pin} is not a 64-digit sha256"
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
@@ -50,19 +53,19 @@ sha256() {
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-url="$releases/core/$HC_VERSION/herdr-core-$target.tar.gz"
+url="${releases}/core/${HC_VERSION}/herdr-core-${target}.tar.gz"
 proto='=https'
 [ -z "${HC_RELEASES_URL:-}" ] || proto='=https,file'
-curl -fsSL --proto "$proto" --proto-redir '=https' "$url" -o "$tmp/hc.tar.gz" || fail "download failed: $url"
-got=$(sha256 "$tmp/hc.tar.gz")
-[ "$got" = "$want" ] || fail "checksum mismatch for $url: got $got, the pin says $want"
-tar -xzf "$tmp/hc.tar.gz" -C "$tmp" herdr-core || fail "the tarball holds no herdr-core"
-chmod 755 "$tmp/herdr-core"
-reported=$("$tmp/herdr-core" --version 2>/dev/null) || fail "the downloaded herdr-core does not run on this machine"
-[ "$reported" = "hc $HC_VERSION" ] || fail "the downloaded herdr-core reports \"$reported\", the pin says $HC_VERSION"
+curl -fsSL --proto "${proto}" --proto-redir '=https' "${url}" -o "${tmp}/hc.tar.gz" || fail "download failed: ${url}"
+got=$(sha256 "${tmp}/hc.tar.gz")
+[ "${got}" = "${want}" ] || fail "checksum mismatch for ${url}: got ${got}, the pin says ${want}"
+tar -xzf "${tmp}/hc.tar.gz" -C "${tmp}" herdr-core || fail "the tarball holds no herdr-core"
+chmod 755 "${tmp}/herdr-core"
+reported=$("${tmp}/herdr-core" --version 2>/dev/null) || fail "the downloaded herdr-core does not run on this machine"
+[ "${reported}" = "hc ${HC_VERSION}" ] || fail "the downloaded herdr-core reports \"${reported}\", the pin says ${HC_VERSION}"
 
-mkdir -p "$dest"
-cp "$tmp/herdr-core" "$dest/herdr-core.new"
-mv -f "$dest/herdr-core.new" "$dest/herdr-core"
-ln -sf herdr-core "$dest/hc"
-printf '%s\n' "hc $HC_VERSION installed into $dest/herdr-core ($target, sha256 $want)."
+mkdir -p "${dest}"
+cp "${tmp}/herdr-core" "${dest}/herdr-core.new"
+mv -f "${dest}/herdr-core.new" "${dest}/herdr-core"
+ln -sf herdr-core "${dest}/hc"
+printf '%s\n' "hc ${HC_VERSION} installed into ${dest}/herdr-core (${target}, sha256 ${want})."

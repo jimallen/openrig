@@ -35,7 +35,7 @@ test("factory topology defaults have a clean-checkout source and package path", 
     assert.ok(readFileSync(source).length > 0, `shipped factory topology default is empty: ${source}`);
   }
 
-  const buildScript = readFileSync("scripts/build-package.sh", "utf-8");
+  const buildScript = readFileSync("scripts/build-package.sh", "utf-8").replace(/\$\{([A-Z_]+)\}/g, "$$$1");
   assert.match(
     buildScript,
     /cp -r "\$DAEMON_DIR\/specs" "\$CLI_DIR\/daemon\/specs"/,
@@ -49,7 +49,7 @@ test("factory topology defaults have a clean-checkout source and package path", 
 });
 
 test("build-package scans the complete daemon specs tree before LP-7 copies it", () => {
-  const buildScript = readFileSync("scripts/build-package.sh", "utf8");
+  const buildScript = readFileSync("scripts/build-package.sh", "utf8").replace(/\$\{([A-Z_]+)\}/g, "$$$1");
   const scan = buildScript.indexOf("check-internal-leak-guard.mjs");
   const specsTree = buildScript.indexOf('"$DAEMON_DIR/specs"', scan);
   const copy = buildScript.indexOf('cp -r "$DAEMON_DIR/specs" "$CLI_DIR/daemon/specs"');
@@ -60,7 +60,7 @@ test("build-package scans the complete daemon specs tree before LP-7 copies it",
 });
 
 test("build-package emits the substance roots from the staging branches that actually ran", () => {
-  const buildScript = readFileSync("scripts/build-package.sh", "utf8");
+  const buildScript = readFileSync("scripts/build-package.sh", "utf8").replace(/\$\{([A-Z_]+)\}/g, "$$$1");
   assert.match(buildScript, /SUBSTANCE_SURFACE_ROOTS=\(\)/);
   assert.match(buildScript, /cp -r "\$DAEMON_DIR\/assets"[\s\S]*SUBSTANCE_SURFACE_ROOTS\+=\("daemon\/assets"\)/);
   assert.match(buildScript, /cp -r "\$DAEMON_DIR\/specs"[\s\S]*SUBSTANCE_SURFACE_ROOTS\+=\("daemon\/specs"\)/);
@@ -108,7 +108,7 @@ test("the private product-factory VPS runbook and its pointers do not ship", () 
 // asserts the three contracts that make the stable path work, using only git-tracked inputs,
 // and never runs or mutates the real package build.
 test("build-package stages the conventions doc as the daemon's stable-path input, and the package allowlist ships it", () => {
-  const buildScript = readFileSync("scripts/build-package.sh", "utf-8");
+  const buildScript = readFileSync("scripts/build-package.sh", "utf-8").replace(/\$\{([A-Z_]+)\}/g, "$$$1");
 
   // (a) STAGING CONTRACT — build-package must stage the repo's docs/reference into
   //     daemon/docs/reference. The daemon resolves `../docs/reference` from its dist dir at

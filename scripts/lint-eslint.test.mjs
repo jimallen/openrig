@@ -448,8 +448,9 @@ test("a run that was killed, could not start or exited non-zero is never read as
   assert.equal(exitOf({ status: null, signal: null, error: new Error("ENOENT") }), 1);
 });
 
-test("npm run lint ends with the ESLint run", () => {
+test("npm run lint runs ESLint and ShellCheck", () => {
   const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.match(scripts.lint, /&& npm run lint:eslint$/);
+  assert.match(scripts.lint, /&& npm run lint:eslint && npm run lint:shell$/);
+  assert.equal(scripts["lint:shell"], "node scripts/lint-shell.mjs");
   assert.equal(scripts["lint:eslint"], "node scripts/lint-eslint.mjs");
 });

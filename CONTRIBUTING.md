@@ -48,8 +48,13 @@ cd openrig
 npm ci                 # exactly what package-lock.json records
 npm run build          # all workspaces
 npm test               # repo checks + daemon, cli, tui, ui test suites
-npm run lint           # typecheck every package, then ESLint (scripts/lint-eslint.mjs)
+npm run lint           # typecheck every package, then ESLint and ShellCheck
 ```
+
+The lint and repository test gates require ShellCheck 0.11.0 on `PATH`. For example,
+`python3 -m pip install --user shellcheck-py==0.11.0.1` installs that version; make sure
+the user scripts directory is on `PATH`. The shell gate checks every tracked `.sh` file
+and every tracked shell shebang, including extensionless launchers, with all optional checks.
 
 `npm ci` installs the locked versions and never rewrites `package-lock.json`, which is what CI
 runs too. Use `npm install <package>` only when you're adding or changing a dependency, and commit

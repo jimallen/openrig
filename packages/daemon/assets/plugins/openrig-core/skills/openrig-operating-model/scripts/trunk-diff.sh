@@ -9,10 +9,10 @@ STATE="${2:?state-file required}"; shift 2
 NAMES=("$@"); [[ ${#NAMES[@]} -eq 0 ]] && NAMES=(--name CULTURE.md --name SOP.md --name LEARNED.md --name SPEC.md --name PLAYBOOK.md --name INTENT.md)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 NEW="$(mktemp)"
-python3 "$HERE/compose.py" down "$ROOT" "${NAMES[@]}" | grep -v '^<!-- GENERATED' > "$NEW"
-if [[ -f "$STATE" ]]; then
-  if diff -u "$STATE" "$NEW"; then echo "── no changes since your last render ──"; fi
+python3 "${HERE}/compose.py" down "${ROOT}" "${NAMES[@]}" | grep -v '^<!-- GENERATED' > "${NEW}"
+if [[ -f "${STATE}" ]]; then
+  if diff -u "${STATE}" "${NEW}"; then echo "── no changes since your last render ──"; fi
 else
   echo "── first render (no previous state); full content is the baseline ──"
 fi
-mv "$NEW" "$STATE"
+mv "${NEW}" "${STATE}"

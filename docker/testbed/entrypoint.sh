@@ -5,7 +5,7 @@
 # adopt path; N containers boot as N distinct named hosts). Then execs the container command.
 set -euo pipefail
 
-if [ -n "${OPENRIG_SELF_HOST_ID:-}" ]; then
+if [[ -n "${OPENRIG_SELF_HOST_ID:-}" ]]; then
   # Announce the adopted self-host id so `docker logs` shows which simulated host this is.
   echo "[testbed] self-host-id=${OPENRIG_SELF_HOST_ID}" >&2
 fi

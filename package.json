@@ -22,7 +22,7 @@
     "typecheck:cli-tests": "tsc --noEmit -p packages/cli/test/tsconfig.json",
     "lint:eslint": "node scripts/lint-eslint.mjs",
     "typecheck:prep": "npm run build -w packages/daemon",
-    "lint": "npm run typecheck:prep && node scripts/run-typechecks.mjs packages/daemon/tsconfig.json packages/ui/tsconfig.json packages/cli/tsconfig.json packages/tui/tsconfig.json && npm run lint:eslint",
+    "lint": "npm run typecheck:prep && node scripts/run-typechecks.mjs packages/daemon/tsconfig.json packages/ui/tsconfig.json packages/cli/tsconfig.json packages/tui/tsconfig.json && npm run lint:eslint && npm run lint:shell",
     "build:package": "bash scripts/build-package.sh",
     "test:tui-package": "node scripts/test-tui-package.mjs",
     "mirror-skills": "node scripts/mirror-skills.mjs",
@@ -30,7 +30,8 @@
     "generate-context-packs": "node scripts/generate-context-packs.mjs",
     "generate-context-packs:check": "node scripts/generate-context-packs.mjs --check",
     "gate:substance": "node scripts/check-substance-gate.mjs",
-    "gate": "node scripts/gate-lane.mjs"
+    "gate": "node scripts/gate-lane.mjs",
+    "lint:shell": "node scripts/lint-shell.mjs"
   },
   "//": [
     "devDependencies (workspaces-o9o.125): @hono/node-ws and @hono/node-server 1.x are dev-only. packages/daemon/test/cross-host-messages.real.test.ts runs a real older daemon build (its OLD_BUILD), whose server.ts imports @hono/node-ws; these are the packages that build declared.",

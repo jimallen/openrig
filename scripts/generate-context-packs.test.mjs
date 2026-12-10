@@ -668,7 +668,7 @@ test("HELP FALLBACK PATHS: source links resolve, and the installed path matches 
     const text = readFileSync(join(REPO, "docs/reference", file), "utf8");
     if (anchor) resolveAddress(text, parseAddress(`${file}#${anchor}`).headerPath);
   }
-  const buildPackage = readFileSync(join(REPO, "scripts/build-package.sh"), "utf8");
+  const buildPackage = readFileSync(join(REPO, "scripts/build-package.sh"), "utf8").replace(/\$\{([A-Z_]+)\}/g, "$$$1");
   assert.match(buildPackage, /cp -r "\$REPO_ROOT\/docs\/reference\/"\* "\$CLI_DIR\/daemon\/docs\/reference\/"/);
   const fallbacks = [
     "docs/reference/help.md",

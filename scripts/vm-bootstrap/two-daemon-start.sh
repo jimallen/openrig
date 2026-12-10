@@ -36,8 +36,8 @@
 
 set -euo pipefail
 
-BLANK_HOME="${BLANK_HOME:-$HOME/.openrig-blank}"
-POPULATED_HOME="${POPULATED_HOME:-$HOME/.openrig-populated}"
+BLANK_HOME="${BLANK_HOME:-${HOME}/.openrig-blank}"
+POPULATED_HOME="${POPULATED_HOME:-${HOME}/.openrig-populated}"
 BLANK_PORT="${BLANK_PORT:-7433}"
 POPULATED_PORT="${POPULATED_PORT:-7434}"
 FIXTURE_DIR="${FIXTURE_DIR:-$(dirname "$0")/../../packages/daemon/assets/vm-preview-fixtures}"
@@ -45,9 +45,9 @@ FIXTURE_DIR="${FIXTURE_DIR:-$(dirname "$0")/../../packages/daemon/assets/vm-prev
 print_reset_instructions() {
   cat <<EOF
 ==> RESET (when you want a clean start):
-    OPENRIG_HOME=$BLANK_HOME rig daemon stop
-    OPENRIG_HOME=$POPULATED_HOME rig daemon stop
-    rm -rf $BLANK_HOME $POPULATED_HOME
+    OPENRIG_HOME=${BLANK_HOME} rig daemon stop
+    OPENRIG_HOME=${POPULATED_HOME} rig daemon stop
+    rm -rf ${BLANK_HOME} ${POPULATED_HOME}
 EOF
 }
 
@@ -56,47 +56,47 @@ start_daemon_or_explain_reset() {
   local home="$2"
   local port="$3"
 
-  echo "==> Starting $label daemon (port $port)"
+  echo "==> Starting ${label} daemon (port ${port})"
   # workspaces-4t07: both preview daemons share the VM account's hc core on purpose; a home other than ~/.openrig must say so.
-  if ! OPENRIG_HOME="$home" OPENRIG_SHARE_ACCOUNT_CORE=1 rig daemon start \
-    --port "$port" \
-    --db "$home/openrig.sqlite"; then
+  if ! OPENRIG_HOME="${home}" OPENRIG_SHARE_ACCOUNT_CORE=1 rig daemon start \
+    --port "${port}" \
+    --db "${home}/openrig.sqlite"; then
     echo
-    echo "ERROR: $label daemon did not start. If a preview daemon is already running, clean it up and rerun:" >&2
+    echo "ERROR: ${label} daemon did not start. If a preview daemon is already running, clean it up and rerun:" >&2
     print_reset_instructions >&2
     exit 1
   fi
 }
 
 echo "==> VM preview two-daemon bootstrap"
-echo "    BLANK_HOME=$BLANK_HOME (port $BLANK_PORT)"
-echo "    POPULATED_HOME=$POPULATED_HOME (port $POPULATED_PORT)"
-echo "    FIXTURE_DIR=$FIXTURE_DIR"
+echo "    BLANK_HOME=${BLANK_HOME} (port ${BLANK_PORT})"
+echo "    POPULATED_HOME=${POPULATED_HOME} (port ${POPULATED_PORT})"
+echo "    FIXTURE_DIR=${FIXTURE_DIR}"
 
-mkdir -p "$BLANK_HOME" "$POPULATED_HOME"
+mkdir -p "${BLANK_HOME}" "${POPULATED_HOME}"
 
 # Start the blank-slate daemon — pristine first-launch UX. OPENRIG_HOME
 # env (NOT a CLI flag) ensures both the spawned daemon AND the CLI's
 # own state writes (daemon.json, daemon.log) land under $BLANK_HOME.
-start_daemon_or_explain_reset "blank-slate" "$BLANK_HOME" "$BLANK_PORT"
+start_daemon_or_explain_reset "blank-slate" "${BLANK_HOME}" "${BLANK_PORT}"
 
 # Start the populated daemon — runs alongside the blank one with its own
 # OPENRIG_HOME so neither sees the other's state.
-start_daemon_or_explain_reset "populated" "$POPULATED_HOME" "$POPULATED_PORT"
+start_daemon_or_explain_reset "populated" "${POPULATED_HOME}" "${POPULATED_PORT}"
 
 echo
 echo "==> Both daemons up. Seed the populated daemon with sample data:"
-echo "    OPENRIG_HOME=$POPULATED_HOME OPENRIG_PORT=$POPULATED_PORT \\"
+echo "    OPENRIG_HOME=${POPULATED_HOME} OPENRIG_PORT=${POPULATED_PORT} \\"
 echo "      rig up factory   # instantiate a sample rig"
 echo
 echo "    Copy workflow fixtures to operator workspace specs dir:"
-echo "    cp $FIXTURE_DIR/workflows/*.yaml \\"
+echo "    cp ${FIXTURE_DIR}/workflows/*.yaml \\"
 echo "      \$OPENRIG_WORKSPACE_SPECS_ROOT/workflows/"
 echo "      (slice 11 auto-discovers them on GET /api/specs/library)"
 echo
 echo "==> Operator UI access:"
-echo "    Blank-slate:  http://127.0.0.1:$BLANK_PORT"
-echo "    Populated:    http://127.0.0.1:$POPULATED_PORT"
+echo "    Blank-slate:  http://127.0.0.1:${BLANK_PORT}"
+echo "    Populated:    http://127.0.0.1:${POPULATED_PORT}"
 echo
 print_reset_instructions
 echo

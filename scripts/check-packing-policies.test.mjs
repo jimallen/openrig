@@ -26,7 +26,7 @@ const AUTHORITY_SHA256 = {
 };
 
 test("T6: build-package.sh stages daemon policies into the assembled package", () => {
-  const sh = readFileSync("scripts/build-package.sh", "utf-8");
+  const sh = readFileSync("scripts/build-package.sh", "utf-8").replace(/\$\{([A-Z_]+)\}/g, "$$$1").replace(/\[\[/g, "[").replace(/\]\]/g, "]");
   assert.ok(
     /if \[ -d "\$DAEMON_DIR\/policies" \]/.test(sh),
     "build-package.sh no longer stages $DAEMON_DIR/policies — the assembled daemon would ship no built-in policies and the startup materializer would find nothing to copy to $OPENRIG_HOME/reference/policies/builtin/."

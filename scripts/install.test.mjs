@@ -400,7 +400,7 @@ test("the install refuses to run as root, before anything is installed", t => {
 
 test("the narrowing code itself refuses to run as root", t => {
   const f = fixture(t);
-  const js = /^install_narrow_js='([^']*)'$/m.exec(source)[1];
+  const js = /^install_narrow_js=.*<<'NARROW_JS'\n([\s\S]*?)\nNARROW_JS$/m.exec(source)[1] + '\n';
   hook(f, `process.getuid = () => 0;`);
   const r = spawnSync(process.execPath, ["-e", js, f.pkg], { env: { ...process.env, NODE_OPTIONS: f.env.NODE_OPTIONS }, encoding: "utf8" });
   assert.equal(r.status, 1, r.stderr);
@@ -409,6 +409,6 @@ test("the narrowing code itself refuses to run as root", t => {
 
 // One code in two repos: ~/.agents scripts/openrig-deploy embeds the same text and pins the same sha256 (workspaces-ocb).
 test("the narrowing code is the one pinned for both install.sh and openrig-deploy", () => {
-  const js = /^install_narrow_js='([^']*)'$/m.exec(source)[1];
+  const js = /^install_narrow_js=.*<<'NARROW_JS'\n([\s\S]*?)\nNARROW_JS$/m.exec(source)[1] + '\n';
   assert.equal(crypto.createHash("sha256").update(js).digest("hex"), "14dc59b8b7190e0530b037cc79c42eac71dd4a9a4a79279cd9e352c41a3051a6");
 });

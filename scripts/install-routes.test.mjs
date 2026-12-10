@@ -50,5 +50,5 @@ test("the product-factory bootstrap installs the artifact under umask 022", () =
   const script = readFileSync(join(REPO, "scripts/bootstrap-product-factory-vps.sh"), "utf8");
   const installs = script.split("\n").filter((l) => !/^\s*#/.test(l) && /npm install -g/.test(l));
   assert.equal(installs.length, 1, "one install line");
-  assert.match(installs[0], /bash -lc "umask 022 && \{ npm install -g '\$ARTIFACT' \|\| sudo npm install -g '\$ARTIFACT'; \}"/);
+  assert.match(installs[0].replace(/\$\{([A-Z_]+)\}/g, '$$$1'), /bash -lc "umask 022 && \{ npm install -g '\$ARTIFACT' \|\| sudo npm install -g '\$ARTIFACT'; \}"/);
 });

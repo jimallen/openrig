@@ -161,7 +161,7 @@ test("installer: a tarball whose binary does not report the pinned version is re
 });
 
 test("installer: the default release host is releases.herdr.dev and the tarball URL is the version's own path, with no script download", () => {
-  const text = code(readFileSync(INSTALLER, "utf8"));
+  const text = code(readFileSync(INSTALLER, "utf8")).replace(/\$\{([A-Za-z_]+)\}/g, "$$$1");
   assert.match(text, /\$\{HC_RELEASES_URL:-https:\/\/releases\.herdr\.dev\}/);
   assert.match(text, /\$releases\/core\/\$HC_VERSION\/herdr-core-\$target\.tar\.gz/);
   assert.doesNotMatch(text, /install\.sh|manifest\.json|latest\.json/, "the installer reads no manifest and no script; the literals are in the pin file");
@@ -283,5 +283,17 @@ test("installer: a tarball without a herdr-core member is refused with that mess
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /the tarball holds no herdr-core/);
     assert.equal(existsSync(join(dest, "herdr-core")), false);
+  });
+});
+
+test("installer: pin values are literal data and duplicate keys fail closed", () => {
+  withRoot((root) => {
+    const marker = join(root, "executed");
+    const malicious = install(root, `HC_VERSION=$(touch ${marker})\nHC_SHA256_LINUX_X86_64=bad\n`, "linux-x86_64");
+    assert.notEqual(malicious.run.status, 0);
+    assert.equal(existsSync(marker), false, "the pin must not execute shell code");
+    const duplicate = install(root, "HC_VERSION=1.0.0\nHC_VERSION=2.0.0\n", "linux-x86_64");
+    assert.notEqual(duplicate.run.status, 0);
+    assert.match(duplicate.run.stderr, /duplicate HC_VERSION/);
   });
 });

@@ -8,8 +8,8 @@
 set -euo pipefail
 MODE="${1:?usage: scaffold.sh <topology|work> <root> --node <relpath> ...}"
 ROOT="${2:?root dir required}"; shift 2
-HERE="$(cd "$(dirname "$0")" && pwd)"; TPL="$HERE/../templates"
-case "$MODE" in
+HERE="$(cd "$(dirname "$0")" && pwd)"; TPL="${HERE}/../templates"
+case "${MODE}" in
   # Chains carry knowledge about a POSITION. SOP.md is knowledge about a KIND and now ships
   # in the rig's mode plugin (openrig-lab | openrig-factory | openrig-hq) — it is NOT a chain
   # and must not be scaffolded onto the tree. CULTURE.md ships with OpenRig.
@@ -25,10 +25,10 @@ while [[ $# -gt 0 ]]; do case "$1" in --node) NODES+=("$2"); shift 2;; *) echo "
 place(){ # $1=dir $2=file
   mkdir -p "$1"
   if [[ -e "$1/$2" ]]; then echo "  exists : $1/$2"
-  else cp "$TPL/$2" "$1/$2"; echo "  CREATED: $1/$2 (template — UNSEEDED; the real owner seeds it)"; fi
+  else cp "${TPL}/$2" "$1/$2"; echo "  CREATED: $1/$2 (template — UNSEEDED; the real owner seeds it)"; fi
 }
-echo "scaffold $MODE @ $ROOT"
-touch "$ROOT/.compose-root" 2>/dev/null || true
-for f in "${ROOT_FILES[@]}"; do place "$ROOT" "$f"; done
-for n in ${NODES[@]+"${NODES[@]}"}; do for f in "${FILES[@]}"; do place "$ROOT/$n" "$f"; done; done
+echo "scaffold ${MODE} @ ${ROOT}"
+touch "${ROOT}/.compose-root" 2>/dev/null || true
+for f in "${ROOT_FILES[@]}"; do place "${ROOT}" "${f}"; done
+for n in ${NODES[@]+"${NODES[@]}"}; do for f in "${FILES[@]}"; do place "${ROOT}/${n}" "${f}"; done; done
 echo "done. Rules: existing files untouched; UNSEEDED templates await their owners; seat LEARNED.md is SELF-seeded (the audit) — never bulk-filled."

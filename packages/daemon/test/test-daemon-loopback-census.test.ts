@@ -243,7 +243,7 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
 
 const RECIPE_ROOTS = ["docs", "scripts", ".claude/skills", ".agents/skills"];
 const RECIPE_FILE = /\.(sh|bash|mjs|js|md)$/;
-const STARTS_A_DAEMON = /(\brig daemon start\b|\$RIG_BIN"? daemon start|daemon\/dist\/index\.js|["']daemon["'],\s*["']start["'])/;
+const STARTS_A_DAEMON = /(\brig daemon start\b|\$(?:RIG_BIN|\{RIG_BIN\})"? daemon start|daemon\/dist\/index\.js|["']daemon["'],\s*["']start["'])/;
 
 /** Why each file whose daemon start is not pinned is right not to pin it. Release notes (docs/releases/) are history. */
 const UNPINNED_BY_DESIGN: Record<string, string> = {
@@ -320,6 +320,8 @@ describe("C. a daemon started by hand from a repo recipe binds loopback, or its 
   it("the instrument: a fenced start in Markdown counts, prose and comments do not, and a pin on an earlier line covers it", () => {
     expect(scanRecipe("a.md", "Run rig daemon start in prose.\n```bash\nrig daemon start\n```\n")).toEqual([{ file: "a.md", line: 3, pinned: false }]);
     expect(scanRecipe("b.sh", "# rig daemon start\nexport OPENRIG_TEST_LISTENER=loopback\nrig daemon start --port 1\n")).toEqual([{ file: "b.sh", line: 3, pinned: true }]);
+    expect(scanRecipe("brace.sh", 'node "${RIG_BIN}" daemon start --port 1\n')).toEqual([{ file: "brace.sh", line: 1, pinned: false }]);
+    expect(scanRecipe("plain.sh", 'node "$RIG_BIN" daemon start --port 1\n')).toEqual([{ file: "plain.sh", line: 1, pinned: false }]);
     expect(scanRecipe("c.mjs", "spawn(node, [bin, \"daemon\", \"start\"])\n")).toEqual([{ file: "c.mjs", line: 1, pinned: false }]);
     expect(scanRecipe("d.sh", "rig daemon start\nexport OPENRIG_TEST_LISTENER=loopback\n"), "a pin AFTER the start does not cover it").toEqual([{ file: "d.sh", line: 1, pinned: false }]);
   });

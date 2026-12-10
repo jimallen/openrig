@@ -115,8 +115,9 @@ test("Q2 rider (effect proof): the build verb LOADS the daemon inside the contai
 
 test("workspaces-hmi4: container effect proof gives hc its own XDG_RUNTIME_DIR and uses the supported 06u5 test loopback listener on a non-default home/port", () => {
   const text = readScript();
-  const m = text.match(/docker run\b[\s\S]*?bash -lc\s+\\\n\s*'([^']+)'/);
-  assert.ok(m, "must have a single-quoted bash -lc container effect-proof command");
+  const m = text.match(/load_script=\$\(cat <<'LOAD_SCRIPT'\n([\s\S]*?)\nLOAD_SCRIPT\n\)/);
+  assert.match(text, /bash -lc\s+\\\n\s*"\$\{load_script\}"/, 'the container must run the captured script');
+  assert.ok(m, "must have a quoted heredoc container effect-proof command");
   const cmd = m[1];
   assert.match(cmd, /\bexport\s+XDG_RUNTIME_DIR=/, "must set XDG_RUNTIME_DIR inside the container so hc starts cleanly");
   assert.match(cmd, /\bexport\s+OPENRIG_HOME=/, "must set a non-default OPENRIG_HOME so 06u5 D2 honours the test listener");

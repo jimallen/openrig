@@ -2,35 +2,35 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CLI_DIR="$REPO_ROOT/packages/cli"
-DAEMON_DIR="$REPO_ROOT/packages/daemon"
-UI_DIR="$REPO_ROOT/packages/ui"
-TUI_DIR="$REPO_ROOT/packages/tui"
+CLI_DIR="${REPO_ROOT}/packages/cli"
+DAEMON_DIR="${REPO_ROOT}/packages/daemon"
+UI_DIR="${REPO_ROOT}/packages/ui"
+TUI_DIR="${REPO_ROOT}/packages/tui"
 SUBSTANCE_SURFACE_ROOTS=()
 
 echo "=== OpenRig Package Build ==="
-echo "Repo root: $REPO_ROOT"
+echo "Repo root: ${REPO_ROOT}"
 echo ""
 
 # 1. Clean previous build artifacts
 echo "[1/6] Cleaning previous artifacts..."
-rm -rf "$CLI_DIR/daemon" "$CLI_DIR/ui" "$CLI_DIR/tui"
+rm -rf "${CLI_DIR}/daemon" "${CLI_DIR}/ui" "${CLI_DIR}/tui"
 
 # 2. Build daemon
 echo "[2/6] Building daemon..."
-(cd "$DAEMON_DIR" && npm run build)
+(cd "${DAEMON_DIR}" && npm run build)
 
 # 3. Build UI
 echo "[3/6] Building UI..."
-(cd "$UI_DIR" && npm run build)
+(cd "${UI_DIR}" && npm run build)
 
 # 4. Build TUI
 echo "[4/6] Building TUI..."
-(cd "$TUI_DIR" && npm run build)
+(cd "${TUI_DIR}" && npm run build)
 
 # 5. Build CLI
 echo "[5/6] Building CLI..."
-(cd "$CLI_DIR" && npm run build)
+(cd "${CLI_DIR}" && npm run build)
 
 # 6. Assemble: copy daemon + UI + TUI into CLI package
 echo "[6/6] Assembling package..."
@@ -40,8 +40,8 @@ echo "[6/6] Assembling package..."
 # build-info module into EACH package's dist (per-package generated modules;
 # the committed src/build-info.ts files stay the honest dev stubs). No
 # runtime cross-package import.
-STAMP_SEMVER="$(node -p "require('$CLI_DIR/package.json').version")"
-STAMP_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+STAMP_SEMVER="$(node -p "require('${CLI_DIR}/package.json').version")"
+STAMP_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
 # DIRTY = the BUILD INPUTS differ from the commit, not "the working dir has scratch in it".
 # Bare `git status --porcelain` counts UNTRACKED files repo-wide, so ordinary scratch
 # (.mcp.json, workspace/, scratch dirs) stamped every build on a working machine as
@@ -51,7 +51,8 @@ STAMP_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 # to the build inputs: anything under packages/ or scripts/, tracked or not, counts
 # (scripts/ included because build-package.sh IS the builder — if it differs from the
 # commit, the artifact is not reproducible from that commit either).
-if [ -n "$(git -C "$REPO_ROOT" status --porcelain -- packages scripts)" ]; then STAMP_DIRTY=true; else STAMP_DIRTY=false; fi
+package_status=$(git -C "${REPO_ROOT}" status --porcelain -- packages scripts)
+if [[ -n "${package_status}" ]]; then STAMP_DIRTY=true; else STAMP_DIRTY=false; fi
 STAMP_BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "Build identity: ${STAMP_SEMVER} (${STAMP_COMMIT}) dirty=${STAMP_DIRTY} at ${STAMP_BUILT_AT}"
 
@@ -70,8 +71,8 @@ export function stampFields(info = BUILD_INFO) {
 }
 EOF
 }
-write_build_info "$DAEMON_DIR/dist/build-info.js"
-write_build_info "$CLI_DIR/dist/build-info.js"
+write_build_info "${DAEMON_DIR}/dist/build-info.js"
+write_build_info "${CLI_DIR}/dist/build-info.js"
 
 # OPR.0.5.3.7 R2 — generate the context-pack projection of canonical skills at
 # PACKAGE TIME (into $DAEMON_DIR/context-packs; never committed, regenerated every
@@ -79,35 +80,35 @@ write_build_info "$CLI_DIR/dist/build-info.js"
 # projection FAILS THE BUILD here, never at serve time. Pinned to the build semver
 # so served packs carry the binary's version.
 echo "Generating shipped context-packs..."
-(cd "$REPO_ROOT" && node scripts/generate-context-packs.mjs --version="$STAMP_SEMVER")
+(cd "${REPO_ROOT}" && node scripts/generate-context-packs.mjs --version="${STAMP_SEMVER}")
 
 # Daemon: dist + assets + specs
-mkdir -p "$CLI_DIR/daemon/dist"
-cp -r "$DAEMON_DIR/dist/"* "$CLI_DIR/daemon/dist/"
+mkdir -p "${CLI_DIR}/daemon/dist"
+cp -r "${DAEMON_DIR}/dist/"* "${CLI_DIR}/daemon/dist/"
 
-if [ -d "$DAEMON_DIR/assets" ]; then
-  cp -r "$DAEMON_DIR/assets" "$CLI_DIR/daemon/assets"
+if [[ -d "${DAEMON_DIR}/assets" ]]; then
+  cp -r "${DAEMON_DIR}/assets" "${CLI_DIR}/daemon/assets"
   SUBSTANCE_SURFACE_ROOTS+=("daemon/assets")
 fi
 
 # Global `rigs` skill: canonical source is skills/rigs/ (synced into daemon/assets/skills/rigs
 # during build; staged explicitly here so shipped-surface audits trace back to tracked skills/rigs).
-if [ -d "$REPO_ROOT/skills/rigs" ]; then
-  mkdir -p "$CLI_DIR/daemon/assets/skills/rigs"
-  cp -r "$REPO_ROOT/skills/rigs/"* "$CLI_DIR/daemon/assets/skills/rigs/"
+if [[ -d "${REPO_ROOT}/skills/rigs" ]]; then
+  mkdir -p "${CLI_DIR}/daemon/assets/skills/rigs"
+  cp -r "${REPO_ROOT}/skills/rigs/"* "${CLI_DIR}/daemon/assets/skills/rigs/"
 fi
 
-if [ -d "$DAEMON_DIR/specs" ]; then
+if [[ -d "${DAEMON_DIR}/specs" ]]; then
   # OPR.0.5.6.12 LP-7 — the specs tree is copied wholesale into the npm
   # artifact, so scan the actual filesystem input (including untracked build
   # inputs) before the copy. Path-safety and manifest validation solve other
   # problems; this is the public-substance refusal floor.
-  node "$REPO_ROOT/scripts/check-internal-leak-guard.mjs" \
-    --repo "$REPO_ROOT" \
-    --rules "$REPO_ROOT/scripts/internal-tokens.generated.json" \
+  node "${REPO_ROOT}/scripts/check-internal-leak-guard.mjs" \
+    --repo "${REPO_ROOT}" \
+    --rules "${REPO_ROOT}/scripts/internal-tokens.generated.json" \
     --mode tree \
-    --tree "$DAEMON_DIR/specs"
-  cp -r "$DAEMON_DIR/specs" "$CLI_DIR/daemon/specs"
+    --tree "${DAEMON_DIR}/specs"
+  cp -r "${DAEMON_DIR}/specs" "${CLI_DIR}/daemon/specs"
   SUBSTANCE_SURFACE_ROOTS+=("daemon/specs")
 fi
 
@@ -115,8 +116,8 @@ fi
 # registers this as a `builtin` discovery root resolved RELATIVE TO THE BINARY
 # (startup.ts: import.meta.dirname/../context-packs -> <cli>/daemon/context-packs),
 # so `rig context get` serves bytes that match `rig --version` by construction.
-if [ -d "$DAEMON_DIR/context-packs" ]; then
-  cp -r "$DAEMON_DIR/context-packs" "$CLI_DIR/daemon/context-packs"
+if [[ -d "${DAEMON_DIR}/context-packs" ]]; then
+  cp -r "${DAEMON_DIR}/context-packs" "${CLI_DIR}/daemon/context-packs"
   SUBSTANCE_SURFACE_ROOTS+=("daemon/context-packs")
 fi
 
@@ -128,49 +129,55 @@ node -e '
   const [out, ...roots] = process.argv.slice(1);
   if (roots.length === 0) throw new Error("no shippable substance roots were staged");
   fs.writeFileSync(out, JSON.stringify({ schemaVersion: 1, roots: [...new Set(roots)].sort() }, null, 2) + "\n");
-' "$CLI_DIR/daemon/substance-surfaces.json" "${SUBSTANCE_SURFACE_ROOTS[@]}"
+' "${CLI_DIR}/daemon/substance-surfaces.json" "${SUBSTANCE_SURFACE_ROOTS[@]}"
 
 # Built-in policies (OPR.0.4.8.3): canonical source packages/daemon/policies/builtin/
 # ships with the daemon; startup materializes read-only inspection copies at
 # $OPENRIG_HOME/reference/policies/builtin/ (same chain as reference docs below).
-if [ -d "$DAEMON_DIR/policies" ]; then
-  cp -r "$DAEMON_DIR/policies" "$CLI_DIR/daemon/policies"
+if [[ -d "${DAEMON_DIR}/policies" ]]; then
+  cp -r "${DAEMON_DIR}/policies" "${CLI_DIR}/daemon/policies"
 fi
 
 # Reference docs: copy from repo root docs/reference/ into the assembled package
-if [ -d "$REPO_ROOT/docs/reference" ]; then
-  mkdir -p "$CLI_DIR/daemon/docs/reference"
-  cp -r "$REPO_ROOT/docs/reference/"* "$CLI_DIR/daemon/docs/reference/"
+if [[ -d "${REPO_ROOT}/docs/reference" ]]; then
+  mkdir -p "${CLI_DIR}/daemon/docs/reference"
+  cp -r "${REPO_ROOT}/docs/reference/"* "${CLI_DIR}/daemon/docs/reference/"
 fi
 
 # Earlier builds assembled a bundled copy of the unpublished @openrig/daemon here. The package now
 # imports the shipped daemon/dist directly (rewrite step below), so remove any stale copy: it would
 # otherwise shadow the development workspace link for code under packages/cli.
-rm -rf "$CLI_DIR/node_modules/@openrig/daemon"
+rm -rf "${CLI_DIR}/node_modules/@openrig/daemon"
 
 # UI: dist
-mkdir -p "$CLI_DIR/ui/dist"
-cp -r "$UI_DIR/dist/"* "$CLI_DIR/ui/dist/"
+mkdir -p "${CLI_DIR}/ui/dist"
+cp -r "${UI_DIR}/dist/"* "${CLI_DIR}/ui/dist/"
 
 # TUI: dist (public openrig-tui bin declared by the CLI package)
-mkdir -p "$CLI_DIR/tui/dist"
-cp -r "$TUI_DIR/dist/"* "$CLI_DIR/tui/dist/"
+mkdir -p "${CLI_DIR}/tui/dist"
+cp -r "${TUI_DIR}/dist/"* "${CLI_DIR}/tui/dist/"
 
 # The CLI and TUI import daemon code as @openrig/daemon/<subpath>. That package is not published, so
 # rewrite those specifiers in the staged JS to the daemon/dist copy shipped above (#66). Fails the
 # build on an unmapped or unstaged subpath and on any daemon import left afterwards.
-node "$REPO_ROOT/scripts/rewrite-daemon-imports.mjs"
+node "${REPO_ROOT}/scripts/rewrite-daemon-imports.mjs"
 
 # Report
 echo ""
 echo "=== Package Assembled ==="
-echo "CLI dist:        $(find "$CLI_DIR/dist" -name '*.js' | wc -l | tr -d ' ') JS files"
-echo "Daemon dist:     $(find "$CLI_DIR/daemon/dist" -name '*.js' | wc -l | tr -d ' ') JS files"
-echo "Daemon assets:   $(find "$CLI_DIR/daemon/assets" -type f 2>/dev/null | wc -l | tr -d ' ') files"
-echo "Daemon specs:    $(find "$CLI_DIR/daemon/specs" -type f 2>/dev/null | wc -l | tr -d ' ') files"
-echo "Daemon policies: $(find "$CLI_DIR/daemon/policies" -type f 2>/dev/null | wc -l | tr -d ' ') files"
-echo "Daemon docs:     $(find "$CLI_DIR/daemon/docs" -type f 2>/dev/null | wc -l | tr -d ' ') files"
-echo "UI dist:         $(find "$CLI_DIR/ui/dist" -type f | wc -l | tr -d ' ') files"
-echo "TUI dist:        $(find "$CLI_DIR/tui/dist" -type f | wc -l | tr -d ' ') files"
+report_count() {
+  local label=$1 path=$2 unit=$3 count
+  shift 3
+  count=$(find "${path}" "$@" | wc -l | tr -d ' ')
+  printf '%-17s %s %s\n' "${label}" "${count}" "${unit}"
+}
+report_count 'CLI dist:' "${CLI_DIR}/dist" 'JS files' -name '*.js'
+report_count 'Daemon dist:' "${CLI_DIR}/daemon/dist" 'JS files' -name '*.js'
+report_count 'Daemon assets:' "${CLI_DIR}/daemon/assets" files -type f
+report_count 'Daemon specs:' "${CLI_DIR}/daemon/specs" files -type f
+report_count 'Daemon policies:' "${CLI_DIR}/daemon/policies" files -type f
+report_count 'Daemon docs:' "${CLI_DIR}/daemon/docs" files -type f
+report_count 'UI dist:' "${CLI_DIR}/ui/dist" files -type f
+report_count 'TUI dist:' "${CLI_DIR}/tui/dist" files -type f
 echo ""
 echo "Ready to publish: cd packages/cli && npm publish --access public"

@@ -5,19 +5,19 @@
 install_failed() {
   install_exit=$1
   shift
-  printf '\nFAILED %s (exit %s). See the command output above.\n' "$*" "$install_exit" >&2
-  exit "$install_exit"
+  printf '\nFAILED %s (exit %s). See the command output above.\n' "$*" "${install_exit}" >&2
+  exit "${install_exit}"
 }
 
 install_step() {
   install_label=$1
   shift
-  printf '\n[%s] %s\n' "$install_label" "$*"
+  printf '\n[%s] %s\n' "${install_label}" "$*"
   # Keep native output and the actual status; a formatting pipe would lose it.
   if "$@"; then
     return 0
   else
-    install_failed "$?" "[$install_label] $*"
+    install_failed "$?" "[${install_label}] $*"
   fi
 }
 
@@ -32,7 +32,8 @@ install_step() {
 # descriptor again and stops, named, on any group or other write left (verify-sec2: a change that is accepted and does nothing must
 # never read as narrowed). The same code (sha256 pinned in this repo's
 # tests and in ~/.agents tests/test_openrig_deploy.py) narrows the deploys in ~/.agents scripts/openrig-deploy.
-install_narrow_js='const fs = require("fs"), path = require("path");
+install_narrow_js=$(while IFS= read -r narrow_line; do printf '%s\n' "${narrow_line}"; done <<'NARROW_JS'
+const fs = require("fs"), path = require("path");
 const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = fs.constants;
 const stop = (m) => { console.error(`not narrowed: ${m}`); process.exit(1); };
 process.on("uncaughtException", (e) => stop(e && e.message ? e.message : String(e)));
@@ -81,11 +82,14 @@ process.chdir(root);
 if (!same(fs.statSync("."), top.st)) stop(`${root} was swapped after it was opened`);
 walk(root, top.st);
 console.log(`narrowed ${narrowed} of ${checked} files and folders in ${root}, each checked on its descriptor after the change; none is writable by group or others`);
-'
+NARROW_JS
+printf '\n_'
+)
+install_narrow_js=${install_narrow_js%_}
 
 install_narrow() {
   printf '\n[2/4] remove group and other write from %s (each entry opened without following a link and changed on its descriptor)\n' "$1"
-  if node -e "$install_narrow_js" "$1"; then :; else
+  if node -e "${install_narrow_js}" "$1"; then :; else
     install_failed "$?" "[2/4] narrow the installed package $1"
   fi
 }
@@ -105,7 +109,7 @@ install_main() {
     '  [2/4] npm install -g @openrig/cli' \
     '        Installs the published CLI and dependencies into your npm global prefix, under umask 022.' \
     '        npm prefix -g locates that installation; its bin/rig is used below.' \
-    '        Run node "$(npm root -g)/@openrig/cli/scripts/check-abi.mjs" if present.' \
+    "        Run node \"\$(npm root -g)/@openrig/cli/scripts/check-abi.mjs\" if present." \
     '        Check Node/SQLite explicitly even if npm skipped postinstall; report if unavailable.' \
     '        Remove group and other write from the installed package: each entry opened without following a link and changed on its descriptor;' \
     '        a linked or swapped entry, a hard-linked file or another user'"'"'s entry stops the install. Never run as root.' \
@@ -131,14 +135,15 @@ install_main() {
     return 0
   fi
   for install_tool in node npm; do
-    if ! command -v "$install_tool" >/dev/null 2>&1; then
-      printf 'Missing prerequisite: %s. Install Node.js 22, 24 or 26 with npm, then retry.\nDistribution packages can be older; check node --version.\nUse the official Node installer, or the Linux route (NodeSource or nvm):\nhttps://github.com/mvschwarz/openrig/blob/main/docs/reference/getting-started.md\n' "$install_tool" >&2
+    if ! command -v "${install_tool}" >/dev/null 2>&1; then
+      printf 'Missing prerequisite: %s. Install Node.js 22, 24 or 26 with npm, then retry.\nDistribution packages can be older; check node --version.\nUse the official Node installer, or the Linux route (NodeSource or nvm):\nhttps://github.com/mvschwarz/openrig/blob/main/docs/reference/getting-started.md\n' "${install_tool}" >&2
       install_failed 127 '[1/4] prerequisite check'
     fi
   done
   install_step 1/4 node --version
   # workspaces-ix8: never as root (a root install could narrow, or be steered to, any file on the host).
-  if [ "$(node -e 'process.stdout.write(String(typeof process.getuid === "function" ? process.getuid() : -1))')" = 0 ]; then
+  node_uid=$(node -e 'process.stdout.write(String(typeof process.getuid === "function" ? process.getuid() : -1))')
+  if [ "${node_uid}" = 0 ]; then
     printf '%s\n' 'Refusing to install as root: run this as the user who will run OpenRig (npm installs into that user'"'"'s prefix).' >&2
     install_failed 1 '[1/4] refuse to run as root'
   fi
@@ -148,31 +153,31 @@ install_main() {
   install_umask=$(umask)
   umask 022
   install_step 2/4 npm install -g @openrig/cli
-  umask "$install_umask"
+  umask "${install_umask}"
   if install_prefix=$(npm prefix -g); then :; else
     install_failed "$?" '[2/4] npm prefix -g'
   fi
-  install_rig="$install_prefix/bin/rig"
-  if [ ! -x "$install_rig" ]; then
-    printf 'Installed rig is not executable: %s\n' "$install_rig" >&2
+  install_rig="${install_prefix}/bin/rig"
+  if [ ! -x "${install_rig}" ]; then
+    printf 'Installed rig is not executable: %s\n' "${install_rig}" >&2
     install_failed 127 '[2/4] locate installed rig'
   fi
-  PATH="$install_prefix/bin:$PATH"
+  PATH="${install_prefix}/bin:${PATH}"
   export PATH
   if install_modules=$(npm root -g); then :; else
     install_failed "$?" '[2/4] npm root -g'
   fi
-  install_package="$install_modules/@openrig/cli"
-  install_narrow "$install_package"
-  install_checker="$install_package/scripts/check-abi.mjs"
-  if [ -f "$install_checker" ]; then
-    install_step 2/4 node "$install_checker"
+  install_package="${install_modules}/@openrig/cli"
+  install_narrow "${install_package}"
+  install_checker="${install_package}/scripts/check-abi.mjs"
+  if [ -f "${install_checker}" ]; then
+    install_step 2/4 node "${install_checker}"
     printf '\n%s\n' 'Node/SQLite compatibility check passed.'
   else
-    printf '\nNode/SQLite compatibility check SKIPPED: installed checker not found at %s\n' "$install_checker" >&2
+    printf '\nNode/SQLite compatibility check SKIPPED: installed checker not found at %s\n' "${install_checker}" >&2
   fi
-  install_step 3/4 "$install_rig" setup --dry-run
-  install_step 4/4 "$install_rig" setup
+  install_step 3/4 "${install_rig}" setup --dry-run
+  install_step 4/4 "${install_rig}" setup
   printf '\n%s\n' 'Follow the next steps printed by rig setup: start the daemon, open the OpenRig view, then tell the operator what you want to build.'
   printf '%s\n' 'Once the daemon runs, rig doctor must report spec_source_folders as pass (it reads the daemon; it has no row before then).'
 }

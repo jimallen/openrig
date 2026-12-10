@@ -168,8 +168,8 @@ test("run-merge-gate rejects whitespace-only overrides, checks distinct census S
 
 test("run-merge-gate defaults skip duplicate daemon builds in lint and test-repo stages (workspaces-uhju)", () => {
   const src = readFileSync(SCRIPT, "utf8");
-  assert.match(src, /MERGE_GATE_LINT_CMD\s+"node scripts\/run-typechecks\.mjs --concurrency \$WORKERS && npm run lint:eslint"/);
-  assert.match(src, /MERGE_GATE_TEST_REPO_CMD\s+"node scripts\/run-test-repo\.mjs --skip-daemon-build --concurrency \$WORKERS"/);
+  assert.match(src, /MERGE_GATE_LINT_CMD\s+"node scripts\/run-typechecks\.mjs --concurrency \$\{WORKERS\} && npm run lint:eslint && npm run lint:shell"/);
+  assert.match(src, /MERGE_GATE_TEST_REPO_CMD\s+"node scripts\/run-test-repo\.mjs --skip-daemon-build --concurrency \$\{WORKERS\}"/);
   assert.doesNotMatch(src, /MERGE_GATE_LINT_CMD\s+"npm run lint"/);
   assert.doesNotMatch(src, /MERGE_GATE_TEST_REPO_CMD\s+"npm run test:repo"/);
 });

@@ -21,6 +21,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // - anything else as itself, when git tracks it.
 // A `files` entry or a copy this cannot place, or a generated folder it does not know, throws: a silent gap is the failure.
 export function shippedRoots({ manifest, buildScript, prepareScript, generatorScript, tracked }) {
+  // Braced and unbraced shell variable references name the same source folders.
+  buildScript = buildScript.replace(/\$\{([A-Z_]+)\}/g, "$$$1");
   const has = (p) => tracked(p);
   const dirs = { REPO_ROOT: '' };
   for (const m of buildScript.matchAll(/^(\w+_DIR)="\$REPO_ROOT\/([^"]+)"/gm)) dirs[m[1]] = m[2];

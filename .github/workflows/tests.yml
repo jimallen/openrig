@@ -60,6 +60,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned ShellCheck
+        run: |
+          python -m pip install --target "$RUNNER_TEMP/shellcheck" shellcheck-py==0.11.0.1
+          echo "$RUNNER_TEMP/shellcheck/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run lint
 
@@ -74,6 +81,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned ShellCheck
+        run: |
+          python -m pip install --target "$RUNNER_TEMP/shellcheck" shellcheck-py==0.11.0.1
+          echo "$RUNNER_TEMP/shellcheck/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npm run test:repo
 

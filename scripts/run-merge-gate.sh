@@ -37,7 +37,7 @@ REACH_ONLY="${MERGE_GATE_REACH_ONLY:-0}"
 BASE_REF="${MERGE_GATE_BASE:-}"
 NIGHTLY_DIR="${MERGE_GATE_NIGHTLY_DIR:-}"
 
-while [ "$#" -gt 0 ]; do
+while [[ "$#" -gt 0 ]]; do
   case "$1" in
     --worktree)    W="$2"; shift 2 ;;
     --log-dir)     D="$2"; shift 2 ;;
@@ -54,21 +54,21 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-case "$REACH_ONLY" in
+case "${REACH_ONLY}" in
   0|1) ;;
-  *) echo "run-merge-gate.sh: MERGE_GATE_REACH_ONLY must be 0 or 1, got $REACH_ONLY" >&2; exit 2 ;;
+  *) echo "run-merge-gate.sh: MERGE_GATE_REACH_ONLY must be 0 or 1, got ${REACH_ONLY}" >&2; exit 2 ;;
 esac
 
-if [ -z "$W" ]; then
+if [[ -z "${W}" ]]; then
   W="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 fi
-if [ -z "$D" ]; then
+if [[ -z "${D}" ]]; then
   echo "run-merge-gate.sh: --log-dir <D> is required" >&2
   exit 2
 fi
-case "$WORKERS" in ''|*[!0-9]*) echo "run-merge-gate.sh: --workers must be an integer in 1..6" >&2; exit 2 ;; esac
-if [ "$WORKERS" -lt 1 ] || [ "$WORKERS" -gt 6 ]; then
-  echo "run-merge-gate.sh: --workers must be in 1..6 (heavy-run slot budget), got $WORKERS" >&2
+case "${WORKERS}" in ''|*[!0-9]*) echo "run-merge-gate.sh: --workers must be an integer in 1..6" >&2; exit 2 ;; *) : ;; esac
+if [[ "${WORKERS}" -lt 1 ]] || [[ "${WORKERS}" -gt 6 ]]; then
+  echo "run-merge-gate.sh: --workers must be in 1..6 (heavy-run slot budget), got ${WORKERS}" >&2
   exit 2
 fi
 
@@ -76,22 +76,22 @@ fi
 # whitespace-only fails closed (exit 2) before any stage runs.
 resolve_cmd() {
   local var_name=$1 default_val=$2
-  if [ "${!var_name+set}" = "set" ]; then
+  if [[ "${!var_name+set}" = "set" ]]; then
     local raw="${!var_name}"
     local trimmed
-    trimmed="$(printf '%s' "$raw" | awk '{$1=$1; print}')"
-    if [ -z "$trimmed" ]; then
-      echo "run-merge-gate.sh: $var_name must not be empty or whitespace-only" >&2
+    trimmed="$(printf '%s' "${raw}" | awk '{$1=$1; print}')"
+    if [[ -z "${trimmed}" ]]; then
+      echo "run-merge-gate.sh: ${var_name} must not be empty or whitespace-only" >&2
       return 2
     fi
-    printf '%s' "$raw"
+    printf '%s' "${raw}"
   else
-    printf '%s' "$default_val"
+    printf '%s' "${default_val}"
   fi
 }
 
 # Strictly enforce CLI_WORKERS + TUI_WORKERS <= WORKERS when running in parallel (WORKERS >= 2).
-if [ "$WORKERS" -ge 2 ]; then
+if [[ "${WORKERS}" -ge 2 ]]; then
   CLI_WORKERS=$(( WORKERS / 2 ))
   TUI_WORKERS=$(( WORKERS - CLI_WORKERS ))
 else
@@ -104,16 +104,16 @@ BUILD_CMD="$(resolve_cmd MERGE_GATE_BUILD_CMD "npm run build")" || exit $?
 # lint and test-repo stages skip the duplicate daemon builds while running the exact same checks.
 # run-typechecks.mjs owns the authoritative tsconfig list; when WORKERS >= 4 raise ESLint's
 # memory cap to 24 GB (unless caller overrides) so daemon-test shards run concurrently with siblings.
-if [ "$WORKERS" -ge 4 ] && [ -z "${LINT_ESLINT_MEMORY_GB:-}" ]; then
+if [[ "${WORKERS}" -ge 4 ]] && [[ -z "${LINT_ESLINT_MEMORY_GB:-}" ]]; then
   export LINT_ESLINT_MEMORY_GB=24
 fi
-LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "node scripts/run-typechecks.mjs --concurrency $WORKERS && npm run lint:eslint")" || exit $?
-TEST_REPO_CMD="$(resolve_cmd MERGE_GATE_TEST_REPO_CMD "node scripts/run-test-repo.mjs --skip-daemon-build --concurrency $WORKERS")" || exit $?
-DAEMON_CMD="$(resolve_cmd MERGE_GATE_DAEMON_CMD "npx vitest run --maxWorkers=$WORKERS")" || exit $?
-CLI_CMD="$(resolve_cmd MERGE_GATE_CLI_CMD "npx vitest run --maxWorkers=$CLI_WORKERS")" || exit $?
-TUI_CMD="$(resolve_cmd MERGE_GATE_TUI_CMD "npx vitest run --maxWorkers=$TUI_WORKERS")" || exit $?
+LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "node scripts/run-typechecks.mjs --concurrency ${WORKERS} && npm run lint:eslint && npm run lint:shell")" || exit $?
+TEST_REPO_CMD="$(resolve_cmd MERGE_GATE_TEST_REPO_CMD "node scripts/run-test-repo.mjs --skip-daemon-build --concurrency ${WORKERS}")" || exit $?
+DAEMON_CMD="$(resolve_cmd MERGE_GATE_DAEMON_CMD "npx vitest run --maxWorkers=${WORKERS}")" || exit $?
+CLI_CMD="$(resolve_cmd MERGE_GATE_CLI_CMD "npx vitest run --maxWorkers=${CLI_WORKERS}")" || exit $?
+TUI_CMD="$(resolve_cmd MERGE_GATE_TUI_CMD "npx vitest run --maxWorkers=${TUI_WORKERS}")" || exit $?
 
-mkdir -p "$D" || exit 9
+mkdir -p "${D}" || exit 9
 
 # workspaces-qlw7 Parts 2-3: explicit opt-in slow-test selector (OFF by default).
 # When REACH_ONLY=0 (default), DAEMON_CMD, CLI_CMD, and TUI_CMD remain byte-for-byte
@@ -122,19 +122,19 @@ mkdir -p "$D" || exit 9
 # files when the caller did not override that package's command.
 append_excluded_args() {
   local base_cmd=$1 json_file=$2 pkg=$3
-  node -e '
+  node - "${base_cmd}" "${json_file}" "${pkg}" <<'GATE_JS'
     const fs = require("node:fs");
-    const plan = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+    const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
     if (!plan || typeof plan !== "object" || (plan.mode !== "full" && plan.mode !== "reach-only") || !plan.packages || typeof plan.packages !== "object") {
       throw new Error("invalid gate-selection.json shape");
     }
-    const pkgPlan = plan.packages[process.argv[3]];
+    const pkgPlan = plan.packages[process.argv[4]];
     if (!pkgPlan || !Array.isArray(pkgPlan.excludedSlow)) {
-      throw new Error(`missing packages.${process.argv[3]}.excludedSlow in gate-selection.json`);
+      throw new Error(`missing packages.${process.argv[4]}.excludedSlow in gate-selection.json`);
     }
     const excluded = plan.mode === "reach-only" ? pkgPlan.excludedSlow : [];
     const quote = (s) => "\x27" + String(s).replace(/\x27/g, "\x27\\\x27\x27") + "\x27";
-    let out = process.argv[1];
+    let out = process.argv[2];
     for (const item of excluded) {
       if (!item || typeof item.pkgRel !== "string" || !item.pkgRel) {
         throw new Error("invalid excludedSlow item in gate-selection.json");
@@ -142,43 +142,44 @@ append_excluded_args() {
       out += " --exclude " + quote(item.pkgRel);
     }
     process.stdout.write(out);
-  ' "$base_cmd" "$json_file" "$pkg"
+GATE_JS
 }
 
-if [ "$REACH_ONLY" = "1" ]; then
-  SELECTOR_ARGS=(--worktree "$W" --json-out "$D/gate-selection.json")
-  [ -n "$BASE_REF" ] && SELECTOR_ARGS+=(--base "$BASE_REF")
-  [ -n "$NIGHTLY_DIR" ] && SELECTOR_ARGS+=(--nightly-dir "$NIGHTLY_DIR")
-  node "$SCRIPT_DIR/gate-selector.mjs" "${SELECTOR_ARGS[@]}" | tee "$D/gate-selection.txt"
-  rc_sel=${PIPESTATUS[0]}
-  if [ "$rc_sel" -ne 0 ]; then
-    echo "gate-selector: fallback: selector error (exit $rc_sel); running full suite" | tee -a "$D/gate-selection.txt" >&2
+if [[ "${REACH_ONLY}" = "1" ]]; then
+  SELECTOR_ARGS=(--worktree "${W}" --json-out "${D}/gate-selection.json")
+  [[ -n "${BASE_REF}" ]] && SELECTOR_ARGS+=(--base "${BASE_REF}")
+  [[ -n "${NIGHTLY_DIR}" ]] && SELECTOR_ARGS+=(--nightly-dir "${NIGHTLY_DIR}")
+  node "${SCRIPT_DIR}/gate-selector.mjs" "${SELECTOR_ARGS[@]}" > "${D}/gate-selection.txt"
+  rc_sel=$?
+  cat "${D}/gate-selection.txt"
+  if [[ "${rc_sel}" -ne 0 ]]; then
+    echo "gate-selector: fallback: selector error (exit ${rc_sel}); running full suite" | tee -a "${D}/gate-selection.txt" >&2
   else
-    next_daemon="$DAEMON_CMD"
-    next_cli="$CLI_CMD"
-    next_tui="$TUI_CMD"
+    next_daemon="${DAEMON_CMD}"
+    next_cli="${CLI_CMD}"
+    next_tui="${TUI_CMD}"
     parse_ok=1
-    if [ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]; then
-      if ! next_daemon="$(append_excluded_args "$DAEMON_CMD" "$D/gate-selection.json" daemon)"; then parse_ok=0; fi
+    if [[ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]]; then
+      if ! next_daemon="$(append_excluded_args "${DAEMON_CMD}" "${D}/gate-selection.json" daemon)"; then parse_ok=0; fi
     fi
-    if [ "$parse_ok" = "1" ] && [ "${MERGE_GATE_CLI_CMD+set}" != "set" ]; then
-      if ! next_cli="$(append_excluded_args "$CLI_CMD" "$D/gate-selection.json" cli)"; then parse_ok=0; fi
+    if [[ "${parse_ok}" = "1" ]] && [[ "${MERGE_GATE_CLI_CMD+set}" != "set" ]]; then
+      if ! next_cli="$(append_excluded_args "${CLI_CMD}" "${D}/gate-selection.json" cli)"; then parse_ok=0; fi
     fi
-    if [ "$parse_ok" = "1" ] && [ "${MERGE_GATE_TUI_CMD+set}" != "set" ]; then
-      if ! next_tui="$(append_excluded_args "$TUI_CMD" "$D/gate-selection.json" tui)"; then parse_ok=0; fi
+    if [[ "${parse_ok}" = "1" ]] && [[ "${MERGE_GATE_TUI_CMD+set}" != "set" ]]; then
+      if ! next_tui="$(append_excluded_args "${TUI_CMD}" "${D}/gate-selection.json" tui)"; then parse_ok=0; fi
     fi
-    if [ "$parse_ok" = "1" ]; then
-      DAEMON_CMD="$next_daemon"
-      CLI_CMD="$next_cli"
-      TUI_CMD="$next_tui"
+    if [[ "${parse_ok}" = "1" ]]; then
+      DAEMON_CMD="${next_daemon}"
+      CLI_CMD="${next_cli}"
+      TUI_CMD="${next_tui}"
     else
-      echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" | tee -a "$D/gate-selection.txt" >&2
+      echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" | tee -a "${D}/gate-selection.txt" >&2
     fi
   fi
 fi
 
-export VITEST_MAX_WORKERS="$WORKERS"
-export VITEST_MAX_FORKS="$WORKERS"
+export VITEST_MAX_WORKERS="${WORKERS}"
+export VITEST_MAX_FORKS="${WORKERS}"
 
 # Execute a shell stage with EVERY env variable whose name starts with OPENRIG_ or RIGGED_
 # removed by prefix match (F5), including non-identifier names like OPENRIG_bad.name or
@@ -199,111 +200,141 @@ run_scrubbed() {
       process.exit(127);
     }
     process.exit(r.status === null ? 128 : r.status);
-  ' "$cmd"
+  ' "${cmd}"
 }
 
 load_str() {
-  if [ -r /proc/loadavg ]; then
+  if [[ -r /proc/loadavg ]]; then
     cut -d' ' -f1-3 /proc/loadavg
   else
-    sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1, $2, $3}'
+    local load
+    load=$(sysctl -n vm.loadavg 2>/dev/null) || return $?
+    printf '%s\n' "${load}" | awk '{gsub(/[{}]/, ""); print $1, $2, $3}'
   fi
 }
 
 load1() {
-  if [ -r /proc/loadavg ]; then
+  if [[ -r /proc/loadavg ]]; then
     cut -d' ' -f1 /proc/loadavg
   else
-    sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1}'
+    local load
+    load=$(sysctl -n vm.loadavg 2>/dev/null) || return $?
+    printf '%s\n' "${load}" | awk '{gsub(/[{}]/, ""); print $1}'
   fi
 }
 
+head_status() {
+  local head status timestamp
+  head=$(git rev-parse HEAD) || return $?
+  status=$(git status --porcelain) || return $?
+  timestamp=$(date -u +%FT%TZ) || return $?
+  if [[ -z "${status}" ]]; then status=0; else status=$(printf '%s\n' "${status}" | awk 'END {print NR}'); fi
+  printf 'HEAD %s: %s  status lines: %s  %s' "$1" "${head}" "${status}" "${timestamp}"
+}
 print_head_after() {
-  cd "$W" || return 0
-  echo "HEAD after: $(git rev-parse HEAD)  status lines: $(git status --porcelain | wc -l | tr -d ' ')  $(date -u +%FT%TZ)"
+  cd "${W}" || return 0
+  head_status after
+  echo
 }
 
-cd "$W" || exit 9
-echo "HEAD before: $(git rev-parse HEAD)  status lines: $(git status --porcelain | wc -l | tr -d ' ')  $(date -u +%FT%TZ)  load $(load_str)"
+cd "${W}" || exit 9
+head_status before || printf 'HEAD before: unavailable'
+load=$(load_str) || exit 9
+printf '  load %s\n' "${load}"
 
 # Setup stage 1: build (fail-fast)
-run_scrubbed "$BUILD_CMD" > "$D/build.log" 2>&1
+run_scrubbed "${BUILD_CMD}" > "${D}/build.log" 2>&1
 rc_build=$?
-echo "build exit=$rc_build  $(date -u +%TZ)  load $(load1)"
-tail -4 "$D/build.log" | cut -c1-220
-if [ "$rc_build" -ne 0 ]; then
+timestamp=$(date -u +%TZ)
+load=$(load1)
+echo "build exit=${rc_build}  ${timestamp}  load ${load}"
+log_tail=$(tail -4 "${D}/build.log")
+printf '%s\n' "${log_tail}" | cut -c1-220
+if [[ "${rc_build}" -ne 0 ]]; then
   print_head_after
-  exit "$rc_build"
+  exit "${rc_build}"
 fi
 
 # Setup stage 2: lint (fail-fast; already covers all 4 tsc --noEmit, all 4 test typechecks, and lint:eslint)
-run_scrubbed "$LINT_CMD" > "$D/lint.log" 2>&1
+run_scrubbed "${LINT_CMD}" > "${D}/lint.log" 2>&1
 rc_lint=$?
-echo "lint exit=$rc_lint  $(date -u +%TZ)  load $(load1)"
-tail -4 "$D/lint.log" | cut -c1-220
-if [ "$rc_lint" -ne 0 ]; then
+timestamp=$(date -u +%TZ)
+load=$(load1)
+echo "lint exit=${rc_lint}  ${timestamp}  load ${load}"
+log_tail=$(tail -4 "${D}/lint.log")
+printf '%s\n' "${log_tail}" | cut -c1-220
+if [[ "${rc_lint}" -ne 0 ]]; then
   print_head_after
-  exit "$rc_lint"
+  exit "${rc_lint}"
 fi
 
 # Test stage 1: test-repo runs SERIALLY before daemon/CLI/TUI (build-testbed-cli-pack.test.mjs invokes
 # build-package.sh and rewrites dist/).
-( cd "$W" || exit 9; run_scrubbed "$TEST_REPO_CMD" ) > "$D/test-repo.log" 2>&1
+( cd "${W}" || exit 9; run_scrubbed "${TEST_REPO_CMD}" ) > "${D}/test-repo.log" 2>&1
 rc_repo=$?
-echo "test-repo exit=$rc_repo  $(date -u +%TZ)  load $(load1)"
-tail -4 "$D/test-repo.log" | cut -c1-220
+timestamp=$(date -u +%TZ)
+load=$(load1)
+echo "test-repo exit=${rc_repo}  ${timestamp}  load ${load}"
+log_tail=$(tail -4 "${D}/test-repo.log")
+printf '%s\n' "${log_tail}" | cut -c1-220
 
 # Test stage 2: suite-daemon (runs with full WORKERS budget; NEVER aborts remaining test suites on failure)
-( cd "$W/packages/daemon" || exit 9; run_scrubbed "$DAEMON_CMD" ) > "$D/suite-daemon.log" 2>&1
+( cd "${W}/packages/daemon" || exit 9; run_scrubbed "${DAEMON_CMD}" ) > "${D}/suite-daemon.log" 2>&1
 rc_daemon=$?
-echo "suite-daemon exit=$rc_daemon  $(date -u +%TZ)  load $(load1)"
-grep -E '^ +(Test Files|Tests) ' "$D/suite-daemon.log" || true
-grep -E ' FAIL ' "$D/suite-daemon.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
+timestamp=$(date -u +%TZ)
+load=$(load1)
+echo "suite-daemon exit=${rc_daemon}  ${timestamp}  load ${load}"
+grep -E '^ +(Test Files|Tests) ' "${D}/suite-daemon.log" || true
+grep -E ' FAIL ' "${D}/suite-daemon.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 
 # Test stage 3: suite-cli and suite-tui run in parallel when WORKERS >= 2 (CLI_WORKERS + TUI_WORKERS = WORKERS),
 # or serially when WORKERS == 1 so total active workers never exceeds WORKERS.
-if [ "$WORKERS" -ge 2 ]; then
+if [[ "${WORKERS}" -ge 2 ]]; then
   (
-    cd "$W/packages/cli" || exit 9
-    VITEST_MAX_WORKERS="$CLI_WORKERS" VITEST_MAX_FORKS="$CLI_WORKERS" run_scrubbed "$CLI_CMD"
+    cd "${W}/packages/cli" || exit 9
+    VITEST_MAX_WORKERS="${CLI_WORKERS}" VITEST_MAX_FORKS="${CLI_WORKERS}" run_scrubbed "${CLI_CMD}"
     rc=$?
-    printf '%s %s %s\n' "$rc" "$(date -u +%TZ)" "$(load1)" > "$D/suite-cli.meta"
-    exit "$rc"
-  ) > "$D/suite-cli.log" 2>&1 &
+    timestamp=$(date -u +%TZ)
+    load=$(load1)
+    printf '%s %s %s\n' "${rc}" "${timestamp}" "${load}" > "${D}/suite-cli.meta"
+    exit "${rc}"
+  ) > "${D}/suite-cli.log" 2>&1 &
   pid_cli=$!
 
   (
-    cd "$W/packages/tui" || exit 9
-    VITEST_MAX_WORKERS="$TUI_WORKERS" VITEST_MAX_FORKS="$TUI_WORKERS" run_scrubbed "$TUI_CMD"
+    cd "${W}/packages/tui" || exit 9
+    VITEST_MAX_WORKERS="${TUI_WORKERS}" VITEST_MAX_FORKS="${TUI_WORKERS}" run_scrubbed "${TUI_CMD}"
     rc=$?
-    printf '%s %s %s\n' "$rc" "$(date -u +%TZ)" "$(load1)" > "$D/suite-tui.meta"
-    exit "$rc"
-  ) > "$D/suite-tui.log" 2>&1 &
+    timestamp=$(date -u +%TZ)
+    load=$(load1)
+    printf '%s %s %s\n' "${rc}" "${timestamp}" "${load}" > "${D}/suite-tui.meta"
+    exit "${rc}"
+  ) > "${D}/suite-tui.log" 2>&1 &
   pid_tui=$!
 
-  wait "$pid_cli"; rc_cli=$?
-  wait "$pid_tui"; rc_tui=$?
+  wait "${pid_cli}"; rc_cli=$?
+  wait "${pid_tui}"; rc_tui=$?
 
-  read -r _ ts_cli ld_cli < "$D/suite-cli.meta" 2>/dev/null || { ts_cli="$(date -u +%TZ)"; ld_cli="$(load1)"; }
-  read -r _ ts_tui ld_tui < "$D/suite-tui.meta" 2>/dev/null || { ts_tui="$(date -u +%TZ)"; ld_tui="$(load1)"; }
-  rm -f "$D/suite-cli.meta" "$D/suite-tui.meta"
+  read -r _ ts_cli ld_cli < "${D}/suite-cli.meta" 2>/dev/null || { ts_cli="$(date -u +%TZ)"; ld_cli="$(load1)"; }
+  read -r _ ts_tui ld_tui < "${D}/suite-tui.meta" 2>/dev/null || { ts_tui="$(date -u +%TZ)"; ld_tui="$(load1)"; }
+  rm -f "${D}/suite-cli.meta" "${D}/suite-tui.meta"
 else
-  ( cd "$W/packages/cli" || exit 9; VITEST_MAX_WORKERS=1 VITEST_MAX_FORKS=1 run_scrubbed "$CLI_CMD" ) > "$D/suite-cli.log" 2>&1
+  ( cd "${W}/packages/cli" || exit 9; VITEST_MAX_WORKERS=1 VITEST_MAX_FORKS=1 run_scrubbed "${CLI_CMD}" ) > "${D}/suite-cli.log" 2>&1
   rc_cli=$?
   ts_cli="$(date -u +%TZ)"; ld_cli="$(load1)"
 
-  ( cd "$W/packages/tui" || exit 9; VITEST_MAX_WORKERS=1 VITEST_MAX_FORKS=1 run_scrubbed "$TUI_CMD" ) > "$D/suite-tui.log" 2>&1
+  ( cd "${W}/packages/tui" || exit 9; VITEST_MAX_WORKERS=1 VITEST_MAX_FORKS=1 run_scrubbed "${TUI_CMD}" ) > "${D}/suite-tui.log" 2>&1
   rc_tui=$?
   ts_tui="$(date -u +%TZ)"; ld_tui="$(load1)"
 fi
 
-echo "suite-cli exit=$rc_cli  $ts_cli  load $ld_cli"
-grep -E '^ +(Test Files|Tests) ' "$D/suite-cli.log" || true
-grep -E ' FAIL ' "$D/suite-cli.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
+echo "suite-cli exit=${rc_cli}  ${ts_cli}  load ${ld_cli}"
+grep -E '^ +(Test Files|Tests) ' "${D}/suite-cli.log" || true
+grep -E ' FAIL ' "${D}/suite-cli.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 
-echo "suite-tui exit=$rc_tui  $ts_tui  load $ld_tui"
-grep -E '^ +(Test Files|Tests) ' "$D/suite-tui.log" || true
-grep -E ' FAIL ' "$D/suite-tui.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
+echo "suite-tui exit=${rc_tui}  ${ts_tui}  load ${ld_tui}"
+grep -E '^ +(Test Files|Tests) ' "${D}/suite-tui.log" || true
+grep -E ' FAIL ' "${D}/suite-tui.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 
 # F3: compare the EXACT SET of distinct observed census file paths against the set on disk.
 # Strip ANSI SGR sequences first so colored vitest output never hides a census file line,
@@ -318,20 +349,20 @@ observed_set="$(node -e '
     if (m) matches.add(m[1]);
   }
   for (const file of [...matches].sort()) console.log(file);
-' "$D/suite-daemon.log" 2>/dev/null | LC_ALL=C sort -u || true)"
-disk_set="$(cd "$W/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
-census_ran="$(printf '%s\n' "$observed_set" | awk 'NF { n++ } END { print n + 0 }')"
-census_disk="$(printf '%s\n' "$disk_set" | awk 'NF { n++ } END { print n + 0 }')"
-echo "census files in the daemon run: $census_ran  of $census_disk on disk"
+' "${D}/suite-daemon.log" 2>/dev/null | LC_ALL=C sort -u || true)"
+disk_set="$(cd "${W}/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
+census_ran="$(printf '%s\n' "${observed_set}" | awk 'NF { n++ } END { print n + 0 }')"
+census_disk="$(printf '%s\n' "${disk_set}" | awk 'NF { n++ } END { print n + 0 }')"
+echo "census files in the daemon run: ${census_ran}  of ${census_disk} on disk"
 rc_census=0
-if [ "$census_disk" -eq 0 ] || [ "$observed_set" != "$disk_set" ]; then
-  echo "census check FAIL: observed distinct set ($census_ran) does not match disk set ($census_disk)"
+if [[ "${census_disk}" -eq 0 ]] || [[ "${observed_set}" != "${disk_set}" ]]; then
+  echo "census check FAIL: observed distinct set (${census_ran}) does not match disk set (${census_disk})"
   rc_census=1
 fi
 
 print_head_after
 
-if [ "$rc_repo" -ne 0 ] || [ "$rc_daemon" -ne 0 ] || [ "$rc_cli" -ne 0 ] || [ "$rc_tui" -ne 0 ] || [ "$rc_census" -ne 0 ]; then
+if [[ "${rc_repo}" -ne 0 ]] || [[ "${rc_daemon}" -ne 0 ]] || [[ "${rc_cli}" -ne 0 ]] || [[ "${rc_tui}" -ne 0 ]] || [[ "${rc_census}" -ne 0 ]]; then
   exit 1
 fi
 exit 0
