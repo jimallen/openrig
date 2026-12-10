@@ -45,7 +45,10 @@ function newInboxId(): string {
  * chokepoint, not behind a re-introducible body-claim fallback here.
  */
 export class InboxHandler {
-  constructor(private readonly entries: InboxEntries) {}
+  private readonly entries: InboxEntries;
+  constructor(entries: InboxEntries) {
+    this.entries = entries;
+  }
 
   drop(input: InboxDropInput): InboxEntry {
     return this.dropWithOutcome(input).entry;

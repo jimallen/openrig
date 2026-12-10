@@ -8,7 +8,10 @@ import type { Instant } from "../domain/time-values.js";
 const under = (dir: string): string => (dir.endsWith("/") ? dir : `${dir}/`);
 
 export class SqlitePluginCopyClaims implements PluginCopyClaims {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   claimedUnder(dir: string, owner: string): string[] {
     const prefix = under(dir);

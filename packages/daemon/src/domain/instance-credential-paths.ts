@@ -65,8 +65,12 @@ export interface InstanceCredentialLocations {
 /** A location named relative to a working directory: refusing it is the invariant that keeps the list from protecting another folder
  *  than the one the daemon writes to. */
 export class RelativeInstanceLocationError extends Error {
-  constructor(readonly location: "openrigHome" | "dbPath" | "transcriptsRoots" | "legacyRiggedHome", readonly value: string) {
+  readonly location: "openrigHome" | "dbPath" | "transcriptsRoots" | "legacyRiggedHome";
+  readonly value: string;
+  constructor(location: "openrigHome" | "dbPath" | "transcriptsRoots" | "legacyRiggedHome", value: string) {
     super(`The instance's ${{ openrigHome: "home", dbPath: "database", transcriptsRoots: "transcripts folder", legacyRiggedHome: "legacy home" }[location]} must be named by an absolute path, not "${value}"`);
+    this.location = location;
+    this.value = value;
     this.name = "RelativeInstanceLocationError";
   }
 }

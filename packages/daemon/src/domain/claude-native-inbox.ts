@@ -183,6 +183,7 @@ function groupFallbacks(rows: OutboxEntry[]): NativeFallback[] {
 }
 
 export class ClaudeNativeInbox {
+  private readonly deps: NativeInboxDeps;
   private readonly waiters = new Map<string, () => void>();
   private readonly stalledReported = new Set<string>();
   private readonly now: () => Date;
@@ -191,7 +192,8 @@ export class ClaudeNativeInbox {
   readonly deadlineMs: number;
   readonly hardDeadlineMs: number;
 
-  constructor(private readonly deps: NativeInboxDeps) {
+  constructor(deps: NativeInboxDeps) {
+    this.deps = deps;
     this.now = deps.now ?? (() => new Date());
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // ncomms-3c: 1.5 s (an idle seat acked in about 50 ms, measured end to end), so a native send stays well inside the

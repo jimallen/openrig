@@ -59,15 +59,20 @@ function collectIdentifiers(relPath: string): Set<string> {
 }
 
 class InMemoryRigTeardownStorage implements RigTeardownStorage {
+  private readonly onClearBinding: (nodeId: NodeId) => void;
+  private readonly onDetachAdopted: (sessionId: string) => void;
   readonly stoppedCommits: StoppedSeatCommit[] = [];
   readonly alreadyStoppedCommits: AlreadyStoppedSeatCommit[] = [];
   readonly detachedSessions: string[] = [];
   unstoppedRows: Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> = [];
 
   constructor(
-    private readonly onClearBinding: (nodeId: NodeId) => void = () => {},
-    private readonly onDetachAdopted: (sessionId: string) => void = () => {},
-  ) {}
+    onClearBinding: (nodeId: NodeId) => void = () => {},
+    onDetachAdopted: (sessionId: string) => void = () => {},
+  ) {
+    this.onClearBinding = onClearBinding;
+    this.onDetachAdopted = onDetachAdopted;
+  }
 
   isRigArchived(): boolean { return false; }
 

@@ -8,7 +8,12 @@ import type { SessionName } from "../domain/session-name.js";
 import type { TranscriptSessionResolution, TranscriptSessions } from "../domain/transcript-sessions.js";
 
 export class SqliteTranscriptSessions implements TranscriptSessions {
-  constructor(private readonly db: Database.Database, private readonly rigs: RigRepository) {}
+  private readonly db: Database.Database;
+  private readonly rigs: RigRepository;
+  constructor(db: Database.Database, rigs: RigRepository) {
+    this.db = db;
+    this.rigs = rigs;
+  }
   resolve(sessionName: string): TranscriptSessionResolution {
     const lookup = new SqliteSessionNameLookup(this.db);
     const rows = lookup.matches(sessionName);

@@ -44,12 +44,16 @@ export interface CreateWorkflowInstanceInput {
 }
 
 export class WorkflowInstanceError extends Error {
+  public readonly code: string;
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "WorkflowInstanceError";
   }
 }
@@ -73,10 +77,15 @@ function sharedOccurrence(s: StoredFailureOccurrence): WorkflowFailureOccurrence
 }
 
 export class WorkflowInstanceStore {
+  private readonly instances: WorkflowInstances;
+  private readonly now: () => Date;
   constructor(
-    private readonly instances: WorkflowInstances,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    instances: WorkflowInstances,
+    now: () => Date = () => new Date(),
+  ) {
+    this.instances = instances;
+    this.now = now;
+  }
 
   create(input: CreateWorkflowInstanceInput): WorkflowInstance {
     const instanceId = input.instanceId ?? ulid();

@@ -7,7 +7,10 @@ import type { RigId } from "../domain/rig-id.js";
 import type { WorkflowRigDirectory } from "../domain/workflow/workflow-rig-directory.js";
 
 export class SqliteWorkflowRigDirectory implements WorkflowRigDirectory {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   registeredRigNames(): string[] {
     return (this.db.prepare(`SELECT DISTINCT name FROM rigs ORDER BY name`).all() as Array<{ name: string }>).map(

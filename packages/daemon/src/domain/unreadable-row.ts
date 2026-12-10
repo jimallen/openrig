@@ -16,9 +16,15 @@
 
 /** A saved row that a decision rests on has a column that is not what the daemon wrote. */
 export class UnreadableRowError extends Error {
+  readonly table: string;
+  readonly rowId: string;
+  readonly columns: readonly string[];
   readonly code = "saved_row_unreadable";
-  constructor(readonly table: string, readonly rowId: string, readonly columns: readonly string[]) {
+  constructor(table: string, rowId: string, columns: readonly string[]) {
     super(`Saved ${table} row ${rowId} is damaged: ${columns.join(", ")} ${columns.length === 1 ? "is" : "are"} not readable JSON. Repair or remove the row.`);
+    this.table = table;
+    this.rowId = rowId;
+    this.columns = columns;
     this.name = "UnreadableRowError";
   }
 }
@@ -29,8 +35,13 @@ export function isUnreadableRowError(error: unknown): error is UnreadableRowErro
 
 /** Collects the damaged columns of ONE row while it is read, then either refuses (throws) or hands the names to the caller. */
 export class RowColumnReader {
+  private readonly table: string;
+  private readonly rowId: string;
   private readonly damaged: string[] = [];
-  constructor(private readonly table: string, private readonly rowId: string) {}
+  constructor(table: string, rowId: string) {
+    this.table = table;
+    this.rowId = rowId;
+  }
 
   /** Parses `text` (null/empty -> `null`). A damaged column is recorded and reads as `null`. */
   json<T>(column: string, text: string | null | undefined): T | null {

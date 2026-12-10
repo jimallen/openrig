@@ -51,12 +51,21 @@ export interface AgyResumeOptions {
 }
 
 export class AgyResumeAdapter implements AgySeatResume {
+  private tmux: AgyTmuxSurface;
+  private fs: AgyResumeFsOps;
+  private paths: { stateRoot: string; statusHookPath: string };
+  private options: AgyResumeOptions;
   constructor(
-    private tmux: AgyTmuxSurface,
-    private fs: AgyResumeFsOps,
-    private paths: { stateRoot: string; statusHookPath: string },
-    private options: AgyResumeOptions = {},
-  ) {}
+    tmux: AgyTmuxSurface,
+    fs: AgyResumeFsOps,
+    paths: { stateRoot: string; statusHookPath: string },
+    options: AgyResumeOptions = {},
+  ) {
+    this.tmux = tmux;
+    this.fs = fs;
+    this.paths = paths;
+    this.options = options;
+  }
 
   canResume(resumeType: string | null, resumeToken: string | null): boolean {
     return resumeType === "agy_id" && !!resumeToken;

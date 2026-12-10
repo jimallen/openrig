@@ -4,7 +4,9 @@ import type { RigId } from "../domain/rig-id.js";
 
 /** SQLite facts used by the running-name and stopped-generation decisions. */
 export class SqliteRunningNameFacts implements RunningNameFacts {
-  constructor(private readonly db: Database.Database, owner: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database, owner: Database.Database) {
+    this.db = db;
     if (db !== owner) throw new Error("running-name facts must share the owning database connection");
   }
 

@@ -4,7 +4,10 @@ import { agentsReleaseIdOf, personaDigestOf, type PersonaDeliveryEvidence } from
 
 /** Classifies the already-delivered digest without reading the role bytes a second time. */
 export class NodePersonaDeliveryEvidence implements PersonaDeliveryEvidence {
-  constructor(private readonly currentPath: string) {}
+  private readonly currentPath: string;
+  constructor(currentPath: string) {
+    this.currentPath = currentPath;
+  }
   fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }) {
     try {
       const root = realpathSync(nodePath.dirname(this.currentPath));

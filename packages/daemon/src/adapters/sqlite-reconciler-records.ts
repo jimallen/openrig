@@ -47,10 +47,14 @@ function readArchivedActiveSessionRow(row: unknown): ArchivedActiveSession {
  * so `domain/reconciler.ts` holds zero connection-sharing checks or transaction seams.
  */
 export class SqliteReconcilerRecords implements ReconcilerRecords {
+  private readonly db: Database.Database;
+  private readonly sessionRecords: SessionRecords;
   constructor(
-    private readonly db: Database.Database,
-    private readonly sessionRecords: SessionRecords,
+    db: Database.Database,
+    sessionRecords: SessionRecords,
   ) {
+    this.db = db;
+    this.sessionRecords = sessionRecords;
     if (!sqliteConnectionOf(sessionRecords).sharesConnectionWith(db)) {
       throw new Error("Reconciler: sessionRecords must share the same db handle");
     }

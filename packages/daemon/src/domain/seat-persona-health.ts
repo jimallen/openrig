@@ -5,8 +5,13 @@ export type PersonaHealthSeat = Pick<NodeInventoryEntry, "logicalId" | "rigName"
 
 /** Read-only notice: do not infer a healthy persona from missing launch evidence. */
 export class SeatPersonaHealthSource implements HealthObservationSource {
+  private readonly inventory: () => readonly PersonaHealthSeat[];
+  private readonly clock: () => Date;
   readonly name = "seat-persona-release";
-  constructor(private readonly inventory: () => readonly PersonaHealthSeat[], private readonly clock: () => Date = () => new Date()) {}
+  constructor(inventory: () => readonly PersonaHealthSeat[], clock: () => Date = () => new Date()) {
+    this.inventory = inventory;
+    this.clock = clock;
+  }
   read(): readonly HealthDetectorObservation[] { return []; }
   coverage(): readonly HealthSourceCoverage[] {
     const seats = this.inventory();

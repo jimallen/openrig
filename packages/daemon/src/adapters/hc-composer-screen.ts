@@ -11,7 +11,10 @@ import type { ComposerScreen, ComposerScreenRead, TextCursor } from "../domain/s
 const HISTORY_LINES = 200;
 
 export class HcComposerScreen implements ComposerScreen {
-  constructor(private readonly client: Pick<HcClient, "call">) {}
+  private readonly client: Pick<HcClient, "call">;
+  constructor(client: Pick<HcClient, "call">) {
+    this.client = client;
+  }
 
   async read(seat: string, screenAddress?: string): Promise<ComposerScreenRead> {
     try {

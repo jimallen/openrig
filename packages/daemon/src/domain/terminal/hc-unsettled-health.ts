@@ -22,11 +22,16 @@ const HC_UNSETTLED_READ_LIMIT = 500;
 export interface HcUnsettledRow { outboxId: string; destination: string; since: string; /** The sweep proved the send lost with a core restart: it is safe to send again. */ lost?: boolean }
 
 export class HcUnsettledHealthSource implements HealthObservationSource {
+  private readonly listUnsettled: () => HcUnsettledRow[];
+  private readonly clock: () => Date;
   readonly name = "hc-unsettled-sends";
   constructor(
-    private readonly listUnsettled: () => HcUnsettledRow[],
-    private readonly clock: () => Date = () => new Date(),
-  ) {}
+    listUnsettled: () => HcUnsettledRow[],
+    clock: () => Date = () => new Date(),
+  ) {
+    this.listUnsettled = listUnsettled;
+    this.clock = clock;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

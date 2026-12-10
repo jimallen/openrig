@@ -4,7 +4,9 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** A compare-and-set claim is committed before the existing handover touches the retiring process. */
 export class SqlitePendingRenewal {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

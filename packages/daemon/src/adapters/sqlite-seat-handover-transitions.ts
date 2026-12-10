@@ -29,9 +29,13 @@ function toExactSeatBinding(target: SeatBindingTarget): SeatBindingExact {
 }
 
 export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
+  private readonly db: Database.Database;
+  private readonly deps: HandoverPersistenceDependencies;
   private readonly appliedLaunchObservations: SqliteAppliedLaunchObservations;
   private readonly seatWriter: SqliteSeatWriter;
-  constructor(private readonly db: Database.Database, private readonly deps: HandoverPersistenceDependencies) {
+  constructor(db: Database.Database, deps: HandoverPersistenceDependencies) {
+    this.db = db;
+    this.deps = deps;
     this.appliedLaunchObservations = new SqliteAppliedLaunchObservations(db);
     this.seatWriter = new SqliteSeatWriter(db, deps.sessionRegistry);
   }

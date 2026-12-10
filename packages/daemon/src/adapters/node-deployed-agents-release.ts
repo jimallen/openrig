@@ -12,7 +12,12 @@ const nodeFiles: DeployedReleaseFiles = { realpath: realpathSync, readFile: read
 
 /** Resolve current once, then read the persona from that immutable release. */
 export class NodeDeployedAgentsRelease implements DeployedAgentsRelease {
-  constructor(private readonly currentPath: string, private readonly files: DeployedReleaseFiles = nodeFiles) {}
+  private readonly currentPath: string;
+  private readonly files: DeployedReleaseFiles;
+  constructor(currentPath: string, files: DeployedReleaseFiles = nodeFiles) {
+    this.currentPath = currentPath;
+    this.files = files;
+  }
 
   readCurrentPersona(relativePath: string): CurrentPersona {
     if (nodePath.isAbsolute(relativePath)) return { kind: "unknown", reason: "persona path outside release" };

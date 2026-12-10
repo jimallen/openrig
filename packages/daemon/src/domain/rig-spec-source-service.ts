@@ -93,7 +93,19 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true, h
 }
 
 export class RigSpecSourceService {
-  constructor(private readonly deps: {
+  private readonly deps: {
+    rigRepo: RigRepository;
+    /** The commit of a recorded spec source (workspaces-pocg.9 U12a-1a); absent only where the daemon did not wire it, and then `set` refuses. */
+    rigRecords?: RigRecords | undefined;
+    /** Tells the subscribers of a committed event, after the commit. */
+    broadcast: LifecycleBroadcast;
+    /** Where a recorded spec may live, and (trust.files, the SpecSourceFiles port; workspaces-c2w) how a spec source is located and
+     *  read. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
+    trust: SpecSourceTrust;
+    /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
+    specHostSelector?: SpecHostSelectorResolver;
+  };
+  constructor(deps: {
     rigRepo: RigRepository;
     /** The commit of a recorded spec source (workspaces-pocg.9 U12a-1a); absent only where the daemon did not wire it, and then `set` refuses. */
     rigRecords?: RigRecords | undefined;
@@ -105,6 +117,7 @@ export class RigSpecSourceService {
     /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
     specHostSelector?: SpecHostSelectorResolver;
   }) {
+    this.deps = deps;
   }
 
   show(rigId: RigId): SpecSourceShow | { ok: false; code: "rig_not_found"; message: string } {

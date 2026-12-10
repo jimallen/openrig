@@ -77,6 +77,7 @@ export interface KernelBootTrackerDeps {
 }
 
 export class KernelBootTracker {
+  private readonly deps: KernelBootTrackerDeps;
   private state: KernelState = "skipped";
   private variant: string | null = null;
   private detail: string | null = null;
@@ -89,7 +90,9 @@ export class KernelBootTracker {
   private degradedEmitted = false;
   private bootstrapInFlight = false;
 
-  constructor(private readonly deps: KernelBootTrackerDeps) {}
+  constructor(deps: KernelBootTrackerDeps) {
+    this.deps = deps;
+  }
 
   /** Mark the tracker as having intentionally not booted (--no-kernel,
    *  already-managed short-circuit, VITEST auto-skip). Terminal state;

@@ -22,8 +22,11 @@ export interface EvalProvider {
 
 /** A deterministic provider backed by canned transcripts keyed by prompt. */
 export class FakeProvider implements EvalProvider {
+  private readonly transcripts: Record<string, string>;
   readonly name = "fake";
-  constructor(private readonly transcripts: Record<string, string>) {}
+  constructor(transcripts: Record<string, string>) {
+    this.transcripts = transcripts;
+  }
 
   run(prompt: string): Promise<EvalRunResult> {
     const transcript = this.transcripts[prompt];

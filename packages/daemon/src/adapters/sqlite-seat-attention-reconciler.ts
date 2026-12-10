@@ -11,7 +11,9 @@ import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/
 import { bindSqliteConnection, sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteSeatRotationStore implements SeatRotationStore {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

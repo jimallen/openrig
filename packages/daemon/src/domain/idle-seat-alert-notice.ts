@@ -58,13 +58,15 @@ export function liveStateOf(activity: AgentActivity | null | undefined): LiveSea
 }
 
 export class IdleSeatAlertNotifier {
+  private readonly deps: IdleSeatNoticeDeps;
   private readonly log: (line: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
   /** Failures already logged, so one that repeats every pass is said once. Cleared by a pass that fails nothing. */
   private readonly told = new Set<string>();
 
-  constructor(private readonly deps: IdleSeatNoticeDeps) {
+  constructor(deps: IdleSeatNoticeDeps) {
+    this.deps = deps;
     this.log = deps.log ?? ((line) => console.warn(line));
   }
 

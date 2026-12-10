@@ -20,7 +20,11 @@ interface Lease {
 }
 
 export class DeliveryGuardError extends Error {
-  constructor(readonly code: string, message: string) { super(message); }
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
 }
 
 export interface GuardPreference {
@@ -49,6 +53,10 @@ export interface GuardTargetCandidate extends GuardTarget {
  * active=false prevents a detached task from retaining permission after its operation ends.
  */
 export class SeatDeliveryGuard {
+  private readonly storage: SeatDeliveryGuardStorage;
+  private readonly resolve: (target: string) => GuardTarget | null;
+  private readonly resolveNode: (id: NodeId) => GuardTarget | null;
+  private readonly uniqueTerminal: (id: NodeId, address: string) => boolean;
   private readonly tails = new Map<string, Promise<void>>();
   private readonly scope = new AsyncLocalStorage<Map<string, Lease>>();
   private readonly lifecycleLeases = new Map<string, Lease>();
@@ -57,11 +65,16 @@ export class SeatDeliveryGuard {
   private readonly socketWrites = new Map<string, { count: number; drained: Array<() => void> }>();
 
   constructor(
-    private readonly storage: SeatDeliveryGuardStorage,
-    private readonly resolve: (target: string) => GuardTarget | null,
-    private readonly resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
-    private readonly uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
-  ) {}
+    storage: SeatDeliveryGuardStorage,
+    resolve: (target: string) => GuardTarget | null,
+    resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
+    uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
+  ) {
+    this.storage = storage;
+    this.resolve = resolve;
+    this.resolveNode = resolveNode;
+    this.uniqueTerminal = uniqueTerminal;
+  }
 
   /** The storage port this guard reads and writes through, exposed for adapter-edge composition (workspaces-pocg.30 P2b). */
   get guardStorage(): SeatDeliveryGuardStorage {

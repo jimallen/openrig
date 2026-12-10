@@ -15,18 +15,26 @@ export const PROCESS_TABLE_TIMEOUT_MS = 10_000;
 /** The process table could not be read (ps missing, failed, timed out or printed past the bound). It is "unavailable",
  *  never "no processes": a consumer that judges identity, liveness or delivery from the table records unknown on it. */
 export class ProcessTableUnavailableError extends Error {
+  readonly site: string;
+  override readonly cause: unknown;
   readonly code = "PROCESS_TABLE_UNAVAILABLE";
-  constructor(readonly site: string, override readonly cause: unknown) {
+  constructor(site: string, cause: unknown) {
     super(`${site} could not read the process table: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.site = site;
+    this.cause = cause;
     this.name = "ProcessTableUnavailableError";
   }
 }
 
 /** `ps` printed more than the bound: the table was not read, and `ps` was stopped. */
 export class ProcessTableTooLargeError extends Error {
+  readonly args: readonly string[];
+  readonly maxBytes: number;
   readonly code = "PROCESS_TABLE_TOO_LARGE";
-  constructor(readonly args: readonly string[], readonly maxBytes: number) {
+  constructor(args: readonly string[], maxBytes: number) {
     super(`ps ${args.join(" ")} printed more than ${maxBytes} bytes, so the process table was not read`);
+    this.args = args;
+    this.maxBytes = maxBytes;
     this.name = "ProcessTableTooLargeError";
   }
 }

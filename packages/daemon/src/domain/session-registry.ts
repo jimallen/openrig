@@ -156,8 +156,11 @@ export interface WatchdogRegistrationObserver {
 }
 
 export class SessionRegistry {
+  readonly sessionRecords: SessionRecords;
   /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. */
-  constructor(readonly sessionRecords: SessionRecords) {}
+  constructor(sessionRecords: SessionRecords) {
+    this.sessionRecords = sessionRecords;
+  }
 
   registerSession(
     nodeId: NodeId,

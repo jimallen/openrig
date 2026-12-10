@@ -24,8 +24,11 @@ export interface ResolvedSeatPermission {
 
 /** The stable node owns the desired setting. Native history and current processes are untouched. */
 export class NativePermissionStore {
+  private readonly records: NativePermissionRecords;
   /** Its records come through the NativePermissionRecords port (workspaces-pocg.15.4); every decision stays here. */
-  constructor(private readonly records: NativePermissionRecords) {}
+  constructor(records: NativePermissionRecords) {
+    this.records = records;
+  }
 
   get permissionRecords(): NativePermissionRecords { return this.records; }
 

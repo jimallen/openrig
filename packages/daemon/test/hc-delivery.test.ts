@@ -76,7 +76,11 @@ class FakeCore {
 }
 
 class FakeClient extends HcClient {
-  constructor(private readonly core: FakeCore) { super("/nonexistent"); }
+  private readonly core: FakeCore;
+  constructor(core: FakeCore) {
+    super("/nonexistent");
+    this.core = core;
+  }
   override call<T>(method: string): Promise<T> {
     try {
       return Promise.resolve(this.core.answer(method) as T);

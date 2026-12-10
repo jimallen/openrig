@@ -38,8 +38,15 @@ interface Plan {
 }
 
 class FakeAttachment {
+  readonly params: HcAttachParams;
+  readonly handlers: HcAttachHandlers;
+  readonly terminal: HcTerminal;
   detaches = 0;
-  constructor(readonly params: HcAttachParams, readonly handlers: HcAttachHandlers, readonly terminal: HcTerminal) {}
+  constructor(params: HcAttachParams, handlers: HcAttachHandlers, terminal: HcTerminal) {
+    this.params = params;
+    this.handlers = handlers;
+    this.terminal = terminal;
+  }
   push(data: Buffer | string): void { this.handlers.onData(typeof data === "string" ? bytes(data) : data); }
   end(end: HcAttachEnd): void { this.handlers.onEnd(end); }
 }

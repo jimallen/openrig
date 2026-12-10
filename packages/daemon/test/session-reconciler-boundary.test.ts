@@ -42,13 +42,15 @@ import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
 
 class HcHostStandIn extends TmuxAdapter {
+  private readonly panes: () => string[] | Error;
   override readonly hostKind = "hc" as const;
-  constructor(private readonly panes: () => string[] | Error) {
+  constructor(panes: () => string[] | Error) {
     super(
       () => Promise.reject(new Error("hc stand-in: no exec")),
       undefined,
       () => Promise.reject(new Error("hc stand-in: no exec")),
     );
+    this.panes = panes;
   }
   override hasSession(): Promise<boolean> { return Promise.resolve(true); }
   override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }
@@ -65,6 +67,7 @@ class HcHostStandIn extends TmuxAdapter {
  * contract (atomic rollback on verdict/event failure, same refusal semantics as SQLite).
  */
 class InMemorySessionReconcilerStorage implements SessionReconcilerStorage {
+  private readonly nodes: ReadonlyMap<string, SessionReconcilerNode>;
   readonly commits: ReconcileSeatCommitInput[] = [];
   readonly persistedEvents: PersistedEvent[] = [];
   readonly committedVerdicts: Array<{ seatKey: SeatId; identity: SeatIdentity }> = [];
@@ -73,7 +76,9 @@ class InMemorySessionReconcilerStorage implements SessionReconcilerStorage {
   failEventAppendWith: Error | null = null;
   private seq = 0;
 
-  constructor(private readonly nodes: ReadonlyMap<string, SessionReconcilerNode> = new Map()) {}
+  constructor(nodes: ReadonlyMap<string, SessionReconcilerNode> = new Map()) {
+    this.nodes = nodes;
+  }
 
   getNodeSummary(nodeId: string): SessionReconcilerNode | undefined {
     return this.nodes.get(nodeId);

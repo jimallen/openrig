@@ -10,9 +10,11 @@ import type { SeatIdentityReader } from "../../src/domain/seat/seat-reader.js";
 import type { SeatIdentityVerdict } from "../../src/domain/seat/seat-identity-verdict.js";
 
 export class SeededSeatIdentityStore implements SeatIdentityReader {
+  private readonly handle: Database.Database;
   private readonly reader: SqliteSeatReader;
 
-  constructor(private readonly handle: Database.Database) {
+  constructor(handle: Database.Database) {
+    this.handle = handle;
     this.reader = new SqliteSeatReader(handle);
     bindSqliteConnection(this, handle);
   }

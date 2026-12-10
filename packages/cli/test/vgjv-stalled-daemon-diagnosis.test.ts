@@ -491,8 +491,10 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
 
       // 4. remote-host-ops: provablyNotSent DaemonTimeoutError -> outcomeUnknown undefined; post-send -> outcomeUnknown true.
       class RejectingClient extends DaemonClient {
-        constructor(url: string, private readonly err: Error) {
+        private readonly err: Error;
+        constructor(url: string, err: Error) {
           super(url);
+          this.err = err;
         }
         override post<T = unknown>(): Promise<{ status: number; data: T }> {
           return Promise.reject(this.err);
@@ -529,8 +531,10 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     const postSendTimeout = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: timed out");
 
     class TimeoutSeatClient extends DaemonClient {
-      constructor(url: string, private readonly err: Error) {
+      private readonly err: Error;
+      constructor(url: string, err: Error) {
         super(url);
+        this.err = err;
       }
       override post<T = unknown>(): Promise<DaemonResponse<T>> {
         return Promise.reject(this.err);
@@ -742,8 +746,10 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
 
     // 5. launchAcceptedFreshSeats (fresh-seat-accept.ts:65) — pre-send vs post-send
     class RejectingPostClient extends DaemonClient {
-      constructor(private readonly err: Error) {
+      private readonly err: Error;
+      constructor(err: Error) {
         super("http://127.0.0.1:1");
+        this.err = err;
       }
       override post<T = unknown>(): Promise<DaemonResponse<T>> {
         return Promise.reject(this.err);

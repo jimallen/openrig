@@ -76,15 +76,24 @@ interface PiResumeOptions {
 }
 
 export class PiResumeAdapter implements PiSeatResume {
+  private tmux: TmuxAdapter;
+  private fs: PiResumeFsOps;
+  private paths: { stateRoot: string; runnerEntryPath: string };
+  private options: PiResumeOptions;
   protected readonly runtime: RunnerRuntime = "pi";
   /** Operator-facing name in resume messages; Pi keeps main's wording. */
   private get label(): string { return "Pi"; }
   constructor(
-    private tmux: TmuxAdapter,
-    private fs: PiResumeFsOps,
-    private paths: { stateRoot: string; runnerEntryPath: string },
-    private options: PiResumeOptions = {},
-  ) {}
+    tmux: TmuxAdapter,
+    fs: PiResumeFsOps,
+    paths: { stateRoot: string; runnerEntryPath: string },
+    options: PiResumeOptions = {},
+  ) {
+    this.tmux = tmux;
+    this.fs = fs;
+    this.paths = paths;
+    this.options = options;
+  }
 
   canResume(resumeType: string | null, resumeToken: string | null): boolean {
     return resumeType === `${this.runtime}_session_file` && !!resumeToken;

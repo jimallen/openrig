@@ -19,14 +19,23 @@ const ENDED_WINDOW_MS = 24 * 60 * 60 * 1000;
  * as such, since the pump will not serve it.
  */
 export class SeatMessagingHealthSource implements HealthObservationSource {
+  private readonly store: SeatMessages;
+  private readonly ports: SeatMessagingPorts;
+  private readonly clock: () => Date;
+  /** The rig id and logical id of a seat's session, for the restart command a stuck hold names; null or absent when they are not known. */
+  private readonly seatRef: (seat: string) => { rigId: RigId; logicalId: LogicalId } | null;
   readonly name = "seat-messaging";
   constructor(
-    private readonly store: SeatMessages,
-    private readonly ports: SeatMessagingPorts,
-    private readonly clock: () => Date = () => new Date(),
-    /** The rig id and logical id of a seat's session, for the restart command a stuck hold names; null or absent when they are not known. */
-    private readonly seatRef: (seat: string) => { rigId: RigId; logicalId: LogicalId } | null = () => null,
-  ) {}
+    store: SeatMessages,
+    ports: SeatMessagingPorts,
+    clock: () => Date = () => new Date(),
+    seatRef: (seat: string) => { rigId: RigId; logicalId: LogicalId } | null = () => null,
+  ) {
+    this.store = store;
+    this.ports = ports;
+    this.clock = clock;
+    this.seatRef = seatRef;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

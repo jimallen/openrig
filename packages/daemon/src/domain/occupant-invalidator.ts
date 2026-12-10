@@ -40,7 +40,10 @@ export interface OccupantInvalidatorDeps {
 }
 
 export class DefaultOccupantInvalidator implements OccupantInvalidator {
-  constructor(private readonly deps: OccupantInvalidatorDeps) {}
+  private readonly deps: OccupantInvalidatorDeps;
+  constructor(deps: OccupantInvalidatorDeps) {
+    this.deps = deps;
+  }
 
   get durableParticipants(): { readonly watchdog?: OccupantInvalidatorDeps["watchdog"]; readonly queue?: OccupantInvalidatorDeps["queue"] } {
     return { watchdog: this.deps.watchdog, queue: this.deps.queue };

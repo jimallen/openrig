@@ -98,6 +98,7 @@ export const UNRESOLVED_EARLIER_NOTE = "identity unresolved: from an earlier rea
 type Held<I> = UsageReading<I> & { latest: boolean };
 
 export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity"]>, R> {
+  private readonly spec: UsageWindowsSpec<I, R>;
   private readonly now: () => string;
   private readonly startedAt: string;
   private readonly readings = new Map<string, Held<I>>();
@@ -107,7 +108,8 @@ export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity
   private lastRefresh: UsageRefreshOutcome | null = null;
   private inflight: Promise<UsageRefreshOutcome> | null = null;
 
-  constructor(private readonly spec: UsageWindowsSpec<I, R>) {
+  constructor(spec: UsageWindowsSpec<I, R>) {
+    this.spec = spec;
     this.now = spec.now ?? (() => new Date().toISOString());
     this.startedAt = this.now();
   }

@@ -99,7 +99,12 @@ interface Reply { id?: number; result?: unknown; error?: { code: number; message
  *  mix with another viewer's. Credit is granted on receipt of a frame, not when the consumer is done with it (spike 3:
  *  one slow browser must not stall the stream for the others, and an unacknowledged 256 KiB window stalls it). */
 export class HcAttach implements HcAttachOpener {
-  constructor(private readonly socketPath: string = resolveHcSocket(), private readonly timeoutMs = DEFAULT_TIMEOUT_MS) {}
+  private readonly socketPath: string;
+  private readonly timeoutMs: number;
+  constructor(socketPath: string = resolveHcSocket(), timeoutMs = DEFAULT_TIMEOUT_MS) {
+    this.socketPath = socketPath;
+    this.timeoutMs = timeoutMs;
+  }
 
   async open(params: HcAttachParams, handlers: HcAttachHandlers): Promise<HcAttachment> {
     const socket = await this.connect();
@@ -127,6 +132,8 @@ export class HcAttach implements HcAttachOpener {
 }
 
 class Wire {
+  private readonly socket: Socket;
+  private readonly handlers: HcAttachHandlers;
   private bytes: Buffer = Buffer.alloc(0);
   private framed = false;
   private readonly decoder = new FrameDecoder();
@@ -136,7 +143,9 @@ class Wire {
   private ended = false;
   private detaching: { done: (end: HcAttachEnd) => void } | null = null;
 
-  constructor(private readonly socket: Socket, private readonly handlers: HcAttachHandlers) {
+  constructor(socket: Socket, handlers: HcAttachHandlers) {
+    this.socket = socket;
+    this.handlers = handlers;
     socket.on("data", (chunk: Buffer) => this.onBytes(chunk));
     socket.on("error", () => {});
     socket.on("close", () => this.onGone());

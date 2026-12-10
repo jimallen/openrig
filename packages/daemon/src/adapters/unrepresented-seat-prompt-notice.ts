@@ -61,6 +61,7 @@ export interface UnrepresentedSeatNoticeDeps {
 }
 
 export class UnrepresentedSeatPromptNotifier {
+  private readonly deps: UnrepresentedSeatNoticeDeps;
   private readonly log: (line: string) => void;
   private readonly sweep = new UnrepresentedSeatSweep();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -68,7 +69,8 @@ export class UnrepresentedSeatPromptNotifier {
   /** Lines already logged, so one that repeats every pass is said once. Failures are cleared by a pass that fails nothing. */
   private readonly told = new Set<string>();
 
-  constructor(private readonly deps: UnrepresentedSeatNoticeDeps) {
+  constructor(deps: UnrepresentedSeatNoticeDeps) {
+    this.deps = deps;
     this.log = deps.log ?? ((line) => console.warn(line));
   }
 

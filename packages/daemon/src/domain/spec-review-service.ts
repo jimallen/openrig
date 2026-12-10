@@ -91,8 +91,10 @@ export interface AgentSpecReview {
 // -- Review errors --
 
 export class SpecReviewError extends Error {
-  constructor(public readonly errors: string[]) {
+  public readonly errors: string[];
+  constructor(errors: string[]) {
     super(`Spec validation failed: ${errors.join("; ")}`);
+    this.errors = errors;
     this.name = "SpecReviewError";
   }
 }

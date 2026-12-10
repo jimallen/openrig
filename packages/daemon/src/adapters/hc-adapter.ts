@@ -21,6 +21,7 @@ function refuseTmux(what: string): Error {
  *  lives in its own module; this class only joins them and answers what has no meaning on hc. It extends TmuxAdapter for
  *  the type alone: its exec refuses, so a method missed here fails loudly and can never run tmux. */
 export class HcAdapter extends TmuxAdapter {
+  readonly client: HcClient;
   override readonly hostKind = "hc" as const;
   private readonly identity: HcIdentity;
   private readonly capture: HcCapture;
@@ -32,8 +33,9 @@ export class HcAdapter extends TmuxAdapter {
   private readonly placementNames: PlacementNameRestorer | undefined;
 
   /** `app` is the Herdr app's command port (`herdr-app`); the daemon passes it, a suite does not, and then no name is restored. */
-  constructor(readonly client: HcClient = new HcClient(), options: { app?: AppPort; placementNames?: PlacementNameOptions } = {}) {
+  constructor(client: HcClient = new HcClient(), options: { app?: AppPort; placementNames?: PlacementNameOptions } = {}) {
     super((cmd) => Promise.reject(refuseTmux(cmd)), undefined, (argv) => Promise.reject(refuseTmux(argv.join(" "))));
+    this.client = client;
     this.placementNames = options.app ? createPlacementNameRestorer(options.app, options.placementNames) : undefined;
     this.identity = new HcIdentity(client);
     this.capture = new HcCapture(client);

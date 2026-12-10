@@ -6,7 +6,10 @@ import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export class SqliteSeatLookup implements SeatLookup {
-  constructor(private readonly db: Database) {}
+  private readonly db: Database;
+  constructor(db: Database) {
+    this.db = db;
+  }
 
   latestSessionOfSeat(nodeId: NodeId): LatestSession | undefined {
     const row = this.db.prepare("SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")

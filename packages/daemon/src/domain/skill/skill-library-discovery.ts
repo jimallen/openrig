@@ -155,7 +155,10 @@ function collectSkillsRecursive(
 }
 
 export class SkillLibraryDiscoveryService {
-  constructor(private readonly opts: SkillLibraryDiscoveryOpts) {}
+  private readonly opts: SkillLibraryDiscoveryOpts;
+  constructor(opts: SkillLibraryDiscoveryOpts) {
+    this.opts = opts;
+  }
 
   /**
    * Returns the consolidated list of OpenRig-managed + workspace skills.

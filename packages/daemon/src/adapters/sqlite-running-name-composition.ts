@@ -29,8 +29,10 @@ function reservationsFor(db: Database.Database): RigImportReservations {
 
 /** Connection identity belongs to the composition edge, not the domain service. */
 class ComposedRigInstantiator extends RigInstantiator {
-  constructor(deps: ConstructorParameters<typeof RigInstantiator>[0], readonly db: Database.Database) {
+  readonly db: Database.Database;
+  constructor(deps: ConstructorParameters<typeof RigInstantiator>[0], db: Database.Database) {
     super(deps);
+    this.db = db;
   }
 
   sharesConnectionWith(handle: unknown): boolean {

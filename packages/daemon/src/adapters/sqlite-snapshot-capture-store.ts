@@ -16,7 +16,9 @@ interface NodeStartupContextRow {
 
 /** Owns SQLite snapshot facts and the shared transaction, never the capture policy. */
 export class SqliteSnapshotCaptureStore implements SnapshotCaptureStore {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
   nodeStartupSnapshot(nodeId: NodeId) {

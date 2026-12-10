@@ -7,9 +7,11 @@ import type { CompactionStageStore, PersistedCompactionSeat } from "../domain/co
 // another seat's restore.
 
 export class SqliteCompactionStageStore implements CompactionStageStore {
+  private readonly db: Database.Database;
   private readonly available: boolean;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     this.available = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'compaction_stages'").get() !== undefined;
   }
 

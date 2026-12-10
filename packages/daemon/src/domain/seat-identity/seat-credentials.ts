@@ -70,9 +70,12 @@ export interface MintedSeatCredential {
 }
 
 export class SeatCredentials {
+  private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf">; enforcementEnabled?: boolean };
   private static recordWarned = false;
   private readonly revocationFailures = new Set<NodeId>();
-  constructor(private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf">; enforcementEnabled?: boolean }) {}
+  constructor(deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf">; enforcementEnabled?: boolean }) {
+    this.deps = deps;
+  }
 
   missingWarning(): string | null {
     return this.deps.enforcementEnabled ? "The seat launched without a credential; enforced acting requests will be refused. Inspect the credential store and relaunch the seat." : null;

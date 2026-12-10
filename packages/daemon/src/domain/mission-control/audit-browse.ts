@@ -56,12 +56,16 @@ const MAX_LIMIT = 200;
 
 
 export class MissionControlAuditQueryError extends Error {
+  public readonly code: string;
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "MissionControlAuditQueryError";
   }
 }
@@ -122,7 +126,10 @@ export function auditQueryView(result: AuditQueryResult): AuditQueryView {
 }
 
 export class MissionControlAuditBrowse {
-  constructor(private readonly store: MissionControlAuditSearch) {}
+  private readonly store: MissionControlAuditSearch;
+  constructor(store: MissionControlAuditSearch) {
+    this.store = store;
+  }
 
   query(input: AuditQueryInput): AuditQueryResult {
     if (input.actionVerb && !MISSION_CONTROL_VERBS.includes(input.actionVerb as MissionControlVerb)) {

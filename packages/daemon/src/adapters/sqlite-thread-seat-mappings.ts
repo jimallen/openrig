@@ -6,7 +6,10 @@ import type { NewThreadMapping, StoredThreadMapping, ThreadPartMapping, ThreadSe
 const NEWEST_ROOT_FIRST = "CAST(thread_ts AS REAL) DESC, thread_ts DESC";
 
 export class SqliteThreadSeatMappings implements ThreadSeatMappings {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   open(m: NewThreadMapping, openedAt: Instant): void {
     this.db.prepare(`INSERT INTO thread_seat_map (thread_ts, channel, human, seat, conversation_id, state, opened_at)

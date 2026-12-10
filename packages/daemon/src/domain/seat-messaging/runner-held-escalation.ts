@@ -64,10 +64,13 @@ export interface RunnerHeldEscalationsDeps {
 }
 
 export class RunnerHeldEscalations {
+  private readonly deps: RunnerHeldEscalationsDeps;
   /** Highest escalation stage (1 or 2) already sent by this process per `(headId, destination)` while `headId` stays open. */
   private escalatedStage = new Map<string, RunnerHeldEscalationStage>();
 
-  constructor(private readonly deps: RunnerHeldEscalationsDeps) {}
+  constructor(deps: RunnerHeldEscalationsDeps) {
+    this.deps = deps;
+  }
 
   /** One pass over every seat with open messages. Never throws: failed deliveries retry on the next pass. */
   async pass(): Promise<void> {

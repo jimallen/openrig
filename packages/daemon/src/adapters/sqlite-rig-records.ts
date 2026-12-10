@@ -12,11 +12,13 @@ import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 export class SqliteRigRecords implements RigRecords {
+  private readonly db: Database.Database;
   private readonly podRepo: PodRepository;
 
   private readonly rigRepo: RigRepository;
 
-  constructor(private readonly db: Database.Database, rig: ComposedRigRepository) {
+  constructor(db: Database.Database, rig: ComposedRigRepository) {
+    this.db = db;
     if (!rig.connection.sharesConnectionWith(db)) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
     this.rigRepo = rig.repository;
     this.podRepo = new SqlitePodRepository(db);

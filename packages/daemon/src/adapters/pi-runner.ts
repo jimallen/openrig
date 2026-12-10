@@ -368,6 +368,13 @@ export async function readPiSessionEntryIds(
 }
 
 export class RunnerCore {
+  private io: RunnerIo;
+  private identity: { sessionName: string; nodeId?: string; launchId?: string; generation?: string };
+  private opts: { catchUpSince?: string; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
+      /** K4: the credential observation taken before Pi was spawned. */
+      launchCredentialEvidence?: PiCredentialEvidence;
+      /** S2: the seat gate. Absent in a test that isn't about it; every launch from main() has one. */
+      gate?: SeatGateStore };
   private streaming = false;
   private sessionFile: string | undefined;
   private sessionId: string | undefined;
@@ -430,14 +437,17 @@ export class RunnerCore {
   private transportRecovery: PiRunnerState["transportRecovery"];
 
   constructor(
-    private io: RunnerIo,
-    private identity: { sessionName: string; nodeId?: string; launchId?: string; generation?: string },
-    private opts: { catchUpSince?: string; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
+    io: RunnerIo,
+    identity: { sessionName: string; nodeId?: string; launchId?: string; generation?: string },
+    opts: { catchUpSince?: string; runtime?: RunnerRuntime; usageFacts?: boolean; openRouterCharge?: boolean;
       /** K4: the credential observation taken before Pi was spawned. */
       launchCredentialEvidence?: PiCredentialEvidence;
       /** S2: the seat gate. Absent in a test that isn't about it; every launch from main() has one. */
       gate?: SeatGateStore } = {},
   ) {
+    this.io = io;
+    this.identity = identity;
+    this.opts = opts;
     // The durable cursor seeds from the carried-over value (FR-5) so this
     // instance's own sidecar writes never regress it to undefined before a
     // newer entry supersedes it.

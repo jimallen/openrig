@@ -5,7 +5,11 @@ import { RAW_PERSONA_DIGEST_PREFIX, type PersonaLaunchWriter } from "../domain/p
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 export class SqlitePersonaLaunchWriter implements PersonaLaunchWriter {
-  constructor(private readonly db: Database.Database, private readonly nonce: () => string = () => randomBytes(16).toString("hex")) {
+  private readonly db: Database.Database;
+  private readonly nonce: () => string;
+  constructor(db: Database.Database, nonce: () => string = () => randomBytes(16).toString("hex")) {
+    this.db = db;
+    this.nonce = nonce;
     bindSqliteConnection(this, db);
   }
 

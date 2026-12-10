@@ -8,6 +8,8 @@ export interface ShadowWriter { append(bytes: string): Promise<void>; close(): P
 export type ShadowWriterOpener = (destination: string) => Promise<ShadowWriter>;
 
 export class ShadowCapture {
+  readonly config: ShadowConfig;
+  private readonly open: ShadowWriterOpener;
   readonly observer: CaptureObserver;
   private writer?: ShadowWriter;
   private written = 0;
@@ -21,7 +23,9 @@ export class ShadowCapture {
   private collecting = true;
   private activeDrain?: Promise<number>;
   private stopping?: Promise<ReturnType<ShadowCapture["status"]>>;
-  constructor(readonly config: ShadowConfig, private readonly open: ShadowWriterOpener) {
+  constructor(config: ShadowConfig, open: ShadowWriterOpener) {
+    this.config = config;
+    this.open = open;
     this.observer = new CaptureObserver(config);
   }
   async drain() {

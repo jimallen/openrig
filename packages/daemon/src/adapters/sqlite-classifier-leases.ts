@@ -22,10 +22,12 @@ interface ClassifierLeaseRow {
 }
 
 export class SqliteClassifierLeases implements ClassifierLeases {
+  private readonly db: Database.Database;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     _eventBus?: EventBus,
   ) {
+    this.db = db;
     void _eventBus;
   }
 

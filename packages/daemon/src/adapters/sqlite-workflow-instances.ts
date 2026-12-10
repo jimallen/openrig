@@ -115,6 +115,7 @@ function tableExists(db: Database.Database, tableName: string): boolean {
 }
 
 export class SqliteWorkflowInstances implements WorkflowInstances {
+  private readonly db: Database.Database;
   private readonly hasVersionColumn: boolean;
   private readonly hasResumeColumns: boolean;
   private readonly hasBoundRigColumn: boolean;
@@ -123,7 +124,8 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   readonly frontierBindingsAvailable: boolean;
   readonly failureOccurrencesAvailable: boolean;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
     this.hasVersionColumn = detectInstanceColumn(db, "version");
     this.hasResumeColumns = detectInstanceColumn(db, "resume_count");

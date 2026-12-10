@@ -18,8 +18,14 @@ interface InboxEntryRow {
 }
 
 export class SqliteInboxEntries implements InboxEntries {
+  private readonly db: Database.Database;
+  private readonly eventBus: EventBus;
+  private readonly queueRepo: ComposedQueueRepository;
   private readonly hasIdentityProvenanceColumn: boolean;
-  constructor(private readonly db: Database.Database, private readonly eventBus: EventBus, private readonly queueRepo: ComposedQueueRepository) {
+  constructor(db: Database.Database, eventBus: EventBus, queueRepo: ComposedQueueRepository) {
+    this.db = db;
+    this.eventBus = eventBus;
+    this.queueRepo = queueRepo;
     if (!queueRepo.sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: queue repository must use the same database connection");
     if (!sqliteConnectionForEventBus(eventBus).sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: event bus must use the same database connection");
     this.hasIdentityProvenanceColumn = (db.prepare("PRAGMA table_info(inbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === "identity_provenance");

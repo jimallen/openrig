@@ -76,9 +76,11 @@ export interface RigModeStoreOpts {
 }
 
 export class RigModeStore {
+  private readonly bindings: RigModeBindingStore;
   private readonly now: () => Date;
 
-  constructor(private readonly bindings: RigModeBindingStore, opts?: RigModeStoreOpts) {
+  constructor(bindings: RigModeBindingStore, opts?: RigModeStoreOpts) {
+    this.bindings = bindings;
     this.now = opts?.now ?? (() => new Date());
   }
 

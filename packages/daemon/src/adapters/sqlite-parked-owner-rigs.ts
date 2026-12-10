@@ -28,7 +28,10 @@ export function listRunningSeatsOfRig(db: Database.Database, rigName: string): R
 }
 
 export class SqliteParkedOwnerRigSource implements ParkedOwnerRigSource {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   listRunningRigNames(): readonly string[] {
     const rows = this.db

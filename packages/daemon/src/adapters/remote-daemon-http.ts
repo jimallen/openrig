@@ -50,7 +50,10 @@ export function contextRemoteDaemonClient(c: { get(key: string): unknown }): Rem
 
 /** The port over HTTP: every request goes through remoteJsonRequest / remoteRawRequest with this client's deps. */
 export class HttpRemoteDaemonClient implements RemoteDaemonClient {
-  constructor(private readonly deps: RemoteJsonDeps) {}
+  private readonly deps: RemoteJsonDeps;
+  constructor(deps: RemoteJsonDeps) {
+    this.deps = deps;
+  }
 
   requestJson(host: HttpHostEntry, path: string, request: RemoteJsonRequest): Promise<RemoteJsonResult> {
     return remoteJsonRequest(host, path, { ...request, ...this.deps });

@@ -6,7 +6,11 @@ import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** Reads the launch record only through the binding that made its occupant current. */
 export class SqliteLaunchedPersona implements LaunchedPersonaPort {
-  constructor(private readonly db: Database.Database, private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf">) {
+  private readonly db: Database.Database;
+  private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf">;
+  constructor(db: Database.Database, sessionRecords: Pick<SessionRecords, "currentTenureOf">) {
+    this.db = db;
+    this.sessionRecords = sessionRecords;
     if (!sqliteConnectionOf(sessionRecords).sharesConnectionWith(db)) throw new Error("SqliteLaunchedPersona: sessionRecords must share the same db handle");
   }
 

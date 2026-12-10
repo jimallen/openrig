@@ -55,11 +55,18 @@ export interface SeenRecord {
  * duplicate is never re-delivered within a run.
  */
 export class SeenStore {
+  private readonly file: string;
+  private readonly fsops: StateFsOps;
+  private readonly now: () => Date;
   constructor(
-    private readonly file: string,
-    private readonly fsops: StateFsOps,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    file: string,
+    fsops: StateFsOps,
+    now: () => Date = () => new Date(),
+  ) {
+    this.file = file;
+    this.fsops = fsops;
+    this.now = now;
+  }
 
   load(): Set<string> {
     let raw: string;
@@ -110,11 +117,18 @@ export interface DeadLetterEntry<T = unknown> {
  * There is no truncate-before-success window.
  */
 export class DeadLetterStore<T = unknown> {
+  private readonly file: string;
+  private readonly fsops: StateFsOps;
+  private readonly now: () => Date;
   constructor(
-    private readonly file: string,
-    private readonly fsops: StateFsOps,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    file: string,
+    fsops: StateFsOps,
+    now: () => Date = () => new Date(),
+  ) {
+    this.file = file;
+    this.fsops = fsops;
+    this.now = now;
+  }
 
   append(ev: T, attempts: number): void {
     this.fsops.mkdirp(path.dirname(this.file));
@@ -207,11 +221,18 @@ export interface InboundReceipt {
  * handler filtering, then a final typed disposition follows. It deliberately has no
  * message body, sender, token, or secret fields. */
 export class InboundReceiptStore {
+  private readonly file: string;
+  private readonly fsops: StateFsOps;
+  private readonly now: () => Date;
   constructor(
-    private readonly file: string,
-    private readonly fsops: StateFsOps,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    file: string,
+    fsops: StateFsOps,
+    now: () => Date = () => new Date(),
+  ) {
+    this.file = file;
+    this.fsops = fsops;
+    this.now = now;
+  }
 
   append(receipt: Omit<InboundReceipt, "at">): void {
     this.fsops.mkdirp(path.dirname(this.file));
@@ -257,7 +278,12 @@ function readOptional(file: string, fsops: StateFsOps): string | undefined {
 
 /** A scan boundary, not an event receipt. Status uses an in-memory snapshot, never this file. */
 export class ChannelCoverageStore {
-  constructor(private readonly file: string, private readonly fsops: StateFsOps) {}
+  private readonly file: string;
+  private readonly fsops: StateFsOps;
+  constructor(file: string, fsops: StateFsOps) {
+    this.file = file;
+    this.fsops = fsops;
+  }
 
   private read(): Record<string, ChannelCoverage> {
     const raw = readOptional(this.file, this.fsops);

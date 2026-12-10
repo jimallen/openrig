@@ -14,7 +14,9 @@ import {
 } from "../domain/seat-delivery-guard.js";
 
 export class SqliteSeatDeliveryGuardStorage implements SeatDeliveryGuardStorage {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

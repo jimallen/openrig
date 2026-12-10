@@ -264,8 +264,10 @@ export function resolveScenarioDaemonSpawner(opts: RunScenarioFileOptions): Scen
 
 /** A run that returned a result whose scenario daemon then could not be verified stopped: the result rides along. */
 export class ScenarioTeardownError extends Error {
-  constructor(message: string, readonly result: RunScenarioResult, cause: unknown) {
+  readonly result: RunScenarioResult;
+  constructor(message: string, result: RunScenarioResult, cause: unknown) {
     super(message, { cause });
+    this.result = result;
     this.name = "ScenarioTeardownError";
   }
 }

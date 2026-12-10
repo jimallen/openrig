@@ -17,7 +17,10 @@ interface HistoryRow {
 }
 
 export class SqliteWatchdogHistory implements WatchdogHistory {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   /**
    * Append a meaningful evaluation outcome. Returns the persisted entry.

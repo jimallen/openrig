@@ -8,7 +8,11 @@ import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** Facts about one recorded node and its HC address, read on the guard's connection. */
 export class SqliteGuardNodeTargets {
-  constructor(private readonly db: Database.Database, private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf">) {
+  private readonly db: Database.Database;
+  private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf">;
+  constructor(db: Database.Database, sessionRecords: Pick<SessionRecords, "currentTenureOf">) {
+    this.db = db;
+    this.sessionRecords = sessionRecords;
     if (!sqliteConnectionOf(sessionRecords).sharesConnectionWith(db)) throw new Error("SqliteGuardNodeTargets: session records must share the same database connection");
   }
 

@@ -46,14 +46,27 @@ export interface ClaudeManagedLaunchFiles {
  * managed identity/auth channel by variable NAME, never secret values in text.
  */
 export class ClaudeManagedLaunch {
-  constructor(private readonly store: ClaudeManagedLaunchStore,
-    private readonly files: ClaudeManagedLaunchFiles,
-    private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
-    private readonly rendererEnv: Readonly<NodeJS.ProcessEnv>,
-    /** The seat PATH head (SeatLaunchEnvironment.pathHead): prepended to the bound PATH, never searched for claude. */
-    private readonly pathHead: () => readonly string[],
-    /** `claude --help`, to learn which permission modes the pinned executable accepts. */
-    private readonly probe: CliProbe) {}
+  private readonly store: ClaudeManagedLaunchStore;
+  private readonly files: ClaudeManagedLaunchFiles;
+  private readonly sessionEnv: Readonly<Record<string, string | undefined>>;
+  private readonly rendererEnv: Readonly<NodeJS.ProcessEnv>;
+  /** The seat PATH head (SeatLaunchEnvironment.pathHead): prepended to the bound PATH, never searched for claude. */
+  private readonly pathHead: () => readonly string[];
+  /** `claude --help`, to learn which permission modes the pinned executable accepts. */
+  private readonly probe: CliProbe;
+  constructor(store: ClaudeManagedLaunchStore,
+    files: ClaudeManagedLaunchFiles,
+    sessionEnv: Readonly<Record<string, string | undefined>>,
+    rendererEnv: Readonly<NodeJS.ProcessEnv>,
+    pathHead: () => readonly string[],
+    probe: CliProbe) {
+    this.store = store;
+    this.files = files;
+    this.sessionEnv = sessionEnv;
+    this.rendererEnv = rendererEnv;
+    this.pathHead = pathHead;
+    this.probe = probe;
+  }
 
   private target(nodeId: NodeId): ClaudeLaunchTargetSnapshot {
     const row = this.store.target(nodeId);

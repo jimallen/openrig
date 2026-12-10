@@ -671,9 +671,14 @@ export class TerminalSessionBroker {
  * (so only one pipe-pane exists per session); evict it when it empties.
  */
 export class TerminalBrokerRegistry {
+  private readonly tmux: BrokerTmux | BrokerStreamHost;
+  private readonly opts: BrokerOptions;
   private readonly brokers = new Map<string, TerminalSessionBroker>();
 
-  constructor(private readonly tmux: BrokerTmux | BrokerStreamHost, private readonly opts: BrokerOptions = {}) {}
+  constructor(tmux: BrokerTmux | BrokerStreamHost, opts: BrokerOptions = {}) {
+    this.tmux = tmux;
+    this.opts = opts;
+  }
 
   get size(): number {
     return this.brokers.size;

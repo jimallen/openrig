@@ -88,14 +88,33 @@ function unknown(reason: string, context: OperatingContext | null = null): Opera
 /** One reader over existing mode bindings, queue/workflow identities, and authored work nodes.
  * Preferences never create authorization, rewrite phase, or modify health policy. */
 export class OperatingPostureService {
-  constructor(private readonly records: OperatingPostureRecords, private readonly workflowInstances: WorkflowInstances, private readonly items: Pick<QueueItems, "postureContextOf">, private readonly modes: RigModeStore,
-    /** The files context's reader: the catalog and the workspace folder are read through it. */
-    private readonly reader: CatalogReader,
-    private readonly workspaceRoot: () => string,
-    private readonly sessionNames: SessionNameLookup,
-    private readonly files: OperatingPostureFiles,
-    /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
-    private readonly catalogPath?: () => string | undefined) {}
+  private readonly records: OperatingPostureRecords;
+  private readonly workflowInstances: WorkflowInstances;
+  private readonly items: Pick<QueueItems, "postureContextOf">;
+  private readonly modes: RigModeStore;
+  /** The files context's reader: the catalog and the workspace folder are read through it. */
+  private readonly reader: CatalogReader;
+  private readonly workspaceRoot: () => string;
+  private readonly sessionNames: SessionNameLookup;
+  private readonly files: OperatingPostureFiles;
+  /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
+  private readonly catalogPath?: () => string | undefined;
+  constructor(records: OperatingPostureRecords, workflowInstances: WorkflowInstances, items: Pick<QueueItems, "postureContextOf">, modes: RigModeStore,
+    reader: CatalogReader,
+    workspaceRoot: () => string,
+    sessionNames: SessionNameLookup,
+    files: OperatingPostureFiles,
+    catalogPath?: () => string | undefined) {
+    this.records = records;
+    this.workflowInstances = workflowInstances;
+    this.items = items;
+    this.modes = modes;
+    this.reader = reader;
+    this.workspaceRoot = workspaceRoot;
+    this.sessionNames = sessionNames;
+    this.files = files;
+    this.catalogPath = catalogPath;
+  }
 
   context(input: OperatorContextReadContext): OperatingContext {
     const ctx: OperatingContext = { ...input, phase: { value: null, source: null }, sources: [] };

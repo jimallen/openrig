@@ -15,8 +15,10 @@ function hasTable(db: Database, name: string): boolean {
 }
 
 export class SqlitePiUsage implements PiUsage {
+  private readonly db: Database;
   private readonly chargeColumns: boolean;
-  constructor(private readonly db: Database) {
+  constructor(db: Database) {
+    this.db = db;
     this.chargeColumns = hasTable(db, "pi_usage_charges");
   }
 

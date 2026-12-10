@@ -68,12 +68,14 @@ export interface FarDaemonsDeps {
 
 /** One client of the far daemons, shared by the route and the pump's two ports. */
 export class FarDaemons {
+  private readonly deps: FarDaemonsDeps;
   private readonly clock: () => number;
   private readonly capabilityTtlMs: number;
   private readonly capabilities = new Map<string, { capable: boolean; readAtMs: number }>();
   private readonly urgentAcknowledgements = new Set<string>();
 
-  constructor(private readonly deps: FarDaemonsDeps) {
+  constructor(deps: FarDaemonsDeps) {
+    this.deps = deps;
     this.clock = deps.clock ?? Date.now;
     this.capabilityTtlMs = deps.capabilityTtlMs ?? CAPABILITY_TTL_MS;
   }
@@ -187,8 +189,13 @@ function originSender(sender: string, selfHost: string): string {
 
 /** Reads the far row each time and remembers nothing here, so a crash between the far commit and the local one costs one read. */
 export class RemoteDaemonGate implements SeatGate {
+  private readonly far: FarDaemons;
+  private readonly clock: () => number;
   readonly version = 1;
-  constructor(private readonly far: FarDaemons, private readonly clock: () => number = Date.now) {}
+  constructor(far: FarDaemons, clock: () => number = Date.now) {
+    this.far = far;
+    this.clock = clock;
+  }
 
   async lookup(seat: string, id: MessageId): Promise<GateLookup> {
     const parsed = parseFarSeat(seat);
@@ -209,7 +216,12 @@ export class RemoteDaemonGate implements SeatGate {
 
 /** One hop, to the far daemon. Safe to repeat: the far accept is idempotent on (origin host, id). */
 export class RemoteDaemonHop implements LastHop {
-  constructor(private readonly far: FarDaemons, private readonly senderOf: (id: MessageId) => string | null) {}
+  private readonly far: FarDaemons;
+  private readonly senderOf: (id: MessageId) => string | null;
+  constructor(far: FarDaemons, senderOf: (id: MessageId) => string | null) {
+    this.far = far;
+    this.senderOf = senderOf;
+  }
 
   async legacyReceiverNowBound(seat: string): Promise<boolean> {
     const parsed = parseFarSeat(seat);
@@ -253,7 +265,10 @@ export function withFarSeats(ports: SeatMessagingPorts, far: FarDaemons, senderO
 
 /** What became of a far seat is the far daemon's to know, and its row ends there: no record here can call one gone. */
 export class FarSeatDirectory implements SeatDirectory {
-  constructor(private readonly inner: SeatDirectory) {}
+  private readonly inner: SeatDirectory;
+  constructor(inner: SeatDirectory) {
+    this.inner = inner;
+  }
 
   fate(seat: string, target?: Parameters<SeatDirectory["fate"]>[1]): SeatFate {
     return parseFarSeat(seat) ? { kind: "live", occupantGeneration: null } : this.inner.fate(seat, target);
@@ -263,8 +278,15 @@ export class FarSeatDirectory implements SeatDirectory {
 /** A message from another host that can never arrive here. Its origin's daemon polls this row and tells its sender (decision 36), so this daemon
  *  posts nothing to anyone: a sender's claimed host is never a place it sends text. The row counts as returned, because its origin will know. */
 export class OriginPollsSenderReturn implements SenderReturn {
-  constructor(private readonly inner: SenderReturn, private readonly selfHost: () => string | null,
-    private readonly wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void }) {}
+  private readonly inner: SenderReturn;
+  private readonly selfHost: () => string | null;
+  private readonly wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void };
+  constructor(inner: SenderReturn, selfHost: () => string | null,
+    wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void }) {
+    this.inner = inner;
+    this.selfHost = selfHost;
+    this.wakeReturns = wakeReturns;
+  }
 
   async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string; readonly auditPointer?: string | null }, reason: string, evidence?: "seat_gone" | "target_replaced" | "far_unbound"): Promise<SenderReturnResult> {
     if (isNonSeatSender(message.sender)) return this.inner.returnToSender(message, reason);

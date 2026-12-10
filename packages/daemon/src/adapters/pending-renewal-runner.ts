@@ -2,9 +2,14 @@ import { PendingRenewalSweep, type PendingRenewalPorts, type PendingRenewalStore
 
 /** A daemon-owned timer. An unbound executor does nothing, rather than inventing a handover path. */
 export class PendingRenewalRunner {
+  private readonly store: PendingRenewalStore;
+  private readonly observe: (row: PendingRenewal) => Promise<RenewalObservation | null>;
   private timer: ReturnType<typeof setInterval> | null = null;
   private sweep: PendingRenewalSweep | null = null;
-  constructor(private readonly store: PendingRenewalStore, private readonly observe: (row: PendingRenewal) => Promise<RenewalObservation | null>) {}
+  constructor(store: PendingRenewalStore, observe: (row: PendingRenewal) => Promise<RenewalObservation | null>) {
+    this.store = store;
+    this.observe = observe;
+  }
 
   servesStore(store: PendingRenewalStore): boolean { return this.store === store; }
 

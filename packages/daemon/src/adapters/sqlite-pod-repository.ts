@@ -18,7 +18,9 @@ interface PodRow {
 
 /** The SQLite pods table behind the domain's PodRepository port (workspaces-yt9v): the former domain class, its SQL unchanged. */
 export class SqlitePodRepository implements PodRepository {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

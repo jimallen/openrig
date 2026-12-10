@@ -27,15 +27,21 @@ export interface StartupProofSubmitResult {
  * (requestProvablyNotSent) says "was not sent".
  */
 export class StartupProofTransportError extends Error {
-  constructor(message: string, readonly outcome: "not-sent" | "unknown", readonly recheck: string) {
+  readonly outcome: "not-sent" | "unknown";
+  readonly recheck: string;
+  constructor(message: string, outcome: "not-sent" | "unknown", recheck: string) {
     super(message);
+    this.outcome = outcome;
+    this.recheck = recheck;
     this.name = "StartupProofTransportError";
   }
 }
 
 export class StartupProofRefusalError extends Error {
-  constructor(message: string, readonly refusalBody: unknown) {
+  readonly refusalBody: unknown;
+  constructor(message: string, refusalBody: unknown) {
     super(message);
+    this.refusalBody = refusalBody;
     this.name = "StartupProofRefusalError";
   }
 }

@@ -35,12 +35,18 @@ interface ProjectClassificationRow {
 }
 
 export class SqliteProjectClassifications implements ProjectClassifications {
+  private readonly db: Database.Database;
+  private readonly leases: ClassifierLeases;
+  private readonly attempts: SqliteClassificationAttempts;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     _eventBus: EventBus | undefined,
-    private readonly leases: ClassifierLeases,
-    private readonly attempts: SqliteClassificationAttempts,
+    leases: ClassifierLeases,
+    attempts: SqliteClassificationAttempts,
   ) {
+    this.db = db;
+    this.leases = leases;
+    this.attempts = attempts;
     void _eventBus;
   }
 

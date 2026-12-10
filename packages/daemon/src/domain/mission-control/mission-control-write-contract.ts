@@ -49,12 +49,16 @@ import type { QitemId } from "../qitem-id.js";
 export type { MissionControlActionInput } from "./mission-control-write-decisions.js";
 
 export class MissionControlWriteContractError extends Error {
+  public readonly code: string;
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "MissionControlWriteContractError";
   }
 }

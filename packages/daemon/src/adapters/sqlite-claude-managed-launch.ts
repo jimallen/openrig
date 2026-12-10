@@ -14,7 +14,10 @@ import {
 } from "../domain/provider/claude/claude-managed-launch.js";
 
 export class SqliteClaudeManagedLaunchStore implements ClaudeManagedLaunchStore {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   target(nodeId: NodeId): ClaudeLaunchTargetSnapshot | undefined {
     // claude_config_dir arrived in migration 129; without it every seat reads as on the daemon's own home.

@@ -4,8 +4,10 @@ import type { PermissionDriftFacts } from "../domain/permission-drift-facts.js";
 import type { NodeId } from "../domain/node-id.js";
 
 export class SqlitePermissionDriftFacts implements PermissionDriftFacts {
+  private readonly db: Database.Database;
   private readonly observations: SqliteAppliedLaunchObservations;
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     this.observations = new SqliteAppliedLaunchObservations(db);
   }
 

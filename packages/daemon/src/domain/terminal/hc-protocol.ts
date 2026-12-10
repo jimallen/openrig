@@ -8,8 +8,10 @@ export const HC_GENERATION = 1;
 /** Nothing reached the core: no socket, refused, or `hello` never answered. The core may be fine or gone; a caller
  *  must read this as "unknown", never as "the terminal is gone". */
 export class HcUnavailableError extends Error {
-  constructor(message: string, override readonly cause?: unknown) {
+  override readonly cause?: unknown;
+  constructor(message: string, cause?: unknown) {
     super(message);
+    this.cause = cause;
     this.name = "HcUnavailableError";
   }
 }
@@ -17,8 +19,10 @@ export class HcUnavailableError extends Error {
 /** The request was written and no reply came. It may still take effect: a queued send outlives its client (spike
  *  1+2), so a caller must verify before it retries. */
 export class HcOutcomeUnknownError extends Error {
-  constructor(message: string, readonly method: string) {
+  readonly method: string;
+  constructor(message: string, method: string) {
     super(message);
+    this.method = method;
     this.name = "HcOutcomeUnknownError";
   }
 }
@@ -26,8 +30,14 @@ export class HcOutcomeUnknownError extends Error {
 /** The core answered with a refusal. `kind` is hc's stable word: not_found, finished, blocked, status_mismatch,
  *  name_taken, unsupported_generation, ... */
 export class HcError extends Error {
-  constructor(message: string, readonly kind: string, readonly code: number, readonly hint?: string) {
+  readonly kind: string;
+  readonly code: number;
+  readonly hint?: string;
+  constructor(message: string, kind: string, code: number, hint?: string) {
     super(message);
+    this.kind = kind;
+    this.code = code;
+    this.hint = hint;
     this.name = "HcError";
   }
 }

@@ -2,9 +2,11 @@ import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from 
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
 
 export class WorkflowHumanDestinationError extends Error {
+  public readonly details: { state: string; [key: string]: unknown };
   readonly code = "workflow_human_destination_unavailable";
-  constructor(public readonly details: { state: string; [key: string]: unknown }, message: string) {
+  constructor(details: { state: string; [key: string]: unknown }, message: string) {
     super(message);
+    this.details = details;
     this.name = "WorkflowHumanDestinationError";
   }
 }

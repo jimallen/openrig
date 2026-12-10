@@ -68,10 +68,15 @@ interface ClaudeResumeOptions {
 }
 
 export class ClaudeResumeAdapter implements ClaudeSeatResume {
+  private tmux: TmuxAdapter;
+  private options: ClaudeResumeOptions;
   constructor(
-    private tmux: TmuxAdapter,
-    private options: ClaudeResumeOptions = {}
-  ) {}
+    tmux: TmuxAdapter,
+    options: ClaudeResumeOptions = {}
+  ) {
+    this.tmux = tmux;
+    this.options = options;
+  }
 
   canResume(resumeType: string | null, resumeToken: string | null): boolean {
     if (!isClaudeResumeType(resumeType)) return false;

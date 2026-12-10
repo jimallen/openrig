@@ -88,7 +88,12 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
   return normalized;
 }
 export class HealthPolicyStore {
-  constructor(private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"], private readonly files: HealthPolicyFiles) {}
+  private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"];
+  private readonly files: HealthPolicyFiles;
+  constructor(contextPressure: () => EffectiveHealthPolicy["contextPressure"], files: HealthPolicyFiles) {
+    this.contextPressure = contextPressure;
+    this.files = files;
+  }
   read(): EffectiveHealthPolicy {
     const stored = this.files.read();
     const policy = stored !== undefined ? validateHealthPolicy(JSON.parse(stored)) : structuredClone(DEFAULT_HEALTH_POLICY);

@@ -7,6 +7,8 @@ import { DaemonRefusalError } from "./refusal.js";
 /** One page's successful HTTP reads; never shared between TUIs or used for effects.
  * Each source can fail without erasing siblings. */
 export class PageRead {
+  private now: () => number;
+  private denied: (url: string) => void;
   private values = new Map<string, { body: string; status: number; headers: Headers; at: number }>();
   private seen = new Set<string>();
   errors: string[] = [];
@@ -14,7 +16,10 @@ export class PageRead {
   /** workspaces-2d1: whether any read of this pass got a response (any status), and the first read that got none. */
   private answered = false;
   private firstUnanswered: string | undefined;
-  constructor(private now: () => number, private denied: (url: string) => void = () => {}) {}
+  constructor(now: () => number, denied: (url: string) => void = () => {}) {
+    this.now = now;
+    this.denied = denied;
+  }
   has(url: string): boolean { return this.values.has(url); }
   begin(): void { this.seen.clear(); this.errors = []; this.retainedAt = undefined; this.answered = false; this.firstUnanswered = undefined; }
   /** workspaces-2d1: the daemon answered none of this pass's reads: at least one got no response at all (the connection was

@@ -106,10 +106,15 @@ const isDimension = (value: unknown): value is number => typeof value === "numbe
 /** `events.subscribe` on one terminal over a plain connection of its own: the snapshot's size, then each `size` event
  *  (`{cols, rows}`, w14). The core's heartbeat (every 15 s, also on a filtered subscription, w14) is the watchdog. */
 export class CoreSizeSource implements SizeSource {
+  private readonly socketPath: string;
+  private readonly options: { timeoutMs?: number; heartbeatTimeoutMs?: number };
   constructor(
-    private readonly socketPath: string = resolveHcSocket(),
-    private readonly options: { timeoutMs?: number; heartbeatTimeoutMs?: number } = {},
-  ) {}
+    socketPath: string = resolveHcSocket(),
+    options: { timeoutMs?: number; heartbeatTimeoutMs?: number } = {},
+  ) {
+    this.socketPath = socketPath;
+    this.options = options;
+  }
 
   watch(terminal: string, handlers: SizeHandlers): Promise<SizeWatch> {
     const timeoutMs = this.options.timeoutMs ?? 10_000;
@@ -254,8 +259,10 @@ const DEFAULT_RECONNECT_DELAYS_MS: readonly number[] = [200, 400, 800, 1_600, 3_
 
 /** The thing this module does not do, said as an error: a caller that hits it must not read it as "none". */
 export class HcViewerUnsupportedError extends Error {
-  constructor(what: string, readonly why: string) {
+  readonly why: string;
+  constructor(what: string, why: string) {
     super(`${what}: ${why}`);
+    this.why = why;
     this.name = "HcViewerUnsupportedError";
   }
 }
@@ -445,6 +452,9 @@ type Attempt =
 const sameSize = (a: ViewSize | null, b: ViewSize): boolean => a !== null && a.cols === b.cols && a.rows === b.rows;
 
 class Following implements HcLiveView {
+  private readonly deps: FollowingDeps;
+  private readonly terminal: string;
+  private readonly handlers: ViewHandlers;
   private attachment: HcAttachment | null = null;
   private watch: SizeWatch | null = null;
   /** Bumped by every attach: frames, ends and sizes of an older one are dropped. */
@@ -455,7 +465,11 @@ class Following implements HcLiveView {
   private ended = false;
   private recovering: Promise<boolean> | null = null;
 
-  constructor(private readonly deps: FollowingDeps, private readonly terminal: string, private readonly handlers: ViewHandlers) {}
+  constructor(deps: FollowingDeps, terminal: string, handlers: ViewHandlers) {
+    this.deps = deps;
+    this.terminal = terminal;
+    this.handlers = handlers;
+  }
 
   /** The first attach, with no retry: null when open, else why it did not. */
   async start(): Promise<ViewEnd | null> {
@@ -617,6 +631,7 @@ class Following implements HcLiveView {
 /** The first paint of an attach, collected until it has been quiet for `settleMs`, capped at `maxMs` after its first frame;
  *  `settled()` is false if no frame came in `firstMs`. */
 class PaintCollector {
+  private readonly timing: { settleMs: number; maxMs: number; firstMs: number };
   private chunks: Buffer[] = [];
   private first: NodeJS.Timeout | null = null;
   private quiet: NodeJS.Timeout | null = null;
@@ -626,7 +641,9 @@ class PaintCollector {
   private release!: (seen: boolean) => void;
   private readonly done = new Promise<boolean>((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
 
-  constructor(private readonly timing: { settleMs: number; maxMs: number; firstMs: number }) {}
+  constructor(timing: { settleMs: number; maxMs: number; firstMs: number }) {
+    this.timing = timing;
+  }
 
   /** Starts the first-paint clock once the attach has OPENED (workspaces-jd09): armed at construction it also counted the handshake. */
   start(): void {

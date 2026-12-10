@@ -13,8 +13,12 @@ const DEFAULT_AGENT_UNAVAILABLE = "The shipped default agent is unavailable. Rei
 
 /** A guided daemon refusal returned while resolving the default agent ref. */
 export class DefaultAgentRefusal extends Error {
-  constructor(message: string, readonly body: unknown, readonly status: number) {
+  readonly body: unknown;
+  readonly status: number;
+  constructor(message: string, body: unknown, status: number) {
     super(message);
+    this.body = body;
+    this.status = status;
   }
 }
 

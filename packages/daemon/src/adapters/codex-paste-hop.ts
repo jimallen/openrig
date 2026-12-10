@@ -37,10 +37,19 @@ export interface CodexPasteInput {
 }
 
 export class CodexPasteHop implements LastHop {
-  constructor(private readonly client: Pick<HcClient, "call">, private readonly input: CodexPasteInput,
-    private readonly log: (line: string) => void = (line) => console.warn(line),
-    /** The seat's screen, one snapshot per attempt (workspaces-12nr). */
-    private readonly screen: ComposerScreen = new HcComposerScreen(client)) {}
+  private readonly client: Pick<HcClient, "call">;
+  private readonly input: CodexPasteInput;
+  private readonly log: (line: string) => void;
+  /** The seat's screen, one snapshot per attempt (workspaces-12nr). */
+  private readonly screen: ComposerScreen;
+  constructor(client: Pick<HcClient, "call">, input: CodexPasteInput,
+    log: (line: string) => void = (line) => console.warn(line),
+    screen: ComposerScreen = new HcComposerScreen(client)) {
+    this.client = client;
+    this.input = input;
+    this.log = log;
+    this.screen = screen;
+  }
 
   /** workspaces-xzle: this hop types the text it is given and writes no spool. Its composer read holds an urgent text behind anything staged. */
   goesWithoutSpool(): boolean { return true; }

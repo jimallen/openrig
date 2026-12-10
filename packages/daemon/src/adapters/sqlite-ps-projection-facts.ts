@@ -17,7 +17,9 @@ interface PsRigSummarySqlRow {
 
 /** Production SQLite adapter for PsProjectionService reads. */
 export class SqlitePsProjectionFacts implements PsProjectionFacts {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

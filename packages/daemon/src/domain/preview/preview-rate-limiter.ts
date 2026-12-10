@@ -20,12 +20,17 @@ export interface CachedCapture<T> {
 }
 
 export class PreviewRateLimiter<T> {
+  private readonly windowMs: number;
+  private readonly now: () => number;
   private readonly cache = new Map<string, CachedCapture<T>>();
 
   constructor(
-    private readonly windowMs: number,
-    private readonly now: () => number = () => Date.now(),
-  ) {}
+    windowMs: number,
+    now: () => number = () => Date.now(),
+  ) {
+    this.windowMs = windowMs;
+    this.now = now;
+  }
 
   /**
    * Returns the cached payload for `sessionName` if it was captured

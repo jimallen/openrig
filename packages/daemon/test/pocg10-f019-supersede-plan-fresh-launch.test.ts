@@ -32,13 +32,15 @@ import { InMemorySeats } from "./helpers/in-memory-seats.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 class StandInHost extends TmuxAdapter {
+  private readonly panes: () => string[];
   override readonly hostKind = "hc" as const;
-  constructor(private readonly panes: () => string[]) {
+  constructor(panes: () => string[]) {
     super(
       () => Promise.reject(new Error("stand-in: no exec")),
       undefined,
       () => Promise.reject(new Error("stand-in: no exec")),
     );
+    this.panes = panes;
   }
   override hasSession(): Promise<boolean> { return Promise.resolve(true); }
   override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }

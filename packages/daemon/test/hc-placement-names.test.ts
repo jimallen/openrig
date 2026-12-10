@@ -22,9 +22,16 @@ interface FakeTab { id: string; name: string; terminals: string[] }
 interface FakeSpace { id: string; name: string; tabs: FakeTab[] }
 
 class FakeApp implements AppPort {
+  public answers: FakeSpace[][];
+  public lsError: Error | null;
+  public doError: Error | null;
   calls: [string, unknown][] = [];
   /** What `ls` answers, per call; the last answer repeats. */
-  constructor(public answers: FakeSpace[][], public lsError: Error | null = null, public doError: Error | null = null) {}
+  constructor(answers: FakeSpace[][], lsError: Error | null = null, doError: Error | null = null) {
+    this.answers = answers;
+    this.lsError = lsError;
+    this.doError = doError;
+  }
   layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
     if (this.lsError) return Promise.reject(this.lsError);

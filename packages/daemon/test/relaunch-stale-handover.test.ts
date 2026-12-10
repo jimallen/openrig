@@ -68,9 +68,12 @@ const HOUR = 60 * 60_000;
 
 /** A gate as every real one is: a record is of one (id, nonce), written by whichever occupant took the text. */
 class RecordingGate implements SeatGate {
+  private readonly store: MessageStore;
   readonly version = 3;
   private readonly records = new Map<string, string>();
-  constructor(private readonly store: MessageStore) {}
+  constructor(store: MessageStore) {
+    this.store = store;
+  }
   take(id: string, atIso: string): void { this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso); }
   lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);

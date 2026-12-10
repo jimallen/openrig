@@ -31,7 +31,15 @@ function trimmedField(record: Record<string, unknown> | null, key: string): stri
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
 export class ProjectWorkerRefusal extends Error {
-  constructor(message: string, readonly whatToDo: string, readonly status = 403, readonly body?: unknown) { super(message); }
+  readonly whatToDo: string;
+  readonly status: number;
+  readonly body?: unknown;
+  constructor(message: string, whatToDo: string, status = 403, body?: unknown) {
+    super(message);
+    this.whatToDo = whatToDo;
+    this.status = status;
+    this.body = body;
+  }
 }
 function response<T>(r: {status: number; data: T}): T {
   const record = isRecord(r.data) ? r.data : null;

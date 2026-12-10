@@ -6,9 +6,12 @@ import { storedTimeOf, timeTextOf } from "../../src/domain/time-values.js";
 
 /** An in-memory endpoint store for domain and adapter contract tests. */
 export class FakeNativeEndpoints implements NativeEndpoints {
+  private hasTable: boolean;
   private readonly rows = new Map<string, NativeEndpointSnapshot>();
   private closed = false;
-  constructor(private hasTable = true) {}
+  constructor(hasTable = true) {
+    this.hasTable = hasTable;
+  }
   private check(): void { if (this.closed) throw new Error("endpoint store is closed"); }
   private checkTable(): void { this.check(); if (!this.hasTable) throw new Error("endpoint table is missing"); }
   close(): void { this.closed = true; }

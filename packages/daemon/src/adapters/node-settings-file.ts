@@ -21,7 +21,10 @@ export const DEFAULT_OPENRIG_HOME = process.env["OPENRIG_HOME"] || process.env["
 export const DEFAULT_CONFIG_PATH = path.join(DEFAULT_OPENRIG_HOME, "config.json");
 
 export class NodeSettingsFile implements SettingsFile {
-  constructor(readonly path: string) {}
+  readonly path: string;
+  constructor(path: string) {
+    this.path = path;
+  }
 
   read(): CredentialFileRead {
     return readOwnFile(this.path, OPENRIG_CONFIG_POLICY);

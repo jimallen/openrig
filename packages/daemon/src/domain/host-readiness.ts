@@ -351,8 +351,29 @@ export const SEAT_SHELL_FINISH_MS = 40_000;
 const POLL_MS = 200;
 
 export class HostReadinessService {
+  private readonly deps: {
+      terminal: SeatShellProbeTerminal;
+      io: HostReadinessIo;
+      specSourceTrust: SpecRootsTrust;
+      /** The configured managed skill catalog root (skills.root), judged in its own row (workspaces-n31). */
+      catalogRoot?: () => string;
+      /** The OpenRig home: a catalog root that resolves inside it is not judged (workspaces-n31, CoS ruling (A)). */
+      openrigHome?: string;
+      /** The path judge's filesystem reads (the startup adapter passes the real ones). */
+      pathJudgeIo: PathJudgeIo;
+      /** Required outbound port for the catalog git judgement; startup passes the node adapter. */
+      catalogGitReads: CatalogRepositoryReads;
+      /** The file tree's reads (workspaces-je62): the judgement looks up the folders above the catalog, and lists the git directory. */
+      catalogTreeReads: CatalogTreeReads;
+      homeDir: string;
+      /** The one runtime probe (adapters/seat-runtime-probe.ts) on a given seat PATH, and on the daemon's own PATH. */
+      seatRuntimeProbeOn: (path: string) => SeatRuntimeProbe;
+      daemonRuntimeProbe: SeatRuntimeProbe;
+      startMs?: number;
+      finishMs?: number;
+    };
   constructor(
-    private readonly deps: {
+    deps: {
       terminal: SeatShellProbeTerminal;
       io: HostReadinessIo;
       specSourceTrust: SpecRootsTrust;
@@ -373,7 +394,9 @@ export class HostReadinessService {
       startMs?: number;
       finishMs?: number;
     },
-  ) {}
+  ) {
+    this.deps = deps;
+  }
 
   async report(input: { seatShell: boolean; runtimes: string[] | null }): Promise<HostReadinessReport> {
     const rows: HostReadinessRow[] = [];

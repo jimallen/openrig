@@ -37,10 +37,13 @@ export function isSqliteBusyError(err: unknown): err is Error {
  * everything but the connection that owns it; the HTTP edge only reads `snapshot()`.
  */
 export class SqliteBusyCounter {
+  private readonly now: () => Date;
   private count = 0;
   private lastAt: string | null = null;
 
-  constructor(private readonly now: () => Date = () => new Date()) {}
+  constructor(now: () => Date = () => new Date()) {
+    this.now = now;
+  }
 
   record(): void {
     this.count += 1;

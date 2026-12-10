@@ -19,11 +19,16 @@ export interface InboxWaitingRow { qitemId: QitemId; since: string }
 export type InboxWaitingRows = () => InboxWaitingRow[];
 
 export class HumanInboxWaitingHealthSource implements HealthObservationSource {
+  private readonly listWaiting: InboxWaitingRows;
+  private readonly clock: () => Date;
   readonly name = "human-inbox-waiting";
   constructor(
-    private readonly listWaiting: InboxWaitingRows,
-    private readonly clock: () => Date = () => new Date(),
-  ) {}
+    listWaiting: InboxWaitingRows,
+    clock: () => Date = () => new Date(),
+  ) {
+    this.listWaiting = listWaiting;
+    this.clock = clock;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

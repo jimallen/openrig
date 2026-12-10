@@ -103,12 +103,14 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
+  private readonly db: Database.Database;
   private readonly hasCreatedIndex: boolean;
   private readonly columns: ReadonlySet<string>;
   private readonly hasDestinationNodeColumns: boolean;
   private readonly ownerNotificationEpisodes: boolean;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
     this.hasCreatedIndex = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
     try { this.columns = new Set((this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map(row => row.name)); }

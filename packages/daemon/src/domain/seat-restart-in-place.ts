@@ -262,6 +262,7 @@ interface Observed {
 interface RestartProgress { stage: string; paneHeld: InPlaceRestartReport["paneHeld"] }
 
 export class CodexInPlaceRestart {
+  private readonly deps: InPlaceRestartDeps;
   private readonly io: InPlaceRestartIo;
   private readonly timing: PaneCutoverTiming;
   private readonly listProcesses: NativeProcessLister;
@@ -270,7 +271,8 @@ export class CodexInPlaceRestart {
   private readonly now: () => Date;
   private readonly daemonStartedAt: Date;
 
-  constructor(private readonly deps: InPlaceRestartDeps) {
+  constructor(deps: InPlaceRestartDeps) {
+    this.deps = deps;
     this.io = { ...deps.baseIo, ...deps.io };
     this.timing = {
       pollMs: deps.timing?.pollMs ?? 100,

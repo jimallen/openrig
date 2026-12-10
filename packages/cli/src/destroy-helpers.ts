@@ -637,8 +637,10 @@ export interface HcTerminalFacts {
 export class HcDestroyUnavailableError extends Error {}
 /** The core answered with a refusal; `kind` is hc's stable word (`not_found`, ...). */
 export class HcDestroyRefusedError extends Error {
-  constructor(message: string, readonly kind: string) {
+  readonly kind: string;
+  constructor(message: string, kind: string) {
     super(message);
+    this.kind = kind;
   }
 }
 

@@ -6,7 +6,10 @@ import { rigsHasArchivedAt } from "./sqlite-seat-name-resolver.js";
 
 /** Facts about a seat's prior presence in a particular rig. */
 export class SqliteSeatHistoryFacts implements SeatHistory {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   rigHadSeat(rigId: RigId, seat: string): boolean {
     try {

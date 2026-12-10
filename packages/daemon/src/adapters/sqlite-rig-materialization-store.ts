@@ -11,7 +11,11 @@ import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCross
 
 class GenerationSetChanged extends Error {}
 class TopologyConflict extends Error {
-  constructor(readonly conflict: MaterializeConflict) { super(conflict.kind); }
+  readonly conflict: MaterializeConflict;
+  constructor(conflict: MaterializeConflict) {
+    super(conflict.kind);
+    this.conflict = conflict;
+  }
 }
 function decided<T>(decision: DeferredMaterialization<T>): T {
   if (!decision.ok) throw decision.failure;
@@ -19,8 +23,14 @@ function decided<T>(decision: DeferredMaterialization<T>): T {
 }
 
 export class SqliteRigMaterializationStore implements RigMaterializationStore {
+  private readonly db: Database.Database;
+  private readonly pods?: PodRepository;
+  private readonly events?: EventBus;
   private readonly rigs: RigRepository;
-  constructor(private readonly db: Database.Database, composedRigRepo: ComposedRigRepository, private readonly pods?: PodRepository, private readonly events?: EventBus) {
+  constructor(db: Database.Database, composedRigRepo: ComposedRigRepository, pods?: PodRepository, events?: EventBus) {
+    this.db = db;
+    this.pods = pods;
+    this.events = events;
     if (!composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RigInstantiator: rigRepo must share the same db handle");
     this.rigs = composedRigRepo.repository;
   }

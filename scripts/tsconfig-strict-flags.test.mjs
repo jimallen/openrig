@@ -14,6 +14,7 @@ const expected = {
   noFallthroughCasesInSwitch: true,
   allowUnusedLabels: false,
   allowUnreachableCode: false,
+  erasableSyntaxOnly: true,
 };
 for (const [option, value] of Object.entries(expected)) {
   test(`shared TypeScript config enables ${option}`, () => {

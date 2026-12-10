@@ -98,9 +98,12 @@ describe("transcript rotation over HcCapture", () => {
 // optional one: a host with only `readAllSessionWindowActivity` (no snapshot) is asked for it as a method, with its own `this`.
 describe("transcript rotation over a host with only an activity listing", () => {
   class Listing implements TranscriptHost {
+    private readonly activity: () => number;
     asked = 0;
     reads = 0;
-    constructor(private readonly activity: () => number) {}
+    constructor(activity: () => number) {
+      this.activity = activity;
+    }
     capturePaneContent() { this.reads += 1; return Promise.resolve("screen\n"); }
     readAllSessionWindowActivity() { this.asked += 1; return Promise.resolve(new Map([["seat@rig", this.activity()]])); }
   }

@@ -1107,10 +1107,15 @@ const IN_KEY_SCOPE = "sender_session = @sender AND destination_session = @seat A
   + " AND rowid < (SELECT rowid FROM outbox_entries WHERE outbox_id = @id)";
 
 export class MessageStore implements SeatMessages {
+  private readonly db: Database.Database;
   /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
   private readonly firstWrites = new Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }>();
   private readonly outbox: OutboxHandler;
-  constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); bindSqliteConnection(this, db); }
+  constructor(db: Database.Database) {
+    this.db = db;
+    this.outbox = new OutboxHandler(db);
+    bindSqliteConnection(this, db);
+  }
 
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */

@@ -206,10 +206,17 @@ export function canonicalDetectorJson(records: readonly HealthRecord[]): string 
 }
 
 export class HealthProjectionService {
+  private readonly source: HealthObservationSource | readonly HealthObservationSource[];
+  private readonly policy?: () => EffectiveHealthPolicy;
+  private readonly operatingPosture?: (record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>;
   private lastCoverage: HealthSourceCoverage[] = [];
 
-  constructor(private readonly source: HealthObservationSource | readonly HealthObservationSource[], private readonly policy?: () => EffectiveHealthPolicy,
-    private readonly operatingPosture?: (record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>) {}
+  constructor(source: HealthObservationSource | readonly HealthObservationSource[], policy?: () => EffectiveHealthPolicy,
+    operatingPosture?: (record: HealthRecord) => NonNullable<HealthRecord["operatingPosture"]>) {
+    this.source = source;
+    this.policy = policy;
+    this.operatingPosture = operatingPosture;
+  }
 
   records(): HealthRecord[] {
     this.lastCoverage = [];
@@ -279,16 +286,26 @@ export class HealthProjectionService {
  * detectors require structured product-change, directive, or admission facts that
  * current tables cannot express without inference. Replay sources can supply them. */
 export class LiveContextHealthSource implements HealthObservationSource {
-  readonly name = "live-context";
-  readonly detectors = ["context.pressure"];
-  constructor(private readonly deps: {
+  private readonly deps: {
     usageSamples: UsageSamples;
     rigRepo: RigRepository;
     sessionRecords: SessionRecords;
     contextUsageStore: ContextUsageStore;
     resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
     now?: () => Date;
-  }) {}
+  };
+  readonly name = "live-context";
+  readonly detectors = ["context.pressure"];
+  constructor(deps: {
+    usageSamples: UsageSamples;
+    rigRepo: RigRepository;
+    sessionRecords: SessionRecords;
+    contextUsageStore: ContextUsageStore;
+    resolveContextPressurePolicy?: () => { warningPercent: number; criticalPercent: number };
+    now?: () => Date;
+  }) {
+    this.deps = deps;
+  }
 
   read(): HealthDetectorObservation[] {
     const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();

@@ -7,7 +7,10 @@ export type ComposedAttentionBoard = AttentionBoard & {
 };
 
 export class SqliteAttentionBoard implements ComposedAttentionBoard {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
   activeRigIds(): string[] {
     return (this.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as Array<{ id: string }>).map((row) => row.id);

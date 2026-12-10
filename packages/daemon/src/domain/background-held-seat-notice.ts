@@ -34,6 +34,7 @@ export interface BackgroundHeldSeatNoticeDeps {
 }
 
 export class BackgroundHeldSeatNotifier {
+  private readonly deps: BackgroundHeldSeatNoticeDeps;
   private readonly log: (line: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
@@ -41,7 +42,8 @@ export class BackgroundHeldSeatNotifier {
   /** Seats whose pane read "gone" on the previous pass. */
   private goneBefore = new Set<string>();
 
-  constructor(private readonly deps: BackgroundHeldSeatNoticeDeps) {
+  constructor(deps: BackgroundHeldSeatNoticeDeps) {
+    this.deps = deps;
     this.log = deps.log ?? ((line) => console.warn(line));
   }
 

@@ -173,10 +173,13 @@ export interface InboundDeps {
 }
 
 export class InboundRouter {
+  private readonly deps: InboundDeps;
   private readonly inflight = new Set<string>(); // same-channel message identity double-dispatch guard
   private readonly replyingTo = new Set<string>(); // click replies being posted now
   private retryPass: Promise<{ retried: number; landed: number }> | undefined;
-  constructor(private readonly deps: InboundDeps) {}
+  constructor(deps: InboundDeps) {
+    this.deps = deps;
+  }
 
   private summaryOf(ev: SlackEvent, transfer?: InboundFileResult | null, correlationQitemId?: QitemId): { summary: string; body: string } {
     const text = String(ev.text ?? "");

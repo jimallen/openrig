@@ -8,7 +8,10 @@ import type { ProfileSourceShelf, SourceRead } from "../domain/context-packs/pro
 import { instantOf, type Instant } from "../domain/time-values.js";
 
 export class LibraryProfileSource implements ProfileSourceShelf {
-  constructor(private readonly shelf: ContextPackShelf) {}
+  private readonly shelf: ContextPackShelf;
+  constructor(shelf: ContextPackShelf) {
+    this.shelf = shelf;
+  }
 
   read(path: string, root: string): SourceRead {
     // workspaces-h07j: prove physical containment inside the pack BEFORE reading any bytes (fail closed).

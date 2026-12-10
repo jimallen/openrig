@@ -151,7 +151,11 @@ function checkGitHubBundleSymlinks(checkoutDir: string): void {
  *  not from the fetched checkout, so it is refused with its own message rather than the generic "outside the repository" one.
  *  An `agents-release:` ref (workspaces-o9o.53) would name one from the reader's own deployed agents release: refused the same way. */
 class HostAnchoredRefInGitHubBundle extends Error {
-  constructor(readonly scheme: "shipped:" | "agents-release:", ref: string) { super(ref); }
+  readonly scheme: "shipped:" | "agents-release:";
+  constructor(scheme: "shipped:" | "agents-release:", ref: string) {
+    super(ref);
+    this.scheme = scheme;
+  }
 }
 
 /** Match create: member/package refs use the rig directory; imports use their agent directory. */

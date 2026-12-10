@@ -53,17 +53,24 @@ export function balancedSplits(count: number): Array<{ pane: number; direction: 
  *  what the operator can do about THIS cause, written for the host the daemon runs on: a machine without the app cannot
  *  "start" it, and one with no desktop session cannot show it. */
 export class HerdrAppUnavailableError extends Error {
-  constructor(message: string, readonly fix?: string) { super(message); }
+  readonly fix?: string;
+  constructor(message: string, fix?: string) {
+    super(message);
+    this.fix = fix;
+  }
 }
 
 /** `herdr-app do <command>` answered an error, or something that is not JSON. */
 export class HerdrAppCommandError extends Error {}
 
 export class HerdrAppProvider implements TerminalProvider {
+  private readonly app: AppPort;
   readonly name = "herdr";
   readonly panesPerPage = HERDR_APP_PANES_PER_PAGE;
 
-  constructor(private readonly app: AppPort) {}
+  constructor(app: AppPort) {
+    this.app = app;
+  }
 
   async status(): Promise<ProviderStatus> {
     const live = await this.liveness();

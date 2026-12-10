@@ -10,7 +10,10 @@ import type { BootInstantStore } from "../domain/process-start-clock.js";
 export const BOOT_INSTANT_FILE = "boot-instant.json";
 
 export class FileBootInstantStore implements BootInstantStore {
-  constructor(private readonly file: string) {}
+  private readonly file: string;
+  constructor(file: string) {
+    this.file = file;
+  }
 
   async read(bootId: string): Promise<number | null> {
     let record: unknown;

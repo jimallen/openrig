@@ -194,26 +194,36 @@ export function scratchRootEnv(baseEnv: EnvLike): EnvLike {
 }
 
 export class HcForeignCoreError extends Error {
-  constructor(readonly varName: string, readonly value: string) {
+  readonly varName: string;
+  readonly value: string;
+  constructor(varName: string, value: string) {
     super(
       `hc scratch refused: ${varName}=${value} points at a core this helper did not start. A test must never run against ` +
         `the host's own core (fail-closed; zero traffic sent, nothing created). Unset ${varName}.`,
     );
+    this.varName = varName;
+    this.value = value;
     this.name = "HcForeignCoreError";
   }
 }
 
 export class HcNotPrivateError extends Error {
-  constructor(readonly reason: string) {
+  readonly reason: string;
+  constructor(reason: string) {
     super(`hc scratch refused: the env for this hc call is not private (${reason}). Fail-closed; no hc process was started.`);
+    this.reason = reason;
     this.name = "HcNotPrivateError";
   }
 }
 
 export class HcSocketTooLongError extends Error {
+  readonly path: string;
+  readonly bytes: number;
   /** `bytes` is what hc counts: the socket path's own length plus `HC_SOCKET_PATH_RESERVE`. */
-  constructor(readonly path: string, readonly bytes: number) {
+  constructor(path: string, bytes: number) {
     super(`hc scratch refused: the core socket ${path} counts ${bytes} bytes as hc measures it (its ${bytes - HC_SOCKET_PATH_RESERVE} plus ${HC_SOCKET_PATH_RESERVE}); hc allows ${HC_SOCKET_PATH_LIMIT}. Use a shorter baseDir.`);
+    this.path = path;
+    this.bytes = bytes;
     this.name = "HcSocketTooLongError";
   }
 }

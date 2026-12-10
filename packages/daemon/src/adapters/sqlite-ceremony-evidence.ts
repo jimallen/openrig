@@ -8,7 +8,10 @@ import type { CeremonyEvidence, CeremonyLineageMember, CeremonyWorkflowReceipt }
 type Trail = { trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null };
 
 export class SqliteCeremonyEvidence implements CeremonyEvidence {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   lineageMember(id: QitemId): CeremonyLineageMember | null {
     const row = this.db.prepare("SELECT qitem_id AS qitemId, handed_off_from AS handedOffFrom, tags FROM queue_items WHERE qitem_id = ?")

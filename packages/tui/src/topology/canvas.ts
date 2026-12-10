@@ -21,10 +21,13 @@ export interface CanvasZone {
 }
 
 export class GraphCanvas {
+  readonly width: number;
   private grid: Cell[][] = [];
   readonly zones: CanvasZone[] = [];
 
-  constructor(readonly width: number) {}
+  constructor(width: number) {
+    this.width = width;
+  }
 
   private row(y: number): Cell[] {
     while (this.grid.length <= y) this.grid.push([]);

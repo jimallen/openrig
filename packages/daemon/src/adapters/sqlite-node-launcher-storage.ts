@@ -28,12 +28,16 @@ export interface SqliteNodeLauncherStorageDeps {
  * application, persona occupant start, optional identity verdict, and `appendEventInTransaction("node.launched")`.
  */
 export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
+  private readonly db: Database.Database;
+  private readonly deps: SqliteNodeLauncherStorageDeps;
   private readonly seatReader: SqliteSeatReader;
 
   constructor(
-    private readonly db: Database.Database,
-    private readonly deps: SqliteNodeLauncherStorageDeps,
+    db: Database.Database,
+    deps: SqliteNodeLauncherStorageDeps,
   ) {
+    this.db = db;
+    this.deps = deps;
     this.seatReader = new SqliteSeatReader(db);
   }
 

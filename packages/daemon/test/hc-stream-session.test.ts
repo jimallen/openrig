@@ -32,13 +32,16 @@ function makeSub(options: { withSize?: boolean; throwOnSend?: boolean } = {}): F
 }
 
 class FakeView implements HcLiveView {
+  readonly handlers: ViewHandlers;
   modesNow: TerminalModes = { altScreen: false, mouse: false };
   sizeNow: ViewSize = { cols: 100, rows: 5 };
   repaints = 0;
   closes = 0;
   repaintResult = true;
   onRepaint: (() => void) | null = null;
-  constructor(readonly handlers: ViewHandlers) {}
+  constructor(handlers: ViewHandlers) {
+    this.handlers = handlers;
+  }
   size() { return this.sizeNow; }
   modes() { return this.modesNow; }
   repaint() { this.repaints++; this.onRepaint?.(); return Promise.resolve(this.repaintResult); }

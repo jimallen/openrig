@@ -12,12 +12,19 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
  * is told in the kernel because the kernel is where `rig health` is read; the queue item per answer is the other channel.
  */
 export class SeatQuestionHealthSource implements HealthObservationSource {
+  private readonly store: SeatQuestionRepository;
+  private readonly held: (sessionName: SessionName, now: Date) => HeldMessages | null;
+  private readonly clock: () => Date;
   readonly name = "seat-questions";
   constructor(
-    private readonly store: SeatQuestionRepository,
-    private readonly held: (sessionName: SessionName, now: Date) => HeldMessages | null,
-    private readonly clock: () => Date = () => new Date(),
-  ) {}
+    store: SeatQuestionRepository,
+    held: (sessionName: SessionName, now: Date) => HeldMessages | null,
+    clock: () => Date = () => new Date(),
+  ) {
+    this.store = store;
+    this.held = held;
+    this.clock = clock;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

@@ -54,10 +54,12 @@ export interface RuntimeSeatPortsDeps {
 /** Which gate a seat declared at launch. Only these runtimes have one: terminal and stub seats are not the pump's, and a seat of a
  *  gated runtime that never declared (an older relay or runner) stays as it was. */
 export class RuntimeSeatPorts implements SeatMessagingPorts {
+  private readonly deps: RuntimeSeatPortsDeps;
   private readonly claudeHop: LastHop;
   private readonly codexHop: LastHop;
 
-  constructor(private readonly deps: RuntimeSeatPortsDeps) {
+  constructor(deps: RuntimeSeatPortsDeps) {
+    this.deps = deps;
     if (!sqliteConnectionForEventLog(deps.eventLog).sharesConnectionWith(deps.db)) throw new Error("RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)");
     const { rows, guard, client, input } = deps;
     this.claudeHop = new ClaudeSeatHop({

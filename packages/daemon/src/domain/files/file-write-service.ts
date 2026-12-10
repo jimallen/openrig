@@ -56,23 +56,33 @@ export interface FileWriteResult {
 }
 
 export class WriteConflictError extends Error {
+  public readonly currentMtime: string | null;
+  public readonly currentContentHash: string | null;
+  public readonly details: Record<string, unknown>;
   constructor(
-    public readonly currentMtime: string | null,
-    public readonly currentContentHash: string | null,
-    public readonly details: Record<string, unknown>,
+    currentMtime: string | null,
+    currentContentHash: string | null,
+    details: Record<string, unknown>,
   ) {
     super("file changed externally; refresh required before writing");
+    this.currentMtime = currentMtime;
+    this.currentContentHash = currentContentHash;
+    this.details = details;
     this.name = "WriteConflictError";
   }
 }
 
 export class FileWriteError extends Error {
+  public readonly code: "stat_failed" | "tmp_write_failed" | "rename_failed" | "audit_write_failed" | "target_exists";
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: "stat_failed" | "tmp_write_failed" | "rename_failed" | "audit_write_failed" | "target_exists",
+    code: "stat_failed" | "tmp_write_failed" | "rename_failed" | "audit_write_failed" | "target_exists",
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "FileWriteError";
   }
 }

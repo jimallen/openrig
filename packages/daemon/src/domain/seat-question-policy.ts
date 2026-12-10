@@ -172,7 +172,13 @@ export type SeatQuestionReply =
 
 /** A request the service will not take; the route turns it into this status and code. */
 export class SeatQuestionRefusal extends Error {
-  constructor(readonly status: 400 | 429, readonly code: "invalid_question_request" | "too_many_question_waits", message: string) { super(message); }
+  readonly status: 400 | 429;
+  readonly code: "invalid_question_request" | "too_many_question_waits";
+  constructor(status: 400 | 429, code: "invalid_question_request" | "too_many_question_waits", message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
 }
 
 export interface SeatQuestionServiceDeps {
@@ -197,7 +203,10 @@ export interface SeatQuestionServiceDeps {
 
 /** The daemon's side of the long-poll: the seat's hook asks, the daemon replies `wait`, `none` or `answer`. */
 export class SeatQuestionService {
-  constructor(private readonly deps: SeatQuestionServiceDeps) {}
+  private readonly deps: SeatQuestionServiceDeps;
+  constructor(deps: SeatQuestionServiceDeps) {
+    this.deps = deps;
+  }
 
   /** The id a request's row has: derived, so a hostile or buggy hook cannot name another seat's row. */
   static rowId(nodeId: NodeId, requestId: string): string {

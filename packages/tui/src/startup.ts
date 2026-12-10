@@ -20,12 +20,14 @@ export interface StartupDeps {
 }
 
 export class StartupController {
+  private readonly deps: StartupDeps;
   readonly state: StartupState;
   private local?: LocalReadingController;
   private automaticEntry = true;
   /** Any user input, including Help and a control-socket command, owns navigation. */
   interacted(): void { this.automaticEntry = false; }
-  constructor(private readonly deps: StartupDeps) {
+  constructor(deps: StartupDeps) {
+    this.deps = deps;
     this.state = { connection: "probing", open: true, busy: false, page: "probe", target: deps.client.baseUrl,
       home: deps.home, notice: "Reading startup state…", detail: "", expanded: false,
       selected: 0, scroll: 0, rigs: [] };

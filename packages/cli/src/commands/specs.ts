@@ -156,11 +156,15 @@ function installSpecSource(source: AddSpecSource, userRoot: string): string {
 
 /** Typed error carrying a guided refusal from `GET /api/specs/library` inside `resolveLibrarySpec`. */
 export class GuidedLibrarySpecRefusalError extends Error {
+  readonly status: number;
+  readonly payload: unknown;
   constructor(
-    readonly status: number,
-    readonly payload: unknown,
+    status: number,
+    payload: unknown,
   ) {
     super(formatHumanRefusal(payload, status));
+    this.status = status;
+    this.payload = payload;
     this.name = "GuidedLibrarySpecRefusalError";
   }
 }

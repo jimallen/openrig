@@ -367,6 +367,9 @@ function parseLines<T>(output: string, parser: (line: string) => T | null): T[] 
 }
 
 export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObservation, SessionLifecycle, SessionControl {
+  private exec: ExecFn;
+  private fileOps: TmuxFileOps;
+  private argvExec?: ArgvExecFn;
   private respawnCredentials: RespawnCredentialIssuer | undefined;
   readonly hostKind: "tmux" | "hc" = "tmux";
   deliveryGuard?: SeatDeliveryGuard;
@@ -487,10 +490,14 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   constructor(
-    private exec: ExecFn,
-    private fileOps: TmuxFileOps = defaultTmuxFileOps(),
-    private argvExec?: ArgvExecFn,
-  ) {}
+    exec: ExecFn,
+    fileOps: TmuxFileOps = defaultTmuxFileOps(),
+    argvExec?: ArgvExecFn,
+  ) {
+    this.exec = exec;
+    this.fileOps = fileOps;
+    this.argvExec = argvExec;
+  }
 
   /**
    * Run a multiplexer command. `argv` is what is EXECUTED on both paths:

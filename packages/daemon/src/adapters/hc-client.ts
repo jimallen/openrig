@@ -289,11 +289,20 @@ interface RpcReply { id?: number; result?: unknown; error?: { code: number; mess
 /** One short-lived connection per call: a queued send can block for as long as a person types, and must never hold up
  *  a liveness read. Reaching the core and hearing it are kept apart: see the two error classes. */
 export class HcClient {
+  readonly socketPath: string;
+  private readonly defaultTimeoutMs: number;
+  private readonly enforcePin: boolean;
+  private readonly ownCheck?: HcHelloCheck;
   /** `enforcePin` is false only for the core watch's own probe (probeCore): the watch judges and pins that hello itself and must see a
    *  refused core as `present`. A structural test (hc-unchecked-connections.test.ts) fails on any other construction that turns it off.
    *  `ownCheck` (workspaces-87f): a further check every hello of this client must pass, beside the per-socket one; the core watch's own
    *  reads pass its pin through it, so they are held to it even before pinCallsToCore installs the per-socket check. */
-  constructor(readonly socketPath: string = resolveHcSocket(), private readonly defaultTimeoutMs = DEFAULT_TIMEOUT_MS, private readonly enforcePin = true, private readonly ownCheck?: HcHelloCheck) {}
+  constructor(socketPath: string = resolveHcSocket(), defaultTimeoutMs = DEFAULT_TIMEOUT_MS, enforcePin = true, ownCheck?: HcHelloCheck) {
+    this.socketPath = socketPath;
+    this.defaultTimeoutMs = defaultTimeoutMs;
+    this.enforcePin = enforcePin;
+    this.ownCheck = ownCheck;
+  }
 
   private refusal: string | null = null;
 
@@ -365,6 +374,7 @@ export class HcClient {
 }
 
 class Connection {
+  private readonly socket: Socket;
   private buffer = "";
   private nextId = 1;
   private pending: { id: number; method: string; resolve: (value: unknown) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null = null;
@@ -374,7 +384,8 @@ class Connection {
 
   get holding(): boolean { return this.held !== null; }
 
-  constructor(private readonly socket: Socket) {
+  constructor(socket: Socket) {
+    this.socket = socket;
     socket.setEncoding("utf8");
     socket.on("data", (chunk: string) => this.onData(chunk));
     socket.on("error", (err) => this.fail(err.message));

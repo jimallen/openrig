@@ -84,19 +84,25 @@ function detectWatchdogColumn(db: Database.Database, columnName: string): boolea
 }
 
 export class SqliteWatchdogJobs implements WatchdogJobs {
+  private readonly db: Database.Database;
+  private readonly now: () => Date;
+  // GHOST-STAGE (e/Class-B): resolve the ARMING occupant's atom-B generation so a job carries the
+  // generation that registered it. null/absent ⇒ UNKNOWN → the column stays NULL and the swap-time
+  // gen predicate never matches it (never dropped on unknown). Injected in startup (SessionRegistry).
+  private readonly resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly hasGenColumn: boolean;
   private readonly hasTargetGenColumn: boolean;
   private readonly hasContextUsageColumns: boolean;
   private readonly hasWatchedFileGenerationColumn: boolean;
   private readonly hasDeliveryRetryColumns: boolean;
   constructor(
-    private readonly db: Database.Database,
-    private readonly now: () => Date = () => new Date(),
-    // GHOST-STAGE (e/Class-B): resolve the ARMING occupant's atom-B generation so a job carries the
-    // generation that registered it. null/absent ⇒ UNKNOWN → the column stays NULL and the swap-time
-    // gen predicate never matches it (never dropped on unknown). Injected in startup (SessionRegistry).
-    private readonly resolveOccupantGeneration?: (sessionName: string) => string | null,
+    db: Database.Database,
+    now: () => Date = () => new Date(),
+    resolveOccupantGeneration?: (sessionName: string) => string | null,
   ) {
+    this.db = db;
+    this.now = now;
+    this.resolveOccupantGeneration = resolveOccupantGeneration;
     bindSqliteConnection(this, db);
     this.hasGenColumn = detectWatchdogColumn(db, "registered_by_generation_uuid");
     this.hasTargetGenColumn = detectWatchdogColumn(db, "target_generation_uuid");

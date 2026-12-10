@@ -181,11 +181,15 @@ type SeatTerminal = HcTerminal & { keep?: boolean };
 const isPlaced = (t: HcTerminal): boolean => SPACE_LABEL in t.labels || TAB_LABEL in t.labels;
 
 export class HcPlacement {
+  private readonly client: Pick<HcClient, "call">;
+  private readonly app: AppPort;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly attempts: number;
   private readonly intervalMs: number;
 
-  constructor(private readonly client: Pick<HcClient, "call">, private readonly app: AppPort, options: PlacementOptions = {}) {
+  constructor(client: Pick<HcClient, "call">, app: AppPort, options: PlacementOptions = {}) {
+    this.client = client;
+    this.app = app;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.attempts = options.attempts ?? 20;
     this.intervalMs = options.intervalMs ?? 250;

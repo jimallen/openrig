@@ -15,8 +15,11 @@ const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout
 /** The app is never run here. This one does what design 5 says a park does to the core terminal (strips the app's two
  *  labels) by the one hc method that exists for it, so the core's side of placement is real and the app's is assumed. */
 class LabelStrippingApp implements AppPort {
+  private readonly client: HcClient;
   done: [string, Record<string, unknown>][] = [];
-  constructor(private readonly client: HcClient) {}
+  constructor(client: HcClient) {
+    this.client = client;
+  }
   layout(): Promise<AppLayout> { return Promise.resolve({ spaces: [] }); }
   async parkTerminal(terminal: string): Promise<void> {
     this.done.push(["parkTerminal", { terminal }]);

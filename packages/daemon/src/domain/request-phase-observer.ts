@@ -61,6 +61,9 @@ export function inventoryAttemptId(headers: ReadonlyArray<readonly [string, stri
 
 /** Bounded measurement at existing HTTP/tick seams. No timers, I/O wait or request authority. */
 export class RequestPhaseObserver {
+  private readonly sink: SlowOperationInstrumentation;
+  private readonly now: () => number;
+  private readonly utc: () => string;
   private readonly traces = new WeakMap<object, Trace>();
   private readonly active = new Set<Trace>();
   private readonly epoch = randomUUID();
@@ -75,10 +78,13 @@ export class RequestPhaseObserver {
   private ticks: Array<{ from: number; to: number }> = [];
 
   constructor(
-    private readonly sink: SlowOperationInstrumentation,
-    private readonly now: () => number = () => performance.now(),
-    private readonly utc: () => string = () => new Date().toISOString(),
+    sink: SlowOperationInstrumentation,
+    now: () => number = () => performance.now(),
+    utc: () => string = () => new Date().toISOString(),
   ) {
+    this.sink = sink;
+    this.now = now;
+    this.utc = utc;
     this.started = this.windowStart = now();
     this.record("activated", { limits: DIAGNOSTIC_LIMITS, build: BUILD_INFO });
   }

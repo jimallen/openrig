@@ -8,9 +8,11 @@ class RpcError extends Error {}
 
 /** A connection is confined to one operation. A failed reply after a write is not evidence that the write failed. */
 class Rpc {
+  private readonly ws: WebSocket;
   private next = 1;
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
-  private constructor(private readonly ws: WebSocket) {
+  private constructor(ws: WebSocket) {
+    this.ws = ws;
     ws.on("message", (data) => {
       const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
       let msg: unknown; try { msg = JSON.parse(bytes.toString("utf8")); } catch { return; }
@@ -44,7 +46,10 @@ class Rpc {
 }
 
 export class CodexAppServerSocket implements CodexSeatServer {
-  constructor(private readonly pathOf: (seat: string) => string) {}
+  private readonly pathOf: (seat: string) => string;
+  constructor(pathOf: (seat: string) => string) {
+    this.pathOf = pathOf;
+  }
   async look(seat: string): ReturnType<CodexSeatServer["look"]> {
     let rpc: Rpc | undefined;
     try {

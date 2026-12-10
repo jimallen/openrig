@@ -22,11 +22,28 @@ const tagged = (tags: string[], prefix: string) => tags.filter((t) => t.startsWi
 /** A read-only question generator. Proof files, closures and acceptance receipts
  * are material for the diagnosing agent, never an automatic outcome counter. */
 export class PassiveCeremonySource implements HealthObservationSource {
+  private readonly files: HealthEvidenceFiles;
+  private readonly workspace: string;
+  private readonly queue: QueueRepository;
+  private readonly policy: HealthPolicyStore;
+  private readonly facts: CeremonyEvidence;
+  private readonly now: () => string;
+  private readonly checkpoints?: HealthCheckpointSource;
+  private readonly posture?: { reader: OperatingPostureService; instanceId: string };
   readonly name = "passive-ceremony";
   readonly detectors = ["process.ceremony-amplification"];
-  constructor(private readonly files: HealthEvidenceFiles, private readonly workspace: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly facts: CeremonyEvidence,
-    private readonly now = () => new Date().toISOString(), private readonly checkpoints?: HealthCheckpointSource,
-    private readonly posture?: { reader: OperatingPostureService; instanceId: string }) {}
+  constructor(files: HealthEvidenceFiles, workspace: string, queue: QueueRepository, policy: HealthPolicyStore, facts: CeremonyEvidence,
+    now = () => new Date().toISOString(), checkpoints?: HealthCheckpointSource,
+    posture?: { reader: OperatingPostureService; instanceId: string }) {
+    this.files = files;
+    this.workspace = workspace;
+    this.queue = queue;
+    this.policy = policy;
+    this.facts = facts;
+    this.now = now;
+    this.checkpoints = checkpoints;
+    this.posture = posture;
+  }
 
   private lastCoverage: HealthSourceCoverage | undefined;
   coverage(): HealthSourceCoverage[] { return this.lastCoverage ? [this.lastCoverage] : []; }

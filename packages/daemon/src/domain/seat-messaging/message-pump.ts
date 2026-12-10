@@ -61,6 +61,7 @@ export interface PumpAccepted {
 }
 
 export class MessagePump {
+  private readonly deps: MessagePumpDeps;
   private readonly timing: MessagePumpTiming;
   private readonly clock: () => number;
   private readonly log: (line: string) => void;
@@ -71,7 +72,8 @@ export class MessagePump {
   private timer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
 
-  constructor(private readonly deps: MessagePumpDeps) {
+  constructor(deps: MessagePumpDeps) {
+    this.deps = deps;
     this.timing = { tickMs: PUMP_TICK_MS, pauseRecheckMs: PUMP_PAUSE_RECHECK_MS, backoffMs: ATTEMPT_BACKOFF_MS, ...deps.timing };
     this.clock = deps.clock ?? Date.now;
     this.log = deps.log ?? ((line) => console.warn(`[message-pump] ${line}`));

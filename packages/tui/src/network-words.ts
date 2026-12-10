@@ -38,8 +38,14 @@ export function noAnswerText(method: string, target: string, error: unknown): st
 /** A daemon request that got no answer. Its message names the route in the one form (noAnswerText), short enough for the
  * status line, which shows the address already; `withAddress` names the full URL, for the startup details. */
 export class DaemonUnreachableError extends Error {
-  constructor(readonly method: string, readonly route: string, readonly url: string, cause: unknown) {
+  readonly method: string;
+  readonly route: string;
+  readonly url: string;
+  constructor(method: string, route: string, url: string, cause: unknown) {
     super(noAnswerText(method, route, cause), { cause });
+    this.method = method;
+    this.route = route;
+    this.url = url;
     this.name = "DaemonUnreachableError";
   }
   get withAddress(): string {

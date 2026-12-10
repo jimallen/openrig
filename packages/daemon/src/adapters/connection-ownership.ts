@@ -127,7 +127,11 @@ export function connectionOwnership(inspection: ConnectionInspection): Connectio
 
 /** A failed inspection, with the reason the domain names it by (workspaces-clkz). */
 class InspectionError extends Error {
-  constructor(readonly reason: InspectionReason) { super(reason); }
+  readonly reason: InspectionReason;
+  constructor(reason: InspectionReason) {
+    super(reason);
+    this.reason = reason;
+  }
 }
 
 /** lsof's run, judged: any spawn error, non-zero exit or stderr output fails closed, each with its own reason (warnings are not ignored). */

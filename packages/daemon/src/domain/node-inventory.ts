@@ -1483,7 +1483,10 @@ export interface SeatInventory {
 }
 
 export class SeatInventoryService implements SeatInventory {
-  constructor(private readonly deps: SeatInventoryDeps) {}
+  private readonly deps: SeatInventoryDeps;
+  constructor(deps: SeatInventoryDeps) {
+    this.deps = deps;
+  }
 
   get inventoryFacts(): SeatInventoryFacts { return this.deps.facts; }
 

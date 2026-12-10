@@ -51,13 +51,15 @@ interface SqlWhoamiResumeRow {
 }
 
 export class SqliteWhoamiRecords implements WhoamiRecords {
+  private readonly db: Database.Database;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     collaborators?: {
       sessionNames: SessionNameLookup;
       podRepo: PodRepository;
     },
   ) {
+    this.db = db;
     if (collaborators) {
       if (!sqliteConnectionOf(collaborators.sessionNames).sharesConnectionWith(db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
       if (!sqliteConnectionOf(collaborators.podRepo).sharesConnectionWith(db)) throw new Error("WhoamiService: podRepo must share the same db handle");

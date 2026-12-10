@@ -1027,6 +1027,11 @@ export const DEFAULT_SETTINGS: SettingsReader = {
 };
 
 export class SettingsStore implements SettingsReader {
+  private readonly file: SettingsFile;
+  readonly home: string;
+  private readonly env: HostEnvVars;
+  private readonly diagnostics: DiagnosticSink;
+  private readonly hostTimeZone: () => string;
   readonly configPath: string;
 
   /** `file` is config.json (adapters/node-settings-file.ts in the daemon); `home` is the instance home the path defaults derive
@@ -1035,12 +1040,17 @@ export class SettingsStore implements SettingsReader {
    *  validation warnings so the domain never writes directly to a process stream. `hostTimeZone` (workspaces-9z6) reports the host's zone,
    *  the default of an unset ui.timezone, asked on every resolve; with none given that default is UTC. */
   constructor(
-    private readonly file: SettingsFile,
-    readonly home: string,
-    private readonly env: HostEnvVars,
-    private readonly diagnostics: DiagnosticSink,
-    private readonly hostTimeZone: () => string = () => "UTC",
+    file: SettingsFile,
+    home: string,
+    env: HostEnvVars,
+    diagnostics: DiagnosticSink,
+    hostTimeZone: () => string = () => "UTC",
   ) {
+    this.file = file;
+    this.home = home;
+    this.env = env;
+    this.diagnostics = diagnostics;
+    this.hostTimeZone = hostTimeZone;
     this.configPath = file.path;
   }
 

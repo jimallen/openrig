@@ -20,7 +20,10 @@ const SEAT_CREDENTIAL_BODY_LENGTH = 43;
 const SEAT_CREDENTIAL_SHAPE = /^orseat1_[A-Za-z0-9_-]{43}$/;
 
 export class SeatCredential {
-  private constructor(private readonly value: string) {}
+  private readonly value: string;
+  private constructor(value: string) {
+    this.value = value;
+  }
 
   /** From the random source's output (43 base64url characters). Throws on any other shape: a source that returns the wrong length is a bug. */
   static fromRandom(body: string): SeatCredential {

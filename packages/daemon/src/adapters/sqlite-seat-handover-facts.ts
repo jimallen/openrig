@@ -35,9 +35,14 @@ interface NodeRow {
 }
 
 export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
+  private readonly db: Database.Database;
   private readonly sessionNames: SqliteSessionNameLookup;
   private readonly resumeFacts: SqliteResumeTokenFacts;
-  constructor(private readonly db: Database.Database) { this.sessionNames = new SqliteSessionNameLookup(db); this.resumeFacts = new SqliteResumeTokenFacts(db, this.sessionNames); }
+  constructor(db: Database.Database) {
+    this.db = db;
+    this.sessionNames = new SqliteSessionNameLookup(db);
+    this.resumeFacts = new SqliteResumeTokenFacts(db, this.sessionNames);
+  }
   seat(rigId: RigId, logicalId: LogicalId): HandoverSeat | null {
     const row = this.db.prepare(
       "SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes WHERE rig_id = ? AND logical_id = ?"

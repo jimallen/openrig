@@ -40,7 +40,10 @@ function rowToBinding(row: BindingRow): OperatorContextModeBinding {
 }
 
 export class SqliteRigModeBindingStore implements RigModeBindingStore {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   upsert(binding: { id: string; scope: OperatorContextScope; qualifier: string | null; mode: OperatorContextMode; record: OperatorContextModeRecord; setAt: Instant }): void {
     this.db.prepare(`

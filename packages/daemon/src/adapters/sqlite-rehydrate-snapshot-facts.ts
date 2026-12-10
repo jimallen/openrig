@@ -6,7 +6,10 @@ import { storedTimeOf } from "../domain/time-values.js";
 
 /** SQLite reads only stored facts; the domain decides whether those facts permit rehydrate. */
 export class SqliteRehydrateSnapshotFacts implements RehydrateSnapshotFacts {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
   sessionsOfRig(rigId: RigId): RehydrateSessionRow[] {
     const rows = this.db.prepare(`SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
       s.startup_status AS startupStatus, s.startup_completed_at AS startupCompletedAt, s.fresh_start AS freshStart,

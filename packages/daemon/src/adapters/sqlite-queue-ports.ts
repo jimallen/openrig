@@ -34,10 +34,15 @@ type QueueJournalEventBus = Pick<EventBus, "notifySubscribers" | "subscribe">;
  * and drains committed rows to subscribers after commit via `eventBus.notifySubscribers`.
  */
 export class SqliteQueueEventJournal implements QueueEventJournal {
+  private readonly db: Database.Database;
+  private readonly eventBus: QueueJournalEventBus;
   constructor(
-    private readonly db: Database.Database,
-    private readonly eventBus: QueueJournalEventBus,
-  ) {}
+    db: Database.Database,
+    eventBus: QueueJournalEventBus,
+  ) {
+    this.db = db;
+    this.eventBus = eventBus;
+  }
 
   recordInTransaction(event: RigEvent): PersistedEvent {
     return appendEventInTransaction(this.db, event);

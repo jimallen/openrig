@@ -5,7 +5,9 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** SQLite persistence for the runtime verification aggregate. */
 export class SqliteRuntimeVerifications implements RuntimeVerifications {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

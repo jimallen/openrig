@@ -29,9 +29,11 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A seat host that answers as hc does: one pane per terminal, whose id is the terminal's address. */
 class HcHostStandIn extends TmuxAdapter {
+  private readonly panes: () => string[] | Error;
   override readonly hostKind = "hc" as const;
-  constructor(private readonly panes: () => string[] | Error) {
+  constructor(panes: () => string[] | Error) {
     super(() => Promise.reject(new Error("hc stand-in: no exec")), undefined, () => Promise.reject(new Error("hc stand-in: no exec")));
+    this.panes = panes;
   }
   override hasSession(): Promise<boolean> { return Promise.resolve(true); }
   override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }

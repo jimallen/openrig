@@ -54,6 +54,8 @@ const UPSERT_IDENTITY = `
     observed_at = excluded.observed_at`;
 
 export class SqliteSeatWriter implements SeatWriter {
+  private readonly db: Database.Database;
+  private readonly sessions: SessionRegistry;
   private readonly reader: SqliteSeatReader;
   /** The Session aggregate's port the registry holds (the registry's constructor checks it shares this connection). */
   private readonly records: SessionRecords;
@@ -62,7 +64,9 @@ export class SqliteSeatWriter implements SeatWriter {
 
   /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
    *  wiring error and refused here, at construction, not found as a half-written launch. */
-  constructor(private readonly db: Database.Database, private readonly sessions: SessionRegistry) {
+  constructor(db: Database.Database, sessions: SessionRegistry) {
+    this.db = db;
+    this.sessions = sessions;
     if (!sqliteConnectionOf(sessions.sessionRecords).sharesConnectionWith(db)) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
     this.records = sessions.sessionRecords;

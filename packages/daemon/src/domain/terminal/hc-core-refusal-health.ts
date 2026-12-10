@@ -9,14 +9,21 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
  * clears by itself, which for a refusal means the next daemon start, since a refusal is held for the life of the client.
  */
 export class HcCoreRefusalHealthSource implements HealthObservationSource {
+  private readonly refusal: () => string | null;
+  private readonly clock: () => Date;
+  /** The cause of the latest core start that was refused or failed (connectHcCore's `onCoreStartFailure`), null while starts go through. */
+  private readonly startFailure: () => string | null;
   readonly name = "hc-core-refused";
   /** `refusal` is the daemon's client's `refusedBecause`: null while no core has been refused. */
   constructor(
-    private readonly refusal: () => string | null,
-    private readonly clock: () => Date = () => new Date(),
-    /** The cause of the latest core start that was refused or failed (connectHcCore's `onCoreStartFailure`), null while starts go through. */
-    private readonly startFailure: () => string | null = () => null,
-  ) {}
+    refusal: () => string | null,
+    clock: () => Date = () => new Date(),
+    startFailure: () => string | null = () => null,
+  ) {
+    this.refusal = refusal;
+    this.clock = clock;
+    this.startFailure = startFailure;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

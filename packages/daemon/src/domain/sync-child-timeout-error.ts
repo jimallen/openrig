@@ -7,13 +7,17 @@
  * collapsing a hung child into a negative domain answer ("not a repo", "absent", "not ignored").
  */
 export class SyncChildTimeoutError extends Error {
+  readonly command: string;
+  readonly timeoutMs: number;
   readonly code = "SYNC_CHILD_TIMEOUT";
 
   constructor(
-    readonly command: string,
-    readonly timeoutMs: number,
+    command: string,
+    timeoutMs: number,
   ) {
     super(`synchronous child '${command}' timed out after ${timeoutMs} ms`);
+    this.command = command;
+    this.timeoutMs = timeoutMs;
     this.name = "SyncChildTimeoutError";
   }
 }

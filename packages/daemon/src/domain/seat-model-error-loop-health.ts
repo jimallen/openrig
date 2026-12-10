@@ -23,10 +23,13 @@ export interface SeatModelErrorLoopHealthDeps {
  * (seat-model-error-loop-notice.ts).
  */
 export class SeatModelErrorLoopHealthSource implements HealthObservationSource {
+  private readonly deps: SeatModelErrorLoopHealthDeps;
   readonly name = "seat-model-error-loop";
   readonly detectors = ["seat.model-error-loop"];
 
-  constructor(private readonly deps: SeatModelErrorLoopHealthDeps) {}
+  constructor(deps: SeatModelErrorLoopHealthDeps) {
+    this.deps = deps;
+  }
 
   read(): readonly HealthDetectorObservation[] {
     const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();

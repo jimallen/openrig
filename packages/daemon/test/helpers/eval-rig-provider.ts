@@ -51,12 +51,15 @@ export interface RigSeatProviderOptions {
  *   --provider fake instead.
  */
 export class RigSeatProvider implements EvalProvider {
+  private readonly opts: RigSeatProviderOptions;
   readonly name = "rig-seat";
   private session: RigSeatSession | null = null;
   private disposed = false;
   private spawnError: string | null = null;
 
-  constructor(private readonly opts: RigSeatProviderOptions) {}
+  constructor(opts: RigSeatProviderOptions) {
+    this.opts = opts;
+  }
 
   async run(prompt: string): Promise<EvalRunResult> {
     if (!this.opts.session) {

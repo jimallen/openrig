@@ -105,6 +105,7 @@ export function postRestartText(input: { rigName: string; restartedAt: string })
 }
 
 export class PostRestartNotifier {
+  private readonly deps: PostRestartDeps;
   private readonly now: () => Date;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly firstDelayMs: number;
@@ -113,7 +114,8 @@ export class PostRestartNotifier {
   private readonly waitForIdleMs: number;
   private readonly inFlight = new Set<string>();
 
-  constructor(private readonly deps: PostRestartDeps) {
+  constructor(deps: PostRestartDeps) {
+    this.deps = deps;
     this.now = deps.now ?? (() => new Date());
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.firstDelayMs = deps.firstDelayMs ?? 20_000;

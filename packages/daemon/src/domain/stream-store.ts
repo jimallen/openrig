@@ -81,7 +81,12 @@ function display(item: StoredStreamItem): StreamItem {
 }
 
 export class StreamStore {
-  constructor(private readonly items: StreamItems, private readonly eventBus: Pick<EventBus, "notifySubscribers">) {}
+  private readonly items: StreamItems;
+  private readonly eventBus: Pick<EventBus, "notifySubscribers">;
+  constructor(items: StreamItems, eventBus: Pick<EventBus, "notifySubscribers">) {
+    this.items = items;
+    this.eventBus = eventBus;
+  }
   emit(input: StreamEmitInput): StreamItem {
     const result = this.items.emit(input);
     if ("existing" in result) return display(result.existing);

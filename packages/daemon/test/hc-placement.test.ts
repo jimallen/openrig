@@ -70,11 +70,16 @@ class FakeCore {
 }
 
 class FakeApp implements AppPort {
+  private readonly core: FakeCore;
+  private readonly stripAfterReads: number;
   done: [string, Record<string, unknown>][] = [];
   tree: AppLayout = { spaces: [] };
   failPark = false;
   /** Park strips the app's labels after this many reads of the terminal; Infinity: never. */
-  constructor(private readonly core: FakeCore, private readonly stripAfterReads = 0) {}
+  constructor(core: FakeCore, stripAfterReads = 0) {
+    this.core = core;
+    this.stripAfterReads = stripAfterReads;
+  }
 
   layout(): Promise<AppLayout> { return Promise.resolve(this.tree); }
 

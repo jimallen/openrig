@@ -26,7 +26,10 @@ function toRow(r: Row): SeatQuestionRow {
 
 /** Every move is a compare-and-set on `state`, so the database, not memory, says what became of a question. */
 export class SqliteSeatQuestionStore implements SeatQuestionRepository {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   get(id: string): SeatQuestionRow | null {
     const row = this.db.prepare("SELECT * FROM seat_questions WHERE id = ?").get(id) as Row | undefined;

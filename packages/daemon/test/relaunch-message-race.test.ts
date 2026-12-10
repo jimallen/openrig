@@ -74,9 +74,12 @@ const SEAT = "dev-impl@race-rig";
 
 /** A gate as every real one is: a record is of one (id, nonce), written by whichever occupant took the text. */
 class RecordingGate implements SeatGate {
+  private readonly store: MessageStore;
   readonly version = 3;
   private readonly records = new Map<string, string>();
-  constructor(private readonly store: MessageStore) {}
+  constructor(store: MessageStore) {
+    this.store = store;
+  }
   /** The occupant now in the seat took this message at `atIso`, under the nonce its copy carried. */
   take(id: string, atIso: string): void {
     this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso);

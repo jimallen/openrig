@@ -37,13 +37,20 @@ export type HeldSendState =
 type Entry = { phase: "armed" } | { phase: "open"; sinceMs: number } | { phase: "ended"; end: HcHeldEnd; atMs: number };
 
 export class HeldSends {
+  private readonly now: () => number;
+  private readonly capMs: number;
+  private readonly max: number;
   private readonly entries = new Map<string, Entry>();
 
   constructor(
-    private readonly now: () => number = Date.now,
-    private readonly capMs: number = HC_HELD_SEND_CAP_MS,
-    private readonly max: number = HC_HELD_SENDS_MAX,
-  ) {}
+    now: () => number = Date.now,
+    capMs: number = HC_HELD_SEND_CAP_MS,
+    max: number = HC_HELD_SENDS_MAX,
+  ) {
+    this.now = now;
+    this.capMs = capMs;
+    this.max = max;
+  }
 
   /** A hold for one send, or null when the concurrent bound is reached. `onEnd` is told how the hold ended (the reply, an error, a closed
    *  connection, the cap), beside the record this keeps for verify. */

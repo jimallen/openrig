@@ -9,8 +9,12 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 type Call = [method: string, params: Record<string, unknown> | undefined];
 
 class FakeClient extends HcClient {
+  private readonly answer: (method: string, params: Record<string, unknown> | undefined) => unknown;
   calls: Call[] = [];
-  constructor(private readonly answer: (method: string, params: Record<string, unknown> | undefined) => unknown) { super("/nonexistent"); }
+  constructor(answer: (method: string, params: Record<string, unknown> | undefined) => unknown) {
+    super("/nonexistent");
+    this.answer = answer;
+  }
   override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push([method, params]);
     const reply = this.answer(method, params);

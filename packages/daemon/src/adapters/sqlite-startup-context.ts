@@ -24,7 +24,9 @@ export function writeStartupContext(db: Database.Database, input: StartupContext
 }
 
 export class SqliteStartupContextWriter implements StartupContextWriter {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

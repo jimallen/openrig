@@ -5,7 +5,11 @@ import type { ResumeTokenFacts } from "../domain/agent-images/resume-token-facts
 import { bindSqliteConnectionWhenShared, sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteResumeTokenFacts implements ResumeTokenFacts {
-  constructor(private readonly db: Database.Database, private readonly sessionNames: SessionNameLookup) {
+  private readonly db: Database.Database;
+  private readonly sessionNames: SessionNameLookup;
+  constructor(db: Database.Database, sessionNames: SessionNameLookup) {
+    this.db = db;
+    this.sessionNames = sessionNames;
     bindSqliteConnectionWhenShared(this, db, sessionNames);
   }
   session(source: string) {

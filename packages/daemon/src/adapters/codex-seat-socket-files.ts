@@ -13,12 +13,19 @@ import { writeFileNoFollow } from "./no-follow-write.js";
 const PLAIN_PROFILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 
 export class NodeCodexSeatSocketFiles implements CodexSeatSocketFiles {
+  private readonly openrigHome: string;
+  private readonly uid: number;
+  /** The no-follow stat the folder and file checks read; a test substitutes it to show another owner. */
+  private readonly lstat: (file: string) => fs.Stats;
   constructor(
-    private readonly openrigHome: string,
-    private readonly uid: number = process.getuid?.() ?? -1,
-    /** The no-follow stat the folder and file checks read; a test substitutes it to show another owner. */
-    private readonly lstat: (file: string) => fs.Stats = (file) => fs.lstatSync(file),
-  ) {}
+    openrigHome: string,
+    uid: number = process.getuid?.() ?? -1,
+    lstat: (file: string) => fs.Stats = (file) => fs.lstatSync(file),
+  ) {
+    this.openrigHome = openrigHome;
+    this.uid = uid;
+    this.lstat = lstat;
+  }
 
   secureSeatHome(home: string): boolean {
     try {

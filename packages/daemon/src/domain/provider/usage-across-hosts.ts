@@ -592,10 +592,13 @@ export function remoteRefreshLeg(res: RemoteJsonResult, provider: ProviderKind, 
  * host and provider is kept in memory (a daemon restart forgets it, as each host's own last refresh is forgotten).
  */
 export class UsageRefreshLegs {
+  private readonly opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string };
   private readonly inflight = new Map<string, Promise<UsageRefreshLeg>>();
   private readonly last = new Map<string, Partial<Record<ProviderKind, UsageRefreshLeg>>>();
 
-  constructor(private readonly opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string } = {}) {}
+  constructor(opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string } = {}) {
+    this.opts = opts;
+  }
 
   deadlineFor(provider: ProviderKind): number {
     return this.opts.deadlineMs?.[provider] ?? REMOTE_USAGE_REFRESH_DEADLINE_MS[provider];

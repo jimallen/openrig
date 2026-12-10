@@ -13,6 +13,7 @@ type StoredEntry = { path: string; kind: ArchiveEntryKind; b64: string };
 const posix = nodePath.posix;
 
 export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleArchiveStore {
+  private readonly options: { order?: "reverse" | "insertion" };
   readonly files = new Map<string, StoredFile>();
   readonly dirs = new Map<string, string>();
   readonly links = new Map<string, string>();
@@ -25,7 +26,9 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
   private nextId = 1;
   private nextUnique = 1;
 
-  constructor(private readonly options: { order?: "reverse" | "insertion" } = {}) {}
+  constructor(options: { order?: "reverse" | "insertion" } = {}) {
+    this.options = options;
+  }
 
   private mint(path: string): void {
     if (!this.dirs.has(path)) this.dirs.set(path, `fake:${this.nextId++}`);

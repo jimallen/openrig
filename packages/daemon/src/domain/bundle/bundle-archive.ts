@@ -68,7 +68,10 @@ const DETERMINISTIC_ARCHIVE_TIME = new Date("2026-01-01T00:00:00Z");
  * composition root (workspaces-egy6.1): there is no module-level default instance.
  */
 export class BundleArchive {
-  constructor(private readonly deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter }) {}
+  private readonly deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter };
+  constructor(deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter }) {
+    this.deps = deps;
+  }
 
   /**
    * Pack a staging directory into a .rigbundle archive (deterministic tar.gz).

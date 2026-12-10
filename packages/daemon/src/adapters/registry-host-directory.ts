@@ -11,7 +11,10 @@ import type { HostDirectory } from "../domain/seat-messaging/reply-path.js";
  * operator adds is named on the next arrival, and both fail open: a missing or broken file names nothing, which reads as "no reply path".
  */
 export class RegistryHostDirectory implements HostDirectory {
-  constructor(private readonly paths: { registry?: string; bindings?: string } = {}) {}
+  private readonly paths: { registry?: string; bindings?: string };
+  constructor(paths: { registry?: string; bindings?: string } = {}) {
+    this.paths = paths;
+  }
 
   nameFor(hostId: string): string | null {
     const loaded = loadHostRegistry(nodeCredentialFileReader, this.paths.registry ?? getDefaultOpenRigPath("hosts.yaml"));

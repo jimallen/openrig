@@ -6,8 +6,10 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** Adapter for the existing topology-based recovery-owner lookup. */
 export class SqliteWaitingRecoveryOwner implements WaitingRecoveryOwner {
+  private readonly db: Database.Database;
   private readonly sessionNames: SqliteSessionNameLookup;
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
     this.sessionNames = new SqliteSessionNameLookup(db);
   }

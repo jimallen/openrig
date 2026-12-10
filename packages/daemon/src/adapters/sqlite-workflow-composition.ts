@@ -36,13 +36,24 @@ import { nodeLifecycleFiles } from "./node-lifecycle-files.js";
  * holds zero transaction seams or `EventBus.persistWithinTransaction` calls while preserving exact linear and DAG order.
  */
 export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionCommitter {
+  private readonly db: Database.Database;
+  private readonly queueRepo: QueueRepository;
+  private readonly instanceStore: WorkflowInstanceStore;
+  private readonly trailLog: WorkflowStepTrailLog;
+  private readonly watchdogJobsRepo?: WatchdogJobsRepository;
   constructor(
-    private readonly db: Database.Database,
-    private readonly queueRepo: QueueRepository,
-    private readonly instanceStore: WorkflowInstanceStore,
-    private readonly trailLog: WorkflowStepTrailLog,
-    private readonly watchdogJobsRepo?: WatchdogJobsRepository,
-  ) {}
+    db: Database.Database,
+    queueRepo: QueueRepository,
+    instanceStore: WorkflowInstanceStore,
+    trailLog: WorkflowStepTrailLog,
+    watchdogJobsRepo?: WatchdogJobsRepository,
+  ) {
+    this.db = db;
+    this.queueRepo = queueRepo;
+    this.instanceStore = instanceStore;
+    this.trailLog = trailLog;
+    this.watchdogJobsRepo = watchdogJobsRepo;
+  }
 
   private closePacket(plan: {
     readonly currentPacketId: QitemId;

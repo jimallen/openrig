@@ -9,7 +9,12 @@ import { bundleInstallContextFromRows, type BundleInstallContext } from "../doma
 import type { BundleInstallFacts } from "../domain/bundle/bundle-install-facts.js";
 
 export class SqliteBundleInstallFacts implements BundleInstallFacts {
-  constructor(private readonly db: Database.Database, private readonly inventory: SeatInventory) {}
+  private readonly db: Database.Database;
+  private readonly inventory: SeatInventory;
+  constructor(db: Database.Database, inventory: SeatInventory) {
+    this.db = db;
+    this.inventory = inventory;
+  }
 
   contextOf(rigName: string, offered: BundleInstallContext["offered"], lifecycleHeld?: LifecycleHeld): BundleInstallContext {
     const running = makeRunningSessionCounter(new SqliteRunningNameFacts(this.db, this.db), this.inventory, lifecycleHeld);

@@ -22,7 +22,10 @@ function fromRow(row: CustomViewRow): CustomView {
 }
 
 export class SqliteCustomViews implements CustomViews {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   getByName(name: string): CustomView | null {
     const row = this.db.prepare("SELECT * FROM views_custom WHERE view_name = ?").get(name) as CustomViewRow | undefined;
@@ -56,7 +59,10 @@ export class SqliteCustomViews implements CustomViews {
 }
 
 export class SqliteViewChangeEventSink implements ViewChangeEventSink {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   persistViewChanged(viewName: string, cause: string): void {
     appendEventInTransaction(this.db, {

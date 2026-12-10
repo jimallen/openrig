@@ -39,9 +39,11 @@ const DAEMON = resolve(import.meta.dirname, "..");
 
 /** A queue that records what the write adapter asked it to stage as the successor's wake intent. */
 class StagingSpyQueue extends QueueRepository {
+  private readonly backingDb: Database.Database;
   readonly staged: Array<Parameters<QueueRepository["stageWakeIntent"]>> = [];
-  constructor(private readonly backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
+  constructor(backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
     super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), opts);
+    this.backingDb = backingDb;
   }
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.backingDb;

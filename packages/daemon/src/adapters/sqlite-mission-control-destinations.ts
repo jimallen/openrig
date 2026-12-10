@@ -8,7 +8,10 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export class SqliteMissionControlDestinations implements MissionControlDestinationSources {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   read(): DestinationFacts {
     return { topology: this.topology(), queueNamed: this.queueNamed() };

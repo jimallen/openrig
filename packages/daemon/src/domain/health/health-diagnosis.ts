@@ -23,6 +23,12 @@ const instructions = "This packet is a shortcut, not the whole story. Start with
 const correctionGuidance = "Inspect current selected context and its provenance, including project planning before any successor mission exists. An authorized restriction can still have a disproved premise or be disproportionate; uncertainty about a complete workflow outcome census does not justify retaining that restriction. Apply current corrections within their authority and preserve unrelated valid boundaries, including publication. Normal interactive planning is not itself pathology. Separate automatic wake/receipt bookkeeping from useful owner work; assess the relevance and interruption cost of investigating. Use one bounded correction when useful, not a recurring self-audit or universal reviewer. In an optional correction, record applicability and attributed causalJudgment separately from action {state: proposed|taken, summary, evidenceRefs} and later effect {state: unobserved|observed, summary, evidenceRefs}. A disposition, queue closure, prompt edit or numerical clearance is not observed behavioral improvement. If no later natural opportunity occurs, leave effect unobserved; retained-case replay proves mechanics only. Never infer another seat's context or re-enable live diagnosis from this advice.";
 
 export class HealthDiagnosisService {
+  private readonly deps: {
+    queue: QueueRepository; projection: HealthProjectionService; policy: HealthPolicyStore;
+    now?: () => string; authority: (record: HealthRecord) => AuthorityReference[];
+    resolveEvidence?: (path: string, finding: HealthRecord) => AuthorityReference;
+    humanReadiness?: (address: string) => Promise<{ ready: boolean; reason: string }>;
+  };
   private pending: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | undefined;
   private lastEvaluation: { at: string; error: string | null; coverage: HealthSourceCoverage[] | null } | null = null;
@@ -35,12 +41,14 @@ export class HealthDiagnosisService {
     this.timer.unref();
   }
   async stop(): Promise<void> { clearInterval(this.timer); this.timer = undefined; await this.pending; }
-  constructor(private readonly deps: {
+  constructor(deps: {
     queue: QueueRepository; projection: HealthProjectionService; policy: HealthPolicyStore;
     now?: () => string; authority: (record: HealthRecord) => AuthorityReference[];
     resolveEvidence?: (path: string, finding: HealthRecord) => AuthorityReference;
     humanReadiness?: (address: string) => Promise<{ ready: boolean; reason: string }>;
-  }) {}
+  }) {
+    this.deps = deps;
+  }
   private now(): string { return this.deps.now?.() ?? new Date().toISOString(); }
   private id(findingId: string): QitemId { return mintQitemId(`qitem-health-diagnosis-${findingId}`); }
   private humanId(findingId: string): QitemId { return mintQitemId(`qitem-health-human-${findingId}`); }

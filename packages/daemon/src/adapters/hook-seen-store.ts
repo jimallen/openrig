@@ -59,7 +59,12 @@ export type DeclaredTranscriptRead =
   | { readonly kind: "unreadable" };
 
 export class HookSeenStore {
-  constructor(private readonly root: string, private readonly now: () => Date = () => new Date()) {}
+  private readonly root: string;
+  private readonly now: () => Date;
+  constructor(root: string, now: () => Date = () => new Date()) {
+    this.root = root;
+    this.now = now;
+  }
 
   private seatDir(seat: string): string { return nodePath.join(this.root, seatGateFolder(seat)); }
   private seenDir(seat: string): string { return nodePath.join(this.seatDir(seat), "seen"); }

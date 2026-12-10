@@ -167,6 +167,7 @@ interface Snapshot {
 }
 
 export class ClaudeUsageWindows {
+  private readonly deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; now?: () => string };
   private readonly now: () => string;
   private current: Snapshot | null = null;
   private readonly frozen = new Map<string, Snapshot & { supersededAt: Instant }>();
@@ -176,7 +177,8 @@ export class ClaudeUsageWindows {
   private inflight: Promise<UsageRefreshOutcome> | null = null;
   private lastSamples: ClaudeWindowSample[] | null = null;
 
-  constructor(private readonly deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; now?: () => string }) {
+  constructor(deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; now?: () => string }) {
+    this.deps = deps;
     this.now = deps.now ?? (() => new Date().toISOString());
   }
 

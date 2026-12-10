@@ -108,6 +108,7 @@ export function formatProclamation(p: Omit<ModelDivergenceProclamation, "channel
 }
 
 export class ModelDivergenceMonitor {
+  private readonly deps: ModelDivergenceMonitorDeps;
   /** Generations already given their one verdict (match or proclaimed divergence). */
   private readonly settled = new Set<string>();
   /** r1 B8 finding — OBSERVABLE PENDING: consecutive no-signal polls per generation. Detection
@@ -119,7 +120,8 @@ export class ModelDivergenceMonitor {
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly warn: (message: string) => void;
 
-  constructor(private readonly deps: ModelDivergenceMonitorDeps) {
+  constructor(deps: ModelDivergenceMonitorDeps) {
+    this.deps = deps;
     this.warn = deps.warn ?? ((m) => console.warn(m));
   }
 

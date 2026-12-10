@@ -6,7 +6,10 @@ import type { ClassifierOccupant } from "../domain/classification-sources.js";
 // no daemon pseudo-session. These reads cross nodes, bindings, sessions and occupant_tenures, which the topology units (U12) will own.
 
 export class SqliteClassifierOccupants implements ClassifierOccupants {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   candidatesFor(session: string): ClassifierOccupant[] {
     return this.db.prepare(`SELECT DISTINCT n.id AS nodeId, n.rig_id AS rigId, b.tmux_session AS session,

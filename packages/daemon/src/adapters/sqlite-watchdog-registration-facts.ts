@@ -7,7 +7,10 @@ import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** Reads registration facts on the same connection as the job writer. */
 export class SqliteWatchdogRegistrationFacts implements WatchdogRegistrationFacts {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   rigNameOfSeat(nodeId: NodeId): string | null {
     const row = this.db.prepare(

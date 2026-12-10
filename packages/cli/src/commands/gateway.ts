@@ -49,10 +49,12 @@ export interface HumanReadinessView {
 export type HumanReadinessLookup = (entityId: string) => Promise<HumanReadinessView>;
 
 class GuidedGatewayRefusalError extends Error {
-  constructor(readonly response: { status: number; data: unknown }) {
+  readonly response: { status: number; data: unknown };
+  constructor(response: { status: number; data: unknown }) {
     const hints = refusalHintLines(response.data);
     const msg = formatHumanRefusal(response.data, response.status);
     super(hints.length > 0 ? `${msg}\n${hints.join("\n")}` : msg);
+    this.response = response;
     this.name = "GuidedGatewayRefusalError";
   }
 }

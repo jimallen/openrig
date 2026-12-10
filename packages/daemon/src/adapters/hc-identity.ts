@@ -152,10 +152,14 @@ interface SnapshotEntry { at: number; settled: boolean; result: Promise<SessionW
  * (never the empty list a tmux server with no sessions gives), because an unreachable core must never read as gone.
  */
 export class HcIdentity {
+  private readonly client: HcClient;
+  private readonly options: HcIdentityOptions;
   private snapshot: SnapshotEntry | null = null;
   private readonly now: () => number;
 
-  constructor(private readonly client: HcClient = new HcClient(), private readonly options: HcIdentityOptions = {}) {
+  constructor(client: HcClient = new HcClient(), options: HcIdentityOptions = {}) {
+    this.client = client;
+    this.options = options;
     this.now = options.now ?? Date.now;
   }
 

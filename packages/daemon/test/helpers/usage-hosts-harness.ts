@@ -84,6 +84,9 @@ const toEpoch = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 export const DEFAULT_RESET = "2026-10-20T00:00:00.000Z";
 
 export class UsageHost {
+  readonly id: string;
+  readonly home: string;
+  private readonly opts: UsageHostOptions;
   /** The requests the host's own routes served (`/api/...`): what a test asserts about the daemon's behaviour. */
   readonly requests: Array<{ method: string; path: string }> = [];
   /** Anything else that reached this loopback port, e.g. another process probing `/healthz` on a port number the host got from the OS
@@ -101,7 +104,10 @@ export class UsageHost {
   private server!: ServerType;
   url = "";
 
-  private constructor(readonly id: string, readonly home: string, private readonly opts: UsageHostOptions) {
+  private constructor(id: string, home: string, opts: UsageHostOptions) {
+    this.id = id;
+    this.home = home;
+    this.opts = opts;
     this.codex = opts.codex ?? {};
     this.claude = opts.claude ?? {};
     this.samples = opts.samples ?? [];

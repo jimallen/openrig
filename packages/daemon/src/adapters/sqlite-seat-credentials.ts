@@ -17,7 +17,10 @@ function digestOf(credential: SeatCredential): string {
 }
 
 export class SqliteSeatCredentialStore implements SeatCredentialStore {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   /** Drop expired audit records only when doing so cannot expose an older live credential. */
   pruneExpiredRevocations(): number {

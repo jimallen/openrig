@@ -47,7 +47,10 @@ export interface BootstrapRecords {
 }
 
 export class BootstrapRepository {
-  constructor(private readonly records: BootstrapRecords) {}
+  private readonly records: BootstrapRecords;
+  constructor(records: BootstrapRecords) {
+    this.records = records;
+  }
 
   get bootstrapRecords(): BootstrapRecords {
     return this.records;

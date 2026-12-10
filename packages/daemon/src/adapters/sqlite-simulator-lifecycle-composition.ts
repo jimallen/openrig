@@ -17,7 +17,10 @@ import {
 const KERNEL_RIG_NAME = "kernel";
 
 export class SqliteSimulatorRecords implements SimulatorRecords {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   getRigName(rigId: RigId): string | null {
     const rig = this.db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined;

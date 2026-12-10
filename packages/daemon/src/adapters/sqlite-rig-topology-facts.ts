@@ -34,7 +34,10 @@ interface LatestSessionRow {
 }
 
 export class SqliteRigTopologyFacts implements RigTopologyFacts {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   readRigTopology(rigId: RigId): RigChiefOfStaffTopology | null {
     const rig = this.db

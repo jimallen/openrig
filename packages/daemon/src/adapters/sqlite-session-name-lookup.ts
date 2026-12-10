@@ -15,7 +15,9 @@ const candidate = (row: MatchRow): SessionNameCandidate => ({ id: row.id, nodeId
 
 /** SQLite facts for the session-name rules. Reads use the supplied connection, including its caller's transaction. */
 export class SqliteSessionNameLookup implements SessionNameLookup {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

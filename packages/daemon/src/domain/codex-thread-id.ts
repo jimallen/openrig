@@ -56,6 +56,32 @@ export function readCodexThreadIdFromCandidateHomes(
  *      retry (a dying `ps` under load must not poison the pid).
  */
 export class CodexThreadIdResolver {
+  private readonly opts: {
+      /** The host, for the account's home and the process's home the default-home search falls back to. */
+      host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
+      defaultHome?: string;
+      /** Explicit provider root; never search another home's logs on a miss. */
+      codexHome?: string;
+      /** The native `threads.source` values that count as the process's conversation. Default `cli`, a Codex TUI's own threads.
+       *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
+      threadSources?: readonly string[];
+      resolveHomeDirByPid?: ResolveHomeDirByPid;
+      logStore?: CodexThreadLogStore;
+      readFromLogs?: (pid: number, homeDir: string) => string | undefined;
+      /** Bounded cache size; oldest-inserted evicts first. Default 256. */
+      maxCachedPids?: number;
+      /** Freshness bound for UNSETTLED cache entries — identity-less
+       *  callers, unparseable identities, and probes that started inside
+       *  the identity's ambiguous lstart second. Past it the pid re-probes;
+       *  this is the finite recovery path for the same-second collision
+       *  (W-5.3-1). Settled entries never consult it. Default 60s.
+       *  (The former identityHomeTtlMs tier is gone — e91d7a94: ANY
+       *  periodic expiry of settled entries synchronizes an unnecessary
+       *  probe herd, measured live as resolve_home +20 in 1.5s.) */
+      homeTtlMs?: number;
+      /** Injectable clock (tests). */
+      now?: () => number;
+    };
   /** Bounded (pid,identity)→home cache of SUCCESSFUL resolutions — INCLUDING
    *  the default home (a stable default-home pid with no thread log must not
    *  re-run `ps eww` every poll). KEYED BY IDENTITY (r2 round-3): a reused
@@ -88,7 +114,7 @@ export class CodexThreadIdResolver {
   private readonly inFlightByKey = new Map<string, Promise<string | undefined>>();
 
   constructor(
-    private readonly opts: {
+    opts: {
       /** The host, for the account's home and the process's home the default-home search falls back to. */
       host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
       defaultHome?: string;
@@ -114,7 +140,9 @@ export class CodexThreadIdResolver {
       /** Injectable clock (tests). */
       now?: () => number;
     },
-  ) {}
+  ) {
+    this.opts = opts;
+  }
 
   /**
    * Resolve a codex thread id for `pid`. IDENTITY IS REQUIRED (S10 follow-on, r1 owed item 3): the

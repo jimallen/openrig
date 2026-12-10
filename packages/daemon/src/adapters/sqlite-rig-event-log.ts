@@ -73,7 +73,9 @@ export function sqliteConnectionForEventBus(bus: Pick<EventBus, "eventLog">): Sq
 }
 
 export class SqliteRigEventLog implements RigEventLog {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

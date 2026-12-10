@@ -19,9 +19,17 @@ export const MAX_BOOT_EPOCH_BYTES = 128;
 export const MAX_EVIDENCE_EPOCH_BYTES = 128;
 
 export class InvalidTimeValueError extends Error {
+  readonly kind: "instant" | "boot-epoch" | "evidence-epoch";
+  readonly value: unknown;
+  readonly reason: string;
+  readonly where?: string;
   readonly code = "invalid_time_value";
-  constructor(readonly kind: "instant" | "boot-epoch" | "evidence-epoch", readonly value: unknown, readonly reason: string, readonly where?: string) {
+  constructor(kind: "instant" | "boot-epoch" | "evidence-epoch", value: unknown, reason: string, where?: string) {
     super(`${where ? `${where}: ` : ""}${kind} ${JSON.stringify(typeof value === "string" ? value.slice(0, 80) : String(value))} is invalid: ${reason}`);
+    this.kind = kind;
+    this.value = value;
+    this.reason = reason;
+    this.where = where;
   }
 }
 

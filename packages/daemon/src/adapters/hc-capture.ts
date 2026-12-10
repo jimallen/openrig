@@ -36,7 +36,12 @@ const OBSERVER_ASK = { cols: 80, rows: 24 } as const;
  * paint that does not come are all unknown.
  */
 export class ObserverModeProbe implements ModeSource {
-  constructor(private readonly opener: HcAttachOpener, private readonly paint: PaintTiming = DEFAULT_PAINT) {}
+  private readonly opener: HcAttachOpener;
+  private readonly paint: PaintTiming;
+  constructor(opener: HcAttachOpener, paint: PaintTiming = DEFAULT_PAINT) {
+    this.opener = opener;
+    this.paint = paint;
+  }
 
   async modesOf(terminal: string): Promise<TerminalModes | null> {
     const tracker = new ModeTracker();
@@ -107,6 +112,7 @@ export const DEFAULT_MODE_TTL: ModeTtl = { safeMs: 5_000, unsafeMs: 60_000, unkn
  * runtime's own files (Claude, Codex and Pi write their sessions) or the attach stream (HcViewer, every byte).
  */
 export class HcCapture {
+  private readonly client: HcClient;
   private readonly now: () => Date;
   private readonly modes: ModeSource;
   private readonly ttl: ModeTtl;
@@ -115,9 +121,10 @@ export class HcCapture {
   private readonly probing = new Map<string, Promise<boolean>>();
 
   constructor(
-    private readonly client: HcClient = new HcClient(),
+    client: HcClient = new HcClient(),
     options: { now?: () => Date; modes?: ModeSource; ttl?: ModeTtl; tick?: () => number } = {},
   ) {
+    this.client = client;
     this.now = options.now ?? (() => new Date());
     this.modes = options.modes ?? new ObserverModeProbe(new HcAttach(client.socketPath));
     this.ttl = options.ttl ?? DEFAULT_MODE_TTL;

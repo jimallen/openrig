@@ -13,7 +13,10 @@ interface Row {
 }
 
 export class SqliteDaemonLifecycle implements DaemonLifecycle {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   /** A new boot: mint a new epoch, set started_at, and CLEAR the prior run's
    *  heartbeat + stopped_at (a fresh epoch never shows the previous run's stop). */

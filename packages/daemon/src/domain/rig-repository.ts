@@ -125,13 +125,16 @@ export function readSavedSessionSource(text: string | null | undefined): { value
 }
 
 export class RigRepository {
+  private readonly records: RigRepositoryRecords;
   setNodeRestorePolicy(node: NodeId, policy: string): void { this.records.setNodeRestorePolicy(node, policy); }
   setNodeResolvedSpec(node: NodeId, spec: ResolvedSeatSpec): void { this.records.setNodeResolvedSpec(node, spec); }
   /** OPR.0.5.6.24 — born-armed (advisor-ruled birth-property principle):
    *  protection arms in the same act that creates the rig. Wired at startup;
    *  optional so repo construction stays dependency-free. */
   onRigCreated?: (rig: Rig) => void;
-  constructor(private readonly records: RigRepositoryRecords) {}
+  constructor(records: RigRepositoryRecords) {
+    this.records = records;
+  }
 
   /** Advice lookup carried by the records adapter on its guarded connection. */
   get rigRefs() { return this.records.rigRefs; }

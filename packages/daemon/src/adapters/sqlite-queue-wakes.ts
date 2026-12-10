@@ -28,9 +28,11 @@ interface WakeRow {
 
 /** SQLite adapter for the queue's transition-bound park wakes (queue_transition_wakes). SQL moved verbatim from QueueWakeRepository. */
 export class SqliteQueueWakes implements QueueWakes {
+  private readonly db: Database.Database;
   private readonly available: boolean;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
     this.available = this.db.prepare(
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transition_wakes'",

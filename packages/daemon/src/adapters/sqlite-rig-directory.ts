@@ -64,7 +64,10 @@ const SEAT_BY = (column: "id" | "logical_id") => `
     `;
 
 export class SqliteRigDirectory implements RigDirectory {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   resolveSeat(rigId: RigId, ref: string): SeatLifecycleRecord | null {
     const exactId = this.db.prepare(SEAT_BY("id")).get(rigId, ref) as SqlSeatLifecycleRow | undefined;

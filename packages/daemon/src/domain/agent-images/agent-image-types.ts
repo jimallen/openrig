@@ -129,8 +129,18 @@ export interface AgentImageEntryFile {
 }
 
 export class AgentImageError extends Error {
+  public readonly code: | "manifest_missing"
+      | "manifest_parse_error"
+      | "manifest_invalid"
+      | "image_not_found"
+      | "image_ambiguous"
+      | "image_referenced"
+      | "image_pinned"
+      | "runtime_mismatch"
+      | "stats_write_failed";
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code:
+    code:
       | "manifest_missing"
       | "manifest_parse_error"
       | "manifest_invalid"
@@ -141,9 +151,11 @@ export class AgentImageError extends Error {
       | "runtime_mismatch"
       | "stats_write_failed",
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "AgentImageError";
   }
 }

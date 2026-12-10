@@ -7,10 +7,12 @@ import type { QueueItems } from "../domain/queue-items.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteSliceIndexes implements SliceIndexes {
+  private readonly db: Database.Database;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     collaborators?: { queueItems: QueueItems },
   ) {
+    this.db = db;
     if (collaborators && !sqliteConnectionOf(collaborators.queueItems).sharesConnectionWith(db)) {
       throw new Error("SliceIndexer: Queue items must use the same database connection as db");
     }

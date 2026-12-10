@@ -7,7 +7,10 @@ import { InvalidTimeValueError, parseSqliteUtcInstant, type Instant } from "../d
 import type { SavedResolvedFiles, SavedStartupContexts } from "../domain/saved-startup-contexts.js";
 
 export class SqliteSavedStartupContexts implements SavedStartupContexts {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   resolvedFilesOf(nodeId: NodeId): SavedResolvedFiles | null {
     const row = this.db.prepare("SELECT resolved_files_json, created_at FROM node_startup_context WHERE node_id = ?")

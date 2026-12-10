@@ -9,7 +9,10 @@ import { storedTimeOf } from "../domain/time-values.js";
 import { type ActionRow, actionRowToEntry } from "./sqlite-mission-control-action-store.js";
 
 export class SqliteMissionControlAuditSearch implements MissionControlAuditSearch, MissionControlActionQuestions {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   search(input: AuditSearch): AuditQueryResult {
     const { limit } = input;

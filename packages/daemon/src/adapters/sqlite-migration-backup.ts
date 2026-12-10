@@ -105,7 +105,10 @@ export function verifyPreMigrationBackupFile(filePath: string): { bytes: number 
  * this call created it (preserving any foreign file placed concurrently at `destPath`).
  */
 export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   ensurePrivateBackupDir(dir: string): void {
     const existing = lstatOrNull(dir);

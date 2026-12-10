@@ -35,7 +35,10 @@ function sharedEntry(stored: StoredStepTrail): WorkflowStepTrailEntry {
 }
 
 export class WorkflowStepTrailLog {
-  constructor(private readonly trails: WorkflowStepTrails) {}
+  private readonly trails: WorkflowStepTrails;
+  constructor(trails: WorkflowStepTrails) {
+    this.trails = trails;
+  }
 
   /**
    * Append a step trail entry. Returns the persisted entry. Designed

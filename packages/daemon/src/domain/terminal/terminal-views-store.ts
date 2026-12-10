@@ -76,10 +76,15 @@ function serialize(file: TerminalViewsFile): string {
 }
 
 export class TerminalViewsStore {
+  private readonly path: string;
+  private readonly files: TerminalViewsFiles;
   constructor(
-    private readonly path: string,
-    private readonly files: TerminalViewsFiles,
-  ) {}
+    path: string,
+    files: TerminalViewsFiles,
+  ) {
+    this.path = path;
+    this.files = files;
+  }
 
   /** The resolved on-disk path (useful for tests / diagnostics). */
   getPath(): string {

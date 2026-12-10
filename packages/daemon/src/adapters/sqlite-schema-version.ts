@@ -7,7 +7,10 @@ import {
 } from "../domain/schema-version.js";
 
 export class SqliteSchemaVersionReader implements SchemaVersionReader {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   readAppliedSchema(): AppliedSchemaVersion {
     const table = this.db

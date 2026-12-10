@@ -57,13 +57,16 @@ class FakeLeases implements ClassifierLeases {
 const key = (i: AttemptIdentity): string => [i.streamItemId, i.classifierVersion, i.taxonomyVersion, i.evidenceEpoch].join("|");
 
 class FakeAttempts implements ClassificationAttempts {
+  private readonly leases: FakeLeases;
   readonly rows = new Map<string, ClassificationAttempt>();
   readonly streamItems = new Set<string>(["item-1"]);
   readonly classified = new Map<string, string>();
   writes = 0;
   decides = 0;
   lastQuery: EligibleQuery | null = null;
-  constructor(private readonly leases: FakeLeases) {}
+  constructor(leases: FakeLeases) {
+    this.leases = leases;
+  }
   private byId(id: string): ClassificationAttempt | null { return [...this.rows.values()].find((a) => a.attemptId === id) ?? null; }
   private store(a: ClassificationAttempt): ClassificationAttempt { this.rows.set(key(a), a); this.writes += 1; return a; }
   begin(identity: AttemptIdentity, decide: (facts: BeginFacts) => BeginDecision): BeginOutcome {
@@ -108,11 +111,16 @@ class FakeAttempts implements ClassificationAttempts {
 }
 
 class FakeClassifications implements ProjectClassifications {
+  private readonly leases: FakeLeases;
+  private readonly attempts: FakeAttempts;
   readonly rows = new Map<string, ProjectClassification>();
   readonly streamItems = new Set<string>(["item-1", "item-2"]);
   settled: Array<{ attemptId: string; at: string }> = [];
   seq = 0;
-  constructor(private readonly leases: FakeLeases, private readonly attempts: FakeAttempts) {}
+  constructor(leases: FakeLeases, attempts: FakeAttempts) {
+    this.leases = leases;
+    this.attempts = attempts;
+  }
   record(request: RecordRequest, decide: (facts: RecordFacts) => RecordDecision): RecordOutcome {
     const decision = decide({
       activeLease: this.leases.findActive(),

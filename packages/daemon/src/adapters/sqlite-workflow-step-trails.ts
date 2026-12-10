@@ -36,9 +36,11 @@ function detectTrailColumn(db: Database.Database, columnName: string): boolean {
 }
 
 export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
+  private readonly db: Database.Database;
   private readonly hasIdentityProvenanceColumn: boolean;
 
-  constructor(private readonly db: Database.Database) {
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
     this.hasIdentityProvenanceColumn = detectTrailColumn(db, "identity_provenance");
   }

@@ -26,6 +26,7 @@ import type { HcCoreTarget } from "./private-hc-target.js";
 const sleepSync = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 export class PrivateCoreGuard {
+  private readonly label: string;
   private readonly entry: string;
   private readonly hcCore: HcCoreTarget;
   private reaper: { disarm: () => void } | null = null;
@@ -34,7 +35,8 @@ export class PrivateCoreGuard {
    * `root` is the core's own fresh temp root (made with mkPrivateHcRoot): the runtime dir must be inside it, or the entry could name
    * processes that are not this core's. `hc` is the binary the fixture runs the core with; the watchdog runs that one and no other.
    */
-  constructor(env: NodeJS.ProcessEnv, root: string, private readonly label: string, hc: string) {
+  constructor(env: NodeJS.ProcessEnv, root: string, label: string, hc: string) {
+    this.label = label;
     const runtime = env.XDG_RUNTIME_DIR;
     if (!runtime) throw new Error("private core guard: the core's env has no XDG_RUNTIME_DIR to select it by");
     const rel = relative(root, runtime);

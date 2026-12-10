@@ -440,13 +440,21 @@ export function findClaudeTranscriptByToken(
 }
 
 export class ContinuityPolicyMaterializer {
+  private readonly jobsRepository: ContinuityJobsRegistrar;
+  private readonly resolveWatchedFilePath: (input: {
+      sessionId: string;
+      targetSession: string;
+    }) => string | null;
   constructor(
-    private readonly jobsRepository: ContinuityJobsRegistrar,
-    private readonly resolveWatchedFilePath: (input: {
+    jobsRepository: ContinuityJobsRegistrar,
+    resolveWatchedFilePath: (input: {
       sessionId: string;
       targetSession: string;
     }) => string | null,
-  ) {}
+  ) {
+    this.jobsRepository = jobsRepository;
+    this.resolveWatchedFilePath = resolveWatchedFilePath;
+  }
 
   arm(input: Omit<ContinuityPolicyMaterializationInput, "watchedFilePath"> & { sessionId: string }): Array<Pick<WatchdogJob, "jobId">> {
     const watchedFilePath = materializesContinuityJobs(input)

@@ -23,12 +23,16 @@ import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs, type Work
 export { RETAINED_STATUS };
 
 export class WorkflowSpecError extends Error {
+  public readonly code: string;
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "WorkflowSpecError";
   }
 }
@@ -525,11 +529,18 @@ export interface WorkflowSpecFiles {
 }
 
 export class WorkflowSpecCache {
+  private readonly specs: WorkflowSpecs;
+  private readonly files: WorkflowSpecFiles;
+  private readonly now: () => Date;
   constructor(
-    private readonly specs: WorkflowSpecs,
-    private readonly files: WorkflowSpecFiles,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    specs: WorkflowSpecs,
+    files: WorkflowSpecFiles,
+    now: () => Date = () => new Date(),
+  ) {
+    this.specs = specs;
+    this.files = files;
+    this.now = now;
+  }
 
   /**
    * Read a workflow spec from disk through the cache. Returns the

@@ -186,6 +186,8 @@ function callerFrame(stack: string | undefined): string {
 }
 
 export class SqliteSessionRecords implements SessionRecords {
+  private readonly db: Database.Database;
+  private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined;
   restoreBindingName(seat: NodeId): SessionName | null {
     return (this.db.prepare("SELECT tmux_session FROM bindings WHERE node_id = ?").get(seat) as { tmux_session: SessionName | null } | undefined)?.tmux_session ?? null;
   }
@@ -217,7 +219,9 @@ export class SqliteSessionRecords implements SessionRecords {
   /** `watchdogObserver` is read at each registration, not once: the composition root builds the observer after these records (it needs them for its
    *  jobs repository), so it hands a thunk that answers undefined until the observer exists. */
   readonly sessionNameLookup: import("../domain/session-name-lookup.js").SessionNameLookup;
-  constructor(private readonly db: Database.Database, private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {
+  constructor(db: Database.Database, watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {
+    this.db = db;
+    this.watchdogObserver = watchdogObserver;
     this.sessionNameLookup = new SqliteSessionNameLookup(db);
     bindSqliteConnection(this, db);
   }

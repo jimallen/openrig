@@ -6,13 +6,15 @@ import type { SessionName } from "../domain/session-name.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteReviewRecords implements ReviewRecords {
+  private readonly db: Database.Database;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     collaborators?: {
       queueItems: QueueItems;
       queueTransitions: QueueTransitions;
     },
   ) {
+    this.db = db;
     if (collaborators) {
       if (!sqliteConnectionOf(collaborators.queueItems).sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
       if (!sqliteConnectionOf(collaborators.queueTransitions).sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue transitions must share the same db handle");

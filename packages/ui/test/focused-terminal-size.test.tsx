@@ -11,12 +11,14 @@ import { render, cleanup, act } from "@testing-library/react";
 const instances: MockWS[] = [];
 
 class MockWS {
+  public url: string;
   readyState = 1;
   onopen: ((evt?: unknown) => void) | null = null;
   onclose: ((evt: { code: number; reason: string }) => void) | null = null;
   onmessage: ((evt: { data: unknown }) => void) | null = null;
   onerror: (() => void) | null = null;
-  constructor(public url: string) {
+  constructor(url: string) {
+    this.url = url;
     instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }

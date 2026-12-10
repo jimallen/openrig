@@ -74,11 +74,14 @@ export interface SweepResult {
 }
 
 export class SlackOutboundDriver {
+  private readonly deps: OutboundDriverDeps;
   private readonly inflight = new Set<string>();
   private timer: ReturnType<typeof setInterval> | undefined;
   private sweeping = false;
 
-  constructor(private readonly deps: OutboundDriverDeps) {}
+  constructor(deps: OutboundDriverDeps) {
+    this.deps = deps;
+  }
 
   /** Seed inflight from the durable buffer (restart no-double-dispatch), then start the poll. */
   start(): void {

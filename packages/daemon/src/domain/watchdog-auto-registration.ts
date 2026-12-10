@@ -12,12 +12,16 @@ const POLICY = "idle-gate-qitem";
 const REGISTRAR = "daemon@kernel";
 
 export class WatchdogAutoRegistrationError extends Error {
+  public readonly code: "target_mismatch" | "missing";
+  public readonly details: Record<string, unknown>;
   constructor(
-    public readonly code: "target_mismatch" | "missing",
+    code: "target_mismatch" | "missing",
     message: string,
-    public readonly details: Record<string, unknown>,
+    details: Record<string, unknown>,
   ) {
     super(`${code}: ${message}`);
+    this.code = code;
+    this.details = details;
     this.name = "WatchdogAutoRegistrationError";
   }
 }
@@ -43,9 +47,11 @@ export function formatWatchdogRegistrationError(error: unknown): string {
  * creation remains fail-isolated from this additive supervision layer.
  */
 export class WatchdogAutoRegistration {
+  private readonly deps: WatchdogAutoRegistrationDeps;
   private readonly warn: (message: string) => void;
 
-  constructor(private readonly deps: WatchdogAutoRegistrationDeps) {
+  constructor(deps: WatchdogAutoRegistrationDeps) {
+    this.deps = deps;
     this.warn = deps.warn ?? ((message) => console.warn(message));
   }
 

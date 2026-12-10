@@ -20,7 +20,11 @@ function activitySession(row: SessionRow & { session_name: SessionName }): Activ
 }
 
 export class SqliteAgentActivitySessions implements AgentActivitySessions {
-  constructor(private readonly db: Database.Database, private readonly sessionNames: SessionNameLookup) {
+  private readonly db: Database.Database;
+  private readonly sessionNames: SessionNameLookup;
+  constructor(db: Database.Database, sessionNames: SessionNameLookup) {
+    this.db = db;
+    this.sessionNames = sessionNames;
     if (!sqliteConnectionOf(sessionNames).sharesConnectionWith(db)) throw new Error("AgentActivityStore: session names must share the same database connection");
   }
 

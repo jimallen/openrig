@@ -14,6 +14,7 @@ export interface NotifyDrainStatus {
 /** Committed-before-heard and delivered-through: subscribers hear committed rows once,
  * in sequence, and the watermark covers every row delivered or poisoned through it. */
 export class EventBus {
+  private readonly log: RigEventLog;
   private subscribers = new Set<Subscriber>();
   private drainingNotifyRows = false;
   private notifyingSubscribers = false;
@@ -29,7 +30,8 @@ export class EventBus {
     return this.subscribers.size;
   }
 
-  constructor(private readonly log: RigEventLog) {
+  constructor(log: RigEventLog) {
+    this.log = log;
     this.notifyDrainStatus = {
       state: "healthy",
       watermark: this.maxSeq(),

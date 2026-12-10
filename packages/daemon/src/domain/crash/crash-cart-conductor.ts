@@ -50,7 +50,10 @@ export interface RestoreConductorDeps {
 }
 
 export class RestoreConductor {
-  constructor(private readonly deps: RestoreConductorDeps) {}
+  private readonly deps: RestoreConductorDeps;
+  constructor(deps: RestoreConductorDeps) {
+    this.deps = deps;
+  }
 
   /** Restore the fleet, kernel-first, best-effort, honoring stop-before-next-rig cancel.
    *  Returns the ordered per-rig sequence (Atom C aggregates it into the FleetRollup). */

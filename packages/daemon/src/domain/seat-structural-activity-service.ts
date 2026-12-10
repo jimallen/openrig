@@ -55,6 +55,11 @@ export const STRUCTURAL_SNAPSHOT_MAX_AGE_MS = 500;
  *         a storm. A kill-backed capture primitive (bounded abort) is a tmux-adapter follow-on.
  */
 export class SeatStructuralActivityService {
+  private readonly tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot">>;
+  private readonly now: () => Date;
+  private readonly captureLines: number;
+  private readonly staleAfterMs: number;
+  private composerParsers?: RuntimePaneComposerParsers;
   private readonly latestBySession = new Map<string, StructuralObservation>();
   /** For the idle skip (OF-176), per cached observation: when its capture was ISSUED (epoch ms; the pane was read no
    *  earlier, so output after this instant cannot be older than it), and which window/pane `=<session>:` resolved to. */
@@ -66,12 +71,18 @@ export class SeatStructuralActivityService {
     | null = null;
 
   constructor(
-    private readonly tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot">>,
-    private readonly now: () => Date = () => new Date(),
-    private readonly captureLines: number = 20,
-    private readonly staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,
-    private composerParsers?: RuntimePaneComposerParsers,
-  ) {}
+    tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot">>,
+    now: () => Date = () => new Date(),
+    captureLines: number = 20,
+    staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,
+    composerParsers?: RuntimePaneComposerParsers,
+  ) {
+    this.tmuxAdapter = tmuxAdapter;
+    this.now = now;
+    this.captureLines = captureLines;
+    this.staleAfterMs = staleAfterMs;
+    this.composerParsers = composerParsers;
+  }
 
   /** Attach runtime-dispatched pane composer parsers once the composition root assembles runtimeAdapterMap. */
   attachPaneComposerParsers(parsers: RuntimePaneComposerParsers): void {

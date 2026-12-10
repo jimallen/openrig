@@ -65,12 +65,18 @@ export interface WalkPiece {
 }
 
 class GuidedWalkRefusalError extends Error {
+  readonly status: number;
+  readonly payload: unknown;
+  readonly partial?: Record<string, unknown>;
   constructor(
-    readonly status: number,
-    readonly payload: unknown,
-    readonly partial?: Record<string, unknown>,
+    status: number,
+    payload: unknown,
+    partial?: Record<string, unknown>,
   ) {
     super(formatHumanRefusal(payload, status));
+    this.status = status;
+    this.payload = payload;
+    this.partial = partial;
     this.name = "GuidedWalkRefusalError";
   }
 }

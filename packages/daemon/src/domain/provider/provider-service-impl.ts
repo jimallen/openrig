@@ -59,10 +59,13 @@ export interface ProviderServiceImplDeps {
 }
 
 export class ProviderServiceImpl implements ProviderService {
+  private readonly deps: ProviderServiceImplDeps;
   /** The last explicit refresh's login per seat-owned Claude home, in memory (a read never starts a native probe). */
   private readonly claudeHomeLogins = new Map<string, ClaudeHomeLogin>();
 
-  constructor(private readonly deps: ProviderServiceImplDeps) {}
+  constructor(deps: ProviderServiceImplDeps) {
+    this.deps = deps;
+  }
 
   getReadModel(): Promise<FourBlockReadModel> {
     const env = this.deps.env;

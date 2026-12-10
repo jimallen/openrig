@@ -45,9 +45,12 @@ export interface BlockedSeatNoticesDeps {
 }
 
 export class BlockedSeatNotices {
+  private readonly deps: BlockedSeatNoticesDeps;
   /** (head, destination) pairs already carried by this process, for heads still open. The teller's id holds the invariant across restarts. */
   private told = new Set<string>();
-  constructor(private readonly deps: BlockedSeatNoticesDeps) {}
+  constructor(deps: BlockedSeatNoticesDeps) {
+    this.deps = deps;
+  }
 
   /** One look at every seat with an open message. Never throws: a notice that could not be carried is tried again on the next pass. */
   async pass(): Promise<void> {

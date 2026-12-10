@@ -14,8 +14,10 @@ const REPLACE_KEY_CHARS = /^[A-Za-z0-9._:@/-]+$/;
 export type ReplaceKeyRefusal = "replace_key_empty" | "replace_key_too_long" | "replace_key_charset";
 
 export class ReplaceKeyError extends Error {
-  constructor(readonly code: ReplaceKeyRefusal, message: string) {
+  readonly code: ReplaceKeyRefusal;
+  constructor(code: ReplaceKeyRefusal, message: string) {
     super(message);
+    this.code = code;
     this.name = "ReplaceKeyError";
   }
 }

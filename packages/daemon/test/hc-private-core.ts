@@ -15,6 +15,7 @@ export const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" })
 /** A core of the test's own: its own HOME, session and XDG paths, so the host's core and the app are never contacted.
  *  Every pid this signals is read from this core's own `server.status` and checked against its environment first. */
 export class PrivateCore {
+  private readonly hc: string;
   readonly root: string;
   readonly env: NodeJS.ProcessEnv;
   readonly socketPath: string;
@@ -25,7 +26,8 @@ export class PrivateCore {
   private readonly guard: PrivateCoreGuard;
 
   /** `hc` is the binary on PATH; a test of this harness passes a stand-in. */
-  constructor(tag: string, extraEnv: NodeJS.ProcessEnv = {}, private readonly hc: string = HC) {
+  constructor(tag: string, extraEnv: NodeJS.ProcessEnv = {}, hc: string = HC) {
+    this.hc = hc;
     this.root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`));
     registerPrivateHcRoot(this.root);
     this.env = {

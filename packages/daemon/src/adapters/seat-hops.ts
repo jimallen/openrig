@@ -348,10 +348,12 @@ function stagedLongPaste(message: SeatMessage, rows: Pick<HopRows, "nonceOf" | "
 
 /** The socket where a seat is eligible (a person's draft stays untouched, M3), the paste where it is not. `decideClaudeRetry` decides. */
 export class ClaudeSeatHop implements LastHop {
+  private readonly deps: ClaudeHopDeps;
   private readonly now: () => number;
   private readonly spoolRoute: boolean;
   private readonly inlineAfterMs: number;
-  constructor(private readonly deps: ClaudeHopDeps) {
+  constructor(deps: ClaudeHopDeps) {
+    this.deps = deps;
     this.now = deps.now ?? Date.now;
     this.spoolRoute = deps.spoolRoute ?? CLAUDE_SPOOL_ROUTE;
     this.inlineAfterMs = deps.inlineAfterMs ?? LONG_INLINE_AFTER_MS;
@@ -570,9 +572,13 @@ function changedOccupant(previous: SocketHold["identity"], current: SocketHold["
 }
 
 export class CodexSeatHop implements LastHop {
+  private readonly deps: CodexHopDeps;
   private readonly hop: CodexPasteHop;
   private readonly pendingSocket = new Map<string, Map<string, SocketHold>>();
-  constructor(private readonly deps: CodexHopDeps) { this.hop = new CodexPasteHop(deps.client, deps.input, undefined, new HcComposerScreen(deps.client)); }
+  constructor(deps: CodexHopDeps) {
+    this.deps = deps;
+    this.hop = new CodexPasteHop(deps.client, deps.input, undefined, new HcComposerScreen(deps.client));
+  }
 
   async attempt(whole: SeatMessage): Promise<LastHopResult> {
     const text = markedText(whole, this.deps.rows);
@@ -743,7 +749,10 @@ export function runnerReadsInput(state: Pick<PiRunnerState, "ready" | "launchId"
 /** Pi and OMP: a paste the runner's gate reads. Pi refusing a prompt (M6: during compaction) clears the runner's intent, so the next
  *  attempt passes: the pump's retry is the answer, and nothing here needs to know about compaction. */
 export class PiSeatHop implements LastHop {
-  constructor(private readonly deps: PiHopDeps) {}
+  private readonly deps: PiHopDeps;
+  constructor(deps: PiHopDeps) {
+    this.deps = deps;
+  }
 
   attempt(message: SeatMessage): Promise<LastHopResult> {
     const text = markedText(message, this.deps.rows);

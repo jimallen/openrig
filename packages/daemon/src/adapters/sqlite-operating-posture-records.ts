@@ -6,14 +6,16 @@ import type { WorkflowInstances } from "../domain/workflow/workflow-instances.js
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteOperatingPostureRecords implements OperatingPostureRecords {
+  private readonly db: Database.Database;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     collaborators?: {
       sessionNames: SessionNameLookup;
       items: QueueItems;
       workflowInstances: WorkflowInstances;
     },
   ) {
+    this.db = db;
     if (collaborators) {
       if (!sqliteConnectionOf(collaborators.sessionNames).sharesConnectionWith(db)) throw new Error("OperatingPostureService: session names must read the same database connection as db");
       if (!sqliteConnectionOf(collaborators.items).sharesConnectionWith(db)) throw new Error("OperatingPostureService: items must read the same database connection as db");

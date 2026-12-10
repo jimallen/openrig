@@ -18,6 +18,7 @@ interface RecoveryOptions {
 /** One owner across socket generations. Stop fences admission and checkpoint writes;
  * already admitted I/O remains owned until it settles (no timeout/unlock race). */
 export class ChannelRecovery {
+  private readonly opts: RecoveryOptions;
   private readonly store: ChannelCoverageStore;
   private readonly now: () => number;
   private coverage?: ChannelCoverage;
@@ -29,7 +30,8 @@ export class ChannelRecovery {
   private accepted = 0;
   private deadLettered = 0;
 
-  constructor(private readonly opts: RecoveryOptions) {
+  constructor(opts: RecoveryOptions) {
+    this.opts = opts;
     this.now = opts.now ?? Date.now;
     this.store = opts.store;
   }

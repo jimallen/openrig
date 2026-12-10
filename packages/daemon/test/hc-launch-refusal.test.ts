@@ -25,8 +25,14 @@ const noHolder: Status = { version: "0.1.15", holder: null, holders: [] };
 const withHolder: Status = { version: "0.1.15", holder: { pid: 1, terminals: 1, current: true, instance: "i" }, holders: [{ pid: 1 }] };
 
 class FakeClient extends HcClient {
+  private readonly runError: Error;
+  private readonly status: Status | Error;
   calls: string[] = [];
-  constructor(private readonly runError: Error, private readonly status: Status | Error) { super("/nonexistent"); }
+  constructor(runError: Error, status: Status | Error) {
+    super("/nonexistent");
+    this.runError = runError;
+    this.status = status;
+  }
   override call<T>(method: string): Promise<T> {
     this.calls.push(method);
     if (method === "terminal.run") return Promise.reject(this.runError);

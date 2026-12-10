@@ -87,7 +87,10 @@ export function applyHeldLaunchIdentity(records: SessionRecords, ledger: LaunchL
 /** The one object the launch paths (NodeLauncher, SeatHandoverService) and the hook route share: the records, the ledger and the id source, built once in the composition root. Sharing one instance
  *  is the point: a reserve that lands in one ledger while the consume reads another is a silent split brain (the hook would read as "foreign" and be written nowhere). */
 export class LaunchGenerations {
-  constructor(private readonly deps: { records: SessionRecords; ledger: LaunchLedger; ids: LaunchIdSource }) {}
+  private readonly deps: { records: SessionRecords; ledger: LaunchLedger; ids: LaunchIdSource };
+  constructor(deps: { records: SessionRecords; ledger: LaunchLedger; ids: LaunchIdSource }) {
+    this.deps = deps;
+  }
 
   /** The records port backing this launch ledger's tenure checks. */
   get records(): SessionRecords {

@@ -35,9 +35,21 @@ function scope(value: unknown): asserts value is HealthScope {
   const s = object(value, ["type", ...fields]); fields.forEach((f) => text(s[f]));
 }
 export class HealthCheckpointSource implements HealthObservationSource {
+  private readonly files: HealthCheckpointFiles;
+  private readonly evidence: HealthEvidenceFiles;
+  private readonly queue: QueueRepository;
+  private readonly policy: HealthPolicyStore;
+  private readonly now: () => string;
+  private readonly workspace: string;
   readonly name = "health-checkpoints";
   readonly detectors = ["process.ceremony-amplification"];
-  constructor(private readonly files: HealthCheckpointFiles, private readonly evidence: HealthEvidenceFiles, home: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly now = () => new Date().toISOString(), private readonly workspace = join(home, "workspace")) {
+  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, now = () => new Date().toISOString(), workspace = join(home, "workspace")) {
+    this.files = files;
+    this.evidence = evidence;
+    this.queue = queue;
+    this.policy = policy;
+    this.now = now;
+    this.workspace = workspace;
   }
   private validate(value: unknown, allowDerive = false): HealthCheckpoint {
     const c = object(value, ["schema", "lineageQitemId", "scope", "startedAt", "observedAt", "transitionIds", "productOutcomes", "productCensusRef", "boundedAuthority", "authorityPaths", ...["includeHandoffs", "sdlc"].filter((key) => Object.hasOwn(value ?? {}, key))]);

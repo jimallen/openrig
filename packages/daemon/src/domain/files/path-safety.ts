@@ -37,12 +37,16 @@ export interface AllowlistRoot {
 }
 
 export class FilePathSafetyError extends Error {
+  public readonly code: "root_unknown" | "path_escape" | "path_invalid" | "path_protected" | "stat_failed" | "not_a_file" | "not_a_directory";
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: "root_unknown" | "path_escape" | "path_invalid" | "path_protected" | "stat_failed" | "not_a_file" | "not_a_directory",
+    code: "root_unknown" | "path_escape" | "path_invalid" | "path_protected" | "stat_failed" | "not_a_file" | "not_a_directory",
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "FilePathSafetyError";
   }
 }
@@ -315,13 +319,22 @@ export interface ProtectedPathOptions {
 }
 
 export class PathSafety {
+  readonly allowlist: AllowlistRoot[];
+  private readonly resolution: PathResolution;
+  /** workspaces-lxf5 R5: refused under every root. Required, so no surface leaves the instance's credential files out by omission. */
+  private readonly protectedPaths: ProtectedPathsInput;
+  private readonly options: ProtectedPathOptions;
   constructor(
-    readonly allowlist: AllowlistRoot[],
-    private readonly resolution: PathResolution,
-    /** workspaces-lxf5 R5: refused under every root. Required, so no surface leaves the instance's credential files out by omission. */
-    private readonly protectedPaths: ProtectedPathsInput,
-    private readonly options: ProtectedPathOptions = {},
-  ) {}
+    allowlist: AllowlistRoot[],
+    resolution: PathResolution,
+    protectedPaths: ProtectedPathsInput,
+    options: ProtectedPathOptions = {},
+  ) {
+    this.allowlist = allowlist;
+    this.resolution = resolution;
+    this.protectedPaths = protectedPaths;
+    this.options = options;
+  }
 
   /** The canonical roots from a raw `name:/abs/path,...` string, resolved against `resolution` once. */
   static fromRaw(raw: string, resolution: PathResolution, protectedPaths: ProtectedPathsInput, options: ProtectedPathOptions = {}): PathSafety {

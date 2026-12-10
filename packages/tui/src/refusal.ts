@@ -62,7 +62,11 @@ export function parseJsonRefusalDocument(
 }
 
 export class DaemonRefusalError extends Error {
-  constructor(readonly refusal: DaemonRefusal, readonly freshAllowed?: boolean) {
+  readonly refusal: DaemonRefusal;
+  readonly freshAllowed?: boolean;
+  constructor(refusal: DaemonRefusal, freshAllowed?: boolean) {
     super(formatRefusalMessage(refusal));
+    this.refusal = refusal;
+    this.freshAllowed = freshAllowed;
   }
 }

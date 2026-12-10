@@ -33,9 +33,11 @@ const hostOf = (adapter: TmuxAdapter) => fixedHostEnvironment({ hostKind: adapte
 
 /** A seat host of the given kind that answers `probeSession` as scripted. Its collapsed `hasSession` says false, as hc's does. */
 class ScriptedHost extends TmuxAdapter {
+  private readonly answer: SessionProbe;
   override readonly hostKind: "tmux" | "hc";
-  constructor(kind: "tmux" | "hc", private readonly answer: SessionProbe) {
+  constructor(kind: "tmux" | "hc", answer: SessionProbe) {
     super(() => Promise.reject(new Error("stand-in: no exec")), undefined, () => Promise.reject(new Error("stand-in: no exec")));
+    this.answer = answer;
     this.hostKind = kind;
   }
   override probeSession(): Promise<SessionProbe> { return Promise.resolve(this.answer); }

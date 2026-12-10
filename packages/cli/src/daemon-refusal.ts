@@ -242,8 +242,10 @@ export function printJsonRefusal(
 
 /** Typed error carrying a guided `/healthz` refusal from a throw-based `getDaemonStatus` helper (workspaces-ob79.5). */
 export class GuidedHealthRefusalError extends Error {
-  constructor(readonly refusal: Record<string, unknown>, message: string) {
+  readonly refusal: Record<string, unknown>;
+  constructor(refusal: Record<string, unknown>, message: string) {
     super(message);
+    this.refusal = refusal;
     this.name = "GuidedHealthRefusalError";
   }
 }

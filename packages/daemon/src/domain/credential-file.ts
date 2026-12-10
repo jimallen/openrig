@@ -51,8 +51,12 @@ export interface CredentialFileReader {
  * seeding failure stops the launch too, under its own code). The message names the file and the fix.
  */
 export class CredentialFileRefusedError extends Error {
-  constructor(readonly file: string, readonly problem: CredentialFileProblem, message: string) {
+  readonly file: string;
+  readonly problem: CredentialFileProblem;
+  constructor(file: string, problem: CredentialFileProblem, message: string) {
     super(message);
+    this.file = file;
+    this.problem = problem;
     this.name = "CredentialFileRefusedError";
   }
 }
@@ -452,8 +456,10 @@ export interface GuardedFileOps extends CredentialFileOps {
  *  rewriteGuardedFileWith returns it as the "swapped_during_write" refusal. It IS a credential refusal (verify-sec2, ct2 F1): a launcher
  *  that seeds a seat home through writeReplacingWith stops on it, as on any refusal, instead of launching on the shared home. */
 export class GuardedWriteSwappedError extends CredentialFileRefusedError {
-  constructor(readonly target: string) {
+  readonly target: string;
+  constructor(target: string) {
     super(target, "swapped_during_write", `${target} was replaced while it was written (another entry was swapped in at OpenRig's temp name, or a second name was linked to the new file); OpenRig did not write through it and left it as it is`);
+    this.target = target;
     this.name = "GuardedWriteSwappedError";
   }
 }

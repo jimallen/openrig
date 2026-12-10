@@ -133,6 +133,8 @@ interface BindingRow {
 }
 
 export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
+  private readonly db: Database.Database;
+  private readonly seats: SqliteSeatReader;
   restoreSpecVersion(node: NodeId): string | null {
     return (this.db.prepare("SELECT resolved_spec_version AS version FROM nodes WHERE id = ?").get(node) as { version: string | null } | undefined)?.version ?? null;
   }
@@ -149,7 +151,9 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
    * must read the same connection: one on another would answer from a different moment than the rows it gates (workspaces-apx4, the
    * guard that was SeatInventoryService's, text unchanged).
    */
-  constructor(private readonly db: Database.Database, private readonly seats: SqliteSeatReader) {
+  constructor(db: Database.Database, seats: SqliteSeatReader) {
+    this.db = db;
+    this.seats = seats;
     requireSameConnection(db, seats, "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)");
     bindSqliteConnection(this, db);
   }

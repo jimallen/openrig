@@ -34,6 +34,8 @@ function errorText(candidates: unknown[]): string {
 }
 
 export class ModelErrorLoopTracker {
+  private readonly runtime: RunnerRuntime;
+  private readonly now: () => string;
   private failures: number[] = [];
   private loop: PiModelErrorLoop | null = null;
   private turnOpen = false;
@@ -48,7 +50,10 @@ export class ModelErrorLoopTracker {
   private runSince: string | null = null;
   private lastFailure: { at: string; error: string } | null = null;
 
-  constructor(private readonly runtime: RunnerRuntime, private readonly now: () => string) {}
+  constructor(runtime: RunnerRuntime, now: () => string) {
+    this.runtime = runtime;
+    this.now = now;
+  }
 
   get current(): PiModelErrorLoop | null { return this.loop; }
 

@@ -112,6 +112,8 @@ type Pending = { piSessionId: string; entryId: string; generationId: string; att
 type Unposted = { piSessionId: string; charge: PiProviderCharge; posts: number };
 
 export class OpenRouterChargeLookup {
+  private readonly io: ChargeLookupIo;
+  private readonly retryDelaysMs: number[];
   private readonly queue: Pending[] = [];
   /** Keys queued, being looked up, or finished (stored by the daemon). */
   private readonly known = new Set<string>();
@@ -119,7 +121,10 @@ export class OpenRouterChargeLookup {
   private running = false;
   private flushScheduled = false;
 
-  constructor(private readonly io: ChargeLookupIo, private readonly retryDelaysMs = RETRY_DELAYS_MS) {}
+  constructor(io: ChargeLookupIo, retryDelaysMs = RETRY_DELAYS_MS) {
+    this.io = io;
+    this.retryDelaysMs = retryDelaysMs;
+  }
 
   private delay(attempt: number): number {
     return this.retryDelaysMs[Math.min(attempt - 1, this.retryDelaysMs.length - 1)] ?? 60_000;

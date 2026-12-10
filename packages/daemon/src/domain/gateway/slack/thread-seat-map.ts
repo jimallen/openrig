@@ -61,10 +61,15 @@ function publicMapping(row: StoredThreadMapping | null): ThreadMapping | null {
 }
 
 export class ThreadSeatMap {
+  private readonly mappings: ThreadSeatMappings;
+  private readonly now: () => Date;
   constructor(
-    private readonly mappings: ThreadSeatMappings,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    mappings: ThreadSeatMappings,
+    now: () => Date = () => new Date(),
+  ) {
+    this.mappings = mappings;
+    this.now = now;
+  }
 
   private currentInstant(): Instant {
     const date = this.now();

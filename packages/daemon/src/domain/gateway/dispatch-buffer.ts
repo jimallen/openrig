@@ -46,8 +46,10 @@ function writeState(path: string, state: BufferState, files: DispatchBufferFiles
 /** The durable gateway dispatch buffer. Restart-surviving: `pending()` reads from disk.
  *  Idempotent on decisionId — enqueuing the same decisionId twice keeps ONE record. */
 export class DispatchBuffer {
+  private readonly files: DispatchBufferFiles;
   private readonly path: string;
-  constructor(home: string, private readonly files: DispatchBufferFiles) {
+  constructor(home: string, files: DispatchBufferFiles) {
+    this.files = files;
     this.path = dispatchBufferPath(home);
   }
 

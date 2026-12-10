@@ -5,8 +5,12 @@ export type HcHandler = (params: Record<string, unknown>) => unknown;
 /** An HcClient that answers from a table of handlers, in place of a core, and records every call. A handler throws what the real client
  *  would throw. The one cast is the generic return of `call`, which the real client also makes from parsed JSON. */
 export class FakeHc extends HcClient {
+  private readonly handlers: Record<string, HcHandler>;
   calls: { method: string; params: Record<string, unknown> }[] = [];
-  constructor(private readonly handlers: Record<string, HcHandler>) { super("/nonexistent"); }
+  constructor(handlers: Record<string, HcHandler>) {
+    super("/nonexistent");
+    this.handlers = handlers;
+  }
   override async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push({ method, params });
     const handler = this.handlers[method];

@@ -16,7 +16,10 @@ function yieldToLoop(): Promise<void> {
  * quiet-skip lanes gated behind explicit policy flags (default false).
  */
 export class RetentionSweepService {
-  constructor(private readonly port: StorageRetentionPort) {}
+  private readonly port: StorageRetentionPort;
+  constructor(port: StorageRetentionPort) {
+    this.port = port;
+  }
 
   dryRun(policy: RetentionPolicy, nowIso: string): RetentionDryRunReport {
     const plan = planRetentionCutoffs(policy, nowIso);

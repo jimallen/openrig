@@ -119,11 +119,16 @@ export function userMessageText(message: { content?: unknown } | undefined): str
 }
 
 export class SeatGateStore {
+  private readonly path: string;
+  private readonly now: () => string;
   private state = new Map<string, "intent" | "seen">();
   private intents: GateIntent[] = [];
   private poisoned = false;
 
-  private constructor(private readonly path: string, private readonly now: () => string) {}
+  private constructor(path: string, now: () => string) {
+    this.path = path;
+    this.now = now;
+  }
 
   /** Load the log, cutting a torn last line so the next append starts clean. A log that cannot be read leaves a store that refuses
    *  every marked block: dropping out of the gate would hand the agent its markers and its repeats. */

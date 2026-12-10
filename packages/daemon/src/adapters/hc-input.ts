@@ -154,6 +154,9 @@ export function paneShellOf(terminal: Pick<HcTerminal, "foreground" | "argv">): 
 }
 
 export class HcInput {
+  private readonly client: HcClient;
+  private readonly attach: HcAttachOpener;
+  private readonly options: HcInputOptions;
   private readonly fileOps: TmuxFileOps;
   /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
   private readonly stagedLaunches = new Map<string, string>();
@@ -161,10 +164,13 @@ export class HcInput {
   private readonly timing: Required<Pick<HcInputOptions, "deliveryTimeoutMs" | "paintSettleMs" | "paintMaxMs" | "paintFirstMs">>;
 
   constructor(
-    private readonly client: HcClient,
-    private readonly attach: HcAttachOpener = new HcAttach(),
-    private readonly options: HcInputOptions = {},
+    client: HcClient,
+    attach: HcAttachOpener = new HcAttach(),
+    options: HcInputOptions = {},
   ) {
+    this.client = client;
+    this.attach = attach;
+    this.options = options;
     this.fileOps = options.fileOps ?? defaultTmuxFileOps();
     this.heldSends = options.heldSends ?? sharedHeldSends;
     this.timing = {
@@ -392,6 +398,7 @@ function typedPathArg(path: string): string {
  *  the caller makes once the attach has OPENED (workspaces-jd09): armed at construction it also counted the attach handshake, so a slow
  *  handshake (a loaded host) spent the whole budget and a terminal that was about to paint was refused as "painted nothing". */
 class Paint {
+  private readonly timing: { paintSettleMs: number; paintMaxMs: number; paintFirstMs: number };
   private chunks: Buffer[] = [];
   private first: NodeJS.Timeout | null = null;
   private quiet: NodeJS.Timeout | null = null;
@@ -401,7 +408,9 @@ class Paint {
   private release!: (seen: boolean) => void;
   private readonly done = new Promise<boolean>((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
 
-  constructor(private readonly timing: { paintSettleMs: number; paintMaxMs: number; paintFirstMs: number }) {}
+  constructor(timing: { paintSettleMs: number; paintMaxMs: number; paintFirstMs: number }) {
+    this.timing = timing;
+  }
 
   /** Starts the first-paint clock: no frame within `paintFirstMs` of now settles it as nothing painted. A frame that already came, or an
    *  end that already settled it, leaves nothing to wait for. */

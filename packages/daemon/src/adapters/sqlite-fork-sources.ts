@@ -6,9 +6,16 @@ import { discoverResumeToken } from "../domain/agent-images/resume-token-discove
 import type { DiscoveryOutcome, ForkSources, ForkSourceShape } from "../domain/agent-images/fork-sources.js";
 
 export class SqliteForkSources implements ForkSources {
+  private readonly db: Database.Database;
+  private readonly sessions: Pick<SessionRecords, "sessionByName">;
   private readonly sessionNames: SqliteSessionNameLookup;
   private readonly resumeFacts: SqliteResumeTokenFacts;
-  constructor(private readonly db: Database.Database, private readonly sessions: Pick<SessionRecords, "sessionByName">) { this.sessionNames = new SqliteSessionNameLookup(db); this.resumeFacts = new SqliteResumeTokenFacts(db, this.sessionNames); }
+  constructor(db: Database.Database, sessions: Pick<SessionRecords, "sessionByName">) {
+    this.db = db;
+    this.sessions = sessions;
+    this.sessionNames = new SqliteSessionNameLookup(db);
+    this.resumeFacts = new SqliteResumeTokenFacts(db, this.sessionNames);
+  }
   source(sourceSession: string): ForkSourceShape | null {
     // SELECT * keeps older databases without newer optional columns readable.
     const latest = this.sessions.sessionByName(sourceSession);

@@ -151,8 +151,13 @@ export function readContainedVendoredFileWithMode(deps: VendoredReadDeps, realRo
 
 /** Running total of the bytes one folder contributes; refuses past VENDORED_TREE_MAX_BYTES. */
 export class VendoredTreeBudget {
+  private readonly label: string;
+  private readonly maxBytes: number;
   private total = 0;
-  constructor(private readonly label: string, private readonly maxBytes: number = VENDORED_TREE_MAX_BYTES) {}
+  constructor(label: string, maxBytes: number = VENDORED_TREE_MAX_BYTES) {
+    this.label = label;
+    this.maxBytes = maxBytes;
+  }
   take(bytes: number): void {
     this.total += bytes;
     if (this.total > this.maxBytes) {

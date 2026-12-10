@@ -116,10 +116,12 @@ export type MessageLedgerOutbox = Pick<
 >;
 
 export class MessageLedger {
+  private readonly storage: MessageLedgerStorage;
   private readonly outbox: MessageLedgerOutbox;
   private readonly hasTable: boolean;
 
-  constructor(private readonly storage: MessageLedgerStorage, outbox: MessageLedgerOutbox) {
+  constructor(storage: MessageLedgerStorage, outbox: MessageLedgerOutbox) {
+    this.storage = storage;
     this.outbox = outbox;
     this.hasTable = storage.hasTable;
   }

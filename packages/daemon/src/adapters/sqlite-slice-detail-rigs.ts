@@ -6,14 +6,16 @@ import type { WorkflowStepTrails } from "../domain/workflow/workflow-step-trails
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteSliceDetailRigs implements SliceDetailRigs {
+  private readonly db: Database.Database;
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     collaborators?: {
       workflowInstances?: WorkflowInstances;
       workflowStepTrails?: WorkflowStepTrails;
       items: QueueItems;
     },
   ) {
+    this.db = db;
     if (collaborators) {
       if (collaborators.workflowInstances && !sqliteConnectionOf(collaborators.workflowInstances).sharesConnectionWith(db)) {
         throw new Error("SliceDetailProjector: workflowInstances must read the same database connection as db");

@@ -38,10 +38,15 @@ export function parseStatStartTicks(stat: string): number | null {
 }
 
 export class LinuxProcStartClock implements ProcessStartClock {
+  private readonly io: LinuxProcStartClockIo;
+  private readonly store: BootInstantStore | null;
   private bootMs: number | null = null;
   private bootId: string | null | undefined;
 
-  constructor(private readonly io: LinuxProcStartClockIo = nodeIo, private readonly store: BootInstantStore | null = null) {}
+  constructor(io: LinuxProcStartClockIo = nodeIo, store: BootInstantStore | null = null) {
+    this.io = io;
+    this.store = store;
+  }
 
   /** This boot's id, read once (undefined: not read yet; null: unreadable, so nothing is kept or reused). */
   private async currentBootId(): Promise<string | null> {

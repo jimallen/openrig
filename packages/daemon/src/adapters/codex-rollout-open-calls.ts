@@ -39,7 +39,12 @@ export function codexRolloutEvent(line: string): SeatTurnEvent | null {
  * read only, and never throws: no rollout, or one it cannot or will not read, has no open calls.
  */
 export class CodexRolloutOpenCalls implements SeatOpenCallsSource {
-  constructor(private readonly rolloutOf: (sessionName: SessionName) => string | null, private readonly tailBytes = CODEX_ROLLOUT_TAIL_BYTES) {}
+  private readonly rolloutOf: (sessionName: SessionName) => string | null;
+  private readonly tailBytes: number;
+  constructor(rolloutOf: (sessionName: SessionName) => string | null, tailBytes = CODEX_ROLLOUT_TAIL_BYTES) {
+    this.rolloutOf = rolloutOf;
+    this.tailBytes = tailBytes;
+  }
 
   openToolCalls(input: { sessionName?: SessionName | null }): OpenToolCall[] {
     try {

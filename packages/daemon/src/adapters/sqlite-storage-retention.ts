@@ -232,7 +232,10 @@ function maxNum(a: number | null, b: number | null): number | null {
  * with zero TEMP B-TREE sorts.
  */
 export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   private hasTable(table: string): boolean {
     const row = this.db

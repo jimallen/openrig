@@ -53,10 +53,15 @@ interface CodexResumeOptions {
 }
 
 export class CodexResumeAdapter implements CodexSeatResume {
+  private tmux: TmuxAdapter;
+  private options: CodexResumeOptions;
   constructor(
-    private tmux: TmuxAdapter,
-    private options: CodexResumeOptions = {}
-  ) {}
+    tmux: TmuxAdapter,
+    options: CodexResumeOptions = {}
+  ) {
+    this.tmux = tmux;
+    this.options = options;
+  }
 
   canResume(resumeType: string | null, resumeToken: string | null): boolean {
     if (!resumeType || !CODEX_TYPES.has(resumeType)) return false;

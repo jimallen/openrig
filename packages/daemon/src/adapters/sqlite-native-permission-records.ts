@@ -9,7 +9,9 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** The native permission records in the daemon database (workspaces-pocg.15.4): the SQL NativePermissionStore ran before the port. */
 export class SqliteNativePermissionRecords implements NativePermissionRecords {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

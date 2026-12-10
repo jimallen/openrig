@@ -29,10 +29,15 @@ interface AttemptRow {
 }
 
 export class SqliteClassificationAttempts implements ClassificationAttempts {
+  private readonly db: Database.Database;
+  private readonly leases: ClassifierLeases;
   constructor(
-    private readonly db: Database.Database,
-    private readonly leases: ClassifierLeases,
-  ) {}
+    db: Database.Database,
+    leases: ClassifierLeases,
+  ) {
+    this.db = db;
+    this.leases = leases;
+  }
 
   begin(identity: AttemptIdentity, decide: (facts: BeginFacts) => BeginDecision): BeginOutcome {
     return this.db.transaction((): BeginOutcome => {

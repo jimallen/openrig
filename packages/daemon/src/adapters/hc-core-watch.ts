@@ -19,8 +19,10 @@ const RECONNECT_DELAYS_MS = [100, 200, 500, 1_000, 2_000, 5_000];
 /** The core is reachable and wrong for this daemon. The daemon must stop there and not proceed (design section 6):
  *  retrying cannot fix a generation, a version, a swapped core or another state dir's core (core_not_this_instance, workspaces-o9o.165). */
 export class HcCoreRefusedError extends Error {
-  constructor(message: string, readonly kind: "unsupported_generation" | "unsupported_version" | "core_changed" | "core_not_this_instance") {
+  readonly kind: "unsupported_generation" | "unsupported_version" | "core_changed" | "core_not_this_instance";
+  constructor(message: string, kind: "unsupported_generation" | "unsupported_version" | "core_changed" | "core_not_this_instance") {
     super(message);
+    this.kind = kind;
     this.name = "HcCoreRefusedError";
   }
 }
@@ -534,6 +536,7 @@ export type HcWatchState = "idle" | "connecting" | "streaming" | "reconnecting" 
 
 /** The daemon's view of the core: terminals kept current by `events.subscribe`, surviving core restarts and kills. */
 export class HcCoreWatch {
+  private readonly options: HcCoreWatchOptions;
   private current: HcView = EMPTY_HC_VIEW;
   private watchState: HcWatchState = "idle";
   private coreId: string | undefined;
@@ -544,7 +547,8 @@ export class HcCoreWatch {
   private first: { resolve: (state: HcWatchState) => void; reject: (err: unknown) => void } | null = null;
   private heard: number | null = null;
 
-  constructor(private readonly options: HcCoreWatchOptions) {
+  constructor(options: HcCoreWatchOptions) {
+    this.options = options;
     // workspaces-o9o.165: pin the core this instance's state dir names from the start, not the first core that answers, so the
     // calls pinCallsToCore guards are held to it even while the core is down.
     const instance = options.thisInstanceCore?.();

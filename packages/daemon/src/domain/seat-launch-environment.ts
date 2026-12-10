@@ -125,14 +125,29 @@ export function launchExecutable(
  * is reasserted for Codex only; an unset selection retains the pane's defaults.
  */
 export class SeatLaunchEnvironment {
-  constructor(private readonly tmux: SeatTerminal,
-    private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
-    private readonly daemonCwd: string,
-    private readonly files: SeatLaunchEnvironmentFiles,
-    private readonly cliPath?: string,
-    private readonly codexHome?: string,
-    /** How long to wait for a fresh pane's foreground process to be known (see foreground()). */
-    private readonly foregroundWait: { timeoutMs: number; pollMs: number } = { timeoutMs: 3000, pollMs: 100 }) {}
+  private readonly tmux: SeatTerminal;
+  private readonly sessionEnv: Readonly<Record<string, string | undefined>>;
+  private readonly daemonCwd: string;
+  private readonly files: SeatLaunchEnvironmentFiles;
+  private readonly cliPath?: string;
+  private readonly codexHome?: string;
+  /** How long to wait for a fresh pane's foreground process to be known (see foreground()). */
+  private readonly foregroundWait: { timeoutMs: number; pollMs: number };
+  constructor(tmux: SeatTerminal,
+    sessionEnv: Readonly<Record<string, string | undefined>>,
+    daemonCwd: string,
+    files: SeatLaunchEnvironmentFiles,
+    cliPath?: string,
+    codexHome?: string,
+    foregroundWait: { timeoutMs: number; pollMs: number } = { timeoutMs: 3000, pollMs: 100 }) {
+    this.tmux = tmux;
+    this.sessionEnv = sessionEnv;
+    this.daemonCwd = daemonCwd;
+    this.files = files;
+    this.cliPath = cliPath;
+    this.codexHome = codexHome;
+    this.foregroundWait = foregroundWait;
+  }
 
   /** The pane's foreground process name. A fresh hc terminal reports none for its first ~0.5 s, while its login shell starts (measured on
    *  Sparky: null, then zsh), and a launch typed at once read that gap as "no shell" and fell back. Waits, bounded, until a name is known;
@@ -286,7 +301,11 @@ export class SeatLaunchEnvironment {
 
 /** A typed refusal of the launch correction, carrying a fixed reason code and never an environment value. */
 class LaunchCorrectionUnavailable extends Error {
-  constructor(readonly reason: string) { super(reason); }
+  readonly reason: string;
+  constructor(reason: string) {
+    super(reason);
+    this.reason = reason;
+  }
 }
 
 /** The pane's foreground process name as a diagnostic: absent reads "none"; anything but a plain short name reads "other". */

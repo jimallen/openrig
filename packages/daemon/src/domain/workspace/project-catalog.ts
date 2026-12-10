@@ -6,7 +6,13 @@ import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 export type CatalogReader = Pick<FileReader, "exists" | "readBytes" | "realPath">;
 
 export class ProjectReadError extends Error {
-  constructor(readonly code: string, message: string, readonly candidates?: string[]) { super(message); }
+  readonly code: string;
+  readonly candidates?: string[];
+  constructor(code: string, message: string, candidates?: string[]) {
+    super(message);
+    this.code = code;
+    this.candidates = candidates;
+  }
 }
 export function yamlObject(reader: CatalogReader, file: string): Record<string, unknown> {
   try {

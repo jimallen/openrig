@@ -39,8 +39,12 @@ const term = (over: Partial<HcTerminal> = {}): HcTerminal => ({
 });
 
 class FakeClient extends HcClient {
+  private readonly listFails: boolean;
   runs: Record<string, unknown>[] = [];
-  constructor(private readonly listFails = false) { super("/nonexistent"); }
+  constructor(listFails = false) {
+    super("/nonexistent");
+    this.listFails = listFails;
+  }
   override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     if (method === "terminal.run") this.runs.push(params!);
     if (method === "terminal.kill") return Promise.resolve(term({ state: "finished" }) as T);

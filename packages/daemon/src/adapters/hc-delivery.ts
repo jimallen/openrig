@@ -118,10 +118,14 @@ type Observation =
   | { ok: false; kind: "absent" | "finished" | "unreachable"; detail: string };
 
 export class HcDelivery {
+  private readonly client: HcClient;
+  private readonly submitter: HcSubmitter;
   private readonly now: () => number;
   private readonly tokenLines: number;
 
-  constructor(private readonly client: HcClient, private readonly submitter: HcSubmitter, options: HcDeliveryOptions = {}) {
+  constructor(client: HcClient, submitter: HcSubmitter, options: HcDeliveryOptions = {}) {
+    this.client = client;
+    this.submitter = submitter;
     this.now = options.now ?? Date.now;
     this.tokenLines = options.tokenLines ?? TOKEN_HISTORY_LINES;
   }

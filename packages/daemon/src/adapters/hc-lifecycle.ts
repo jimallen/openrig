@@ -57,13 +57,18 @@ function failure(err: unknown, what: string): TmuxResult {
  *  respawn, the label is what follows (design gap 5). With a delivery guard, killSession, respawnPane and signalPaneProcess
  *  run through it as the tmux adapter's do (see `guarded`); the other methods change no seat's program and take no lease. */
 export class HcLifecycle {
+  private readonly client: HcClient;
+  private readonly options: HcLifecycleOptions;
   /** Seats launched and not yet bound, name to node id: the tmux adapter's `freshManaged`. Until the binding commits, the guard
    *  cannot resolve such a seat by its name, and the launch's rollback must still be able to kill it under its lease. */
   private readonly freshManaged = new Map<string, string>();
   /** Probes this adapter made, name to address: the tmux adapter's `freshProbes`. Input goes only to one of these. */
   private readonly freshProbes = new Map<string, string>();
 
-  constructor(private readonly client: HcClient = new HcClient(), private readonly options: HcLifecycleOptions = {}) {}
+  constructor(client: HcClient = new HcClient(), options: HcLifecycleOptions = {}) {
+    this.client = client;
+    this.options = options;
+  }
 
   /** A managed launch made this seat under its lease. */
   noteLaunched(name: string, nodeId: NodeId): void { this.freshManaged.set(name, nodeId); }

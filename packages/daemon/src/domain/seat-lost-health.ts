@@ -55,11 +55,14 @@ export interface SeatLostHealthDeps {
  * an id. A daemon restart starts the episode again.
  */
 export class SeatLostHealthSource implements HealthObservationSource {
+  private readonly deps: SeatLostHealthDeps;
   readonly name = "seat-lost";
   readonly detectors = ["seat.lost"];
   private readonly firstSeen = new Map<string, string>();
 
-  constructor(private readonly deps: SeatLostHealthDeps) {}
+  constructor(deps: SeatLostHealthDeps) {
+    this.deps = deps;
+  }
 
   read(): readonly HealthDetectorObservation[] {
     const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();

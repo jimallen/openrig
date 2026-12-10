@@ -1,8 +1,15 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 
 export class SeatCredentialHealthSource implements HealthObservationSource {
+  private readonly missing: () => readonly string[];
+  private readonly clock: () => Date;
+  private readonly failed: () => readonly string[];
   readonly name = "seat-credential-readiness";
-  constructor(private readonly missing: () => readonly string[], private readonly clock: () => Date = () => new Date(), private readonly failed: () => readonly string[] = () => []) {}
+  constructor(missing: () => readonly string[], clock: () => Date = () => new Date(), failed: () => readonly string[] = () => []) {
+    this.missing = missing;
+    this.clock = clock;
+    this.failed = failed;
+  }
   read(): readonly HealthDetectorObservation[] { return []; }
   coverage(): readonly HealthSourceCoverage[] {
     const seats = this.missing();

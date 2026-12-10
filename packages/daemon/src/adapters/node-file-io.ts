@@ -153,7 +153,10 @@ function writeTemp(tempPath: string, content: string, mode: number | undefined):
 }
 
 export class NodeFileWriter implements FileWriter {
-  constructor(private readonly temporaryPathFor: (target: string) => string = tempPathFor) {}
+  private readonly temporaryPathFor: (target: string) => string;
+  constructor(temporaryPathFor: (target: string) => string = tempPathFor) {
+    this.temporaryPathFor = temporaryPathFor;
+  }
 
   replaceAtomically(target: string, content: string, options: { mode: number; expected: FileSnapshot }): ReplaceResult {
     const tempPath = this.temporaryPathFor(target);

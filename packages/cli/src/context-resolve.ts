@@ -31,8 +31,12 @@ export const WALK_SIZED_THRESHOLD_BYTES = 8_192;
 
 /** A refused context lookup, retaining the daemon's recovery guidance. */
 export class ContextRefusal extends Error {
-  constructor(message: string, readonly body: unknown, readonly status: number) {
+  readonly body: unknown;
+  readonly status: number;
+  constructor(message: string, body: unknown, status: number) {
     super(message);
+    this.body = body;
+    this.status = status;
   }
 }
 

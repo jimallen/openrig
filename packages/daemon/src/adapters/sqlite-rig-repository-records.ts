@@ -67,6 +67,7 @@ function decodeStoredJson(text: string | null): StoredJson {
 }
 
 export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
+  private readonly db: Database.Database;
   setNodeRestorePolicy(node: NodeId, policy: string): void {
     this.db.prepare("UPDATE nodes SET restore_policy = ? WHERE id = ?").run(policy, node);
   }
@@ -82,7 +83,10 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     ).run(spec.restorePolicy, spec.resolvedSpecName, spec.resolvedSpecVersion, spec.resolvedSpecHash, node);
   }
   readonly rigRefs;
-  constructor(private readonly db: Database.Database) { this.rigRefs = dbRigLookup(db); }
+  constructor(db: Database.Database) {
+    this.db = db;
+    this.rigRefs = dbRigLookup(db);
+  }
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;

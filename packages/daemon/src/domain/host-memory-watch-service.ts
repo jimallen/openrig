@@ -86,6 +86,7 @@ export type HostMemorySweepOutcome =
   | { readonly ran: false; readonly reason: "already_running" | "stopped" };
 
 export class HostMemoryWatchService {
+  private readonly ports: HostMemoryWatchPorts;
   private readonly processTable: ProcessTable;
   private readonly intervalMs: number;
   private readonly loadDelayMs: number;
@@ -98,7 +99,8 @@ export class HostMemoryWatchService {
   private loadTimer: TimerHandle | null = null;
   private intervalTimer: TimerHandle | null = null;
 
-  constructor(private readonly ports: HostMemoryWatchPorts) {
+  constructor(ports: HostMemoryWatchPorts) {
+    this.ports = ports;
     this.processTable = ports.processTable ?? UNAVAILABLE_PROCESS_TABLE;
     this.intervalMs = ports.intervalMs ?? HOST_MEMORY_WATCH_INTERVAL_MS;
     this.loadDelayMs = ports.loadDelayMs ?? 0;

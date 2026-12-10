@@ -21,7 +21,12 @@ export interface HcHostOptions {
 
 /** The seat host on herdr-core, behind the method names of the tmux adapter it replaces. */
 export class HcHost {
-  constructor(private readonly client: HcClient = new HcClient(), private readonly options: HcHostOptions = {}) {}
+  private readonly client: HcClient;
+  private readonly options: HcHostOptions;
+  constructor(client: HcClient = new HcClient(), options: HcHostOptions = {}) {
+    this.client = client;
+    this.options = options;
+  }
 
   /** A seat's terminal, running a login shell as a tmux session does. No `keep`: a lost seat reads as lost. */
   async createSession(name: string, cwd?: string, env?: Record<string, string>, hints?: SeatLaunchHints): Promise<TmuxResult> {

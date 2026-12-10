@@ -73,12 +73,16 @@ export function missionControlActionView(action: StoredMissionControlAction): Mi
 }
 
 export class MissionControlActionLogError extends Error {
+  public readonly code: string;
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "MissionControlActionLogError";
   }
 }
@@ -97,7 +101,10 @@ export interface MissionControlActionStore {
 }
 
 export class MissionControlActionLog {
-  constructor(private readonly store: MissionControlActionStore) {}
+  private readonly store: MissionControlActionStore;
+  constructor(store: MissionControlActionStore) {
+    this.store = store;
+  }
 
   /** The store this log appends through, exposed for adapter-edge composition (workspaces-pocg.30 P2a). */
   get actionStore(): MissionControlActionStore {

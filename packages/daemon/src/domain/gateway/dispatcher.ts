@@ -25,8 +25,11 @@ export type DispatchResult =
   | { ok: false; error: string };
 
 export class GatewayDispatcher {
+  private readonly deps: DispatcherDeps;
   private descriptor: CapabilityDescriptor | undefined;
-  constructor(private readonly deps: DispatcherDeps) {}
+  constructor(deps: DispatcherDeps) {
+    this.deps = deps;
+  }
 
   /** Handshake — record the connector's advertised capabilities. */
   onCapability(descriptor: CapabilityDescriptor): void {

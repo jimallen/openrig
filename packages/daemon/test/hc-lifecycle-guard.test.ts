@@ -15,10 +15,14 @@ const NODE = "h";
 
 type Answer = (method: string, params: Record<string, unknown> | undefined) => unknown;
 class FakeClient extends HcClient {
+  private readonly answer: Answer;
   calls: string[] = [];
   /** Runs once per call, before the answer: the moment a binding changes under a read. */
   onCall?: (method: string, nth: number) => void;
-  constructor(private readonly answer: Answer) { super("/nonexistent"); }
+  constructor(answer: Answer) {
+    super("/nonexistent");
+    this.answer = answer;
+  }
   override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push(method);
     this.onCall?.(method, this.calls.filter((m) => m === method).length);

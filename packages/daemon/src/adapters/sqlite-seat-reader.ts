@@ -114,7 +114,11 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
 }
 
 export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, SqliteConnectionHolder {
-  constructor(private readonly db: Database.Database, private readonly records?: Pick<SessionRecords, "tenureBootOf">) {
+  private readonly db: Database.Database;
+  private readonly records?: Pick<SessionRecords, "tenureBootOf">;
+  constructor(db: Database.Database, records?: Pick<SessionRecords, "tenureBootOf">) {
+    this.db = db;
+    this.records = records;
     if (records && !sqliteConnectionOf(records).sharesConnectionWith(db)) throw new Error("SqliteSeatReader: session records must share the database connection");
     bindSqliteConnection(this, db);
   }

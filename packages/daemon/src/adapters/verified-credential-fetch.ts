@@ -83,6 +83,8 @@ function withheldNextStep(reason: WithheldReason): string {
 
 /** A credential-bearing request was withheld before the unverified peer received it. */
 export class PeerUidUnverifiedError extends Error {
+  readonly reason: WithheldReason;
+  readonly source?: string;
   readonly code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
   readonly attempts?: number;
   readonly elapsedMs?: number;
@@ -91,14 +93,16 @@ export class PeerUidUnverifiedError extends Error {
   constructor(
     origin: string,
     afterRedirect = false,
-    readonly reason: WithheldReason = "inspection-unavailable",
-    readonly source?: string,
+    reason: WithheldReason = "inspection-unavailable",
+    source?: string,
     timing?: OwnershipRetryTiming,
   ) {
     const tried = timing
       ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)`
       : "";
     super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} ${withheldNextStep(reason)}`);
+    this.reason = reason;
+    this.source = source;
     this.name = "PeerUidUnverifiedError";
     if (timing) {
       this.attempts = timing.attempts;

@@ -9,8 +9,13 @@ export interface GaveUpSource {
 }
 
 export class GateUnconfirmedHealthSource implements HealthObservationSource {
+  private readonly source: GaveUpSource;
+  private readonly clock: () => Date;
   readonly name = "seat-gate-unconfirmed";
-  constructor(private readonly source: GaveUpSource, private readonly clock: () => Date = () => new Date()) {}
+  constructor(source: GaveUpSource, clock: () => Date = () => new Date()) {
+    this.source = source;
+    this.clock = clock;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

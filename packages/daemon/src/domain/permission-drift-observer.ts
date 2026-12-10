@@ -22,15 +22,22 @@ export async function loadClaudePermissionModes(probe: CliProbe): Promise<string
 
 /** Warmed outside request handling; cold reads are immediate UNKNOWN. */
 export class ClaudePermissionModeCache {
+  private readonly load: () => Promise<string[] | null>;
+  private readonly ttlMs: number;
+  private readonly now: () => number;
   private value: string[] | null = null;
   private loading = false;
   private loadedAt = 0;
 
   constructor(
-    private readonly load: () => Promise<string[] | null>,
-    private readonly ttlMs = 60_000,
-    private readonly now: () => number = Date.now,
-  ) {}
+    load: () => Promise<string[] | null>,
+    ttlMs = 60_000,
+    now: () => number = Date.now,
+  ) {
+    this.load = load;
+    this.ttlMs = ttlMs;
+    this.now = now;
+  }
 
   warm(): void {
     if (this.loading || (this.loadedAt > 0 && this.now() - this.loadedAt < this.ttlMs)) return;
@@ -52,16 +59,22 @@ export class ClaudePermissionModeCache {
 
 /** Strict, read-only, generation-aware observer for an explicitly requested seat. */
 export class PermissionDriftObserver implements PermissionDriftReader {
+  private readonly input: {
+      facts: PermissionDriftFacts;
+      fs: PermissionDriftFs;
+      now?: () => Date;
+    };
   private readonly fs: PermissionDriftFs;
   private readonly now?: () => Date;
 
   constructor(
-    private readonly input: {
+    input: {
       facts: PermissionDriftFacts;
       fs: PermissionDriftFs;
       now?: () => Date;
     },
   ) {
+    this.input = input;
     this.fs = input.fs;
     this.now = input.now;
   }

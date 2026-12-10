@@ -101,9 +101,11 @@ function resolveChrome(override?: string): string {
 
 /** A minimal DevTools-protocol client over Node's built-in WebSocket. */
 class Cdp {
+  private ws: WebSocket;
   private id = 0;
   private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-  private constructor(private ws: WebSocket) {
+  private constructor(ws: WebSocket) {
+    this.ws = ws;
     ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data)) as { id?: number; result?: unknown; error?: { message: string } };
       const p = msg.id === undefined ? undefined : this.pending.get(msg.id);

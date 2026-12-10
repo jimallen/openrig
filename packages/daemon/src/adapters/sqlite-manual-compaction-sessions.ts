@@ -4,7 +4,12 @@ import type { ManualCompactionSession, ManualCompactionSessions } from "../domai
 import type { NodeId } from "../domain/node-id.js";
 
 export class SqliteManualCompactionSessions implements ManualCompactionSessions {
-  constructor(private readonly db: Database.Database, private readonly sessions: Pick<SessionRecords, "sessionByName">) {}
+  private readonly db: Database.Database;
+  private readonly sessions: Pick<SessionRecords, "sessionByName">;
+  constructor(db: Database.Database, sessions: Pick<SessionRecords, "sessionByName">) {
+    this.db = db;
+    this.sessions = sessions;
+  }
   find(sessionName: string): ManualCompactionSession | null {
     const latest = this.sessions.sessionByName(sessionName);
     const row = latest ? this.db.prepare("SELECT id, runtime, cwd FROM nodes WHERE id = ?").get(latest.nodeId) as

@@ -78,8 +78,12 @@ export interface UserLoginLocations {
 
 /** A login location this list cannot place: refusing it keeps the list from protecting another file than the one the runtime reads. */
 export class RelativeUserLoginLocationError extends Error {
-  constructor(readonly location: keyof UserLoginLocations, readonly value: string) {
+  readonly location: keyof UserLoginLocations;
+  readonly value: string;
+  constructor(location: keyof UserLoginLocations, value: string) {
     super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", piOperatorLoginDir: "Pi operator login folder", piRuntimeAgentDir: "PI_CODING_AGENT_DIR", xdgConfigHome: "XDG_CONFIG_HOME" }[location]} must be named by an absolute path, not "${value}"`);
+    this.location = location;
+    this.value = value;
     this.name = "RelativeUserLoginLocationError";
   }
 }

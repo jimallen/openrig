@@ -106,11 +106,14 @@ export type SweepOutcome = { filed: boolean; reason: string; rendered: RenderedS
 interface RigState { timer: { cancel(): void } | null; triggers: string[]; cwds: string[]; running: boolean; again: { triggers: string[]; cwds: string[] } | null }
 
 export class WorktreeSweepService {
+  private readonly ports: WorktreeSweepPorts;
   private readonly state = new Map<RigId, RigState>();
   private unsubscribe: (() => void) | null = null;
   private stopped = false;
 
-  constructor(private readonly ports: WorktreeSweepPorts) {}
+  constructor(ports: WorktreeSweepPorts) {
+    this.ports = ports;
+  }
 
   /** A fresh snapshot of every known seat, including stopped and archived rigs. */
   existingSeatInventory(): { sessions: string[]; nodeIds: string[] } {

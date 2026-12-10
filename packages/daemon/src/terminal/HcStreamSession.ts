@@ -62,6 +62,9 @@ function clip(reason: string): string {
 }
 
 export class HcStreamSession {
+  readonly sessionName: SessionName;
+  private readonly host: BrokerStreamHost;
+  private readonly onEmpty?: (sessionName: SessionName) => void;
   private readonly seats = new Map<TerminalSubscriber, Seat>();
   // Subscribers whose view is still opening, not yet in `seats` (workspaces-8cq1, the rule 6pvj gave the tmux broker). A detach
   // of one withdraws it here; when its open resumes it is never added, its view is closed, and the session ends if nobody else
@@ -73,10 +76,14 @@ export class HcStreamSession {
   private lastClose: { code: number; reason: string } | null = null;
 
   constructor(
-    readonly sessionName: SessionName,
-    private readonly host: BrokerStreamHost,
-    private readonly onEmpty?: (sessionName: SessionName) => void,
-  ) {}
+    sessionName: SessionName,
+    host: BrokerStreamHost,
+    onEmpty?: (sessionName: SessionName) => void,
+  ) {
+    this.sessionName = sessionName;
+    this.host = host;
+    this.onEmpty = onEmpty;
+  }
 
   get subscriberCount(): number {
     return this.seats.size;

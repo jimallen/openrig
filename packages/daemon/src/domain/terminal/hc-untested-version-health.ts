@@ -9,12 +9,17 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
  * (or when the core is refused, where the refusal row speaks instead).
  */
 export class HcUntestedVersionHealthSource implements HealthObservationSource {
+  private readonly coreVersion: () => string | null;
+  private readonly clock: () => Date;
   readonly name = "hc-untested-version";
   /** `coreVersion` is the version of the core the watch last connected to (HcCoreWatch's `connected` notice): null while none. */
   constructor(
-    private readonly coreVersion: () => string | null,
-    private readonly clock: () => Date = () => new Date(),
-  ) {}
+    coreVersion: () => string | null,
+    clock: () => Date = () => new Date(),
+  ) {
+    this.coreVersion = coreVersion;
+    this.clock = clock;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

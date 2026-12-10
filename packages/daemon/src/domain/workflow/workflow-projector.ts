@@ -145,12 +145,16 @@ export function nodeRuntimeOf(directory: WorkflowRigDirectory, session: string, 
 }
 
 export class WorkflowProjectorError extends Error {
+  public readonly code: string;
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code: string,
+    code: string,
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "WorkflowProjectorError";
   }
 }
@@ -384,41 +388,74 @@ export interface WorkflowProjectionCommitter {
 export type WorkflowProjectorBuilder = (...parts: ConstructorParameters<typeof WorkflowProjector>) => WorkflowProjector;
 
 export class WorkflowProjector {
+  /** The rigs, roles and node runtimes role resolution and the harness pins read (workspaces-pocg.9.52). */
+  private readonly rigDirectory: WorkflowRigDirectory;
+  private readonly sessionNames: SessionNameLookup;
+  private readonly inventory: SeatInventory;
+  private readonly eventBus: Pick<EventBus, "notifySubscribers">;
+  private readonly queueRepo: QueueRepository;
+  private readonly instanceStore: WorkflowInstanceStore;
+  private readonly trailLog: WorkflowStepTrailLog;
+  private readonly specCache: WorkflowSpecCache;
+  private readonly now: () => Date;
+  /** The workspace repository the guidance locates a catalog's work tree through (WorkflowRuntime hands it). */
+  private readonly workspaceRepository: WorkspaceRepository;
+  /** OPR.0.4.6.WF5 FR-2: the maturity-dial inputs, injected at startup
+   *  (the validateRig precedent — the projector never reads config
+   *  itself). hostDefault is read LIVE per exception (dial flips apply
+   *  to future items only). Absent = engine defaults (orchestrator-
+   *  first chain with registered-human selection). */
+  private readonly exceptionDial?: {
+      hostDefault: () => "orchestrator" | "human_only" | null;
+      humanFallbackSeat: WorkflowHumanDestination;
+    };
+  private readonly guidanceLibrary?: GuidanceInput["library"];
+  private readonly ambient: WorkflowAmbient;
+  private readonly guidanceFiles: WorkflowGuidanceFiles;
+  private readonly projectionCommitter: WorkflowProjectionCommitter;
   constructor(
-    /** The rigs, roles and node runtimes role resolution and the harness pins read (workspaces-pocg.9.52). */
-    private readonly rigDirectory: WorkflowRigDirectory,
-    private readonly sessionNames: SessionNameLookup,
-    private readonly inventory: SeatInventory,
-    private readonly eventBus: Pick<EventBus, "notifySubscribers">,
-    private readonly queueRepo: QueueRepository,
-    private readonly instanceStore: WorkflowInstanceStore,
-    private readonly trailLog: WorkflowStepTrailLog,
-    private readonly specCache: WorkflowSpecCache,
-    private readonly now: () => Date = () => new Date(),
-    /** The workspace repository the guidance locates a catalog's work tree through (WorkflowRuntime hands it). */
-    private readonly workspaceRepository: WorkspaceRepository,
+    rigDirectory: WorkflowRigDirectory,
+    sessionNames: SessionNameLookup,
+    inventory: SeatInventory,
+    eventBus: Pick<EventBus, "notifySubscribers">,
+    queueRepo: QueueRepository,
+    instanceStore: WorkflowInstanceStore,
+    trailLog: WorkflowStepTrailLog,
+    specCache: WorkflowSpecCache,
+    now: () => Date = () => new Date(),
+    workspaceRepository: WorkspaceRepository,
     /** OPR.0.4.6.WF1 FR-3: optional — composeWorkflowProjector threads this into SqliteWorkflowProjectionCommitter. */
     _watchdogJobsRepo?: WatchdogJobsRepository,
-    /** OPR.0.4.6.WF5 FR-2: the maturity-dial inputs, injected at startup
-     *  (the validateRig precedent — the projector never reads config
-     *  itself). hostDefault is read LIVE per exception (dial flips apply
-     *  to future items only). Absent = engine defaults (orchestrator-
-     *  first chain with registered-human selection). */
-    private readonly exceptionDial?: {
+    exceptionDial?: {
       hostDefault: () => "orchestrator" | "human_only" | null;
       humanFallbackSeat: WorkflowHumanDestination;
     },
-    private readonly guidanceLibrary?: GuidanceInput["library"],
-    private readonly ambient: WorkflowAmbient = {},
-    private readonly guidanceFiles: WorkflowGuidanceFiles = {
+    guidanceLibrary?: GuidanceInput["library"],
+    ambient: WorkflowAmbient = {},
+    guidanceFiles: WorkflowGuidanceFiles = {
       readText: () => { throw new Error("WorkflowProjector: guidanceFiles port not wired"); },
       realpath: (p) => p,
     },
-    private readonly projectionCommitter: WorkflowProjectionCommitter = {
+    projectionCommitter: WorkflowProjectionCommitter = {
       commitLinearProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
       commitDependencyGraphProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
     },
   ) {
+    this.rigDirectory = rigDirectory;
+    this.sessionNames = sessionNames;
+    this.inventory = inventory;
+    this.eventBus = eventBus;
+    this.queueRepo = queueRepo;
+    this.instanceStore = instanceStore;
+    this.trailLog = trailLog;
+    this.specCache = specCache;
+    this.now = now;
+    this.workspaceRepository = workspaceRepository;
+    this.exceptionDial = exceptionDial;
+    this.guidanceLibrary = guidanceLibrary;
+    this.ambient = ambient;
+    this.guidanceFiles = guidanceFiles;
+    this.projectionCommitter = projectionCommitter;
     void _watchdogJobsRepo;
     // workspaces-pocg.9.52 / pocg.9.65: the projector holds no connection and opens no EventBus envelope.
     // composeWorkflowProjector (adapters/sqlite-workflow-composition.ts) verifies connection identity and supplies SqliteWorkflowProjectionCommitter.

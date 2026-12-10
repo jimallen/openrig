@@ -55,8 +55,14 @@ type MockTmux = ReturnType<typeof mockTmux>;
 
 /** A managed launch over a real (empty) test database, with the methods the adapter calls laid over it: no cast. */
 class FakeManagedLaunch extends ClaudeManagedLaunch {
+  private readonly home: string | null;
+  private readonly statePath: string;
   readonly envs: Array<Readonly<Record<string, string>> | undefined> = [];
-  constructor(private readonly home: string | null, private readonly statePath: string) { super(new SqliteClaudeManagedLaunchStore(createFullTestDb()), nodeClaudeManagedLaunchFiles, {}, {}, () => [], createNodeCliProbe()); }
+  constructor(home: string | null, statePath: string) {
+    super(new SqliteClaudeManagedLaunchStore(createFullTestDb()), nodeClaudeManagedLaunchFiles, {}, {}, () => [], createNodeCliProbe());
+    this.home = home;
+    this.statePath = statePath;
+  }
   override boundCwd(): string { return "/project"; }
   override seatConfigDir(): string | null { return this.home; }
   override knownSeatHomes(): string[] { return []; }

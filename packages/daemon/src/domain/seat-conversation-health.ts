@@ -5,8 +5,15 @@ import { conversationSizeHealth } from "./seat-conversation-size.js";
 type Seat = Pick<NodeInventoryEntry, "logicalId" | "rigName" | "conversationSize">;
 
 export class SeatConversationHealthSource implements HealthObservationSource {
+  private readonly inventory: () => readonly Seat[];
+  private readonly threshold: () => number;
+  private readonly clock: () => Date;
   readonly name = "seat-conversation-size";
-  constructor(private readonly inventory: () => readonly Seat[], private readonly threshold: () => number, private readonly clock: () => Date = () => new Date()) {}
+  constructor(inventory: () => readonly Seat[], threshold: () => number, clock: () => Date = () => new Date()) {
+    this.inventory = inventory;
+    this.threshold = threshold;
+    this.clock = clock;
+  }
   read(): readonly HealthDetectorObservation[] { return []; }
   coverage(): readonly HealthSourceCoverage[] {
     const threshold = this.threshold();

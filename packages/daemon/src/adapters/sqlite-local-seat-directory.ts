@@ -7,7 +7,12 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export class SqliteLocalSeatDirectory implements LocalSeatDirectory {
-  constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {}
+  private readonly db: Database.Database;
+  private readonly rigRepo: RigRepository;
+  constructor(db: Database.Database, rigRepo: RigRepository) {
+    this.db = db;
+    this.rigRepo = rigRepo;
+  }
 
   unarchivedRigsNamed(rigName: string): ReadonlyArray<{ readonly id: string }> {
     return this.rigRepo.findUnarchivedRigsByName(rigName);

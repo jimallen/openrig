@@ -3,7 +3,10 @@ import type { ContextUsageSample, ContextUsageSamples } from "../domain/context-
 import { storedTimeOf } from "../domain/time-values.js";
 
 export class SqliteContextUsageSamples implements ContextUsageSamples {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   allCurrent(): ContextUsageSample[] {
     try {

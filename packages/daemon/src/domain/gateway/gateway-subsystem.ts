@@ -112,13 +112,16 @@ export interface GatewaySubsystemDeps {
 }
 
 export class GatewaySubsystem {
+  private readonly deps: GatewaySubsystemDeps;
   private state: GatewaySubsystemState = "inactive";
   private reason: string | undefined;
   private activatedAt: string | undefined;
   private wireHandle: GatewayWire | undefined;
   private servicesStarted = false;
 
-  constructor(private readonly deps: GatewaySubsystemDeps) {}
+  constructor(deps: GatewaySubsystemDeps) {
+    this.deps = deps;
+  }
 
   /** Activate in-process. NEVER throws: a wiring failure records state=failed with the cause
    *  and returns — daemon boot proceeds and the health surface tells the truth. */

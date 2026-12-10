@@ -5,7 +5,12 @@ import type { LiveRigTopology } from "../domain/bundle/bundle-export-conformance
 import type { RigRepository } from "../domain/rig-repository.js";
 
 export class SqliteLiveRigTopology implements LiveRigTopology {
-  constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {}
+  private readonly db: Database.Database;
+  private readonly rigRepo: RigRepository;
+  constructor(db: Database.Database, rigRepo: RigRepository) {
+    this.db = db;
+    this.rigRepo = rigRepo;
+  }
 
   liveLogicalIds(rigName: string): ReadonlyArray<string | null> | null {
     const rig = this.rigRepo.listRigs().find((r) => r.name === rigName);

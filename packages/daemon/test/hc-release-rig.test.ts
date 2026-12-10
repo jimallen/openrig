@@ -38,11 +38,13 @@ function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
 /** A seat host that answers as hc does, and records the options it is asked to set and the sessions it is asked to kill. */
 class HcHostStandIn extends TmuxAdapter {
+  private readonly setResult: TmuxResult;
   override readonly hostKind = "hc" as const;
   readonly options: Array<{ session: string; key: string; value: string }> = [];
   readonly kills: string[] = [];
-  constructor(private readonly setResult: TmuxResult = { ok: true }) {
+  constructor(setResult: TmuxResult = { ok: true }) {
     super(() => Promise.resolve(refuse()), undefined, () => Promise.resolve(refuse()));
+    this.setResult = setResult;
   }
   override hasSession(): Promise<boolean> { return Promise.resolve(true); }
   override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }

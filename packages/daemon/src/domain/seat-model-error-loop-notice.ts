@@ -75,12 +75,14 @@ export function modelLoopRecoveredBody(seat: string, sessionName: string, since:
 }
 
 export class SeatModelErrorLoopNotifier {
+  private readonly deps: ModelErrorLoopNoticeDeps;
   private readonly episodes = new Map<string, Episode>();
   private readonly log: (line: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
 
-  constructor(private readonly deps: ModelErrorLoopNoticeDeps) {
+  constructor(deps: ModelErrorLoopNoticeDeps) {
+    this.deps = deps;
     this.log = deps.log ?? ((line) => console.warn(line));
   }
 

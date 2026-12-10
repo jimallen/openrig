@@ -17,7 +17,10 @@ export { returnQitemId };
 
 /** Whether the guard that held a message has lifted, and the seat is still the one that held it. */
 export class GuardHeldMessages implements HeldMessages {
-  constructor(private readonly guard: Pick<SeatDeliveryGuard, "preference" | "maybeTarget">) {}
+  private readonly guard: Pick<SeatDeliveryGuard, "preference" | "maybeTarget">;
+  constructor(guard: Pick<SeatDeliveryGuard, "preference" | "maybeTarget">) {
+    this.guard = guard;
+  }
 
   status(binding: HeldBinding | null, seat: string): HoldStatus {
     const target = this.guard.maybeTarget(binding?.nodeId ?? seat);
@@ -36,7 +39,10 @@ export class GuardHeldMessages implements HeldMessages {
  *  and the daemon's own senders read no queue: `watchdog@system` and the like, and `daemon@kernel`, whose rig exists so the queue would take it. */
 
 export class QueueSenderReturn implements SenderReturn {
-  constructor(private readonly queue: Pick<QueueRepository, "create">) {}
+  private readonly queue: Pick<QueueRepository, "create">;
+  constructor(queue: Pick<QueueRepository, "create">) {
+    this.queue = queue;
+  }
 
   async returnToSender(message: { id: string; seat: string; sender: string; body: string }, reason: string): Promise<SenderReturnResult> {
     if (!hasReturnQueue(message.sender)) return { kind: "no_return_path", reason: `no sender a queue can reach (${message.sender})` };
@@ -69,7 +75,10 @@ const MAX_LISTED_HELD_IDS = 20;
 
 /** The runner_held CoS escalation as a queue item from the daemon: a CoS item wakes it; a human-inbox fallback item is read, not woken. */
 export class QueueRunnerHeldEscalationTeller implements RunnerHeldEscalationTeller {
-  constructor(private readonly queue: Pick<QueueRepository, "create">) {}
+  private readonly queue: Pick<QueueRepository, "create">;
+  constructor(queue: Pick<QueueRepository, "create">) {
+    this.queue = queue;
+  }
 
   async tell(note: RunnerHeldEscalationNote): Promise<void> {
     if (!note.toHuman && !hasReturnQueue(note.destination)) return;
@@ -111,7 +120,10 @@ export class QueueRunnerHeldEscalationTeller implements RunnerHeldEscalationTell
 
 /** The blocked-seat notice as a queue item from the daemon: a sender's item wakes it, the human inbox's is read, not woken. */
 export class QueueBlockedSeatTeller implements BlockedSeatTeller {
-  constructor(private readonly queue: Pick<QueueRepository, "create">) {}
+  private readonly queue: Pick<QueueRepository, "create">;
+  constructor(queue: Pick<QueueRepository, "create">) {
+    this.queue = queue;
+  }
 
   async tell(note: BlockedSeatNote): Promise<void> {
     if (!note.toHuman && !hasReturnQueue(note.destination)) return;

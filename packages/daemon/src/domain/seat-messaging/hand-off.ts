@@ -52,7 +52,14 @@ export interface MessageHandOff {
 }
 
 export class PumpHandOff implements MessageHandOff {
-  constructor(private readonly store: SeatMessages, private readonly pump: MessagePump, private readonly ports: SeatMessagingPorts) {}
+  private readonly store: SeatMessages;
+  private readonly pump: MessagePump;
+  private readonly ports: SeatMessagingPorts;
+  constructor(store: SeatMessages, pump: MessagePump, ports: SeatMessagingPorts) {
+    this.store = store;
+    this.pump = pump;
+    this.ports = ports;
+  }
 
   targetAtAdmission(seat: string): TargetNode { return this.pump.targetAtAdmission(seat); }
 

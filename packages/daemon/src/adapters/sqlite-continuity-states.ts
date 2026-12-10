@@ -7,7 +7,9 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 interface ContinuityStateRow { pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }
 
 export class SqliteContinuityStates implements ContinuityStates {
-  constructor(private readonly db: Database.Database) {
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
     bindSqliteConnection(this, db);
   }
 

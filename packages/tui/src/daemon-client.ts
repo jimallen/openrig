@@ -72,13 +72,17 @@ function unknownToText(value: unknown): string {
 }
 
 export class StartupRequestError extends Error {
-  constructor(readonly status: number, readonly result: Record<string, unknown>) {
+  readonly status: number;
+  readonly result: Record<string, unknown>;
+  constructor(status: number, result: Record<string, unknown>) {
     // OF-38: a refusal's `guidance` is the operator's next step (for a refused fresh re-read, the CLI command that starts
     // the seat on its saved startup files); the notice shows it with the message, as it shows the warnings.
     super([unknownToText(result.message ?? result.error ?? `Startup request returned HTTP ${status}`),
       ...(typeof result.guidance === "string" && result.guidance !== "" ? [result.guidance] : []),
       ...(Array.isArray(result.warnings) ? result.warnings.filter((w): w is string => typeof w === "string") : []),
     ].join("\n"));
+    this.status = status;
+    this.result = result;
   }
 }
 

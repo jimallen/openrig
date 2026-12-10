@@ -35,11 +35,18 @@ type TeardownDeps = Omit<ConstructorParameters<typeof RigTeardownOrchestrator>[0
 };
 
 export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
+  private readonly db: Database.Database;
+  private readonly sessionRecords: SessionRecords;
+  private readonly discoveryRepo: DiscoveryRepository;
   constructor(
-    private readonly db: Database.Database,
-    private readonly sessionRecords: SessionRecords,
-    private readonly discoveryRepo: DiscoveryRepository,
-  ) {}
+    db: Database.Database,
+    sessionRecords: SessionRecords,
+    discoveryRepo: DiscoveryRepository,
+  ) {
+    this.db = db;
+    this.sessionRecords = sessionRecords;
+    this.discoveryRepo = discoveryRepo;
+  }
 
   commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
     return this.db.transaction(() => {

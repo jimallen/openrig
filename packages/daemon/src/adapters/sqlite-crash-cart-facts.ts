@@ -17,7 +17,10 @@ export function openDaemonDbReadonly(copyDbPath: string): Database.Database {
 }
 
 export class SqliteCrashCartFacts implements CrashCartFacts {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
   header(): CrashCartHeaderFacts {
     const row = readHeader(this.db);
     return { ...row, lastActivityAt: storedTime(row.lastActivityAt), lastBootAt: storedTime(row.lastBootAt), firstBootAt: storedTime(row.firstBootAt) };

@@ -3,8 +3,12 @@ import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTe
 import { HcHost, hcTerminalName, seatEnvironment } from "../src/adapters/hc-host.js";
 
 class FakeClient extends HcClient {
+  private readonly answer: () => unknown;
   calls: [string, Record<string, unknown> | undefined][] = [];
-  constructor(private readonly answer: () => unknown) { super("/nonexistent"); }
+  constructor(answer: () => unknown) {
+    super("/nonexistent");
+    this.answer = answer;
+  }
   override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push([method, params]);
     try {

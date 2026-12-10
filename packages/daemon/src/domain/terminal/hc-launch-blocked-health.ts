@@ -7,11 +7,16 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
  * the next launch that succeeds (HcClient.launchBlockedBecause), which is what the operator's restart of the hc core followed by a launch gives.
  */
 export class HcLaunchBlockedHealthSource implements HealthObservationSource {
+  private readonly blocked: () => string | null;
+  private readonly clock: () => Date;
   readonly name = "hc-launch-blocked";
   constructor(
-    private readonly blocked: () => string | null,
-    private readonly clock: () => Date = () => new Date(),
-  ) {}
+    blocked: () => string | null,
+    clock: () => Date = () => new Date(),
+  ) {
+    this.blocked = blocked;
+    this.clock = clock;
+  }
 
   read(): readonly HealthDetectorObservation[] { return []; }
 

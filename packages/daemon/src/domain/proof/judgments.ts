@@ -58,7 +58,13 @@ export interface MissionReadiness {
   historicalStatus: string | null;
 }
 export class JudgmentError extends Error {
-  constructor(public code: string, message: string, public status = 400) { super(message); }
+  public code: string;
+  public status: number;
+  constructor(code: string, message: string, status = 400) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
 }
 const hash = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 type Mapping = Record<string, unknown>;

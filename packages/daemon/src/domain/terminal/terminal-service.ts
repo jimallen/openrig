@@ -152,9 +152,12 @@ type ResolvedView = { id: string; members: ViewMemberInput[]; kernelLayout?: str
 type ComposedTerminalView = ComposedView & { kernelLayout?: string };
 
 export class TerminalService {
+  private readonly deps: TerminalServiceDeps;
   private localHc?: Promise<string | undefined>;
 
-  constructor(private readonly deps: TerminalServiceDeps) {}
+  constructor(deps: TerminalServiceDeps) {
+    this.deps = deps;
+  }
 
   /** Resolved once, so a preview and the open that follows compose the same pane commands. */
   private resolveLocalHc(): Promise<string | undefined> {

@@ -20,8 +20,10 @@ export interface ToolHelpRequest {
 
 /** The probe did not answer within its bound. */
 export class CliProbeTimeoutError extends Error {
-  constructor(readonly timeoutMs: number) {
+  readonly timeoutMs: number;
+  constructor(timeoutMs: number) {
     super(`timed out after ${timeoutMs} ms`);
+    this.timeoutMs = timeoutMs;
     this.name = "CliProbeTimeoutError";
   }
 }

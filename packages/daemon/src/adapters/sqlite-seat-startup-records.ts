@@ -13,7 +13,10 @@ function decodeRestoreField(text: string): RestoreContextField {
 }
 
 export class SqliteSeatStartupRecords implements SeatStartupRecords {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
   sharesConnectionWith(connection: unknown): boolean { return this.db === connection; }
 
   ownSnapshot(nodeId: NodeId): NodeStartupSnapshot | null {

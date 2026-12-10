@@ -40,7 +40,10 @@ export interface RigEdgeServiceDeps {
 }
 
 export class RigEdgeService {
-  constructor(private readonly deps: RigEdgeServiceDeps) {}
+  private readonly deps: RigEdgeServiceDeps;
+  constructor(deps: RigEdgeServiceDeps) {
+    this.deps = deps;
+  }
 
   list(rigId: RigId): ReturnType<typeof listRigEdges> { return listRigEdges(this.deps.rigRepo, rigId); }
 

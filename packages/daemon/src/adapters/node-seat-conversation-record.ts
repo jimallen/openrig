@@ -3,12 +3,20 @@ import type { ConversationSize, SeatConversationRecord } from "../domain/seat-co
 
 /** Path resolvers inspect metadata only; the conversation record itself is only statted. */
 export class NodeSeatConversationRecord implements SeatConversationRecord {
-  constructor(private readonly paths: {
+  private readonly paths: {
     codex: (session: string, nodeId: string) => string | null;
     claude: (session: string, nodeId: string) => string | null;
     pi: (session: string, nodeId: string) => string | null;
     agy?: (session: string, nodeId: string) => string | null;
-  }) {}
+  };
+  constructor(paths: {
+    codex: (session: string, nodeId: string) => string | null;
+    claude: (session: string, nodeId: string) => string | null;
+    pi: (session: string, nodeId: string) => string | null;
+    agy?: (session: string, nodeId: string) => string | null;
+  }) {
+    this.paths = paths;
+  }
 
   sizeOf(seat: { nodeId: string; runtime: string | null; sessionName: string | null }): ConversationSize {
     const resolve = seat.runtime === "codex"

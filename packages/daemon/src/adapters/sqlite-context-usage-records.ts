@@ -20,7 +20,10 @@ function fromRow(row: ContextUsageRow): ContextUsageRecord {
 }
 
 export class SqliteContextUsageRecords implements ContextUsageRecords {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
   save(nodeId: NodeId, usage: ContextUsageWrite): void {
     this.db.prepare(`
       INSERT INTO context_usage (

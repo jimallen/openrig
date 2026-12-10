@@ -3,7 +3,10 @@ import type { ExecutionViewSessions } from "../domain/execution-view.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export class SqliteExecutionViewSessions implements ExecutionViewSessions {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   listDistinctSessionNames(): SessionName[] {
     const roster = this.db

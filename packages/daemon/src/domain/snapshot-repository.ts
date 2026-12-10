@@ -35,8 +35,10 @@ export function isUnreadableSnapshot(snapshot: Snapshot | UnreadableSnapshot): s
 /** OF-51: a saved snapshot whose `data` column is not JSON. Listing and "latest" lookups skip such a row; naming one
  *  snapshot by id throws this so the caller can say so (a 4xx), where it used to surface as a bare SyntaxError (a 500). */
 export class UnreadableSnapshotError extends Error {
-  constructor(readonly snapshotId: string) {
+  readonly snapshotId: string;
+  constructor(snapshotId: string) {
     super(`Snapshot ${snapshotId} is damaged: its saved data is not JSON`);
+    this.snapshotId = snapshotId;
     this.name = "UnreadableSnapshotError";
   }
 }

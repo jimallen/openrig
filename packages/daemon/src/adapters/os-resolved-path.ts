@@ -13,12 +13,16 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 export type UnresolvableReason = "dangling-symlink" | "dotdot-in-absent-tail" | "no-existing-ancestor" | "error";
 
 export class UnresolvablePathError extends Error {
+  readonly path: string;
+  readonly reason: UnresolvableReason;
   constructor(
-    readonly path: string,
-    readonly reason: UnresolvableReason,
+    path: string,
+    reason: UnresolvableReason,
     cause: unknown,
   ) {
     super(`${path} cannot be resolved as the operating system would (${reason}): ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.path = path;
+    this.reason = reason;
     this.name = "UnresolvablePathError";
   }
 }

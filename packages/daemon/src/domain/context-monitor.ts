@@ -44,6 +44,7 @@ export interface ContextMonitorTransaction {
  * provided, polling behavior is unchanged.
  */
 export class ContextMonitor {
+  private readonly startupFacts: SeatStartupFacts;
   private tx: ContextMonitorTransaction;
   private seatWriter: SeatWriter;
   /** The event log the startup-pending check asks (workspaces-4h0f E1); the composition root builds it over this monitor's own connection. */
@@ -62,13 +63,14 @@ export class ContextMonitor {
     store: ContextUsageStore,
     seatWriter: SeatWriter,
     events: RigEventLog,
-    private readonly startupFacts: SeatStartupFacts,
+    startupFacts: SeatStartupFacts,
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
     usageSamples?: UsageSamples,
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
+    this.startupFacts = startupFacts;
     this.tx = tx;
     this.seatWriter = seatWriter;
     this.events = events;

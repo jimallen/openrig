@@ -22,7 +22,12 @@ import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/se
  * live rig that never had it, else "no seat ... exists".
  */
 export class DbSeatDirectory implements SeatDirectory {
-  constructor(private readonly db: Database.Database, private readonly generations: GenerationNodeLookup) {}
+  private readonly db: Database.Database;
+  private readonly generations: GenerationNodeLookup;
+  constructor(db: Database.Database, generations: GenerationNodeLookup) {
+    this.db = db;
+    this.generations = generations;
+  }
 
   fate(seat: string, target?: Parameters<SeatDirectory["fate"]>[1]): SeatFate {
     const history = new SqliteSeatHistoryFacts(this.db);

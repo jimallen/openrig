@@ -57,6 +57,9 @@ export function experimentStatus(file: string, read = readBounded) {
 
 /** Concrete bounded client, owned by the invoking occupant, never constructed in daemon startup. */
 export class JevRun {
+  private readonly file: string;
+  private readonly read: (file: string, limit?: number) => string;
+  private readonly send: typeof fetch;
   readonly controller = new AbortController();
   readonly config: ExperimentConfig;
   calls = 0;
@@ -64,8 +67,11 @@ export class JevRun {
   private halt: string | null = null;
   private pending = false;
   private readonly key: string;
-  constructor(private readonly file: string, private readonly read = readBounded,
-    env: NodeJS.ProcessEnv = process.env, private readonly send: typeof fetch = fetch) {
+  constructor(file: string, read = readBounded,
+    env: NodeJS.ProcessEnv = process.env, send: typeof fetch = fetch) {
+    this.file = file;
+    this.read = read;
+    this.send = send;
     this.config = Object.freeze(readExperiment(file, read));
     if (!this.config.enabled) throw Error("experiment is disabled");
     // Deliberately no credential file lookup or inherited daemon credential.

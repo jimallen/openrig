@@ -19,6 +19,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
+  private firstPane: number;
   sessions = new Map<string, { id: string; pane: string; created: number }>();
   commands: string[] = [];
   listPanesFails = false;
@@ -26,7 +27,10 @@ class FakeTmux {
   private nextPane: number;
   private nextSession = 1;
   private clock = 1_790_000_000;
-  constructor(private firstPane = 0) { this.nextPane = firstPane; }
+  constructor(firstPane = 0) {
+    this.firstPane = firstPane;
+    this.nextPane = firstPane;
+  }
 
   /** The server dies and a new one starts: no sessions, ids and pane ids count from the start again. */
   resetServer(): void { this.sessions.clear(); this.nextSession = 1; this.nextPane = this.firstPane; }

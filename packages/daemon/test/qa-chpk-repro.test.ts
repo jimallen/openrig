@@ -26,8 +26,16 @@ class FakeApp implements AppPort {
   parkTerminal(): Promise<never> { return Promise.reject(new Error("not used")); }
 }
 class FakeCore extends HcClient {
+  private readonly app: FakeApp;
+  private readonly oldTab: string;
+  private readonly where?: string;
   private live: HcTerminal | undefined;
-  constructor(private readonly app: FakeApp, private readonly oldTab: string, private readonly where?: string) { super("/not-used"); }
+  constructor(app: FakeApp, oldTab: string, where?: string) {
+    super("/not-used");
+    this.app = app;
+    this.oldTab = oldTab;
+    this.where = where;
+  }
   override call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (method === "terminal.get") return Promise.resolve((this.live ?? { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab, ...(this.where ? { where: this.where } : {}) } }) as HcTerminal as T);
     if (method === "terminal.run") {

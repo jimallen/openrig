@@ -17,7 +17,9 @@ const TABLE = { active: "queue_transitions", archive: "queue_transitions_archive
 
 /** SQLite adapter for the queue-transitions telemetry stream (the live log and its archive). SQL moved verbatim from finite-telemetry.ts. */
 export class SqliteQueueTransitionTelemetry implements QueueTransitionTelemetry {
-    constructor(private readonly db: Database.Database) {
+    private readonly db: Database.Database;
+    constructor(db: Database.Database) {
+        this.db = db;
         bindSqliteConnection(this, db);
     }
 

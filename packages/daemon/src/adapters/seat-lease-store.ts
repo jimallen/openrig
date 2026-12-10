@@ -64,7 +64,12 @@ export const osLeaseProcessProbe: LeaseProcessProbe = createOsLeaseProcessProbe(
  * counts while its holder process is alive; a dead one is stale and reported, never counted. Writes are atomic (temp file, then rename).
  */
 export class SeatLeaseStore {
-  constructor(private readonly root: string, private readonly probe: LeaseProcessProbe = osLeaseProcessProbe) {}
+  private readonly root: string;
+  private readonly probe: LeaseProcessProbe;
+  constructor(root: string, probe: LeaseProcessProbe = osLeaseProcessProbe) {
+    this.root = root;
+    this.probe = probe;
+  }
 
   private seatDir(seat: string): string {
     return nodePath.join(this.root, encodeURIComponent(seat));

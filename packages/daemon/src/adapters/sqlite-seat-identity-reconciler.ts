@@ -20,7 +20,10 @@ interface SqlRunningSeatRow {
 }
 
 export class SqliteSeatIdentityRunningSeats implements SeatIdentityRunningSeats {
-  constructor(private readonly db: Database.Database) {}
+  private readonly db: Database.Database;
+  constructor(db: Database.Database) {
+    this.db = db;
+  }
 
   listRunningSeats(): RunningSeat[] {
     const rows = this.db.prepare(`

@@ -248,9 +248,14 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
 /** The state the scratch app was measured in after a one-pane tab's terminal was replaced (Herdr 0.1.13, hc 0.1.18): the ids from the labels, the
  *  space named after its folder, the tab by its position. It shows whichever terminal the core made last, by address. */
 class AppAfterRelaunch implements AppPort {
+  private readonly core: FakeCore;
+  private readonly ids: { space: string; tab: string; };
   calls: [string, unknown][] = [];
   failWith: Error | null = null;
-  constructor(private readonly core: FakeCore, private readonly ids = { space: PLACED[SPACE], tab: PLACED[TAB] }) {}
+  constructor(core: FakeCore, ids = { space: PLACED[SPACE], tab: PLACED[TAB] }) {
+    this.core = core;
+    this.ids = ids;
+  }
   layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
     if (this.failWith) return Promise.reject(this.failWith);

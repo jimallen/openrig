@@ -34,8 +34,11 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 /** The seat-message lane with no database behind it: only the outcome question is answered, anything else a route might wrongly ask throws. */
 class FakeSeatMessages implements SeatMessages {
+  private readonly outcomes: ReadonlyMap<MessageId, MessageOutcome>;
   readonly isOpen = true;
-  constructor(private readonly outcomes: ReadonlyMap<MessageId, MessageOutcome>) {}
+  constructor(outcomes: ReadonlyMap<MessageId, MessageOutcome>) {
+    this.outcomes = outcomes;
+  }
   private unused(name: string): never { throw new Error(`the route asked the lane for ${name}`); }
   accept() { return this.unused("accept"); }
   seatsWithOpenMessages() { return this.unused("seatsWithOpenMessages"); }

@@ -169,8 +169,29 @@ export interface ContextPackEntryFile {
 }
 
 export class ContextPackError extends Error {
+  public readonly code: | "manifest_missing"
+      | "manifest_parse_error"
+      | "manifest_invalid"
+      | "pack_not_found"
+      | "file_outside_pack"
+      | "file_read_failed"
+      // Slice-03 Atom 2: a path-like ref failed the sealed per-segment
+      // contract (ref-safety.ts) at a discovery/resolve boundary
+      | "unsafe_ref"
+      // Slice-03 Atom 3: durable file composition boundaries.
+      | "missing_files"
+      | "pack_exists"
+      | "pack_ref_below_pack"
+      | "unsafe_ref_namespace"
+      | "pack_write_failed"
+      | "store_unavailable"
+      // Slice-03 Atom 4: rm refuses to delete a shipped `builtin` pack —
+      // it mirrors add's operator-writable contract (never rmSyncs shipped
+      // assets under the package directory).
+      | "pack_not_removable";
+  public readonly details?: Record<string, unknown>;
   constructor(
-    public readonly code:
+    code:
       | "manifest_missing"
       | "manifest_parse_error"
       | "manifest_invalid"
@@ -192,9 +213,11 @@ export class ContextPackError extends Error {
       // assets under the package directory).
       | "pack_not_removable",
     message: string,
-    public readonly details?: Record<string, unknown>,
+    details?: Record<string, unknown>,
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "ContextPackError";
   }
 }
