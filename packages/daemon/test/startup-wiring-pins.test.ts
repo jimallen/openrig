@@ -152,7 +152,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
     const outbox = deps.outboxHandler!;
     const inbox = deps.claudeNativeInbox!;
     const item = await queue.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake" });
-    const row = outbox.record({ outboxId: "wake-intent-lzzv", senderSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("lzzv-old")));
+    const row = outbox.record({ messageClass: "content", outboxId: "wake-intent-lzzv", senderSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("lzzv-old")));
     const nativeSetup = new OutboxHandler(db);
     expect(nativeSetup.claimNative(row.outboxId, "a".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([row.outboxId], "wake")!)).toBe(true);
     expect(nativeSetup.completeNativeWrite(row.outboxId)).toBe(true);

@@ -236,7 +236,7 @@ it.each(["/api/projects/lease/acquire", "/api/projects/lease/heartbeat", "/api/p
 
 it.each(["transport.cancel-message", "transport.cancel-redeliveries", "seat.queued-body"] as const)("headerless outsider cannot use the plain-shell privilege on %s", async (route) => {
   const w = world(new Set([route]));
-  w.messages.accept({ id: messageId("held-f1"), seat: "me@rig", sender: "other@rig", body: "private body" }, targetNodeAtAdmission(w.directory, "me@rig"));
+  w.messages.accept({ messageClass: "content", id: messageId("held-f1"), seat: "me@rig", sender: "other@rig", body: "private body" }, targetNodeAtAdmission(w.directory, "me@rig"));
   const headers = { "content-type": "application/json", "X-OpenRig-Seat-Credential": w.foreign };
   const path = route === "transport.cancel-message" ? "/api/transport/cancel-message/me@rig/held-f1" : route === "transport.cancel-redeliveries" ? "/api/transport/cancel-redeliveries/me@rig" : "/api/seat/queued/me@rig?id=held-f1";
   const response = await w.app.request(path, { method: route === "seat.queued-body" ? "GET" : "POST", headers, ...(route === "seat.queued-body" ? {} : { body: JSON.stringify({ reason: "r" }) }) });

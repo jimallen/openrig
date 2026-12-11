@@ -586,7 +586,7 @@ describe("ncomms-3d: the sender-name envelope", () => {
     await register(f);
     const e = await f.inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text, endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text, endpoint: e.endpoint });
     const id = res.outboxIds[0]!;
     return { f, id, content: contentOf(f.writes[0]!), marker: nativeMarker(id, row(f.db, id)!.nonce!) };
   }
@@ -624,7 +624,7 @@ describe("the seat's gate", () => {
     return { f: make({ gate, ...over }), calls, answers };
   }
   async function pendingRow(f: Fake) {
-    const r = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: f.inbox.endpointFor(mintNodeId("node-a"))! });
+    const r = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: f.inbox.endpointFor(mintNodeId("node-a"))! });
     return { id: r.outboxIds[0]!, nonce: row(f.db, r.outboxIds[0]!)!.nonce! };
   }
   const pastDeadline = (f: Fake) => { f.clock.t += 121_000; };
@@ -717,7 +717,7 @@ describe("eligibility: every condition, or tmux (criteria 4 and 5)", () => {
     ["an unregistered name", "nobody@nowhere"],
   ] as const)("Jim's decision 5: %s takes the socket too; only the seat decides", async (_label, sender) => {
     const f = make(); await register(f);
-    const r = await f.inbox.deliver({ sessionName: SEAT, senderSession: sender ?? "unknown", text: "hi", endpoint: f.inbox.endpointFor(mintNodeId("node-a"))! });
+    const r = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: sender ?? "unknown", text: "hi", endpoint: f.inbox.endpointFor(mintNodeId("node-a"))! });
     expect(r).toMatchObject({ kind: "written" });
     expect(f.writes).toHaveLength(1);
   });
@@ -773,7 +773,7 @@ describe("deliver: the row first, then the write (R1)", () => {
       const r = row(f.db, idAtWrite!)!;
       setTimeout(() => f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: idAtWrite!, nonce: r.nonce! }] }), 0);
     };
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, beforeWrite });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, beforeWrite });
     expect(res).toMatchObject({ kind: "written", write: "all", acked: true });
     expect(res.outboxIds).toEqual([idAtWrite]);
     const content = contentOf(f.writes[0]!);
@@ -785,7 +785,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("no ack within the window → returned unconfirmed; the row stays sending, native / native_written", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(res).toMatchObject({ kind: "written", acked: false });
     expect(row(f.db, res.outboxIds[0]!)).toMatchObject({ state: "sending", path: "native", evidence: "native_written" });
   });
@@ -793,7 +793,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("legacy native-written claims settle unknown without fallback and remain visible and ackable", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const delivered = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const delivered = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     const id = delivered.outboxIds[0]!;
     f.db.prepare("UPDATE outbox_entries SET ack_detail = NULL WHERE outbox_id = ?").run(id);
     f.clock.t += 130_000;
@@ -818,7 +818,7 @@ describe("deliver: the row first, then the write (R1)", () => {
       expect(entry.deliveryState).toBe("indeterminate");
       expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: entry.outboxId, nonce: entry.nativeNonce! }] }).acked).toEqual([entry.outboxId]);
     };
-    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const result = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(result).toMatchObject({ kind: "written", acked: true });
     expect(row(f.db, result.outboxIds[0]!)?.state).toBe("delivered");
   });
@@ -826,7 +826,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("a full write followed by an acknowledgement-window error stays indeterminate without fallback", async () => {
     const f = make({ sleep: () => Promise.reject(new Error("ack wait failed")) });
     const endpoint = await eligible(f);
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "ack-wait-error" })).rejects.toThrow("ack wait failed");
+    await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "ack-wait-error" })).rejects.toThrow("ack wait failed");
     expect(row(f.db, "ack-wait-error")).toMatchObject({ state: "indeterminate", evidence: "native_unconfirmed", detail: "write_in_flight" });
     f.clock.t += 130_000;
     recordActivity(f.db, "Stop", new Date(f.clock.t).toISOString());
@@ -838,7 +838,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("a lost settlement race cannot schedule a fallback", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const result = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     const id = result.outboxIds[0]!;
     recordActivity(f.db, "Stop", new Date(f.clock.t + 1_000).toISOString());
     f.clock.t += 130_000;
@@ -854,7 +854,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const f = make();
     const endpoint = await eligible(f);
     f.writeResult = "none";
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(res).toMatchObject({ kind: "fallback", reason: "socket_write_failed" });
     expect(f.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({ n: 0 });
   });
@@ -863,7 +863,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const f = make();
     const endpoint = await eligible(f);
     f.writeResult = "partial";
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(res).toMatchObject({ kind: "written", write: "partial", acked: false });
     expect(row(f.db, res.outboxIds[0]!)).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed", detail: "write_partial" });
     f.clock.t += 3_600_000;
@@ -873,7 +873,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("a throwing socket write is unknown and never falls back to another write", async () => {
     const f = make({ write: () => Promise.reject(new Error("socket outcome unknown")) });
     const endpoint = await eligible(f);
-    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const result = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(result).toMatchObject({ kind: "written", write: "partial", acked: false });
     expect(row(f.db, result.outboxIds[0]!)).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed" });
     expect(f.inbox.sweep().fallbacks).toEqual([]);
@@ -884,7 +884,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const endpoint = await eligible(f);
     f.writeResult = "partial";
     vi.spyOn(f.outbox, "settleNative").mockImplementation(() => { throw new Error("settlement unavailable"); });
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "partial-settle" })).rejects.toThrow("settlement unavailable");
+    await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "partial-settle" })).rejects.toThrow("settlement unavailable");
     expect(f.writes).toHaveLength(1);
     expect(row(f.db, "partial-settle")).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed", detail: "write_in_flight" });
     expect(f.inbox.sweep().fallbacks).toEqual([]);
@@ -893,7 +893,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("a failed ack wait after a socket write never falls back to another write", async () => {
     const f = make({ sleep: () => Promise.reject(new Error("ack wait failed")) });
     const endpoint = await eligible(f);
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "ack-wait" })).rejects.toThrow("ack wait failed");
+    await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "ack-wait" })).rejects.toThrow("ack wait failed");
     expect(f.writes).toHaveLength(1);
     expect(row(f.db, "ack-wait")).toMatchObject({ state: "indeterminate", path: "native", evidence: "native_unconfirmed", detail: "write_in_flight" });
     expect(f.inbox.sweep().fallbacks).toEqual([]);
@@ -902,10 +902,10 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("a claimed reattempt of a settled id uses its own native attempt row", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const id = f.outbox.record({ outboxId: "settled-native", senderSession: SENDER, destinationSession: SEAT, body: "hello" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId;
+    const id = f.outbox.record({ messageClass: "content", outboxId: "settled-native", senderSession: SENDER, destinationSession: SEAT, body: "hello" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId;
     f.outbox.markDelivered(id);
     const deliveryCustody = f.outbox.claimDelivery([id])!;
-    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: id, deliveryCustody });
+    const result = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: id, deliveryCustody });
     expect(result.outboxIds).toEqual([`${id}.r1`]);
     f.outbox.releaseDelivery(deliveryCustody);
     expect(f.outbox.getById(id)?.deliveryState).toBe("delivered");
@@ -915,28 +915,28 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("committed wake rows are adopted (one marker each); nothing written returns them to sending, unlabelled", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const ids = ["w1", "w2"].map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
+    const ids = ["w1", "w2"].map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w1\nw2", endpoint, committedOutboxIds: ids, deliveryCustody });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "w1\nw2", endpoint, committedOutboxIds: ids, deliveryCustody });
     expect(res.outboxIds).toEqual(ids);
     expect(parseNativeMarkers(contentOf(f.writes[0]!)).map((m) => m.id)).toEqual(ids);
     expect(new Set(parseNativeMarkers(contentOf(f.writes[0]!)).map((m) => m.nonce)).size).toBe(2);
     const f2 = make();
     const endpoint2 = await eligible(f2);
-    const ids2 = ["w3"].map((s) => f2.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f2.db, new SqliteSessionRecords(f2.db)), SEAT)).outboxId);
+    const ids2 = ["w3"].map((s) => f2.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f2.db, new SqliteSessionRecords(f2.db)), SEAT)).outboxId);
     const deliveryCustody2 = f2.outbox.claimDelivery(ids2, "wake")!;
     f2.writeResult = "none";
-    await f2.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "w3", endpoint: endpoint2, committedOutboxIds: ids2, deliveryCustody: deliveryCustody2 });
+    await f2.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "w3", endpoint: endpoint2, committedOutboxIds: ids2, deliveryCustody: deliveryCustody2 });
     expect(row(f2.db, ids2[0]!)).toMatchObject({ state: "sending", path: null, evidence: null, nonce: null });
   });
 
   it("a committed group refuses atomically when its second row is already native", async () => {
     const f = make(); const endpoint = await eligible(f);
     const ids = ["group-first", "group-second"];
-    for (const id of ids) f.outbox.record({ outboxId: id, senderSession: SENDER, destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT));
+    for (const id of ids) f.outbox.record({ messageClass: "content", outboxId: id, senderSession: SENDER, destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT));
     const custody = f.outbox.claimDelivery(ids, "wake")!;
     expect(f.outbox.claimNative(ids[1]!, "a".repeat(24), "2001-02-03T04:05:06.000Z", null, custody)).toBe(true);
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "group", endpoint, committedOutboxIds: ids, deliveryCustody: custody })).rejects.toThrow("native: row group-second is not claimable");
+    await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "group", endpoint, committedOutboxIds: ids, deliveryCustody: custody })).rejects.toThrow("native: row group-second is not claimable");
     expect(row(f.db, ids[0]!)).toMatchObject({ state: "sending", path: null, nonce: null });
     expect(row(f.db, ids[1]!)).toMatchObject({ state: "indeterminate", path: "native", nonce: "a".repeat(24) });
     expect(f.writes).toHaveLength(0);
@@ -946,11 +946,11 @@ describe("deliver: the row first, then the write (R1)", () => {
     const f = make();
     const endpoint = await eligible(f);
     const binding = { nodeId: mintNodeId("node-a"), session: SEAT, occupant: null, pane: null };
-    const id = f.outbox.retain({ outboxId: "guard-watchdog-1", senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
+    const id = f.outbox.retain({ messageClass: "content", outboxId: "guard-watchdog-1", senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
     const beforeWrite = vi.fn();
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id, beforeWrite })).rejects.toThrow(/not claimable/);
+    await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id, beforeWrite })).rejects.toThrow(/not claimable/);
     f.outbox.retire(id, "operator@rig1", "done");
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id })).rejects.toThrow(/not claimable/);
+    await expect(f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id })).rejects.toThrow(/not claimable/);
     expect(f.writes).toHaveLength(0);
     expect(beforeWrite).not.toHaveBeenCalled();
   });
@@ -961,7 +961,7 @@ describe("ack: only the matching native row, at the hooking seat (R2); late dupl
     await register(f);
     const e = await f.inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     const id = res.outboxIds[0]!;
     return { id, nonce: row(f.db, id)!.nonce! };
   }
@@ -1016,7 +1016,7 @@ describe("sweep: the deadline rule (R3)", () => {
     await register(f);
     const e = await f.inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     return res.outboxIds[0]!;
   }
   const at = (f: Fake, ms: number) => new Date(f.clock.t + ms).toISOString();
@@ -1125,7 +1125,7 @@ describe("review F1: a late copy of an indeterminate row is acked, not blocked",
     const e = await f.inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
     f.writeResult = write;
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     return { id: res.outboxIds[0]!, nonce: row(f.db, res.outboxIds[0]!)!.nonce! };
   }
 
@@ -1163,23 +1163,23 @@ describe("review F2 at the inbox: a repeated delivery id", () => {
 
   it("while the first native write awaits its ack, a repeat coalesces: nothing is written again", async () => {
     const f = make(); const ep = await endpoint(f);
-    const first = await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
-    const again = await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
+    const first = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
+    const again = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     expect([first.kind, again.kind, again.outboxIds, f.writes.length]).toEqual(["written", "pending", ["guard-watchdog-job1"], 1]);
   });
 
   it("after the first settled, a repeat is a new attempt with its own row (<id>.r1) and is written natively", async () => {
     const f = make(); const ep = await endpoint(f);
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     const first = row(f.db, "guard-watchdog-job1")!;
     f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: "guard-watchdog-job1", nonce: first.nonce! }] });
-    const again = await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
+    const again = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     expect([again.kind, again.outboxIds, f.writes.length]).toEqual(["written", ["guard-watchdog-job1.r1"], 2]);
     expect(row(f.db, "guard-watchdog-job1.r1")).toMatchObject({ state: "sending", path: "native", evidence: "native_written" });
     expect(f.db.prepare("SELECT message_id AS m FROM outbox_entries WHERE outbox_id = 'guard-watchdog-job1.r1'").get()).toEqual({ m: "guard-watchdog-job1" }); // the attempt keeps the message's id
     // D4: a second repeat after .r1 settled is .r2, not .r1 again
     f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: "guard-watchdog-job1.r1", nonce: row(f.db, "guard-watchdog-job1.r1")!.nonce! }] });
-    const third = await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
+    const third = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     expect([third.kind, third.outboxIds, f.writes.length]).toEqual(["written", ["guard-watchdog-job1.r2"], 3]);
   });
 });
@@ -1188,7 +1188,7 @@ describe("review N3 and N5", () => {
   it("N3: after a /clear moved the seat to a new transcript, the marker is still found in the transcript of the write", async () => {
     const f = make(); await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     const id = res.outboxIds[0]!;
     f.files.set(TRANSCRIPT, `...${nativeMarker(id, row(f.db, id)!.nonce!)}...`);
     await f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), generation: "gen-1", socketPath: SOCK, transcriptPath: "/fake/after-clear.jsonl", claudePid: 4242, execPath: "/bin/claude" });
@@ -1210,7 +1210,7 @@ describe("settlement notifications (review F3 and the R3 notice)", () => {
   async function pending(f: Fake) {
     await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     return { id: res.outboxIds[0]!, nonce: row(f.db, res.outboxIds[0]!)!.nonce! };
   }
 
@@ -1238,7 +1238,7 @@ describe("settlement notifications (review F3 and the R3 notice)", () => {
     const f = make(); await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
     f.writeResult = "partial";
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    const res = await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     f.clock.t += 3_600_000;
     f.inbox.sweep();
     expect(f.settled).toEqual([{ id: res.outboxIds[0], kind: "unconfirmed", detail: "write_partial" }]);
@@ -1275,7 +1275,7 @@ describe("OF-181 N3: the default ack window is 1.5 s", () => {
     const f = make({ ackWindowMs: undefined, sleep: (ms) => { waits.push(ms);  return Promise.resolve(); } });
     await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     expect(waits).toEqual([1_500]);
   });
 });
@@ -1284,9 +1284,9 @@ describe("OF-181 N3: the default ack window is 1.5 s", () => {
 describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   type Eligible = Extract<Awaited<ReturnType<ClaudeNativeInbox["eligibility"]>>, { ok: true }>;
   async function wakeGroup(f: Fake, names: string[], sender: string, eligibleFor: Eligible) {
-    const ids = names.map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: sender, destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
+    const ids = names.map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: sender, destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: sender, text: names.join("\n"), endpoint: eligibleFor.endpoint, committedOutboxIds: ids, deliveryCustody });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: sender, text: names.join("\n"), endpoint: eligibleFor.endpoint, committedOutboxIds: ids, deliveryCustody });
     return ids;
   }
   async function eligibleFor(f: Fake): Promise<Eligible> {
@@ -1296,7 +1296,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   }
   it("two rows written together are one fallback (their bodies, one per line); another group and a plain send stay separate", async () => {
     const f = make(); await register(f);
-    const plain = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "plain", endpoint: (await eligibleFor(f)).endpoint })).outboxIds[0]!;
+    const plain = (await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "plain", endpoint: (await eligibleFor(f)).endpoint })).outboxIds[0]!;
     const g1 = await wakeGroup(f, ["w1", "w2"], "queue@system", await eligibleFor(f));
     f.clock.t += 2_000;
     const g2 = await wakeGroup(f, ["w3"], "queue@system", await eligibleFor(f));
@@ -1315,8 +1315,8 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   it("two plain rows with the same destination, sender and write time stay two fallbacks", async () => {
     const f = make(); await register(f);
     const e = await eligibleFor(f);
-    const one = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "first", endpoint: e.endpoint })).outboxIds[0]!;
-    const two = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "second", endpoint: e.endpoint })).outboxIds[0]!;
+    const one = (await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "first", endpoint: e.endpoint })).outboxIds[0]!;
+    const two = (await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "second", endpoint: e.endpoint })).outboxIds[0]!;
     const writtenAt = (id: string) => (f.db.prepare("SELECT native_written_at AS at FROM outbox_entries WHERE outbox_id = ?").get(id) as { at: string | null }).at;
     expect(writtenAt(one)).not.toBeNull();
     expect(writtenAt(one)).toBe(writtenAt(two)); // the premise: one write time
@@ -1332,9 +1332,9 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     const f = make(); await register(f);
     const e = await eligibleFor(f);
     const staged = ["blocker-9", "blocker-10", "blocker-11"]; // staged (and written) in this order
-    const ids = staged.map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
+    const ids = staged.map((s) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: staged.join("\n"), endpoint: e.endpoint, committedOutboxIds: ids, deliveryCustody });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: staged.join("\n"), endpoint: e.endpoint, committedOutboxIds: ids, deliveryCustody });
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
     f.clock.t += 130_000;
     const fallbacks = f.inbox.sweep().fallbacks;
@@ -1378,11 +1378,11 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   it("wake rows of one write time and sender for different seats are not merged", async () => {
     const f = make(); await register(f);
     const e = await eligibleFor(f);
-    const mk = (id: string, dest: string) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${id}`, senderSession: "queue@system", destinationSession: dest, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), dest)).outboxId;
+    const mk = (id: string, dest: string) => f.outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}${id}`, senderSession: "queue@system", destinationSession: dest, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), dest)).outboxId;
     const a = mk("a1", SEAT); const b = mk("b1", SENDER); // SENDER is a second running claude seat (node-b)
     const custodyA = f.outbox.claimDelivery([a], "wake")!; const custodyB = f.outbox.claimDelivery([b], "wake")!;
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "a1", endpoint: e.endpoint, committedOutboxIds: [a], deliveryCustody: custodyA });
-    await f.inbox.deliver({ sessionName: SENDER, senderSession: "queue@system", text: "b1", endpoint: e.endpoint, committedOutboxIds: [b], deliveryCustody: custodyB });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "a1", endpoint: e.endpoint, committedOutboxIds: [a], deliveryCustody: custodyA });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SENDER, senderSession: "queue@system", text: "b1", endpoint: e.endpoint, committedOutboxIds: [b], deliveryCustody: custodyB });
     const stop = new Date(f.clock.t + 3_000).toISOString();
     for (const node of ["node-a", "node-b"]) {
       f.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES ('rig-1', ?, 'agent.activity', ?)")
@@ -1400,7 +1400,7 @@ describe("OF-180 N2: a stalled native row is named once", () => {
     const f = make({ onStalled: (r, ageMs) => { calls.push({ id: r.outboxId, ageMs }); }, ...over });
     await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
-    const id = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint })).outboxIds[0]!;
+    const id = (await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint })).outboxIds[0]!;
     return { f, calls, id };
   }
   it("not before the deadline; once past it with no boundary, with the row's age; not again on the next sweep", async () => {
@@ -1424,7 +1424,7 @@ describe("OF-180 N2: a stalled native row is named once", () => {
     const f = make({ onStalled: () => { throw new Error("log failed"); } });
     await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
-    await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
+    await f.inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     f.clock.t += 130_000;
     expect(() => f.inbox.sweep()).not.toThrow();
   });

@@ -222,8 +222,8 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
     });
 
     const target = targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT);
-    store.accept({ id: messageId("m-cos-warn"), seat: SEAT, sender: COS, body: "CoS warning: stop hung command" }, target);
-    store.accept({ id: messageId("m-followup"), seat: SEAT, sender: "verify-qa@eztrack", body: "Follow-up review note" }, target);
+    store.accept({ messageClass: "content", id: messageId("m-cos-warn"), seat: SEAT, sender: COS, body: "CoS warning: stop hung command" }, target);
+    store.accept({ messageClass: "content", id: messageId("m-followup"), seat: SEAT, sender: "verify-qa@eztrack", body: "Follow-up review note" }, target);
     // Pin accepted timestamps to T0 so age math is deterministic.
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), "m-cos-warn");
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(T0 + 30_000).toISOString(), "m-followup");

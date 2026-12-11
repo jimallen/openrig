@@ -132,7 +132,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     ports: { gateFor: () => (hasGate ? gate : null), hopFor: () => (hasGate ? lastHop : null) },
   });
   const accept = (input: Parameters<MessageStore["accept"]>[0]) => store.accept(input, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), input.seat));
-  const send = (id: string) => accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: `body of ${id}` });
+  const send = (id: string) => accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: `body of ${id}` });
   /** What the live rig did: `rig remove`'s node deletion. */
   const removeSeat = () => { recordHistory(liveRigId, nodeId, "verify.ops", SEAT); rigs.deleteNode(mintNodeId(nodeId)); };
   /** What the daemon's event log keeps of a node after `deleteNode` (it survives on purpose): the launch that named it, and its removal. */
@@ -268,7 +268,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(returned).toEqual([]);
     });
     it("records a new row with no local node separately from a legacy row", () => {
-      accept({ id: messageId("no-local"), seat: "far:h2:dev@rig", sender: "exec-cos@eztrack", body: "hello" });
+      accept({ messageClass: "content", id: messageId("no-local"), seat: "far:h2:dev@rig", sender: "exec-cos@eztrack", body: "hello" });
       expect(row(db, "no-local")).toMatchObject({ target_node_id: null, target_node_recorded: 1 });
     });
     it("returns a message admitted without a local node when that name later gains one", async () => {
@@ -749,18 +749,18 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("finds them by the seat's logical address when the node has no session row, and by its session name when that differs", async () => {
       const bare = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.bare"), { runtime: "codex" });
-      accept({ id: messageId("b1"), seat: "dev-bare@eztrack", sender: "exec-cos@eztrack", body: "x" });
+      accept({ messageClass: "content", id: messageId("b1"), seat: "dev-bare@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(mintRigId(liveRigId), bare.id)).toMatchObject({ ok: true, pendingMessageIds: ["b1"] });
       const named = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.named"), { runtime: "codex" });
       registry.registerSession(named.id, mintSessionName("dev-alias@eztrack"));
-      accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
+      accept({ messageClass: "content", id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(mintRigId(liveRigId), named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
     });
     it("reports held messages separately and returns both held and open messages on the next pump pass (workspaces-k5id)", async () => {
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
-      new OutboxHandler(db).retain({ outboxId: "h2", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "released" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h2", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "released" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET message_hold_released_at = '2026-11-03T09:00:00.000Z' WHERE outbox_id = 'h2'").run();  // the guard let it go: not held any more
-      new OutboxHandler(db).retain({ outboxId: "h3", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "/compact" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h3", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "/compact" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET class = 'command' WHERE outbox_id = 'h3'").run();  // a command is the guard owner's own, not a message
       send("m1");
       const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
@@ -797,7 +797,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
       registry.registerSession(mintNodeId(member.id), mintSessionName(POD_SEATS[0]!));
       const generation = registry.mintOccupantTenure(mintNodeId(member.id), "initial", "native-shrink").generationUuid;
-      accept({ id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      accept({ messageClass: "content", id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
       expect(row(db, "shrink-bound").occupant_generation).toBe(generation);
       expect((await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id)).ok).toBe(true);
       const replacement = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.a"), { runtime: "codex" });
@@ -808,7 +808,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("reports the messages still open for every member it removed, and the next pump pass returns them at once (workspaces-k5id)", async () => {
       const pod = shrinkFixture();
-      for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) accept({ id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
+      for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) accept({ messageClass: "content", id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
       db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'a2'").run();  // delivered: not waiting
       send("keep");  // verify.ops is not in the pod
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
@@ -827,7 +827,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("reports the messages the typing guard holds for a removed member separately", async () => {
       const pod = shrinkFixture();
       const member = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.a'").get() as { id: string };
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: POD_SEATS[0]!, body: "held" }, { nodeId: mintNodeId(member.id), session: POD_SEATS[0]!, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: POD_SEATS[0]!, body: "held" }, { nodeId: mintNodeId(member.id), session: POD_SEATS[0]!, occupant: first, pane: null });
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: ["h1"] });
     });
@@ -835,8 +835,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const pod = shrinkFixture();
       const b = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.b'").get() as { id: string };
       registry.registerSession(mintNodeId(b.id), mintSessionName(POD_SEATS[1]!));  // dev.b has a session its host will not kill; dev.a (removed first) has none
-      accept({ id: messageId("a1"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "a1" });
-      accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
+      accept({ messageClass: "content", id: messageId("a1"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "a1" });
+      accept({ messageClass: "content", id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const partial = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
@@ -883,7 +883,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("returns a bound message when release deletes its node", async () => {
       const { rig, node } = releaseFixture("bound-release");
       const generation = registry.mintOccupantTenure(node.id, "initial", "native-release").generationUuid;
-      accept({ id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
+      accept({ messageClass: "content", id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
       expect(row(db, "release-bound").occupant_generation).toBe(generation);
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true });
       const replacementRig = rigs.createRig("bound-release");
@@ -896,7 +896,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("reports the messages open for the rig's seats, which go back to their senders because the rig is gone", async () => {
       const { rig } = releaseFixture("rel");
-      accept({ id: messageId("r1"), seat: "dev-a@rel", sender: "exec-cos@eztrack", body: "r1" });
+      accept({ messageClass: "content", id: messageId("r1"), seat: "dev-a@rel", sender: "exec-cos@eztrack", body: "r1" });
       const result = await lifecycle.releaseRig(rig.id, { delete: true });
       expect(result).toMatchObject({ ok: true, status: "ok", deleted: true, pendingMessageIds: ["r1"], heldMessageIds: [] });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("dev-a@rel")).toEqual({ kind: "gone", reason: "no seat dev-a@rel exists" });
@@ -909,18 +909,18 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const named = rigs.addNode(rig.id, mintLogicalId("dev.named"), { runtime: "codex" });
       const s = registry.registerSession(named.id, mintSessionName("alias-n@rel2"));
       db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(s.id);
-      accept({ id: messageId("b1"), seat: "dev-bare@rel2", sender: "exec-cos@eztrack", body: "b1" });
-      accept({ id: messageId("n1"), seat: "alias-n@rel2", sender: "exec-cos@eztrack", body: "n1" });
+      accept({ messageClass: "content", id: messageId("b1"), seat: "dev-bare@rel2", sender: "exec-cos@eztrack", body: "b1" });
+      accept({ messageClass: "content", id: messageId("n1"), seat: "alias-n@rel2", sender: "exec-cos@eztrack", body: "n1" });
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true, pendingMessageIds: ["b1", "n1"] });
     });
     it("reports the messages the typing guard holds for the rig's seats separately", async () => {
       const { rig, node } = releaseFixture("rel3");
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: "dev-a@rel3", body: "held" }, { nodeId: node.id, session: "dev-a@rel3", occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: "dev-a@rel3", body: "held" }, { nodeId: node.id, session: "dev-a@rel3", occupant: first, pane: null });
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, pendingMessageIds: [], heldMessageIds: ["h1"] });
     });
     it("reports none when the rig is kept (nothing is deleted, so nothing is returned)", async () => {
       const { rig } = releaseFixture("kept");
-      accept({ id: messageId("k1"), seat: "dev-a@kept", sender: "exec-cos@eztrack", body: "k1" });
+      accept({ messageClass: "content", id: messageId("k1"), seat: "dev-a@kept", sender: "exec-cos@eztrack", body: "k1" });
       expect(await lifecycle.releaseRig(rig.id)).toMatchObject({ ok: true, deleted: false, pendingMessageIds: [], heldMessageIds: [] });
     });
   });

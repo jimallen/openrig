@@ -1,3 +1,4 @@
+import type { SeatMessageClass } from "./outbox-handler.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 // Native comms step 3 (design-native-comms-20261030 §8 and §8.1): deliver daemon and agent-to-agent messages into a
 // Claude Code seat through the seat's own cross-session inbox socket, with tmux paste kept as the host and the fallback.
@@ -432,6 +433,7 @@ export class ClaudeNativeInbox {
   async deliver(input: {
     sessionName: string; senderSession: string; text: string; endpoint: NativeEndpointRow;
     committedOutboxIds?: string[] | undefined; deliveryId?: string | undefined; auditPointer?: string | null; identityProvenance?: string | null; deliveryCustody?: DeliveryCustody;
+    messageClass: SeatMessageClass;
     beforeWrite?: () => void;
   }): Promise<NativeDeliverResult> {
     if (input.committedOutboxIds && (!input.deliveryCustody || input.committedOutboxIds.some(id => !input.deliveryCustody!.ids.includes(id)))) {
@@ -449,7 +451,7 @@ export class ClaudeNativeInbox {
       writtenAt: parseInstant(writtenAt), transcriptPath: transcript, deliveryCustody: input.deliveryCustody,
       committed: input.committedOutboxIds !== undefined, nodeId: input.endpoint.nodeId,
       senderSession: input.senderSession, destinationSession: input.sessionName, body: input.text,
-      auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null,
+      auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null, messageClass: input.messageClass,
     });
     const markers = claimed.map((c) => nativeMarker(c.id, c.nonce)).join("\n");
     const plain = `${input.text}\n\n${markers}`;

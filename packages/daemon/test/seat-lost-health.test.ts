@@ -248,7 +248,7 @@ describe("the daemon serves it", () => {
     db = seeded;
     sessions = new SessionRegistry(new SqliteSessionRecords(db));
     seed();
-    new MessageStore(db).accept({ id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SESSION));
+    new MessageStore(db).accept({ messageClass: "content", id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SESSION));
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     try {

@@ -241,7 +241,7 @@ describe("the sweep of rows the core may still deliver", () => {
   });
 
   it("does not even list a crashed daemon's claim for the sweep: it has no record to verify and cannot be settled by reading", async () => {
-    h.outbox.record({ outboxId: "wake-intent-crash", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(h.db).seatDirectory, "reviewer@rig"));
+    h.outbox.record({ messageClass: "content", outboxId: "wake-intent-crash", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(h.db).seatDirectory, "reviewer@rig"));
     expect(h.outbox.claimForDelivery("wake-intent-crash")).toBe(true);
     expect(h.outbox.reconcileAbandonedSending("wake-intent-", "hc")).toBe(1);
     expect(h.outbox.listHcUnsettled().map((r) => r.outboxId)).toEqual(["wake-intent-crash"]);  // health and the operator's close still see it

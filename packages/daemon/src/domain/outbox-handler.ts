@@ -250,7 +250,8 @@ export interface OutboxRecordInput {
   /** Seat Messaging (migration 122). `messageId` defaults to the row's id. All are dropped on a database before 122. A row with a
    *  `messageState` is one the pump may carry: only the message ledger sets it. */
   messageId?: string;
-  messageClass?: SeatMessageClass | undefined;
+  /** workspaces-865n: always declared, so a stored row says what it is and the idempotency rule never guesses. */
+  messageClass: SeatMessageClass;
   lane?: SeatMessageLane | null;
   occupantGeneration?: string | null;
   messageState?: SeatMessageState | undefined;

@@ -4,11 +4,12 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { targetNode } from "../domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
-import { crossHostMessageId, farSeatName, parseFarSeat, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
+import { crossHostMessageId, farSeatName, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
-import { formatNonSeatSender, senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
+import { formatNonSeatSender } from "../domain/seat-messaging/non-seat-sender.js";
+import { isSameMessage, storedIdentityOf } from "../domain/seat-messaging/message-identity.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
 import { replaceKeyNotHere, requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -125,9 +126,12 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
         : formatNonSeatSender({ host: opts?.hosts?.nameFor(accept.origin.host) ?? accept.origin.host, isKnownSeat }))
       : accept.origin.sender;
     if (existing) {
-      const sameNode = !bound || (existing.targetNode.kind === "node" && existing.targetNode.nodeId === body.targetNodeId);
-      if (!senderMatchesPrior(existing.senderSession, resolvedSender) || existing.destinationSession !== accept.seat
-        || existing.body !== arrivedText(c, id, accept, opts?.hosts, isKnownSeat) || existing.messageClass !== accept.class || !sameNode) {
+      // workspaces-865n: the Message aggregate's one idempotency rule; /accept-bound also requires the recorded node.
+      const stored = storedIdentityOf(existing);
+      if (!stored || !isSameMessage(stored, {
+        sender: resolvedSender, destination: { kind: "seat", seat: accept.seat }, body: arrivedText(c, id, accept, opts?.hosts, isKnownSeat),
+        messageClass: accept.class, ...(bound ? { targetNode: { nodeId: mintNodeId(body.targetNodeId as string), required: true } } : {}),
+      })) {
         return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
       }
       return c.json({ ok: true, id, urgency: existing.urgency });
@@ -202,8 +206,9 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
     });
     const old = typeof body.deliveryId === "string" ? c.get("outboxHandler")?.getById(body.deliveryId) : undefined;
     if (old) {
-      const address = parseFarSeat(old.destinationSession);
-      if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || !senderMatchesPrior(old.senderSession, attributedSender)) {
+      // workspaces-865n: the one rule; a far send is named by its host and the seat asked for there.
+      const stored = storedIdentityOf(old);
+      if (!stored || !isSameMessage(stored, { sender: attributedSender, destination: { kind: "far", host, requestedSeat: session }, body: text, messageClass: "content" })) {
         return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
       }
       const state = c.get("seatMessages")?.outcomeOf(messageId(old.outboxId)) ?? "unknown";

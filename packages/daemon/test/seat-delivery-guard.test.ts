@@ -121,7 +121,7 @@ describe("delivery pause and durable custody", () => {
     await expect(detached).rejects.toMatchObject({ code: "typing_guard_enabled" }); db.close();
   });
   it("retains one ID; detects mismatch; retirement frees quota without deleting evidence", () => {
-    const { db, targets, outbox } = fixture(); const input = { outboxId: "id", senderSession: "sender", destinationSession: "a", body: "draft-safe" };
+    const { db, targets, outbox } = fixture(); const input = { outboxId: "id", senderSession: "sender", destinationSession: "a", body: "draft-safe", messageClass: "content" as const };
     expect(outbox.retain(input, targets.a!).deliveryState).toBe("retained");
     expect(outbox.retain(input, targets.a!).outboxId).toBe("id");
     expect(() => outbox.retain({ ...input, body: "different" }, targets.a!)).toThrow("different content");
@@ -132,8 +132,8 @@ describe("delivery pause and durable custody", () => {
   });
   it("rolls back rejected staging but retains committed overflow members with original bodies", () => {
     const { db, targets, outbox } = fixture();
-    for(let i=0;i<100;i++) outbox.retain({ outboxId: `h${i}`, senderSession: "s", destinationSession:"a", body:`body${i}` },targets.a!);
-    const next={outboxId:"next",senderSession:"s",destinationSession:"a",body:"new"};
+    for(let i=0;i<100;i++) outbox.retain({ messageClass: "content", outboxId: `h${i}`, senderSession: "s", destinationSession:"a", body:`body${i}` },targets.a!);
+    const next={outboxId:"next",senderSession:"s",destinationSession:"a",body:"new",messageClass:"content" as const};
     expect(() => db.transaction(() => { outbox.retain(next,targets.a!); })()).toThrow("quota");
     expect(outbox.getById("next")).toBeNull();
     for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id}, targetNode.node(mintNodeId("a")));outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets.a!,true); }
@@ -175,7 +175,7 @@ function transportFixture() {
 describe("real adapter/transport guard boundaries with no external effects", () => {
   it.each(["delivered", "indeterminate"] as const)("a guard hold does not replace a %s retry's prior outcome", async (state) => {
     const f = transportFixture();
-    f.outbox.record({ outboxId: "settled-guard", senderSession: "sender", destinationSession: "a", body: "body" }, targetNode.node(mintNodeId("a")));
+    f.outbox.record({ messageClass: "content", outboxId: "settled-guard", senderSession: "sender", destinationSession: "a", body: "body" }, targetNode.node(mintNodeId("a")));
     if (state === "delivered") f.outbox.markDelivered("settled-guard");
     else f.outbox.markIndeterminate("settled-guard");
     const before = f.outbox.getById("settled-guard")!;
@@ -206,7 +206,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   });
   it("reports an ambiguous replay fate as unknown delivery before any write", async () => {
     const f = transportFixture();
-    f.outbox.record({ outboxId: "wake-intent-unknown", senderSession: "queue@system", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
+    f.outbox.record({ messageClass: "content", outboxId: "wake-intent-unknown", senderSession: "queue@system", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
     vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
     const result = await f.transport.send("a", "wake", { ownsOutboxRow: true, forceTmux: true, deliveryId: "wake-intent-unknown", expectedNodeId: mintNodeId("a") });
     expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_unknown" });
@@ -215,7 +215,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   });
   it("keeps a recorded-node direct row open when guard refusal meets an ambiguous name", async () => {
     const f = transportFixture();
-    f.outbox.record({ outboxId: "ambiguous-direct", senderSession: "unknown", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
+    f.outbox.record({ messageClass: "content", outboxId: "ambiguous-direct", senderSession: "unknown", destinationSession: "a", body: "wake" }, targetNode.node(mintNodeId("a")));
     vi.spyOn(f.transport["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
     f.transport["attempt"] = () => Promise.resolve({ ok: false, sessionName: "a", sent: false, reason: "guard_target_unknown", error: "name is ambiguous" });
     const result = await f.transport.send("a", "wake", { deliveryId: "ambiguous-direct" });
@@ -278,7 +278,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     const f = transportFixture();
     await f.guard.set(mintNodeId("a"), true, "person", "draft");
     for (const id of ["wake-first", "wake-second"]) {
-      f.outbox.record({ outboxId: id, senderSession: "s", destinationSession: "a", body: id }, targetNode.node(mintNodeId("a")));
+      f.outbox.record({ messageClass: "content", outboxId: id, senderSession: "s", destinationSession: "a", body: id }, targetNode.node(mintNodeId("a")));
     }
     const deliveryCustody = f.outbox.claimDelivery(["wake-first", "wake-second"], "wake")!;
     const before = f.outbox.getById("wake-first");
@@ -303,7 +303,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     await f.transport.send("a","body",opts);await f.transport.send("a","body",opts);
     expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);
     expect(await f.transport.send("a","changed",opts)).toMatchObject({ok:false,reason:"delivery_identity_conflict"});
-    for (const id of ["wake1","wake2"]) { f.outbox.record({outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`}, targetNode.node(mintNodeId("a"))); }
+    for (const id of ["wake1","wake2"]) { f.outbox.record({ messageClass: "content",outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`}, targetNode.node(mintNodeId("a"))); }
     const deliveryCustody = f.outbox.claimDelivery(["wake1", "wake2"], "wake")!;
     expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"],deliveryCustody})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
     expect(f.outbox.getById("wake2")!.body).toBe("original wake2");
@@ -380,7 +380,7 @@ function queueFixture() {
 
 it("refuses a repeated direct send whose recorded node has been removed", async () => {
   const f = queueFixture();
-  f.outbox.record({ outboxId: "old-direct", senderSession: "sender@test", destinationSession: "worker@test", body: "old text" }, targetNode.node(mintNodeId("removed")));
+  f.outbox.record({ messageClass: "content", outboxId: "old-direct", senderSession: "sender@test", destinationSession: "worker@test", body: "old text" }, targetNode.node(mintNodeId("removed")));
   const result = await f.transport.send("worker@test", "old text", { deliveryId: "old-direct", actorSession: "sender@test" });
   expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_changed" });
   expect(f.writes).toEqual([]);
@@ -392,7 +392,7 @@ describe("real queue transaction and retained delivery",()=>{
     const f=queueFixture();
     try {
       await f.guard.set(mintNodeId("a"),true,"person","draft");
-      for(let i=0;i<100;i++) f.outbox.retain({outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
+      for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
       const row=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"keep this task"});
       expect(f.repo.getById(row.qitemId)!.body).toBe("keep this task");
       expect(row.lastNudgeResult).toMatch(/^failed:.*quota/i);
@@ -413,7 +413,7 @@ describe("real queue transaction and retained delivery",()=>{
   it("precommit quota refusal rolls back closure, successor, transitions and events",async()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
     await f.guard.set(mintNodeId("a"),true,"person","draft");
-    for(let i=0;i<100;i++) f.outbox.retain({outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
+    for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
     const before=JSON.stringify(f.db.prepare("SELECT * FROM queue_transitions").all());
     const events=JSON.stringify(f.db.prepare("SELECT * FROM events").all());
     await expect(f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"})).rejects.toThrow("quota");
@@ -440,7 +440,7 @@ describe("real queue transaction and retained delivery",()=>{
   });
   it("postcommit activation retains exact staged intent beyond quota, without fictional rollback",async()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
-    for(let i=0;i<100;i++) f.outbox.retain({outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
+    for(let i=0;i<100;i++) f.outbox.retain({ messageClass: "content",outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
     let activation:Promise<unknown>|undefined;
     const off=f.bus.subscribe(event=>{if(event.type==="queue.handed_off") activation=f.guard.set(mintNodeId("a"),true,"person","postcommit");});
     const {created,closed}=await f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"});
@@ -573,7 +573,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("reopens persisted preference/retention and reconciles attempted wakes without replay",async()=>{
     const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");await f.transport.send("worker@test","held",{deliveryId:"survivor"});
-    f.outbox.record({outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
+    f.outbox.record({ messageClass: "content",outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
     const db=new Database(f.db.serialize());f.db.close();
     const guard=composeSeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
     const outbox=new OutboxHandler(db);expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});

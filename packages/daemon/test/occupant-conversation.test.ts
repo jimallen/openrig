@@ -149,7 +149,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       const result = await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { ...opts, sessionName: mintSessionName(SEAT) });
       expect(result.ok).toBe(true);
     };
-    const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r01", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+    const send = (id: string) => store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "lead@r01", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
 
     beforeEach(async () => {
       const rig = rigRepo.createRig("r01");

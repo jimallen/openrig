@@ -43,7 +43,7 @@ describe("same-id retries after a native write", () => {
     migrate(db, ALL_MIGRATIONS);
     try {
       const outbox = testOutboxPorts(db).outbox;
-      const row = outbox.record({ outboxId: "unstarted", senderSession: "sender@qa", destinationSession: "shared@qa", body: "body" }, targetNode.noLocalNode());
+      const row = outbox.record({ messageClass: "content", outboxId: "unstarted", senderSession: "sender@qa", destinationSession: "shared@qa", body: "body" }, targetNode.noLocalNode());
       const neverStarted = new Set(["pending", "sending", "failed", "retained"]);
       for (const deliveryState of OUTBOX_DELIVERY_STATES) {
         expect(sameIdRetryIsUnsafe({ ...row, deliveryState, deliveryPath: null, nativeNonce: null, nativeWrittenAtText: null }), deliveryState)
@@ -101,7 +101,7 @@ describe("same-id retries after a native write", () => {
         seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
         rigRepo: rigs, sessionRecords: records, nativeInbox: inbox, sleep: () => Promise.resolve() });
       if (state === "transient") {
-        ports.outbox.record({ outboxId: "direct-race", senderSession: "sender@qa", destinationSession: seat, body: "body" }, targetNode.node(node.id));
+        ports.outbox.record({ messageClass: "content", outboxId: "direct-race", senderSession: "sender@qa", destinationSession: seat, body: "body" }, targetNode.node(node.id));
       } else {
         const first = await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa" });
         expect(first).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });

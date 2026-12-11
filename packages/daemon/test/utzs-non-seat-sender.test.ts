@@ -474,12 +474,12 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     const target = targetNode.node(mintNodeId("node-target"));
 
     // 1. Pre-recorded legacy "unknown" row replayed through MessageLedger, OutboxHandler.retain, and MessageStore.accept
-    outbox.record({ outboxId: "f1-legacy-unknown", senderSession: "unknown", destinationSession: TARGET, body: "hello legacy" }, target);
-    expect(ledger.accept({
+    outbox.record({ messageClass: "content", outboxId: "f1-legacy-unknown", senderSession: "unknown", destinationSession: TARGET, body: "hello legacy" }, target);
+    expect(ledger.accept({ messageClass: "content",
       id: "f1-legacy-unknown", seat: TARGET, body: "hello legacy", sender: "shell:bob:on:stu", identityProvenance: "origin-unknown:v1",
     }, target)).toEqual({ kind: "accepted", id: "f1-legacy-unknown", body: "hello legacy" });
     const retainedLegacy = outbox.retain(
-      { outboxId: "f1-legacy-unknown", senderSession: "shell:bob:on:stu", destinationSession: TARGET, body: "hello legacy" },
+      { messageClass: "content", outboxId: "f1-legacy-unknown", senderSession: "shell:bob:on:stu", destinationSession: TARGET, body: "hello legacy" },
       { nodeId: mintNodeId("node-target"), session: TARGET, occupant: null, pane: "%1" },
     );
     expect(retainedLegacy.deliveryState).toBe("retained");
@@ -528,8 +528,8 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     expect(xhLegacyRes.status).toBe(200);
 
     // 2. Row recorded before host id was learned (shell:openrig-23:on:local) replayed once host id is "stu"
-    outbox.record({ outboxId: "f1-pre-host", senderSession: "shell:openrig-23:on:local", destinationSession: TARGET, body: "pre-host" }, target);
-    expect(ledger.accept({
+    outbox.record({ messageClass: "content", outboxId: "f1-pre-host", senderSession: "shell:openrig-23:on:local", destinationSession: TARGET, body: "pre-host" }, target);
+    expect(ledger.accept({ messageClass: "content",
       id: "f1-pre-host", seat: TARGET, body: "pre-host", sender: "shell:openrig-23:on:stu", identityProvenance: "origin-unknown:v1",
     }, target)).toEqual({ kind: "accepted", id: "f1-pre-host", body: "pre-host" });
     expect(store.accept({
@@ -538,8 +538,8 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     }, target).id).toBe("f1-pre-host");
 
     // 3. Row recorded under OS user "alice" replayed under OS user "bob"
-    outbox.record({ outboxId: "f1-other-user", senderSession: "shell:alice:on:stu", destinationSession: TARGET, body: "other-user" }, target);
-    expect(ledger.accept({
+    outbox.record({ messageClass: "content", outboxId: "f1-other-user", senderSession: "shell:alice:on:stu", destinationSession: TARGET, body: "other-user" }, target);
+    expect(ledger.accept({ messageClass: "content",
       id: "f1-other-user", seat: TARGET, body: "other-user", sender: "shell:bob:on:stu", identityProvenance: "origin-unknown:v1",
     }, target)).toEqual({ kind: "accepted", id: "f1-other-user", body: "other-user" });
     expect(store.accept({
@@ -551,11 +551,11 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     expect(senderMatchesPrior(REAL_SEAT, "shell:bob:on:stu")).toBe(false);
     expect(senderMatchesPrior("unknown", REAL_SEAT)).toBe(false);
     expect(senderMatchesPrior("shell:bob:on:stu", REAL_SEAT)).toBe(false);
-    outbox.record({ outboxId: "f1-auth-seat", senderSession: REAL_SEAT, destinationSession: TARGET, body: "auth-only" }, target);
-    expect(ledger.accept({
+    outbox.record({ messageClass: "content", outboxId: "f1-auth-seat", senderSession: REAL_SEAT, destinationSession: TARGET, body: "auth-only" }, target);
+    expect(ledger.accept({ messageClass: "content",
       id: "f1-auth-seat", seat: TARGET, body: "auth-only", sender: "shell:bob:on:stu", identityProvenance: "origin-unknown:v1",
     }, target)).toEqual({ kind: "conflict", id: "f1-auth-seat" });
-    expect(ledger.accept({
+    expect(ledger.accept({ messageClass: "content",
       id: "f1-legacy-unknown", seat: TARGET, body: "hello legacy", sender: REAL_SEAT, identityProvenance: "transport:v1",
     }, target)).toEqual({ kind: "conflict", id: "f1-legacy-unknown" });
   });

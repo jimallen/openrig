@@ -48,7 +48,7 @@ describe("migration 117: the label columns", () => {
 
 describe("OutboxHandler: settling with a label", () => {
   const record = (outbox: OutboxHandler) =>
-    outbox.record({ senderSession: "a@r", destinationSession: "b@r", body: "hi" }, targetNode.noLocalNode()).outboxId;
+    outbox.record({ messageClass: "content", senderSession: "a@r", destinationSession: "b@r", body: "hi" }, targetNode.noLocalNode()).outboxId;
 
   it("markDelivered stores the label and the entry reads it back", () => {
     const db = fullDb();
@@ -91,7 +91,7 @@ describe("OutboxHandler: settling with a label", () => {
   it("finalizeDelivery labels a claimed wake intent", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}x1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}x1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     expect(outbox.claimForDelivery(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "send_timeout", detail: "verify timeout" });
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "send_timeout", ack_detail: "verify timeout" });
@@ -100,8 +100,8 @@ describe("OutboxHandler: settling with a label", () => {
   it("startup reconciliation labels an abandoned claim crash_reconciled, and only the claimed rows", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const claimed = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}c1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
-    const pending = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}p1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const claimed = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}c1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const pending = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}p1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(claimed);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
     expect(labelOf(db, claimed)).toEqual({ delivery_path: "tmux", ack_evidence: "crash_reconciled", ack_detail: null });
@@ -129,10 +129,10 @@ describe("OutboxHandler: settling with a label", () => {
   it("retain labels the hold tmux/retained, and a later finalize of the retained row cannot unlabel it", () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
+    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }, targetNode.noLocalNode()).outboxId;
     outbox.claimForDelivery(id);
     const binding = { nodeId: mintNodeId("n1"), session: "b@r", occupant: null, pane: null };
-    outbox.retain({ outboxId: id, senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
+    outbox.retain({ messageClass: "content", outboxId: id, senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
     // the drain's finalize finds the row no longer `sending` (the typing guard moved it) and changes nothing
     outbox.finalizeDelivery(id, "retained", { path: "tmux", evidence: "send_ok" });
     expect(outbox.getById(id)!.deliveryState).toBe("retained");

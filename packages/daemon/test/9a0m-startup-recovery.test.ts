@@ -92,7 +92,7 @@ it("reconciles an abandoned direct delivery when the daemon boots", async () => 
     try {
       migrate(db, ALL_MIGRATIONS);
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "direct-crash", senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: "direct-crash", senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
       expect(outbox.claimDelivery(["direct-crash"])).not.toBeNull();
       expect(outbox.getById("direct-crash")?.deliveryState).toBe("sending");
     } finally { db.close(); }

@@ -91,7 +91,7 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
 
   /** An hc row left waiting, dispatched `agoMin` minutes ago by the real clock. */
   function row(id: string, agoMin: number, evidence: "waiting_on_person" | "outcome_unknown" = "waiting_on_person", seat = "dev@rig"): string {
-    outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: seat, body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat));
+    outbox.record({ messageClass: "content", outboxId: id, senderSession: "planner@rig", destinationSession: seat, body: "x", auditPointer: id, identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat));
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - agoMin * MIN), id);
     outbox.markIndeterminate(id, { path: "hc", evidence, detail: JSON.stringify(PENDING) });
     return id;
@@ -145,7 +145,7 @@ describe("POST /retire-unsettled/:seat/:id: the operator's close", () => {
 
   it.each([1, 60])("refuses an indeterminate row that is not an unsettled hc send (a tmux timeout, an hc render-unconfirmed), %i min old", async (age) => {
     for (const [id, label] of [["tmux", { path: "tmux", evidence: "send_timeout" }], ["render", { path: "hc", evidence: "render_unconfirmed" }]] as const) {
-      outbox.record({ outboxId: id, senderSession: "planner@rig", destinationSession: "dev@rig", body: "x", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, "dev@rig"));
+      outbox.record({ messageClass: "content", outboxId: id, senderSession: "planner@rig", destinationSession: "dev@rig", body: "x", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, "dev@rig"));
       db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(Date.now() - age * MIN), id);
       outbox.markIndeterminate(id, label);
       const res = await retire(id);

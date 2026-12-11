@@ -100,7 +100,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
     });
     wall0 = Date.now();
-    store.accept({ id: ID, seat: SEAT, sender: "build-ux@eztrack", body: "CoS: stop the guard run" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "build-ux@eztrack", body: "CoS: stop the guard run" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
 

@@ -132,8 +132,8 @@ describe("blocked-seat notices (the store and the queue)", () => {
 
   it("the store names who sent the seat's open messages, each once, oldest first, and no one whose message ended", () => {
     const store = new MessageStore(db);
-    for (const [id, sender] of [["a", "qa@r"], ["b", "lead@r"], ["c", "qa@r"], ["d", "ux@r"]] as const) store.accept({ id: messageId(id), seat: "dev@r", sender, body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "dev@r"));
-    store.accept({ id: messageId("e"), seat: "other@r", sender: "ops@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "other@r"));
+    for (const [id, sender] of [["a", "qa@r"], ["b", "lead@r"], ["c", "qa@r"], ["d", "ux@r"]] as const) store.accept({ messageClass: "content", id: messageId(id), seat: "dev@r", sender, body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "dev@r"));
+    store.accept({ messageClass: "content", id: messageId("e"), seat: "other@r", sender: "ops@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "other@r"));
     db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'd'").run();
     expect(store.sendersWaiting("dev@r")).toEqual(["qa@r", "lead@r"]);
     expect(store.sendersWaiting("nobody@r")).toEqual([]);
@@ -148,8 +148,8 @@ describe("blocked-seat notices (the store and the queue)", () => {
   it("names an urgent head and its own acceptance time when an older routine message waits behind it", async () => {
     const store = new MessageStore(db);
     const target = targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "cos@ok");
-    store.accept({ id: messageId("routine"), seat: "cos@ok", sender: "lead@ok", body: "old" }, target);
-    store.accept({ id: messageId("urgent"), seat: "cos@ok", sender: "lead@ok", body: "new", urgency: "urgent" }, target);
+    store.accept({ messageClass: "content", id: messageId("routine"), seat: "cos@ok", sender: "lead@ok", body: "old" }, target);
+    store.accept({ messageClass: "content", id: messageId("urgent"), seat: "cos@ok", sender: "lead@ok", body: "new", urgency: "urgent" }, target);
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run("2031-03-04T09:00:00.000Z", "routine");
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, message_pause_reason = ? WHERE outbox_id = ?")
       .run("2031-03-04T09:01:00.000Z", "seat_stopped", "urgent");

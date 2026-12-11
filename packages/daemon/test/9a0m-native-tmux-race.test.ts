@@ -65,7 +65,7 @@ describe("same-id delivery custody", () => {
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
         seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
         rigRepo: rigs, sessionRecords: records, nativeInbox: inbox, sleep: () => Promise.resolve() });
-      ports.outbox.record({ outboxId: "direct-race", senderSession: "sender@qa", destinationSession: seat, body: "body" }, targetNode.node(node.id));
+      ports.outbox.record({ messageClass: "content", outboxId: "direct-race", senderSession: "sender@qa", destinationSession: seat, body: "body" }, targetNode.node(node.id));
       if (first === "fallback") db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='native', ack_evidence='native_unconfirmed' WHERE outbox_id='direct-race'").run();
       const attemptsBefore = ports.outbox.getById("direct-race")?.attempts;
       const typed: string[] = [];

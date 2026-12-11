@@ -56,11 +56,11 @@ type Fixture = ReturnType<typeof fixture>;
 
 /** A held message, a recorded message and a message the pump holds open, each carrying SENTINEL as its nonce. */
 function seed(f: Fixture): void {
-  f.outbox.retain({ outboxId: "held-1", senderSession: "lead@test", destinationSession: "worker@test", body: "held body" }, f.guard.target("a"));
-  f.outbox.retain({ outboxId: "held-2", senderSession: "lead@test", destinationSession: "worker@test", body: "second held body" }, f.guard.target("a"));
-  f.outbox.record({ outboxId: "rec-1", senderSession: "lead@test", destinationSession: "worker@test", body: "recorded body" }, targetNode.node(mintNodeId("a")));
+  f.outbox.retain({ messageClass: "content", outboxId: "held-1", senderSession: "lead@test", destinationSession: "worker@test", body: "held body" }, f.guard.target("a"));
+  f.outbox.retain({ messageClass: "content", outboxId: "held-2", senderSession: "lead@test", destinationSession: "worker@test", body: "second held body" }, f.guard.target("a"));
+  f.outbox.record({ messageClass: "content", outboxId: "rec-1", senderSession: "lead@test", destinationSession: "worker@test", body: "recorded body" }, targetNode.node(mintNodeId("a")));
   // workspaces-o9o.9: an open row the pump owes a delivery, which `GET /api/seat/queued/:seat` lists.
-  new MessageStore(f.db).accept({ id: messageId("open-1"), seat: "worker@test", sender: "lead@test", body: "open body" }, targetNode.node(mintNodeId("a")));
+  new MessageStore(f.db).accept({ messageClass: "content", id: messageId("open-1"), seat: "worker@test", sender: "lead@test", body: "open body" }, targetNode.node(mintNodeId("a")));
   f.db.prepare("UPDATE outbox_entries SET native_nonce = ?").run(SENTINEL);
 }
 
@@ -126,7 +126,7 @@ describe("the native nonce never leaves the daemon", () => {
 
 describe("cancel-message records who closed the message, and refuses a seat that did not send it", () => {
   function pumpRow(f: Fixture, id: string, sender: string): void {
-    f.outbox.record({ outboxId: id, senderSession: sender, destinationSession: "worker@test", body: `body ${id}` }, targetNode.node(mintNodeId("a")));
+    f.outbox.record({ messageClass: "content", outboxId: id, senderSession: sender, destinationSession: "worker@test", body: `body ${id}` }, targetNode.node(mintNodeId("a")));
     f.db.prepare("UPDATE outbox_entries SET message_state = 'attempting', native_nonce = ? WHERE outbox_id = ?").run(SENTINEL, id);
   }
   const cancel = (f: Fixture, id: string, session: string | null) =>

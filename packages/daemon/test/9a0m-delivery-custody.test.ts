@@ -11,7 +11,7 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 
 function record(outbox: OutboxHandler, id: string) {
-  outbox.record({ outboxId: id, senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
+  outbox.record({ messageClass: "content", outboxId: id, senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
 }
 
 describe("delivery custody", () => {
@@ -83,7 +83,7 @@ describe("delivery custody", () => {
       record(outbox, "direct");
       db.prepare("UPDATE outbox_entries SET message_state='accepted' WHERE outbox_id='direct'").run();
       expect(outbox.claimDelivery(["direct"])).not.toBeNull();
-      expect(() => messages.accept({ id: messageId("direct"), seat: "seat@qa", sender: "sender@qa", body: "body" }, targetNode.noLocalNode())).toThrow(/already sending/);
+      expect(() => messages.accept({ messageClass: "content", id: messageId("direct"), seat: "seat@qa", sender: "sender@qa", body: "body" }, targetNode.noLocalNode())).toThrow(/already sending/);
       expect(db.prepare("SELECT message_pump_owned FROM outbox_entries WHERE outbox_id='direct'").get()).toEqual({ message_pump_owned: null });
     } finally { db.close(); }
   });

@@ -171,7 +171,7 @@ function setupWorld(opts?: {
 describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until attempt is due", () => {
   it("RED 3: runs 0 transcript scans on 5 s pump ticks during backoff when seen/ is absent", async () => {
     const w = setupWorld();
-    w.messages.accept({ id: messageId("m-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
 
     await w.pump.tick();
     expect(w.hopCalls).toHaveLength(1);
@@ -188,7 +188,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
 
   it("recognises a prompt that landed via crashed hook during backoff at the next due attempt with 0 duplicate sends", async () => {
     const w = setupWorld();
-    w.messages.accept({ id: messageId("m-2"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-2"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
 
     await w.pump.tick();
     expect(w.hopCalls).toHaveLength(1);
@@ -213,7 +213,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
 
   it("delivers once when backoff expires and neither seen/ nor transcript has the prompt, then skips scans during the next backoff", async () => {
     const w = setupWorld();
-    w.messages.accept({ id: messageId("m-3"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-3"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
 
     await w.pump.tick();
     expect(w.hopCalls).toHaveLength(1);
@@ -241,8 +241,8 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
 
   it("settles immediately during backoff with 0 transcript scans when the hook writes seen/, advancing the next queued message", async () => {
     const w = setupWorld();
-    w.messages.accept({ id: messageId("m-4a"), seat: SEAT, sender: "verify-sec@eztrack", body: "first", urgency: "routine" }, targetNode.noLocalNode());
-    w.messages.accept({ id: messageId("m-4b"), seat: SEAT, sender: "verify-sec@eztrack", body: "second", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-4a"), seat: SEAT, sender: "verify-sec@eztrack", body: "first", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-4b"), seat: SEAT, sender: "verify-sec@eztrack", body: "second", urgency: "routine" }, targetNode.noLocalNode());
 
     await w.pump.tick();
     expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-4a"]]);
@@ -260,7 +260,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
 
   it("skips transcript scans on timer ticks during a pause recheck window, and scans when recheck expires or ask() wakes it", async () => {
     const w = setupWorld();
-    w.messages.accept({ id: messageId("m-5"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-5"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
     await w.pump.tick();
     expect(w.hopCalls).toHaveLength(1);
 
@@ -301,7 +301,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
     obligations.register("ob-", () => (unwanted ? "obligation_closed" : null));
 
     const w = setupWorld({ obligations });
-    w.messages.accept({ id: messageId("ob-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("ob-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
     await w.pump.tick();
     const nonce = w.messages.nonceOf(messageId("ob-1"))!;
     w.fileIncludes.mockClear();
@@ -318,7 +318,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
 
     // Same protection when a seat is removed during backoff after a crashed-hook delivery.
     const w2 = setupWorld();
-    w2.messages.accept({ id: messageId("m-gone"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w2.messages.accept({ messageClass: "content", id: messageId("m-gone"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
     await w2.pump.tick();
     const nonce2 = w2.messages.nonceOf(messageId("m-gone"))!;
     w2.fileIncludes.mockClear();
@@ -335,7 +335,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
 
   it("direct hookSeatGate.lookup defaults to full transcript fallback, while record_only skips fileIncludes on not_seen and still honours seen/", async () => {
     const w = setupWorld();
-    w.messages.accept({ id: messageId("m-direct"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-direct"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
     await w.pump.tick();
     const nonce = w.messages.nonceOf(messageId("m-direct"))!;
     w.appendPromptToTranscript("m-direct", nonce);
@@ -394,7 +394,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
       log: () => undefined,
     });
 
-    messages.accept({ id: messageId("mc-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
+    messages.accept({ messageClass: "content", id: messageId("mc-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "ping", urgency: "routine" }, targetNode.noLocalNode());
     await pump.tick();
     expect(hopCalls).toHaveLength(1);
     const nonce = messages.nonceOf(messageId("mc-1"))!;
@@ -429,12 +429,12 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
         return undefined;
       },
     });
-    w.messages.accept({ id: messageId("m-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "routine", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "routine", urgency: "routine" }, targetNode.noLocalNode());
     await w.pump.tick();
     expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1"]]);
     const nonce = w.messages.nonceOf(messageId("m-1"))!;
     w.appendPromptToTranscript("m-1", nonce);
-    w.messages.accept({ id: messageId("u-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "urgent", urgency: "urgent" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("u-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "urgent", urgency: "urgent" }, targetNode.noLocalNode());
     w.fileIncludes.mockClear();
 
     // Start 1 ms before m-1 backoff expires: visit(m-1) chooses record_only, then beforeAttempt delivers u-1 and advances clock past nextAttemptAtMs.
@@ -459,7 +459,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
         }
       },
     });
-    w.messages.accept({ id: messageId("m-1b"), seat: SEAT, sender: "verify-sec@eztrack", body: "routine", urgency: "routine" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("m-1b"), seat: SEAT, sender: "verify-sec@eztrack", body: "routine", urgency: "routine" }, targetNode.noLocalNode());
     await w.pump.tick();
     expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1b"]]);
     const nonce = w.messages.nonceOf(messageId("m-1b"))!;
@@ -488,7 +488,7 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
         }
       },
     });
-    w.messages.accept({ id: messageId("u-bound"), seat: SEAT, sender: "verify-sec@eztrack", body: "urgent", urgency: "urgent" }, targetNode.noLocalNode());
+    w.messages.accept({ messageClass: "content", id: messageId("u-bound"), seat: SEAT, sender: "verify-sec@eztrack", body: "urgent", urgency: "urgent" }, targetNode.noLocalNode());
     w.setHopResult({ kind: "refused", reason: "delivery_outcome_unknown" });
     await w.pump.tick();
     const nonce = w.messages.nonceOf(messageId("u-bound"))!;

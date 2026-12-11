@@ -25,14 +25,14 @@ describe("OutboxHandler", () => {
     db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, ts_dispatched) VALUES ('before', 'a', 'b', 'x', '2000-01-01T00:00:00Z')").run();
     migrate(db, [outboxTargetNodeSchema]);
     expect(db.prepare("SELECT target_node_id, target_node_recorded FROM outbox_entries WHERE outbox_id = 'before'").get()).toEqual({ target_node_id: null, target_node_recorded: 0 });
-    new OutboxHandler(db).record({ outboxId: "new", senderSession: "a", destinationSession: "b", body: "x" }, targetNode.node(nodeId("deleted-node")));
+    new OutboxHandler(db).record({ messageClass: "content", outboxId: "new", senderSession: "a", destinationSession: "b", body: "x" }, targetNode.node(nodeId("deleted-node")));
     expect(db.prepare("SELECT target_node_id, target_node_recorded FROM outbox_entries WHERE outbox_id = 'new'").get()).toEqual({ target_node_id: "deleted-node", target_node_recorded: 1 });
     db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, ts_dispatched) VALUES ('old-writer', 'a', 'b', 'x', '2000-01-01T00:00:00Z')").run();
     expect(db.prepare("SELECT target_node_id, target_node_recorded FROM outbox_entries WHERE outbox_id = 'old-writer'").get()).toEqual({ target_node_id: null, target_node_recorded: 0 });
   });
 
   it("record creates entry in pending state", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "fyi",
@@ -46,22 +46,22 @@ describe("OutboxHandler", () => {
   it("record stamps the origin marker only for origin manual-record, once, and never trusts a caller-supplied copy (OF-77)", () => {
     const base = { senderSession: "alice@rig", destinationSession: "bob@rig", body: "x" };
     // The send path passes no origin: a caller who tags a send row with the marker does not get it stored.
-    expect(outbox.record({ ...base, tags: ["info", OUTBOX_ORIGIN_MANUAL_RECORD_TAG] }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual(["info"]);
-    expect(outbox.record({ ...base }, targetNode.unrecorded("fixture predates target-node migration")).tags).toBeNull();
-    expect(outbox.record({ ...base, tags: ["info"], origin: "manual-record" }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual(["info", OUTBOX_ORIGIN_MANUAL_RECORD_TAG]);
-    expect(outbox.record({ ...base, origin: "manual-record" }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual([OUTBOX_ORIGIN_MANUAL_RECORD_TAG]);
-    expect(outbox.record({ ...base, tags: [OUTBOX_ORIGIN_MANUAL_RECORD_TAG], origin: "manual-record" }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual([OUTBOX_ORIGIN_MANUAL_RECORD_TAG]);
+    expect(outbox.record({ messageClass: "content", ...base, tags: ["info", OUTBOX_ORIGIN_MANUAL_RECORD_TAG] }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual(["info"]);
+    expect(outbox.record({ messageClass: "content", ...base }, targetNode.unrecorded("fixture predates target-node migration")).tags).toBeNull();
+    expect(outbox.record({ messageClass: "content", ...base, tags: ["info"], origin: "manual-record" }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual(["info", OUTBOX_ORIGIN_MANUAL_RECORD_TAG]);
+    expect(outbox.record({ messageClass: "content", ...base, origin: "manual-record" }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual([OUTBOX_ORIGIN_MANUAL_RECORD_TAG]);
+    expect(outbox.record({ messageClass: "content", ...base, tags: [OUTBOX_ORIGIN_MANUAL_RECORD_TAG], origin: "manual-record" }, targetNode.unrecorded("fixture predates target-node migration")).tags).toEqual([OUTBOX_ORIGIN_MANUAL_RECORD_TAG]);
   });
 
   it("record is idempotent on outbox_id", () => {
     const id = "outbox-fixed-id-0001";
-    const a = outbox.record({
+    const a = outbox.record({ messageClass: "content",
       outboxId: id,
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "first",
     }, targetNode.unrecorded("fixture predates target-node migration"));
-    const b = outbox.record({
+    const b = outbox.record({ messageClass: "content",
       outboxId: id,
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
@@ -72,7 +72,7 @@ describe("OutboxHandler", () => {
   });
 
   it("markDelivered updates state and timestamp", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -83,7 +83,7 @@ describe("OutboxHandler", () => {
   });
 
   it("markDelivered on already-delivered is a no-op (returns existing)", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -94,7 +94,7 @@ describe("OutboxHandler", () => {
   });
 
   it("markFailed transitions pending → failed", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -108,7 +108,7 @@ describe("OutboxHandler", () => {
   // verified) records `indeterminate`, never silently `delivered` and never
   // `failed`. It is a holding state resolved out-of-band, not a retry state.
   it("markIndeterminate transitions pending → indeterminate (CAS from pending)", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -118,7 +118,7 @@ describe("OutboxHandler", () => {
   });
 
   it("markIndeterminate NEVER clobbers a confirmed delivery (delivered stays delivered)", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -137,7 +137,7 @@ describe("OutboxHandler", () => {
   // landed); re-delivering would risk a double-send. Reconciliation of an
   // indeterminate row is an out-of-scope follow-on, not a W1 transition.
   it("indeterminate is terminal-by-CAS: markDelivered is a no-op on it", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -148,7 +148,7 @@ describe("OutboxHandler", () => {
   });
 
   it("indeterminate is terminal-by-CAS: markFailed is a no-op on it", () => {
-    const e = outbox.record({
+    const e = outbox.record({ messageClass: "content",
       senderSession: "alice@rig",
       destinationSession: "bob@rig",
       body: "x",
@@ -159,9 +159,9 @@ describe("OutboxHandler", () => {
   });
 
   it("listForSender returns reverse-chronological", () => {
-    outbox.record({ senderSession: "a@r", destinationSession: "b@r", body: "1" }, targetNode.unrecorded("fixture predates target-node migration"));
-    outbox.record({ senderSession: "a@r", destinationSession: "b@r", body: "2" }, targetNode.unrecorded("fixture predates target-node migration"));
-    outbox.record({ senderSession: "x@r", destinationSession: "b@r", body: "3" }, targetNode.unrecorded("fixture predates target-node migration"));
+    outbox.record({ messageClass: "content", senderSession: "a@r", destinationSession: "b@r", body: "1" }, targetNode.unrecorded("fixture predates target-node migration"));
+    outbox.record({ messageClass: "content", senderSession: "a@r", destinationSession: "b@r", body: "2" }, targetNode.unrecorded("fixture predates target-node migration"));
+    outbox.record({ messageClass: "content", senderSession: "x@r", destinationSession: "b@r", body: "3" }, targetNode.unrecorded("fixture predates target-node migration"));
     const list = outbox.listForSender("a@r");
     expect(list).toHaveLength(2);
     expect(list[0]!.body).toBe("2");

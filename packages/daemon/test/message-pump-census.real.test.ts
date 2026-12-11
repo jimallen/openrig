@@ -172,9 +172,9 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     return {
       dir, db, name, nodeId: node.id, seen, launch,
-      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => writeFileSync(join(dir, f), ""),
+      acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => writeFileSync(join(dir, f), ""),
       read: (key) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>; } finally { h.close(); } },
-      accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } },
+      accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } },
     };
   }
 

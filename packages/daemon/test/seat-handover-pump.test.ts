@@ -213,7 +213,7 @@ describe("handover packets through the pump", () => {
   });
 
   it("a queued message waits for the packet, the hold covers the launch, and it goes once the handover ends", async () => {
-    launching = () => { store.accept({ id: messageId("q1"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); void pump.tick(); };
+    launching = () => { store.accept({ messageClass: "content", id: messageId("q1"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); void pump.tick(); };
     const result = await service().run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
     await vi.waitFor(() => expect(attempts.map((a) => a.ids[0])).toContain("q1"));
@@ -222,7 +222,7 @@ describe("handover packets through the pump", () => {
   });
 
   it("a rebuild holds the content lane through its launch too", async () => {
-    launching = () => { store.accept({ id: messageId("q3"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); void pump.tick(); };
+    launching = () => { store.accept({ messageClass: "content", id: messageId("q3"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); void pump.tick(); };
     const result = await service(400, "rebuild").run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
     await vi.waitFor(() => expect(attempts.map((a) => a.ids[0])).toContain("q3"));
@@ -231,7 +231,7 @@ describe("handover packets through the pump", () => {
 
   it("the hold ends on a failed handover too", async () => {
     onAttempt = (message) => { if (message.lane === 2) seen.add(message.ids[0]); return { kind: "sent" }; };
-    launching = () => { store.accept({ id: messageId("q2"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); };
+    launching = () => { store.accept({ messageClass: "content", id: messageId("q2"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); };
     expect((await service(60).run()).ok).toBe(false);
     await vi.waitFor(() => expect(store.outcomeOf(messageId("q2"))).toBe("received"));
   });

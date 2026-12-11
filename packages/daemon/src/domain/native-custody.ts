@@ -1,4 +1,4 @@
-import type { DeliveryCustody, OutboxDeliveryState } from "./outbox-handler.js";
+import type { DeliveryCustody, OutboxDeliveryState, SeatMessageClass } from "./outbox-handler.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant } from "./time-values.js";
 
@@ -15,6 +15,8 @@ export interface NativeClaimRequest {
   body: string;
   auditPointer?: string | undefined;
   identityProvenance: string | null;
+  /** workspaces-865n: the class of the message written, recorded on every row this claim creates. */
+  messageClass: SeatMessageClass;
 }
 
 export type NativeClaimPlan = { kind: "new_row" } | {

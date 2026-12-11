@@ -115,7 +115,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
       read: (mid) => withDb((h) => h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(mid) as Record<string, unknown> | undefined),
       stage: () => withDb((h) => new SqliteCompactionStageStore(h).loadAll().find((s) => s.sessionName === seat)?.stage),
       seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
-      acceptContent: (mid) => withDb((h) => { new MessageStore(h).accept({ id: messageId(mid), seat, sender: "lead@compact-rig", body: `body of ${mid}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); }),
+      acceptContent: (mid) => withDb((h) => { new MessageStore(h).accept({ messageClass: "content", id: messageId(mid), seat, sender: "lead@compact-rig", body: `body of ${mid}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); }),
     };
   }
 

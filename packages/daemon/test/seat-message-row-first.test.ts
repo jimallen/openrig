@@ -203,7 +203,7 @@ describe("a seat message's row", () => {
     });
 
     it("a committed wake row is counted, and the drain keeps it: no message state", async () => {
-      outbox.record({ outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake");
       expect(deliveryCustody).not.toBeNull();
       await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], deliveryCustody: deliveryCustody!, actorSession: "a@rig" });
@@ -253,7 +253,7 @@ describe("a seat message's row", () => {
   });
 
   it("a message the daemon died on before its first attempt reads accepted, 0 attempts: it certainly never went out", () => {
-    composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    composeMessageLedger(db, new OutboxHandler(db)).accept({ messageClass: "content", id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ message_state: "accepted", attempts: 0, delivery_state: "pending" });
   });
 
@@ -334,7 +334,7 @@ describe("a seat message's row", () => {
 
     it("a held row the pump took goes back to the guard, so the old build holds it and the second forward can judge it again", () => {
       const store = new MessageStore(db);
-      outbox.retain({ outboxId: "h", senderSession: "lead@rig", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n"), session: SEAT, occupant: "g1", pane: null });
+      outbox.retain({ messageClass: "content", outboxId: "h", senderSession: "lead@rig", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n"), session: SEAT, occupant: "g1", pane: null });
       expect(store.adoptHeld(messageId("h"), parseInstant("1970-01-01T00:00:00.000Z"), "g1")).toBe(true);
       store.claimAttempts([store.headOf(SEAT)!], 5_000);
       store.recordSocketWrite(messageId("h"), 1);
@@ -348,10 +348,10 @@ describe("a seat message's row", () => {
 
     it("an open row's schedule and pause do not outlive the rollback; a closed row's record does", () => {
       const store = new MessageStore(db);
-      store.accept({ id: messageId("o"), seat: SEAT, sender: "lead@rig", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      store.accept({ messageClass: "content", id: messageId("o"), seat: SEAT, sender: "lead@rig", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       store.claimAttempts([store.headOf(SEAT)!], 5_000);
       store.recordHopPause(messageId("o"), "busy", 9_000);
-      store.accept({ id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      store.accept({ messageClass: "content", id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       store.recordReceived(gateRecordAt(messageId("r"), "1970-01-01T00:00:00.000Z"), 1);
       db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
       const row = (id: string) => db.prepare("SELECT message_state AS m, message_pause_reason AS p, next_attempt_at AS n, gate_recorded_at AS g FROM outbox_entries WHERE outbox_id = ?").get(id);

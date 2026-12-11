@@ -51,7 +51,8 @@ import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, renderShortStamp, renderToLine, type EnvelopeScope } from "../lib/pane-envelope.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
-import { formatNonSeatSender, senderMatchesPrior } from "./seat-messaging/non-seat-sender.js";
+import { formatNonSeatSender } from "./seat-messaging/non-seat-sender.js";
+import { isSameMessage, storedIdentityOf } from "./seat-messaging/message-identity.js";
 import { envelopeLabelFromEnveloped } from "./seat-messaging/reply-path.js";
 import { identityOfVerdict, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
@@ -1909,7 +1910,7 @@ export class SessionTransport {
     if (this.deliveryGuard && accepted.kind !== "no_table") {
       const prior = this.outboxPorts.outbox.getById(accepted.id);
       if (prior?.guardBinding && (prior.deliveryState === "retained" || prior.deliveryState === "retired")) {
-        if (prior.body !== text || prior.destinationSession !== sessionName || !senderMatchesPrior(prior.senderSession, sender)) {
+        if (!this.sameHeldMessage(prior, text, sessionName, sender, opts)) {
           return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
         }
         return { ok: true, sessionName, outcome: "retained", sent: false, verified: false, outboxIds: [accepted.id],
@@ -2057,6 +2058,14 @@ export class SessionTransport {
     }
   }
 
+  /** workspaces-865n: a re-send of a held (guard-retained) row's id is the same message by the Message aggregate's one rule. */
+  private sameHeldMessage(prior: OutboxEntry, text: string, sessionName: string, sender: string, opts?: Pick<SendOpts, "messageClass" | "freezeBody">): boolean {
+    const stored = storedIdentityOf(prior);
+    return stored !== null && isSameMessage(stored, {
+      sender, destination: { kind: "seat", seat: sessionName }, body: text, messageClass: opts?.messageClass ?? "content", frozen: opts?.freezeBody === true,
+    });
+  }
+
   private resolveAttributedSender(text: string, opts?: Pick<SendOpts, "actorSession" | "senderDisplay">): string {
     const actor = opts?.actorSession?.trim();
     if (actor && actor.toLowerCase() !== "unknown") return actor;
@@ -2139,7 +2148,7 @@ export class SessionTransport {
       if (!opts?.committedOutboxIds && opts?.deliveryId) {
         const prior = outbox.getById(opts.deliveryId);
         if (prior?.guardBinding) {
-          if (prior.body !== text || prior.destinationSession !== sessionName || !senderMatchesPrior(prior.senderSession, this.resolveAttributedSender(text, opts))) {
+          if (!this.sameHeldMessage(prior, text, sessionName, this.resolveAttributedSender(text, opts), opts)) {
             return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
           }
           if (prior.deliveryState === "retained" || prior.deliveryState === "retired") return retainedResult();
@@ -2223,8 +2232,9 @@ export class SessionTransport {
             for (const id of ids) {
               const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
               if (opts?.committedOutboxIds && (!prior || prior.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
-              outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? undefined, messageState: prior.messageState ?? undefined } : {
+              outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? opts?.messageClass ?? "content", messageState: prior.messageState ?? undefined } : {
                 outboxId: id, senderSession: this.resolveAttributedSender(text, opts), destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
+                messageClass: opts?.messageClass ?? "content",
               }, target, !!opts?.committedOutboxIds);
             }
           });
@@ -2413,7 +2423,8 @@ export class SessionTransport {
     try {
       delivered = await inbox.deliver({ sessionName, senderSession: this.resolveAttributedSender(text, opts), text, endpoint: eligible.endpoint,
         committedOutboxIds: opts?.committedOutboxIds, deliveryId: opts?.deliveryId, auditPointer: opts?.auditPointer ?? null,
-        identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", deliveryCustody: custody, beforeWrite: () => { writePossible(true); } });
+        identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", deliveryCustody: custody, beforeWrite: () => { writePossible(true); },
+        messageClass: opts?.messageClass ?? "content" });
     } catch {
       return null; // a row that cannot be claimed (held, retired, already settled) keeps today's path
     }

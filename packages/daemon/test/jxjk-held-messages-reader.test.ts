@@ -32,8 +32,8 @@ function fixture() {
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const app = createApp({ ...setup.appDependencies, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db) });
-  outbox.retain({ outboxId: "held-1", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-1` }, guard.target("a"));
-  outbox.retain({ outboxId: "held-2", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-2` }, guard.target("a"));
+  outbox.retain({ messageClass: "content", outboxId: "held-1", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-1` }, guard.target("a"));
+  outbox.retain({ messageClass: "content", outboxId: "held-2", senderSession: "lead@test", destinationSession: OWNER, body: `${SECRET}-2` }, guard.target("a"));
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },

@@ -104,7 +104,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     ports: { gateFor: () => (hasGate ? new NeverSeenGate() : null), hopFor: () => (hasGate ? hop : null) },
   });
   const accept = (id: string, seat = SEAT) => store.accept(
-    { id: messageId(id), seat, sender: "exec-cos@openrig", body: `body of ${id}` },
+    { messageClass: "content", id: messageId(id), seat, sender: "exec-cos@openrig", body: `body of ${id}` },
     targetNodeAtAdmission(directory(), seat),
   );
   const lifecycle = () => {
@@ -166,7 +166,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
 
   it("ends a guard-held message undeliverable at once on the next pump pass after rig remove", async () => {
     new OutboxHandler(db).retain(
-      { outboxId: "held-1", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "held body" },
+      { messageClass: "content", outboxId: "held-1", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "held body" },
       { nodeId: mintNodeId(nodeId), session: SEAT, occupant: firstGen, pane: null },
     );
     expect((await lifecycle().removeNode(mintRigId(liveRigId), "build.impl5")).ok).toBe(true);
@@ -194,7 +194,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
       .run(liveRigId, extra.id, JSON.stringify({ type: "node.launched", rigId: liveRigId, nodeId: extra.id, logicalId: "build.ux", sessionName: "build-ux@openrig" }));
     accept("shrink-open", "build-ux@openrig");
     new OutboxHandler(db).retain(
-      { outboxId: "shrink-held", senderSession: "exec-cos@openrig", destinationSession: "build-ux@openrig", body: "held" },
+      { messageClass: "content", outboxId: "shrink-held", senderSession: "exec-cos@openrig", destinationSession: "build-ux@openrig", body: "held" },
       { nodeId: extra.id, session: "build-ux@openrig", occupant: null, pane: null },
     );
     expect((await lifecycle().shrinkPod(mintRigId(liveRigId), pod.id)).ok).toBe(true);
@@ -256,7 +256,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
 
     const ports = testOutboxPorts(db);
     ports.outbox.record(
-      { outboxId: "m8-replay", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "m8 body" },
+      { messageClass: "content", outboxId: "m8-replay", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "m8 body" },
       targetNodeAtAdmission(ports.seatDirectory, SEAT),
     );
     expect((await lifecycle().removeNode(mintRigId(liveRigId), "build.impl5")).ok).toBe(true);
@@ -307,8 +307,8 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     // of bundling it into hop.attempt alongside the head.
     const admitted = targetNodeAtAdmission(directory(), SEAT);
     const outbox = new OutboxHandler(db);
-    outbox.record({ outboxId: "grp-head", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "head body" }, admitted);
-    outbox.record({ outboxId: "grp-member", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "member body" }, admitted);
+    outbox.record({ messageClass: "content", outboxId: "grp-head", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "head body" }, admitted);
+    outbox.record({ messageClass: "content", outboxId: "grp-member", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "member body" }, admitted);
     store.adoptClaimed([messageId("grp-head"), messageId("grp-member")]);
 
     const removeDuringMemberGate: SeatGate = {

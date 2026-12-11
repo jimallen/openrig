@@ -125,7 +125,7 @@ export function createDeliveryReviewHarness(tag: string) {
       hop: () => lines("hop.log"),
       flag: (f: string, text = "") => writeFileSync(join(dir, f), text),
       read: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>),
-      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
+      accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ messageClass: "content", id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
     };
   }
 

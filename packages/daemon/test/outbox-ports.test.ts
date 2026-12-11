@@ -158,7 +158,7 @@ describe("MessageLedger takes its outbox as a port", () => {
     migrate(db, ALL_MIGRATIONS);
     try {
       const spy = new SpyCustody(db);
-      composeMessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
+      composeMessageLedger(db, spy).accept({ messageClass: "content", id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       expect(spy.recorded).toEqual(["ledger-port-1"]);
     } finally { db.close(); }
   });
@@ -188,7 +188,7 @@ describe("MessageLedger takes its outbox as a port", () => {
         const decision: AcceptDecision = decide(rows.get(id));
         if (decision.kind === "record") {
           recorded.push(decision.entry);
-          rows.set(id, {
+          rows.set(id, { messageClass: "content",
             body: decision.entry.body,
             destinationSession: decision.entry.destinationSession,
             senderSession: decision.entry.senderSession,
@@ -209,7 +209,7 @@ describe("MessageLedger takes its outbox as a port", () => {
       closeMessageState: () => { throw new Error("unexpected"); },
     };
     const ledger = new MessageLedger(memStorage, unusedOutbox);
-    const base = { id: "m-s22-1", seat: "worker@r", sender: "lead@r", body: "hello", identityProvenance: "transport:v1" };
+    const base = { id: "m-s22-1", seat: "worker@r", sender: "lead@r", body: "hello", identityProvenance: "transport:v1", messageClass: "content" as const };
     expect(ledger.accept(base, targetNode.noLocalNode())).toEqual({ kind: "accepted", id: "m-s22-1", body: "hello" });
     expect(recorded).toHaveLength(1);
     expect(recorded[0]?.messageState).toBe("accepted");
@@ -270,7 +270,7 @@ describe("both transport routes, with an outbox and no seatMessages dep, answer 
   // These calls carry no seat identity: from a trusted peer (in-process here) they are the person at the shell (workspaces-06u5: no bearer).
   const post = (app: ReturnType<typeof createApp>, path: string) =>
     app.request(`/api/transport/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
-  const seed = (outbox: OutboxHandler, id: string) => outbox.record({
+  const seed = (outbox: OutboxHandler, id: string) => outbox.record({ messageClass: "content",
     outboxId: id, senderSession: "lead@r", destinationSession: "worker@r", body: "x", identityProvenance: "transport:v1", messageState: "accepted", lane: null,
   }, targetNode.noLocalNode());
   const stateIn = (d: Database.Database, id: string) => (d.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string } | undefined)?.s;

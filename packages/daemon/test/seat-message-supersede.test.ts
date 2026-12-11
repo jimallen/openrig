@@ -53,7 +53,7 @@ describe("the Supersession over a real store (workspaces-eb1z.1)", () => {
   const row = (id: string): RowView => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as RowView;
   const accept = (id: string, opts: { key?: ReplaceKey; sender?: string; seat?: string } = {}): AcceptedMessage => {
     const seat = opts.seat ?? SEAT;
-    return store.accept({ id: messageId(id), seat, sender: opts.sender ?? SENDER, body: `body of ${id}`, ...(opts.key !== undefined ? { replaceKey: opts.key } : {}) },
+    return store.accept({ messageClass: "content", id: messageId(id), seat, sender: opts.sender ?? SENDER, body: `body of ${id}`, ...(opts.key !== undefined ? { replaceKey: opts.key } : {}) },
       targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat));
   };
   /** The state a busy seat leaves: the pump claimed an attempt, the hop paused, and the claim was given back. */

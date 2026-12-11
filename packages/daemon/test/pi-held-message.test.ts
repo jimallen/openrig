@@ -86,7 +86,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
 
-  const accept = (id: string, body: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+  const accept = (id: string, body: string) => store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
 
   it("d7l: a runner that is not reading its input yet: nothing typed, the row waits under runner_starting, and goes once it is ready", async () => {
     const paths = piSeatPaths(join(home, "pi"), SEAT);
@@ -163,7 +163,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
   // F2 of the review. The pump never reaches the hop for these (the gate lookup answers unavailable and the message waits), so the hop is asked
   // directly: a log that exists and cannot be read proves nothing about the runner, and the hop types as it did before OF-214.
   const heldBy = (id: string) => {
-    store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     const head = store.headOf(SEAT)!;
     store.claimAttempts([head], 0);
     return { ids: [messageId(id)] as [ReturnType<typeof messageId>], seat: SEAT, body: "x", messageClass: "content" as const, lane: 2 as const };

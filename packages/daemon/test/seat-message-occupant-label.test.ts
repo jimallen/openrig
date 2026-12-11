@@ -70,7 +70,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   const bodies = () => hop.calls.map((c) => c.body);
   /** A new occupant: another native session, so the tenure ledger mints the next generation (a fresh launch). */
   const newOccupant = (native = "native-B") => registry.mintOccupantTenure(mintNodeId(nodeId), "initial", native).generationUuid;
-  const send = (id: string, body = `body of ${id}`) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r", body }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+  const send = (id: string, body = `body of ${id}`) => store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "lead@r", body }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
   const tick = async () => { await pump.tick(); };
 
   beforeEach(() => {
@@ -95,7 +95,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1").occupant_generation).toBe(first);
     });
     it("by the ledger's accept (a seat the pump does not serve)", () => {
-      composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      composeMessageLedger(db, new OutboxHandler(db)).accept({ messageClass: "content", id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "l1").occupant_generation).toBe(first);
     });
     it("by a wake or nudge written straight to the outbox", () => {
@@ -103,21 +103,21 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "w1").occupant_generation).toBe(first);
     });
     it("by a message the typing guard holds", () => {
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       expect(row(db, "h1").occupant_generation).toBe(first);
     });
     it("not when the seat has no occupant yet, or is not a seat here", () => {
-      store.accept({ id: messageId("nobody"), seat: "ghost@nowhere", sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "ghost@nowhere"));
+      store.accept({ messageClass: "content", id: messageId("nobody"), seat: "ghost@nowhere", sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "ghost@nowhere"));
       expect(row(db, "nobody").occupant_generation).toBeNull();
     });
     it("never for a seat on another host: its own daemon binds its own row", () => {
-      store.accept({ id: messageId("far1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "far:h2:dev-impl@r"));
+      store.accept({ messageClass: "content", id: messageId("far1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "far:h2:dev-impl@r"));
       expect(row(db, "far1").occupant_generation).toBeNull();
     });
     it("never for a Command, which the pump does not carry, nor for an audit row recorded by hand", () => {
       const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "c1", senderSession: "lead@r", destinationSession: SEAT, body: "/compact", messageClass: "command" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      outbox.record({ outboxId: "a1", senderSession: "lead@r", destinationSession: SEAT, body: "audit", origin: "manual-record" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      outbox.record({ messageClass: "content", outboxId: "a1", senderSession: "lead@r", destinationSession: SEAT, body: "audit", origin: "manual-record" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "c1").occupant_generation).toBeNull();
       expect(row(db, "a1").occupant_generation).toBeNull();
     });
@@ -132,7 +132,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     });
     it("not for a seat in an archived rig", () => {
       db.prepare("UPDATE rigs SET archived_at = '2026-01-01 00:00:00' WHERE name = 'r'").run();
-      store.accept({ id: messageId("arch1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      store.accept({ messageClass: "content", id: messageId("arch1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "arch1").occupant_generation).toBeNull();
     });
     it("a lifecycle row keeps what its producer bound, or nothing: it is for the occupant that asked, never the latest by default", () => {
@@ -192,7 +192,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1")).toMatchObject({ message_parts_done: 1, message_previous_occupant: first });
     });
     it("held by the typing guard, and the guard lifts on the successor", async () => {
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       const changed: HeldMessages = { status: () => "occupant_changed" };
       const heldPump = new MessagePump({ store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: changed, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       newOccupant();
@@ -210,7 +210,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       labelled("w1");
     });
     it("a far seat's row on this daemon: not stopped by the missing local occupant, and not labelled here", async () => {
-      store.accept({ id: messageId("f1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "body of f1" }, targetNode.node(mintNodeId("far-node")));
+      store.accept({ messageClass: "content", id: messageId("f1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "body of f1" }, targetNode.node(mintNodeId("far-node")));
       const farPump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       await farPump.tick();
       newOccupant();

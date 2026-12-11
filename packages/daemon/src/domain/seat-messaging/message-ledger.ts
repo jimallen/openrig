@@ -6,7 +6,7 @@ import {
 } from "../outbox-handler.js";
 import { defaultLane } from "./message-store.js";
 import type { TargetNode } from "./target-node.js";
-import { senderMatchesPrior } from "./non-seat-sender.js";
+import { isSameMessage, storedIdentityOf } from "./message-identity.js";
 
 /**
  * The `Message` aggregate's write seam (Seat Messaging; design: census-delivery-guarantees-20261101, part 2). Two invariants live here:
@@ -29,7 +29,8 @@ export interface AcceptInput {
   sender: string;
   identityProvenance: string;
   auditPointer?: string | undefined;
-  messageClass?: SeatMessageClass;
+  /** workspaces-865n: always declared (see isSameMessage). */
+  messageClass: SeatMessageClass;
   lane?: SeatMessageLane | undefined;
   occupantGeneration?: string | null;
   /** The row's body wins over `body`: for a caller that rebuilds its text per attempt from a stamp or a clock. Off, a different body
@@ -55,7 +56,8 @@ export interface AttemptResult {
 }
 
 /** Minimal facts the acceptance decider reads from a prior outbox row. */
-export type PriorAcceptedMessage = Pick<OutboxEntry, "body" | "destinationSession" | "senderSession">;
+export type PriorAcceptedMessage = Pick<OutboxEntry, "body" | "destinationSession" | "senderSession" | "messageClass">
+  & Partial<Pick<OutboxEntry, "targetNode" | "farRequestedSeat" | "farBindingMode" | "guardBinding">>;
 
 /** Pure decision returned by `decideMessageAcceptance` inside the adapter's atomic transaction. */
 export type AcceptDecision =
@@ -80,7 +82,7 @@ export function decideMessageAcceptance(
         outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
         identityProvenance: input.identityProvenance,
         ...(input.auditPointer ? { auditPointer: input.auditPointer } : {}),
-        ...(input.messageClass ? { messageClass: input.messageClass } : {}),
+        messageClass: input.messageClass,
         lane: input.lane ?? (input.messageClass === "command" ? null : defaultLane(input.messageClass)),
         ...(input.occupantGeneration ? { occupantGeneration: input.occupantGeneration } : {}),
         // A Command is confirmed by effect and retried by its owner, so it is never the pump's.
@@ -90,7 +92,11 @@ export function decideMessageAcceptance(
       outcome: { kind: "accepted", id: input.id, body: input.body },
     };
   }
-  if (!input.freezeBody && (prior.body !== input.body || prior.destinationSession !== input.seat || !senderMatchesPrior(prior.senderSession, input.sender))) {
+  // workspaces-865n: the Message aggregate's one idempotency rule. A frozen id still has to come from the same sender with the same class.
+  const stored = storedIdentityOf(prior);
+  if (!stored || !isSameMessage(stored, {
+    sender: input.sender, destination: { kind: "seat", seat: input.seat }, body: input.body, messageClass: input.messageClass, frozen: input.freezeBody === true,
+  })) {
     return { kind: "unchanged", outcome: { kind: "conflict", id: input.id } };
   }
   return { kind: "unchanged", outcome: { kind: "accepted", id: input.id, body: prior.body } };

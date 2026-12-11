@@ -446,8 +446,8 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   beforeEach(() => { outbox = outboxHandler; });
 
   it("listForSender marks an entry with damaged tags; getById refuses by name", () => {
-    outbox.record({ outboxId: "ob-good", senderSession: A, destinationSession: B, body: "g", tags: ["t"] }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
-    outbox.record({ outboxId: "ob-bad", senderSession: A, destinationSession: B, body: "b", tags: ["t"] }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
+    outbox.record({ messageClass: "content", outboxId: "ob-good", senderSession: A, destinationSession: B, body: "g", tags: ["t"] }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
+    outbox.record({ messageClass: "content", outboxId: "ob-bad", senderSession: A, destinationSession: B, body: "b", tags: ["t"] }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'ob-bad'").run(NOT_JSON);
     const rows = outbox.listForSender(A);
     expect(rows.find((r) => r.outboxId === "ob-bad")).toMatchObject({ unreadable: ["tags"], tags: null });
@@ -456,14 +456,14 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   });
 
   it("a damaged guard_binding refuses by name on a by-id read (a guard compares it)", () => {
-    outbox.record({ outboxId: "ob-held", senderSession: A, destinationSession: B, body: "h" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
+    outbox.record({ messageClass: "content", outboxId: "ob-held", senderSession: A, destinationSession: B, body: "h" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
     db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', guard_binding = ? WHERE outbox_id = 'ob-held'").run(NOT_JSON);
     expect(() => outbox.getById("ob-held")).toThrow(expect.objectContaining({ table: "outbox_entries", rowId: "ob-held", columns: ["guard_binding"] }));
   });
 
   it("heldForNode and the retention quota survive a retained row whose binding is not JSON, and the listing names it", () => {
     const hold = (id: string, binding: string) => {
-      outbox.record({ outboxId: id, senderSession: A, destinationSession: B, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
+      outbox.record({ messageClass: "content", outboxId: id, senderSession: A, destinationSession: B, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
       db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', guard_binding = ? WHERE outbox_id = ?").run(binding, id);
     };
     hold("held-good", JSON.stringify({ nodeId: "n1", session: B, occupant: null, pane: null }));
@@ -481,7 +481,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("heldForNode serves a held message whose binding is readable but whose tags are not, flagged, beside the intact one", () => {
     const binding = JSON.stringify({ nodeId: "n1", session: B, occupant: null, pane: null });
     for (const id of ["held-intact", "held-bad-tags"]) {
-      outbox.record({ outboxId: id, senderSession: A, destinationSession: B, body: id, tags: ["t"] }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
+      outbox.record({ messageClass: "content", outboxId: id, senderSession: A, destinationSession: B, body: id, tags: ["t"] }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), B));
       db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', guard_binding = ? WHERE outbox_id = ?").run(binding, id);
     }
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'held-bad-tags'").run(NOT_JSON);
@@ -525,8 +525,8 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     const drainRepo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
     drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const target = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
-    outbox.record({ outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
-    outbox.record({ outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    outbox.record({ messageClass: "content", outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
+    outbox.record({ messageClass: "content", outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'wake-intent-peer'").run(NOT_JSON);
     drainRepo.attachTransport(transport);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});

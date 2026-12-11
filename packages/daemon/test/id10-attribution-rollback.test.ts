@@ -13,7 +13,7 @@ it("an aborted grouped claim leaves its first pump row unchanged and cannot seed
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   try {
     const store = new MessageStore(db), outbox = new OutboxHandler(db), first = messageId("first"), second = messageId("second");
-    for (const [outboxId, body] of [[first, "one"], [second, "two"]] as const) outbox.record({ outboxId, senderSession: "sender@rig", destinationSession: "seat@rig", body }, targetNode.noLocalNode());
+    for (const [outboxId, body] of [[first, "one"], [second, "two"]] as const) outbox.record({ messageClass: "content", outboxId, senderSession: "sender@rig", destinationSession: "seat@rig", body }, targetNode.noLocalNode());
     store.adoptClaimed([first, second]);
     expect(db.prepare("SELECT delivery_state, message_state, message_pump_owned FROM outbox_entries WHERE outbox_id = ?").get(first))
       .toEqual({ delivery_state: "pending", message_state: "accepted", message_pump_owned: 1 });
@@ -30,7 +30,7 @@ it("a real direct claim on a non-pump row retains its delivered path", () => {
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   try {
     const outbox = new OutboxHandler(db), id = messageId("direct-control");
-    outbox.record({ outboxId: id, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body" }, targetNode.noLocalNode());
+    outbox.record({ messageClass: "content", outboxId: id, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body" }, targetNode.noLocalNode());
     const custody = outbox.claimDelivery([id]);
     expect(custody).not.toBeNull();
     expect(outbox.finalizeClaimed(custody!, id, "delivered", { path: "tmux", evidence: "render_verified" }).deliveryPath).toBe("tmux");
@@ -41,7 +41,7 @@ it("an outer rollback leaves the pump-owned row and its delivered path unchanged
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   try {
     const store = new MessageStore(db), outbox = new OutboxHandler(db), id = messageId("outer");
-    outbox.record({ outboxId: id, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body" }, targetNode.noLocalNode()); store.adoptClaimed([id]);
+    outbox.record({ messageClass: "content", outboxId: id, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body" }, targetNode.noLocalNode()); store.adoptClaimed([id]);
     const head = store.headOf("seat@rig")!;
     expect(() => db.transaction(() => { expect(store.claimAttempts([head], Date.now() + 1000)).not.toBeNull(); throw new Error("rollback outer"); })()).toThrow("rollback outer");
     expect(outbox.getById(id)?.attempts).toBe(0);
@@ -53,7 +53,7 @@ it("a returned group claim cannot produce direct-delivery proof", () => {
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   try {
     const store = new MessageStore(db), outbox = new OutboxHandler(db), id = messageId("committed");
-    outbox.record({ outboxId: id, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body" }, targetNode.noLocalNode()); store.adoptClaimed([id]);
+    outbox.record({ messageClass: "content", outboxId: id, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body" }, targetNode.noLocalNode()); store.adoptClaimed([id]);
     expect(store.claimAttempts([store.headOf("seat@rig")!], Date.now() + 1000)).not.toBeNull(); store.releaseClaim(id);
     expect(outbox.claimDelivery([id])).toBeNull();
     expect(outbox.markDelivered(id, { path: "tmux", evidence: "render_verified" }).deliveryPath).toBeNull();

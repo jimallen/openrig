@@ -90,9 +90,9 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
     const secondId = messageId("seat-msg-49831965");
     const thirdId = messageId("seat-msg-a61dfc1d");
 
-    store.accept({ id: headId, seat: FAR_SEAT, sender: SENDER_OPS, body: "00:44 notice" }, REMOTE_TARGET);
-    store.accept({ id: secondId, seat: FAR_SEAT, sender: SENDER_OPS, body: "02:36 notice" }, REMOTE_TARGET);
-    store.accept({ id: thirdId, seat: FAR_SEAT, sender: SENDER_OPS, body: "09:14 notice" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: headId, seat: FAR_SEAT, sender: SENDER_OPS, body: "00:44 notice" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: secondId, seat: FAR_SEAT, sender: SENDER_OPS, body: "02:36 notice" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: thirdId, seat: FAR_SEAT, sender: SENDER_OPS, body: "09:14 notice" }, REMOTE_TARGET);
 
     expect(store.claimAttempts([store.headOf(FAR_SEAT)!], Date.parse("2026-12-04T00:44:20Z"))).not.toBeNull();
     store.recordSent(headId);
@@ -148,9 +148,9 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
     const opsSecond = messageId("seat-msg-ops-2");
     const opsThird = messageId("seat-msg-ops-3");
 
-    store.accept({ id: cosHead, seat: FAR_SEAT, sender: SENDER_COS, body: "SECRET_COS_BODY" }, REMOTE_TARGET);
-    store.accept({ id: opsSecond, seat: FAR_SEAT, sender: SENDER_OPS, body: "ops second" }, REMOTE_TARGET);
-    store.accept({ id: opsThird, seat: FAR_SEAT, sender: SENDER_OPS, body: "ops third" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: cosHead, seat: FAR_SEAT, sender: SENDER_COS, body: "SECRET_COS_BODY" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: opsSecond, seat: FAR_SEAT, sender: SENDER_OPS, body: "ops second" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: opsThird, seat: FAR_SEAT, sender: SENDER_OPS, body: "ops third" }, REMOTE_TARGET);
 
     // Before head pauses (headPauseReason is null): trailing rows still name behind_head with null headPauseReason.
     const beforePauseRes = await app.request(`/api/queue/outbox/list?senderSession=${encodeURIComponent(SENDER_OPS)}`, {
@@ -206,7 +206,7 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
   it("omits waitReason and pauseReason on non-open rows (manual audit, retained unreleased, delivered)", async () => {
     // Earlier delivered row to the same destination must stay free of waitReason even while a newer head blocks the seat.
     const settledPrior = messageId("seat-msg-settled-prior");
-    store.accept({ id: settledPrior, seat: FAR_SEAT, sender: SENDER_OPS, body: "already delivered" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: settledPrior, seat: FAR_SEAT, sender: SENDER_OPS, body: "already delivered" }, REMOTE_TARGET);
     const deliveredAt = "2026-12-04T00:30:00.000Z";
     expect(store.recordReceived({
       id: settledPrior,
@@ -218,12 +218,12 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
 
     const openHead = messageId("seat-msg-open-head");
     const openTrailing = messageId("seat-msg-open-trailing");
-    store.accept({ id: openHead, seat: FAR_SEAT, sender: SENDER_OPS, body: "open head" }, REMOTE_TARGET);
-    store.accept({ id: openTrailing, seat: FAR_SEAT, sender: SENDER_OPS, body: "open trailing" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: openHead, seat: FAR_SEAT, sender: SENDER_OPS, body: "open head" }, REMOTE_TARGET);
+    store.accept({ messageClass: "content", id: openTrailing, seat: FAR_SEAT, sender: SENDER_OPS, body: "open trailing" }, REMOTE_TARGET);
     store.recordGateUnavailable(openHead, Date.parse("2026-12-04T01:00:00Z"), "far_held");
 
     // Manual audit row (message_state IS NULL) to the same destination must NOT show behind_head.
-    const manual = outbox.record({
+    const manual = outbox.record({ messageClass: "content",
       outboxId: "outbox-manual-1",
       senderSession: SENDER_OPS,
       destinationSession: FAR_SEAT,
@@ -233,7 +233,7 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
     expect(manual.waitReason).toBeUndefined();
 
     // Retained unreleased guard row must NOT show behind_head.
-    outbox.retain({
+    outbox.retain({ messageClass: "content",
       outboxId: "guard-held-1",
       senderSession: SENDER_OPS,
       destinationSession: FAR_SEAT,

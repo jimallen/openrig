@@ -105,7 +105,7 @@ describe("workspaces-kzjz D1 under 06u5: an actor named in the body acts for a t
 });
 
 describe("workspaces-kzjz D2 under 06u5: a missing identity from a trusted peer is the person at the shell; an outside peer is refused", () => {
-  const open = (f: ReturnType<typeof app>, id: string) => { f.store.accept({ id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` }, targetNodeAtAdmission(testOutboxPorts(f.db).seatDirectory, "worker@test")); return id; };
+  const open = (f: ReturnType<typeof app>, id: string) => { f.store.accept({ messageClass: "content", id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` }, targetNodeAtAdmission(testOutboxPorts(f.db).seatDirectory, "worker@test")); return id; };
   const state = (f: ReturnType<typeof app>, id: string) => (f.db.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string }).s;
 
   for (const [peerName, peer] of PEERS) {

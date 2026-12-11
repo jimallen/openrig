@@ -51,7 +51,7 @@ async function cell(route: Route, composition: Composition, actor: "anonymous" |
     seedMembership(new RigRepository(new SqliteRigRepositoryRecords(outboxDb)), new SessionRegistry(new SqliteSessionRecords(outboxDb)), "outbox", composition === "outbox-same-rig/app-split");
   }
   const outbox = new OutboxHandler(outboxDb);
-  outbox.record({ outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, WORKER));
+  outbox.record({ messageClass: "content", outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, WORKER));
   outboxDb.prepare("UPDATE outbox_entries SET message_redelivery_of = ? WHERE outbox_id = ?").run("original-message", MESSAGE_ID);
   // A request with no seat identity from a trusted peer (in-process here) is the person at the shell (workspaces-06u5: no bearer); the matrix
   // still compares compositions.

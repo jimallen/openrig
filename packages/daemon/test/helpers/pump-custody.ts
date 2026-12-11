@@ -11,7 +11,7 @@ export function testPumpCustody(ids: readonly MessageId[]): PumpCustody {
   try {
     migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    const rows = ids.map(id => store.accept({ id, seat: "fixture@rig", sender: "fixture@rig", body: "fixture" }, targetNode.noLocalNode()));
+    const rows = ids.map(id => store.accept({ messageClass: "content", id, seat: "fixture@rig", sender: "fixture@rig", body: "fixture" }, targetNode.noLocalNode()));
     const custody = store.claimAttempts(rows, Date.now());
     if (!custody) throw new Error("fixture pump claim failed");
     return custody;

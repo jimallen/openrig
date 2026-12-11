@@ -89,7 +89,8 @@ export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "au
   occupantGeneration?: string | null | undefined;
   lane?: SeatMessageLane | undefined;
   /** Absent reads as content. A `command` is refused here: it stays with its owner (`/compact` with the compaction enforcer). */
-  messageClass?: SeatMessageClass;
+  /** workspaces-865n: always declared, so a stored row says what it is and the idempotency rule never guesses. */
+  messageClass: SeatMessageClass;
   /** Null or absent: at once. */
   firstAttemptAtMs?: number | null;
   /** workspaces-eb1z.1: accepting this message supersedes the sender's earlier ones to this seat with the same key (Supersession). */

@@ -186,7 +186,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
   const taken = async (prefix: string, count: number, firstMsAgo: number, everyMs: number, messageClass?: "lifecycle") => {
     for (let i = 0; i < count; i += 1) {
       const id = `${prefix}-${i}`;
-      store.accept({ id: messageId(id), seat: SEAT, sender: i % 2 ? "exec-cos@ulss-rig" : "build-impl@ulss-rig", body: `body ${id}`, ...(messageClass ? { messageClass } : {}) }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: i % 2 ? "exec-cos@ulss-rig" : "build-impl@ulss-rig", body: `body ${id}`, ...(messageClass ? { messageClass } : {}) }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       await pump.tick();
       gate.take(id, iso(firstMsAgo - i * everyMs));
       await pump.tick();

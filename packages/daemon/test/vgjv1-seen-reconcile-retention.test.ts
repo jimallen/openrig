@@ -373,20 +373,20 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
     const messages = new MessageStore(db);
 
     // Open pump message (accepted)
-    messages.accept({ id: messageId("m-pump-open"), seat: SEAT, sender: "verify-sec@eztrack", body: "open", urgency: "routine" }, targetNode.noLocalNode());
+    messages.accept({ messageClass: "content", id: messageId("m-pump-open"), seat: SEAT, sender: "verify-sec@eztrack", body: "open", urgency: "routine" }, targetNode.noLocalNode());
     expect(outbox.hasOpenMessage("m-pump-open")).toBe(true);
 
     // Delivered terminal row
-    outbox.record({ outboxId: "m-delivered", senderSession: "verify-sec@eztrack", destinationSession: SEAT, body: "done" }, targetNode.noLocalNode());
+    outbox.record({ messageClass: "content", outboxId: "m-delivered", senderSession: "verify-sec@eztrack", destinationSession: SEAT, body: "done" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET delivery_state = 'delivered', message_state = 'received' WHERE outbox_id = 'm-delivered'").run();
     expect(outbox.hasOpenMessage("m-delivered")).toBe(false);
 
     // Retained (guard-held) row
-    outbox.retain({ outboxId: "m-retained", senderSession: "verify-sec@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n1"), session: SEAT, occupant: "g1", pane: null });
+    outbox.retain({ messageClass: "content", outboxId: "m-retained", senderSession: "verify-sec@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n1"), session: SEAT, occupant: "g1", pane: null });
     expect(outbox.hasOpenMessage("m-retained")).toBe(true);
 
     // Unsettled hc indeterminate row
-    outbox.record({ outboxId: "m-hc-unsettled", senderSession: "verify-sec@eztrack", destinationSession: SEAT, body: "hc" }, targetNode.noLocalNode());
+    outbox.record({ messageClass: "content", outboxId: "m-hc-unsettled", senderSession: "verify-sec@eztrack", destinationSession: SEAT, body: "hc" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET delivery_state = 'indeterminate', delivery_path = 'hc', ack_evidence = 'waiting_on_person' WHERE outbox_id = 'm-hc-unsettled'").run();
     expect(outbox.hasOpenMessage("m-hc-unsettled")).toBe(true);
 

@@ -176,9 +176,9 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
     const tCancel = parseInstant("2026-11-15T10:06:00.456Z");
     const tAdopt = parseInstant("2026-11-15T10:07:00.789Z");
 
-    store.accept({ id: messageId("m-undeliv"), seat: "w@r", sender: "s@r", body: "u" }, targetNode.noLocalNode());
-    store.accept({ id: messageId("m-far"), seat: "w@r", sender: "s@r", body: "f" }, targetNode.noLocalNode());
-    store.accept({ id: messageId("m-cancel"), seat: "w@r", sender: "s@r", body: "c" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: messageId("m-undeliv"), seat: "w@r", sender: "s@r", body: "u" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: messageId("m-far"), seat: "w@r", sender: "s@r", body: "f" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: messageId("m-cancel"), seat: "w@r", sender: "s@r", body: "c" }, targetNode.noLocalNode());
     db.prepare(`INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, class, lane, ts_dispatched)
       VALUES ('m-held', 's@r', 'w@r', 'h', 'retained', 'content', 2, ?)`).run(tOpen);
 
@@ -266,7 +266,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
     });
 
     const id = messageId("m-pump-cancel");
-    store.accept({ id, seat: "w@r", sender: "s@r", body: "cancel me" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id, seat: "w@r", sender: "s@r", body: "cancel me" }, targetNode.noLocalNode());
     expect(pump.cancel(id, "done", "op@r")).toBe(true);
     expect(db.prepare("SELECT message_closed_at, retired_at FROM outbox_entries WHERE outbox_id = ?").get(id))
       .toEqual({ message_closed_at: cancelIso, retired_at: cancelIso });

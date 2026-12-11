@@ -330,7 +330,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   // 200 of them the first batch holds nothing else, and the drain used to stop there ("nothing progressed").
   it.each([[199], [200], [201], [450]])("with %i damaged intents ahead of three good ones, all three are delivered and every damaged one is named", async (damaged) => {
     for (let n = 0; n < damaged; n++) {
-      outbox.record({ outboxId: `wake-intent-bad-${String(n).padStart(4, "0")}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
+      outbox.record({ messageClass: "content", outboxId: `wake-intent-bad-${String(n).padStart(4, "0")}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
     }
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     const good = [await goodIntent(1), await goodIntent(2), await goodIntent(3)];
@@ -359,7 +359,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   });
 
   it("a transport that cannot deliver still stops the drain (damaged intents do not turn 'nothing progressed' into a loop)", async () => {
-    for (let n = 0; n < 3; n++) outbox.record({ outboxId: `wake-intent-bad-${n}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
+    for (let n = 0; n < 3; n++) outbox.record({ messageClass: "content", outboxId: `wake-intent-bad-${n}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     await goodIntent(1);
     repo.attachTransport({ send() { return Promise.resolve({ ok: false, verified: false, error: "no tmux" }); } });

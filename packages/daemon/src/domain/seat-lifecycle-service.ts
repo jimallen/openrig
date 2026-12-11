@@ -2262,7 +2262,7 @@ export class SeatLifecycleService {
       return { path, sent: false, detail: "the message pump does not serve this seat; the path is in this result" };
     }
     const accepted = handOff.accept({
-      id: messageId(`handover-pointer-${generation.slice(0, 8)}`), seat, sender: "openrig", occupantGeneration: generation,
+      id: messageId(`handover-pointer-${generation.slice(0, 8)}`), seat, sender: "openrig", occupantGeneration: generation, messageClass: "content",
       body: `Your predecessor's handover is at ${path}. Read it before you start.`,
     });
     return accepted.kind === "accepted" ? { path, sent: true } : { path, sent: false, detail: `the message store answered ${accepted.kind}` };

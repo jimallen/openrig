@@ -37,7 +37,7 @@ function database(): Database.Database {
 
 /** One open message to worker@test, written where the send routes write it: the outbox's own database. */
 function openMessage(db: Database.Database, id: string): void {
-  new MessageStore(db).accept({ id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` },
+  new MessageStore(db).accept({ messageClass: "content", id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` },
     targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "worker@test"));
 }
 

@@ -59,7 +59,7 @@ describe("workspaces-pocg.27 Slice 8d: PumpedNudge.at uses StoredTime", () => {
 
   function insertNudge(id: string, auditPointer: string, dispatchedAt: string, state: string | null = "accepted"): void {
     outbox.record(
-      {
+      { messageClass: "content",
         outboxId: id,
         senderSession: "daemon@kernel",
         destinationSession: "build-impl@r",

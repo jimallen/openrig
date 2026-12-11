@@ -8,7 +8,7 @@ import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { decideHcRetirement, HC_SWEEPABLE_EVIDENCE, HC_UNSETTLED_EVIDENCE } from "../domain/terminal/hc-unsettled-retirement.js";
 import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
-import { senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
+import { isSameMessage, storedIdentityOf } from "../domain/seat-messaging/message-identity.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { type SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
@@ -250,7 +250,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     }
     if (this.hasSeatMessageColumns) {
       this.db.prepare("UPDATE outbox_entries SET message_id = ?, class = ?, lane = ?, occupant_generation = ?, message_state = ? WHERE outbox_id = ?")
-        .run(input.messageId ?? id, input.messageClass ?? null, input.lane ?? null, input.occupantGeneration ?? this.occupantSentTo(input), input.messageState ?? null, id);
+        .run(input.messageId ?? id, input.messageClass, input.lane ?? null, input.occupantGeneration ?? this.occupantSentTo(input), input.messageState ?? null, id);
     }
 
     return this.getByIdOrThrow(id);
@@ -286,8 +286,11 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return this.db.transaction(() => {
       const existing = this.getById(input.outboxId);
       if (existing) {
-        if (!senderMatchesPrior(existing.senderSession, input.senderSession) || existing.destinationSession !== input.destinationSession || existing.body !== input.body ||
-            (existing.guardBinding && JSON.stringify(existing.guardBinding) !== JSON.stringify(binding))) {
+        const stored = storedIdentityOf(existing);
+        if (!stored || !isSameMessage(stored, {
+          sender: input.senderSession, destination: { kind: "seat", seat: input.destinationSession }, body: input.body, messageClass: input.messageClass,
+          guardBinding: JSON.stringify(binding),
+        })) {
           throw new OutboxHandlerError("delivery_identity_conflict", "The delivery ID already names different content or target identity.");
         }
         if (existing.deliveryState === "retained" || existing.deliveryState === "retired") return existing;
@@ -417,7 +420,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         const attempt = plan.kind === "existing" && given ? this.nextAttemptId(given) : given;
         const entry = this.record({ ...(attempt ? { outboxId: attempt } : {}), senderSession: request.senderSession,
           destinationSession: request.destinationSession, body: request.body, auditPointer: request.auditPointer,
-          identityProvenance: request.identityProvenance,
+          identityProvenance: request.identityProvenance, messageClass: request.messageClass,
           ...(plan.kind === "existing" && given ? { messageId: given } : {}) }, targetNode.node(request.nodeId));
         const custody = this.claimDelivery([entry.outboxId], "wake");
         if (!custody || !this.claimNative(entry.outboxId, nonce, request.writtenAt, request.transcriptPath, custody)) {
@@ -964,7 +967,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     });
     const message = row.attempts !== undefined ? {
       messageId: row.message_id ?? row.outbox_id,
-      messageClass: labels.oneOf("class", SEAT_MESSAGE_CLASSES, row.class),
+      messageClass: storedMessageClass(labels, row.class),
       lane,
       attempts: row.attempts,
       occupantGeneration: row.occupant_generation ?? null,
@@ -1000,6 +1003,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         retirementReason: row.retirement_reason ?? null,
       } : {}),
       ...(row.ack_evidence !== undefined ? { deliveryPath, ackEvidence, ackDetail: row.ack_detail ?? null } : {}),
+      // workspaces-865n: a row read without the seat-message columns still says its class (absent reads as content, as NULL does).
+      ...(row.attempts === undefined ? { messageClass: storedMessageClass(labels, row.class) } : {}),
       ...message,
       ...(row.native_nonce !== undefined ? { nativeNonce: row.native_nonce ?? null, nativeWrittenAt: storedInstantOrNull(row.native_written_at), nativeWrittenAtText: row.native_written_at ?? null, nativeTranscriptPath: row.native_transcript_path ?? null } : {}),
       ...(unreadable.length > 0 ? { unreadable } : {}),
@@ -1049,6 +1054,13 @@ function openHeadOf(db: Database.Database, seat: string): OpenHeadSnapshot | nul
 
 /** Columns with no CHECK: a value this build does not know reads as the default, the lane and class nothing special happens on. */
 function laneOf(raw: number | null): SeatMessageLane { return raw === 0 || raw === 1 ? raw : 2; }
+
+/** workspaces-865n, the anti-corruption step for an outbox row's class. A row written before every writer declared its class stores
+ *  NULL, and the system has always meant "content" by that (classOf below, defaultLane, coalesce(class, 'content') in the pump), so
+ *  NULL reads as "content". Any other value is read as stored; an unknown one stays null and marks the row unreadable. */
+function storedMessageClass(labels: RowColumnReader, raw: string | null | undefined): SeatMessageClass | null {
+  return raw === null || raw === undefined ? "content" : labels.oneOf("class", SEAT_MESSAGE_CLASSES, raw);
+}
 
 function classOf(raw: string | null): SeatMessageClass { return raw === "nudge" || raw === "lifecycle" ? raw : "content"; }
 
@@ -1123,10 +1135,12 @@ export class MessageStore implements SeatMessages {
     if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
     return this.db.transaction(() => {
       const existing = this.outbox.getById(input.id);
-      if (existing && (!senderMatchesPrior(existing.senderSession, input.sender) || existing.destinationSession !== input.seat || (!input.freezeBody && existing.body !== input.body)
-        || (target.kind === "node" && existing.targetNode.kind === "node" && existing.targetNode.nodeId !== target.nodeId)
-        || (input.requireTargetNode && (target.kind !== "node" || existing.targetNode.kind !== "node" || existing.targetNode.nodeId !== target.nodeId))
-        || (input.farRequestedSeat !== undefined && (existing.farRequestedSeat !== input.farRequestedSeat || existing.farBindingMode !== input.farBindingMode)))) {
+      const stored = existing ? storedIdentityOf(existing) : null;
+      if (existing && (!stored || !isSameMessage(stored, {
+        sender: input.sender, destination: { kind: "seat", seat: input.seat }, body: input.body, messageClass: input.messageClass, frozen: input.freezeBody === true,
+        targetNode: { nodeId: target.kind === "node" ? target.nodeId : null, required: input.requireTargetNode === true },
+        ...(input.farRequestedSeat !== undefined ? { farBinding: { requestedSeat: input.farRequestedSeat, bindingMode: input.farBindingMode ?? null } } : {}),
+      }))) {
         throw new OutboxHandlerError("delivery_identity_conflict", "The message id already names different content or target identity.");
       }
       if (existing && existing.deliveryState !== "pending" && existing.deliveryState !== "retained") {
@@ -1137,7 +1151,7 @@ export class MessageStore implements SeatMessages {
         outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
         urgency: input.urgency, tags: input.tags, auditPointer: input.auditPointer, identityProvenance: input.identityProvenance,
         farBindingMode: input.farBindingMode, farRequestedSeat: input.farRequestedSeat, requireTargetNode: input.requireTargetNode,
-        ...(input.messageClass ? { messageClass: input.messageClass } : {}),
+        messageClass: input.messageClass,
       }, target);
       this.db.prepare(`UPDATE outbox_entries SET message_state = 'accepted', message_id = coalesce(message_id, outbox_id), occupant_generation = coalesce(?, occupant_generation), lane = ?, class = ?, next_attempt_at = ?
         WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass ?? null, iso(input.firstAttemptAtMs ?? null), input.id);

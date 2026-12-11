@@ -16,6 +16,14 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Such a stop now records `rig.stop_partial` with `killFailures` (the number of sessions still live). `rig.stopped` is recorded only when every session was ended. A delete blocked by a kill failure still records neither, as before.
 - The TUI re-reads on it like any `rig.*` event, and the parked-owner reconcile runs on it as it does on `rig.stopped`.
 
+### One rule decides whether a repeated message id is the same message (workspaces-865n)
+
+- **Behaviour change (message idempotency).** Re-offering a message id now gets the same answer on every entry path: local `rig send` (the message ledger), the pump's accept, typing-guard retention, the cross-host `/api/messages/accept` routes, the far-send readback and the transport's held-row readbacks. The rule: sender and class always count; destination and body count unless the message is frozen (a watchdog fire, a model-monitor alert, a compaction step); a target node, far binding or guard binding counts where the path supplies one.
+- **Now refused (narrowing):** a replay that differs only in class, on every path except `/accept` (which already refused it); and a frozen id re-sent by a different sender, which the ledger used to accept.
+- **Now accepted (widening):** a frozen id re-sent naming a different seat than its row. The message pump deliberately moves an open message to a seat's successor (`moveToSuccessor`), so a frozen message's seat is not part of its identity. A post-restart notice re-fired after such a move is now `accepted` instead of `already_sent`.
+- **The one accepted widening at `/accept`:** a row stored with no class (written before every writer declared one) is read as `content`. A cross-host replay with class `content` under such a row's id is now the same message; before, `/accept` refused it. No current writer stores a row without a class (post-restart notices, the handover pointer, `/api/queue/outbox/record`, native claims and the transport's retained rows now declare theirs), so only rows already on disk can meet it. Stored rows are not migrated.
+- A stored class value OpenRig does not know is never matched: the replay is refused.
+
 ### `POST /api/rigs` no longer creates a rig (workspaces-oz5y)
 
 - **Behaviour change (HTTP API).** `POST /api/rigs` created a bare rig from a name alone, around the rigspec instantiator: it did not refuse a name already used by a running rig, and it wrote no `rig.created` event. No `rig` command, TUI or UI called it.

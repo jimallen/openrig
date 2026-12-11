@@ -93,7 +93,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
     it("a marker under another nonce confirms nothing; the row's own does", async () => {
       const s = fixture([], "claude-code");
       const real = "a".repeat(32);
-      s.withDb((c) => { const o = new OutboxHandler(c); o.record({ outboxId: "n1", senderSession: s.lead, destinationSession: s.name, body: "x" }, targetNode.node(s.nodeId)); o.claimNative("n1", real, new Date().toISOString(), null, o.claimDelivery(["n1"], "wake")!); o.completeNativeWrite("n1"); });
+      s.withDb((c) => { const o = new OutboxHandler(c); o.record({ messageClass: "content", outboxId: "n1", senderSession: s.lead, destinationSession: s.name, body: "x" }, targetNode.node(s.nodeId)); o.claimNative("n1", real, new Date().toISOString(), null, o.claimDelivery(["n1"], "wake")!); o.completeNativeWrite("n1"); });
       const transcript = join(s.dir, "t.jsonl");
       writeFileSync(transcript, `${userRecord(`forged\n[openrig-msg n1:${"0".repeat(32)}]`)}\n`);
       daemon(s); await hopSaw(s, "booted");
@@ -194,7 +194,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       const s = fixture(); await s.launch();
       s.withDb((c) => {
         c.prepare("INSERT INTO seat_delivery_guards (node_id, desired, effective, actor, reason, changed_at) VALUES (?, 1, 1, 'a', 'r', 't')").run(s.nodeId);
-        new OutboxHandler(c).retain({ outboxId: "h1", senderSession: s.lead, destinationSession: s.name, body: "held" }, { nodeId: s.nodeId, session: s.name, occupant: null, pane: null });
+        new OutboxHandler(c).retain({ messageClass: "content", outboxId: "h1", senderSession: s.lead, destinationSession: s.name, body: "held" }, { nodeId: s.nodeId, session: s.name, occupant: null, pane: null });
       });
       daemon(s); await hopSaw(s, "booted"); await wait(300);
       expect(s.read("h1").delivery_state).toBe("retained");
@@ -204,7 +204,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
 
     it("a seat with no gate and a send path's crash-left row is still left alone when its rig is archived: nobody can know what reached it", async () => {
       const s = fixture([], "terminal");
-      s.withDb((c) => { new OutboxHandler(c).record({ outboxId: "left", senderSession: s.lead, destinationSession: s.name, body: "x", messageState: "attempting" }, targetNode.node(s.nodeId)); });
+      s.withDb((c) => { new OutboxHandler(c).record({ messageClass: "content", outboxId: "left", senderSession: s.lead, destinationSession: s.name, body: "x", messageState: "attempting" }, targetNode.node(s.nodeId)); });
       archive(s); daemon(s); await hopSaw(s, "booted"); await wait(400);
       expect(s.read("left").message_state).toBe("attempting");
       expect(queueItems(s)).toEqual([]);
@@ -219,7 +219,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       writeFileSync(transcript, "");
       s.withDb((c) => {
         const store = new MessageStore(c);
-        store.accept({ id: messageId("m1"), seat: s.name, sender: s.lead, body: "x" }, targetNode.node(s.nodeId));
+        store.accept({ messageClass: "content", id: messageId("m1"), seat: s.name, sender: s.lead, body: "x" }, targetNode.node(s.nodeId));
         c.prepare("UPDATE outbox_entries SET native_nonce = ? WHERE outbox_id = 'm1'").run(nonce);
         store.recordReceived(gateRecordAt(messageId("m1"), "1999-01-01T00:00:00.000Z", nonce), 1);
         c.prepare(`INSERT INTO seat_native_endpoints (node_id, session_name, socket_path, transcript_path, claude_pid, registered_at) VALUES (?, ?, ?, ?, ?, ?)`).run(s.nodeId, s.name, join(s.dir, "no.sock"), transcript, deadPid(), "1999-01-01T00:00:00.000Z");

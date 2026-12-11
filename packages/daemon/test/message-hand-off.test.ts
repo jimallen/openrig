@@ -98,7 +98,7 @@ describe("SessionTransport and the pump", () => {
       seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), other.id, { attachmentType: "hc", tmuxSession: SEAT });
       const handoff = new PumpHandOff(built.store, built.pump, NO_SEAT_MESSAGING_PORTS);
       expect(handoff.takes(SEAT)).toBe(true);
-      expect(handoff.accept({ id: messageId("ambiguous"), seat: SEAT, sender: "lead@hr", body: "hello" })).toMatchObject({ kind: "ambiguous" });
+      expect(handoff.accept({ messageClass: "content", id: messageId("ambiguous"), seat: SEAT, sender: "lead@hr", body: "hello" })).toMatchObject({ kind: "ambiguous" });
       expect(handoff.handOverFromRetiringOccupant(SEAT, "1970-01-01T00:00:00.000Z", "old")).toEqual({ carried: [], reissued: [], notHandedOver: [] });
       expect(handoff.countHandOverSince(SEAT, "1970-01-01T00:00:00.000Z")).toBe(0);
       expect(writes).toEqual([]);
@@ -115,7 +115,7 @@ describe("SessionTransport and the pump", () => {
 
     // workspaces-eb1z.1: the replace key goes through the real PumpHandOff and MessagePump to the store, and what it did comes back in the answer.
     it("a send with a replace key supersedes the sender's waiting message, and the answer names it", async () => {
-      built.store.accept({ id: messageId("m0"), seat: SEAT, sender: "lead@hr", body: "first", replaceKey: replaceKeyOf("status") }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      built.store.accept({ messageClass: "content", id: messageId("m0"), seat: SEAT, sender: "lead@hr", body: "first", replaceKey: replaceKeyOf("status") }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const result = await transport.send(SEAT, "second", { deliveryId: "m1", actorSession: "lead@hr", replaceKey: replaceKeyOf("status") });
       expect(result).toMatchObject({ ok: true, outcome: "retained", outboxIds: ["m1"], supersession: { key: "status", superseded: ["m0"], notSuperseded: [] } });
       expect(row("m0")).toMatchObject({ message_state: "undeliverable", superseded_by: "m1" });
@@ -173,7 +173,7 @@ describe("SessionTransport and the pump", () => {
       it("a wake the drain already claimed gets the same answer", async () => {
         clock.now = HOOK_AT + 66 * 60_000;
         const outbox = new OutboxHandler(db);
-        outbox.record({ outboxId: "wake-intent-a", senderSession: "lead@hr", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+        outbox.record({ messageClass: "content", outboxId: "wake-intent-a", senderSession: "lead@hr", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
         const deliveryCustody = outbox.claimDelivery(["wake-intent-a"], "wake")!;
         const result = await transport.send(SEAT, "wake", { committedOutboxIds: ["wake-intent-a"], deliveryCustody, actorSession: "lead@hr" });
         expect(result.seatPosture?.kind).toBe("unknown-open-turn");
@@ -320,7 +320,7 @@ describe("SessionTransport and the pump", () => {
     it("a wake row the drain claimed moves to the pump, whole group, and the drain's final write cannot take it back", async () => {
       const outbox = new OutboxHandler(db);
       for (const id of ["wake-intent-a", "wake-intent-b"]) {
-        outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: `wake ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+        outbox.record({ messageClass: "nudge", outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: `wake ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       }
       const deliveryCustody = outbox.claimDelivery(["wake-intent-a", "wake-intent-b"], "wake")!;
       const result = await transport.send(SEAT, "joined text", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"], deliveryCustody, actorSession: "lead@hr" });
@@ -336,7 +336,7 @@ describe("SessionTransport and the pump", () => {
     });
 
     it("the pump's own attempt goes through: it is not handed back to itself", async () => {
-      const accepted = built.store.accept({ id: messageId("m1"), seat: SEAT, sender: "unknown", body: "hello" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+      const accepted = built.store.accept({ messageClass: "content", id: messageId("m1"), seat: SEAT, sender: "unknown", body: "hello" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       const pumpCustody = built.store.claimAttempts([accepted], Date.now() + 60_000)!;
       const result = await transport.send(SEAT, "hello", { deliveryId: "m1", pumpAttempt: true, pumpCustody });
       expect(result.reason).not.toBe("handed_to_pump");
@@ -406,7 +406,7 @@ describe("SessionTransport and the pump", () => {
   it("a claimed wake group the drain hands over goes out as one text", async () => {
     build(true);
     const outbox = new OutboxHandler(db);
-    for (const id of ["wake-intent-a", "wake-intent-b"]) outbox.record({ outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
+    for (const id of ["wake-intent-a", "wake-intent-b"]) outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
     const deliveryCustody = outbox.claimDelivery(["wake-intent-a", "wake-intent-b"], "wake")!;
     const result = await transport.send(SEAT, "wake-intent-a\nwake-intent-b", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"], deliveryCustody });
     await new Promise((r) => setImmediate(r));

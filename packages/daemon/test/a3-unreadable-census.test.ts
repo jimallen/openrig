@@ -263,7 +263,7 @@ describe("outbox retention quota: a retained row whose binding is not JSON count
   afterEach(() => db.close());
 
   const hold = (id: string, guardBinding: string, opts?: { state?: string; body?: string }) => {
-    outbox.record({ outboxId: id, senderSession: "a@rig", destinationSession: "b@rig", body: opts?.body ?? id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "b@rig"));
+    outbox.record({ messageClass: "content", outboxId: id, senderSession: "a@rig", destinationSession: "b@rig", body: opts?.body ?? id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "b@rig"));
     db.prepare("UPDATE outbox_entries SET delivery_state = ?, guard_binding = ? WHERE outbox_id = ?").run(opts?.state ?? "retained", guardBinding, id);
   };
   const fill = (nodeId: string, n: number) => { for (let i = 0; i < n; i += 1) hold(`good-${nodeId}-${i}`, binding(nodeId)); };

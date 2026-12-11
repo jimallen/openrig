@@ -9,7 +9,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 
 const id = messageId("transition-1");
 const seat = "dev@rig";
-const input = { id, seat, sender: "lead@rig", body: "held" };
+const input = { id, seat, sender: "lead@rig", body: "held", messageClass: "content" as const };
 const stale = 12345;
 
 describe("NULL message-state transition census", () => {
@@ -26,7 +26,7 @@ describe("NULL message-state transition census", () => {
     try {
       migrate(db, ALL_MIGRATIONS);
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: id, senderSession: input.sender, destinationSession: seat, body: input.body, messageState: "accepted" }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: id, senderSession: input.sender, destinationSession: seat, body: input.body, messageState: "accepted" }, targetNode.noLocalNode());
       expect(db.prepare("SELECT message_state, message_no_socket_since_ms FROM outbox_entries WHERE outbox_id = ?").get(id)).toEqual({ message_state: "accepted", message_no_socket_since_ms: null });
     } finally { db.close(); }
   });

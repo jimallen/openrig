@@ -176,7 +176,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "exec-cos@race-rig", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+  const send = (id: string) => store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@race-rig", body: `body of ${id}` }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
   /** What the occupant in the seat after the launch was given, as the pump hands it over on its next passes. */
   const sentAfter = (index: number) => hop.sent.slice(index).map((attempt) => attempt.body);
   const relaunch = (handOverSince?: string) => service.launchFresh({
@@ -347,7 +347,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
     const id = messageId("m-during-launch");
-    store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+    store.accept({ messageClass: "content", id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     store.claimAttempts([store.headOf(SEAT)!], 0);
     const writes: string[] = [];
     const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_name, fn) => fn(), heldByAnotherLifecycle: () => true };
@@ -408,7 +408,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   function acceptedMessage(store: MessageStore): SeatMessage {
     const id = messageId("m-race");
-    store.accept({ id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent as launch --stop begins" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+    store.accept({ messageClass: "content", id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent as launch --stop begins" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
     store.claimAttempts([store.headOf(SEAT)!], 0);
     return { ids: [id], seat: SEAT, body: "sent as launch --stop begins", messageClass: "content", lane: 2 };
   }

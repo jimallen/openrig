@@ -299,7 +299,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("writes nothing when a row already exists under the delivery id: the queue's wake owns it and finalizes it", async () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake")!;
       const hc = hcDelivery(waiting);
       await transport(mockTmux().tmux, hc).send(SEAT, "wake", { deliveryId: "wake-intent-q1", deliveryCustody, actorSession: "planner@my-rig" });
@@ -311,7 +311,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("writes nothing for a committed queue wake (committedOutboxIds): its rows exist before the send", async () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
-      outbox.record({ outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      outbox.record({ messageClass: "content", outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q2"], "wake")!;
       const hc = hcDelivery(waiting);
       await transport(mockTmux().tmux, hc).send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q2"], deliveryCustody, actorSession: "planner@my-rig" });

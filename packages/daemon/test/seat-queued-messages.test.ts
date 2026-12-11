@@ -58,26 +58,26 @@ type Fixture = ReturnType<typeof fixture>;
 
 function seed(f: Fixture): void {
   // Open, content lane.
-  f.store.accept({ id: messageId("c1"), seat: "worker@test", sender: "lead@test", body: "first content message" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
-  f.store.accept({ id: messageId("c2"), seat: "worker@test", sender: "qa@test", body: `token ${SECRET} inside` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+  f.store.accept({ messageClass: "content", id: messageId("c1"), seat: "worker@test", sender: "lead@test", body: "first content message" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+  f.store.accept({ messageClass: "content", id: messageId("c2"), seat: "worker@test", sender: "qa@test", body: `token ${SECRET} inside` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   // c1 (the head while it is the oldest open row) has had one attempt claimed: it is attempting.
   expect(f.store.claimAttempts([f.store.headOf("worker@test")!], Date.parse("2031-03-04T10:00:00Z"))).not.toBeNull();
   // Open, startup lane, accepted after c1/c2: the pump takes it first (lowest lane), so the list shows it first.
   f.store.accept({ id: messageId("s1"), seat: "worker@test", sender: "daemon@test", body: "startup packet", messageClass: "lifecycle" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   // Settled: received. Not open.
-  f.store.accept({ id: messageId("r1"), seat: "worker@test", sender: "lead@test", body: "already arrived" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+  f.store.accept({ messageClass: "content", id: messageId("r1"), seat: "worker@test", sender: "lead@test", body: "already arrived" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   f.db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'r1'").run();
   // Guard-retained and not released: held-messages lists it, this does not.
-  f.outbox.retain({ outboxId: "h1", senderSession: "lead@test", destinationSession: "worker@test", body: "held body" }, f.guard.target("a"));
+  f.outbox.retain({ messageClass: "content", outboxId: "h1", senderSession: "lead@test", destinationSession: "worker@test", body: "held body" }, f.guard.target("a"));
   // Another seat's open row.
-  f.store.accept({ id: messageId("o1"), seat: "other@test", sender: "lead@test", body: "not for worker" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "other@test"));
+  f.store.accept({ messageClass: "content", id: messageId("o1"), seat: "other@test", sender: "lead@test", body: "not for worker" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "other@test"));
 }
 
 describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", () => {
   it("lets a seat read the full text of one waiting message beyond its preview", async () => {
     const f = fixture();
     const body = `${"short words ".repeat(20)}\nEND OF QUEUED MESSAGE`;
-    f.store.accept({ id: messageId("long-read"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("long-read"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const res = await f.get("/api/seat/queued/worker%40test?id=long-read", { Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test" });
     expect(res.status).toBe(200);
     expect(res.body["body"]).toBe(body);
@@ -253,7 +253,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const body = `${lead}${SECRET} tail`; // the secret starts at 111 and runs past 120
     expect(body.indexOf(SECRET)).toBeLessThan(QUEUED_PREVIEW_CHARS);
     expect(body.indexOf(SECRET) + SECRET.length).toBeGreaterThan(QUEUED_PREVIEW_CHARS);
-    f.store.accept({ id: messageId("long1"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("long1"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const res = await f.get("/api/seat/queued/worker%40test");
     const item = (res.body["items"] as Array<Record<string, unknown>>)[0]!;
     expect(item["preview"]).toBe(`${lead}[REDACTE…`); // 119 characters and the ellipsis: the cut lands inside the redaction marker, never inside the secret
@@ -271,8 +271,8 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const carry = (id: string) => insertCarry.run(id, `[OpenRig re-delivery: the previous occupant of this seat took message ${id.split(".relaunch-")[0]} at 23:06:08Z] hello`, id, id.split(".relaunch-")[0]);
     carry("cos-6045.relaunch-abcd1234");
     carry("cos-7000.relaunch-unknown"); // a seat with no tenure: o9o.7's tag is the word unknown
-    f.store.accept({ id: messageId("plain.relaunch-toolongtag"), seat: "worker@test", sender: "lead@test", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
-    f.store.accept({ id: messageId("c9"), seat: "worker@test", sender: "lead@test", body: "y" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("plain.relaunch-toolongtag"), seat: "worker@test", sender: "lead@test", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("c9"), seat: "worker@test", sender: "lead@test", body: "y" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
     expect(items.map((i) => [i["id"], i["redeliveryOf"]])).toEqual([["cos-6045.relaunch-abcd1234", "cos-6045"], ["cos-7000.relaunch-unknown", "cos-7000"], ["plain.relaunch-toolongtag", null], ["c9", null]]);
     expect(items[0]!["preview"]).toMatch(/^\[OpenRig re-delivery: /);
@@ -281,9 +281,9 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
 
   it("workspaces-jif0: an id a caller shaped like a re-delivery's is not one, and its preview is its own body, never another message's", async () => {
     const f = fixture();
-    f.store.accept({ id: messageId("victim-1"), seat: "worker@test", sender: "cos@test", body: "the victim's own text" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("victim-1"), seat: "worker@test", sender: "cos@test", body: "the victim's own text" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     // A caller-minted id (any sender may choose its id) that names an existing message: the shape is not a provenance.
-    f.store.accept({ id: messageId("victim-1.relaunch-abcd1234"), seat: "worker@test", sender: "lead@test", body: "forged row's own text" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("victim-1.relaunch-abcd1234"), seat: "worker@test", sender: "lead@test", body: "forged row's own text" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
     expect(items.map((i) => [i["id"], i["redeliveryOf"], i["preview"]])).toEqual([
       ["victim-1", null, "the victim's own text"],
@@ -294,7 +294,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
 
   it("shows a row moved to the seat's new occupant with the occupant it was first sent to", async () => {
     const f = fixture();
-    f.store.accept({ id: messageId("w1"), seat: "worker@test", sender: "watchdog@test", body: "fire", occupantGeneration: "gen-old" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("w1"), seat: "worker@test", sender: "watchdog@test", body: "fire", occupantGeneration: "gen-old" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     expect(f.store.rebindToNewOccupant(messageId("w1"), "gen-old")).toBe(true);
     const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
     expect(items[0]).toMatchObject({ id: "w1", previousOccupant: "gen-old", redeliveryOf: null });
@@ -312,7 +312,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
   it("never returns more than 1000 rows, whatever --limit asks for, and still counts them all", async () => {
     const f = fixture();
     f.db.transaction(() => {
-      for (let i = 0; i < 1001; i++) f.store.accept({ id: messageId(`bulk-${i}`), seat: "bulk@test", sender: "lead@test", body: `m${i}` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "bulk@test"));
+      for (let i = 0; i < 1001; i++) f.store.accept({ messageClass: "content", id: messageId(`bulk-${i}`), seat: "bulk@test", sender: "lead@test", body: `m${i}` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "bulk@test"));
     })();
     const res = await f.get("/api/seat/queued/bulk%40test?limit=5000");
     expect((res.body["items"] as unknown[]).length).toBe(1000);
@@ -349,7 +349,7 @@ describe("a relaunch's re-delivery row written by o9o.7's own writer", () => {
     const since = parseInstant("2031-03-04T09:00:00.000Z");
     const gateAt = "2031-03-04T09:00:02.000Z";
     const original = `taken by the old occupant, token ${SECRET} inside`;
-    f.store.accept({ id: messageId("cos-6045"), seat: "worker@test", sender: "cos@test", body: original }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
+    f.store.accept({ messageClass: "content", id: messageId("cos-6045"), seat: "worker@test", sender: "cos@test", body: original }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     f.db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = ? WHERE outbox_id = 'cos-6045'").run(gateAt);
     const handed = f.store.handOverFromRetiringOccupant("worker@test", since, "abcd1234", targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     expect(handed.carried.map((c) => c.id)).toEqual(["cos-6045.relaunch-abcd1234"]);

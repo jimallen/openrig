@@ -44,7 +44,7 @@ it("umcb: upgrading existing delivery rows starts their first wait when observed
   try {
     migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
     const store = new MessageStore(db);
-    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
     migrate(db, ALL_MIGRATIONS);
     expect(store.startNoSocketWait(ID, T0)).toBe(T0);
     expect(store.startNoSocketWait(ID, T0 + 1)).toBe(T0);
@@ -56,7 +56,7 @@ it("umcb: rollback remains valid before migration 140", () => {
   try {
     migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
     const store = new MessageStore(db);
-    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "held" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "held" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
     expect(() => db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`)).not.toThrow();
     expect(db.prepare("SELECT message_state, message_hold_released_at, delivery_state FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ message_state: null, message_hold_released_at: null, delivery_state: "retained" });
@@ -68,7 +68,7 @@ it("umcb: a legacy drain row adopted after rollback starts a fresh wait", () => 
   try {
     migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);
-    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "legacy" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "legacy" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET message_state = NULL, delivery_state = 'pending', message_no_socket_since_ms = ? WHERE outbox_id = ?").run(T0, ID);
     store.adoptClaimed([ID]);
     expect(store.startNoSocketWait(ID, T0 + LONG_INLINE_AFTER_MS + 1)).toBe(T0 + LONG_INLINE_AFTER_MS + 1);
@@ -194,7 +194,7 @@ describe("the hops", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
     calls = []; writes = []; terminalsRead = []; status = "idle"; screen = "❯ \n──────────────\n"; terminalState = "live"; eligible = true; written = "all"; now = T0; held = false;
     foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
-    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+    store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
     store.claimAttempts([store.headOf(SEAT)!], 0);
   });
 
@@ -217,7 +217,7 @@ describe("the hops", () => {
       expect([...calls, ...writes]).toEqual([]);
     });
     it("one marker per id of a group", () => {
-      store.accept({ id: messageId("m-2"), seat: "qa@r", sender: "l@r", body: "x" }, targetNode.noLocalNode());
+      store.accept({ messageClass: "content", id: messageId("m-2"), seat: "qa@r", sender: "l@r", body: "x" }, targetNode.noLocalNode());
       store.claimAttempts([store.headOf("qa@r")!], 0);
       expect(parseNativeMarkers(markedText({ ...message, ids: [ID, messageId("m-2")] }, store)!).map((m) => m.id)).toEqual(["m-1", "m-2"]);
     });
@@ -658,7 +658,7 @@ describe("the hops", () => {
       beforeEach(() => {
         spooled.length = 0;
         refusal = "socket_missing";
-        store.accept({ id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
+        store.accept({ messageClass: "content", id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
         store.claimAttempts([store.headOf(SEAT)!], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
       });
@@ -734,7 +734,7 @@ describe("the hops", () => {
       for (const [name, known] of [["startup", startupTextId("gen", "attempt", 1)], ["handover", handoverTextId("succ", "restore")]] as const) it(`${name} text is the named exception (decision 39): with no socket it pastes whole, body in the prompt, and never as a note`, async () => {
         eligible = false;
         const startup = messageId(known);
-        store.accept({ id: startup, seat: SEAT, sender: "startup@system", body: "s" }, targetNode.noLocalNode());
+        store.accept({ messageClass: "content", id: startup, seat: SEAT, sender: "startup@system", body: "s" }, targetNode.noLocalNode());
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = ?").run(startup);
         for (const spoolRoute of [false, true]) {
           calls.length = 0;
@@ -797,7 +797,7 @@ describe("the hops", () => {
           db.close();
           try {
             db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
-            store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+            store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
             store.claimAttempts([store.headOf(SEAT)!], 0);
             eligible = false;
             let h = hop();
@@ -829,7 +829,7 @@ describe("the hops", () => {
           eligible = false;
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
-          store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+          store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
           expect(store.adoptHeld(ID, instantOf(new Date(T0 + LONG_INLINE_AFTER_MS + 1)), null)).toBe(true);
           now = T0 + LONG_INLINE_AFTER_MS + 1;
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
@@ -899,7 +899,7 @@ describe("the hops", () => {
           db.close();
           try {
             db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
-            store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: BIG }, targetNode.noLocalNode());
+            store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: BIG }, targetNode.noLocalNode());
             store.claimAttempts([store.headOf(SEAT)!], 0);
             eligible = false;
             await hop().attempt({ ...message, body: BIG });
@@ -1024,7 +1024,7 @@ describe("the hops", () => {
         it("startup text is still the named exception: it pastes whole, never in parts", async () => {
           eligible = false;
           const startup = messageId(startupTextId("gen", "attempt", 1));
-          store.accept({ id: startup, seat: SEAT, sender: "startup@system", body: "s" }, targetNode.noLocalNode());
+          store.accept({ messageClass: "content", id: startup, seat: SEAT, sender: "startup@system", body: "s" }, targetNode.noLocalNode());
           db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = ?").run(startup);
           await expect(hop({ inlineAfterMs: 0 }).attempt({ ...message, ids: [startup], body: BIG, messageClass: "lifecycle" })).resolves.toEqual({ kind: "sent" });
           expect(pasted()[0]).toContain(BIG);
@@ -1238,7 +1238,7 @@ describe("the hops", () => {
       describe("a wake group", () => {
         const second = messageId("m-2");
         beforeEach(() => {
-          store.accept({ id: second, seat: SEAT, sender: "lead@r", body: "second" }, targetNode.noLocalNode());
+          store.accept({ messageClass: "content", id: second, seat: SEAT, sender: "lead@r", body: "second" }, targetNode.noLocalNode());
           store.claimAttempts([{ ...store.headOf(SEAT)!, id: second, attempts: 0 }], T0 + 1);
         });
         const group = (first: string): SeatMessage => ({ ...message, ids: [ID, second], body: `${first}\nsecond`, bodies: [first, "second"] });
@@ -1366,7 +1366,7 @@ describe("the hops", () => {
         await expect(pi().attempt(message)).resolves.toEqual({ kind: "paused", reason: "seat_stopped" });
       });
       it("a wake group goes while any of its ids is new to the runner, and waits only when every one is held", async () => {
-        store.accept({ id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
+        store.accept({ messageClass: "content", id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
         store.claimAttempts([store.headOf(SEAT)!], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
         const group: SeatMessage = { ...message, ids: [ID, messageId("m-2")], body: "a\nb", bodies: ["a", "b"] };

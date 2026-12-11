@@ -282,7 +282,7 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
       const now = Date.now();
       const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
       handler.record(
-        { outboxId: "out-r1", senderSession: "s@rig", destinationSession: "a@rig", body: "hi", identityProvenance: "transport:v1" },
+        { messageClass: "content", outboxId: "out-r1", senderSession: "s@rig", destinationSession: "a@rig", body: "hi", identityProvenance: "transport:v1" },
         targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, "a@rig"),
       );
       db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(ago(30), "out-r1");

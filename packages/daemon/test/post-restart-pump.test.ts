@@ -116,7 +116,9 @@ describe("post-restart on a seat the pump serves", () => {
     await f.notifier.onRestoreCompleted(restore());
     f.db.prepare("UPDATE outbox_entries SET destination_session = 'other@rig1' WHERE outbox_id = ?").run(ID);
     const out = await f.notifier.onRestoreCompleted(restore());
-    expect(out[0]).toMatchObject({ outcome: "already_sent" });
+    // workspaces-865n, CoS ruling (i): a frozen id's destination is not its identity (moveToSuccessor carries it to another seat), so
+    // the re-fire is the same message: accepted, the row left where it is, and nothing sent.
+    expect(out[0]).toMatchObject({ outcome: "accepted" });
     expect(f.row()!.destination_session).toBe("other@rig1");
     expect(f.sent).toEqual([]);
   });

@@ -209,7 +209,7 @@ export class PostRestartNotifier {
           if (last.ok) {
             // The tmux path records nothing itself; record and settle the row as the send route does.
             this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: session.name, body: text,
-              auditPointer: deliveryId, identityProvenance: "transport:v1" }, targetNode.node(nodeId));
+              auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.node(nodeId));
             this.deps.outbox.markDelivered(deliveryId, labelForTmuxSend(last));
             return { nodeId, sessionName, outcome: "delivered", attempts };
           }
@@ -218,7 +218,7 @@ export class PostRestartNotifier {
           // (indeterminate, with the pending record a sweep settles by).
           if (last.path === "hc" && (last.reason === "waiting_on_person" || last.reason === "delivery_outcome_unknown")) {
             this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: session.name, body: text,
-              auditPointer: deliveryId, identityProvenance: "transport:v1" }, targetNode.node(nodeId));
+              auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.node(nodeId));
             this.deps.outbox.markIndeterminate(deliveryId, labelForTmuxSend(last));
             this.deps.log?.(`[post-restart] ${sessionName}: ${last.reason}; not retried (it may still arrive)`);
             return { nodeId, sessionName, outcome: "unconfirmed", attempts, detail: last.reason };
@@ -235,7 +235,7 @@ export class PostRestartNotifier {
       const detail = last ? (last.reason ?? last.error ?? "not delivered") : "no running session";
       if (sessionName) {
         this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: sessionName, body: text,
-          auditPointer: deliveryId, identityProvenance: "transport:v1" }, targetNode.node(nodeId));
+          auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content" }, targetNode.node(nodeId));
         this.deps.outbox.markFailed(deliveryId, { path: "none", evidence: "send_failed", detail: `post-restart window closed: ${detail}` });
       }
       this.deps.log?.(`[post-restart] node ${nodeId}: not delivered within the window (${detail})`);

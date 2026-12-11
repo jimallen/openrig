@@ -154,7 +154,7 @@ describe("the fleet, as the pump reads it", () => {
     const source = () => new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW);
     const reasons = () => source().coverage().map((c) => (c as { reason: string }).reason);
     const age = (id: string, ms: number) => db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(NOW.getTime() - ms).toISOString(), id);
-    const accept = (id: string, s = "dev@r") => new MessageStore(db).accept({ id: messageId(id), seat: s, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), s));
+    const accept = (id: string, s = "dev@r") => new MessageStore(db).accept({ messageClass: "content", id: messageId(id), seat: s, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), s));
 
     it("says nothing with nothing to say", () => {
       expect(source().coverage()).toEqual([]);

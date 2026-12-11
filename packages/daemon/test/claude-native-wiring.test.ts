@@ -105,7 +105,7 @@ async function registered(inbox: ClaudeNativeInbox) {
 describe("outbox guards: native rows are settled only by their ack or the sweeper", () => {
   it("finalizeDelivery does not move a native row awaiting its ack", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = outbox.claimDelivery([id], "wake")!;
     expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
     expect(outbox.completeNativeWrite(id)).toBe(true);
@@ -115,8 +115,8 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
 
   it("startup reconciliation preserves an uncertain native wake and still reconciles a tmux one", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const native = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    const tmux = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const native = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const tmux = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = outbox.claimDelivery([native], "wake")!; outbox.claimForDelivery(tmux);
     outbox.claimNative(native, "b".repeat(24), new Date().toISOString(), null, custody);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
@@ -126,9 +126,9 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
 
   it("claimNative refuses a settled row and a row already native", () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const done = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "x" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const done = outbox.record({ messageClass: "content", senderSession: SENDER, destinationSession: SEAT, body: "x" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.markDelivered(done);
-    const fresh = outbox.record({ senderSession: SENDER, destinationSession: SEAT, body: "y" }, targetNode.node(mintNodeId("node-a"))).outboxId;
+    const fresh = outbox.record({ messageClass: "content", senderSession: SENDER, destinationSession: SEAT, body: "y" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const custody = outbox.claimDelivery([fresh], "wake")!;
     expect(outbox.claimNative(done, "c".repeat(24), new Date().toISOString(), null, custody)).toBe(false);
     expect(outbox.claimNative(fresh, "d".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
@@ -198,7 +198,7 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     await registered(inbox);
     const e = await inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
-    const sent = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
+    const sent = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
     const markers = relay.buildNativeAckPayload({ hook_event_name: "UserPromptSubmit", prompt: content }, { OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: SEAT })!.markers;
     const a = app(d, inbox);
     expect(await (await post(a, "native-ack", { sessionName: SEAT, markers })).json()).toEqual({ ok: true, acked: sent.outboxIds, block: false });
@@ -213,7 +213,7 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     await registered(inbox);
     const e = await inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
-    const sent = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
+    const sent = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
     const markers = relay.buildNativeAckPayload({ hook_event_name: "UserPromptSubmit", prompt: content }, { OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: SEAT })!.markers;
     const a = app(d, inbox);
     for (let i = 0; i < 2; i++) {
@@ -268,7 +268,7 @@ describe("transport: the native branch", () => {
     const d = db(); let written = "";
     const { inbox, outbox } = inboxFor(d, { onWrite: (text) => { written = text; } });
     await registered(inbox);
-    outbox.record({ outboxId: "old-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("removed")));
+    outbox.record({ messageClass: "content", outboxId: "old-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("removed")));
     const { t, typed } = transport(d, inbox);
     const result = await t.send(SEAT, "old text", { actorSession: SENDER, deliveryId: "old-native" });
     expect(result).toMatchObject({ ok: false, sent: false, reason: "guard_target_changed" });
@@ -280,7 +280,7 @@ describe("transport: the native branch", () => {
     const d = db(); let written = "";
     const { inbox, outbox } = inboxFor(d, { onWrite: (text) => { written = text; } });
     await registered(inbox);
-    outbox.record({ outboxId: "ambiguous-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("recorded")));
+    outbox.record({ messageClass: "content", outboxId: "ambiguous-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("recorded")));
     const { t, typed } = transport(d, inbox);
     vi.spyOn(t["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
     const result = await t.send(SEAT, "old text", { actorSession: SENDER, deliveryId: "ambiguous-native" });
@@ -368,7 +368,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     await registered(inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
-    const result = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
     expect(result.kind).toBe("written");
     expect(writes).toBe(1);
     const id = result.outboxIds[0]!;
@@ -403,7 +403,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     await registered(inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
-    const result = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
     const id = result.outboxIds[0]!;
     expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
@@ -430,7 +430,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     await registered(inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
-    const result = await inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
     const id = result.outboxIds[0]!;
     const nonce = outbox.getById(id)?.nativeNonce;
     if (!nonce) throw new Error("native write had no nonce");
@@ -758,7 +758,7 @@ describe("ncomms-3b G1: a late native copy after a tmux fallback that may have l
     const { inbox, outbox } = inboxFor(d);
     await registered(inbox);
     const e = await inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
-    const sent = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
+    const sent = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
     const id = sent.outboxIds[0]!;
     const nonce = (d.prepare("SELECT native_nonce AS n FROM outbox_entries WHERE outbox_id = ?").get(id) as { n: string }).n;
     outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed" });
@@ -861,7 +861,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
       repo.recordNativeTargetReplaced(second.qitemId);
     } };
     for (const [id, item] of [["wake-intent-a", first], ["wake-intent-b", second]] as const) {
-      outbox.record({ outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
+      outbox.record({ messageClass: "content", outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
       expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([id], "wake")!)).toBe(true);
       expect(outbox.completeNativeWrite(id)).toBe(true);
       expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);

@@ -110,7 +110,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
       dir, db, seat, nodeId: node.id, lead: `lead@lead-rig-${serial}`,
       read: (id) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>; } finally { h.close(); } },
       seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
-      accept: (id) => { const h = createDb(db); try { new MessageStore(h).accept({ id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); } finally { h.close(); } },
+      accept: (id) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(id), seat, sender: "lead@pump-rig", body: `body of ${id}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, seat)); } finally { h.close(); } },
     };
   }
 
@@ -247,7 +247,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     expect(f.seatLog()).toEqual(["agent t2 x"]);
   }, 90_000 * MAX_LOAD_SCALE);
 
-  const hold = (f: Fixture, id: string, sender: string, messageClass?: "lifecycle") => {
+  const hold = (f: Fixture, id: string, sender: string, messageClass: "lifecycle" | "content" = "content") => {
     const h = createDb(f.db);
     try {
       new OutboxHandler(h).retain({ outboxId: id, senderSession: sender, destinationSession: f.seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(f.nodeId), session: f.seat, occupant: "the-old-occupant", pane: null });

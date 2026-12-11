@@ -42,7 +42,7 @@ try {
  if (reason !== "actual") send.mockResolvedValue({ ok: false, sent: false, sessionName: seat, reason });
  const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
- const wake="wake-intent-probe"; ports.outbox.record({outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
+ const wake="wake-intent-probe"; ports.outbox.record({ messageClass: "content",outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
  repo.attachOutbox(ports.outbox,ports.seatDirectory);repo.attachTransport(transport);
  const outcome=await repo["deliverWakeIntent"](wake);
  assert.equal(send.mock.calls[0]?.[2]?.expectedNodeId, a.id); assert.equal(writes.length, 0); assert.notEqual(outcome, "failed"); assert.equal(ports.outbox.getById(wake)?.deliveryState, "pending");

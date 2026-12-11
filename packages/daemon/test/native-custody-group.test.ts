@@ -16,8 +16,8 @@ function fixture() {
 }
 const node = nodeId("native-target");
 const base: Omit<NativeClaimRequest, "rows"> = { writtenAt: parseInstant("2001-02-03T04:05:06.000Z"), transcriptPath: null,
-  committed: false, nodeId: node, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body", identityProvenance: null };
-const record = (outbox: OutboxHandler, id: string) => outbox.record({ outboxId: id, senderSession: base.senderSession,
+  committed: false, nodeId: node, senderSession: "sender@rig", destinationSession: "seat@rig", body: "body", identityProvenance: null, messageClass: "content" };
+const record = (outbox: OutboxHandler, id: string) => outbox.record({ messageClass: "content", outboxId: id, senderSession: base.senderSession,
   destinationSession: base.destinationSession, body: id }, targetNode.node(node));
 const rows = (...ids: Array<string | null>) => ids.map((id, i) => ({ id, nonce: String(i).repeat(24) }));
 
