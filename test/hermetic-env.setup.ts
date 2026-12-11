@@ -38,6 +38,12 @@ import { isInheritedTestSelector } from "./hermetic-env-policy.js";
 const isolatedWorker = process.env["OPENRIG_TEST_WORKER_ISOLATED"] === "true";
 const cleanupAfterFile = !process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] || isolatedWorker;
 
+function cleanupError(dir: string, error: unknown): Error {
+  const code = error !== null && typeof error === "object" && "code" in error && typeof error.code === "string"
+    ? error.code : "unknown";
+  return new Error(`Cannot remove test fixture ${dir} (${code}): ${String(error)}`, { cause: error });
+}
+
 // workspaces-o9o.77: a suite run from a seat finds the seat's git worktree shim and its own `rig` first on PATH; drop both, so a
 // run from a seat equals one from a plain shell (scripts/seat-path.mjs).
 if (process.env["PATH"] !== undefined) process.env["PATH"] = withoutSeatPath(process.env["PATH"]);
@@ -98,9 +104,11 @@ const fixtureHome =
         }
         if (cleanupAfterFile) {
           afterAll(() => {
+            const failures: Error[] = [];
             for (const dir of [h, `${h}-user-home`]) {
-              try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
+              try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) { failures.push(cleanupError(dir, error)); }
             }
+            if (failures.length) throw new AggregateError(failures, failures.map((error) => error.message).join("; "));
           });
         }
         return h;
@@ -142,7 +150,7 @@ if (Buffer.byteLength(fixtureHcSocket) > HC_SOCKET_PATH_LIMIT) {
     }
   }
   if (cleanupAfterFile) {
-    afterAll(() => { try { fs.rmSync(shortState, { recursive: true, force: true }); } catch { /* best effort */ } });
+    afterAll(() => { try { fs.rmSync(shortState, { recursive: true, force: true }); } catch (error) { throw cleanupError(shortState, error); } });
   }
   process.env["XDG_STATE_HOME"] = shortState;
 }

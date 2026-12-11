@@ -47,6 +47,35 @@ test("isolated files clean registered fixture homes and short state before the n
   assert.match(result.stdout, /Tests\s+2 passed/);
 });
 
+for (const [label, prefix, field] of [["fixture home", ".openrig-test-fixture-home-", "home"], ["short state", ".oh-", "state"]]) test(`${label} removal errors fail the owning file with the path and code`, { timeout: 120000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "openrig-cleanup-error-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const tmp = join(dir, "x".repeat(80));
+  mkdirSync(tmp);
+  const config = join(dir, "vitest.config.mjs"), preload = join(dir, "reject-cleanup.cjs");
+  const attempts = join(dir, "attempts"), owners = join(dir, "owners");
+  writeFileSync(config, `import ${JSON.stringify(join(root, "test/hermetic-relaunch.ts"))};\nexport default { test: { globals: true, globalSetup: [${JSON.stringify(join(root, "test/hermetic-env.global.ts"))}], setupFiles: [${JSON.stringify(join(root, "test/hermetic-env.setup.ts"))}], include: ["*.test.mjs"] } };\n`);
+  const body = `import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'; import { basename } from 'node:path';\ntest('previous isolated paths are removed', () => { const marker=${JSON.stringify(join(dir, "previous-paths"))}; if(existsSync(marker)) for (const p of JSON.parse(readFileSync(marker,'utf8'))) expect(existsSync(p)).toBe(false); const paths={home:process.env.OPENRIG_HOME,state:process.env.XDG_STATE_HOME}; appendFileSync(${JSON.stringify(owners)}, JSON.stringify({file:basename(import.meta.url),...paths})+'\\n'); writeFileSync(marker, JSON.stringify(Object.values(paths))); });\n`;
+  writeFileSync(join(dir, "first.test.mjs"), body);
+  writeFileSync(join(dir, "second.test.mjs"), body);
+  writeFileSync(preload, `const fs=require('node:fs'), path=require('node:path'); const remove=fs.rmSync; fs.rmSync=function(target,...args) { if(typeof target==='string' && path.basename(target).startsWith(${JSON.stringify(prefix)})) { fs.appendFileSync(process.env.CLEANUP_ATTEMPTS,target+'\\n'); const error=new Error('synthetic removal refusal'); error.code='EBUSY'; throw error; } return remove.call(this,target,...args); };\n`);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_") && !key.startsWith("HC_") && key !== "FORCE_COLOR" && key !== "NODE_OPTIONS"));
+  env.TMPDIR = tmp;
+  env.NO_COLOR = "1";
+  env.CLEANUP_ATTEMPTS = attempts;
+  env.NODE_OPTIONS = `--require=${JSON.stringify(preload)}`;
+  const result = spawnSync(process.execPath, [vitest, "run", "--reporter=verbose", "--maxWorkers=1", "--root", dir, "--config", config], { cwd: root, env, encoding: "utf8", timeout: 60000 });
+  const records = readFileSync(owners, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const owner = records[0];
+  const failedPath = owner[field];
+  assert.ok(readFileSync(attempts, "utf8").split("\n").includes(failedPath));
+  assert.equal(result.status, 1, result.stderr || result.stdout);
+  const output = result.stdout + result.stderr;
+  assert.ok(output.includes(`FAIL  ${owner.file}`), output);
+  assert.ok(output.includes(failedPath), output);
+  assert.ok(output.includes(`${failedPath} (EBUSY)`), output);
+});
+
 for (const [label, isolateConfig, extraArgs] of [["CLI", "", ["--isolate=false"]], ["config", "isolate: false,", []]]) test(`a reused worker retains registered short state through later files (${label})`, { timeout: 120000 }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "openrig-short-state-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
