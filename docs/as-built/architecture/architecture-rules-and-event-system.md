@@ -182,18 +182,19 @@ List them with:
 
 ### Per-prefix event families
 
-Each count below is the number of `type` literals per prefix in the union body
-(`types.ts:108`–`313`):
-`sed -n '/^export type RigEvent =/,/^export type PersistedEvent/p' packages/daemon/src/domain/types.ts | grep -oE '"[a-z_]+(\.[a-z_]+)+"' | tr -d '"' | cut -d. -f1 | sort | uniq -c | sort -rn`.
+Each count below is the number of event `type` literals per prefix in the `RigEvent` union (re-measured 2026-12-11,
+workspaces-ac3z; a member may list several types, as `proof.*` does, and a dotted string that is a field value, such as
+`pi.skills` inside `node.spec_fields_applied`, is not an event type):
+`sed -n '/^export type RigEvent =/,/^export type PersistedEvent/p' packages/daemon/src/domain/types.ts | grep -oE 'type: ("[a-z_]+(\.[a-z_]+)+"( \| )?)+' | grep -oE '"[a-z_]+(\.[a-z_]+)+"' | tr -d '"' | sort -u | cut -d. -f1 | uniq -c | sort -rn`.
 
 | Prefix | Types | Sample / role |
 |---|---|---|
-| `node.*` | 15 | `node.added` (`types.ts:126`) … `node.startup_proof_rejected` (`:229`) — lifecycle/startup |
+| `node.*` | 20 | `node.added` (`types.ts:126`) … `node.startup_proof_rejected` (`:229`) — lifecycle/startup |
 | `workflow.*` | 8 | workflow runtime (detail in `workflow-runtime.md`) |
 | `session.*` | 8 | session discovery / status / detach / vanish / stop / clean / resume-token audit |
 | `rig.*` | 10 | `rig.created` / `rig.deleted` / `rig.imported` / `rig.stopped` / `rig.stop_partial` (a stop that could not kill every session; never `rig.stopped`) / `rig.archived` / `rig.unarchived` / `rig.expanded` / `rig.edge_added` / `rig.spec_source_changed` (`:241`) |
 | `watchdog.*` | 5 | `watchdog.evaluation_fired` (`:280`) … `watchdog.job_stopped` (`:284`) |
-| `seat.*` | 5 | `seat.model_divergence` (`:115`) … `seat.handover_completed` (`:200`) — model divergence, fresh launch, attention clear, handover |
+| `seat.*` | 16 | model divergence, fresh launch, restart in place, attention and questions, handover, credential revocation, skills drift, activity, rung health |
 | `queue.*` | 5 | queue lifecycle (`:249`–`:252`, `:262`; detail in `coordination-primitive.md`) |
 | `package.*` | 5 | legacy package/install engine events |
 | `mission_control.*` | 4 | audit/notification (`:308`–`:313`; detail in `mission-control.md`) |
@@ -206,10 +207,10 @@ Each count below is the number of `type` literals per prefix in the union body
 | `inbox.*` | 2 | `inbox.absorbed` (`:255`), `inbox.denied` (`:256`) |
 | `continuity.*` | 2 | `continuity.sync` (`:230`), `continuity.degraded` (`:231`) |
 | `agent.*` | 2 | `agent.activity` (`:151`), `agent.session_identity` (`:158`) |
-| singletons | 12 | one type each: `workflow_spec.*`, `view.*`, `transport.*` (`:155`), `topology.*` (`:138`), `stream.*` (`:245`), `snapshot.*`, `project.*`, `kernel.*`, `event.*` (`:110`), `chat.*` (`:239`), `bundle.*`, `binding.*` |
+| singletons | 13 | one type each: `simulator.*`, `workflow_spec.*`, `view.*`, `transport.*` (`:155`), `topology.*` (`:138`), `stream.*` (`:245`), `snapshot.*`, `project.*`, `kernel.*`, `event.*` (`:110`), `chat.*` (`:239`), `bundle.*`, `binding.*` |
 
-Family counts sum to 99 type literals (18 multi-type families totalling 87 +
-12 singletons).
+Family counts sum to 119 event types (18 multi-type families totalling 106 +
+13 singletons).
 
 ### Emission and delivery
 
