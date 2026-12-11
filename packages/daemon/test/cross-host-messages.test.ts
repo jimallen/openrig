@@ -1028,6 +1028,29 @@ describe("the sender's daemon", () => {
     near.pump.stop();
   });
 
+  // workspaces-865n F1 (verify-qa): the far-send readback asks the one rule, so the sender and the class are identity there too.
+  it("a replay of a far send from another sender is a delivery_identity_conflict, and the row keeps its sender", async () => {
+    await sendFar({ deliveryId: "m20", waitMs: 2000 });
+    const stored = rowOf(near.db, "m20");
+    expect(stored).toBeDefined();
+    const other = await post(near.app, "/api/messages/send-far", { host: "sparky", session: FAR_SEAT, text: "the text", deliveryId: "m20" }, { "x-openrig-session": "other@near" });
+    expect(other.status).toBe(409);
+    expect(await other.json()).toMatchObject({ reason: "delivery_identity_conflict" });
+    expect(rowOf(near.db, "m20")).toEqual(stored);
+    near.pump.stop();
+  });
+
+  it("a far send stored as a nudge, replayed through send-far (content), is a delivery_identity_conflict", async () => {
+    await sendFar({ deliveryId: "m21", waitMs: 2000 });
+    near.db.prepare("UPDATE outbox_entries SET class = 'nudge' WHERE outbox_id = ?").run("m21");
+    expect(rowOf(near.db, "m21")).toMatchObject({ class: "nudge" });
+    const again = await sendFar({ deliveryId: "m21", waitMs: 0 });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ reason: "delivery_identity_conflict" });
+    expect(rowOf(near.db, "m21")).toMatchObject({ class: "nudge" });
+    near.pump.stop();
+  });
+
   it("mints an id when the caller names none, and refuses one under a daemon prefix", async () => {
     const res = await sendFar({ waitMs: 2000 });
     expect((await res.json() as { messageId: string }).messageId).toMatch(/^seat-msg-/);

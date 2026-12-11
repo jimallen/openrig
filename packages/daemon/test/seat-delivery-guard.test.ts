@@ -204,6 +204,19 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(f.commands).toEqual([]);
     f.db.close();
   });
+  // workspaces-865n N1 (verify-qa): the held-row readback's sender and frozen terms, through the attempt's readback (ownsOutboxRow skips the
+  // ledger). The unreadable-stored-class case needs migration 122's `class` column, which this fixture's database does not have.
+  it("the held-row readback: another sender conflicts, and a frozen re-send keeps its stored body", async () => {
+    const f = transportFixture();
+    await f.guard.set(mintNodeId("a"), true, "person", "draft");
+    expect(await f.transport.send("a", "body", { deliveryId: "held-n1", actorSession: "sender" })).toMatchObject({ ok: true, outcome: "retained" });
+    expect(await f.transport.send("a", "body", { deliveryId: "held-n1", actorSession: "other", ownsOutboxRow: true }))
+      .toMatchObject({ ok: false, sent: false, reason: "delivery_identity_conflict" });
+    expect(await f.transport.send("a", "rebuilt body", { deliveryId: "held-n1", actorSession: "sender", ownsOutboxRow: true, freezeBody: true }))
+      .toMatchObject({ ok: true, outcome: "retained" });
+    expect(f.commands).toEqual([]);
+    f.db.close();
+  });
   it("refuses a replay if the node behind the name changed before the guard was acquired", async () => {
     const f = transportFixture();
     const result = await f.transport.send("a", "old text", { ownsOutboxRow: true, expectedNodeId: mintNodeId("b") });
