@@ -73,7 +73,7 @@ export const RELAUNCH_CHECK_DEFAULTS: RelaunchCheckDefaults = {
     "claude-code": /^(claude|\.claude-unwrapped|\.claude-wrapped)$/,
     codex: /^codex([-.][\w.-]+)?$/,
     pi: /^pi$/,
-  } as Record<string, RegExp>,
+  },
 } as const;
 
 /**
