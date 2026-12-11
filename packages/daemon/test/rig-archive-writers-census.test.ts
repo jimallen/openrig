@@ -31,8 +31,7 @@ function usesIn(file: string, text: string): Use[] {
   const uses: Use[] = [];
   text.split("\n").forEach((line, i) => {
     if (DECLARATION.test(line)) return;
-    const hits = line.match(NAMES);
-    if (hits) for (let n = 0; n < hits.length; n++) uses.push({ file, line: i + 1, text: line.trim() });
+    uses.push(...(line.match(NAMES) ?? []).map(() => ({ file, line: i + 1, text: line.trim() })));
   });
   return uses;
 }

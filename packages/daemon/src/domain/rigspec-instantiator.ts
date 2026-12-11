@@ -1516,7 +1516,7 @@ export class PodRigInstantiator {
     };
 
     let rigId: RigId;
-    let archivedCommits: Array<{ rigId: RigId; committed: Committed }> = [];
+    let archivedCommits: Array<{ rigId: RigId; committed: Committed }>;
     try {
       const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
       const created = this.deps.materialization.createRigGeneration({

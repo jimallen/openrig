@@ -471,6 +471,20 @@ describe("workspaces-7qaq: a replaced generation is archived through the lifecyc
     } finally { f.db.close(); }
   });
 
+  it("the replaced generation's seat credentials are revoked as archived, as `rig archive` revokes them; the new generation's are untouched", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration();
+      const oldNode = (f.db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(oldId) as { id: string }).id;
+      f.db.prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind) VALUES (?, 'g-old', 'digest-old', 'fresh')").run(oldNode);
+      const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
+      expect(result.ok).toBe(true);
+      const rows = f.db.prepare("SELECT digest, revoke_reason AS reason, revoked_at IS NOT NULL AS revoked FROM seat_credentials ORDER BY id").all() as Array<{ digest: string; reason: string | null; revoked: number }>;
+      expect(rows.filter((row) => row.digest === "digest-old")).toEqual([{ digest: "digest-old", reason: "archived", revoked: 1 }]);
+      expect(rows.filter((row) => row.digest !== "digest-old" && row.reason === "archived")).toEqual([]);
+    } finally { f.db.close(); }
+  });
+
   it("control: when the swap's transaction aborts, no rig.archived is stored and nobody is told", async () => {
     const f = setup(() => Promise.resolve({ state: "absent" }));
     try {
