@@ -108,6 +108,6 @@ describe("workspaces-pt4r: every consumer passes XDG_CONFIG_HOME", () => {
   it("the daemon's protected-paths source passes this process's XDG_CONFIG_HOME", () => {
     const startup = readFileSync(join(import.meta.dirname, "../src/startup.ts"), "utf-8");
     const call = startup.slice(startup.indexOf("mergeProtectedPaths(instancePaths, userLoginPaths({"));
-    expect(call.slice(0, call.indexOf("}));"))).toContain("xdgConfigHome: process.env.XDG_CONFIG_HOME");
+    expect(call.slice(0, call.indexOf("}));"))).toContain("xdgConfigHome: process.env[\"XDG_CONFIG_HOME\"]");
   });
 });

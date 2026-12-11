@@ -224,6 +224,6 @@ describe("#275 production wiring", () => {
     const lines = source.split("\n");
     expect(lines.find((line) => line.includes("new CodexResumeAdapter("))).toContain("readNetworkDefault: readCodexNetworkDefault");
     expect(lines.find((line) => line.includes("new CodexRuntimeAdapter("))).toContain("readNetworkDefault: readCodexNetworkDefault");
-    expect(lines.find((line) => line.includes("const readCodexNetworkDefault ="))).toContain("codexNetworkDefaultReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome })");
+    expect(lines.find((line) => line.includes("const readCodexNetworkDefault ="))).toContain("codexNetworkDefaultReader(codexAppServer, { launchPath: process.env[\"PATH\"], home: daemonHome, codexHome })");
   });
 });

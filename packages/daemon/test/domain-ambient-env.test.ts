@@ -371,14 +371,14 @@ describe("the composition roots read each ambient switch once and hand it in", (
     // Since workspaces-pocg.9.59 startup composes the projector at the adapter edge (composeViewProjector), which forwards opts.
     const calls = argumentTexts("startup.ts", "composeViewProjector");
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain('includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1"');
+    expect(calls[0]).toContain('includeFixtures: process.env["OPENRIG_VIEW_INCLUDE_FIXTURES"] === "1"');
   });
   it("startup.ts hands the OpenRig home and the step-advance hold to the workflow runtime", () => {
     // Since workspaces-pocg.9.52 startup composes the runtime at the adapter edge (composeWorkflowRuntime), which forwards these deps.
     const calls = argumentTexts("startup.ts", "composeWorkflowRuntime");
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toContain("ambient: { openrigHome: process.env.OPENRIG_HOME");
-    expect(calls[0]).toContain("txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0)");
+    expect(calls[0]).toContain("ambient: { openrigHome: process.env[\"OPENRIG_HOME\"]");
+    expect(calls[0]).toContain("txnHoldMs: Number(process.env[\"OPENRIG_TEST_WF_TXN_HOLD_MS\"] ?? 0)");
   });
   it("startup.ts hands the process environment to the kernel boot, the permission-drift observer, the whoami service and the seat inventory", () => {
     for (const name of ["bootKernelIfNeeded", "PermissionDriftObserver", "WhoamiService", "SeatInventoryService"]) {

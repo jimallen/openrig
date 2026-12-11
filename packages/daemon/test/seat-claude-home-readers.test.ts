@@ -77,7 +77,7 @@ describe("startup wires each reader of a seat's Claude files to the seat's launc
     // ~/.claude it falls back to (N5: the default is protected even when CLAUDE_CONFIG_DIR names another home).
     ["the daemon's home", "const daemonHome = os.homedir();"],
     ["the default Claude home", "const defaultClaudeHome = nodePath.join(daemonHome, \".claude\");"],
-    ["the daemon's own selection", "const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? defaultClaudeHome;"],
+    ["the daemon's own selection", "const daemonClaudeHome = process.env[\"CLAUDE_CONFIG_DIR\"] ?? defaultClaudeHome;"],
     ["the readers, over the daemon's own selection", "seatClaudeHomeReaders(db, daemonClaudeHome)"],
     ["the self-report rung's sessions/ dir", "nodePath.join(seatClaudeHomes.homeOfRunningNode(seatNodeId), \"sessions\")"],
     ["the continuity transcript lookup", "const claudeRoot = seatClaudeHomes.homeOfSession(sessionId);"],
@@ -85,8 +85,8 @@ describe("startup wires each reader of a seat's Claude files to the seat's launc
     ["rig ask's session search", "seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots()"],
     // workspaces-ilu0 slice 2: the native-Claude flag and the identity reader behind the usage windows are handed the real host, never an empty one.
     ["the native-Claude flag's host", "const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment, settingsFileSignature);"],
-    ["the usage windows' auth identity reader's host", "readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),"],
-    ["the per-home login read","readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
+    ["the usage windows' auth identity reader's host", "readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env[\"PATH\"], home: daemonHome, claudeConfigDir: process.env[\"CLAUDE_CONFIG_DIR\"] }),"],
+    ["the per-home login read","readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env[\"PATH\"], home: daemonHome, claudeConfigDir: home })()"],
   ])("%s", (_label, wiring) => {
     expect(startup).toContain(wiring);
   });

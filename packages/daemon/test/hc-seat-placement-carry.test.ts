@@ -464,7 +464,7 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
 
   it("the daemon gives the seat host the Herdr app's port, bounded to 2 s a call (OF-281)", () => {
     const startup = readFileSync(join(src, "startup.ts"), "utf8");
-    expect(startup).toContain("new HcAdapter(hcClient, { app: createHerdrAppCli(resolveOnPath(\"herdr-app\", process.env.PATH) ?? \"herdr-app\", undefined, 2000) })");
+    expect(startup).toContain("new HcAdapter(hcClient, { app: createHerdrAppCli(resolveOnPath(\"herdr-app\", process.env[\"PATH\"]) ?? \"herdr-app\", undefined, 2000) })");
     expect(sitesOf(/new HcAdapter\(/)).toEqual(["startup.ts"]);
   });
 
