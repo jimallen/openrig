@@ -131,7 +131,7 @@ export interface PiModelErrorLoop { count: number; total: number; since: string;
 
 /** OF-286: N failed model requests within the window flag a seat (the numbers and their measurement: domain/model-error-loop-rule.ts). */
 export const PI_MODEL_ERROR_LOOP_THRESHOLD: typeof MODEL_ERROR_LOOP_THRESHOLD = MODEL_ERROR_LOOP_THRESHOLD;
-export const PI_MODEL_ERROR_LOOP_WINDOW_MS: number = MODEL_ERROR_LOOP_WINDOW_MS;
+export const PI_MODEL_ERROR_LOOP_WINDOW_MS: typeof MODEL_ERROR_LOOP_WINDOW_MS = MODEL_ERROR_LOOP_WINDOW_MS;
 
 /** OF-119: how often a ready runner rewrites its sidecar, and how old `aliveAt` may be before the sidecar is no answer. */
 export const PI_SIDECAR_TICK_MS = 60_000;

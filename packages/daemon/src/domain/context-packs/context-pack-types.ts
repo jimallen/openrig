@@ -42,7 +42,7 @@ export const ATOM_SITUATIONS = ["fresh", "handover", "post-compaction"] as const
 export const ATOM_PURPOSES = ["depth", "width"] as const;
 export const ATOM_RUNTIMES: readonly [...typeof VENDORS, "any"] = [...VENDORS, "any"] as const;
 export const ATOM_PRIORITIES = ["core", "recommended", "optional"] as const;
-export const CONTEXT_PROFILE_RUNTIMES: readonly ["claude", "codex"] = VENDORS;
+export const CONTEXT_PROFILE_RUNTIMES: typeof VENDORS = VENDORS;
 export const CONTEXT_PROFILE_SOURCES = ["project", "mission", "seat", "slice"] as const;
 
 /** An install ATOM (OPR.0.5.3.5 mini-req 1): an ADDRESS plus composition

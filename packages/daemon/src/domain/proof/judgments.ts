@@ -41,7 +41,7 @@ export interface Judgment {
   intent: string;
 }
 /** One item of a proof contract, where it was read and its place in the contract. */
-export interface ProofContractItem { id: string; text: string; index: number; source: { file: string; line: number } }
+export interface ProofContractEntry { id: string; text: string; index: number; source: { file: string; line: number } }
 export interface ItemReadiness {
   id: string; text: string; revision: string; index: number; source: { file: string; line: number };
   state: "accepted" | "pending" | "rejected" | "withdrawn" | "unknown";
@@ -129,7 +129,7 @@ export function createProofPolicyRead(): ProofPolicyRead {
     return files.get(file)!;
   }, root);
 }
-export function readProofContract(dir: string, io: ScopeFsDeps): ProofContractItem[] {
+export function readProofContract(dir: string, io: ScopeFsDeps): ProofContractEntry[] {
   const files = { prd: "IMPLEMENTATION-PRD.md", readme: "README.md", spec: "SPEC.md" };
   const contents = Object.fromEntries(Object.entries(files).map(([key, file]) => [key, io.readFile(path.join(dir, file))]));
   const selected = extractProofContractSelected(contents["prd"] ?? null, contents["readme"] ?? null, contents["spec"] ?? null);

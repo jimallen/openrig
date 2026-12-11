@@ -69,7 +69,7 @@ import { storedDayCeiling } from "../sqlite-time.js";
  * full terminal set — done-only would exempt the highest-volume class (workflow
  * step closures exit `handoff -> state=handed-off`).
  */
-export const DEFAULT_TERMINAL_STATES: readonly ["done", "handed-off"] = TERMINAL_QUEUE_STATES;
+export const DEFAULT_TERMINAL_STATES: typeof TERMINAL_QUEUE_STATES = TERMINAL_QUEUE_STATES;
 
 /** How often the daemon runs the retention sweep (index.ts schedules `setInterval` with it).
  *  RSI D10 (rsi/usage-sources.ts) derives its "expected lag" line from this same constant. */

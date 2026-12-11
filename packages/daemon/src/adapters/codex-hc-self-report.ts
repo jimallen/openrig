@@ -39,7 +39,7 @@ import type { NodeId } from "../domain/node-id.js";
 
 export const CODEX_HC_STATUS_SOURCE_ID = "codex:hc-status";
 /** How long after the watch last heard the core a live terminal's answer holds: exactly while the watch would call its stream alive. */
-export const CODEX_HC_LIVENESS_WINDOW_MS: number = HC_HEARTBEAT_TIMEOUT_MS;
+export const CODEX_HC_LIVENESS_WINDOW_MS: typeof HC_HEARTBEAT_TIMEOUT_MS = HC_HEARTBEAT_TIMEOUT_MS;
 
 /** What the reader needs of the seat's current binding: how it is attached, and (for hc) its terminal's address. */
 export interface CodexSeatBinding {

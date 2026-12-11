@@ -49,7 +49,7 @@ export const VENDORED_TREE_MAX_BYTES: number = 8 * 1024 * 1024;
  */
 export const VENDORED_PROJECT_TREE_MAX_BYTES: number = 16 * 1024 * 1024;
 /** Every file of one carried context pack together: a pack is a manifest and the files it names. */
-export const VENDORED_CONTEXT_PACK_MAX_BYTES: number = VENDORED_TREE_MAX_BYTES;
+export const VENDORED_CONTEXT_PACK_MAX_BYTES: typeof VENDORED_TREE_MAX_BYTES = VENDORED_TREE_MAX_BYTES;
 
 export const VENDORED_FILE_KIND: GuardedFileKind = {
   label: "bundled file",

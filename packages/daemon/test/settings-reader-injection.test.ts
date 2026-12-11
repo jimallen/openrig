@@ -32,7 +32,10 @@ export type EntryPoint = { kind: "function" | "constructor" | "method"; name: st
 
 const isReaderType = (t: ts.TypeNode | undefined): boolean => !!t && (
   (ts.isTypeReferenceNode(t) && t.typeName.getText() === "SettingsReader") ||
-  (ts.isImportTypeNode(t) && t.qualifier?.getText() === "SettingsReader")
+  (ts.isImportTypeNode(t) && t.qualifier?.getText() === "SettingsReader") ||
+  // A defaulted reader ahead of a required parameter is written `SettingsReader | undefined = DEFAULT_SETTINGS` (isolatedDeclarations).
+  (ts.isUnionTypeNode(t) && t.types.some((m) => isReaderType(m))
+    && t.types.every((m) => isReaderType(m) || m.kind === ts.SyntaxKind.UndefinedKeyword))
 );
 const hasExport = (n: ts.Node): boolean =>
   !!(ts.canHaveModifiers(n) && ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));

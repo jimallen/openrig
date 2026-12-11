@@ -13,6 +13,8 @@
 //    regular-file, one-name, owner and size rules still hold, and OpenRig never chmods it.
 // A refusal names the file and the fix; the content of a refused file is never returned.
 
+import type { Runtime } from "./runtime.js";
+
 export type CredentialFileKind = "secret" | "registry" | "user-config";
 
 export interface CredentialFilePolicy {
@@ -174,7 +176,7 @@ export const PI_SETTINGS_POLICY: CredentialFilePolicy = { label: "the Pi setting
  * by the adapter that knows it (the domain cannot read the home directory).
  */
 /** One seat credential link: the runtime, the seat's file, the shared file it may link to, and the file's policy. */
-export interface SeatCredentialLinkDeclaration { readonly runtime: string; readonly seatFile: string; readonly sharedFile: string; readonly policy: CredentialFilePolicy }
+export interface SeatCredentialLinkDeclaration { readonly runtime: Runtime; readonly seatFile: string; readonly sharedFile: string; readonly policy: CredentialFilePolicy }
 
 export const SEAT_CREDENTIAL_LINKS: Readonly<Record<"pi-auth" | "pi-models" | "codex-auth" | "codex-config", SeatCredentialLinkDeclaration>> = {
   /** A Pi seat's auth.json -> <pi.operator_login_dir>/auth.json (OF-279, linkPiOperatorLogin). */

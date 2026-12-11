@@ -1,5 +1,6 @@
 import type { SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry } from "./types.js";
+import type { NodeId } from "./node-id.js";
 import path from "node:path";
 import { CaptureObserver, type CaptureObserverStats, type ObservedBinding, type Observation } from "./capture-observer.js";
 
@@ -19,7 +20,7 @@ export interface ShadowCaptureStatus { enabled: boolean; config: ShadowConfig; o
 /** The capture hooks an inventory read takes: none when capture is off, else the observer and the seat binding of an entry. */
 export type InventoryCaptureOptions =
   | { captureObserver?: undefined; observationBinding?: undefined }
-  | { captureObserver: CaptureObserver; observationBinding: (entry: NodeInventoryEntry) => Omit<ObservedBinding, "sessionName"> };
+  | { captureObserver: CaptureObserver; observationBinding: (entry: NodeInventoryEntry) => Omit<ObservedBinding, "sessionName" | "nodeId"> & { nodeId: NodeId } };
 
 export class ShadowCapture {
   readonly config: ShadowConfig;

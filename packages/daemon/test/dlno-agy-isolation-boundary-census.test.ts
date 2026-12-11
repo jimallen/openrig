@@ -80,6 +80,6 @@ describe("workspaces-dlno.4 agy isolation boundary census (threat: disabling the
   it("protects AGY_STATE_FOLDER ('state/agy') in instanceCredentialPaths", () => {
     const credSrc = read("packages/daemon/src/domain/instance-credential-paths.ts");
     expect(credSrc).toContain("AGY_STATE_FOLDER");
-    expect(credSrc).toMatch(/AGY_STATE_FOLDER\s*=\s*path\.join\(["']state["'],\s*["']agy["']\)/);
+    expect(credSrc).toMatch(/AGY_STATE_FOLDER: string\s*=\s*path\.join\(["']state["'],\s*["']agy["']\)/);
   });
 });
