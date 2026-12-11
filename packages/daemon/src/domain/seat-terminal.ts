@@ -125,8 +125,11 @@ export interface SeatDelivery {
 export type PanePidRead = { readonly state: "pid"; readonly pid: number } | { readonly state: "gone" } | { readonly state: "unknown" };
 
 /**
- * A pane listing as a decision reads it (workspaces-91qk): `absent` is the terminal's positive answer that the target is not there;
- * `unknown` is a listing that failed for any other reason, which proves nothing about the target.
+ * A pane listing as a decision reads it (workspaces-91qk): `absent` is the terminal's answer that the target is not there; `unknown`
+ * is a listing that failed in a way the adapter does not recognise, which proves nothing about the target. Not every failure is unknown:
+ * tmux's adapter, unchanged from before this type, lists no panes when the server socket is missing or refuses (`listPanes`), and reads
+ * "can't find", "not found" or "no such" (a missing `tmux` binary included) as `absent`. Its one reader, restart-in-place's report after
+ * a failed stop, therefore reports such a pane as gone; it acts on nothing, but the pane hold drops out of that report.
  */
 export type PaneListRead =
   | { state: "listed"; panes: TerminalPane[] }
