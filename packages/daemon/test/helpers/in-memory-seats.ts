@@ -5,18 +5,21 @@ import type { RigId } from "../../src/domain/rig-id.js";
 import { nodeId } from "../../src/domain/node-id.js";
 import { resolveSeatName } from "../../src/domain/seat-name-resolution.js";
 import type { SessionName } from "../../src/domain/session-name.js";
-import { validateSessionName } from "../../src/domain/session-name.js";
+import { sessionName as mintSessionName, validateSessionName } from "../../src/domain/session-name.js";
 import type { StartupStatus } from "../../src/domain/startup-status.js";
-import type { SessionStatus } from "../../src/domain/session-status.js";
+import { isSessionStatus, type SessionStatus } from "../../src/domain/session-status.js";
+import { canTransition } from "../../src/domain/session-status.js";
+import type { Session } from "../../src/domain/types.js";
+import { timeTextOf } from "../../src/domain/time-values.js";
 import {
-  currentOccupant, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planStartup, planStop, planSupersedeCurrent, seatKey,
+  currentOccupant, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent, seatKey,
   bindingCarriesPane, type Seat, type SeatBinding, type SeatBindingExact, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../../src/domain/seat/seat-reader.js";
 import { answeringAttachment, type NameAttachment } from "../../src/domain/seat/name-attachment.js";
 import type {
-  MarkStartupOptions, ReconcileClaimedSeatInput, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
+  MarkStartupOptions, OccupantRegistration, ReconcileClaimedSeatInput, SeatLaunchOutcome, SeatRegisterOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../../src/domain/seat/seat-writer.js";
 
 type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
@@ -181,6 +184,42 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return { kind: "reconciled", sessionId, superseded: supersede, persistedEvent: null };
   }
 
+  /** The same root plan as the SQLite writer; the row is the registry's: a launched row moved to running, a claimed row running and ready. */
+  registerOccupant(id: SeatId, registration: OccupantRegistration): SeatRegisterOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    const verdict = planOccupantRegistration(seat, { keepParked: registration.kind === "launched" });
+    if (verdict.kind === "refused") return verdict;
+    const sessionId = `FAKE${String(this.nextId++).padStart(8, "0")}`;
+    const name = mintSessionName(registration.sessionName);
+    const startupStatus = registration.kind === "claimed" ? "ready" : "pending";
+    held.sessions.push({ sessionId, sessionName: name, status: "running", startupStatus, stoppedOnPurpose: false });
+    const session: Session = {
+      id: sessionId, nodeId: nodeId(`node:${seatKey(id)}`), sessionName: name, status: "running", resumeType: null, resumeToken: null,
+      restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: timeTextOf("1970-01-01 00:00:00"),
+      origin: registration.kind === "claimed" ? (registration.options.origin ?? "claimed") : "launched", startupStatus, startupCompletedAt: null,
+    };
+    return { kind: "registered", session };
+  }
+
+  detachSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome {
+    return this.rowWrite(id, sessionId, (s) => this.tableMove(s, "detached", false));
+  }
+
+  stopSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome {
+    return this.rowWrite(id, sessionId, (s) => this.tableMove(s, "exited", true));
+  }
+
+  restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {
+    return this.rowWrite(id, sessionId, (s) => {
+      if (!isSessionStatus(status)) return { kind: "refused", reason: `"${status}" is not a session status` };
+      s.status = status;
+      s.stoppedOnPurpose = false;
+      return { kind: "done" };
+    });
+  }
+
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome {
     return this.move(id, (seat) => planStop(seat, intent), (s) => this.write(s, "exited", intent === "on-purpose"));
   }
@@ -271,6 +310,25 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   private write(s: MutableSession, to: SessionStatus, onPurpose: boolean): void {
     s.status = to;
     s.stoppedOnPurpose = to === "exited" && onPurpose;
+  }
+
+  /** SessionStatus's table, as SqliteSessionRecords.transition applies it (an on-purpose stop of a row already stopped on purpose is a noop). */
+  private tableMove(s: MutableSession, to: SessionStatus, onPurpose: boolean): SeatWriteOutcome {
+    const stopIntent = to === "exited" && onPurpose;
+    const verdict = stopIntent && s.status === "exited" && s.stoppedOnPurpose ? { kind: "noop" as const } : canTransition(s.status, to, { stopIntent });
+    if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
+    if (verdict.kind === "noop") return { kind: "noop" };
+    this.write(s, to, onPurpose);
+    return { kind: "done" };
+  }
+
+  private rowWrite(id: SeatId, sessionId: string, apply: (s: MutableSession) => SeatWriteOutcome): SeatWriteOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    const planned = planSessionRowWrite(seat, sessionId);
+    if (planned.kind === "refused") return planned;
+    return apply(held.sessions.find((s) => s.sessionId === sessionId)!);
   }
 
   private move(id: SeatId, plan: (seat: Seat) => SeatMovePlan, apply: (s: MutableSession) => void): SeatWriteOutcome {

@@ -55,11 +55,17 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
       const retiringGeneration =
         this.deps.sessionRecords.currentGenerationOfSessionName(input.previousSessionName) ?? undefined;
       // atom-B: a seat handover mints a HANDOVER-kind occupant generation (not the default 'adopt'), with the origin the core decided.
-      const newSession = this.deps.sessionRecords.registerClaimedSession(input.node.id, input.discovered.tmuxSession, {
-        kind: "handover",
-        reservedGeneration: input.occupantGeneration,
-        origin: input.decision.origin,
+      // SEAT-INV-1/-3 (workspaces-3lrr): the successor is registered through the seat writer, which refuses it if a live or parked row survived
+      // the supersede above (it cannot, in this transaction: the check is the root's, not a new behaviour).
+      const registered = this.seatWriter.registerOccupant(seat, {
+        kind: "claimed",
+        sessionName: input.discovered.tmuxSession,
+        options: { kind: "handover", reservedGeneration: input.occupantGeneration, origin: input.decision.origin },
       });
+      if (registered.kind === "refused" || registered.kind === "no-seat") {
+        throw new Error(registered.kind === "refused" ? registered.reason : `Seat ${input.logicalId} no longer exists`);
+      }
+      const newSession = registered.session;
       // SEAT-INV-2: the binding the core decided (decideHandoverCommit) is written through SeatWriter after the
       // successor is registered as the current occupant and before beginOccupant records persona identity.
       const bound = this.seatWriter.replaceBinding(seat, toExactSeatBinding(input.decision.binding));

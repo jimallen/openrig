@@ -12,7 +12,8 @@ import type { NodeId } from "../node-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { StartupStatus } from "../startup-status.js";
 import type { SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, StopIntent } from "./seat.js";
-import type { PersistedEvent, RigEvent } from "../types.js";
+import type { PersistedEvent, RigEvent, Session } from "../types.js";
+import type { RegisterClaimedOptions, RegisterSessionOptions } from "../session-records.js";
 import type { Instant } from "../time-values.js";
 import type { NativePermissionSelection } from "../native-permission-selection.js";
 import type { StoredNativePermissionSelection } from "../native-permission-store.js";
@@ -35,6 +36,17 @@ export type SeatLaunchOutcome =
 export type SeatSupersedeOutcome =
   | { readonly kind: "done"; readonly superseded: readonly string[] }
   | { readonly kind: "noop"; readonly superseded: readonly [] }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "no-seat" };
+
+/** A new occupant row (workspaces-3lrr). `launched`: a node launch's row, moved to running in the same write; it keeps parked rows (it never
+ *  superseded them). `claimed`: a handover's successor, registered after the handover superseded the live and parked rows. */
+export type OccupantRegistration =
+  | { readonly kind: "launched"; readonly sessionName: SessionName; readonly options: RegisterSessionOptions }
+  | { readonly kind: "claimed"; readonly sessionName: string; readonly options: RegisterClaimedOptions };
+
+export type SeatRegisterOutcome =
+  | { readonly kind: "registered"; readonly session: Session }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-seat" };
 
@@ -125,6 +137,16 @@ export interface SeatWriter {
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome;
   /** SEAT-INV-4: detach the current occupant (refuses closed rows), optionally clearing the binding in the same tx. */
   recordDetached(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatWriteOutcome;
+  /** SEAT-INV-1 (+ SEAT-INV-3 for a claimed successor): register a new occupant row, by `planOccupantRegistration`. A refusal writes nothing. */
+  registerOccupant(id: SeatId, registration: OccupantRegistration): SeatRegisterOutcome;
+  /** One named row of the seat leaves it without ending its process (status `detached`, by the status table): the reconciler's, rig
+   *  lifecycle's and teardown's detach. The root refuses a row that is not the seat's. */
+  detachSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome;
+  /** SEAT-INV-4: one named row of the seat ended on purpose (`exited`, stop intent recorded): teardown's stop of a seat's row, older or duplicate. */
+  stopSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome;
+  /** SEAT-INV-4: the one backward write, a compensation: one named row of the seat back to `status`, stop intent cleared (restore's rollback,
+   *  teardown putting back a row it ended early when the kill failed). */
+  restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome;
   /** Retire the current occupant without a successor. */
   supersedeCurrent(id: SeatId): SeatWriteOutcome;
   /** SEAT-INV-5: move the current occupant's startup status along StartupStatus's table. */

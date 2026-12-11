@@ -90,6 +90,18 @@ export function nodeOfSeat(db: Database.Database, id: SeatId): NodeId | null {
   return row?.id ?? null;
 }
 
+/** The seat position of a node row, or null: the adapters' way from a node id they hold to the SeatId the writer is keyed by (workspaces-3lrr). */
+export function seatOfNode(db: Database.Database, node: NodeId): SeatId | null {
+  const row = db.prepare("SELECT rig_id, logical_id FROM nodes WHERE id = ?").get(node) as { rig_id: string; logical_id: string } | undefined;
+  return row ? seatId(rigId(row.rig_id), logicalId(row.logical_id)) : null;
+}
+
+/** The seat position a session row belongs to, or null when there is no such row. */
+export function seatOfSession(db: Database.Database, sessionId: string): SeatId | null {
+  const row = db.prepare("SELECT n.rig_id, n.logical_id FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ?").get(sessionId) as { rig_id: string; logical_id: string } | undefined;
+  return row ? seatId(rigId(row.rig_id), logicalId(row.logical_id)) : null;
+}
+
 function toSession(row: SessionRow): SeatSession {
   if (!isSessionStatus(row.status)) throw new Error(`sqlite-seat-reader: session ${row.id} holds the status "${row.status}", which is not a session status`);
   if (!isStartupStatus(row.startup_status)) throw new Error(`sqlite-seat-reader: session ${row.id} holds the startup status "${row.startup_status}", which is not a startup status`);

@@ -16,6 +16,9 @@ import { INACTIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-stat
 import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { SessionRegistry } from "../domain/session-registry.js";
+import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
+import { seatOfNode } from "./sqlite-seat-reader.js";
 
 function readArchivedActiveSessionRow(row: unknown): ArchivedActiveSession {
   if (typeof row !== "object" || row === null) {
@@ -43,12 +46,13 @@ function readArchivedActiveSessionRow(row: unknown): ArchivedActiveSession {
 
 /**
  * Production SQLite adapter for `ReconcilerRecords` (workspaces-pocg.9.55, S12 / U12d Slice 1).
- * Owns the SQLite transaction pairing `sessionRecords.markDetached` with `appendEventInTransaction`
+ * Owns the SQLite transaction pairing the seat writer's `detachSessionRow` (workspaces-3lrr) with `appendEventInTransaction`
  * so `domain/reconciler.ts` holds zero connection-sharing checks or transaction seams.
  */
 export class SqliteReconcilerRecords implements ReconcilerRecords {
   private readonly db: Database.Database;
   private readonly sessionRecords: SessionRecords;
+  private readonly seatWriter: SqliteSeatWriter;
   constructor(
     db: Database.Database,
     sessionRecords: SessionRecords,
@@ -58,6 +62,13 @@ export class SqliteReconcilerRecords implements ReconcilerRecords {
     if (!sqliteConnectionOf(sessionRecords).sharesConnectionWith(db)) {
       throw new Error("Reconciler: sessionRecords must share the same db handle");
     }
+    this.seatWriter = new SqliteSeatWriter(db, new SessionRegistry(sessionRecords));
+  }
+
+  /** The row leaves its seat through the seat writer; the outcome is not read, as the registry's answer never was (the event is appended either way). */
+  private detachRow(target: SessionDetachTarget): void {
+    const seat = seatOfNode(this.db, target.nodeId);
+    if (seat !== null) this.seatWriter.detachSessionRow(seat, target.sessionId);
   }
 
   listRigSessions(rigId: RigId): readonly ReconcileRigSession[] {
@@ -84,7 +95,7 @@ export class SqliteReconcilerRecords implements ReconcilerRecords {
 
   detachSession(target: SessionDetachTarget): PersistedEvent {
     return this.db.transaction((): PersistedEvent => {
-      this.sessionRecords.markDetached(target.sessionId);
+      this.detachRow(target);
       return appendEventInTransaction(this.db, {
         type: "session.detached",
         rigId: target.rigId,
@@ -97,7 +108,7 @@ export class SqliteReconcilerRecords implements ReconcilerRecords {
   detachArchivedSessionIfStillActive(target: SessionDetachTarget): PersistedEvent | null {
     return this.db.transaction((): PersistedEvent | null => {
       if (!this.isArchivedSessionStillActive(target.sessionId)) return null;
-      this.sessionRecords.markDetached(target.sessionId);
+      this.detachRow(target);
       return appendEventInTransaction(this.db, {
         type: "session.detached",
         rigId: target.rigId,

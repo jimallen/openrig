@@ -17,6 +17,9 @@ import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "./sqlite-rig-teardown.js";
 import { deleteSeatBindingRow } from "./sqlite-seat-binding.js";
+import { SessionRegistry } from "../domain/session-registry.js";
+import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
+import { seatOfNode } from "./sqlite-seat-reader.js";
 
 type CheckedRigRecords = RigRecords & { sharesConnectionWith(handle: unknown): boolean };
 type EdgeDeps = Omit<ConstructorParameters<typeof RigEdgeService>[0], "rigRecords"> & {
@@ -36,7 +39,7 @@ type TeardownDeps = Omit<ConstructorParameters<typeof RigTeardownOrchestrator>[0
 
 export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
   private readonly db: Database.Database;
-  private readonly sessionRecords: SessionRecords;
+  private readonly seatWriter: SqliteSeatWriter;
   private readonly discoveryRepo: DiscoveryRepository;
   constructor(
     db: Database.Database,
@@ -44,13 +47,16 @@ export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
     discoveryRepo: DiscoveryRepository,
   ) {
     this.db = db;
-    this.sessionRecords = sessionRecords;
+    this.seatWriter = new SqliteSeatWriter(db, new SessionRegistry(sessionRecords));
     this.discoveryRepo = discoveryRepo;
   }
 
   commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
     return this.db.transaction(() => {
-      this.sessionRecords.markDetached(input.sessionId);
+      // workspaces-3lrr: the row leaves its seat through the seat writer (a savepoint in this transaction); its answer is not read, as the
+      // registry's never was.
+      const seat = seatOfNode(this.db, input.nodeId);
+      if (seat !== null) this.seatWriter.detachSessionRow(seat, input.sessionId);
       if (input.clearBindingAndNodeClaim) {
         deleteSeatBindingRow(this.db, input.nodeId);
         this.discoveryRepo.releaseClaimByNodeId(input.nodeId);

@@ -17,11 +17,6 @@ import type { SeatDelivery, SessionLifecycle, TerminalServerState } from "./seat
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
-export type TeardownSessionWrites = Pick<SessionRecords, "markIntentionallyStopped">;
-
-export type TeardownSessionCheckAndWrites = Pick<SessionRecords, "bindingOf" | "markIntentionallyStopped">;
-
-export type TeardownSessionDetachWrite = Pick<SessionRecords, "markDetached">;
 
 export interface StoppedSeatCommit {
   readonly sessionId: string;
@@ -37,12 +32,18 @@ export interface AlreadyStoppedSeatCommit {
 
 export interface RigTeardownStorage {
   isRigArchived(rigId: RigId): boolean;
+  // workspaces-3lrr: every session-row write below goes through the seat writer (SeatWriter, keyed by the row's seat), built by the adapter
+  // over the `sessions` the orchestrator holds, so the rows are written exactly where and as they were. Teardown writes no row itself.
   /** Atomically mark the killed session intentionally stopped and clear its node binding. */
-  commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void;
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void;
   /** Atomically mark an already-ended session intentionally stopped and clear its binding if neither changed during probe. */
-  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean;
+  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: SessionRecords): boolean;
   /** End an adopted (origin=claimed) session row (current or older) as detached without killing its live terminal. */
-  detachAdoptedSession(sessionId: string, sessions: TeardownSessionDetachWrite): void;
+  detachAdoptedSession(sessionId: string, sessions: SessionRecords): void;
+  /** SEAT-INV-4: end one row of a seat on purpose (an older row, or a duplicate whose name the kept row's kill ends), no binding change. */
+  stopSessionRow(sessionId: string, sessions: SessionRecords): void;
+  /** SEAT-INV-4's compensation: put back a row ended early when the kill of its name failed. */
+  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void;
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }>;
   otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }>;
   distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }>;
@@ -228,7 +229,7 @@ export class RigTeardownOrchestrator {
         if (duplicate.origin !== "claimed" && keptNames.get(duplicate.nodeId)?.has(duplicate.sessionName)) {
           // The seat's kept row carries this very tmux name, so there is no second session to kill: end the ROW only (the
           // kept row's kill, below, ends the session). A failed kill puts the row back.
-          this.sessionRecords.markIntentionallyStopped(duplicate.sessionId);
+          this.deps.storage.stopSessionRow(duplicate.sessionId, this.sessionRecords);
           c.rowsEndedEarly.push({ sessionId: duplicate.sessionId, sessionName: duplicate.sessionName, status: duplicate.status });
           continue;
         }
@@ -272,7 +273,7 @@ export class RigTeardownOrchestrator {
     // A name whose kill failed is still live, so a duplicate row that was ended early only to keep the snapshot readable
     // goes back to running: the failure leaves every row of that name live (OF-68 F8).
     for (const early of c.rowsEndedEarly) {
-      if (c.handledNames.get(early.sessionName) === "failed") this.sessionRecords.restoreStatus(early.sessionId, early.status);
+      if (c.handledNames.get(early.sessionName) === "failed") this.deps.storage.restoreSessionRow(early.sessionId, early.status, this.sessionRecords);
     }
     const killFailures = c.killFailures;
     // Stop live sessions before probing historical rows; bookkeeping must not fail down.
@@ -385,7 +386,7 @@ export class RigTeardownOrchestrator {
       }
       // Success or already gone — update DB atomically
       // An older row never owns the node's binding: the newest row's kill outcome decides that.
-      if (older) this.sessionRecords.markIntentionallyStopped(session.sessionId);
+      if (older) this.deps.storage.stopSessionRow(session.sessionId, this.sessionRecords);
       else this.atomicNodeCleanup(session);
       this.cleanupManagedGuidanceFileForNode(c.rigId, session.runtime, session.cwd, c.currentLiveGuidanceTargets(), session.sessionName);
       if (killResult.ok) result.sessionsKilled++;

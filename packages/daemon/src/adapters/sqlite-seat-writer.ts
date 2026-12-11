@@ -10,10 +10,10 @@
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
 import type Database from "better-sqlite3";
 import type { Seat, SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
-import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
+import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type {
   DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
-  ReconcileClaimedSeatInput, SeatCommandOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
+  OccupantRegistration, ReconcileClaimedSeatInput, SeatCommandOutcome, SeatRegisterOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../domain/seat/seat-writer.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -168,6 +168,37 @@ export class SqliteSeatWriter implements SeatWriter {
       }
       return changed ? { kind: "done" } : { kind: "noop" };
     })();
+  }
+
+  /** SEAT-INV-1 (+ SEAT-INV-3 for a claimed successor), checked against the seat read inside this transaction (a savepoint inside the
+   *  caller's): the row the registry registers, and for a launched occupant its move to running, exactly as the launch wrote them before. */
+  registerOccupant(id: SeatId, registration: OccupantRegistration): SeatRegisterOutcome {
+    return this.db.transaction((): SeatRegisterOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      const seat = this.reader.seat(id);
+      if (node === null || seat === null) return { kind: "no-seat" };
+      // SEAT-INV-3 exception (workspaces-3lrr, CoS ruling A): a node launch keeps parked rows; it never superseded them.
+      const verdict = planOccupantRegistration(seat, { keepParked: registration.kind === "launched" });
+      if (verdict.kind === "refused") return verdict;
+      if (registration.kind === "claimed") {
+        return { kind: "registered", session: this.records.registerClaimedSession(asNodeId(node), registration.sessionName, registration.options) };
+      }
+      const session = this.records.registerSession(asNodeId(node), registration.sessionName, registration.options);
+      this.records.transition(session.id, "running");
+      return { kind: "registered", session };
+    })();
+  }
+
+  detachSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome {
+    return this.rowWrite(id, sessionId, () => this.records.transition(sessionId, "detached"));
+  }
+
+  stopSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome {
+    return this.rowWrite(id, sessionId, () => this.records.transition(sessionId, "exited", { stopIntent: true }));
+  }
+
+  restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {
+    return this.rowWrite(id, sessionId, () => this.records.restoreStatus(sessionId, status));
   }
 
   supersedeCurrent(id: SeatId): SeatWriteOutcome {
@@ -451,6 +482,20 @@ export class SqliteSeatWriter implements SeatWriter {
 
   private must(result: { ok: boolean; reason?: string }): void {
     if (!result.ok) throw new RefusedMove(result.reason ?? "the session registry refused the move");
+  }
+
+  /** A write to one named row: the root refuses a row that is not the seat's; the store applies the status table (a noop still stamps
+   *  last_seen_at, as the registry always has). */
+  private rowWrite(id: SeatId, sessionId: string, apply: () => { ok: boolean; noop?: boolean; reason?: string }): SeatWriteOutcome {
+    return this.db.transaction((): SeatWriteOutcome => {
+      const seat = this.reader.seat(id);
+      if (seat === null) return { kind: "no-seat" };
+      const planned = planSessionRowWrite(seat, sessionId);
+      if (planned.kind === "refused") return planned;
+      const written = apply();
+      if (!written.ok) return { kind: "refused", reason: written.reason ?? "the session registry refused the move" };
+      return written.noop === true ? { kind: "noop" } : { kind: "done" };
+    })();
   }
 
   private move(id: SeatId, plan: (seat: Seat) => SeatMovePlan, apply: (sessionId: string) => { ok: boolean; reason?: string }): SeatWriteOutcome {

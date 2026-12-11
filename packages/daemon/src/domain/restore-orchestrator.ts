@@ -911,7 +911,7 @@ export class RestoreOrchestrator {
     const failures: string[] = [];
     for (const sess of priorState.sessions) {
       try {
-        this.sessionRecords.restoreStatus(sess.id, sess.status);
+        this.seatWriter.restoreSessionRow(id, sess.id, sess.status); // SEAT-INV-4's compensation, through the seat (workspaces-3lrr)
       } catch (err) {
         failures.push(`session ${sess.id}: ${err instanceof Error ? err.message : String(err)}`);
       }

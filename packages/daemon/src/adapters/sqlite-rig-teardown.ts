@@ -8,10 +8,12 @@ import type {
   RigTeardownFiles,
   RigTeardownStorage,
   StoppedSeatCommit,
-  TeardownSessionCheckAndWrites,
-  TeardownSessionDetachWrite,
-  TeardownSessionWrites,
 } from "../domain/rig-teardown.js";
+import type { SessionRecords } from "../domain/session-records.js";
+import { SessionRegistry } from "../domain/session-registry.js";
+import type { SeatWriteOutcome } from "../domain/seat/seat-writer.js";
+import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
+import { seatOfSession } from "./sqlite-seat-reader.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { deleteSeatBindingRow } from "./sqlite-seat-binding.js";
 
@@ -27,21 +29,21 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     return (row?.archived_at ?? null) !== null;
   }
 
-  commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void {
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void {
     this.db.transaction(() => {
-      sessions.markIntentionallyStopped(input.sessionId);
+      this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
       deleteSeatBindingRow(this.db, input.nodeId);
     })();
   }
 
-  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean {
+  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: SessionRecords): boolean {
     return this.db.transaction(() => {
       // A launch may have rebound the node while the absence probe awaited.
       if (
         this.unstoppedLatestEndedSessionsOfRig(input.rigId).some((current) => current.id === input.sessionId)
         && JSON.stringify(sessions.bindingOf(input.nodeId)) === JSON.stringify(input.expectedBinding)
       ) {
-        sessions.markIntentionallyStopped(input.sessionId);
+        this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
         deleteSeatBindingRow(this.db, input.nodeId);
         return true;
       }
@@ -49,8 +51,23 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     })();
   }
 
-  detachAdoptedSession(sessionId: string, sessions: TeardownSessionDetachWrite): void {
-    sessions.markDetached(sessionId);
+  detachAdoptedSession(sessionId: string, sessions: SessionRecords): void {
+    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.detachSessionRow(seat, sessionId));
+  }
+
+  stopSessionRow(sessionId: string, sessions: SessionRecords): void {
+    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, sessionId));
+  }
+
+  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void {
+    this.onSeatOfRow(sessionId, sessions, (writer, seat) => writer.restoreSessionRow(seat, sessionId, status));
+  }
+
+  /** workspaces-3lrr: the row's write goes through the seat writer over the orchestrator's own records (same instance, same connection: the
+   *  writer refuses another). The outcome is not read, as the registry's answer never was; a row with no seat writes nothing, as before. */
+  private onSeatOfRow(sessionId: string, sessions: SessionRecords, write: (writer: SqliteSeatWriter, seat: NonNullable<ReturnType<typeof seatOfSession>>) => SeatWriteOutcome): void {
+    const seat = seatOfSession(this.db, sessionId);
+    if (seat !== null) write(new SqliteSeatWriter(this.db, new SessionRegistry(sessions)), seat);
   }
 
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {

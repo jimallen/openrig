@@ -47,13 +47,22 @@ export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
 
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
     return this.db.transaction(() => {
-      const session = this.deps.sessionRecords.registerSession(input.nodeId, input.sessionName, {
-        kind: input.occupantKind,
-        reservedGeneration: input.occupantGeneration,
-        freshStart: input.freshStart,
-        continuesConversation: input.continuesConversation,
+      // SEAT-INV-1 (workspaces-3lrr, CoS ruling A): the launched row is registered and moved to running through the seat writer, which
+      // refuses it while the seat has a live row (a row that appeared after the launcher's early check is now refused, not doubled). The one
+      // SEAT-INV-3 exception: a node launch keeps parked (detached) rows, as it always has.
+      const registered = this.deps.seatWriter.registerOccupant(seatId(input.rigId, input.logicalId), {
+        kind: "launched",
+        sessionName: input.sessionName,
+        options: {
+          kind: input.occupantKind,
+          reservedGeneration: input.occupantGeneration,
+          freshStart: input.freshStart,
+          continuesConversation: input.continuesConversation,
+        },
       });
-      this.deps.sessionRecords.transition(session.id, "running");
+      if (registered.kind === "refused") throw new Error(`NodeLauncher: launch refused (${registered.reason})`);
+      if (registered.kind === "no-seat") throw new Error(`NodeLauncher: seat ${input.logicalId} not found when launching`);
+      const session = registered.session;
       // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
       this.deps.launchGenerations.applyHeld(input.nodeId, session.id, input.occupantGeneration);
       // SEAT-INV-2: route the launch binding write through SeatWriter inside this transaction.

@@ -18,6 +18,7 @@ import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -33,9 +34,6 @@ import {
   type AlreadyStoppedSeatCommit,
   type RigTeardownStorage,
   type StoppedSeatCommit,
-  type TeardownSessionCheckAndWrites,
-  type TeardownSessionDetachWrite,
-  type TeardownSessionWrites,
 } from "../src/domain/rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName, type SessionName } from "../src/domain/session-name.js";
@@ -76,13 +74,13 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
 
   isRigArchived(): boolean { return false; }
 
-  commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void {
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void {
     this.stoppedCommits.push(input);
     sessions.markIntentionallyStopped(input.sessionId);
     this.onClearBinding(input.nodeId);
   }
 
-  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean {
+  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: SessionRecords): boolean {
     this.alreadyStoppedCommits.push(input);
     if (
       this.unstoppedRows.some((current) => current.id === input.sessionId)
@@ -95,10 +93,23 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
     return false;
   }
 
-  detachAdoptedSession(sessionId: string, sessions: TeardownSessionDetachWrite): void {
+  detachAdoptedSession(sessionId: string, sessions: SessionRecords): void {
     this.detachedSessions.push(sessionId);
     sessions.markDetached(sessionId);
     this.onDetachAdopted(sessionId);
+  }
+
+  readonly stoppedRows: string[] = [];
+  readonly restoredRows: Array<{ sessionId: string; status: string }> = [];
+
+  stopSessionRow(sessionId: string, sessions: SessionRecords): void {
+    this.stoppedRows.push(sessionId);
+    sessions.markIntentionallyStopped(sessionId);
+  }
+
+  restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void {
+    this.restoredRows.push({ sessionId, status });
+    sessions.restoreStatus(sessionId, status);
   }
 
   unstoppedLatestEndedSessionsOfRig(): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {

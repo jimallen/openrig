@@ -10,7 +10,8 @@
 //   SEAT-INV-2  binding tracks the current session: the binding never names a closed (superseded/exited) session, and where it names one of
 //               the seat's sessions at all, that one is the current occupant (a live row's binding is not left on a parked one).
 //   SEAT-INV-3  supersede-before-launch: a fresh launch first supersedes the live and the parked (detached) rows, leaves closed rows alone.
-//   SEAT-INV-4  stop intent is preserved: a row marked stopped on purpose is an exited row; only SessionRegistry.restoreStatus rewrites it.
+//   SEAT-INV-4  stop intent is preserved: a row marked stopped on purpose is an exited row; only a restore (SeatWriter.restoreSessionRow, the
+//               store's restoreStatus) rewrites it.
 //   SEAT-INV-5  startup status follows its lifecycle: delegated to StartupStatus; this root never invents a move.
 // Per-field moves belong to the value objects (SessionStatus, StartupStatus); the Seat composes them and never re-implements them.
 
@@ -232,6 +233,27 @@ export function planDetach(seat: Seat): SeatMovePlan {
   const current = currentOccupant(seat);
   if (current === null) return { kind: "no-occupant" };
   return { kind: "move", sessionId: current.sessionId, verdict: canTransition(current.status, "detached") };
+}
+
+/** A write to one NAMED session row (teardown ending an older or duplicate row, the reconciler detaching a row it found gone, restore putting
+ *  a row back): the root refuses a row that is not this seat's. The move itself is SessionStatus's table, applied by the store (workspaces-3lrr). */
+export type SeatRowPlan = { readonly kind: "row"; readonly sessionId: string } | { readonly kind: "refused"; readonly reason: string };
+
+export function planSessionRowWrite(seat: Seat, sessionId: string): SeatRowPlan {
+  return seat.sessions.some((s) => s.sessionId === sessionId)
+    ? { kind: "row", sessionId }
+    : { kind: "refused", reason: `session ${sessionId} is not a session of seat ${seat.id.logicalId}` };
+}
+
+/** SEAT-INV-1, and SEAT-INV-3 unless parked rows are kept: a new occupant row is registered only on a seat with no live row, and (keepParked
+ *  false) no parked (detached) row: those are superseded first, in the same transaction. Node launch keeps parked rows (`keepParked`): it has
+ *  never superseded them, and whether it should is workspaces-3lrr's open question to the CoS, not a change made here. */
+export function planOccupantRegistration(seat: Seat, opts: { readonly keepParked: boolean }): { readonly kind: "register" } | { readonly kind: "refused"; readonly reason: string } {
+  const live = liveSessions(seat);
+  if (live.length > 0) return { kind: "refused", reason: `seat ${seat.id.logicalId} already has a live session (${live.map((s) => s.sessionId).join(", ")})` };
+  const parked = opts.keepParked ? [] : seat.sessions.filter((s) => s.status === "detached");
+  if (parked.length > 0) return { kind: "refused", reason: `seat ${seat.id.logicalId} still has a parked session (${parked.map((s) => s.sessionId).join(", ")}); supersede it before registering a new occupant` };
+  return { kind: "register" };
 }
 
 /** SEAT-INV-5: the current occupant's startup status moves only along StartupStatus's table (honoring `onlyFrom` when given). */
