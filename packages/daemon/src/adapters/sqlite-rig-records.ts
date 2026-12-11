@@ -24,9 +24,6 @@ export class SqliteRigRecords implements RigRecords {
     this.podRepo = new SqlitePodRepository(db);
   }
 
-  /** Whether this adapter writes through `handle` (the composition root hands one instance to every collaborator on a connection). */
-  sharesConnectionWith(handle: unknown): boolean { return this.db === handle; }
-
   archiveRig(rigId: RigId): Committed {
     return this.db.transaction((): Committed => {
       const changed = this.rigRepo.archiveRig(rigId);

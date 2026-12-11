@@ -322,7 +322,7 @@ describe("RigInstantiator", () => {
     try {
       const otherRepo = composeRigRepository(otherDb);
       expect(() => new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo))).not.toThrow();
-      expect(() => new SqliteRigMaterializationStore(db, otherRepo)).toThrow("RigInstantiator: rigRepo must share the same db handle");
+      expect(() => new SqliteRigMaterializationStore(db, otherRepo, new SqliteRigRecords(db, composedRigRepo))).toThrow("RigInstantiator: rigRepo must share the same db handle");
     } finally {
       otherDb.close();
     }
