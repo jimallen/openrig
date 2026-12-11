@@ -17,6 +17,7 @@ import http from "node:http";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import WebSocket, { WebSocketServer } from "ws";
+import type { Server as WsServer } from "ws";
 import { rawHeaderOf, upgradeHostNeedsEarlyDecision } from "../middleware/browser-boundary.js";
 
 /** The `websocket` option for one `serve()` call. */
@@ -36,7 +37,7 @@ class HonoSocket extends WebSocket {
   }
 }
 
-function makeHonoSocketServer() {
+function makeHonoSocketServer(): WsServer<typeof HonoSocket> {
   return new WebSocketServer({ WebSocket: HonoSocket, noServer: true });
 }
 
