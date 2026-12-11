@@ -114,11 +114,12 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     };
   }
 
-  function daemon(f: Fixture, crash: "none" | "before_bytes" | "after_bytes", setting = "true", send?: { id: string; body: string }): ChildProcess {
+  function daemon(f: Fixture, crash: "none" | "before_bytes" | "after_bytes", setting = "true", send?: { id: string; body: string }, backoffMs?: number): ChildProcess {
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"),
       OPENRIG_TRANSPORT_MESSAGE_PUMP: setting, MPD_DB: f.db, MPD_DIR: f.dir, MPD_CRASH: crash,
       ...(send ? { MPD_SEND: JSON.stringify({ seat: f.seat, ...send }) } : {}),
+      ...(backoffMs === undefined ? {} : { MPD_BACKOFF_MS: String(backoffMs) }),
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
@@ -157,10 +158,34 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     expect(f.read("m1")).toMatchObject({ message_state: "attempting", attempts: 1, delivery_state: "pending" });
     await kill(first);
 
-    daemon(f, "none");
+    // Keep this test's second attempt from expiring while a loaded host schedules the seat's gate.
+    // The separate delayed-seat case below exercises retries before the gate records a message.
+    daemon(f, "none", "true", undefined, 120_000 * MAX_LOAD_SCALE);
     await received(f, "m1");
     expect(f.read("m1")).toMatchObject({ attempts: 2, delivery_state: "delivered", ack_evidence: "gate_seen" });
+    expect(count(f.hopLog(), "claimed m1")).toBe(2);
+    expect(count(f.hopLog(), "sent m1")).toBe(1);
     expect(f.seatLog()).toEqual(["agent m1 body of m1"]);
+  }, 90_000 * MAX_LOAD_SCALE);
+
+  it("a slow gate after a crash retries sends but delivers one message to the agent", async () => {
+    const f = await fixture({ hold: true });
+    f.accept("m1");
+    const first = daemon(f, "before_bytes");
+    await hopSaw(f, "claimed m1");
+    await kill(first);
+    await restart(f);
+    await until(() => f.hopLog(), (lines) => count(lines, "sent m1") >= 2, "two sends before the seat can read", 40_000);
+    writeFileSync(join(f.dir, "go"), "");
+    await received(f, "m1");
+    await until(() => f.seatLog(), (lines) => lines.includes("dropped m1"), "the repeated message to reach the gate", 40_000);
+    const observation = { attempts: f.read("m1").attempts, hops: f.hopLog(), seat: f.seatLog() };
+    if (typeof observation.attempts !== "number") throw new Error("message attempts must be numeric");
+    expect(observation.attempts).toBeGreaterThanOrEqual(3);
+    expect(count(observation.hops, "claimed m1")).toBe(observation.attempts);
+    expect(count(observation.hops, "sent m1")).toBe(observation.attempts - 1);
+    expect(observation.seat.filter((line) => line === "agent m1 body of m1")).toHaveLength(1);
+    expect(observation.seat.filter((line) => line === "dropped m1").length).toBeGreaterThanOrEqual(1);
   }, 90_000 * MAX_LOAD_SCALE);
 
   it("killed after the bytes left and the gate recorded: the restart reads the record and sends nothing", async () => {

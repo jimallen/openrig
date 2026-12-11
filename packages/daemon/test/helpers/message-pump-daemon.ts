@@ -11,6 +11,7 @@ import { gateRecordAt } from "./gate-record.js";
 
 const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
+const backoffMs = process.env.MPD_BACKOFF_MS === undefined ? 300 : Number(process.env.MPD_BACKOFF_MS);
 
 const hang = () => new Promise<never>(() => undefined);
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
@@ -41,7 +42,7 @@ const hop: LastHop = {
 const daemon = await createDaemon({
   dbPath: db,
   seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop },
-  messagePumpTiming: { tickMs: 40, pauseRecheckMs: 100, backoffMs: [300, 300, 300] },
+  messagePumpTiming: { tickMs: 40, pauseRecheckMs: 100, backoffMs: [backoffMs, backoffMs, backoffMs] },
 });
 note("booted");
 // A send through the daemon's real SessionTransport, as every sender makes one.
