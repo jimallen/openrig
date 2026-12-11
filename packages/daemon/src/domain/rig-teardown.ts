@@ -100,8 +100,8 @@ interface TeardownDeps {
   /** #64 / U6: symlink-safe atomic file operations port for seat_home cleanup (wired at startup.ts). */
   seatHomeFs?: SeatHomeAgentsFsOps;
   /** workspaces-kjrp: the host platform, which decides whether guidance paths without a file identity compare case-folded
-   *  (win32). Injected so the rule is testable on any host; defaults to the running process's platform. */
-  platform?: string;
+   *  (win32). Required: the composition root hands in the running process's platform; the domain reads no process global. */
+  platform: string;
 }
 
 interface LatestNodeSession {
@@ -148,7 +148,7 @@ export class RigTeardownOrchestrator {
   constructor(deps: TeardownDeps) {
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.deps = deps;
-    this.platform = deps.platform ?? process.platform;
+    this.platform = deps.platform;
   }
 
   /** The persistence storage port backing this teardown orchestrator. */

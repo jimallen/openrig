@@ -220,7 +220,7 @@ export function createRestoreHarness(): RestoreHarness {
       return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
     },
     async down(rigId) {
-      const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+      const result = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
       if (!result.snapshotId) throw new Error(`teardown wrote no snapshot: ${JSON.stringify(result)}`);
       delivered.length = 0;
       return result.snapshotId;

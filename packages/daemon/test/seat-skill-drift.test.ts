@@ -344,7 +344,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
 
   it("RED row 5: rig up --existing --fresh <seat> --startup-from stored warns and records the drift", async () => {
     const seat = await launchRig();
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(seat.rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     retarget("bbbbbbb");
     const before = tree(workdir);
@@ -418,7 +418,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     retarget("bbbbbbb");
     expect((await freshLaunch("stored")).ok).toBe(true);
     expect(status().skills_drift).not.toBeNull();
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(seat.rigId);
 
     const outcome = await restore.restore(down.snapshotId!, {
       adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")],
@@ -594,7 +594,7 @@ edges: []
     const rigId = launched.result.rigId;
     const nodeOf = (logicalId: string) => rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === logicalId)!.id;
     const nodes = { impl: nodeOf("dev.impl"), qa: nodeOf("dev.qa") };
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(rigId);
+    const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     fs.unlinkSync(current);
     fs.symlinkSync(path.join(root, "releases", "bbbbbbb"), current);

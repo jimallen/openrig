@@ -297,7 +297,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       row.pre?.(seat);
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
-      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
+      const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
       // The tmux double reads a fixed table, so teardown's kill is mirrored into it (as the advice test does after its kill).
       expect(down, "teardown killed the one live older session and reported no error").toMatchObject({ sessionsKilled: 1, errors: [] });
       expect(h.db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'running'").get(), "no DB-running row is left").toEqual({ c: 0 });

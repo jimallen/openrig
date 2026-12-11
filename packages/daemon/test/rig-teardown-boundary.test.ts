@@ -202,7 +202,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
       (nodeId) => sessionRecords.clearBinding(nodeId),
       (sessionId) => { sessionRecords.markDetached(sessionId); },
     );
-    const orchestrator = new RigTeardownOrchestrator({
+    const orchestrator = new RigTeardownOrchestrator({ platform: process.platform,
       storage: fakeStorage,
       files: nodeRigTeardownFiles,
       rigRepo,
@@ -326,7 +326,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     const { rig: rigStop } = seedRunningSeat("s24-ev-stop", "build-impl@s24-ev-stop");
     const subStop: string[] = [];
     const unsub1 = eventBus.subscribe((ev: PersistedEvent) => { subStop.push(ev.type); });
-    const tdStop = composeRigTeardownOrchestrator(composedRigRepo, {
+    const tdStop = composeRigTeardownOrchestrator(composedRigRepo, { platform: process.platform,
       db,
       sessionRecords,
       eventBus,
@@ -355,7 +355,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     const { rig: rigBlocked } = seedRunningSeat("s24-ev-blocked", "build-impl@s24-ev-blocked");
     const subBlocked: string[] = [];
     const unsub3 = eventBus.subscribe((ev: PersistedEvent) => { subBlocked.push(ev.type); });
-    const tdFail = composeRigTeardownOrchestrator(composedRigRepo, {
+    const tdFail = composeRigTeardownOrchestrator(composedRigRepo, { platform: process.platform,
       db,
       sessionRecords,
       eventBus,

@@ -380,7 +380,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         checkpointStore: new SqliteCheckpointStore(db),
         continuityStates: new SqliteContinuityStates(db),
       });
-      const teardown = new RigTeardownOrchestrator({
+      const teardown = new RigTeardownOrchestrator({ platform: process.platform,
         storage: new SqliteRigTeardownStorage(db),
         files: nodeRigTeardownFiles,
         rigRepo,
@@ -474,7 +474,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         checkpointStore: new SqliteCheckpointStore(db),
         continuityStates: new SqliteContinuityStates(db),
       });
-      const teardown = new RigTeardownOrchestrator({
+      const teardown = new RigTeardownOrchestrator({ platform: process.platform,
         storage: new SqliteRigTeardownStorage(db),
         files: nodeRigTeardownFiles,
         rigRepo,

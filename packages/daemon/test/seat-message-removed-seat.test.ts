@@ -860,7 +860,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry: registry, sessionRecords, eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("fixture must not access tmux")));
-      const down = new RigTeardownOrchestrator({ storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
+      const down = new RigTeardownOrchestrator({ platform: process.platform, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
       expect(await down.teardown(mintRigId(liveRigId), { delete: true })).toMatchObject({ deleted: true });
       const replacementRig = rigs.createRig("eztrack");
       const replacement = rigs.addNode(replacementRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });

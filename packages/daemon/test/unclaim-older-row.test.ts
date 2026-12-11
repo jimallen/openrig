@@ -135,7 +135,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   it("rig down's warning for the older adopted row names no command, and releasing it (rig release's engine) once the seat is relaunched leaves the new occupant bound", async () => {
     const { seat, olderId, adoptedRecord } = await seatWithOlderAdoptedRow();
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
+    const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
     expect(down.warnings?.join(" ")).toContain("its tmux session was left running");
     expect(down.warnings?.join(" ")).not.toContain("rig unclaim");
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });

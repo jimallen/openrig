@@ -334,7 +334,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
           "claude-code",
         );
 
-      const down = await new RigTeardownOrchestrator({
+      const down = await new RigTeardownOrchestrator({ platform: process.platform,
         sessionRecords: new SqliteSessionRecords(db),
         storage: new SqliteRigTeardownStorage(db),
         files: nodeRigTeardownFiles,
