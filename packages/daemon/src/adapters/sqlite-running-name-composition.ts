@@ -73,7 +73,7 @@ export function composeRigInstantiator(
       rigRepo: composedRigRepo.repository,
       preflight: preflight.service,
       runningNameFacts: new SqliteRunningNameFacts(db, db),
-      materialization: new SqliteRigMaterializationStore(db, composedRigRepo),
+      materialization: new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo)),
       restorePolicyWriter: new SqliteSessionRecords(db),
     },
     db,
@@ -99,6 +99,8 @@ export function composePodRigInstantiator(
   if (!sqliteConnectionForSeatInventory(deps.inventory).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
   if (!sqliteConnectionOf(deps.podRepo).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
   const { db, composedRigRepo, ...domainDeps } = deps;
+  // workspaces-7qaq N2: one RigRecords for the generation swap's archive and the rollback's unarchive.
+  const rigRecords = new SqliteRigRecords(db, composedRigRepo);
   return Object.assign(
     new PodRigInstantiator({
       ...domainDeps,
@@ -109,8 +111,8 @@ export function composePodRigInstantiator(
       fsOps: deps.fsOps,
       catalogGitReads: deps.catalogGitReads,
       importReservations: reservationsFor(db),
-      materialization: new SqliteRigMaterializationStore(db, composedRigRepo, deps.podRepo, deps.eventBus),
-      rigRecordTransitions: rigRecordTransitionsOver(new SqliteRigRecords(db, composedRigRepo)),
+      materialization: new SqliteRigMaterializationStore(db, composedRigRepo, rigRecords, deps.podRepo, deps.eventBus),
+      rigRecordTransitions: rigRecordTransitionsOver(rigRecords),
       runningNameFacts: new SqliteRunningNameFacts(db, db),
     }),
     {

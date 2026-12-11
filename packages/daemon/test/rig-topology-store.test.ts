@@ -12,6 +12,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import type { TopologyMaterialization } from "../src/domain/rig-materialization-store.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { createFullTestDb, createTestApp, migrationsForFullTestDb } from "./helpers/test-app.js";
 
@@ -21,7 +22,7 @@ function world() {
   const db = createFullTestDb(); open.push(db);
   const setup = createTestApp(db);
   const pods = new SqlitePodRepository(db);
-  return { db, rigs: setup.rigRepo, pods, events: setup.eventBus, store: new SqliteRigMaterializationStore(db, setup.composedRigRepo, pods, setup.eventBus) };
+  return { db, rigs: setup.rigRepo, pods, events: setup.eventBus, store: new SqliteRigMaterializationStore(db, setup.composedRigRepo, new SqliteRigRecords(db, setup.composedRigRepo), pods, setup.eventBus) };
 }
 function plan(name: string): TopologyMaterialization {
   return { name, version: "0.2", pods: [{ id: "dev", label: "Dev",
@@ -74,7 +75,7 @@ describe("SQLite topology store contract", () => {
     const other = createDb(file);
     try {
       const setup = createTestApp(db); const rig = setup.rigRepo.createRig("external-change");
-      const store = new SqliteRigMaterializationStore(db, setup.composedRigRepo, new SqlitePodRepository(db), setup.eventBus);
+      const store = new SqliteRigMaterializationStore(db, setup.composedRigRepo, new SqliteRigRecords(db, setup.composedRigRepo), new SqlitePodRepository(db), setup.eventBus);
       const request = { ...plan("external-change"), targetRigId: rig.id };
       const writer = new RigRepository(new SqliteRigRepositoryRecords(other));
       writer.addNode(rig.id, logicalId("dev.other"), { runtime: "terminal" });

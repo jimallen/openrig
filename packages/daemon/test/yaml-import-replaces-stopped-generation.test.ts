@@ -46,6 +46,8 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -69,7 +71,7 @@ function runtimeAdapter(launchOk = true): RuntimeAdapter {
   });
 }
 
-function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?: boolean } = {}) {
+function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?: boolean; credentials?: boolean } = {}) {
   const db = createFullTestDb();
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
@@ -98,7 +100,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     projectionManifest: new SqliteProjectionManifest(db),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, inventory: inventoryOver(db), composedRigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
-    nodeLauncher: composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db }),
+    nodeLauncher: composeNodeLauncher(composeRigRepository(db), { ...(opts.credentials ? { seatCredentials: new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRegistry.sessionRecords, enforcementEnabled: false }) } : {}), cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db }),
     startupOrchestrator,
     fsOps: stubOf<NonNullable<Parameters<typeof composePodRigInstantiator>[0]["fsOps"]>>({
       readFile: (p: string) => { if (p === AGENT_FILE) return 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []'; throw new Error(`Not found: ${p}`); },
@@ -485,16 +487,22 @@ describe("workspaces-7qaq: a replaced generation is archived through the lifecyc
   });
 
   it("the replaced generation's seat credentials are revoked as archived, as `rig archive` revokes them; the new generation's are untouched", async () => {
-    const f = setup(() => Promise.resolve({ state: "absent" }));
+    // The new generation's credential is minted by its own launch (the real NodeLauncher with SeatCredentials, as startup wires it).
+    const f = setup(() => Promise.resolve({ state: "absent" }), { credentials: true });
     try {
       const oldId = f.priorGeneration();
       const oldNode = (f.db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(oldId) as { id: string }).id;
       f.db.prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind) VALUES (?, 'g-old', 'digest-old', 'fresh')").run(oldNode);
       const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
       expect(result.ok).toBe(true);
-      const rows = f.db.prepare("SELECT digest, revoke_reason AS reason, revoked_at IS NOT NULL AS revoked FROM seat_credentials ORDER BY id").all() as Array<{ digest: string; reason: string | null; revoked: number }>;
-      expect(rows.filter((row) => row.digest === "digest-old")).toEqual([{ digest: "digest-old", reason: "archived", revoked: 1 }]);
-      expect(rows.filter((row) => row.digest !== "digest-old" && row.reason === "archived")).toEqual([]);
+      const newId = f.rigsNamed().find((rig) => rig.archived_at === null)?.id;
+      expect(newId).toBeDefined();
+      expect(newId).not.toBe(oldId);
+      const rows = f.db.prepare("SELECT n.rig_id AS rigId, c.digest, c.revoke_reason AS reason, c.revoked_at IS NOT NULL AS revoked FROM seat_credentials c JOIN nodes n ON n.id = c.node_id ORDER BY c.id").all() as Array<{ rigId: string; digest: string; reason: string | null; revoked: number }>;
+      expect(rows.filter((row) => row.rigId === oldId).map(({ digest, reason, revoked }) => ({ digest, reason, revoked }))).toEqual([{ digest: "digest-old", reason: "archived", revoked: 1 }]);
+      // Exactly the one launch credential of the new generation's one seat, live.
+      expect(rows.filter((row) => row.rigId === newId).map(({ reason, revoked }) => ({ reason, revoked }))).toEqual([{ reason: null, revoked: 0 }]);
+      expect(rows).toHaveLength(2);
     } finally { f.db.close(); }
   });
 

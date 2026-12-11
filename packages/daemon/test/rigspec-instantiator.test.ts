@@ -2,6 +2,7 @@ import { composeNodeLauncher, type ComposedNodeLauncher } from "../src/adapters/
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
@@ -309,7 +310,7 @@ describe("RigInstantiator", () => {
   });
 
   it("materialization records both non-interruptive choices", () => {
-    const store = new SqliteRigMaterializationStore(db, composedRigRepo);
+    const store = new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo));
     const enabled = store.createRigWithTopology({ name: "enabled", nonInterruptive: true, nodes: [], edges: [] });
     const disabled = store.createRigWithTopology({ name: "disabled", nonInterruptive: false, nodes: [], edges: [] });
     expect(rigRepo.getRigNonInterruptive(enabled.rigId)).toBe(true);
@@ -320,7 +321,7 @@ describe("RigInstantiator", () => {
     const otherDb = setupDb();
     try {
       const otherRepo = composeRigRepository(otherDb);
-      expect(() => new SqliteRigMaterializationStore(db, composedRigRepo)).not.toThrow();
+      expect(() => new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo))).not.toThrow();
       expect(() => new SqliteRigMaterializationStore(db, otherRepo)).toThrow("RigInstantiator: rigRepo must share the same db handle");
     } finally {
       otherDb.close();

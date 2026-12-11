@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -13,7 +14,7 @@ function world() {
   const composedRigRepo = composeRigRepository(db);
   const rigs = composedRigRepo.repository;
   const existing = rigs.createRig("generation");
-  const store = new SqliteRigMaterializationStore(db, composedRigRepo);
+  const store = new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo));
   migrate(db, [workspacePrimitiveSchema]);
   return { db, rigs, existing, store };
 }

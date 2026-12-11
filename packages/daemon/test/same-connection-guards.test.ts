@@ -373,7 +373,9 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
     act: (db, other) => new SqliteRigRecords(db, on(other).composedRigRepo) },
   { site: "adapters/sqlite-rig-materialization-store.ts", text: "RigInstantiator: rigRepo must share the same db handle",
-    act: (db, other) => new SqliteRigMaterializationStore(db, on(other).composedRigRepo) },
+    act: (db, other) => new SqliteRigMaterializationStore(db, on(other).composedRigRepo, new SqliteRigRecords(db, on(db).composedRigRepo)) },
+  { site: "adapters/sqlite-rig-materialization-store.ts", text: "RigMaterializationStore: the rig records must share the same db handle",
+    act: (db, other) => new SqliteRigMaterializationStore(db, on(db).composedRigRepo, new SqliteRigRecords(other, on(other).composedRigRepo)) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), composedRigRepo: on(other).composedRigRepo })) },
@@ -1378,7 +1380,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     expect(() => composeSessionReconciler(deps.composedRigRepo, partial<Parameters<typeof composeSessionReconciler>[1]>(deps))).not.toThrow();
     const foreign = database();
     expect(() => composeSessionReconciler(deps.composedRigRepo, partial<Parameters<typeof composeSessionReconciler>[1]>({ ...deps, eventBus: on(foreign).eventBus }))).toThrow("SessionReconciler: eventBus must share the same db handle");
-    expect(() => new SqliteRigMaterializationStore(db, deps.composedRigRepo)).not.toThrow();
+    expect(() => new SqliteRigMaterializationStore(db, deps.composedRigRepo, new SqliteRigRecords(db, deps.composedRigRepo))).not.toThrow();
     expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
       ...deps, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     })))).not.toThrow();
@@ -1538,7 +1540,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
       nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     })));
     expect(Reflect.get(Reflect.get(composedRestore.orchestrator, "rigRepo"), marker)).toBe(true);
-    const store = new SqliteRigMaterializationStore(db, deps.composedRigRepo);
+    const store = new SqliteRigMaterializationStore(db, deps.composedRigRepo, new SqliteRigRecords(db, deps.composedRigRepo));
     expect(Reflect.get(Reflect.get(store, "rigs"), marker)).toBe(true);
     const preflight = composeRigSpecPreflight(deps.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
     const rigInst = composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }));

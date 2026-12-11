@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
@@ -12,7 +13,7 @@ function world() {
   const composedRigRepo = composeRigRepository(db);
   const rigs = composedRigRepo.repository;
   const rig = rigs.createRig("seat-materialization");
-  return { rigs, rig, store: new SqliteRigMaterializationStore(db, composedRigRepo) };
+  return { rigs, rig, store: new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo)) };
 }
 const attachment = { ref: "builtin:locked", origin: "builtin" as const, launchPosture: "floor" as const, contentResolved: true };
 

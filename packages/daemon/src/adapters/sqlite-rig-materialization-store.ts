@@ -30,15 +30,17 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
   private readonly pods: PodRepository | undefined;
   private readonly events: EventBus | undefined;
   private readonly rigs: RigRepository;
-  /** The rig record's atomic transitions; the generation swap archives through them (workspaces-7qaq). Same connection, so they nest. */
+  /** The rig record's atomic transitions; the generation swap archives through them (workspaces-7qaq). The composition root hands in
+   *  the one instance its other collaborators use; it must write on this connection, so its transaction nests in the swap's. */
   private readonly records: RigRecords;
-  constructor(db: Database.Database, composedRigRepo: ComposedRigRepository, pods?: PodRepository, events?: EventBus) {
+  constructor(db: Database.Database, composedRigRepo: ComposedRigRepository, records: SqliteRigRecords, pods?: PodRepository, events?: EventBus) {
     this.db = db;
     this.pods = pods;
     this.events = events;
     if (!composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RigInstantiator: rigRepo must share the same db handle");
+    if (!records.sharesConnectionWith(db)) throw new Error("RigMaterializationStore: the rig records must share the same db handle");
     this.rigs = composedRigRepo.repository;
-    this.records = new SqliteRigRecords(db, composedRigRepo);
+    this.records = records;
   }
 
   sharesConnectionWith(handle: unknown): boolean { return this.db === handle; }
