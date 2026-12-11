@@ -1,6 +1,9 @@
 import { realpathSync } from "node:fs";
 import nodePath from "node:path";
-import { agentsReleaseIdOf, personaDigestOf, type PersonaDeliveryEvidence } from "../domain/persona-release-drift.js";
+import { agentsReleaseIdOf, personaDigestOf, type AgentsReleaseId, type PersonaDeliveryEvidence, type PersonaDigest } from "../domain/persona-release-drift.js";
+
+/** A delivered persona this adapter classified: its real path, the release and the digest as value objects, and its path in the release. */
+export interface ClassifiedPersonaDelivery { roleRealpath: string; releaseId: AgentsReleaseId; relativePath: string; digest: PersonaDigest }
 
 /** Classifies the already-delivered digest without reading the role bytes a second time. */
 export class NodePersonaDeliveryEvidence implements PersonaDeliveryEvidence {
@@ -8,7 +11,7 @@ export class NodePersonaDeliveryEvidence implements PersonaDeliveryEvidence {
   constructor(currentPath: string) {
     this.currentPath = currentPath;
   }
-  fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }): ReturnType<PersonaDeliveryEvidence["fromDelivered"]> {
+  fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }): ClassifiedPersonaDelivery | null {
     try {
       const root = realpathSync(nodePath.dirname(this.currentPath));
       // The adapter's guarded read bound this path to the exact delivered bytes.
