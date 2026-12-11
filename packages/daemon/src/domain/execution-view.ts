@@ -10,12 +10,8 @@ import { createProofPolicyRead, readMissionReadiness, readProjectReadiness, type
 function proofFsFromExecutionFiles(files: ExecutionViewFiles): ProofReadFs {
   return {
     exists: (p) => files.exists(p),
-    readFile: (p) => {
-      try { return files.readText(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
-    },
-    readBytes: (p) => {
-      try { return files.readBytes(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
-    },
+    readFile: (p) => files.readTextIfPresent(p),
+    readBytes: (p) => files.readBytesIfPresent(p),
     listDir: (p) => files.readdir(p),
     isDirectory: (p) => files.isDirectory(p),
     isFile: (p) => files.isFile ? files.isFile(p) : files.exists(p) && !files.isDirectory(p),

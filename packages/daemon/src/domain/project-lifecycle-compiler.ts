@@ -17,6 +17,10 @@ export interface ProjectLifecycleFiles extends LifecycleManifestFiles {
   isDirectory(filePath: string): boolean;
   readText(filePath: string): string;
   readBytes(filePath: string): Buffer;
+  /** The file's text, or null when nothing is at the path. Any other failure throws. */
+  readTextIfPresent(filePath: string): string | null;
+  /** The file's bytes, or null when nothing is at the path. Any other failure throws. */
+  readBytesIfPresent(filePath: string): Uint8Array | null;
   listDir?(dirPath: string): string[];
   isFile?(filePath: string): boolean;
 }
@@ -24,12 +28,8 @@ export interface ProjectLifecycleFiles extends LifecycleManifestFiles {
 function proofFsFromLifecycle(files: ProjectLifecycleFiles): ProofReadFs {
   return {
     exists: (p) => files.exists(p),
-    readFile: (p) => {
-      try { return files.readText(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
-    },
-    readBytes: (p) => {
-      try { return files.readBytes(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
-    },
+    readFile: (p) => files.readTextIfPresent(p),
+    readBytes: (p) => files.readBytesIfPresent(p),
     listDir: (p) => files.listDir ? files.listDir(p) : [],
     isDirectory: (p) => files.isDirectory(p),
     isFile: (p) => files.isFile ? files.isFile(p) : files.exists(p) && !files.isDirectory(p),

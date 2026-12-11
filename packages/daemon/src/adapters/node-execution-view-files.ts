@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statfsSync, statSync } from "node:fs";
 import type { ExecutionViewFiles } from "../domain/execution-view.js";
+import { presentOrNull } from "./node-file-presence.js";
 
 export const nodeExecutionViewFiles: ExecutionViewFiles = {
   exists: (filePath) => existsSync(filePath),
@@ -10,6 +11,8 @@ export const nodeExecutionViewFiles: ExecutionViewFiles = {
   realpath: (filePath) => realpathSync(filePath),
   readText: (filePath) => readFileSync(filePath, "utf8"),
   readBytes: (filePath) => readFileSync(filePath),
+  readTextIfPresent: (filePath) => presentOrNull(() => readFileSync(filePath, "utf8")),
+  readBytesIfPresent: (filePath) => presentOrNull(() => readFileSync(filePath)),
   readdir: (dirPath) => readdirSync(dirPath),
   statSignature: (filePath) => {
     try {

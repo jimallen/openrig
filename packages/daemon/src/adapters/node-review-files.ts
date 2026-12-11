@@ -1,9 +1,12 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import type { SliceDetailFiles } from "../domain/slices/slice-detail-projector.js";
+import { presentOrNull } from "./node-file-presence.js";
 
 export const nodeReviewFiles: SliceDetailFiles = {
   readText: (path) => readFileSync(path, "utf8"),
   readBytes: (path) => readFileSync(path),
+  readTextIfPresent: (path) => presentOrNull(() => readFileSync(path, "utf8")),
+  readBytesIfPresent: (path) => presentOrNull(() => readFileSync(path)),
   entries: (path) => readdirSync(path),
   modifiedAt: (path) => statSync(path).mtime.toISOString(),
   exists: existsSync,

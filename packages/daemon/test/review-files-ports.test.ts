@@ -11,6 +11,8 @@ function files(overrides: Partial<ReviewFiles> = {}): ReviewFiles {
   return {
     readText: () => "---\nartifact_type: qa\nverdict: PASS\n---\nproof",
     readBytes: () => new Uint8Array(),
+    readTextIfPresent: () => "---\nartifact_type: qa\nverdict: PASS\n---\nproof",
+    readBytesIfPresent: () => new Uint8Array(),
     entries: () => ["z.md", "ignored.png", "a.md", "c.md", "broken.md"],
     modifiedAt: (path) => { if (path.endsWith("broken.md")) throw new Error("unreadable"); return "2026-01-01T00:00:00.000Z"; },
     exists: () => true,
