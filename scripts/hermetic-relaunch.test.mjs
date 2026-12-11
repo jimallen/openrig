@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const vitest = join(root, "node_modules/vitest/vitest.mjs");
+/** The parent's environment less every `VITEST` setting: the reused-worker cases mean one worker (--maxWorkers=1), and vitest lets
+ *  VITEST_MAX_WORKERS, which the merge gate exports for the whole run, override that flag (workspaces-ck67). */
+const withoutVitestSettings = (source) => Object.fromEntries(Object.entries(source).filter(([key]) => key !== "VITEST" && !key.startsWith("VITEST_")));
 const cases = [
   ["root", root, ["run", "packages/daemon/test/fixtures/hermetic-relaunch/probe.test.ts"]],
   ["daemon", join(root, "packages/daemon"), ["run", "test/fixtures/hermetic-relaunch/probe.test.ts"]],
@@ -25,9 +28,9 @@ for (const [name, cwd, args, executable] of cases) {
   test(`${name}: relaunches with filtered selectors and preserves status`, { timeout: 120000 }, (t) => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-relaunch-test-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const log = join(dir, "launches.jsonl"), preload = join(dir, "preload.cjs");
-    writeFileSync(preload, `const fs=require('node:fs'); if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/vitest.mjs')) fs.appendFileSync(process.env.HERMETIC_PROBE_LOG, JSON.stringify({openrig:process.env.OPENRIG_ZZ_FUTURE ?? null,hc:process.env.HC_ZZ_FUTURE ?? null,rigged:process.env.RIGGED_ZZ_FUTURE ?? null})+'\\n');`);
-    const env = { ...process.env, TMPDIR: dir, OPENRIG_ZZ_FUTURE: "sentinel", HC_ZZ_FUTURE: "sentinel", RIGGED_ZZ_FUTURE: "sentinel", OPENRIG_TEST_RELAUNCH_CONTROL: "kept", HERMETIC_PROBE_CONTROL: "kept", HERMETIC_PROBE_LOG: log, NODE_OPTIONS: `--require=${preload}` };
+    const log = join(dir, "launches.jsonl"), workers = join(dir, "workers"), preload = join(dir, "preload.cjs");
+    writeFileSync(preload, `const fs=require('node:fs'); if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/vitest.mjs')) fs.appendFileSync(process.env.HERMETIC_PROBE_LOG, JSON.stringify({openrig:process.env.OPENRIG_ZZ_FUTURE ?? null,hc:process.env.HC_ZZ_FUTURE ?? null,rigged:process.env.RIGGED_ZZ_FUTURE ?? null})+'\\n'); else if(process.argv[1] && fs.realpathSync(process.argv[1]).endsWith('/vitest/dist/workers/forks.js')) fs.appendFileSync(process.env.HERMETIC_PROBE_WORKERS, process.pid+'\\n');`);
+    const env = { ...withoutVitestSettings(process.env), TMPDIR: dir, OPENRIG_ZZ_FUTURE: "sentinel", HC_ZZ_FUTURE: "sentinel", RIGGED_ZZ_FUTURE: "sentinel", OPENRIG_TEST_RELAUNCH_CONTROL: "kept", HERMETIC_PROBE_CONTROL: "kept", HERMETIC_PROBE_LOG: log, HERMETIC_PROBE_WORKERS: workers, NODE_OPTIONS: `--require=${preload}` };
     const run = (extra = {}) => {
       const options = { cwd, env: { ...env, ...extra }, encoding: "utf8", timeout: 60000 };
       return executable === "npm"
@@ -38,6 +41,9 @@ for (const [name, cwd, args, executable] of cases) {
     assert.equal(ok.status, 0, ok.stderr || ok.stdout);
     const launches = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     assert.deepEqual(launches, [{ openrig: "sentinel", hc: "sentinel", rigged: "sentinel" }, { openrig: null, hc: null, rigged: null }]);
+    // workspaces-ck67: a reused-worker case means both files in ONE worker (the setup's reused-worker path); a worker cap inherited
+    // from the parent (the merge gate exports VITEST_MAX_WORKERS) would split them across workers and leave that path untested.
+    if (args.includes("--no-isolate") || args.includes("--isolate=false")) assert.equal(readFileSync(workers, "utf8").trim().split("\n").length, 1, `workers: ${readFileSync(workers, "utf8")}`);
     const failing = run({ HERMETIC_PROBE_FAIL: "yes" });
     assert.equal(failing.status, 1, failing.stderr || failing.stdout);
     assert.deepEqual(readdirSync(dir).filter((entry) => entry.startsWith(".openrig-test-fixture-")), []);
