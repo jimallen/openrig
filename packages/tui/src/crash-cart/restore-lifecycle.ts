@@ -95,7 +95,7 @@ export interface RestoreLifecycleDeps {
   /** Polled each tick; when true, the driver POSTs cancel once (stop-before-next-rig). */
   isCancelRequested: () => boolean;
   /** Reattach to an EXISTING attempt (skip the kick) — the detached view's `r` re-enters the loop. */
-  attemptId?: string;
+  attemptId?: string | undefined;
   /** Injected in tests (no real delay); production uses setTimeout. */
   sleep?: (ms: number) => Promise<void>;
   pollIntervalMs?: number;

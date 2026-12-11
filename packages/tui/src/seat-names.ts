@@ -3,7 +3,7 @@
 // so the table, the command and its completion apply the same rule.
 import type { FleetSnapshot, LocatedSeat } from "./types.js";
 
-type SeatTarget = { host: string; rig?: string; pod?: string };
+type SeatTarget = { host: string; rig?: string | undefined; pod?: string | undefined };
 
 function inTarget(host: string, rig: string, pod: string, target?: SeatTarget): boolean {
   return !target || (host === target.host && (!target.rig || rig === target.rig) && (!target.pod || pod === target.pod));

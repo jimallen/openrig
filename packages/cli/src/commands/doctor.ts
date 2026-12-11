@@ -54,8 +54,8 @@ interface DoctorCheck {
   name: string;
   status: "pass" | "warn" | "fail" | "skipped";
   message: string;
-  reason?: string;
-  fix?: string;
+  reason?: string | undefined;
+  fix?: string | undefined;
 }
 
 export interface DoctorDeps {
@@ -83,15 +83,15 @@ export interface DoctorDeps {
    * `projection_manifest.source_spec` is empty. The daemon does not remember which file described
    * the rig it is running. Absent, the check SKIPS with that reason rather than passing.
    */
-  specPath?: string;
+  specPath?: string | undefined;
   /** Live seat ids (`<pod>.<member>`) for the spec's rig; null when the topology cannot be read. */
-  fetchLiveLogicalIds?: (rigName: string) => Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null>;
+  fetchLiveLogicalIds?: ((rigName: string) => Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null>) | undefined;
   /** workspaces-0xcq: this run's owner verdict for the home daemon (doctorOwnerVerdict): the refusal, or null. Every row read from
    *  that daemon fails when it holds a refusal. Absent: no row consults it. */
   daemonOwner?: () => Promise<PeerUidUnverifiedError | null>;
   topologyBase?: string;
   /** One `hello` to the hc core's socket (default: the real socket). Never starts a core. */
-  readHcHello?: () => Promise<HcHelloOutcome>;
+  readHcHello?: (() => Promise<HcHelloOutcome>) | undefined;
   /** The core this instance's state dir names (default: core.json under this env's state dir). workspaces-o9o.165. */
   thisInstanceCore?: () => ThisInstanceCore;
   /** workspaces-o9o.180: open an in-memory SQLite database with this CLI's binding, in a child (default: the real binding). */
@@ -99,9 +99,9 @@ export interface DoctorDeps {
   /** The daemon's vendored plugins folder (default: OPENRIG_HOME/plugins). */
   pluginsDir?: string;
   /** workspaces-o9o.11: this machine's reads for the host rows (default: the real ones). */
-  localHostFacts?: LocalHostFacts;
+  localHostFacts?: LocalHostFacts | undefined;
   /** workspaces-o9o.11: ask the daemon for its host rows; null when it cannot be reached. */
-  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null>;
+  fetchHostRows?: ((input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null>) | undefined;
   /** Internal callback capturing guided daemon refusals across doctor checks (workspaces-ob79.2). */
   onGuidedRefusal?: (refusal: Record<string, unknown>) => void;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).

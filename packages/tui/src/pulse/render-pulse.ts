@@ -7,7 +7,7 @@ import type { Token } from "../theme.js";
 import type { Action } from "../types.js";
 import type { PulseModel, PulseExceptionSection, PulseLane, PulseLaneRow } from "./pulse-model.js";
 
-interface Seg { text: string; token?: Token; bold?: boolean; bg?: Token; inverse?: boolean }
+interface Seg { text: string; token?: Token | undefined; bold?: boolean; bg?: Token; inverse?: boolean }
 interface Line { text: string; segs?: Seg[]; selected?: boolean }
 
 /** Build a Line whose plain `text` is the concat of its segs (capture/width truth). */

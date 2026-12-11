@@ -36,7 +36,7 @@ type ProviderId = "herdr";
 export interface Seat {
   session: string;
   live: boolean;
-  reason?: string;
+  reason?: string | undefined;
   activity: "active" | "idle";
 }
 
@@ -125,7 +125,7 @@ const RIG_NAME_UNAVAILABLE = "Rig name unavailable";
 export function resolveLauncherRigName(input: {
   nodes: NodeInventoryEntry[] | undefined;
   rigId: string;
-  rigName?: string | null;
+  rigName?: string | null | undefined;
 }): string {
   const explicitName = input.rigName?.trim();
   if (explicitName) return explicitName;
@@ -165,7 +165,7 @@ export function nodeToSeat(n: NodeInventoryEntry): Seat {
 export function buildLauncherViews(input: {
   nodes: NodeInventoryEntry[] | undefined;
   rigId: string;
-  rigName?: string | null;
+  rigName?: string | null | undefined;
   slices: { name: string; missionId: string | null; displayName: string }[];
   savedViews: { id: string; name: string; members: { seat: string; readOnly?: boolean }[] }[];
 }): LauncherView[] {

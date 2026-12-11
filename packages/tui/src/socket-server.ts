@@ -28,7 +28,7 @@ export const MAX_SOCKET_PATH_BYTES = 100;
 
 /** Where the view is, as an address the control socket can answer with and accept back. */
 export interface ControlSocketAddress {
-  instance: string; section: string; host?: string; rig?: string; pod?: string; agent?: string; spec?: string; mission?: string; slice?: string; path: string;
+  instance: string; section: string; host?: string | undefined; rig?: string | undefined; pod?: string | undefined; agent?: string | undefined; spec?: string | undefined; mission?: string; slice?: string; path: string;
 }
 /** The control socket's answer to `state`: what the screen shows and whether a drill is still resolving. */
 export interface ControlSocketState {

@@ -43,7 +43,7 @@ export interface MissionDataResponse {
 export interface MissionUnavailable {
   unavailable: true;
   error: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 async function fetchMission(missionId: string, hostId: string): Promise<MissionDataResponse | MissionUnavailable> {

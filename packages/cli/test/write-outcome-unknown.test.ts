@@ -36,8 +36,8 @@ afterEach(async () => {
 });
 
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
-async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string; path?: string }> }> {
-  const received: Array<{ method?: string; path?: string }> = [];
+async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string | undefined; path?: string | undefined }> }> {
+  const received: Array<{ method?: string | undefined; path?: string | undefined }> = [];
   const server = createServer((req) => {
     req.resume();
     req.on("end", () => {

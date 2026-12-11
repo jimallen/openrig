@@ -53,7 +53,7 @@ export interface CredentialProtection {
 }
 
 export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, protection?: CredentialProtection,
-  options?: { trustLoopback?: boolean; redirectPolicy?: RedirectPolicy; retryBudgetMs?: number }): typeof fetch {
+  options?: { trustLoopback?: boolean; redirectPolicy?: RedirectPolicy | undefined; retryBudgetMs?: number | undefined }): typeof fetch {
   if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
     const protectedFetch = protection.protectFetch(transport, protection.ownership);
     return options?.redirectPolicy ? redirectPolicyFetch(protectedFetch, options.redirectPolicy) : protectedFetch;

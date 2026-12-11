@@ -24,7 +24,7 @@ export interface WakeArgs {
   question: string;
   token: string;
   runtime: Vendor;
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
 }
 
 export interface WakeOutcome {
@@ -34,9 +34,9 @@ export interface WakeOutcome {
   /** true when the wake process exited non-zero (bad token / missing binary /
    *  auth fail) — an honest failure, NOT a successful empty answer. */
   failed?: boolean;
-  code?: number;
+  code?: number | undefined;
   message?: string;
-  advisory?: string;
+  advisory?: string | undefined;
 }
 
 /** Default bounded wake timeout — long enough for a real recall, short enough

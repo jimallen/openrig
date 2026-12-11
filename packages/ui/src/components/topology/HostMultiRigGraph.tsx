@@ -141,8 +141,8 @@ export function HostMultiRigGraph(): JSX.Element {
       nodeCount: number;
       runningCount: number;
       /** Slice 15 — terminal-active count piped through from PsEntry. */
-      activeCount?: number;
-      podCount?: number;
+      activeCount?: number | undefined;
+      podCount?: number | undefined;
       isExpanded: boolean;
       childNodes: Node[];
       childEdges: Edge[];

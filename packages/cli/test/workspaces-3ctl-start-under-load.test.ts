@@ -7,12 +7,12 @@ import { realDeps } from "../src/commands/daemon.js";
 import { startDaemon, STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
 interface ExecMockState {
-  launchctl?: (args: readonly string[] | undefined) => string;
-  ps?: (args: readonly string[] | undefined) => string;
+  launchctl?: ((args: readonly string[] | undefined) => string) | undefined;
+  ps?: ((args: readonly string[] | undefined) => string) | undefined;
 }
 
 const execMock: ExecMockState = {};
-const fetchMock: { handler?: (url: string, init?: RequestInit) => Promise<Response> } = {};
+const fetchMock: { handler?: ((url: string, init?: RequestInit) => Promise<Response>) | undefined } = {};
 
 vi.mock("node:child_process", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:child_process")>();

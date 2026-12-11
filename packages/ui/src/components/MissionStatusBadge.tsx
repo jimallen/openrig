@@ -27,7 +27,7 @@ export type MissionStatus =
 
 export interface MissionStatusBadgeProps {
   status: MissionStatus;
-  label?: string;
+  label?: string | undefined;
   className?: string;
   testId?: string;
 }

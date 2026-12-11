@@ -32,7 +32,7 @@ export interface HcDeliveryTarget { terminalAddress: string; guardIdentity: Node
 export interface CodexPasteInput {
   /** The paste and the Enter, as one core call. `ifStatus`: hc types only if the seat's status is exactly this, else refuses with
    *  `status_mismatch`. */
-  submitText(seat: string, text: string, options?: { ifStatus?: "working"; target?: HcDeliveryTarget }): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
+  submitText(seat: string, text: string, options?: { ifStatus?: "working"; target?: HcDeliveryTarget | undefined }): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
   sendKeys(seat: string, keys: string[], target?: HcDeliveryTarget): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
 }
 

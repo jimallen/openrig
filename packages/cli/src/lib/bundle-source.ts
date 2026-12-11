@@ -290,7 +290,7 @@ export function rigSpecName(specPath: string): string | undefined {
 }
 
 export interface BundleLinkOptions {
-  host?: string;
+  host?: string | undefined;
   output?: string;
   name?: string;
   bundleVersion?: string;
@@ -299,7 +299,7 @@ export interface BundleLinkOptions {
   runtime?: string;
   minDaemonVersion?: string;
   minCliVersion?: string;
-  includePackages?: string[];
+  includePackages?: string[] | undefined;
   contextPack?: string[];
   projectDir?: string;
   allowDrift?: boolean;

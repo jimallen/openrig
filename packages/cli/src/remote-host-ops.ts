@@ -48,7 +48,7 @@ export async function runRemoteHttpOp(
   deps: RemoteHostDeps,
   // OPR.0.4.6.MH4 — optional per-call deadline (additive; absent = the
   // DaemonClient default). Every remote call site names its own budget.
-  opts: { json?: boolean; timeoutMs?: number },
+  opts: { json?: boolean; timeoutMs?: number | undefined },
 ): Promise<RemoteOpResult> {
   const loader = deps.hostRegistryLoader ?? loadHostRegistry;
   const registry = loader();

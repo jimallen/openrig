@@ -39,7 +39,7 @@ export function SkillDetailPage({
   fileToken,
 }: {
   skillToken: string;
-  fileToken?: string | null;
+  fileToken?: string | null | undefined;
 }): JSX.Element {
   const { data: skills = [], isLoading } = useLibrarySkills();
   const skillId = librarySkillIdFromToken(skillToken);

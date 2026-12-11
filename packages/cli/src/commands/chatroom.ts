@@ -22,7 +22,7 @@ export interface HcRunResult {
   stdout: string;
   stderr: string;
   /** Set when `hc` could not be started at all (not installed, not executable). */
-  spawnError?: string;
+  spawnError?: string | undefined;
 }
 
 /** The seams the dedicated-terminal watch uses: the `hc` CLI and the argv that re-runs this CLI. */

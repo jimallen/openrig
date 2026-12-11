@@ -1,6 +1,6 @@
 export interface SetupPromptInput {
   name: string;
-  summary?: string;
+  summary?: string | undefined;
   sourcePath: string;
 }
 

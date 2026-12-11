@@ -39,10 +39,10 @@ export function clawdGrid(): ClawdPixel[][] {
 
 export interface MarkSeg {
   text: string;
-  token?: Token;
+  token?: Token | undefined;
   bold?: boolean;
   /** background token for half/quadrant cells whose lower/other half differs */
-  bg?: Token;
+  bg?: Token | undefined;
 }
 
 /** FAITHFUL form — 16 cells x 8 rows of half-blocks (▀ paints the top pixel

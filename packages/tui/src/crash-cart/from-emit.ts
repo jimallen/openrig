@@ -27,11 +27,11 @@ export interface CrashCartRenderOpts {
   /** B1 ROUND 2 — the live fleet-restore lifecycle surface (progress while running, rollup + triage
    *  when done). Set by main.ts as the operator-owned lifecycle polls; takes precedence over the
    *  cockpit while present, so the operator sees progress and the triage list rather than a bare refresh. */
-  restore?: RestoreLifecycleVM;
+  restore?: RestoreLifecycleVM | undefined;
   /** B1 ROUND 10 — the ⏎ confirm banner (non-zero-generation restore). Rendered IN the cockpit where the
    *  operator looks; ViewState.notice is NOT rendered in the daemon-down cockpit, so the confirm was
    *  invisible (first ⏎ appeared to do nothing). Present ⇔ pendingRestoreConfirm. */
-  confirm?: string;
+  confirm?: string | undefined;
 }
 
 function guidanceStatusOf(value: unknown): number | undefined {

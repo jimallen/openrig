@@ -57,7 +57,7 @@ export interface SessionMeta {
   cwd: string | null;
   sessionId: string | null;
   /** Free-form additional fields the runtime emitted; not load-bearing. */
-  raw?: Record<string, unknown>;
+  raw?: Record<string, unknown> | undefined;
 }
 
 /**

@@ -35,9 +35,9 @@ const STATIC_TERMINAL_GEOMETRY: CSSProperties = {
 
 interface SessionPreviewPaneProps {
   sessionName: string;
-  lines?: number;
+  lines?: number | undefined;
   paused?: boolean;
-  testIdPrefix?: string;
+  testIdPrefix?: string | undefined;
   variant?: "default" | "compact-terminal";
 }
 

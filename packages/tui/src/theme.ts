@@ -71,12 +71,12 @@ const PALETTE: Record<Token, [[number, number, number], number, number]> = {
 
 export interface Style {
   /** wrap text in the token's SGR (plus bold/inverse); identity in "none" mode */
-  paint(token: Token, text: string, opts?: { bold?: boolean; inverse?: boolean; bg?: Token; blink?: boolean }): string;
+  paint(token: Token, text: string, opts?: { bold?: boolean | undefined; inverse?: boolean | undefined; bg?: Token | undefined; blink?: boolean }): string;
   readonly mode: ColorMode;
 }
 
 export function createStyle(mode: ColorMode = detectColorMode()): Style {
-  function open(token: Token, opts?: { bold?: boolean; inverse?: boolean; bg?: Token; blink?: boolean }): string {
+  function open(token: Token, opts?: { bold?: boolean | undefined; inverse?: boolean | undefined; bg?: Token | undefined; blink?: boolean }): string {
     if (mode === "none") return "";
     const parts: string[] = [];
     if (opts?.bold) parts.push("1");

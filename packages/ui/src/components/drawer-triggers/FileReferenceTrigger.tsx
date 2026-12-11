@@ -8,8 +8,8 @@ import type { JSX } from "react";
 interface FileReferenceTriggerProps {
   data: FileViewerData;
   children: ReactNode;
-  className?: string;
-  style?: CSSProperties;
+  className?: string | undefined;
+  style?: CSSProperties | undefined;
   testId?: string;
 }
 

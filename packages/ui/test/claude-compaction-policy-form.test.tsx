@@ -135,7 +135,7 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
   });
 
   it("HG-9: submit POSTs each key to /api/config/:key with the user's value", async () => {
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
     mockFetch.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
       if (init?.method === "POST") {
@@ -200,7 +200,7 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
   });
 
   it("HG-9: threshold validation rejects out-of-range values without issuing POSTs", async () => {
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
     mockFetch.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
       return Promise.resolve(jsonResponse(makeSettingsResponse()));

@@ -91,7 +91,7 @@ export function inferCatalogProject(
   reader: CatalogReader,
   catalogPath: string,
   required: ProjectReadError,
-  signals: { rigName?: string | null; cwd?: string | null },
+  signals: { rigName?: string | null; cwd?: string | null | undefined },
   warnings: string[],
 ): { id: string; root: string; selectedBy: CatalogInferenceBasis } {
   const claims = new Map<string, string[]>();

@@ -18,8 +18,8 @@ interface GroupJRow {
   target: string;
   /** Optional custom setup for multi-request routes (like walk or cross-host whoami). */
   configure: (responses: Record<string, AnswerSpec>, status: number, body: unknown, f: Fixtures) => void;
-  forbiddenAfter?: string[];
-  expectedPartial?: Record<string, unknown>;
+  forbiddenAfter?: string[] | undefined;
+  expectedPartial?: Record<string, unknown> | undefined;
 }
 
 const GUIDED_STATUSES = [200, 201, 307, 403, 503] as const;

@@ -24,13 +24,13 @@ interface CaptureOpts {
   rig?: string;
   pod?: string;
   lines?: string;
-  host?: string;
+  host?: string | undefined;
   json?: boolean;
   historyPlusPane?: boolean;
   /** --lines was given on the command line (not the "20" default). */
   linesGiven?: boolean;
   /** Set when --lines N was given (and --history-plus-pane wasn't): the output is cut to the last N lines. */
-  exactLines?: number;
+  exactLines?: number | undefined;
 }
 
 /**

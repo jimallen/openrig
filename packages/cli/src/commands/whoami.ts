@@ -33,7 +33,7 @@ import { hcCoreListeningSync } from "../hc-core-probe.js";
 interface WhoamiCliOptions {
   nodeId?: string;
   session?: string;
-  host?: string;
+  host?: string | undefined;
   allHosts?: boolean;
   hosts?: string;
   json?: boolean;
@@ -875,7 +875,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
 
 /** The exact command that lists every peer, for the same identity this call resolved. From the origin of an SSH
  *  `--host` call it also names that host, and the identity the remote resolved when none was asked for. */
-function allPeersCommand(opts: WhoamiCliOptions, origin?: { hostId: string; resolvedNodeId?: string }): string {
+function allPeersCommand(opts: WhoamiCliOptions, origin?: { hostId: string; resolvedNodeId?: string | undefined }): string {
   const parts = ["rig", "whoami", "--json", "--all-peers"];
   if (origin) parts.push("--host", shellQuote(origin.hostId));
   if (opts.nodeId) parts.push("--node-id", shellQuote(opts.nodeId));

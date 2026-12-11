@@ -127,6 +127,18 @@ describe("DaemonClient", () => {
     });
   });
 
+  it("preserves body and content-type behavior for empty and JSON requests", async () => {
+    const client = new DaemonClient(baseUrl);
+    expect((await client.post("/api/echo-raw")).data).toEqual({ body: "" });
+    expect((await client.post("/api/echo-raw", null)).data).toEqual({
+      contentType: "application/json",
+      body: "null",
+    });
+    expect(JSON.parse((await client.postExpectText("/api/echo-raw")).data)).toEqual({ body: "" });
+    expect((await client.put("/api/rigs")).data).toEqual({ method: "PUT", path: "/api/rigs", body: null });
+    expect((await client.delete("/api/rigs")).data).toEqual({ method: "DELETE", path: "/api/rigs", body: null });
+  });
+
   // Test 4: Client handles connection refused -> throws DaemonConnectionError
   it("connection refused throws DaemonConnectionError", async () => {
     const client = new DaemonClient("http://localhost:1");

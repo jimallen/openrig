@@ -35,7 +35,7 @@ const TEXT_LIKE_EXTENSIONS = new Set([".md", ".txt", ".log", ".yaml", ".yml", ".
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
 const DOWNLOAD_ONLY_EXTENSIONS = new Set([".zip", ".tar", ".gz", ".pdf", ".mp4", ".webm", ".mov"]);
 
-function isUnavailable(data: unknown): data is { unavailable: true; error: string; hint?: string } {
+function isUnavailable(data: unknown): data is { unavailable: true; error: string; hint?: string | undefined } {
   return Boolean(data && typeof data === "object" && "unavailable" in (data as Record<string, unknown>));
 }
 

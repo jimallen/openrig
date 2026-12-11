@@ -63,9 +63,9 @@ interface AgentRow {
   status: string;
   startupStatus: string | null;
   contextUsage?: NodeInventoryEntry["contextUsage"] | null;
-  agentActivity?: TopologyActivityBaseline["agentActivity"];
+  agentActivity?: TopologyActivityBaseline["agentActivity"] | undefined;
   currentQitems?: TopologyActivityBaseline["currentQitems"];
-  terminalActive?: boolean | null;
+  terminalActive?: boolean | null | undefined;
   hasAssignedWork?: boolean;
   pendingWorkCount?: number;
   activityRing?: TopologyActivityVisual;

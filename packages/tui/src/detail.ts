@@ -12,10 +12,10 @@ import type { Token } from "./theme.js";
 
 export interface ContentLine {
   text: string;
-  action?: Action;
-  zones?: Array<{ start: number; end: number; action: Action }>;
+  action?: Action | undefined;
+  zones?: Array<{ start: number; end: number; action: Action }> | undefined;
   /** Explicit semantic paint runs. Their plain text must equal `text`. */
-  segs?: Array<{ text: string; token?: Token; bold?: boolean; bg?: Token; inverse?: boolean }>;
+  segs?: Array<{ text: string; token?: Token | undefined; bold?: boolean; bg?: Token | undefined; inverse?: boolean }> | undefined;
 }
 
 function escapeControlChars(text: string): string {
@@ -76,14 +76,14 @@ export interface Field {
   label: string;
   value: string;
   /** clicking the row dispatches this (rendered with the standard affordance) */
-  link?: Action;
+  link?: Action | undefined;
 }
 
 export interface Section {
   title?: string;
   fields?: Field[];
   /** pre-built lines (lists, tables) that already follow the vocabulary */
-  lines?: ContentLine[];
+  lines?: ContentLine[] | undefined;
 }
 
 function pad(text: string, width: number): string {

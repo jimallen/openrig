@@ -50,7 +50,7 @@ import type { JSX } from "react";
 
 interface SeatOverviewTableProps {
   data: NodeDetailData;
-  activityVisual?: TopologyActivityVisual | null;
+  activityVisual?: TopologyActivityVisual | null | undefined;
 }
 
 interface ColumnField {

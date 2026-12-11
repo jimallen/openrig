@@ -212,7 +212,7 @@ export interface ActivityRollup {
 }
 
 export function computeActivityRollup(
-  items: Array<{ activity: AgentActivitySummary | null | undefined; terminalActive?: boolean | null }>,
+  items: Array<{ activity: AgentActivitySummary | null | undefined; terminalActive?: boolean | null | undefined }>,
 ): ActivityRollup {
   const rollup: ActivityRollup = { working: 0, idle: 0, needsInput: 0, needsInputHookGrade: 0, unknown: 0, total: items.length };
   for (const item of items) {

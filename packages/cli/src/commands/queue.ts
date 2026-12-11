@@ -87,7 +87,7 @@ export type VerifiedDeliveryResult = GatewayDeliveryResult | TerminalDeliveryRes
 export interface DeliveryVerifyTarget {
   destinationSession?: string;
   /** false when the create passed --no-nudge: no wake was requested, so none is awaited. */
-  nudge?: boolean;
+  nudge?: boolean | undefined;
 }
 
 type QueueRow = Record<string, unknown>;
@@ -319,8 +319,8 @@ export async function waitForDeliveryOutcome(
 interface QueueClientOptions {
   attemptWhenProbeUnconfirmed?: boolean;
   /** D14 — names the cross-host target in transport-failure output. */
-  hostContext?: string;
-  json?: boolean;
+  hostContext?: string | undefined;
+  json?: boolean | undefined;
 }
 
 async function withClient<T>(
@@ -607,8 +607,8 @@ function isRecordWithStringBody(v: unknown): v is Record<string, unknown> & { bo
 // stdinReader is dependency-injected so tests can swap it without touching
 // process.stdin. Default reads UTF-8 from process.stdin until EOF.
 export interface ResolveBodyOpts {
-  body?: string;
-  bodyFile?: string;
+  body?: string | undefined;
+  bodyFile?: string | undefined;
 }
 
 export async function defaultStdinReader(): Promise<string> {
@@ -753,7 +753,7 @@ function extractRigName(sessionName: string): string | undefined {
  * structured ambiguity error, never a silent precedence pick.
  */
 export type QueueHostResolution =
-  | { ok: true; destination: string; hostId?: string }
+  | { ok: true; destination: string; hostId?: string | undefined }
   | { ok: false; error: string; message: string };
 
 export function resolveQueueHostDestination(

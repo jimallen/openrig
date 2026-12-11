@@ -15,7 +15,7 @@ export interface ConnectionsRead {
     /** #192: absent from daemons that predate the channel map. */
     channelMap?: Array<{ match: string | null; channel: string | null }> };
   running: { state: string; activatedAt: string | null; outboundReady: boolean | null; inboundReady: boolean | null; inboundState: string; applied: string;
-    inboundDelivery?: string | null; inboundEventsMissingSince?: string | null };
+    inboundDelivery?: string | null | undefined; inboundEventsMissingSince?: string | null | undefined };
   state: string; nextAction: string;
   verification: { state: string; at: string | null; actor: string | null };
   registry: { state: string; path: string | null };

@@ -43,7 +43,7 @@ interface TerminalPreviewPopoverProps {
   rigId: string | null | undefined;
   logicalId: string;
   sessionName: string | null | undefined;
-  reducedMotion?: boolean;
+  reducedMotion?: boolean | undefined;
   wrapperClassName?: string;
   buttonClassName?: string;
   popoverClassName?: string;

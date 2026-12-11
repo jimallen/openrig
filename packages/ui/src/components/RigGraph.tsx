@@ -176,10 +176,12 @@ export function RigGraph({
       const kind = (edge as { data?: { kind?: string } }).data?.kind ??
         (edge as { label?: string }).label ?? "delegates_to";
       const styleResult = getEdgeStyle(kind);
+      const edgeWithoutClass = { ...edge };
+      delete edgeWithoutClass.className;
       return {
-        ...edge,
+        ...edgeWithoutClass,
         ...styleResult,
-        className: shouldAnimate ? "edge-draw-in" : undefined,
+        ...(shouldAnimate ? { className: "edge-draw-in" } : {}),
         style: {
           ...styleResult.style,
           animationDelay: shouldAnimate ? `${Math.min(rawNodes.length * 50 + 100, 2000)}ms` : undefined,

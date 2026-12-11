@@ -49,7 +49,7 @@ function openrigHome(): string {
 
 /** Read daemon.json returning the FULL record incl. `db` (loadCrashCartDiscovery needs the db path;
  *  the detector's readDaemonJson omits it). */
-function readDaemonJsonWithDb(home: string): { pid: number; port: number; host?: string; db: string } | undefined {
+function readDaemonJsonWithDb(home: string): { pid: number; port: number; host?: string | undefined; db: string } | undefined {
   const p = join(home, "daemon.json");
   // workspaces-o9o.160: the record's pid decides whether the cart refuses and its db which database it copies, so it is read
   // under the credential rule. A record the rule refuses (a link, another user's file) is a refusal naming the fix, never used.
@@ -85,7 +85,7 @@ function existsOrThrow(path: string): boolean {
  * that names no daemon gets the no-daemon address, and the returned fetch never sends to it: its probe reads as refused.
  */
 export function crashCartDaemonTarget(
-  recorded: { host?: string; port: number } | undefined,
+  recorded: { host?: string | undefined; port: number } | undefined,
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
 ): { openrigUrl: string; fetch: (url: string, init?: { signal?: AbortSignal }) => Promise<Response> } {
   const target = resolveHomeDaemon({
@@ -107,7 +107,7 @@ export function crashCartDaemonTarget(
   return { openrigUrl, fetch: guarded };
 }
 
-async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance?: CrashCartGuidance }> {
+async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance?: CrashCartGuidance | undefined }> {
   const cc = await import("@openrig/daemon/crash-cart");
   const home = openrigHome();
   // workspaces-o9o.181: the one resolver says which daemon this home means (OPENRIG_URL, its daemon.json, its configured

@@ -22,7 +22,7 @@ import { FileLink } from "../ui/FileLink.js";
 import { EmptyState } from "../ui/empty-state.js";
 import type { JSX } from "react";
 
-function isUnavailable(data: unknown): data is { unavailable: true; error: string; hint?: string } {
+function isUnavailable(data: unknown): data is { unavailable: true; error: string; hint?: string | undefined } {
   return Boolean(data && typeof data === "object" && "unavailable" in (data as Record<string, unknown>));
 }
 

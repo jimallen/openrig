@@ -56,7 +56,7 @@ export interface SteeringPayload {
 export interface SteeringUnavailable {
   unavailable: true;
   error: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 async function fetchSteering(): Promise<SteeringPayload | SteeringUnavailable> {

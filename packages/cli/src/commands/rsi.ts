@@ -2,7 +2,7 @@ import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { Command } from "commander";
 
 export interface RsiDeps {
-  run?: (command: string, args: string[]) => Pick<SpawnSyncReturns<Buffer>, "status" | "error">;
+  run?: (command: string, args: string[]) => Pick<SpawnSyncReturns<Buffer>, "status"> & { error?: SpawnSyncReturns<Buffer>["error"] };
 }
 
 const realRun: NonNullable<RsiDeps["run"]> = (command, args) => spawnSync(command, args, { stdio: "inherit" });

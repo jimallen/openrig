@@ -201,7 +201,7 @@ export interface CopyPlan {
 export type PlanResult = { ok: true; plan: CopyPlan } | { ok: false; error: string; code: string };
 
 export interface PlanDeps {
-  registryLoader?: typeof loadHostRegistry;
+  registryLoader?: typeof loadHostRegistry | undefined;
 }
 
 function resolveRemoteSide(hostId: string, rawPath: string, deps: PlanDeps): { ok: true; side: CopySide } | { ok: false; error: string; code: string } {
@@ -227,7 +227,7 @@ function resolveRemoteSide(hostId: string, rawPath: string, deps: PlanDeps): { o
 
 /** Validate the whole invocation — EVERY rejection here happens before any
  *  spawn (the fail-closed set; spawn-spy-asserted in tests). */
-export function planFileCopy(rawSrc: string, rawDst: string, opts: { dryRun?: boolean } & PlanDeps = {}): PlanResult {
+export function planFileCopy(rawSrc: string, rawDst: string, opts: { dryRun?: boolean | undefined } & PlanDeps = {}): PlanResult {
   // Use one registry snapshot for both classification and validation. A remote
   // choice must never turn into a local copy after a later resolution error.
   let registry: ReturnType<typeof loadHostRegistry> | undefined;
@@ -295,8 +295,8 @@ export interface FileCopyResult {
   stdout: string;
   stderr: string;
   /** Parsed from rsync --stats when available. */
-  bytesTransferred?: number;
-  filesTransferred?: number;
+  bytesTransferred?: number | undefined;
+  filesTransferred?: number | undefined;
   hint?: string;
 }
 
@@ -311,7 +311,7 @@ const CONNECTION_FAILURE_PATTERNS = [
   /operation timed out/i,
 ];
 
-function parseStats(stdout: string): { bytesTransferred?: number; filesTransferred?: number } {
+function parseStats(stdout: string): { bytesTransferred?: number | undefined; filesTransferred?: number | undefined } {
   const bytes = /Total transferred file size:\s*([\d,.]+)\s*(?:bytes|B)\b/i.exec(stdout);
   const files = /Number of (?:regular )?files transferred:\s*([\d,.]+)/i.exec(stdout);
   const num = (m: RegExpMatchArray | null) => (m ? Number(m[1]!.replace(/[,.](?=\d{3})/g, "").replace(/,/g, "")) : undefined);

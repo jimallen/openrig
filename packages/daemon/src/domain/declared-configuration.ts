@@ -23,9 +23,9 @@ export interface DeclaredConfigurations {
 }
 
 export interface DeclaredConfigurationChoice {
-  preset?: string;
-  seats?: string[];
-  runtime?: string;
+  preset?: string | undefined;
+  seats?: string[] | undefined;
+  runtime?: string | undefined;
 }
 
 export interface ChosenConfiguration {

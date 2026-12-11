@@ -24,11 +24,11 @@ export type { DaemonEndpoint } from "@openrig/daemon/daemon-endpoint";
 export interface OwnDaemonEndpointInput {
   port: number;
   /** The bind host the daemon is (or will be) given: --host, daemon.host from the config file, or OPENRIG_BIND_HOST. */
-  bindHost?: string;
+  bindHost?: string | undefined;
   /** This host's interface addresses; production reads os.networkInterfaces(). */
   interfaces?: readonly { address: string; internal: boolean }[];
   /** OPENRIG_TEST_LISTENER as the daemon will see it; production reads the environment. */
-  testListener?: string;
+  testListener?: string | undefined;
   /** The account's home (the OS's, not $HOME) and this OpenRig home; production reads both. */
   userHome?: string;
   openrigHome?: string;

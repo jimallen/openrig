@@ -44,15 +44,15 @@ import type { Action, AgentRow, FleetSnapshot, LoadState, RecentTransitionSnap, 
 interface ContentLine {
   text: string;
   /** dispatched when this line is clicked (open/navigate class only) */
-  action?: Action;
+  action?: Action | undefined;
   /** sub-line click zones (content-relative indices); matched before `action`.
    * BR-9: zone actions are drive-structure only (lifecycle + navigation). */
-  zones?: Array<{ start: number; end: number; action: Action }>;
+  zones?: Array<{ start: number; end: number; action: Action }> | undefined;
   /** workspaces-i2k: clickable by mouse only, never a keyboard selection target (the scroll indicator): the selection stays on a
    *  shown content row, the marker is never drawn into this line, and Enter never acts on it. */
   mouseOnly?: boolean;
   /** slice-17: token segments for canvas-rendered rows (graph view) */
-  segs?: Array<{ text: string; token?: import("./theme.js").Token; bold?: boolean; bg?: import("./theme.js").Token }>;
+  segs?: Array<{ text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined }> | undefined;
 }
 
 function pad(text: string | number | null | undefined, width: number): string {
@@ -1457,9 +1457,9 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
 
 export interface RenderOptions {
   /** Independent endpoint chosen for a standalone TUI after a collision. */
-  controlSocketPath?: string;
+  controlSocketPath?: string | undefined;
   /** First visit: preserve the prior frame with its original label and no effect targets. */
-  previousPage?: { state: ViewState; snapshot: FleetSnapshot };
+  previousPage?: { state: ViewState; snapshot: FleetSnapshot } | undefined;
   startup?: StartupState;
   /** I5 — the live command context (from the C3 detector); default "standard". */
   commandContext?: string;
@@ -1492,13 +1492,13 @@ export interface RenderOptions {
   daemonEvidence?: DaemonUnverifiedEvidence;
   /** B1 ROUND 2 — the live fleet-restore lifecycle; when present it renders (progress → rollup+triage)
    *  and takes precedence over the cockpit, so restore progress and the triage list are visible. */
-  restore?: RestoreLifecycleVM;
+  restore?: RestoreLifecycleVM | undefined;
   /** B1 ROUND 3 (HIGH-2) — vertical scroll offset into the restore content, so a triage list longer
    *  than the viewport stays keyboard-walkable (the shell reports contentMaxOffset for clamping). */
   restoreScroll?: number;
   /** B1 ROUND 10 — the ⏎ confirm banner text (non-zero-generation restore). Rendered IN the cockpit so
    *  the confirm is visible where the operator looks (ViewState.notice is not shown in the cockpit). */
-  confirm?: string;
+  confirm?: string | undefined;
 }
 
 /** replace ONE character at a plain-text position inside a token-segment row
@@ -1826,7 +1826,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
 // standard explorer│content shell — the LEDGER-FED explorer on the left (honestly marked), the
 // approved content on the right. Mirrors renderPulseScreen's split; content segs paint via the normal
 // split-pane path (stylize │ branch), so no full-width bypass. All rails live in the content builders.
-type PaneContentLine = { text: string; action?: Action; segs?: Array<{ text: string; token?: Token; bold?: boolean; bg?: Token; inverse?: boolean }> };
+type PaneContentLine = { text: string; action?: Action | undefined; segs?: Array<{ text: string; token?: Token | undefined; bold?: boolean; bg?: Token | undefined; inverse?: boolean }> | undefined };
 
 /** Word-wrap long content lines to the pane width with a hanging indent, so nothing is silently
  *  clipped off the right edge. Used ONLY where the content is short enough to afford the extra rows

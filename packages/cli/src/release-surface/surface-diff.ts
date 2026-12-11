@@ -231,9 +231,9 @@ function defaultFrom(repoRoot: string, to: string): string {
 }
 
 export function generateSurfaceDiff(opts: {
-  from?: string;
-  to?: string;
-  cwd?: string;
+  from?: string | undefined;
+  to?: string | undefined;
+  cwd?: string | undefined;
   repoRoot?: string;
 }): SurfaceDiff {
   const repoRoot = opts.repoRoot ?? resolveRepoRoot(opts.cwd ?? process.cwd());

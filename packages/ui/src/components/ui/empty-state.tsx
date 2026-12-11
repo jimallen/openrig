@@ -21,7 +21,7 @@ export interface EmptyStateProps {
   testId?: string;
 }
 
-function ActionButton({ action, testId }: { action: EmptyStateAction; testId?: string }) {
+function ActionButton({ action, testId }: { action: EmptyStateAction; testId?: string | undefined }) {
   const cls =
     "inline-flex items-center px-3 py-1 border border-on-surface bg-surface-lowest font-mono text-[10px] uppercase hover:bg-surface-low";
   if (action.href) {

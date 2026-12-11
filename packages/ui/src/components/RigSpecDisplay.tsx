@@ -23,7 +23,7 @@ interface MemberInfo {
 }
 
 interface RigSpecDisplayProps {
-  review?: RigSpecReview | null;
+  review?: RigSpecReview | null | undefined;
   yaml: string;
   testIdPrefix?: string;
   yamlTestId?: string;

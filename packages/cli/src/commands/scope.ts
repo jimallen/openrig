@@ -1122,7 +1122,7 @@ function buildAuditCommand(): Command {
         const sliceResults: Array<{
           name: string;
           result: ReturnType<typeof classifyScopeItem>;
-          attestations?: AttestationLineage;
+          attestations?: AttestationLineage | undefined;
         }> = [];
 
         if (fs.existsSync(slicesDir)) {

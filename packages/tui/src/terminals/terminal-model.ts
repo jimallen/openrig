@@ -32,7 +32,7 @@ export interface TerminalPreview {
 
 export interface TerminalRead {
   catalog: TerminalEntry[];
-  catalogLoaded?: boolean;
+  catalogLoaded?: boolean | undefined;
   daemonTarget?: string;
   preview: TerminalPreview | null;
   error?: string;

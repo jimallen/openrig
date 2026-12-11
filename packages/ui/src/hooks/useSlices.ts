@@ -60,7 +60,7 @@ export interface SliceListResponse {
 export interface SlicesUnavailable {
   unavailable: true;
   error: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 export interface BoundToWorkflowFilter {

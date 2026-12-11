@@ -48,7 +48,7 @@ function item(qitemId: string, hostId?: string): AttentionQueueItem {
 
 describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-1)", () => {
   it("zero-config (aggregated=false): today's endpoint, bare-array wire, hosts normalized empty; no bearer, local-relative URL only", async () => {
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
     vi.stubGlobal("fetch", ((url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
       return Promise.resolve(new Response(JSON.stringify([item("q-1")]), { status: 200, headers: { "Content-Type": "application/json" } }));
@@ -63,7 +63,7 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
   });
 
   it("aggregated=true: polls the local aggregate endpoint (still relative, still bearer-free) and returns items + per-host statuses", async () => {
-    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
     vi.stubGlobal("fetch", ((url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
       return Promise.resolve(new Response(

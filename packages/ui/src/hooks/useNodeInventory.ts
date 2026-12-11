@@ -68,7 +68,7 @@ export interface NodeInventoryEntry {
     fresh: boolean;
     totalInputTokens?: number | null;
     totalOutputTokens?: number | null;
-  };
+  } | undefined;
   // PL-019: agent activity attached daemon-side via attachAgentActivity.
   agentActivity?: AgentActivitySummary | null;
   // PL-019: in-progress qitems joined daemon-side on node-detail responses.

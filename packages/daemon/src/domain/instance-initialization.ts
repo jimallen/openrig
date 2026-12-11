@@ -19,10 +19,10 @@ import {
 
 export interface OpenRigInstanceInitializationOptions {
   home: string;
-  workspaceRoot?: string;
-  contextRoot?: string;
-  skillsRoot?: string;
-  topologyRoot?: string;
+  workspaceRoot?: string | undefined;
+  contextRoot?: string | undefined;
+  skillsRoot?: string | undefined;
+  topologyRoot?: string | undefined;
   dryRun?: boolean;
   fs: InitializationFsOps;
   /** When given, a home that is the user's home or above it is refused before anything is written, and the

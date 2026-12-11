@@ -91,7 +91,7 @@ export interface GcPolicy extends RemovalPolicy {
   /** Only the trees this seat owns (workspaces-2kk9 U3, `--owner`): its session name or node id, as seatOwnsTree matches it. */
   owner?: string;
   /** Recheck the sweep's owner-gone verdict, including its 24-hour and ancestry bounds. */
-  ownerGone?: boolean;
+  ownerGone?: boolean | undefined;
   /** Sweep this live seat's OWN merged worktrees (workspaces-re00, `--self`), lifting owner-present ONLY when the marker names this seat and no other live seat. Mutually exclusive with `owner` and `ownerGone`. */
   self?: SelfSeatIdentity;
 }

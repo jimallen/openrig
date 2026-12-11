@@ -8,9 +8,9 @@ import type { JSX } from "react";
 export interface RuntimeMarkProps {
   runtime: string | null | undefined;
   size?: "xs" | "sm" | "md" | "lg";
-  className?: string;
-  title?: string;
-  decorative?: boolean;
+  className?: string | undefined;
+  title?: string | undefined;
+  decorative?: boolean | undefined;
 }
 
 export type OperatorMood = "cool" | "urgent" | "calm";
@@ -79,7 +79,7 @@ function glyphA11y(title: string, decorative?: boolean) {
   return decorative ? { "aria-hidden": true } : { "aria-label": title, role: "img" as const };
 }
 
-function ClaudeGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function ClaudeGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className} shapeRendering="crispEdges">
       <rect x="3" y="2" width="10" height="8" fill="#ad6755" />
@@ -94,7 +94,7 @@ function ClaudeGlyph({ className, title, decorative }: { className?: string; tit
   );
 }
 
-function CodexGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function CodexGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <circle cx="8" cy="8" r="5.7" fill="#fafaf9" stroke="#0c0a09" strokeWidth="1.25" />
@@ -107,7 +107,7 @@ function CodexGlyph({ className, title, decorative }: { className?: string; titl
 // OPR.0.4.6.PI1 — the Pi coding agent mark: a pixel-simple lowercase pi on a
 // rounded tile, tinted the indigo family so it reads apart from Claude's clay
 // and Codex's mono circle at 16px.
-function PiGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function PiGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2" y="2" width="12" height="12" rx="2.4" fill="#5b6bb5" />
@@ -116,7 +116,7 @@ function PiGlyph({ className, title, decorative }: { className?: string; title: 
   );
 }
 
-function OmpGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function OmpGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="1" y="1" width="14" height="14" rx="3" fill="#8648ad" />
@@ -126,7 +126,7 @@ function OmpGlyph({ className, title, decorative }: { className?: string; title:
   );
 }
 
-function TerminalGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function TerminalGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2" y="3" width="12" height="10" fill="#1c1917" />
@@ -136,7 +136,7 @@ function TerminalGlyph({ className, title, decorative }: { className?: string; t
   );
 }
 
-function TmuxGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function TmuxGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M2.1 3.5c0-.8.6-1.4 1.4-1.4h9c.8 0 1.4.6 1.4 1.4v9c0 .8-.6 1.4-1.4 1.4h-9c-.8 0-1.4-.6-1.4-1.4z" fill="#3a3a39" />
@@ -146,7 +146,7 @@ function TmuxGlyph({ className, title, decorative }: { className?: string; title
   );
 }
 
-function VSCodeGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function VSCodeGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M12.5 2.4 6.8 6.7 3.9 4.5 2.4 5.7 5.2 8l-2.8 2.3 1.5 1.2 2.9-2.2 5.7 4.3 1.1-.5V2.9z" fill="#007acc" />
@@ -155,7 +155,7 @@ function VSCodeGlyph({ className, title, decorative }: { className?: string; tit
   );
 }
 
-function FileGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function FileGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M4 2.5h5.2L12 5.3v8.2H4z" fill="#f5f5f4" stroke="#78716c" strokeWidth="1" />
@@ -165,7 +165,7 @@ function FileGlyph({ className, title, decorative }: { className?: string; title
   );
 }
 
-function MarkdownGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function MarkdownGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M3 2.5h10v11H3z" fill="#fafaf9" stroke="#57534e" strokeWidth="0.9" />
@@ -175,7 +175,7 @@ function MarkdownGlyph({ className, title, decorative }: { className?: string; t
   );
 }
 
-function ConfigGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function ConfigGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M3 2.5h10v11H3z" fill="#eff6ff" stroke="#0369a1" strokeWidth="0.9" />
@@ -187,7 +187,7 @@ function ConfigGlyph({ className, title, decorative }: { className?: string; tit
   );
 }
 
-function CodeGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function CodeGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2.5" y="3" width="11" height="10" fill="#fafaf9" stroke="#292524" strokeWidth="0.9" />
@@ -197,7 +197,7 @@ function CodeGlyph({ className, title, decorative }: { className?: string; title
   );
 }
 
-function ScreenshotGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function ScreenshotGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2" y="3" width="12" height="10" fill="#fff7ed" stroke="#9a3412" strokeWidth="0.9" />
@@ -212,7 +212,7 @@ function ScreenshotGlyph({ className, title, decorative }: { className?: string;
   );
 }
 
-function ProofGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function ProofGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M3 2.8h10v10.4H3z" fill="#ecfdf5" stroke="#047857" strokeWidth="0.9" />
@@ -223,7 +223,7 @@ function ProofGlyph({ className, title, decorative }: { className?: string; titl
   );
 }
 
-function TranscriptGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function TranscriptGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2.5" y="3" width="11" height="10" fill="#1c1917" />
@@ -233,7 +233,7 @@ function TranscriptGlyph({ className, title, decorative }: { className?: string;
   );
 }
 
-function CommitGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function CommitGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M2.4 8h11.2" stroke="#064e3b" strokeWidth="1" strokeLinecap="square" />
@@ -243,7 +243,7 @@ function CommitGlyph({ className, title, decorative }: { className?: string; tit
   );
 }
 
-function FolderGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function FolderGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M2.3 5.1h4l1-1.5h6.4v8.8H2.3z" fill="#f5f5f4" stroke="#78716c" strokeWidth="0.9" />
@@ -252,7 +252,7 @@ function FolderGlyph({ className, title, decorative }: { className?: string; tit
   );
 }
 
-function SkillGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function SkillGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M3.2 2.8h7.1L13 5.5v7.7H3.2z" fill="#fffbeb" stroke="#92400e" strokeWidth="0.9" />
@@ -263,7 +263,7 @@ function SkillGlyph({ className, title, decorative }: { className?: string; titl
   );
 }
 
-function VideoGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function VideoGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2.5" y="3.6" width="8.4" height="8.8" fill="#eff6ff" stroke="#0369a1" strokeWidth="0.9" />
@@ -273,7 +273,7 @@ function VideoGlyph({ className, title, decorative }: { className?: string; titl
   );
 }
 
-function TraceGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function TraceGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2.7" y="2.7" width="10.6" height="10.6" fill="#fafaf9" stroke="#57534e" strokeWidth="0.9" />
@@ -283,7 +283,7 @@ function TraceGlyph({ className, title, decorative }: { className?: string; titl
   );
 }
 
-function OperatorGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function OperatorGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <span
       {...glyphA11y(title, decorative)}
@@ -303,7 +303,7 @@ function OperatorGlyph({ className, title, decorative }: { className?: string; t
   );
 }
 
-function UrgentOperatorGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function UrgentOperatorGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M4.2 4.2c.7-1.5 2-2.2 3.8-2.2 2.3 0 4.1 1.5 4.1 3.9v3.9c0 2-1.6 3.5-3.9 3.5S4.1 11.8 4.1 9.8z" fill="#f8fafc" stroke="#111827" strokeWidth="0.75" />
@@ -320,7 +320,7 @@ function UrgentOperatorGlyph({ className, title, decorative }: { className?: str
   );
 }
 
-function CalmOperatorGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function CalmOperatorGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <path d="M4.2 7.2c0-2.8 1.5-4.5 3.9-4.5s3.9 1.7 3.9 4.5v2.2c0 2.5-1.5 4-3.9 4s-3.9-1.5-3.9-4z" fill="#f8fafc" stroke="#111827" strokeWidth="0.75" />
@@ -332,7 +332,7 @@ function CalmOperatorGlyph({ className, title, decorative }: { className?: strin
   );
 }
 
-function UnknownGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean }) {
+function UnknownGlyph({ className, title, decorative }: { className?: string; title: string; decorative?: boolean | undefined }) {
   return (
     <svg viewBox="0 0 16 16" {...glyphA11y(title, decorative)} className={className}>
       <rect x="2" y="2" width="12" height="12" fill="#e7e5e4" stroke="#78716c" strokeWidth="1" />
@@ -363,7 +363,7 @@ export function RuntimeBadge({
   variant = "badge",
 }: {
   runtime: string | null | undefined;
-  model?: string | null;
+  model?: string | null | undefined;
   size?: RuntimeMarkProps["size"];
   className?: string;
   compact?: boolean;

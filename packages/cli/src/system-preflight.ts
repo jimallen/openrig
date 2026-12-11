@@ -13,11 +13,11 @@ import { classifyNodeVersion } from "./node-support.js";
 export interface PreflightCheck {
   name: string;
   ok: boolean;
-  error?: string;
-  reason?: string;
-  fix?: string;
+  error?: string | undefined;
+  reason?: string | undefined;
+  fix?: string | undefined;
   /** Set on a passing check that carries a qualification (e.g. untested Node major). */
-  warning?: string;
+  warning?: string | undefined;
 }
 
 export interface PreflightResult {
@@ -57,13 +57,13 @@ interface RunOverrides {
   portExplicit?: boolean;
   port?: number;
   /** The declared bind host (--host, a file daemon.host, OPENRIG_BIND_HOST, a launchd job's host). Absent: the default bind. */
-  host?: string;
+  host?: string | undefined;
 }
 
 
 interface WritableHomeCheckDeps {
-  mkdirp?: (path: string) => void;
-  checkWritable?: (path: string) => void;
+  mkdirp?: ((path: string) => void) | undefined;
+  checkWritable?: ((path: string) => void) | undefined;
 }
 
 function checkPort(host: string, port: number): Promise<boolean> {

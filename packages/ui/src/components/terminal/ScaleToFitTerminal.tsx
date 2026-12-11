@@ -30,7 +30,7 @@ interface ScaleToFitTerminalProps {
   children: ReactNode;
   /** Optional testid for the outer (fit) container. */
   testId?: string;
-  className?: string;
+  className?: string | undefined;
   /**
    * "width" (default): fit available width, never upscale, top-left - for the
    * grid/graph/table cells. "contain": fit both axes of the container with upscale

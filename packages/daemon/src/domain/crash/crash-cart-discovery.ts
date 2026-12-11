@@ -41,7 +41,7 @@ export const DAEMON_DB_BASENAME: typeof DEFAULT_DB_FILE = DEFAULT_DB_FILE;
 export interface DaemonJson {
   pid: number;
   port: number;
-  host?: string;
+  host?: string | undefined;
   /** The exact resolved DB path the daemon opened (prefer this over recomputing). */
   db: string;
   startedAt?: string;

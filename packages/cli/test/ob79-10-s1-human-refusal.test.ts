@@ -160,7 +160,7 @@ describe("workspaces-ob79.10 Slice 1: queue human-mode API refusal parity", () =
     name: string;
     args: string[];
     target: string;
-    env?: Record<string, string>;
+    env?: Record<string, string> | undefined;
     forbidAfter?: string[];
   }> = [
     { name: "queue create", args: ["queue", "create", "--id", "q-h1", "--destination", "a@ob79", "--body", "hi"], target: "POST /api/queue/create" },

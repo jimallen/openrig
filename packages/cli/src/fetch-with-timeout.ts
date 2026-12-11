@@ -11,7 +11,7 @@ export interface FetchWithTimeoutOptions {
   timeoutMs: number;
   timeoutMessage: string;
   /** Consume finite response bodies before releasing the request deadline. */
-  consumeResponse?: (response: Response) => Promise<void>;
+  consumeResponse?: ((response: Response) => Promise<void>) | undefined;
 }
 
 export async function fetchWithTimeout(

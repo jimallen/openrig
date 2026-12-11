@@ -127,7 +127,7 @@ async function runCliProcess(
   home: string,
   url: string,
   args: string[],
-  opts: { omitOpenrigUrl?: boolean; extraEnv?: Record<string, string>; json?: boolean } = {},
+  opts: { omitOpenrigUrl?: boolean | undefined; extraEnv?: Record<string, string>; json?: boolean } = {},
 ) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(

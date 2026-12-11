@@ -79,7 +79,7 @@ function defaultDoctorDeps(): DoctorDeps {
       const res = await safeCredentialFetch(fetch, undefined, {
         trustLoopback: true,
         redirectPolicy: guidedRedirectPolicy,
-      })(url, { headers, signal: AbortSignal.timeout(10_000) });
+      })(url, { ...(headers !== undefined ? { headers } : {}), signal: AbortSignal.timeout(10_000) });
       return { status: res.status, body: await res.text() };
     },
     tcpProbe: (target, port, timeoutMs) =>
@@ -329,7 +329,7 @@ export const POSTURE_PROFILE_ID = "product-factory-vps";
 export async function postureCheck(
   host: HostEntry,
   deps: DoctorDeps,
-  opts: { publicAddr?: string } = {},
+  opts: { publicAddr?: string | undefined } = {},
 ): Promise<CheckRow[]> {
   if (host.transport !== "ssh") {
     // Posture needs a shell. Report every item unknown — honestly.

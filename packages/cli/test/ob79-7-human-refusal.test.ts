@@ -21,7 +21,7 @@ const GUIDED_STATUSES = [200, 201, 307, 403, 404, 503] as const;
 const HINT_LINE = `what to do: ${GUIDED_REFUSAL.what_to_do}`;
 const REDIRECT_HEADERS = { location: "/redirect-target" } as const;
 
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+type Answer = { status: number; body: unknown; headers?: Record<string, string> | undefined };
 type AnswerSpec = Answer | Answer[];
 
 interface SubprocessRow {

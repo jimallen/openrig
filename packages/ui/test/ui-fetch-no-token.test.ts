@@ -13,8 +13,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function stubFetch(): { calls: Array<{ url: string; init?: RequestInit }> } {
-  const calls: Array<{ url: string; init?: RequestInit }> = [];
+function stubFetch(): { calls: Array<{ url: string; init?: RequestInit | undefined }> } {
+  const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     return Promise.resolve(new Response(JSON.stringify({ content: "test", lines: 1, ok: true }), {

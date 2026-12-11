@@ -5,8 +5,8 @@ import { psCommand, type PsDeps } from "../src/commands/ps.js";
 import type { DaemonClient } from "../src/client.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
-function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ path: string; headers?: Record<string, string> }> } {
-  const calls: Array<{ path: string; headers?: Record<string, string> }> = [];
+function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ path: string; headers?: Record<string, string> | undefined }> } {
+  const calls: Array<{ path: string; headers?: Record<string, string> | undefined }> = [];
   return Object.assign(asDaemonClient({
     baseUrl: "http://remote:7433",
     get: (path: string, options?: { headers?: Record<string, string> }) => {

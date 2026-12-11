@@ -36,7 +36,7 @@ async function fetchPsEntries(hostId: string, signal?: AbortSignal): Promise<PsE
   // local path unchanged (withHostParam is identity for local).
   // slice-04: forward the TanStack query AbortSignal so superseded/cancelled
   // fetches actually abort instead of piling up.
-  const res = await fetch(withHostParam("/api/ps", hostId), { signal });
+  const res = await fetch(withHostParam("/api/ps", hostId), signal !== undefined ? { signal } : {});
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as PsEntry[];
 }

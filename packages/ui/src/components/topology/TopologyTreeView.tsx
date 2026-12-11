@@ -66,7 +66,7 @@ function SeatLeaf({ rigId, logicalId, label, runtime, isActive }: {
   rigId: string;
   logicalId: string;
   label: string;
-  runtime?: string | null;
+  runtime?: string | null | undefined;
   isActive: boolean;
 }) {
   return (

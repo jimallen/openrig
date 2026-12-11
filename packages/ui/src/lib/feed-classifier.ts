@@ -18,9 +18,9 @@ export interface FeedCard {
   id: string;
   kind: FeedCardKind;
   title: string;
-  body?: string;
-  authorSession?: string;
-  rigId?: string;
+  body?: string | undefined;
+  authorSession?: string | undefined;
+  rigId?: string | undefined;
   receivedAt: number;
   createdAt: string;
   // Original event for click-through to scope.

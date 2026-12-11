@@ -32,7 +32,7 @@ describe("which fetch a budget gets", () => {
 
 describe("httpFetch", () => {
   it("POSTs a JSON body with its headers and reads the JSON answer, status and headers", async () => {
-    let seen: { method?: string; url?: string; type?: string; len?: string; body: string } = { body: "" };
+    let seen: { method?: string | undefined; url?: string | undefined; type?: string | undefined; len?: string | undefined; body: string } = { body: "" };
     const base = await serve((req, res) => {
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));

@@ -20,10 +20,10 @@ export const REFUSAL_BODY_READ_MS = 250;
 const REFUSAL_BODY_MAX_BYTES = 64 * 1024;
 
 export interface DaemonClientOptions {
-  baseUrl?: string;
+  baseUrl?: string | undefined;
   fetchImpl?: typeof fetch;
   headers?: Record<string, string> | ((method?: string) => Record<string, string>);
-  refusalSink?: RefusalSink;
+  refusalSink?: RefusalSink | undefined;
   origin?: RefusalOrigin;
   presentation?: "caller" | "session";
   session?: { refusal?: DaemonRefusal; controller: AbortController };
@@ -146,7 +146,7 @@ export class DaemonClient {
   private readonly fetchImpl: typeof fetch;
   private optionalFetchImpl: typeof fetch;
   private readonly headerSource: Record<string, string> | ((method?: string) => Record<string, string>);
-  private readonly refusalSink?: RefusalSink;
+  private readonly refusalSink?: RefusalSink | undefined;
   private readonly origin: RefusalOrigin;
   private readonly presentation: "caller" | "session";
   private readonly session: { refusal?: DaemonRefusal; controller: AbortController };

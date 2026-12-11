@@ -5,7 +5,7 @@
 
 export interface AgentRow {
   /** Stable daemon node identity used by canonical seat-scoped records. */
-  nodeId?: string;
+  nodeId?: string | undefined;
   name: string;
   runtime: string;
   /** effective served model; separate from runtime, null when not served */
@@ -22,11 +22,11 @@ export interface AgentRow {
   totalInputTokens?: number | null;
   totalOutputTokens?: number | null;
   /** Complete work counts from the node inventory; queue list reads below are bounded. */
-  hasAssignedWork?: boolean;
-  assignedWorkCount?: number;
-  pendingWorkCount?: number;
-  inProgressWorkCount?: number;
-  blockedWorkCount?: number;
+  hasAssignedWork?: boolean | undefined;
+  assignedWorkCount?: number | undefined;
+  pendingWorkCount?: number | undefined;
+  inProgressWorkCount?: number | undefined;
+  blockedWorkCount?: number | undefined;
   /** Typed activity decision plus the underlying signal, kept distinct. */
   activity?: {
     activity: string | null;
@@ -37,7 +37,7 @@ export interface AgentRow {
     /** The runtime-hook projection's own state (agentActivity.state), kept apart from the arbitrated `activity` (workspaces-2dr). */
     signalState?: string | null;
     eventAt: string | null;
-  };
+  } | undefined;
   /** The oldest open tool call the daemon's seat posture names (workspaces-o9o.4): its tool and start. `confirmed` is false once the call's
    *  own start is past the hook freshness window (it may have hung, or ended with no hook). `more`: the turn's other open calls. Null when
    *  no call is open or the runtime records none. */
@@ -69,7 +69,7 @@ export interface AgentRow {
   /** served terminalActive VERBATIM (S19 round-5): tmux #{window_activity}
    * within the daemon's silence window — the substrate whose false→true
    * transition means real new pane output; null = no signal */
-  paneActive?: boolean | null;
+  paneActive?: boolean | null | undefined;
 }
 
 export interface PodNode {
@@ -95,7 +95,7 @@ export interface RigNode {
   inventoryUnavailable?: boolean;
   /** workspaces-egy6.6: seats needing attention, as the daemon counts them (the ps read's attentionCount, served verbatim). Absent when that read failed. */
   attentionCount?: number;
-  authoredSpecName?: string;
+  authoredSpecName?: string | undefined;
   /** daemon rig id; absent only in static demo fixtures */
   id?: string;
   name: string;
@@ -160,32 +160,32 @@ export interface SpecGraphData {
 export interface SpecEntry {
   sourceUnavailable?: string;
   /** Runtime observations, separate from library declarations. */
-  consumers?: Array<{ rig: string; host: string; agent?: string; runtime?: string; model?: string | null; status?: string }>;
+  consumers?: Array<{ rig: string; host: string; agent?: string; runtime?: string; model?: string | null | undefined; status?: string }> | undefined;
   name: string;
   kind: SpecKind;
   /** rig specs: member agent-refs, each clickable → that agent spec */
   agentRefs?: string[];
-  runtime?: string;
+  runtime?: string | undefined;
   usedByRigs?: string[];
   /** structured detail from existing reads (library list + /:id/review), verbatim */
-  version?: string;
-  sourceState?: "draft" | "file_preview" | "library_item";
-  sourceType?: "builtin" | "user_file";
-  sourcePath?: string;
-  resolvedSourcePath?: string | null;
-  relativePath?: string;
+  version?: string | undefined;
+  sourceState?: "draft" | "file_preview" | "library_item" | undefined;
+  sourceType?: "builtin" | "user_file" | undefined;
+  sourcePath?: string | undefined;
+  resolvedSourcePath?: string | null | undefined;
+  relativePath?: string | undefined;
   /** Agent library folder grouping, e.g. review/ or orchestration/. */
-  namespace?: string;
-  description?: string;
+  namespace?: string | undefined;
+  description?: string | undefined;
   skills?: string[];
   hasGuidance?: boolean;
   startupFiles?: Array<{ path: string; required: boolean }>;
   profiles?: string[];
   resources?: AgentSpecResources;
-  format?: "pod_aware" | "legacy";
+  format?: "pod_aware" | "legacy" | undefined;
   pods?: RigSpecPod[];
   edges?: RigSpecEdge[];
-  graph?: SpecGraphData;
+  graph?: SpecGraphData | undefined;
   raw?: string;
   legacyNodes?: Array<{ id: string; runtime: string; role?: string; model?: string }>;
   /** workflow library entries (served on the library list read) */
@@ -224,7 +224,7 @@ export interface HostDown {
  * no synthesis). `body` is present for the NEEDS-YOU subject fallback
  * (summary → body head). */
 export interface QueueRead {
-  sourceSession?: string | null;
+  sourceSession?: string | null | undefined;
   qitemId: string;
   state: string;
   destinationSession: string;
@@ -426,22 +426,22 @@ export interface ProjectSelection { id: string; root: string }
 export interface ProjectEntry extends ProjectSelection { name: string; sourcePath: string | null; missionsRoot: string; error?: string }
 export interface FleetSnapshot {
   attentionRead?: import("@openrig/daemon/attention").AttentionRead | null;
-  projects?: { catalogPath: string; projects: ProjectEntry[] } | null;
-  projectRead?: ProjectSelection | null;
-  projectSources?: Record<string, string>;
+  projects?: { catalogPath: string; projects: ProjectEntry[] } | null | undefined;
+  projectRead?: ProjectSelection | null | undefined;
+  projectSources?: Record<string, string> | undefined;
 
-  terminals?: import("./terminals/terminal-model.js").TerminalRead;
+  terminals?: import("./terminals/terminal-model.js").TerminalRead | undefined;
   fileRead?: { target: import("./reading.js").FileTarget; result: import("./reading.js").FileReadResult; readAt: string };
-  fileRoots?: import("./reading.js").FileRoot[];
+  fileRoots?: import("./reading.js").FileRoot[] | undefined;
   specsLoaded?: boolean;
   config?: import("./config/config-model.js").ConfigRead | null;
-  configError?: string;
+  configError?: string | undefined;
   connections?: import("./connections/connections-model.js").ConnectionsRead | null;
   controlPlane?: import("./connections/connections-model.js").ControlPlaneRead | null;
   /** OPR.0.6.0.5 — the shipped Slack app manifest (same object as `rig slack manifest`); null when unavailable. */
   slackManifest?: import("./connections/connections-model.js").SlackManifestRead | null;
   daemonTarget?: string;
-  launchingCli?: string;
+  launchingCli?: string | undefined;
   /** Slice 01 — System → Usage: the served provider read model (usage windows, seat accounts). Absent until read. */
   usage?: import("./usage/usage-model.js").UsageRead;
   /** Slice 01 — System → Usage across hosts: the served view across registered hosts. Absent until read. */
@@ -449,17 +449,17 @@ export interface FleetSnapshot {
   /** Slice 02 — System → Cost: the served cost view (`rig usage cost`). Absent until read. */
   cost?: import("./cost/cost-read.js").CostRead;
   /** Canonical daemon health records. Absent on old/demo snapshots. */
-  health?: HealthSnapshot;
+  health?: HealthSnapshot | undefined;
   /** SCOPES view (d64d2f5c): store-direct mission/slice projections; absent on old daemons (honest-empty). */
-  scopes?: MissionScopesSnap[];
+  scopes?: MissionScopesSnap[] | undefined;
   /** EXECUTION view: the daemon's existing derived six-question projection. */
-  execution?: ExecutionViewSnap | null;
+  execution?: ExecutionViewSnap | null | undefined;
   /** Mission requested for this execution read. Separate from row presence so
    * selected-mission pending, settled-empty, and failed remain distinguishable. */
-  executionMission?: string | null;
+  executionMission?: string | null | undefined;
   /** Rich existing slice-detail read for the currently opened slice only. */
   sliceDetail?: SliceDetailSnap | null;
-  sliceDetailName?: string | null;
+  sliceDetailName?: string | null | undefined;
   /** Bounded typed transition tail for one explicitly named rig. Undefined
    * means not loaded; [] means the served window is proven empty. */
   recentTransitions?: RecentTransitionSnap[];
@@ -477,7 +477,7 @@ export interface FleetSnapshot {
   attention: QueueRead[];
   /** Coverage of the four active queue lists, before filtering by rig/pod/seat.
    * A cap is possible truncation; it does not prove an omitted row. */
-  queueCoverage?: "complete" | "partial" | "unavailable";
+  queueCoverage?: "complete" | "partial" | "unavailable" | undefined;
   /** PULSE ⧗ BLOCKED ON AGENTS source — the shipped state=blocked read (ALL
    * blocked qitems); the render filters to NON-human blockedOn. */
   blocked: QueueRead[];
@@ -502,7 +502,7 @@ export interface FleetSnapshot {
   /** When THIS snapshot finished hydrating (TUI render-time fact, not a daemon
    * read) — the PULSE footer "updated Ns ago" freshness. Absent before the first
    * hydration (emptySnapshot) → the footer renders an honest "—", never a fake age. */
-  hydratedAt?: string;
+  hydratedAt?: string | undefined;
   hostsDown: HostDown[];
   /** latest ambient stream items for the footer ticker (FR-10), newest last */
   stream: Array<{ tsEmitted: string; sourceSession: string; body: string }>;
@@ -526,7 +526,7 @@ export interface ResourceTarget {
 export interface DrillSegment {
   kind: ResourceKind;
   name: string;
-  specKind?: SpecKind;
+  specKind?: SpecKind | undefined;
 }
 
 /** A topology address typed on a page that reads no rigs; it resolves once
@@ -571,7 +571,7 @@ export type Action =
   | { type: "filter"; text: string }
   | { type: "select"; delta?: number; index?: number; rowCount?: number; origin?: "refresh" }
   | { type: "activate" }
-  | { type: "drill"; resource: ResourceKind; name: string; target?: ResourceTarget; specKind?: SpecKind }
+  | { type: "drill"; resource: ResourceKind; name: string; target?: ResourceTarget | undefined; specKind?: SpecKind }
   /** Resolve `pendingDrill` against the current (settled Topology) snapshot. */
   | { type: "resolve-pending" }
   | { type: "cross"; kind: "spec-of" | "running"; name: string; target?: ResourceTarget }
@@ -622,26 +622,26 @@ export interface SectionDef {
 export interface ViewState {
   specLaunch?: import("./specs/launch-command.js").SpecLaunch | null;
   terminalResult?: { view: string; message: string };
-  terminalView?: string | null;
-  terminalPage?: number;
-  attentionOpen?: string | null;
-  attentionCategory?: "action" | "update" | null;
-  file?: import("./reading.js").FileTarget | null;
-  externalUrl?: string | null;
+  terminalView?: string | null | undefined;
+  terminalPage?: number | undefined;
+  attentionOpen?: string | null | undefined;
+  attentionCategory?: "action" | "update" | null | undefined;
+  file?: import("./reading.js").FileTarget | null | undefined;
+  externalUrl?: string | null | undefined;
   timeZone: string;
   timeZoneWarning: string | null;
   timeZoneHelp: boolean;
   recentOpen: RecentTransitionSnap | null;
   history?: NavigationFrame[];
-  configCategory?: string | null;
-  configKey?: string | null;
+  configCategory?: string | null | undefined;
+  configKey?: string | null | undefined;
   pendingDrill?: PendingDrill | null;
   /** Last PendingDrill seq handed out; never reused while this view lives. */
   pendingSeq?: number;
   /** Canonical health finding opened from any instance/rig/seat surface. */
   healthOpen: string | null;
   /** SCOPES view: the mission whose execution story is open (null = selector only). */
-  project?: ProjectSelection | null;
+  project?: ProjectSelection | null | undefined;
   scopesMission: string | null;
   /** SCOPES view: the opened slice (null = tree only). */
   scopesSelected: { mission: string; slice: string } | null;
@@ -715,9 +715,9 @@ export interface FleetSignal {
 }
 
 export interface LoadState {
-  lastSuccessAt?: number;
+  lastSuccessAt?: number | undefined;
   /** Oldest successful source retained because its latest read failed. */
-  retainedAt?: number;
+  retainedAt?: number | undefined;
   /** Known change or lost authority contact; quiet elapsed time alone never sets this. */
   stale?: boolean;
   connection?: "connected" | "dropped" | "reconnecting" | "unavailable";
@@ -726,7 +726,7 @@ export interface LoadState {
    *  change (never retried). `stream-down`: the change stream dropped and is reconnecting. `change`: the daemon reported a
    *  change and no read since has confirmed it (the re-read is scheduled or in flight). `aged`: the last read was good, but none
    *  has been confirmed within the bound. `pending`: a re-read is requested for another reason (a reconnect, a page switch). */
-  staleCause?: "read-failed" | "stream-unavailable" | "stream-down" | "change" | "aged" | "pending";
+  staleCause?: "read-failed" | "stream-unavailable" | "stream-down" | "change" | "aged" | "pending" | undefined;
   /** workspaces-2d1: the daemon gave no answer to any read of the latest page pass (a stopped daemon refuses the
    *  connection; a paused one times out). `since` is the first such pass, kept until a pass gets any answer. */
   unreachable?: { since: number; detail: string; target?: string };
@@ -752,17 +752,17 @@ export interface Screen {
   contentMaxOffset: number;
   /** workspaces-6ge: the scroll that shows the next content target below the shown rows (or the previous one above), and that
    *  target's index among the targets shown after it; absent when no target lies that way. */
-  contentReveal?: { down?: { delta: number; select: number }; up?: { delta: number; select: number } };
+  contentReveal?: { down?: { delta: number; select: number }; up?: { delta: number; select: number } } | undefined;
   explorerRows: Array<ExplorerRow & { y: number }>;
   /** slice-17: token segments for canvas-rendered content rows (keyed by
    * 1-based terminal row) — the paint layer renders them with its own Style;
    * plain(segs) === the row's content text BY CONSTRUCTION (strip-invariant) */
-  segRows?: Record<number, Array<{ text: string; token?: import("./theme.js").Token; bold?: boolean; bg?: import("./theme.js").Token; inverse?: boolean }>>;
+  segRows?: Record<number, Array<{ text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined; inverse?: boolean }>>;
   /** S19: explorer seg-run channel — a row's paint runs (round-4: status
    * badge + right meta) carry their own tokens through stylization (keyed by
    * 1-based row; start = column within the LEFT cell after the selection-
    * marker slot; runs are in ascending start order) */
-  explorerMeta?: Record<number, Array<{ start: number; segs: Array<{ text: string; token?: import("./theme.js").Token; bold?: boolean; bg?: import("./theme.js").Token; inverse?: boolean }> }>>;
+  explorerMeta?: Record<number, Array<{ start: number; segs: Array<{ text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined; inverse?: boolean }> }>>;
   /** S19 round-5 (guard): 1-based terminal rows whose agent produced fresh
    * PANE OUTPUT inside the one-shot flash window — stylize inverts exactly
    * these rows (the tmux-style activity row flash) */

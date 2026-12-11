@@ -324,7 +324,7 @@ function notSelectedSteps(provider: SetupProvider, chosen: readonly SetupProvide
   ];
 }
 
-export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean; full?: boolean; policy?: string; specPath?: string; herdr?: boolean; ghostty?: boolean; providers?: readonly SetupProvider[]; doctorDeps?: DoctorDeps }): Promise<SetupResult> {
+export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undefined; full?: boolean | undefined; policy?: string | undefined; specPath?: string | undefined; herdr?: boolean | undefined; ghostty?: boolean | undefined; providers?: readonly SetupProvider[] | undefined; doctorDeps?: DoctorDeps | undefined }): Promise<SetupResult> {
   const profile = opts.full ? "full" : "core";
   const platform = deps.platform ?? process.platform;
   const runtimeConfig = [...BASE_RUNTIME_CONFIG_DISCLOSURE];

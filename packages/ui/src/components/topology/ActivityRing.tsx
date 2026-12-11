@@ -7,7 +7,7 @@ interface ActivityRingProps {
   as?: "div" | "span";
   state: ActivityRingState;
   flash?: ActivityFlash;
-  reducedMotion?: boolean;
+  reducedMotion?: boolean | undefined;
   children: ReactNode;
   className?: string;
   ringClassName?: string;

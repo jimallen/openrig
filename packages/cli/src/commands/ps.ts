@@ -150,7 +150,7 @@ function extractRigName(sessionName: string): string | undefined {
  *  its lifecycle status is exactly "stopped". Shared by the bare-default table projection and the
  *  rigsOnHost scope count so the "1 of N" label and the shown rows can never diverge (the
  *  derived-label-must-carry-liveness class the LEG-2 QA flagged). */
-export function isActiveRig(entry: { status?: string | null }): boolean {
+export function isActiveRig(entry: { status?: string | null | undefined }): boolean {
   return entry.status !== "stopped";
 }
 
@@ -263,7 +263,7 @@ interface PsCliOptions {
   fields?: string;
   summary?: boolean;
   filter?: string;
-  host?: string;
+  host?: string | undefined;
   allHosts?: boolean;
   hosts?: string;
   active?: boolean;

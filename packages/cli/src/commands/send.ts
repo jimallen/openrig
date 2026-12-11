@@ -127,14 +127,14 @@ export function wrapSendBody(
  * workspaces-o9o.169: the exact re-reads of a send's or broadcast's effect, one `rig capture` per target: a session, each
  * session of a --to list, or the rig/pod a fan-out named. Empty for a broadcast to every rig, which no single capture covers.
  */
-export function captureRechecks(target: { session?: string; to?: readonly string[]; rig?: string; pod?: string }): string[] {
+export function captureRechecks(target: { session?: string; to?: readonly string[] | undefined; rig?: string | undefined; pod?: string | undefined }): string[] {
   if (target.session) return [`rig capture ${shellWord(target.session)}`];
   if (target.to && target.to.length > 0) return target.to.map((s) => `rig capture ${shellWord(s)}`);
   const scope = [target.rig ? `--rig ${shellWord(target.rig)}` : "", target.pod ? `--pod ${shellWord(target.pod)}` : ""].filter(Boolean).join(" ");
   return scope ? [`rig capture ${scope}`] : [];
 }
 
-function printTransportFailure(err: DaemonConnectionError, opts?: { json?: boolean; rechecks?: readonly string[] }): void {
+function printTransportFailure(err: DaemonConnectionError, opts?: { json?: boolean | undefined; rechecks?: readonly string[] }): void {
   // Remediation values are defined ONCE; the human path adds its two-space
   // indentation at render so the existing three-line output stays byte-identical,
   // while the --json envelope carries the clean strings. Same
@@ -385,7 +385,7 @@ letters, digits and . _ : @ / -, and is scoped to you, the seat and this host: i
 not cross hosts, and a send with no seat identity cannot use one. It needs a seat the
 message pump serves and an ordinary message: --raw, --dangerously-interact, --host and
 --to/--pod/--rig refuse it, and nothing is sent.`)
-    .action(async (session: string | undefined, text: string | undefined, opts: { to?: string[]; pod?: string; rig?: string; verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; host?: string; from?: string; context?: string; file?: string; id?: string; urgent?: boolean; replaceKey?: string; json?: boolean }) => {
+    .action(async (session: string | undefined, text: string | undefined, opts: { to?: string[]; pod?: string; rig?: string; verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; host?: string | undefined; from?: string; context?: string; file?: string; id?: string; urgent?: boolean; replaceKey?: string; json?: boolean }) => {
       // OPR.0.4.6.MH1 FR-2: selected-host routing — explicit --host wins;
       // else the persisted selection feeds the SHIPPED --host path; no
       // selection = today exactly. OPR.0.4.6.MH4 §4: the raw flag is kept
@@ -1654,7 +1654,7 @@ export function transportBroadcastOptions(recipients?: number): { timeoutMs: num
 }
 
 /** B8-2 test seam: the transport-failure renderer, exported for the honesty pins. */
-export function printTransportFailureForTest(err: DaemonConnectionError, opts?: { json?: boolean; rechecks?: readonly string[] }): void {
+export function printTransportFailureForTest(err: DaemonConnectionError, opts?: { json?: boolean | undefined; rechecks?: readonly string[] }): void {
   printTransportFailure(err, opts);
 }
 import { PeerUidUnverifiedError } from "../peer-uid-unverified.js";

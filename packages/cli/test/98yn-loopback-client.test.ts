@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 it("sends a loopback write with a seat credential despite an unsafe home token and without inspecting the socket", async () => {
   const home = mkdtempSync(join(tmpdir(), "98yn-cli-"));
-  const received: Array<{ auth?: string; seat?: string; body: string }> = [];
+  const received: Array<{ auth?: string | undefined; seat?: string | undefined; body: string }> = [];
   const server = http.createServer((request, response) => {
     let body = "";
     request.on("data", (part: Buffer) => { body += part.toString(); });

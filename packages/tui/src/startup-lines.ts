@@ -11,7 +11,7 @@ export interface StartupSeat {
   logicalId: string; nodeId: string; runtime: string | null; model: string | null;
   revision: string; hasHistory: boolean; intendedAction: string; reason?: string;
   freshRequired: boolean; tokenState: string;
-  freshAllowed?: boolean; prerequisite?: string; contextPending?: boolean;
+  freshAllowed?: boolean; prerequisite?: string | undefined; contextPending?: boolean;
   observed: StartupObserved;
 }
 export interface StartupRig { rigId: string; rigName: string; seats: StartupSeat[] }
@@ -66,13 +66,13 @@ const prerequisiteRules = exactFields<StartupPrerequisites>()({
 export function isStartupPrerequisites(value: unknown): value is StartupPrerequisites { return matchesFields<StartupPrerequisites>(value, prerequisiteRules); }
 export interface StartupState {
   connection: "probing" | "up" | "down" | "unverified";
-  local?: LocalReadingState;
+  local?: LocalReadingState | undefined;
   open: boolean; busy: boolean; page: "probe" | "down" | "unavailable" | "rigs" | "seats" | "kernel" | "confirm";
   target: string; home: string; notice: string; detail: string; expanded: boolean;
   selected: number; scroll: number; rigs: Array<{ id: string; name: string }>;
-  rig?: StartupRig; probe?: CrashCartRenderOpts; freshBlocked?: string; recoveryRefused?: boolean;
+  rig?: StartupRig | undefined; probe?: CrashCartRenderOpts | undefined; freshBlocked?: string | undefined; recoveryRefused?: boolean;
   prerequisites?: StartupPrerequisites;
-  consent?: { rigId: string; seat: StartupSeat };
+  consent?: { rigId: string; seat: StartupSeat } | undefined;
 }
 
 /** workspaces-0q2g: a seat's observed startup state (routes/startup.ts observeSeat: running, stopped, unverified,

@@ -26,7 +26,7 @@ export interface VerbActionsProps {
   /** OPR.0.4.4.15 FR-4 — the item's ORIGIN host (from the aggregated feed
    *  card). Remote ids ride the mutation so the daemon forwards the verb to
    *  where the qitem lives; absent/'local' changes nothing. */
-  hostId?: string;
+  hostId?: string | undefined;
   /** Restrict the verbs offered (e.g., my-queue may only show approve/deny). */
   enabledVerbs?: MissionControlVerb[];
   /**
@@ -49,7 +49,7 @@ export interface VerbActionsProps {
    * waiting for the audit-log roundtrip. The audit query re-fetch
    * reconciles to the same shape later.
    */
-  onOptimisticOutcome?: (outcome: FeedActionOutcome) => void;
+  onOptimisticOutcome?: ((outcome: FeedActionOutcome) => void) | undefined;
 }
 
 /** The one-click ALLOWLIST (OPR.0.3.3.20, approve-only by scope ruling).
@@ -147,7 +147,7 @@ export function VerbActions({
 
   // Shared by the select+confirm submit AND the one-click path so both fire
   // the identical mutation + optimistic-receipt + held-error behavior.
-  function performSubmit(verb: MissionControlVerb, inputs: { dest?: string; annotationText?: string; reasonText?: string }) {
+  function performSubmit(verb: MissionControlVerb, inputs: { dest?: string | undefined; annotationText?: string | undefined; reasonText?: string | undefined }) {
     const { dest, annotationText, reasonText } = inputs;
     mutation.mutate(
       {

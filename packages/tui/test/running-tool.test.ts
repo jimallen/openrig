@@ -31,7 +31,7 @@ const SEAT = "verify.sec";
 const START = Date.parse("2031-03-04T16:05:41.008Z");
 const MIN = 60_000;
 
-type Posture = { kind: string; source: string | null; at: string | null; tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number; line: string; lineParts?: PostureLinePart[] };
+type Posture = { kind: string; source: string | null; at: string | null; tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number; line: string; lineParts?: PostureLinePart[] | undefined };
 // workspaces-9z6: the parts a current daemon serves with its line (seat-posture.ts); the guard row below holds each to its line.
 const t = (text: string): PostureLinePart => ({ text });
 const SLOT_AT: PostureLinePart = { instant: "at" };

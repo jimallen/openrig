@@ -98,7 +98,7 @@ export function InstanceTrailTimeline({
   trail: WorkflowStepTrailEntry[];
   instance: WorkflowInstanceWithDeadline;
   /** `?step=<id>` deep-link target: auto-expand the matching closed row. */
-  anchorStepId?: string | null;
+  anchorStepId?: string | null | undefined;
 }): JSX.Element {
   const [expanded, setExpanded] = useState<string | null>(() => {
     if (!anchorStepId) return null;

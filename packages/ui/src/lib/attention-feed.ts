@@ -171,8 +171,8 @@ export interface NeedsInputSeat {
   logicalId: string;
   sessionName?: string | null;
   source: string;
-  eventAt?: string | null;
-  sampledAt?: string;
+  eventAt?: string | null | undefined;
+  sampledAt?: string | undefined;
   rigId?: string;
 }
 

@@ -12,8 +12,8 @@ export interface HostCheck {
   name: string;
   status: "pass" | "warn" | "fail" | "skipped";
   message: string;
-  reason?: string;
-  fix?: string;
+  reason?: string | undefined;
+  fix?: string | undefined;
 }
 
 /** What the local rows read. Every read returns null when it cannot be made; a row then says what it could not see. */

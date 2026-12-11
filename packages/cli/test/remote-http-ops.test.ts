@@ -9,8 +9,8 @@ import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
-function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }> } {
-  const calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }> = [];
+function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }> } {
+  const calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }> = [];
   return Object.assign(asDaemonClient({
     baseUrl: "http://remote:7433",
     get: (path: string, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {

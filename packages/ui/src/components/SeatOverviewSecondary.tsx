@@ -75,7 +75,7 @@ function Row({
   label: string;
   value: ReactNode | null | undefined;
   mono?: boolean;
-  titleAttr?: string;
+  titleAttr?: string | undefined;
 }) {
   return (
     <div

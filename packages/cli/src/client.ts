@@ -303,18 +303,18 @@ export class DaemonClient {
   private fetchImpl: typeof fetch = fetch;
   private timeoutMs = 5_000;
   private explicitTimeout = false;
-  private ownerVerificationBudgetMs?: number;
+  private ownerVerificationBudgetMs?: number | undefined;
   /** Set by remoteDaemonClient; absent origin is labelled explicitly on remote requests. */
-  originSelfHostId?: string;
+  originSelfHostId?: string | undefined;
   remoteTarget = false;
   private identity?: Promise<Record<string, string>>;
   private originUnknown = false;
-  private homeAddresses?: HomeDaemonAddresses;
+  private homeAddresses?: HomeDaemonAddresses | undefined;
   private seatCredentialAllowed?: boolean;
   private connectionOwnership: ConnectionOwnership = localConnectionOwnership;
-  private protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
+  private protectFetch?: ((transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch) | undefined;
   private injectedOwnership = false;
-  private redirectPolicy?: RedirectPolicy;
+  private redirectPolicy?: RedirectPolicy | undefined;
 
   /** workspaces-annq (CoS ruling 2026-11-27), workspaces-8en0, workspaces-p4o6: whether this client's address is one this home's
    *  daemon serves, so the seat's launch credential may go there (seatCredentialMaySendTo). Decided once per client. */
@@ -413,10 +413,11 @@ export class DaemonClient {
   }
 
   async post<T = unknown>(path: string, body?: unknown, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
+    const encoded = body !== undefined ? JSON.stringify(body) : undefined;
     return this.requestJson<T>(path, {
       method: "POST",
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      ...(body !== undefined ? { headers: { "Content-Type": "application/json" } } : {}),
+      ...(encoded !== undefined ? { body: encoded } : {}),
     }, options);
   }
 
@@ -429,27 +430,29 @@ export class DaemonClient {
   }
 
   async postExpectText(path: string, body?: unknown, options?: DaemonRequestOptions): Promise<DaemonResponse<string>> {
+    const encoded = body !== undefined ? JSON.stringify(body) : undefined;
     return this.requestText(path, {
       method: "POST",
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      ...(body !== undefined ? { headers: { "Content-Type": "application/json" } } : {}),
+      ...(encoded !== undefined ? { body: encoded } : {}),
     }, options);
   }
 
   async delete<T = unknown>(path: string, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
     return this.requestJson<T>(path, {
       method: "DELETE",
-      headers: options?.headers,
+      ...(options?.headers !== undefined ? { headers: options.headers } : {}),
     }, options);
   }
 
   async put<T = unknown>(path: string, body?: unknown, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
     const baseHeaders: Record<string, string> = body !== undefined ? { "Content-Type": "application/json" } : {};
     const headers = { ...baseHeaders, ...(options?.headers ?? {}) };
+    const encoded = body !== undefined ? JSON.stringify(body) : undefined;
     return this.requestJson<T>(path, {
       method: "PUT",
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      ...(encoded !== undefined ? { body: encoded } : {}),
     }, options);
   }
 

@@ -16,7 +16,7 @@ import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 export interface FilesUnavailable {
   unavailable: true;
   error: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 export interface AllowlistRoot {
@@ -39,7 +39,7 @@ async function fetchRoots(): Promise<FilesRootsResponse | FilesUnavailable> {
   return (await res.json()) as FilesRootsResponse;
 }
 
-export function useFilesRoots(opts?: { enabled?: boolean }): UseQueryResult<FilesRootsResponse | FilesUnavailable, Error> {
+export function useFilesRoots(opts?: { enabled?: boolean | undefined }): UseQueryResult<FilesRootsResponse | FilesUnavailable, Error> {
   return useQuery({
     queryKey: ["files", "roots"],
     queryFn: fetchRoots,

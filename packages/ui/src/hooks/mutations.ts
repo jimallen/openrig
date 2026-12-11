@@ -166,7 +166,7 @@ export function useLaunchRig(rigId: string): UseMutationResult<LaunchRigResult, 
 /** A rig spec to import, with the root its relative paths resolve against. */
 export interface ImportRigRequest {
   yaml: string;
-  rigRoot?: string;
+  rigRoot?: string | undefined;
 }
 
 export function useImportRig(): UseMutationResult<unknown, Error, ImportRigRequest, unknown> {

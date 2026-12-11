@@ -59,8 +59,8 @@ function Section({
   // label Link navigates to the index page AND expands the tree.
   // Used by SKILLS + PLUGINS sections; other sections render the
   // single-button full-row toggle (legacy behavior).
-  navigateTo?: "/specs/skills" | "/specs/plugins";
-  onNavigate?: () => void;
+  navigateTo?: "/specs/skills" | "/specs/plugins" | undefined;
+  onNavigate?: (() => void) | undefined;
 }) {
   const Chevron = expanded ? ChevronDown : ChevronRight;
   return (

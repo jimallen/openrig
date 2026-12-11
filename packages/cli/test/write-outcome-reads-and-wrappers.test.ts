@@ -53,8 +53,8 @@ async function listen(handler: Parameters<typeof createServer>[1]): Promise<stri
 }
 
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
-async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string; path?: string }> }> {
-  const received: Array<{ method?: string; path?: string }> = [];
+async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string | undefined; path?: string | undefined }> }> {
+  const received: Array<{ method?: string | undefined; path?: string | undefined }> = [];
   const url = await listen((req) => {
     req.resume();
     req.on("end", () => {
@@ -66,8 +66,8 @@ async function droppingDaemon(): Promise<{ url: string; received: Array<{ method
 }
 
 /** A daemon that answers reads (the rig lookup a tool does before writing) and drops every write after reading it in full. */
-async function droppingWritesDaemon(): Promise<{ url: string; received: Array<{ method?: string; path?: string }> }> {
-  const received: Array<{ method?: string; path?: string }> = [];
+async function droppingWritesDaemon(): Promise<{ url: string; received: Array<{ method?: string | undefined; path?: string | undefined }> }> {
+  const received: Array<{ method?: string | undefined; path?: string | undefined }> = [];
   const url = await listen((req, res) => {
     req.resume();
     req.on("end", () => {

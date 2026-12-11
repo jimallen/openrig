@@ -36,7 +36,7 @@ export interface ProgressTreeResult {
 export interface ProgressUnavailable {
   unavailable: true;
   error: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 async function fetchProgressTree(): Promise<ProgressTreeResult | ProgressUnavailable> {

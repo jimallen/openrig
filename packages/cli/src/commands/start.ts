@@ -281,7 +281,7 @@ async function multiSelectPicker(items: Array<{ label: string; value: string; ch
 }
 
 export interface StartDeps extends StatusDeps {
-  promptYesNo?: (question: string) => Promise<boolean>;
+  promptYesNo?: ((question: string) => Promise<boolean>) | undefined;
   /** Test seam (mirrors upCommand's): inject the preflight exec so auto-start tests
    *  never run real system commands. */
   preflightExec?: (cmd: string) => Promise<string>;

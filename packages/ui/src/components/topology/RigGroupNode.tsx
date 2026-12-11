@@ -36,8 +36,8 @@ export interface RigGroupNodeData {
    * `runningCount`. Falls back to runningCount when the daemon does
    * not yet emit it (honest fallback, not silent conflation).
    */
-  activeCount?: number;
-  podCount?: number; // optional; populated post-graph-fetch when expanded
+  activeCount?: number | undefined;
+  podCount?: number | undefined; // optional; populated post-graph-fetch when expanded
   recentActivity?: boolean;
   /** Click handler: owner threads through to toggle expand state. */
   onToggle: (rigId: string) => void;

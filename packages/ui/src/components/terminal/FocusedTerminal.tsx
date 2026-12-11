@@ -183,7 +183,7 @@ interface FocusedTerminalProps {
    * re-sends). This prop is the ONE net-new terminal wiring item; there is no
    * chat panel, thread, bubble, or compose box anywhere in this family.
    */
-  initialText?: string;
+  initialText?: string | undefined;
 }
 
 export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", initialText }: FocusedTerminalProps): JSX.Element {

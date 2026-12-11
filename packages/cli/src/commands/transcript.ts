@@ -51,7 +51,7 @@ nothing. OpenRig launches Claude seats with CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN
 by default (classic renderer, native scrollback). A thin transcript means the
 seat predates that default or was launched with
 OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.`)
-    .action(async (session: string, opts: { tail?: string; grep?: string; host?: string; json?: boolean }) => {
+    .action(async (session: string, opts: { tail?: string; grep?: string; host?: string | undefined; json?: boolean }) => {
       // OPR.0.4.6.MH4 C2 — cross-host observe: explicit --host > the
       // `agent@rig@host` target sugar > the persisted host selection
       // (resolveEffectiveHost). The local path below is byte-untouched.

@@ -21,7 +21,7 @@ import type { FeedCard as FeedCardModel } from "../src/lib/feed-classifier.js";
 
 // The shared terminal is mocked to a marker so the DOM test proves the CHAT
 // surface is ProgressiveTerminal (BR-12) without booting xterm in jsdom.
-const terminalMounts: Array<{ sessionName: string; initialText?: string }> = [];
+const terminalMounts: Array<{ sessionName: string; initialText?: string | undefined }> = [];
 vi.mock("../src/components/terminal/ProgressiveTerminal.js", () => ({
   ProgressiveTerminal: (props: { sessionName: string; initialText?: string }) => {
     terminalMounts.push({ sessionName: props.sessionName, initialText: props.initialText });

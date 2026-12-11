@@ -25,7 +25,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
   });
 
   it.each(["interrupted", "success", "refused"] as const)("renders %s without retrying, with a preallocated ID", async (mode) => {
-    const requests: Array<{ method?: string; path?: string; body: Record<string, unknown> }> = [];
+    const requests: Array<{ method?: string | undefined; path?: string | undefined; body: Record<string, unknown> }> = [];
     server = createServer((req, res) => {
       void (async () => {
         let body = "";

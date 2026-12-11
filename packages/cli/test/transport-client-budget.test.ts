@@ -134,7 +134,7 @@ describe("rig broadcast sends no token, with the shared fan-out wait (security M
 
   /** The broadcast through a real client of this home's daemon (workspaces-1tob: DaemonClient sends the home token itself): the
    *  wait the verb asked for, and the Authorization that left the client. */
-  async function broadcastSent(): Promise<{ timeoutMs?: number; authorization: string | null }> {
+  async function broadcastSent(): Promise<{ timeoutMs?: number | undefined; authorization: string | null }> {
     const { client, seen } = wireDaemonClient("http://localhost:7433", () => ({ status: 200, data: { total: 0, sent: 0, failed: 0, results: [] } }));
     const post = vi.spyOn(client, "post");
     const program = new Command();

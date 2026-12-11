@@ -17,8 +17,8 @@ import type { JSX } from "react";
 
 interface ContextUsageRingProps {
   percent: number | null | undefined;
-  fresh?: boolean;
-  availability?: string;
+  fresh?: boolean | undefined;
+  availability?: string | undefined;
   testIdSuffix?: string;
 }
 

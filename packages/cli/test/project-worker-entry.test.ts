@@ -71,7 +71,7 @@ function fixture() {
     abstain(input) { const a=finish(input); done.add(a.streamItemId); return stubOf<ClassificationAttempt>({...a,status:"abstained"}); },
     fail(input) { const a=finish(input); return stubOf<ClassificationAttempt>({...a,status:"error",reason:input.reason}); },
   };
-  function finish(input:{classifierSession:string;leaseId:string;attemptId?:string;executionId?:string}) {
+  function finish(input:{classifierSession:string;leaseId:string;attemptId?:string | undefined;executionId?:string | undefined}) {
     leases.requireActiveHolder(input.classifierSession,input.leaseId);
     const a=attempts.get(input.attemptId ?? "");
     if (!a || input.executionId!==a.executionId) throw new ClassificationAttemptError("attempt_superseded","stale execution");
@@ -85,7 +85,23 @@ function fixture() {
     c.set("streamStore", stubOf<NonNullable<ContextVariableMap["streamStore"]>>({list:()=>items.map((item)=>stubOf<StreamItem>(item))}));
     c.set("classifierLeaseManager", stubOf<NonNullable<ContextVariableMap["classifierLeaseManager"]>>(leases));
     c.set("classificationAttemptLedger", stubOf<NonNullable<ContextVariableMap["classificationAttemptLedger"]>>(ledger));
-    c.set("projectClassifier", stubOf<NonNullable<ContextVariableMap["projectClassifier"]>>({classify:(input)=>{finish(input);writes.push({...input});done.add(input.streamItemId);return stubOf<ProjectClassification>({...input});}}));
+    c.set("projectClassifier", stubOf<NonNullable<ContextVariableMap["projectClassifier"]>>({classify:(input)=>{
+      finish(input); writes.push({...input}); done.add(input.streamItemId);
+      const {classificationType,classificationUrgency,classificationMaturity,classificationConfidence,classificationDestination,
+        action,area,scopeRef,duplicateOfStreamItemId,needsHuman,classifierVersion,taxonomyVersion,candidateSetVersion,...classification}=input;
+      return stubOf<ProjectClassification>({
+        ...classification,
+        ...(classificationType !== undefined ? {classificationType} : {}),
+        ...(classificationUrgency !== undefined ? {classificationUrgency} : {}),
+        ...(classificationMaturity !== undefined ? {classificationMaturity} : {}),
+        ...(classificationConfidence !== undefined ? {classificationConfidence} : {}),
+        ...(classificationDestination !== undefined ? {classificationDestination} : {}),
+        ...(action !== undefined ? {action} : {}), ...(area !== undefined ? {area} : {}),
+        ...(scopeRef !== undefined ? {scopeRef} : {}), ...(duplicateOfStreamItemId !== undefined ? {duplicateOfStreamItemId} : {}),
+        ...(needsHuman !== undefined ? {needsHuman} : {}), ...(classifierVersion !== undefined ? {classifierVersion} : {}),
+        ...(taxonomyVersion !== undefined ? {taxonomyVersion} : {}), ...(candidateSetVersion !== undefined ? {candidateSetVersion} : {}),
+      });
+    }}));
     await next();
   });
   app.route("/api/projects",projectsRoutes());

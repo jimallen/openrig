@@ -97,7 +97,7 @@ export type StatsTrend = "up" | "flat" | "down";
 export interface StatsEntry {
   label: string;
   value: string;
-  trend?: StatsTrend;
+  trend?: StatsTrend | undefined;
 }
 
 export type StatsParseResult =

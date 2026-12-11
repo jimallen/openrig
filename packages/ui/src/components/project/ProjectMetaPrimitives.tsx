@@ -204,8 +204,8 @@ export function ProjectPill({
   className,
 }: {
   token: ProjectToken;
-  compact?: boolean;
-  testId?: string;
+  compact?: boolean | undefined;
+  testId?: string | undefined;
   className?: string;
 }): JSX.Element {
   const Icon = token.icon;
@@ -290,7 +290,7 @@ export function ActorChip({
   muted,
 }: {
   session: string | undefined | null;
-  muted?: boolean;
+  muted?: boolean | undefined;
 }): JSX.Element {
   return (
     <span
@@ -322,8 +322,8 @@ export function FlowChips({
   destination,
   muted,
 }: {
-  source?: string | null;
-  destination?: string | null;
+  source?: string | null | undefined;
+  destination?: string | null | undefined;
   muted?: boolean;
 }): JSX.Element | null {
   if (!source && !destination) return null;

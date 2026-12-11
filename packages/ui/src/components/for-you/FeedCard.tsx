@@ -270,7 +270,7 @@ function InlineActor({ session }: { session: string | undefined | null }) {
   );
 }
 
-function InlineFlow({ source, destination }: { source?: string | null; destination?: string | null }) {
+function InlineFlow({ source, destination }: { source?: string | null | undefined; destination?: string | null | undefined }) {
   if (!source && !destination) return null;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -358,7 +358,7 @@ export function FeedCard({
   onOptimisticOutcome,
 }: {
   card: FeedCardModel;
-  queueItem?: QueueItemDetail;
+  queueItem?: QueueItemDetail | undefined;
   proofPreview?: FeedProofPreview | null;
   actionOutcome?: FeedActionOutcome | null;
   /**
@@ -648,7 +648,7 @@ export function FeedCard({
               <Link
                 to="/project/slice/$sliceId"
                 params={{ sliceId: card.reviewSlice }}
-                hash={card.reviewAnchor ? `needs-you-${card.reviewAnchor}` : undefined}
+                {...(card.reviewAnchor ? { hash: `needs-you-${card.reviewAnchor}` } : {})}
                 data-testid={`feed-card-review-link-${card.id}`}
                 className="font-mono text-[10px] uppercase tracking-wide underline text-on-surface hover:text-on-surface-variant"
               >

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export const GUIDED_REFUSAL = { error: "ob79_refusal", what_to_do: "Connect to the trusted tailnet." } as const;
 
 /** A loopback-only fake daemon and private home for process-level command rows. */
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+type Answer = { status: number; body: unknown; headers?: Record<string, string> | undefined };
 export async function guidedRefusalDaemon(options: { responses?: Record<string, Answer | Answer[]> | (() => Record<string, Answer | Answer[]>) } = {}) {
   const requests: string[] = [];
   const home = await mkdtemp(join(tmpdir(), "openrig-refusal-"));
@@ -27,7 +27,7 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   const url = `http://127.0.0.1:${address.port}`;
 
-  async function run(args: string[], entry?: string, opts?: { json?: boolean; env?: Record<string, string> }) {
+  async function run(args: string[], entry?: string, opts?: { json?: boolean; env?: Record<string, string> | undefined }) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
       !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)));
     Object.assign(env, { HOME: home, OPENRIG_HOME: home, OPENRIG_URL: url,

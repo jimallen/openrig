@@ -75,7 +75,7 @@ export interface NodeDetailData {
   edges: { outgoing: NodeDetailEdge[]; incoming: NodeDetailEdge[] };
   transcript: NodeDetailTranscript;
   compactSpec: NodeDetailCompactSpec;
-  agentActivity?: AgentActivitySummary | null;
+  agentActivity?: AgentActivitySummary | null | undefined;
   currentQitems?: CurrentQitemSummary[];
   terminalActive?: boolean | null;
   hasAssignedWork?: boolean;

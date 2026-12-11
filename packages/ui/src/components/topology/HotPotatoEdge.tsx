@@ -37,7 +37,7 @@ export function HotPotatoEdge({
       <BaseEdge
         id={id}
         path={edgePath}
-        markerEnd={markerEnd}
+        {...(markerEnd !== undefined ? { markerEnd } : {})}
         style={{
           ...style,
           strokeWidth,

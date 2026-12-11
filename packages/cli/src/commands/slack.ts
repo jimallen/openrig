@@ -102,7 +102,7 @@ interface SlackSurface {
 
 export interface SlackDeps {
   home?: string;
-  transport?: SlackTransport;
+  transport?: SlackTransport | undefined;
   log?: (msg: string) => void;
   /** Injectable daemon-surface loader (tests). Default: lazy import of the narrow subpath. */
   surface?: () => Promise<SlackSurface>;

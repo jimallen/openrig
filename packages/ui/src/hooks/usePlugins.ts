@@ -75,7 +75,7 @@ export interface PluginAgentReference {
 }
 
 export interface UsePluginsOpts {
-  runtime?: PluginRuntime;
+  runtime?: PluginRuntime | undefined;
   source?: PluginSourceKind;
 }
 

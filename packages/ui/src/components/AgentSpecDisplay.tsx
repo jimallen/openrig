@@ -6,7 +6,7 @@ import { ToolMark } from "./graphics/RuntimeMark.js";
 import type { JSX } from "react";
 
 interface AgentSpecDisplayProps {
-  review?: AgentSpecReview | null;
+  review?: AgentSpecReview | null | undefined;
   yaml: string;
   testIdPrefix?: string;
   sourcePath?: string | null;
@@ -36,7 +36,7 @@ function FileChip({
   children,
 }: {
   label: string;
-  sourcePath?: string | null;
+  sourcePath?: string | null | undefined;
   testId: string;
   children: ReactNode;
 }) {

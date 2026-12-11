@@ -2,7 +2,7 @@ import type { EventEmitter } from "node:events";
 
 /** A supervisor observes only its own spawned child and relays stop signals to that child. */
 export function observeDaemonChild(
-  child: EventEmitter & { pid?: number; kill(signal?: NodeJS.Signals): boolean },
+  child: EventEmitter & { pid?: number | undefined; kill(signal?: NodeJS.Signals): boolean },
   signals: EventEmitter = process,
 ): Promise<number> {
   return new Promise((resolve) => {

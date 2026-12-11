@@ -18,13 +18,13 @@ export interface AuditEntry {
 }
 
 export interface AuditQueryFilters {
-  qitemId?: string;
-  actionVerb?: string;
-  actorSession?: string;
-  since?: string;
-  until?: string;
+  qitemId?: string | undefined;
+  actionVerb?: string | undefined;
+  actorSession?: string | undefined;
+  since?: string | undefined;
+  until?: string | undefined;
   limit?: number;
-  beforeId?: string;
+  beforeId?: string | undefined;
 }
 
 export interface AuditQueryResult {

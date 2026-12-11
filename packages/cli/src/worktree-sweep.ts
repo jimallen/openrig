@@ -46,7 +46,7 @@ export interface RepoReport {
   /** Set when the repo could not be assessed at all; nothing in it was touched. */
   error: string | null;
   worktrees: WorktreeVerdict[];
-  unassessedProcesses?: readonly WorktreeProcess[];
+  unassessedProcesses?: readonly WorktreeProcess[] | undefined;
 }
 
 export interface SweepReport {
@@ -62,7 +62,7 @@ export interface SweepReport {
 
 export interface SweepOptions {
   repos: string[];
-  into?: string;
+  into?: string | undefined;
   olderThanMs: number;
   apply: boolean;
   /** Read the local daemon's complete owner inventory; a failed read keeps the tree. */

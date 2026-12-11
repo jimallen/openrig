@@ -129,7 +129,7 @@ describe("send --host (cross-host short-circuit)", () => {
   // triple) is preserved VERBATIM — never re-stamped with this host's id.
   it("A2 — passes the origin triple to the runner (env-prefix); --from stays additive; a 3-part origin is verbatim", async () => {
     vi.stubEnv("OPENRIG_SESSION_NAME", "orch-lead@rig-a@upstream-host"); // already 3-part (upstream relay)
-    const captured: { argv?: readonly string[]; opts?: RunCrossHostCommandOpts } = {};
+    const captured: { argv?: readonly string[]; opts?: RunCrossHostCommandOpts | undefined } = {};
     const cmd = sendCommand(deps({
       run: (_h, argv, opts) => { captured.argv = argv; captured.opts = opts; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
     }));

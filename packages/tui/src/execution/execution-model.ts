@@ -25,16 +25,16 @@ export interface ExecutionViewSnap {
   readiness?: { historicalStatus?: string | null; revision: string; state: string; slices: Array<{ scope: string; readiness: import("../scopes/scopes-model.js").ReadinessSnap }> };
   view: "execution";
   mission: string;
-  derived_at?: string;
+  derived_at?: string | undefined;
   sources: Record<string, unknown>;
   q1_lanes: Array<Record<string, unknown>>;
   q2_sequencing: Array<Record<string, unknown>>;
-  q3_care?: Array<Record<string, unknown>>;
+  q3_care?: Array<Record<string, unknown>> | undefined;
   q4_ladder: Array<Record<string, unknown>>;
   q5_park: Array<Record<string, unknown>>;
-  q6_parallelism?: Record<string, unknown>;
+  q6_parallelism?: Record<string, unknown> | undefined;
   /** S06: existing workflow engine facts joined to the selected mission. */
-  lifecycle_instances?: Array<Record<string, unknown>>;
+  lifecycle_instances?: Array<Record<string, unknown>> | undefined;
   planning_guidance?: Array<{ label: string; text: string; source: string; wave?: string }>;
 }
 

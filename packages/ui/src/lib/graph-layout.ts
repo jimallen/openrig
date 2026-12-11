@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 interface LayoutNode {
   id: string;
-  type?: string;
+  type?: string | undefined;
   parentId?: string;
   position: { x: number; y: number };
   data?: { logicalId?: string };

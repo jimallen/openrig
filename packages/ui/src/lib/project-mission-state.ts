@@ -2,7 +2,7 @@ import type { MissionStatus } from "../components/MissionStatusBadge.js";
 import type { SliceListEntry, ProofReadiness } from "../hooks/useSlices.js";
 
 export type ProjectSliceRow = {
-  readiness?: ProofReadiness;
+  readiness?: ProofReadiness | undefined;
   name: string;
   displayName: string;
   status: string;

@@ -52,7 +52,7 @@ topology and its per-target results print verbatim — a partial fan-out exits
 non-zero exactly as a local one does. The positional is message text (never
 parsed as a target), so broadcast takes --host or the persisted host
 selection, not the agent@rig@host sugar.`)
-    .action(async (text: string | undefined, opts: { rig?: string; pod?: string; force?: boolean; host?: string; context?: string; json?: boolean }) => {
+    .action(async (text: string | undefined, opts: { rig?: string; pod?: string; force?: boolean; host?: string | undefined; context?: string; json?: boolean }) => {
       // OPR.0.4.6.MH4 C3 — explicit --host > persisted selection. Broadcast
       // has NO session-target operand (the positional is message text, which
       // must never be sugar-parsed), so the §4 sugar does not apply here.

@@ -31,7 +31,7 @@ export interface SshHostEntry {
    * absent means "never learned", which resolves exactly as it does now. Nothing populates this
    * automatically in this slice.
    */
-  hostId?: string;
+  hostId?: string | undefined;
   transport: "ssh";
   target: string;
   user?: string;
@@ -41,7 +41,7 @@ export interface SshHostEntry {
 export interface HttpHostEntry {
   id: string;
   /** The observed self-id of the host this entry points at — the join key. See SshHostEntry.hostId. */
-  hostId?: string;
+  hostId?: string | undefined;
   transport: "http";
   url: string;
   notes?: string;

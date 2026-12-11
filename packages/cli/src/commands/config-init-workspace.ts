@@ -54,7 +54,7 @@ export function initWorkspaceCommand(configPath?: string): Command {
   return cmd;
 }
 
-export function runInitWorkspace(opts: InitWorkspaceOpts & { configPath?: string }): InitWorkspaceResult {
+export function runInitWorkspace(opts: InitWorkspaceOpts & { configPath?: string | undefined }): InitWorkspaceResult {
   const store = new ConfigStore(opts.configPath);
   const root = opts.root ?? (store.get("workspace.root") as string);
   const result = ensureDefaultWorkspace({ root, dryRun: !!opts.dryRun, fs: nodeInitializationFs() });

@@ -22,7 +22,7 @@ export interface StartupDeps {
 export class StartupController {
   private readonly deps: StartupDeps;
   readonly state: StartupState;
-  private local?: LocalReadingController;
+  private local?: LocalReadingController | undefined;
   private automaticEntry = true;
   /** Any user input, including Help and a control-socket command, owns navigation. */
   interacted(): void { this.automaticEntry = false; }

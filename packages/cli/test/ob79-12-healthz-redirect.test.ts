@@ -57,7 +57,7 @@ async function startProbeDaemon(responses: Record<string, Answer>) {
     await chmod(statePath, 0o600);
   }
 
-  async function run(args: string[], opts: { json: boolean; useDaemonJson?: boolean }) {
+  async function run(args: string[], opts: { json: boolean; useDaemonJson?: boolean | undefined }) {
     const env = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)),
     );

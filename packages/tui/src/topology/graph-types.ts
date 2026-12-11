@@ -6,7 +6,7 @@
 // captured sample spike/real-graph-v-openrig-build.json.
 export interface GraphNodeData {
   logicalId: string;
-  podNamespace?: string | null;
+  podNamespace?: string | null | undefined;
   podLabel?: string | null;
   runtime: string | null;
   model: string | null;
@@ -15,7 +15,7 @@ export interface GraphNodeData {
   nodeKind: "agent" | "infrastructure";
   startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
   /** workspaces-k3qe: the startup status as recorded, before the identity down-rank (seat-launch.ts). */
-  storedStartupStatus?: "pending" | "ready" | "attention_required" | "failed" | null;
+  storedStartupStatus?: "pending" | "ready" | "attention_required" | "failed" | null | undefined;
   /** The seat's identity verdict as the node route serves it. */
   identityVerdict?: { verdict?: string; reason?: string | null } | null;
   contextUsedPercentage: number | null;
@@ -23,7 +23,7 @@ export interface GraphNodeData {
   terminalActive?: boolean | null;
   heldReason?: string | null;
   /** workspaces-wu6q: the seat's status as the daemon decided it (seat-status.ts); absent from an older daemon, which reads as status_unread */
-  seatStatus?: { status?: string; reason?: string | null; decidedBy?: string | null } | null;
+  seatStatus?: { status?: string; reason?: string | null; decidedBy?: string | null } | null | undefined;
   canonicalSessionName?: string | null;
 }
 

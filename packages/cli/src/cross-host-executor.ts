@@ -52,7 +52,7 @@ export interface RunCrossHostCommandOpts {
    * instead of the far host's operator name. Prefixed as `OPENRIG_ORIGIN_HOST_ID=<id>` (and `OPENRIG_ORIGIN_SHELL_LABEL=<label>` when there is
    * one) inside the remote `sh -lc` line, on the same shellQuote layer as the argv. Absent: byte-unchanged.
    */
-  shellOrigin?: { hostId: string; label?: string };
+  shellOrigin?: { hostId: string; label?: string | undefined };
 }
 
 /**

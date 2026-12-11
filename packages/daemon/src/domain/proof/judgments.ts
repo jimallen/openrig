@@ -37,7 +37,7 @@ export interface Judgment {
   itemId: string; itemRevision: string; policyRevision: string; policySource: string;
   previous: string | null; actor: string; provenance: string; at: string;
   verdict: JudgmentVerdict; reason: string; evidence: Evidence[];
-  subject: { kind: "artifact" | "commit" | "patch-equivalent"; ref: string; comparison?: string };
+  subject: { kind: "artifact" | "commit" | "patch-equivalent"; ref: string; comparison?: string | undefined };
   intent: string;
 }
 /** One item of a proof contract, where it was read and its place in the contract. */

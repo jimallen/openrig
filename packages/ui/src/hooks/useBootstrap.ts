@@ -60,7 +60,7 @@ export interface BootstrapPlanRequest {
 export interface BootstrapApplyRequest {
   sourceRef: string;
   autoApprove?: boolean;
-  approvedActionKeys?: string[];
+  approvedActionKeys?: string[] | undefined;
 }
 
 export function useBootstrapPlan(): UseMutationResult<BootstrapPlanResult, Error, BootstrapPlanRequest, unknown> {

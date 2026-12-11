@@ -89,7 +89,7 @@ refuses and lists them; name the rig instead.`);
     .option("--snapshot", "Take snapshot before teardown")
     .option("--json", "JSON output for agents")
     .option("--host <id>", "Run on a remote host declared in ~/.openrig/hosts.yaml")
-    .action(async (rigArg: string | undefined, opts: { delete?: boolean; force?: boolean; snapshot?: boolean; json?: boolean; host?: string }) => {
+    .action(async (rigArg: string | undefined, opts: { delete?: boolean; force?: boolean; snapshot?: boolean; json?: boolean; host?: string | undefined }) => {
       // OPR.0.4.6.MH1 FR-2: selected-host routing — explicit --host wins;
       // else the persisted selection feeds the SHIPPED --host path; no
       // selection = today exactly.

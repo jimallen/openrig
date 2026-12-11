@@ -61,9 +61,9 @@ function inspectWorkflowModelProvenanceImports(src: string): {
 
 function makeExecution(opts: {
   receiptActor: string;
-  receiptProvenance?: string | null;
+  receiptProvenance?: string | null | undefined;
   transitionActor?: string;
-  transitionProvenance?: string | null;
+  transitionProvenance?: string | null | undefined;
 }): ExecutionViewSnap {
   const receipt: Record<string, unknown> = {
     evidenceRef: "proof/release-boundary.md",

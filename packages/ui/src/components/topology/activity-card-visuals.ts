@@ -9,7 +9,7 @@ export function fallbackActivityCardState(activityState: ActivityState): Activit
 }
 
 export function getActivityCardSignal(input: {
-  activityRing?: TopologyActivityVisual | null;
+  activityRing?: TopologyActivityVisual | null | undefined;
   activityState: ActivityState;
 }): { state: ActivityRingState; flash: ActivityFlash } {
   return {
@@ -21,7 +21,7 @@ export function getActivityCardSignal(input: {
 export function getActivityCardClasses(input: {
   state: ActivityRingState;
   flash?: ActivityFlash;
-  reducedMotion?: boolean;
+  reducedMotion?: boolean | undefined;
 }): string {
   return cn(
     "activity-card-surface",

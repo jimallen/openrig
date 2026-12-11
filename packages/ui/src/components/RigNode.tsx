@@ -37,7 +37,7 @@ interface RigNodeData {
   restoreOutcome?: string;
   // OPR.0.4.3.06 — challenge-verified orientation verdict, surfaced BESIDE
   // startupStatus (never folds into / down-ranks the node health color).
-  oriented?: string;
+  oriented?: string | undefined;
   resumeToken?: string | null;
   resolvedSpecName?: string | null;
   profile?: string | null;

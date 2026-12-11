@@ -233,7 +233,7 @@ function StoryStepCard({
   event: StoryEvent;
   phaseMeta: Map<string, { label: string; colorClass: string; token: ProjectToken }>;
   isLast: boolean;
-  queueItem?: QueueItemDetail;
+  queueItem?: QueueItemDetail | undefined;
 }) {
   const meta = event.phase ? phaseMeta.get(event.phase) : undefined;
   const phaseLabel = meta?.label ?? event.phase ?? "untagged";

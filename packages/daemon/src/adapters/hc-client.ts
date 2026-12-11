@@ -22,7 +22,7 @@ export interface HcTerminal {
   rows: number;
   pid?: number | null;
   reason?: string | null;
-  keep?: boolean;
+  keep?: boolean | undefined;
   status_ms?: number | null;
   finished_ms?: number | null;
   reported?: boolean;

@@ -123,9 +123,9 @@ export function upCommand(
     checkPort?: (host: string, port: number) => Promise<boolean>;
     /** OPR.0.3.4.2 — injectable [y/N] prompt for the awaiting-decision ASK
      *  (tests drive it; default = readline on stdin, offered on TTY only). */
-    promptYesNo?: (question: string) => Promise<boolean>;
+    promptYesNo?: ((question: string) => Promise<boolean>) | undefined;
     /** Resume-or-fresh ASK for a project rig whose project already has a stopped rig. */
-    promptProjectRigChoice?: (question: string) => Promise<"resume" | "fresh" | null>;
+    promptProjectRigChoice?: ((question: string) => Promise<"resume" | "fresh" | null>) | undefined;
   },
 ): Command {
   const cmd = new Command("up")
@@ -166,7 +166,7 @@ release rather than from the repository.
     .option("--startup-from <source>", "With an existing rig: where the seats you list with --fresh (and any seat you accept a fresh start for) take their startup files from: spec (default; the rig's spec as it is now), stored (the files saved at the seat's last successful launch) or snapshot:<snapshot-id> (that snapshot's copy of each listed seat's files, checked before the seat is started). Every other seat comes back on its saved files")
     .option("--json", "JSON output for agents")
     .option("--host <id>", "Run on a remote host declared in ~/.openrig/hosts.yaml")
-    .action(async (source: string, opts: { nonInterruptive?: boolean; plan?: boolean; yes?: boolean; cwd?: string; target?: string; existing?: boolean; fresh?: string[]; json?: boolean; host?: string; preset?: string; seat?: string[]; runtime?: string; onExisting?: string; startupFrom?: string; skipVersionCheck?: boolean }) => {
+    .action(async (source: string, opts: { nonInterruptive?: boolean; plan?: boolean; yes?: boolean; cwd?: string; target?: string; existing?: boolean; fresh?: string[]; json?: boolean; host?: string | undefined; preset?: string; seat?: string[]; runtime?: string; onExisting?: string; startupFrom?: string; skipVersionCheck?: boolean }) => {
       // OF-32 stage 3: the restore's escape from re-reading the spec, checked before anything is sent.
       if (opts.startupFrom !== undefined && parseStartupFromArg(opts.startupFrom) === null) {
         const error = { ok: false, code: "invalid_startup_from", message: `--startup-from takes ${STARTUP_FROM_HELP} (got "${opts.startupFrom}").` };

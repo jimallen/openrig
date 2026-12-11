@@ -30,7 +30,7 @@ export interface TopologyManifestFiles {
 
 export interface TopologyRigEntry {
   source: string;
-  host?: string;
+  host?: string | undefined;
 }
 
 export interface TopologyManifest {

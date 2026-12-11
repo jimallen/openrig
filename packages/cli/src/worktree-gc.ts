@@ -21,10 +21,10 @@ export interface GcOptions {
   seatInventory: WorktreeSeatInventory;
   repos: string[];
   /** The integration branch a tree must be merged into, named explicitly; the default is the remote default branch (origin/HEAD). */
-  into?: string;
+  into?: string | undefined;
   olderThanMs: number;
   apply: boolean;
-  ownerGone?: boolean;
+  ownerGone?: boolean | undefined;
   /** Only the trees this seat owns: its session name or node id, as its owner marker records them (workspaces-2kk9 U3). */
   owner?: string;
   /** Sweep this live seat's own merged worktrees (workspaces-re00, `--self`). Mutually exclusive with `owner` and `ownerGone`. */

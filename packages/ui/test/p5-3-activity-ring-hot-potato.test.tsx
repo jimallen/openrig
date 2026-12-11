@@ -12,6 +12,7 @@ import { computeTerminalPopoverPosition } from "../src/components/topology/Termi
 import { fallbackActivityCardState, getActivityCardClasses } from "../src/components/topology/activity-card-visuals.js";
 import {
   HOT_POTATO_WITHIN_RIG_DURATION_MS,
+  applyHotPotatoEdges,
   type HotPotatoPacket,
 } from "../src/lib/topology-activity.js";
 
@@ -43,8 +44,6 @@ function edgeProps(reducedMotion: boolean): EdgeProps {
     targetY: 40,
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
-    markerEnd: undefined,
-    markerStart: undefined,
     interactionWidth: 10,
     data: {
       hotPotatoPacket: packet(),
@@ -67,6 +66,14 @@ function renderHybridNode(children: React.ReactNode) {
 }
 
 describe("P5.3 ActivityRing and HotPotatoEdge", () => {
+  it("marks an active edge and leaves an inactive edge without a class", () => {
+    const edge = { id: "edge-1", source: "orch.lead", target: "dev.driver" };
+    const hot = applyHotPotatoEdges([edge], [packet()], { reducedMotion: false });
+    const cold = applyHotPotatoEdges([edge], [], { reducedMotion: false });
+    expect(hot[0]?.className).toBe("hot-potato-edge-active");
+    expect(cold[0]?.className).toBeUndefined();
+    expect(cold[0]).not.toHaveProperty("className");
+  });
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();

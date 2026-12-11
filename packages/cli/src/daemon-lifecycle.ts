@@ -91,9 +91,9 @@ export interface DaemonStatus {
    * signal); "event-loop-starved" = healthz answered but the loop-lag /
    * last-tick evidence crossed the threshold. Absent when healthy.
    */
-  reason?: "unresponsive" | "event-loop-starved";
+  reason?: "unresponsive" | "event-loop-starved" | undefined;
   /** OPR.0.4.3.21 — event-loop evidence when healthz answered with a monitor. */
-  eventLoop?: DaemonEventLoopEvidence;
+  eventLoop?: DaemonEventLoopEvidence | undefined;
   /** workspaces-d3a7 — applied database schema version when healthz reports it. */
   schema?: DaemonSchemaEvidence;
   /** #275 — the OS code behind a failed health probe (e.g. EPERM when a sandbox blocked it). */
@@ -110,7 +110,7 @@ export type ProcessLiveness = "alive" | "dead" | "unknown";
 
 export interface GetDaemonStatusOptions {
   /** Observers may disable cleanup; only a matching clean shutdown permits removal. */
-  cleanupStaleState?: boolean;
+  cleanupStaleState?: boolean | undefined;
 }
 
 /** Build the daemon HTTP URL from status: its persisted host (see DEFAULT_HOST for a state file that names none). */
@@ -228,11 +228,11 @@ export interface StartOptions {
   /** Explicit one-shot flags to check against a loaded supervisor job. */
   supervisorOverrides?: { port?: number; host?: string; db?: string; skipKernelBoot?: boolean };
   /** Retain and observe the child for a platform supervisor; absent keeps the detached start path. */
-  superviseChild?: (child: ChildProcess) => void;
+  superviseChild?: ((child: ChildProcess) => void) | undefined;
   port?: number;
   /** workspaces-o9o.181: the port came from an explicit --port, not from the configuration (or its built-in default). */
   portExplicit?: boolean;
-  host?: string;
+  host?: string | undefined;
   db?: string;
   transcriptsEnabled?: boolean;
   transcriptsPath?: string;
@@ -256,7 +256,7 @@ export interface StartOptions {
 /** Minimal health-probe response shape shared by realDeps() and unit test fakes. */
 export interface HealthProbeResponse {
   ok: boolean;
-  status?: number;
+  status?: number | undefined;
   body?: Response["body"];
   text?: () => Promise<string>;
   json?: () => Promise<unknown>;
@@ -265,7 +265,7 @@ export interface HealthProbeResponse {
 
 export interface LifecycleDeps {
   /** Read the loaded job for preflight; absent when no platform supervisor is installed. */
-  readLoadedSupervisorJob?: () => { options: { port: number; host?: string } } | undefined;
+  readLoadedSupervisorJob?: () => { options: { port: number; host?: string | undefined } } | undefined;
   /** Start via an installed platform supervisor, or return null when none is installed. */
   startViaSupervisor?: (options: StartOptions) => Promise<DaemonState | null>;
   /** Required by startDaemon; read-only lifecycle consumers need no launch capability. */
@@ -286,7 +286,7 @@ export interface LifecycleDeps {
   /** Unauthenticated reachability for a non-loopback listener, after loopback proved the child's identity. */
   fetchListenerHealth: (url: string) => Promise<{ ok: boolean }>;
   /** Exclusive bind check used only after a no-state health probe times out. */
-  isPortOccupied?: (host: string, port: number) => Promise<boolean>;
+  isPortOccupied?: ((host: string, port: number) => Promise<boolean>) | undefined;
   /** workspaces-06u5: where this home's daemon will listen (production: ownDaemonEndpoint, the daemon's own bind rule). */
   ownDaemonEndpoint?: (input: OwnDaemonEndpointInput) => DaemonEndpoint;
   kill: (pid: number, signal: string) => boolean;
@@ -302,7 +302,7 @@ export interface LifecycleDeps {
   mkdirp: (path: string) => void;
   /** Exact production path typing for additive initialization. Tests that do
    * not exercise collisions may omit it and use the legacy exists seam. */
-  pathKind?: (path: string) => ManagedPathKind;
+  pathKind?: ((path: string) => ManagedPathKind) | undefined;
   openForAppend: (path: string) => number;
   closeFile?: (fd: number) => void;
   isProcessAlive: (pid: number) => boolean;
@@ -591,18 +591,18 @@ export function buildDaemonEnv(
      * routing env is byte-indistinguishable from opt-in). The dedicated
      * OPENRIG_BIND_HOST is the only env opt-in and passes through.
      */
-    host?: string;
+    host?: string | undefined;
     db: string;
-    transcriptsEnabled?: boolean;
-    transcriptsPath?: string;
+    transcriptsEnabled?: boolean | undefined;
+    transcriptsPath?: string | undefined;
     // V1 pre-release CLI/daemon Item 1 — projected from ConfigStore so
     // the rotation hook honors file-stored values, not just inherited
     // shell env.
-    transcriptsLines?: number;
-    transcriptsPollIntervalSeconds?: number;
+    transcriptsLines?: number | undefined;
+    transcriptsPollIntervalSeconds?: number | undefined;
     // V0.3.1 slice 05 — projected via OPENRIG_NO_KERNEL env var so
     // the daemon's startup.ts kernel-boot path honors the flag.
-    skipKernelBoot?: boolean;
+    skipKernelBoot?: boolean | undefined;
   },
 ): Record<string, string> {
   const env: Record<string, string> = {};

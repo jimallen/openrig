@@ -55,7 +55,7 @@ describe("GitHub legacy package containment", () => {
           return Promise.resolve("");
         };
         // Preparation runs inside import; expose the CLI option only after the synthetic checkout selects its path.
-        const opts: { includePackages?: string[] } = {};
+        const opts: { includePackages?: string[] | undefined } = {};
         let result: Awaited<ReturnType<typeof importGitHubBundle>> | undefined;
         let error: unknown;
         try {

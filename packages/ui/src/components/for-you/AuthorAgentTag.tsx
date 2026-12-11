@@ -11,7 +11,7 @@ import type { JSX } from "react";
 
 interface AuthorAgentTagProps {
   authorSession: string;
-  rigId?: string;
+  rigId?: string | undefined;
   className?: string;
   testId?: string;
 }

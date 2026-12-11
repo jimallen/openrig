@@ -26,7 +26,7 @@ interface ForkNowResult {
   ok: boolean;
   status?: string;
   error?: string;
-  logicalId?: string;
+  logicalId?: string | undefined;
 }
 
 export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Element {

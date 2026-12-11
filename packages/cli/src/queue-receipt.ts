@@ -35,7 +35,7 @@ export interface ReceiptContext {
   /** The caller named the row id (`create --id`), so the daemon may have returned an existing row. */
   idGiven?: boolean;
   /** A `--host` write whose new row lives on another daemon. */
-  remoteHost?: string;
+  remoteHost?: string | undefined;
   /** The selected daemon's own host id could not be read, so `remoteHost` may name this daemon. */
   remoteHostUnconfirmed?: boolean;
 }

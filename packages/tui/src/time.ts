@@ -90,7 +90,7 @@ export function postureLineParts(value: unknown): PostureLinePart[] | null {
  * start and a later hook both "08:11Z" across the LA fall-back). With no parts, or a slot whose instant is not a time, the daemon's
  * line is shown as served.
  */
-export function localPostureLine(line: string, parts: PostureLinePart[] | null, instants: { at?: string | null; toolStartedAt?: string | null },
+export function localPostureLine(line: string, parts: PostureLinePart[] | null, instants: { at?: string | null | undefined; toolStartedAt?: string | null | undefined },
   timeZone: string, nowMs = 0): string {
   if (!parts) return line;
   let out = "";

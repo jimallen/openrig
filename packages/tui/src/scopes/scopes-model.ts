@@ -15,7 +15,7 @@ export interface ReadinessSnap {
   history?: Array<{ ref: string; id: string; verdict: string; previous: string | null }>;
   items: Array<{ id: string; index: number; text: string; state: string; reason: string; judgment: {
     id: string; actor?: string; at?: string; verdict?: string; previous?: string | null;
-    subject?: { kind: string; ref: string; comparison?: string };
+    subject?: { kind: string; ref: string; comparison?: string | undefined };
     evidence?: Array<{ ref: string; sha256: string }>;
   } | null }>;
 }
@@ -269,7 +269,7 @@ export interface ScopeContentOpts {
   collapseReqs: boolean;
   narrative: boolean;
   width: number;
-  executionStrip?: ContentLine[];
+  executionStrip?: ContentLine[] | undefined;
 }
 
 /** Compact identity/status/provenance block shared by every route into the

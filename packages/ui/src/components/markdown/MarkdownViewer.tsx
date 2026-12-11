@@ -31,7 +31,7 @@ import { KindFrame } from "./kind-frame.js";
 export interface MarkdownViewerProps {
   content: string;
   /** Used to resolve relative image src + link href. Optional. */
-  assetBasePath?: string;
+  assetBasePath?: string | undefined;
   /** Hide the YAML frontmatter metadata header (default false). */
   hideFrontmatter?: boolean;
   /** Operator Surface Reconciliation v0 item 4: hide the raw/rendered
@@ -102,7 +102,7 @@ export function MarkdownViewer({ content, assetBasePath, hideFrontmatter = false
  *  (timeline / stats / risk-table / compare / slate) are intercepted
  *  inside BlockRenderer regardless of whether a kind is set so the
  *  primitives are usable from any markdown surface. */
-function RenderedBody({ parsed, assetBasePath }: { parsed: ParsedDocument; assetBasePath?: string }) {
+function RenderedBody({ parsed, assetBasePath }: { parsed: ParsedDocument; assetBasePath?: string | undefined }) {
   const kind = extractKind(parsed.frontmatter);
   const body = (
     <div className="space-y-3" data-testid="markdown-viewer-rendered">
@@ -282,7 +282,7 @@ function FrontmatterHeader({ frontmatter }: { frontmatter: Record<string, string
   );
 }
 
-function BlockRenderer({ block, assetBasePath }: { block: Block; assetBasePath?: string }) {
+function BlockRenderer({ block, assetBasePath }: { block: Block; assetBasePath?: string | undefined }) {
   if (block.type === "blank") return null;
   if (block.type === "heading") {
     const sizes = { 1: "text-lg font-bold", 2: "text-base font-bold", 3: "text-sm font-bold", 4: "text-xs font-bold" } as const;

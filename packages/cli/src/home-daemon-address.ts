@@ -41,7 +41,7 @@ export interface HomeDaemonInput {
   /** An address the caller was given (a --url, a constructor argument). Absent: OPENRIG_URL or RIGGED_URL. */
   explicitUrl?: string;
   /** The address this home's daemon.json records, read by the caller through its own deps. */
-  recordedUrl?: string;
+  recordedUrl?: string | undefined;
   configStore?: ConfigLike;
   /** The user's home directory; a test passes a fixture one, never the real home. */
   userHome?: string;

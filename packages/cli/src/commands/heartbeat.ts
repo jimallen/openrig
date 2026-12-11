@@ -179,7 +179,7 @@ to stalled/unproven owners; it does not modify queue files or reroute work.`);
 
 export function analyzeHeartbeat(input: {
   sharedDocsRoot: string;
-  rig?: string;
+  rig?: string | undefined;
   firstProofSeconds?: number;
   heartbeatSeconds?: number;
   includeDone?: boolean;

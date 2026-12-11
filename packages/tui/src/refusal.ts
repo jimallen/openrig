@@ -25,7 +25,7 @@ export function formatRefusalMessage(refusal: Pick<DaemonRefusal, "error" | "wha
  */
 export function refusalDocumentOf(
   body: unknown,
-  defaults: { method: string; route: string; status?: number },
+  defaults: { method: string; route: string; status?: number | undefined },
 ): DaemonRefusal | null {
   if (body === null || typeof body !== "object" || Array.isArray(body)) return null;
   const rawTodo = "what_to_do" in body ? body.what_to_do : undefined;
@@ -63,7 +63,7 @@ export function parseJsonRefusalDocument(
 
 export class DaemonRefusalError extends Error {
   readonly refusal: DaemonRefusal;
-  readonly freshAllowed?: boolean;
+  readonly freshAllowed?: boolean | undefined;
   constructor(refusal: DaemonRefusal, freshAllowed?: boolean) {
     super(formatRefusalMessage(refusal));
     this.refusal = refusal;

@@ -54,6 +54,8 @@ export interface C1Header {
   self_check?: string;
 }
 
+type PartialC1Header = { [K in keyof C1Header]?: C1Header[K] | undefined };
+
 export interface C1ValidationResult {
   ok: boolean;
   missing: string[];
@@ -61,7 +63,7 @@ export interface C1ValidationResult {
 }
 
 /** Validate the five required C1 fields + closed sets. Pure. */
-export function validateC1Header(header: Partial<C1Header>): C1ValidationResult {
+export function validateC1Header(header: PartialC1Header): C1ValidationResult {
   const missing: string[] = [];
   for (const field of ["slice", "candidate_sha", "artifact_type", "verdict", "money_evidence"] as const) {
     const value = header[field];
@@ -328,7 +330,7 @@ checkboxes do not accept an item under the selected proof policy.
         }
 
         // Author the C1 header from flags + slice identity.
-        const header: Partial<C1Header> = {
+        const header: PartialC1Header = {
           slice: opts.sliceId ?? (typeof slice.id === "string" ? slice.id : undefined),
           candidate_sha: opts.candidateSha,
           artifact_type: opts.artifactType,

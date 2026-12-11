@@ -26,7 +26,7 @@ export interface CardShellProps {
   oneLiner: string;
   accent: CardAccent;
   expanded: ReactNode;
-  drillInHref?: string;
+  drillInHref?: string | undefined;
   drillInLabel?: string;
   /** Inline action row rendered at the top-right of the collapsed view. */
   inlineActions?: ReactNode;
@@ -298,7 +298,7 @@ export function ProgressCard({
    * inline action. Click fires onMarkComplete(missionId). Parent owns the
    * actual mutation (daemon endpoint + local optimistic state).
    */
-  onMarkComplete?: (missionId: string) => void;
+  onMarkComplete?: ((missionId: string) => void) | undefined;
 }): JSX.Element {
   const pct = Math.max(0, Math.min(100, Math.round(source.percent)));
   const inlineActions = onMarkComplete ? (
@@ -368,7 +368,7 @@ export interface ApprovalCardSource {
   title: string;
   oneLiner: string;
   /** Body preview shown when inline-expanded. */
-  bodyPreview?: string;
+  bodyPreview?: string | undefined;
   /** Drill-in destination (queue detail or slice). */
   drillInHref?: string;
   onApprove?: () => void;

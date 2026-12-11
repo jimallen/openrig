@@ -209,7 +209,7 @@ export function configuredMissionsRoot(configPath?: string): string | null {
  * `workspace.slices_root` setting. No cwd walk: discovery may enumerate
  * candidates, but selection comes from configuration. */
 export function resolveMissionsRoot(opts: {
-  override?: string | null;
+  override?: string | null | undefined;
   cwd?: string;
   configPath?: string;
   /**

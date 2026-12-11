@@ -83,7 +83,7 @@ interface RecordedCall {
   method: "GET" | "POST";
   path: string;
   body?: unknown;
-  options?: { timeoutMs?: number; headers?: Record<string, string> };
+  options?: { timeoutMs?: number; headers?: Record<string, string> } | undefined;
 }
 
 interface MockClientHarness {

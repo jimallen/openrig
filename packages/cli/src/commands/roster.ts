@@ -13,7 +13,7 @@ export interface RosterMember extends Reference {
   engagement: string[];
   use_when: string;
   why: string;
-  caveat?: string;
+  caveat?: string | undefined;
 }
 export interface Roster {
   version: 1;

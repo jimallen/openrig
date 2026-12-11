@@ -25,11 +25,11 @@ export interface FileViewerData {
   content?: string;
   imageUrl?: string;
   /** Existing /api/files allowlist root name. */
-  root?: string;
+  root?: string | undefined;
   /** Optional explicit path under `root`; falls back to `path` when omitted. */
-  readPath?: string;
+  readPath?: string | undefined;
   /** Absolute file path; resolved against /api/files/roots before reading. */
-  absolutePath?: string | null;
+  absolutePath?: string | null | undefined;
 }
 
 interface ResolvedReadTarget {
@@ -110,8 +110,8 @@ function FileViewerBody({
 }: {
   path: string;
   resolvedKind: FileKind;
-  content?: string;
-  imageUrl?: string;
+  content?: string | undefined;
+  imageUrl?: string | undefined;
   target?: ResolvedReadTarget | null;
 }) {
   if (!content && !imageUrl && resolvedKind !== "binary") {

@@ -17,7 +17,7 @@ describe("agent-detail runtime fallback = daemon-consistent `unknown`, never the
     // Force the absent-runtime case the type forbids but the defensive arm handles (the daemon would
     // have already coerced it to "unknown"; here we drive the render layer directly).
     const agent = snap.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!;
-    (agent as { runtime?: string }).runtime = undefined;
+    Object.assign(agent, { runtime: undefined });
 
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     view.dispatch({

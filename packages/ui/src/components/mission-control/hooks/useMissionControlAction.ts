@@ -18,10 +18,10 @@ export interface MissionControlActionInput {
   verb: MissionControlVerb;
   qitemId: string;
   actorSession: string;
-  destinationSession?: string;
+  destinationSession?: string | undefined;
   body?: string;
-  annotation?: string;
-  reason?: string;
+  annotation?: string | undefined;
+  reason?: string | undefined;
   notify?: boolean;
   auditNotes?: Record<string, unknown>;
   /** OPR.0.4.4.15 FR-4 — origin host for remote items: the daemon forwards

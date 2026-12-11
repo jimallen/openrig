@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { JSX } from "react";
 
 export interface RegistrationMarksProps {
-  testIdPrefix?: string;
+  testIdPrefix?: string | undefined;
   className?: string;
 }
 

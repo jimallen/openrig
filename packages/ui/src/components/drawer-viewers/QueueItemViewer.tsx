@@ -14,12 +14,12 @@ import type { JSX } from "react";
 
 export interface QueueItemViewerData {
   qitemId: string;
-  source?: string;
-  destination?: string;
-  state?: string;
-  tags?: string[];
-  createdAt?: string;
-  body?: string;
+  source?: string | undefined;
+  destination?: string | undefined;
+  state?: string | undefined;
+  tags?: string[] | undefined;
+  createdAt?: string | undefined;
+  body?: string | undefined;
   related?: Array<{ kind: "file" | "commit" | "slice" | "seat"; label: string; href?: string }>;
   // OPR.0.4.1.19 — Tier-3 drawer = the full queue-item detail: all fields + the
   // full chain. Optional + render-when-present so existing callsites are unaffected.
@@ -253,7 +253,7 @@ function FieldRow({
   mono,
 }: {
   label: string;
-  value?: string | null;
+  value?: string | null | undefined;
   show: boolean;
   testId?: string;
   mono?: boolean;

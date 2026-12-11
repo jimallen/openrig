@@ -21,7 +21,7 @@ export interface NodePreviewResponse {
 export interface NodePreviewUnavailable {
   unavailable: true;
   reason: string;
-  hint?: string;
+  hint?: string | undefined;
 }
 
 export async function fetchNodePreview(
@@ -57,9 +57,9 @@ export interface UseNodePreviewOpts {
   rigId: string | null;
   logicalId: string | null;
   /** Override line count; defaults to ui.preview.default_lines. */
-  lines?: number;
+  lines?: number | undefined;
   /** Pause polling (e.g., when the drawer is collapsed). */
-  paused?: boolean;
+  paused?: boolean | undefined;
 }
 
 export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
@@ -110,8 +110,8 @@ export async function fetchSessionPreview(
 
 export function useSessionPreview(opts: {
   sessionName: string | null;
-  lines?: number;
-  paused?: boolean;
+  lines?: number | undefined;
+  paused?: boolean | undefined;
 }): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
   const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;

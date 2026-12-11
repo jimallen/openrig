@@ -222,7 +222,7 @@ export interface CodexAuthDeps {
   /** Resolve the Codex login state using EXIT CODE ONLY — never the external command's stdout/stderr
    *  (any future codex version could print a token there). Default: spawn `codex login status` with
    *  stdio ignored and map the exit code. Injectable for hermetic tests. */
-  loginStatus?: (codexHome: string) => "logged_in" | "not_logged_in" | "unavailable";
+  loginStatus?: ((codexHome: string) => "logged_in" | "not_logged_in" | "unavailable") | undefined;
 }
 
 /** Default login-state probe: exit code only, output never captured (stdio: ignore = no leak path). */
@@ -411,8 +411,8 @@ export interface SeatSetFields {
   seat: string;
   rig: string;
   runtime: string;
-  cwd?: string;
-  authProfile?: string;
+  cwd?: string | undefined;
+  authProfile?: string | undefined;
 }
 
 /** Reject empty + any control character (covers tab/newline/CR, which would corrupt the TSV). */

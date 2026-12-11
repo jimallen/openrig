@@ -45,7 +45,7 @@ function mockRemoteDeps(responses: Record<string, Answer>): RemoteHostDeps {
 async function runCli(
   daemon: Awaited<ReturnType<typeof guidedRefusalDaemon>>,
   args: string[],
-  opts: { json?: boolean; host?: boolean } = {},
+  opts: { json?: boolean; host?: boolean | undefined } = {},
 ) {
   if (opts.host) {
     await writeFile(

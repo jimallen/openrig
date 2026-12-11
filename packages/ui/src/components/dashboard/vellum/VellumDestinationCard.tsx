@@ -150,7 +150,7 @@ interface NumeralLayoutProps {
   label: string;
   icon: ReactNode;
   to: string;
-  accent?: boolean;
+  accent?: boolean | undefined;
   textClass: string;
 }
 function NumeralLayout({ big, numClass, graphic, body, label, icon, to, accent, textClass }: NumeralLayoutProps) {
@@ -184,7 +184,7 @@ interface HeadlineLayoutProps {
   body: string;
   graphic: ReactNode;
   to: string;
-  accent?: boolean;
+  accent?: boolean | undefined;
   textClass: string;
 }
 function HeadlineLayout({ label, icon, body, graphic, to, accent, textClass }: HeadlineLayoutProps) {
@@ -219,7 +219,7 @@ interface StatLayoutProps {
   body: string;
   graphic: ReactNode;
   to: string;
-  accent?: boolean;
+  accent?: boolean | undefined;
   textClass: string;
 }
 function StatLayout({ label, num, icon, body, graphic, to, accent, textClass }: StatLayoutProps) {
@@ -322,8 +322,8 @@ function CoordinateLayout({ label, num, icon, body, graphic, to, accent, textCla
 /* SCHEMATIC layout — graphic dominates center; 4 quadrant callouts
    numbered .01–.04 label sub-destinations or facets. */
 interface SchematicLayoutProps extends StatLayoutProps {
-  callouts?: [string, string, string, string];
-  washed?: boolean;
+  callouts?: [string, string, string, string] | undefined;
+  washed?: boolean | undefined;
 }
 function SchematicLayout({ label, num, icon, body, graphic, to, accent, textClass, callouts, washed }: SchematicLayoutProps) {
   const items = callouts ?? ["A", "B", "C", "D"];

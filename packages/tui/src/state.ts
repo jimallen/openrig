@@ -483,7 +483,7 @@ function syncSelection(state: ViewState, snap: FleetSnapshot): ViewState {
 
 // --- snapshot lookups (pure; no daemon calls here) ---
 
-export function findAgent(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string; pod?: string }): LocatedSeat | null {
+export function findAgent(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string | undefined; pod?: string | undefined }): LocatedSeat | null {
   const matches = agentMatches(snap, name, target);
   return matches.length === 1 ? matches[0]! : null;
 }
@@ -529,7 +529,7 @@ export function agentsRunningSpecTargets(snap: FleetSnapshot, specName: string):
   return out;
 }
 
-function drillTo(state: ViewState, resource: string, name: string, snap: FleetSnapshot, target?: { host: string; rig?: string; pod?: string }, specKind?: SpecKind): ViewState {
+function drillTo(state: ViewState, resource: string, name: string, snap: FleetSnapshot, target?: { host: string; rig?: string | undefined; pod?: string | undefined }, specKind?: SpecKind): ViewState {
   switch (resource) {
     case "host": {
       if (!snap.hosts.some((h) => h.name === name)) return { ...state, lastError: `no such host "${name}"` };
@@ -618,7 +618,7 @@ function parseQualified(value: string, count: number): string[] | null {
   return parts.length === count && parts.every(Boolean) ? parts : null;
 }
 
-function crossNav(state: ViewState, kind: "spec-of" | "running", name: string, snap: FleetSnapshot, target?: { host: string; rig?: string; pod?: string }): ViewState {
+function crossNav(state: ViewState, kind: "spec-of" | "running", name: string, snap: FleetSnapshot, target?: { host: string; rig?: string | undefined; pod?: string | undefined }): ViewState {
   if (kind === "spec-of") {
     const qualified = !target ? parseQualifiedAgent(name) : null;
     const agentName = qualified?.name ?? name;

@@ -18,8 +18,8 @@ export type ActivityRingState = "active" | "needs_input" | "blocked" | "idle";
 export type ActivityFlash = "source" | "target" | null;
 
 export interface TopologyActivityBaseline {
-  agentActivity?: AgentActivitySummary | null;
-  currentQitems?: CurrentQitemSummary[] | null;
+  agentActivity?: AgentActivitySummary | null | undefined;
+  currentQitems?: CurrentQitemSummary[] | null | undefined;
   startupStatus?: string | null;
   /**
    * Slice 15 — `terminal-active` primitive (tmux byte-stream). When
@@ -30,7 +30,7 @@ export interface TopologyActivityBaseline {
    *   false → seat silent past the threshold → "idle"
    *   null/undefined → no signal; fall back to other inputs.
    */
-  terminalActive?: boolean | null;
+  terminalActive?: boolean | null | undefined;
   /**
    * Slice 15 — `has-work-to-do` primitive (queue-derived). Distinct
    * from `terminalActive`. The UI renders this as its own affordance
@@ -69,7 +69,7 @@ export interface ParsedTopologyEvent {
   packet?: {
     sourceSession: string;
     targetSession: string;
-  };
+  } | undefined;
   sessions: Array<{
     session: string;
     state: ActivityRingState;
@@ -80,8 +80,8 @@ export interface ParsedTopologyEvent {
 export interface TopologyRecentNodeActivity {
   state: ActivityRingState;
   lastActiveAt: number;
-  sourceFlashAt?: number;
-  targetFlashAt?: number;
+  sourceFlashAt?: number | undefined;
+  targetFlashAt?: number | undefined;
 }
 
 export interface HotPotatoPacket {
@@ -92,8 +92,8 @@ export interface HotPotatoPacket {
   targetSession: string;
   sourceNodeId: string;
   targetNodeId: string;
-  sourceRigId?: string | null;
-  targetRigId?: string | null;
+  sourceRigId?: string | null | undefined;
+  targetRigId?: string | null | undefined;
   crossRig: boolean;
   createdAt: number;
   durationMs: number;
@@ -196,7 +196,7 @@ export function getBaselineActivityState(input: TopologyActivityBaseline | null 
 }
 
 export function computeActivityVisual(input: {
-  baseline?: TopologyActivityBaseline | null;
+  baseline?: TopologyActivityBaseline | null | undefined;
   recent?: TopologyRecentNodeActivity | null;
   nowMs: number;
 }): TopologyActivityVisual {
@@ -347,7 +347,7 @@ export function makeSessionPairKey(sourceNodeId: string, targetNodeId: string): 
 
 export function makeHotPotatoPacket(input: {
   eventType: string;
-  qitemId?: string | null;
+  qitemId?: string | null | undefined;
   sourceSession: TopologyResolvedSession;
   targetSession: TopologyResolvedSession;
   createdAt: number;
@@ -420,10 +420,12 @@ function decorateHotPotatoEdge(edge: Edge, packet: HotPotatoPacket | null, reduc
     hotPotatoCrossRig: crossRig,
     hotPotatoReducedMotion: reducedMotion,
   } satisfies HotPotatoEdgeData & Record<string, unknown>;
+  const { className: originalClassName, ...edgeWithoutClass } = edge;
+  const className = [originalClassName, packet ? "hot-potato-edge-active" : ""].filter(Boolean).join(" ");
   return {
-    ...edge,
+    ...edgeWithoutClass,
     type: "hotPotato",
-    className: [edge.className, packet ? "hot-potato-edge-active" : ""].filter(Boolean).join(" ") || undefined,
+    ...(className ? { className } : {}),
     data,
     style: {
       ...(edge.style ?? {}),
@@ -432,7 +434,7 @@ function decorateHotPotatoEdge(edge: Edge, packet: HotPotatoPacket | null, reduc
   };
 }
 
-function hotPotatoEdgeStyle(crossRig: boolean): Edge["style"] {
+function hotPotatoEdgeStyle(crossRig: boolean): NonNullable<Edge["style"]> {
   return {
     stroke: crossRig ? "#a8a29e" : "#047857",
     strokeWidth: crossRig ? 1.25 : 2.25,
