@@ -1,5 +1,6 @@
 import { committedHandoverRole } from "../domain/seat-handover-persistence.js";
 import type Database from "better-sqlite3";
+import { SessionRegistry } from "../domain/session-registry.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "../domain/session-registry.js";
 import { SqliteAppliedLaunchObservations } from "./sqlite-applied-launch-observations.js";
 import { handoverResultOf, type HandoverCommitInput, type HandoverFailureInput, type HandoverPersistenceDependencies, type SeatBindingTarget, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
@@ -33,11 +34,15 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
   private readonly deps: HandoverPersistenceDependencies;
   private readonly appliedLaunchObservations: SqliteAppliedLaunchObservations;
   private readonly seatWriter: SqliteSeatWriter;
+  /** The successor's row is registered over the records this handover holds (`deps.sessionRecords`), the instance it registered through
+   *  before workspaces-3lrr; production wires one instance into both, so the two writers write the same rows. */
+  private readonly occupantWriter: SqliteSeatWriter;
   constructor(db: Database.Database, deps: HandoverPersistenceDependencies) {
     this.db = db;
     this.deps = deps;
     this.appliedLaunchObservations = new SqliteAppliedLaunchObservations(db);
     this.seatWriter = new SqliteSeatWriter(db, deps.sessionRegistry);
+    this.occupantWriter = new SqliteSeatWriter(db, new SessionRegistry(deps.sessionRecords));
   }
   commitHandover(input: HandoverCommitInput): ReturnType<SeatHandoverTransitions["commitHandover"]> {
     const tx = this.db.transaction(() => {
@@ -57,7 +62,7 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
       // atom-B: a seat handover mints a HANDOVER-kind occupant generation (not the default 'adopt'), with the origin the core decided.
       // SEAT-INV-1/-3 (workspaces-3lrr): the successor is registered through the seat writer, which refuses it if a live or parked row survived
       // the supersede above (it cannot, in this transaction: the check is the root's, not a new behaviour).
-      const registered = this.seatWriter.registerOccupant(seat, {
+      const registered = this.occupantWriter.registerOccupant(seat, {
         kind: "claimed",
         sessionName: input.discovered.tmuxSession,
         options: { kind: "handover", reservedGeneration: input.occupantGeneration, origin: input.decision.origin },

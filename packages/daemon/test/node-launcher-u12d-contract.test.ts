@@ -472,6 +472,32 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
     expect(verdictCount).toBe(1);
   });
 
+  // workspaces-3lrr (CoS ruling A, the accepted change): the launch registers through SeatWriter.registerOccupant, which checks SEAT-INV-1
+  // inside the commit. A live row that appeared after the launcher's early check is refused there, and nothing of the launch is written; before,
+  // the seat was left with two live rows. A parked (detached) row is kept, the one SEAT-INV-3 exception.
+  const launchInput = (fx: ReturnType<typeof seedLaunchDb>) => ({
+    rigId: fx.rig.id, nodeId: fx.node.id, logicalId: fx.node.logicalId, sessionName: fx.sessionName, occupantKind: "initial" as const,
+    occupantGeneration: null, freshStart: false, continuesConversation: false, binding: { tmuxSession: fx.sessionName, tmuxPane: "%9" },
+  });
+
+  it("workspaces-3lrr race pin: a live row that appeared before the commit refuses the launch, and nothing is written", () => {
+    const fx = seedLaunchDb();
+    const live = fx.sessionRecords.registerSession(fx.node.id, mintSessionName("worker-race@s14-sql-rig"));
+    expect(fx.sessionRecords.transition(live.id, "running").ok).toBe(true);
+    const before = Buffer.from(fx.db.serialize());
+    expect(() => fx.storage.commitNodeLaunch(launchInput(fx))).toThrow(`NodeLauncher: launch refused (seat worker already has a live session (${live.id}))`);
+    expect(Buffer.from(fx.db.serialize()).equals(before)).toBe(true);
+  });
+
+  it("workspaces-3lrr: a launch keeps the seat's parked row (the one SEAT-INV-3 exception) and is the live row", () => {
+    const fx = seedLaunchDb();
+    const parked = fx.sessionRecords.registerSession(fx.node.id, mintSessionName("worker-old@s14-sql-rig"));
+    expect(fx.sessionRecords.transition(parked.id, "detached").ok).toBe(true);
+    const committed = fx.storage.commitNodeLaunch(launchInput(fx));
+    const rows = fx.db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY created_at, id").all(fx.node.id);
+    expect(rows).toEqual([{ id: parked.id, status: "detached" }, { id: committed.sessionId, status: "running" }]);
+  });
+
   it("atomicity/rollback: when node.launched event insert aborts, session, binding, and identity verdict all roll back", () => {
     const fx = seedLaunchDb();
     const gen = fx.launchGenerations.reserve(fx.node.id);

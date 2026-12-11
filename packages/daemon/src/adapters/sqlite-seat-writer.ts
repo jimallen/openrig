@@ -190,11 +190,11 @@ export class SqliteSeatWriter implements SeatWriter {
   }
 
   detachSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome {
-    return this.rowWrite(id, sessionId, () => this.records.transition(sessionId, "detached"));
+    return this.rowWrite(id, sessionId, () => this.records.markDetached(sessionId));
   }
 
   stopSessionRow(id: SeatId, sessionId: string): SeatWriteOutcome {
-    return this.rowWrite(id, sessionId, () => this.records.transition(sessionId, "exited", { stopIntent: true }));
+    return this.rowWrite(id, sessionId, () => this.records.markIntentionallyStopped(sessionId));
   }
 
   restoreSessionRow(id: SeatId, sessionId: string, status: string): SeatWriteOutcome {

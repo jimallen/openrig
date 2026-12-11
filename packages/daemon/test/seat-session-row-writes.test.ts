@@ -29,6 +29,10 @@ const CLAIMED: OccupantRegistration = { kind: "claimed", sessionName: NEW, optio
 function row(sessionId: string, status: SessionStatus, stoppedOnPurpose = false): SeatSession {
   return { sessionId, sessionName: OLD, status, startupStatus: "ready", stoppedOnPurpose };
 }
+/** The reason of a refused outcome, or a marker naming the kind that came back instead (so a non-refusal fails `toContain` legibly). */
+function refusal(outcome: { readonly kind: string; readonly reason?: string }): string {
+  return outcome.kind === "refused" && outcome.reason !== undefined ? outcome.reason : `<not refused: ${outcome.kind}>`;
+}
 function seatWith(...sessions: SeatSession[]): Seat {
   return { id: DEV, runtime: null, sessions, binding: null };
 }
@@ -44,7 +48,7 @@ describe("the root plans (pure)", () => {
 
   it("SEAT-INV-3: a successor (keepParked false) is refused while a parked row survives; node launch (keepParked true) keeps it", () => {
     const parked = seatWith(row("S1", "detached"));
-    expect(planOccupantRegistration(parked, { keepParked: false })).toEqual({ kind: "refused", reason: expect.stringContaining("parked session (S1)") });
+    expect(refusal(planOccupantRegistration(parked, { keepParked: false }))).toContain("parked session (S1)");
     expect(planOccupantRegistration(parked, { keepParked: true })).toEqual({ kind: "register" });
   });
 
@@ -117,14 +121,14 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
 
   it("SEAT-INV-3: a claimed successor is refused while a parked row survives, and nothing is written", () => {
     const w = open("detached");
-    expect(w.writer.registerOccupant(DEV, CLAIMED)).toEqual({ kind: "refused", reason: expect.stringContaining("parked session") });
+    expect(refusal(w.writer.registerOccupant(DEV, CLAIMED))).toContain("parked session");
     expect(w.rows()).toEqual(["detached"]);
   });
 
   it("SEAT-INV-1 (the narrowed launch race): a launch onto a seat with a live row is refused and writes nothing; a claimed one too", () => {
     const w = open("running");
     for (const r of [LAUNCHED, CLAIMED]) {
-      expect(w.writer.registerOccupant(DEV, r)).toEqual({ kind: "refused", reason: expect.stringContaining("already has a live session") });
+      expect(refusal(w.writer.registerOccupant(DEV, r))).toContain("already has a live session");
       expect(w.rows()).toEqual(["running"]);
     }
   });
@@ -139,7 +143,7 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
     const w = open("detached");
     expect(w.writer.registerOccupant(DEV, LAUNCHED).kind).toBe("registered");
     const bind = (name: string) => w.writer.bindTo(DEV, { attachmentKind: "tmux", tmuxSession: name, tmuxWindow: null, tmuxPane: null });
-    expect(bind(OLD)).toEqual({ kind: "refused", reason: expect.stringContaining(`names ${OLD}, which is not the current session (${NEW})`) });
+    expect(refusal(bind(OLD))).toContain(`names ${OLD}, which is not the current session (${NEW})`);
     expect(bind(NEW)).toEqual({ kind: "done" });
   });
 
