@@ -25,6 +25,12 @@ describe("decideHcRetirement (workspaces-xvp1)", () => {
     expect(decide(undefined, "reviewer@rig", actor, reason)).toEqual({ kind: "refused", code: "retirement_reason_required", message: "Actor and reason are required." });
   });
 
+  it("a blank reason for another seat's row is refused for the reason, not the seat: the reason check comes first, as at base", () => {
+    expect(decide(row({ destinationSession: "reviewer@rig" }), "other@rig", "operator@rig", " ")).toEqual({
+      kind: "refused", code: "retirement_reason_required", message: "Actor and reason are required.",
+    });
+  });
+
   it("no row: outbox_not_found, naming the id", () => {
     expect(decide(undefined)).toEqual({ kind: "refused", code: "outbox_not_found", message: "outbox o-1 not found" });
   });
