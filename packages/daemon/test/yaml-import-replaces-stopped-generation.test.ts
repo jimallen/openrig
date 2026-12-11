@@ -448,6 +448,19 @@ describe("workspaces-7qaq: a replaced generation is archived through the lifecyc
     } finally { f.db.close(); }
   });
 
+  // The bus delivers every committed row on its next drain, so a later emit would deliver rig.archived anyway; this pins that the swap
+  // tells subscribers itself, before the replacement's prelaunch hook (services) runs, not whenever something else is emitted.
+  it("subscribers are told of the archive before the replacement's prelaunch hook runs", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration();
+      let toldAtHook: Array<{ type: string; rigId: string }> = [];
+      const result = await f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => { toldAtHook = f.toldArchive(); return Promise.resolve({ ok: true }); } });
+      expect(result.ok).toBe(true);
+      expect(toldAtHook).toEqual([{ type: "rig.archived", rigId: oldId }]);
+    } finally { f.db.close(); }
+  });
+
   it("the replaced generation's session rows are reconciled after the archive (a gone seat's running row ends)", async () => {
     const f = setup(() => Promise.resolve({ state: "absent" }));
     try {
