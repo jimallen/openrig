@@ -5,13 +5,19 @@
 // and who holds the listening socket on that port: a diagnostic only, never a reason to send. Every other refusal is unchanged.
 // Listeners bind loopback (test-listen-loopback-census); verifiedLocalFetch with loopback trust off makes the ownership port decide.
 import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { PeerUidUnverifiedError, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
+import { dominantReason, PeerUidUnverifiedError, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { connectionOwnership, lsofListening, procListening } from "../src/adapters/connection-ownership.js";
 import { listenersFor } from "../src/domain/connection-ownership.js";
 import type { ConnectionOwnership, InspectionResult, ListenerObservation } from "../src/domain/connection-ownership.js";
 import { SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
+
+/** The port a listening server bound, without a cast. */
+function portOf(server: http.Server): number {
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the server is not listening on a TCP port");
+  return address.port;
+}
 
 const servers: http.Server[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => r(undefined))))); });
@@ -21,7 +27,7 @@ async function daemon(): Promise<{ base: string; requests: number[] }> {
   const server = http.createServer((_req, res) => { requests.push(Date.now()); res.end("ok"); });
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, requests };
+  return { base: `http://127.0.0.1:${portOf(server)}`, requests };
 }
 
 type Listeners = (peer: { address: string; port: number }, timeoutMs?: number) => ListenerObservation;
@@ -137,5 +143,78 @@ describe("workspaces-0xcq: the listener lookup (diagnostic only)", () => {
     ] });
     const broken = connectionOwnership({ platform: "linux", uid: () => 501, readTable: () => { throw new Error("EACCES"); }, inspectDarwin: () => "" });
     expect(broken.listeners?.({ address: "127.0.0.1", port: 7433 })).toEqual({ kind: "unavailable", reason: "inspection-unavailable" });
+  });
+});
+
+// Review round 1 (verify-qa F4, F5; exec-cos ruling on F4: the dominant reason names a transient expiry, no-matching-socket on a tie,
+// and the listener owner is shown whenever any attempt was no-matching-socket).
+/** An ownership port that answers `script[i]` on its i-th inspection and the last entry after that. */
+function scripted(script: readonly InspectionResult[], listeners?: Listeners): ConnectionOwnership & { calls: number; listenerCalls: number } {
+  const o = {
+    calls: 0, listenerCalls: 0,
+    ownedByCurrentUser: () => { const r = script[Math.min(o.calls, script.length - 1)]!; o.calls++; return r.ok; },
+    inspect: () => script[Math.min(Math.max(0, o.calls - 1), script.length - 1)]!,
+    ...(listeners ? { listeners: (peer: { address: string; port: number }, t?: number) => { o.listenerCalls++; return listeners(peer, t); } } : {}),
+  };
+  return o;
+}
+const NMS: InspectionResult = { ok: false, reason: "no-matching-socket" };
+const TIMEOUT: InspectionResult = { ok: false, reason: "inspection-timeout" };
+const OWNER: Listeners = () => ({ kind: "observed", listeners: [{ address: "127.0.0.1", port: 7433, uid: 501, pid: 75987 }] });
+
+describe("workspaces-0xcq review: the refusal names the dominant reason, not the last", () => {
+  it("F4 (the reviewer's case): four no-matching-socket then a timeout reads 'did not accept this connection', with the owner", async () => {
+    const d = await daemon();
+    const o = scripted([NMS, NMS, NMS, NMS, TIMEOUT], OWNER);
+    // 2000 ms: enough attempts for at least one timeout under any load, and at most ~7 (25+50+100+200+400+800 ms of backoff), so the
+    // four no-matching-socket attempts stay dominant (a 4-4 tie also names no-matching-socket).
+    const e = await refusal(d.base, o, 2_000);
+    expect(e.reasonCounts?.["no-matching-socket"]).toBe(4);
+    expect(e.reasonCounts?.["inspection-timeout"] ?? 0).toBeGreaterThan(0);
+    expect(e.reasonCounts?.["inspection-timeout"] ?? 0).toBeLessThan(4);
+    expect(e.reason).toBe("no-matching-socket");
+    expect(e.message).toMatch(/did not accept this connection within/);
+    expect(e.message).toContain("uid 501");
+    expect(o.listenerCalls).toBe(1);
+    expect(d.requests).toEqual([]);
+  });
+
+  it("F4 (reverse): mostly timeouts reads 'socket inspection timed out', and still shows the owner because one attempt missed the socket", async () => {
+    const d = await daemon();
+    const o = scripted([NMS, TIMEOUT], OWNER);
+    const e = await refusal(d.base, o, 2_000);  // enough attempts for the timeouts to outnumber the single miss under any load
+    expect(e.reasonCounts?.["no-matching-socket"]).toBe(1);
+    expect(e.reasonCounts?.["inspection-timeout"] ?? 0).toBeGreaterThan(1);
+    expect(e.reason).toBe("inspection-timeout");
+    expect(e.message).toMatch(/socket inspection timed out/);
+    expect(e.message).toContain("uid 501");
+    expect(d.requests).toEqual([]);
+  });
+
+  it("F4 (the rule itself): most attempts win; no-matching-socket wins a tie it is part of; otherwise the final reason breaks a tie", () => {
+    expect(dominantReason({ "no-matching-socket": 4, "inspection-timeout": 1 }, "inspection-timeout")).toBe("no-matching-socket");
+    expect(dominantReason({ "no-matching-socket": 1, "inspection-timeout": 4 }, "no-matching-socket")).toBe("inspection-timeout");
+    expect(dominantReason({ "no-matching-socket": 2, "inspection-timeout": 2 }, "inspection-timeout")).toBe("no-matching-socket");
+    expect(dominantReason({ "inspection-timeout": 3, "ambiguous-socket": 3 }, "ambiguous-socket")).toBe("ambiguous-socket");
+    expect(dominantReason({}, "inspection-timeout")).toBe("inspection-timeout");
+  });
+
+  it("F5: ambiguous-socket attempts are counted and named", async () => {
+    const d = await daemon();
+    const e = await refusal(d.base, owner({ ok: false, reason: "ambiguous-socket" }));
+    expect(e.reason).toBe("ambiguous-socket");
+    expect(e.reasonCounts).toEqual({ "ambiguous-socket": e.attempts });
+    expect(e.message).toContain(`ambiguous-socket ${e.attempts}`);
+    expect(d.requests).toEqual([]);
+  });
+
+  it("a non-transient refusal after transient misses keeps its own reason (a foreign uid is never renamed), and shows the owner", async () => {
+    const d = await daemon();
+    const o = scripted([NMS, NMS, { ok: false, reason: "uid-mismatch" }], OWNER);
+    const e = await refusal(d.base, o);
+    expect(e.reason).toBe("uid-mismatch");
+    expect(e.reasonCounts).toEqual({ "no-matching-socket": 2, "uid-mismatch": 1 });
+    expect(e.message).toMatch(/Could not verify that the daemon at .* runs as this user \(uid-mismatch/);
+    expect(o.listenerCalls).toBe(1);
   });
 });

@@ -4,16 +4,23 @@
 // (verified-credential-fetch.ts credentialFetch). Every listener here binds loopback (test-listen-loopback-census); the probe rows
 // therefore turn loopback trust off, so the ownership port is really consulted, as it is for stu's tailnet daemon.
 import http from "node:http";
-import type { AddressInfo } from "node:net";
+import { Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { Command } from "commander";
 import { verifyDaemonOwner } from "@openrig/daemon/credential-transport";
-import { doctorCommand, fetchProtectedDoctorHostRows, type DoctorDeps } from "../src/commands/doctor.js";
+import { doctorCommand, doctorOwnerVerdict, fetchProtectedDoctorHostRows, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
 import type { ConnectionOwnership } from "../src/connection-ownership.js";
 import type { LocalHostFacts } from "../src/host-readiness.js";
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+
+/** The port a listening server bound, without a cast. */
+function portOf(server: http.Server): number {
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the server is not listening on a TCP port");
+  return address.port;
+}
 
 const servers: http.Server[] = [];
 const closeAll = async (): Promise<void> => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => r(undefined))))); };
@@ -29,7 +36,7 @@ async function startDaemon(): Promise<{ base: string; requests: string[] }> {
   });
   servers.push(server);
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const base = `http://127.0.0.1:${portOf(server)}`;
   allowFetchTarget(base);  // the suite's fetch guard (P37) refuses unregistered origins
   return { base, requests };
 }
@@ -63,7 +70,14 @@ async function runDoctor(d: DoctorDeps): Promise<Array<{ name: string; status: s
   console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
   try { const p = new Command(); p.exitOverride(); p.addCommand(doctorCommand(d)); await p.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]); }
   finally { console.log = orig; process.exitCode = exit; }
-  return (JSON.parse(logs.join("\n")) as { checks: Array<{ name: string; status: string; message: string }> }).checks;
+  const parsed: unknown = JSON.parse(logs.join("\n"));
+  const checks = typeof parsed === "object" && parsed !== null && "checks" in parsed ? parsed.checks : undefined;
+  if (!Array.isArray(checks)) throw new Error("doctor --json printed no checks array");
+  return checks.map((c: unknown) => {
+    const row = typeof c === "object" && c !== null ? c : {};
+    const field = (k: string): string => { const v: unknown = k in row ? Reflect.get(row, k) : undefined; return typeof v === "string" ? v : ""; };
+    return { name: field("name"), status: field("status"), message: field("message") };
+  });
 }
 
 /** The probe rig send's check makes, with loopback trust off so a loopback stand-in is judged like stu's tailnet daemon. */
@@ -115,5 +129,75 @@ describe("workspaces-0xcq: verifyDaemonOwner, the credential-free owner check", 
     const refusing = ownership({ ok: false, reason: "uid-mismatch" });
     await expect(verifyDaemonOwner(daemon.base, refusing)).resolves.toBeUndefined();
     expect(refusing.calls).toBe(0);
+  });
+});
+
+// Review round 1 (verify-qa F1-F3, and the default-probe survivor).
+const NO_RECORDED_DAEMON = { tailnetAddress: null, recordedHost: null, port: null };
+
+describe("workspaces-0xcq review: doctor checks exactly where rig send checks", () => {
+  it("F1: a daemon on another host is never owner-checked, as rig send never checks it (the seat credential never goes there)", async () => {
+    let probes = 0;
+    const verdict = await doctorOwnerVerdict("http://daemon.other-host.example:7433", { addresses: NO_RECORDED_DAEMON, probe: () => { probes++; return Promise.resolve(); } });
+    expect(verdict).toBeNull();
+    expect(probes).toBe(0);
+  });
+
+  it("F1 control: this home's daemon (loopback) is owner-checked, and a refusal is returned as the verdict", async () => {
+    let probes = 0;
+    const refusal = new PeerUidUnverifiedError("http://127.0.0.1:7433", false, "uid-mismatch");
+    const verdict = await doctorOwnerVerdict("http://127.0.0.1:7433", { addresses: NO_RECORDED_DAEMON, probe: () => { probes++; return Promise.reject(refusal); } });
+    expect(probes).toBe(1);
+    expect(verdict).toBe(refusal);
+  });
+
+  it("wiring: doctor's default probe is the real one (it opens a connection to the daemon and sends nothing on it)", async () => {
+    let connections = 0;
+    const server = http.createServer((_req, res) => { res.end("{}"); });
+    server.on("connection", () => { connections++; });
+    servers.push(server);
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const base = `http://127.0.0.1:${portOf(server)}`;
+    const requests: string[] = []; server.on("request", (req) => { requests.push(String(req.url)); });
+    expect(await doctorOwnerVerdict(base, { addresses: NO_RECORDED_DAEMON })).toBeNull();
+    expect(connections).toBe(1);
+    expect(requests).toEqual([]);
+  });
+
+  it("F2: the probe's connect is bounded: a connection that never completes is given up within the bound", async () => {
+    const started = Date.now();
+    const outcome = await verifyDaemonOwner("http://192.0.2.1:7433", ownership({ ok: true }), undefined, true, { connectTimeoutMs: 200, open: () => new Socket() })
+      .then(() => null, (e: unknown) => e);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    if (!(outcome instanceof TypeError)) throw new Error(`expected a connect failure, got ${String(outcome)}`);
+    const cause: unknown = outcome.cause;
+    expect(typeof cause === "object" && cause !== null && "code" in cause ? cause.code : undefined).toBe("UND_ERR_CONNECT_TIMEOUT");
+  });
+
+  it("F3: with a refused daemon, the port row and spec-vs-live conformance do not read as healthy (control: they pass without it)", async () => {
+    const spec = "name: r\npods:\n  - id: dev\n    members:\n      - id: impl\n        runtime: claude-code\n";
+    const refusal = new PeerUidUnverifiedError("http://127.0.0.1:7433", false, "no-matching-socket", undefined, { attempts: 15, elapsedMs: 10_000, budgetMs: 10_000 });
+    const rowsWith = async (verdict: PeerUidUnverifiedError | null) => {
+      const d: DoctorDeps = {
+        ...deps(() => Promise.resolve({ status: 200, rows: [] })),
+        checkPort: () => Promise.resolve(false),
+        recordedDaemonUrl: () => "http://127.0.0.1:7433",  // the home names its daemon, so the port row asks it
+        fetch: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: "ok" }) }),
+        specPath: "/s/rig.yaml", readFile: (f: string) => (f === "/s/rig.yaml" ? spec : null),
+        fetchLiveLogicalIds: () => Promise.resolve(["dev.impl"]),
+        daemonOwner: () => Promise.resolve(verdict),
+      };
+      const { asyncChecks } = runDoctorChecks(d, []);
+      const rows = await Promise.all(asyncChecks);
+      return { port: rows.find((r) => r.name === "port"), conformance: rows.find((r) => r.name === "spec_live_conformance") };
+    };
+    const ok = await rowsWith(null);
+    expect(ok.port?.status, JSON.stringify(ok.port)).toBe("pass");
+    expect(ok.conformance?.status, JSON.stringify(ok.conformance)).toBe("pass");
+    const refused = await rowsWith(refusal);
+    expect(refused.port?.status).toBe("fail");
+    expect(refused.port?.message).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
+    expect(refused.conformance?.status).toBe("fail");
+    expect(refused.conformance?.message).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
   });
 });

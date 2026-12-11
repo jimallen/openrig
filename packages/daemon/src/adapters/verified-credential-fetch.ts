@@ -394,6 +394,19 @@ function connectedFetch(
   });
 }
 
+/** The reason most attempts ended with; no-matching-socket wins a tie it is part of, otherwise the final reason does (workspaces-0xcq). */
+export function dominantReason(counts: Readonly<Partial<Record<WithheldReason, number>>>, finalReason: WithheldReason): WithheldReason {
+  const most = Math.max(0, ...Object.values(counts).map((n) => n ?? 0));
+  if (most === 0) return finalReason;
+  if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
+  if ((counts[finalReason] ?? 0) === most) return finalReason;
+  const leader = (Object.keys(counts) as WithheldReason[]).find((reason) => (counts[reason] ?? 0) === most);
+  return leader ?? finalReason;
+}
+
+/** How long the credential-free probe waits for its TCP connect, as long as fetch's own connect timeout (workspaces-0xcq review F2). */
+export const PROBE_CONNECT_TIMEOUT_MS = 10_000;
+
 /** The diagnostic listener lookup's own bound, so a stalled inspection cannot lengthen a refusal much (workspaces-0xcq). */
 const LISTENER_LOOKUP_TIMEOUT_MS = 1_000;
 
@@ -423,11 +436,14 @@ function verifyOwnershipWithinBudget(
   let attempts = 0;
   let lastReason: WithheldReason = "no-matching-socket";
   const reasonCounts: Partial<Record<WithheldReason, number>> = {};
-  const finishUnverified = (reason: WithheldReason): void => {
+  const finishUnverified = (finalReason: WithheldReason): void => {
     const elapsedMs = Math.max(0, Date.now() - startedAt);
-    // workspaces-0xcq: a diagnostic read once, after the verdict is already "not verified"; its result never changes that verdict.
+    // workspaces-0xcq (exec-cos ruling on review F4): a bounded run that ran out on transient misses names the reason most of its attempts
+    // ended with, and no-matching-socket on a tie; a run that ended on a non-transient refusal (uid-mismatch, …) keeps that reason.
+    const reason = isTransientOwnershipReason(finalReason) ? dominantReason(reasonCounts, finalReason) : finalReason;
+    // A diagnostic read once, after the verdict is already "not verified"; its result never changes that verdict.
     let listener: ListenerObservation | undefined;
-    if (reason === "no-matching-socket" && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
+    if ((reasonCounts["no-matching-socket"] ?? 0) > 0 && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
       try { listener = ownership.listeners({ address: socket.remoteAddress, port: socket.remotePort }, LISTENER_LOOKUP_TIMEOUT_MS); }
       catch { listener = { kind: "unavailable", reason: "listener-lookup-failed" }; }
     }
@@ -473,20 +489,29 @@ function verifyOwnershipWithinBudget(
  */
 export function verifyDaemonOwner(
   target: string | URL, ownership: ConnectionOwnership = localConnectionOwnership, retryBudgetMs?: number, trustLoopback = true,
+  connection: { connectTimeoutMs?: number; open?: (host: string, port: number) => Socket } = {},
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const url = new URL(target);
     if (url.protocol !== "http:" && url.protocol !== "https:") { reject(new TypeError("Unsupported protocol")); return; }
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
-    const socket = connect({ host, port });
+    const socket = (connection.open ?? ((h, p) => connect({ host: h, port: p })))(host, port);
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    // An address that drops packets must not hold the caller past the connect bound (review F2: 136 s without it).
+    let connectTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+      close();
+      reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
+    }, connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS);
+    connectTimer.unref?.();
     const close = (): void => {
+      if (connectTimer !== undefined) { clearTimeout(connectTimer); connectTimer = undefined; }
       if (retryTimer !== undefined) { clearTimeout(retryTimer); retryTimer = undefined; }
       socket.destroy();
     };
     socket.once("error", (cause) => { close(); reject(new TypeError("fetch failed", { cause })); });
     socket.once("connect", () => {
+      if (connectTimer !== undefined) { clearTimeout(connectTimer); connectTimer = undefined; }
       verifyOwnershipWithinBudget(socket, host, ownership, undefined, trustLoopback, retryBudgetMs, {
         aborted: () => false,
         onAbort: () => {},

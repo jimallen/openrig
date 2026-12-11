@@ -8,7 +8,8 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { DaemonClient, formatDaemonHostForUrl, localDaemonUrl } from "../client.js";
+import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, localDaemonUrl } from "../client.js";
+import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "@openrig/daemon/seat-credential-destination";
 import { ConfigStore } from "../config-store.js";
 import type { ConnectionOwnership } from "../connection-ownership.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
@@ -85,6 +86,9 @@ export interface DoctorDeps {
   specPath?: string;
   /** Live seat ids (`<pod>.<member>`) for the spec's rig; null when the topology cannot be read. */
   fetchLiveLogicalIds?: (rigName: string) => Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null>;
+  /** workspaces-0xcq: this run's owner verdict for the home daemon (doctorOwnerVerdict): the refusal, or null. Every row read from
+   *  that daemon fails when it holds a refusal. Absent: no row consults it. */
+  daemonOwner?: () => Promise<PeerUidUnverifiedError | null>;
   topologyBase?: string;
   /** One `hello` to the hc core's socket (default: the real socket). Never starts a core. */
   readHcHello?: () => Promise<HcHelloOutcome>;
@@ -303,14 +307,21 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
         })()
       : configuredPortCheck(deps, home.host, home.port, fetchFn);
 
-  const asyncChecks: Promise<DoctorCheck>[] = [portCheck];
+  // workspaces-0xcq (review F3): a port that answers as OpenRig but whose daemon the owner check refused does not read as healthy.
+  const ownedPortCheck = portCheck.then(async (row): Promise<DoctorCheck> => {
+    if (row.status !== "pass" || !deps.daemonOwner) return row;
+    const refusal = await deps.daemonOwner();
+    return refusal === null ? row
+      : { name: "port", status: "fail", message: `${row.message} It could not be verified to run as this user: ${refusal.code}: ${refusal.message}` };
+  });
+  const asyncChecks: Promise<DoctorCheck>[] = [ownedPortCheck];
 
   if (hcProbe.available) asyncChecks.push(buildHcCoreCheck(deps));
   asyncChecks.push(buildSpecConformanceCheck(deps));
   const slackSecretsEnvFile = deps.slackSecretsEnvFile;
   if (slackSecretsEnvFile) asyncChecks.push(slackSecretsEnvFile().then((f) => judgeSlackSecretsFile(f)));
 
-  return { checks, portCheck, asyncChecks };
+  return { checks, portCheck: ownedPortCheck, asyncChecks };
 }
 
 async function readHealthGuidedRefusal(
@@ -499,6 +510,11 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   }
   const { rigName, pods } = parsedSpec;
 
+  // workspaces-0xcq (review F3): the live topology of a daemon the owner check refused is not this rig's state.
+  const ownerRefusal = deps.daemonOwner ? await deps.daemonOwner() : null;
+  if (ownerRefusal !== null) {
+    return { name, status: "fail", message: `${ownerRefusal.code}: ${ownerRefusal.message}`, reason: "The live topology would come from a daemon that could not be verified to run as this user." };
+  }
   const liveIds = deps.fetchLiveLogicalIds ? await deps.fetchLiveLogicalIds(rigName) : null;
   if (liveIds === null) {
     return {
@@ -532,10 +548,25 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   };
 }
 
+/**
+ * workspaces-0xcq (review F1): the owner check a seat's credentialed `rig send` meets, run only where that send runs it: a seat
+ * credential goes only to an address this home's daemon serves (seatCredentialMaySendTo, the client's own rule), and only such a
+ * request is owner-checked. Another host's daemon is never checked by `rig send`, so doctor does not check it either. Resolves the
+ * refusal, or null when the daemon passes, is not checked, or cannot be reached (its rows say so themselves).
+ */
+export function doctorOwnerVerdict(
+  base: string | null,
+  options: { addresses?: HomeDaemonAddresses; probe?: (base: string) => Promise<void> } = {},
+): Promise<PeerUidUnverifiedError | null> {
+  if (base === null || !seatCredentialMaySendTo(base, options.addresses ?? homeDaemonAddresses())) return Promise.resolve(null);
+  const probe = options.probe ?? ((b: string) => verifyDaemonOwner(b));
+  return probe(base).then(() => null, (error: unknown) => (error instanceof PeerUidUnverifiedError ? error : null));
+}
+
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
 export async function fetchProtectedDoctorHostRows(
   base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership,
-  ownerProbe: (base: string, ownership?: ConnectionOwnership) => Promise<void> = verifyDaemonOwner,
+  ownerProbe: (base: string, ownership?: ConnectionOwnership) => Promise<void> = async (b) => { const refusal = await doctorOwnerVerdict(b); if (refusal) throw refusal; },
 ): Promise<DaemonHostRows | null> {
   // workspaces-0xcq: the host request below carries no credential, so the verified transport never inspects its socket. Run the owner
   // check a seat's credentialed `rig send` meets first, on its own connection: a daemon that check refuses fails this row with the same
@@ -594,6 +625,8 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           });
         } catch { return null; }
       } };
+      let ownerVerdict: Promise<PeerUidUnverifiedError | null> | undefined;
+      const daemonOwner = (): Promise<PeerUidUnverifiedError | null> => (ownerVerdict ??= doctorOwnerVerdict(homeDaemonBase()));
       const deps: DoctorDeps = depsOverride ?? {
         exists: existsSync,
         baseDir: import.meta.dirname,
@@ -614,9 +647,10 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const base = homeDaemonBase(); // workspaces-o9o.181: the one resolver; no daemon for this home: unknown, never the default
           if (base === null) return null;
           // workspaces-glpc: protected only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another); no token since 06u5.
-          return fetchProtectedDoctorHostRows(base, input);
+          return fetchProtectedDoctorHostRows(base, input, undefined, async () => { const refusal = await daemonOwner(); if (refusal) throw refusal; });
         },
         fetchLiveLogicalIds: topology.fetchLiveLogicalIds,
+        daemonOwner,
       };
       if (depsOverride?.topologyBase) deps.fetchLiveLogicalIds = topology.fetchLiveLogicalIds;
 

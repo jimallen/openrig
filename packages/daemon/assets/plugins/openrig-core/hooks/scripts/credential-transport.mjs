@@ -601,6 +601,15 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
     });
   });
 }
+function dominantReason(counts, finalReason) {
+  const most = Math.max(0, ...Object.values(counts).map((n) => n ?? 0));
+  if (most === 0) return finalReason;
+  if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
+  if ((counts[finalReason] ?? 0) === most) return finalReason;
+  const leader = Object.keys(counts).find((reason) => (counts[reason] ?? 0) === most);
+  return leader ?? finalReason;
+}
+var PROBE_CONNECT_TIMEOUT_MS = 1e4;
 var LISTENER_LOOKUP_TIMEOUT_MS = 1e3;
 function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, hooks) {
   const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
@@ -608,10 +617,11 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
   let attempts = 0;
   let lastReason = "no-matching-socket";
   const reasonCounts = {};
-  const finishUnverified = (reason) => {
+  const finishUnverified = (finalReason) => {
     const elapsedMs = Math.max(0, Date.now() - startedAt);
+    const reason = isTransientOwnershipReason(finalReason) ? dominantReason(reasonCounts, finalReason) : finalReason;
     let listener;
-    if (reason === "no-matching-socket" && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
+    if ((reasonCounts["no-matching-socket"] ?? 0) > 0 && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
       try {
         listener = ownership.listeners({ address: socket.remoteAddress, port: socket.remotePort }, LISTENER_LOOKUP_TIMEOUT_MS);
       } catch {
@@ -650,7 +660,7 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
   };
   verify(0);
 }
-function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBudgetMs, trustLoopback = true) {
+function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBudgetMs, trustLoopback = true, connection = {}) {
   return new Promise((resolve, reject) => {
     const url = new URL(target);
     if (url.protocol !== "http:" && url.protocol !== "https:") {
@@ -659,9 +669,18 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
     }
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
-    const socket = connect({ host, port });
+    const socket = (connection.open ?? ((h, p) => connect({ host: h, port: p })))(host, port);
     let retryTimer;
+    let connectTimer = setTimeout(() => {
+      close();
+      reject(new TypeError("fetch failed", { cause: Object.assign(new Error(`connect timed out after ${connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS}ms`), { code: "UND_ERR_CONNECT_TIMEOUT" }) }));
+    }, connection.connectTimeoutMs ?? PROBE_CONNECT_TIMEOUT_MS);
+    connectTimer.unref?.();
     const close = () => {
+      if (connectTimer !== void 0) {
+        clearTimeout(connectTimer);
+        connectTimer = void 0;
+      }
       if (retryTimer !== void 0) {
         clearTimeout(retryTimer);
         retryTimer = void 0;
@@ -673,6 +692,10 @@ function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBu
       reject(new TypeError("fetch failed", { cause }));
     });
     socket.once("connect", () => {
+      if (connectTimer !== void 0) {
+        clearTimeout(connectTimer);
+        connectTimer = void 0;
+      }
       verifyOwnershipWithinBudget(socket, host, ownership, void 0, trustLoopback, retryBudgetMs, {
         aborted: () => false,
         onAbort: () => {
@@ -701,11 +724,13 @@ export {
   NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
   OWNER_VERIFICATION_HTTP_HEADROOM_MS,
   OWNER_VERIFICATION_RETRY_BUDGET_MS,
+  PROBE_CONNECT_TIMEOUT_MS,
   PeerUidUnverifiedError,
   canonicalAddress,
   carriesGuidance,
   checkedLsofOutput,
   connectionOwnership,
+  dominantReason,
   guidedRedirectPolicy,
   isTransientOwnershipReason,
   listenersFor,
