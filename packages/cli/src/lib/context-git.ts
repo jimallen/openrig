@@ -159,14 +159,23 @@ function selectPack(checkout: string, pack: string, target: string, libraryRoot:
 export interface ServedContextSelection extends Selection { path: string; currentDigest: string; edited: boolean }
 /** The local checkout behind a selection, read from local refs only. */
 export interface ContextCheckoutState {
-  path: string; revision: string; branch: string | null; remote: string | null; origin: string | null; status: string; conflicts: string;
-  upstream: string | null; ahead: number | null; behind: number | null; selectedRevisionMatches: boolean; selectedPackDiff: string; unavailable?: undefined;
+  path: string;
+  revision: string;
+  branch: string | null;
+  remote: string | null;
+  origin: string | null;
+  status: string;
+  conflicts: string;
+  upstream: string | null;
+  ahead: number | null;
+  behind: number | null;
+  selectedRevisionMatches: boolean;
+  selectedPackDiff: string;
+  unavailable?: undefined;
 }
-/** A checkout that could not be read, and why. */
-export interface ContextCheckoutUnavailable {
-  path: string; unavailable: string; revision?: undefined; branch?: undefined; remote?: undefined; origin?: undefined; status?: undefined;
-  conflicts?: undefined; upstream?: undefined; ahead?: undefined; behind?: undefined; selectedRevisionMatches?: undefined; selectedPackDiff?: undefined;
-}
+/** A checkout that could not be read, and why: the path and the reason, with every field of the read state absent. */
+export type ContextCheckoutUnavailable =
+  { path: string; unavailable: string } & { [Field in Exclude<keyof ContextCheckoutState, "path" | "unavailable">]?: undefined };
 interface GitContextInspectionCommon { served: ServedContextSelection; remoteAvailability: string; consumption: string }
 /** `rig context inspect` for a git-sourced selection. Both availability fields stay UNVERIFIED by design. */
 export type GitContextInspection =

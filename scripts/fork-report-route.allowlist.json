@@ -450,6 +450,11 @@
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },
  {
+  "file": "packages/cli/src/lib/context-git.ts",
+  "sentence": "upstream: string | null;",
+  "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
+ },
+ {
   "file": "packages/cli/src/restore-packet/schema-validator.ts",
   "sentence": "$id: \"https://openrig.dev/schemas/restore-summary.schema.json\",",
   "reason": "A JSON Schema identifier ($id or $ref) under openrig.dev/schemas: a name for the schema, not a link a reader is sent to; nothing is sent anywhere."
