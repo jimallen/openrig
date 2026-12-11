@@ -283,6 +283,15 @@ import { connect as connectTls } from "node:tls";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
+// packages/daemon/src/domain/active-occupant.ts
+function setOff(command) {
+  if (!command.includes("'")) return `'${command}'`;
+  const longest = Math.max(0, ...(command.match(/`+/g) ?? []).map((run) => run.length));
+  if (longest === 0) return `\`${command}\``;
+  const fence = "`".repeat(longest + 1);
+  return `${fence} ${command} ${fence}`;
+}
+
 // packages/daemon/src/domain/refusal-guidance.ts
 function carriesGuidance(body) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
@@ -327,7 +336,7 @@ function withheldNextStep(reason) {
     return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process holding the same connection, then repeat the command.";
   }
   if (reason === "no-matching-socket" || reason === "inspection-timeout") {
-    return "Repeat the command; if it fails again, check that the daemon is responsive (rig daemon status) and look in its log for a stall at that time.";
+    return `Repeat the command; if it fails again, check that the daemon is responsive with ${setOff("rig daemon status")} and look in its log for a stall at that time.`;
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }

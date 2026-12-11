@@ -15,6 +15,7 @@ import {
   type ListenerObservation,
   type WithheldReason,
 } from "../domain/connection-ownership.js";
+import { setOff } from "../domain/active-occupant.js";
 import { isLoopbackAddress } from "../domain/network/loopback-address.js";
 import { carriesGuidance } from "../domain/refusal-guidance.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
@@ -95,7 +96,7 @@ function withheldNextStep(reason: WithheldReason): string {
       + "holding the same connection, then repeat the command.";
   }
   if (reason === "no-matching-socket" || reason === "inspection-timeout") {
-    return "Repeat the command; if it fails again, check that the daemon is responsive (rig daemon status) and look in its log for a stall at that time.";
+    return `Repeat the command; if it fails again, check that the daemon is responsive with ${setOff("rig daemon status")} and look in its log for a stall at that time.`;
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }
