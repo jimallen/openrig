@@ -575,9 +575,6 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "ui/test/markdown-viewer.test.tsx|<anonymous>|runner": { count: 1, why: "the repo's tsx running a child render script; the command word is a variable, so it is listed (CoS ruling 2)" },
   "ui/test/twin-a11y-scan-cleanup.test.ts|<anonymous>|bin": { count: 1, why: "the repo's tsx (TSX or TSX_ROOT) running the a11y scanner; the command word is a variable, so it is listed (CoS ruling 2)" },
   // verify-sec, part 2 #2-#3
-  "daemon/test/hc-core-refusal-health.test.ts|ScriptedCore.close|this.dir": { count: 1, why: "the core's dir is a readonly field made with mkdtemp and written nowhere; it is listed only because the file also writes process.env[key] (restoring HC_SOCKET and OPENRIG_HC_NO_START_CORE), an element write with a computed key, which fails closed (verify-sec, part 2 #2)" },
-  "daemon/test/hc-launch-refusal.test.ts|RefusingCore.close|this.dir": { count: 1, why: "the core's dir is a readonly field made with mkdtemp and written nowhere; it is listed only because the file also writes process.env[key] (restoring HC_SOCKET and OPENRIG_HC_NO_START_CORE), an element write with a computed key, which fails closed (verify-sec, part 2 #2)" },
-  "daemon/test/hc-untested-version-health.test.ts|ScriptedCore.close|this.dir": { count: 1, why: "the core's dir is a readonly field made with mkdtemp and written nowhere; it is listed only because the file also writes process.env[key] (restoring HC_SOCKET and OPENRIG_HC_NO_START_CORE), an element write with a computed key, which fails closed (verify-sec, part 2 #2)" },
   "daemon/test/helpers/stub-codex-tui.cjs|<module>|spawnSync": { count: 1, why: "spawnSync destructured from require(\"node:child_process\") (CoS ruling 1); its one call runs node (process.execPath) on the stub relay; read since the census reads JavaScript (verify-sec, part 2 #3)" },
 };
 

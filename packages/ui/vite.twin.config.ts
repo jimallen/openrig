@@ -6,7 +6,7 @@
 
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const twinOut = path.resolve(__dirname, "twin-out");
@@ -51,13 +51,12 @@ function singleFileInline(): Plugin {
 
       output = html;
     },
+    // write: false, so nothing reaches disk but this one file. A build with no HTML entry fails here rather than leave an
+    // older intent.html looking current.
     closeBundle() {
-      const target = path.join(twinOut, "intent.html");
-      rmSync(target, { force: true });
-      if (output !== undefined) {
-        mkdirSync(twinOut, { recursive: true });
-        writeFileSync(target, output);
-      }
+      if (output === undefined) throw new Error("twin build produced no HTML entry, so intent.html was not written");
+      mkdirSync(twinOut, { recursive: true });
+      writeFileSync(path.join(twinOut, "intent.html"), output);
     },
   };
 }

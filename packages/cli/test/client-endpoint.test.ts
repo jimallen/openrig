@@ -141,7 +141,7 @@ describe("default client endpoint selection", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [calledUrl, calledInit] = fetchImpl.mock.calls[0]!;
     expect(calledUrl).toBe("http://remote.invalid:28006/api/proof/judge");
-    expect(calledInit?.headers).toMatchObject({ "X-OpenRig-Session": "author@fixture@origin-fixture" });
+    expect(new Headers(calledInit?.headers).get("X-OpenRig-Session")).toBe("author@fixture@origin-fixture");
   });
 
   it("routes actual proof reads, intercepted judgments and parked to each selected home's server", async () => {

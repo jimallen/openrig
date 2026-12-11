@@ -84,6 +84,7 @@
   "packages/daemon/test/stub-runner-slow-output-e2e.test.ts:cd0196cbae216e49b1a60e85d4544b9fa75ea034ce9c6823c9867342a176fa10",
   "packages/daemon/test/test-daemon-loopback-census.test.ts:f1ce47222212ba0c14984417797bab0162f7d43a556b787db9f64203f94dd90b",
   "packages/daemon/test/test-port-claims.test.ts:a8e994d332521753ab0275273414732341b73fa85dae70385527cae775660664",
+  "packages/tui/test/grapheme-backspace-process.test.ts:2e58b8715fc87202faa1bc8512f66c7638b1ca2dab372221c789af1520f4f6f4",
   "packages/tui/test/opho-refusal-action-process.test.ts:b457e355084edc35f032098c8fe38a907bbfe8d50b4cae2b5bcb65e3c20e840c",
   "packages/tui/test/opho-refusal-process.test.ts:197cf22625a31aea48f5b0c9029eaf59c2b51044e9b5c2afa573a911e4456a97",
   "packages/tui/test/opho-required-malformed-process.test.ts:197cf22625a31aea48f5b0c9029eaf59c2b51044e9b5c2afa573a911e4456a97",

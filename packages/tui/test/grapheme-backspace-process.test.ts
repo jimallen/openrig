@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 it("backspace removes the complete last grapheme from the command line", async () => {
   const root = await mkdtemp(join(tmpdir(), "openrig-grapheme-"));
@@ -15,9 +16,9 @@ it("backspace removes the complete last grapheme from the command line", async (
   child.stderr.on("data", (data) => { errors += String(data); });
   const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
   const until = async (test: () => boolean) => {
-    const deadline = Date.now() + 15_000;
+    const bound = waitBound(8_000);
     while (!test()) {
-      if (Date.now() > deadline || child.exitCode !== null) throw new Error(`TUI did not respond: ${errors} ${output.slice(-1000)}`);
+      if (child.exitCode !== null || child.signalCode !== null || bound.expired()) throw waitTimedOut(`TUI did not respond: ${errors}\n${output.slice(-1000)}`, bound);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
@@ -28,9 +29,10 @@ it("backspace removes the complete last grapheme from the command line", async (
     await until(() => /cmd ▸ a(?:e)?▊/.test(output));
     const command = output.match(/cmd ▸ a(?:e)?▊/g)?.at(-1);
     expect(command).toBe("cmd ▸ a▊");
+    expect((await readdir(root)).filter((name) => name.startsWith("tsx-"))).toEqual([]);
   } finally {
     child.kill("SIGKILL");
     await exited;
     await rm(root, { recursive: true, force: true });
   }
-}, 30_000);
+}, 30_000 * MAX_LOAD_SCALE);
