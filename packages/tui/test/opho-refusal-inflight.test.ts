@@ -16,7 +16,7 @@ describe("ambient refusal and in-flight work", () => {
       const signal = init?.signal;
       if (!signal) throw new Error("fixture expected a signal");
       signals.push(signal);
-      return await new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+      return new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
     } });
     const first = errorOf(client.ps());
     const second = errorOf(client.projects());
@@ -38,7 +38,7 @@ describe("ambient refusal and in-flight work", () => {
     let deliver: ((response: Response) => void) | undefined;
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
       if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
-      return await new Promise<Response>(resolve => { deliver = resolve; });
+      return new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const late = errorOf(client.ps());
     expect(deliver).toBeDefined();
@@ -50,7 +50,7 @@ describe("ambient refusal and in-flight work", () => {
     let deliver: ((response: Response) => void) | undefined;
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: async (url) => {
       if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
-      return await new Promise<Response>(resolve => { deliver = resolve; });
+      return new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const late = errorOf(client.openFleetEvents(null));
     expect(deliver).toBeDefined();
@@ -80,7 +80,7 @@ describe("ambient refusal and in-flight work", () => {
       framesAtRefusal = frames;
     } }, fetchImpl: async (url) => {
       if (new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary") return denial();
-      return await new Promise<Response>(resolve => { deliver = resolve; });
+      return new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const live = createLiveRefresh({ now: () => 0, onFrame: () => { frames++; }, hydrate: async () => {
       await client.ps();

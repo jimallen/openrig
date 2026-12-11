@@ -456,7 +456,7 @@ export class MessagePump {
 
   /** The message's own id, then, for a long message, each of its numbered parts. All of them seen is the message seen. */
   private async readGate(gate: SeatGate, message: StoredMessage, mode: GateLookupMode = "full"): Promise<GateLookup & { nextPart?: number }> {
-    if (message.parts === null || message.parts < 2) return await this.readOne(gate, message, message.id, mode);
+    if (message.parts === null || message.parts < 2) return this.readOne(gate, message, message.id, mode);
     return this.readParts(gate, message, message.parts, mode);
   }
 

@@ -264,7 +264,7 @@ export class SeatQuestionService {
       row = store.get(id);
     }
     if (!row) return { action: "none", why: "the question could not be recorded" };
-    return await this.hold(row);
+    return this.hold(row);
   }
 
   private async hold(first: SeatQuestionRow): Promise<SeatQuestionReply> {
@@ -325,7 +325,7 @@ export class SeatQuestionService {
   private async record(row: SeatQuestionRow): Promise<void> {
     // Two polls of one question in this process share one write: the second waits for the first, then finds it written.
     const running = this.recording.get(row.id);
-    if (running) return await running;
+    if (running) return running;
     const writing = this.write(row);
     this.recording.set(row.id, writing);
     try { await writing; } finally { this.recording.delete(row.id); }

@@ -116,7 +116,7 @@ export async function resolveGitDirFromPointer(treePath: string): Promise<string
 export async function resolveWorktreeGitDir(treePath: string): Promise<string> {
   const fromPointer = await resolveGitDirFromPointer(treePath);
   if (fromPointer !== null) return fromPointer;
-  return await canonical((await git(await canonical(treePath), ["rev-parse", "--path-format=absolute", "--git-dir"])).trim());
+  return canonical((await git(await canonical(treePath), ["rev-parse", "--path-format=absolute", "--git-dir"])).trim());
 }
 
 /** Map items with bounded concurrency, preserving input order, stopping queued work on first error, and draining all in-flight calls before rejecting. */

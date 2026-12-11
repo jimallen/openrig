@@ -128,7 +128,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
     const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     await svc.pollSeat(mintSessionName("s@rig")); // agent_active cached
     const call = async () =>
-      await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+      attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
         tmuxAdapter: mkTmux({ captures: 0 }),
         activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => staleHook }),
         structuralActivity: svc,

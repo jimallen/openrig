@@ -162,7 +162,7 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
   // The daemon is down: OPENRIG_URL and the record name a claimed free port (refused, never the live daemon's).
   // The record names this test's own live pid, so a record that is used refuses the direct read on that pid.
   // A free port claimed for this test process (workspaces-o9o.81): nothing listens on it, so the probe is refused.
-  const deadPort = async (): Promise<number> => await claimTestPort();
+  const deadPort = async (): Promise<number> => claimTestPort();
   const record = (port: number) => JSON.stringify({ pid: process.pid, port, host: "127.0.0.1", db: path.join(dir, "missing.sqlite") });
   const runCart = async (port: number): Promise<{ state: string; refusal?: string; discovery?: unknown }> => {
     vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);

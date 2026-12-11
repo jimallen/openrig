@@ -91,7 +91,7 @@ function setupWorld(opts?: {
     version: baseGate.version,
     lookup: async (seat, id, rootId, mode) => {
       opts?.onLookup?.(mode, advance);
-      return await baseGate.lookup(seat, id, rootId, mode);
+      return baseGate.lookup(seat, id, rootId, mode);
     },
   };
 

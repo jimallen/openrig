@@ -122,7 +122,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
   });
 
   const post = async (path: string, body: object = {}, headers: Record<string, string> = {}): Promise<Response> =>
-    await app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+    app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 
   const expectBusy = async (response: Response) => {
     const body = await response.json() as Body;
@@ -217,7 +217,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     try {
       const wired = createTestApp(wiredWriter);
       const rig = wired.rigRepo.createRig("lchi-wired");
-      const request = async () => await wired.app.request(`/api/rigs/${rig.id}/snapshots`, {
+      const request = async () => wired.app.request(`/api/rigs/${rig.id}/snapshots`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "manual" }),
       });
       expect((await request()).status).toBe(201);

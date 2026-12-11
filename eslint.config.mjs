@@ -88,7 +88,7 @@ export default defineConfig(
       "@typescript-eslint/non-nullable-type-assertion-style": "error",
       "@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
       "@typescript-eslint/no-useless-default-assignment": "error",
-      "@typescript-eslint/return-await": ["error", "error-handling-correctness-only"],
+      "@typescript-eslint/return-await": ["error", "in-try-catch"],
       "@typescript-eslint/prefer-reduce-type-parameter": "error",
       "@typescript-eslint/prefer-regexp-exec": "error",
       "@typescript-eslint/prefer-includes": "error",

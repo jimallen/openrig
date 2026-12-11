@@ -63,7 +63,7 @@ export class StartupController {
   }
   async refresh(origin: "ambient" | "action" = "ambient"): Promise<unknown> {
     if (this.state.recoveryRefused) return;
-    return await this.run(async () => {
+    return this.run(async () => {
       this.state.consent = undefined;
       this.state.connection = "probing";
       this.state.notice = "Reading actual state…";

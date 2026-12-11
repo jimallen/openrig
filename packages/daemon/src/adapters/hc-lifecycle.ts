@@ -109,16 +109,16 @@ export class HcLifecycle {
     if (!guard) return act(() => {});
     const noTarget = () => { throw new DeliveryGuardError("guard_target_changed", `${target}: its terminal changed after it was read; nothing was done.`); };
     const seen = await this.find(target);
-    if (seen === null || (options.endingOnly && seen.state !== "live")) return await act(noTarget);
+    if (seen === null || (options.endingOnly && seen.state !== "live")) return act(noTarget);
     const isProbe = isProbeOf(seen, target) && !guard.maybeTarget(target) && (!options.madeHere || this.freshProbes.get(target) === seen.address);
     if (isProbe) {
-      return await act(() => {
+      return act(() => {
         if (guard.maybeTarget(target)) throw new DeliveryGuardError("guard_target_managed", `${target}: a managed record now names this probe; nothing was done.`);
       });
     }
     const created = this.freshManaged.get(target);
     const identity = created ?? seen.labels[SEAT_LABEL] ?? target;
-    return await guard.input(identity, async () => {
+    return guard.input(identity, async () => {
       const bound = guard.target(identity);
       const fresh = created === bound.nodeId && guard.ownsLifecycle(bound.nodeId);
       const current = await this.find(target);

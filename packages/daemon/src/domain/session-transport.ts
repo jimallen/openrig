@@ -1994,7 +1994,7 @@ export class SessionTransport {
         ...(seatPosture ? { seatPosture } : {}), ...(heldMessages ? { heldMessages } : {}) };
     };
     const claimed = opts?.committedOutboxIds?.length ? opts.committedOutboxIds : opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX) ? [opts.deliveryId] : null;
-    if (claimed) { handOff.adoptClaimed(claimed); return await handed(claimed); }
+    if (claimed) { handOff.adoptClaimed(claimed); return handed(claimed); }
     if (splitMarkedBlock(text).text.trim() === "") {
       return { ok: false, sessionName, sent: false, reason: "empty_message", error: "The message has no text once marker lines are set aside, so a gate could never pass it to the agent. Nothing was sent." };
     }

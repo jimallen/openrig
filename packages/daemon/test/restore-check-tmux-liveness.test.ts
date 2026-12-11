@@ -42,7 +42,7 @@ function tmuxWith(table: Record<string, Probe>): { adapter: TmuxAdapter; probed:
       probed.push(name);
       const answer = table[name] ?? "absent";
       if (answer === "throw") throw new Error("tmux probe failed (injected)");
-      if (answer === "hang") return await new Promise<boolean>(() => { /* never settles */ });
+      if (answer === "hang") return new Promise<boolean>(() => { /* never settles */ });
       return answer === "present";
     },
   });
@@ -230,7 +230,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
       const host = Object.assign(adapter, { getPaneCommand: () => Promise.resolve(paneCommand), getPanePid: () => Promise.resolve(pid) });
       const { app, rigName, rigId } = build(host);
       db.prepare("UPDATE nodes SET runtime = ? WHERE rig_id = ? AND logical_id = 'up'").run(runtime, rigId);
-      return await restoreCheck(app, rigName);
+      return restoreCheck(app, rigName);
     }
 
     it("a claude-code seat whose terminal is a bare shell is recoverable: rig up --existing, no rig_not_stopped", async () => {

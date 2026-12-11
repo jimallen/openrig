@@ -63,7 +63,7 @@ function terminalOf(c: Context): SeatObservation {
     probeSession: (name) => tmux(c).probeSession(name),
     solePane: async (name) => { const pane = await observeSolePane(tmux(c), name); return pane.ok ? { ok: true, pane: pane.pane } : { ok: false, detail: pane.detail }; },
     paneCommand: (pane) => tmux(c).getPaneCommand(pane),
-    paneContent: async (pane) => (tmux(c).capturePaneScreen ? await tmux(c).capturePaneScreen(pane) : await tmux(c).capturePaneContent(pane, 40)),
+    paneContent: async (pane) => (tmux(c).capturePaneScreen ? tmux(c).capturePaneScreen(pane) : tmux(c).capturePaneContent(pane, 40)),
   };
 }
 

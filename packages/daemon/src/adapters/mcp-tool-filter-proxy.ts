@@ -202,7 +202,7 @@ export async function runMcpToolFilterProxy(argv: string[] = process.argv.slice(
     writeClient(filterMcpServerMessage(obj, pendingToolsListIds, allowed));
   });
 
-  return await new Promise<number>((resolve) => {
+  return new Promise<number>((resolve) => {
     let done = false;
     const finish = (code: number): void => {
       if (done) return;
