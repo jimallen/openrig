@@ -17,6 +17,7 @@ import type { TestProject } from "vitest/node";
 import {
   createHcScratchRegistry, describeLeak, findLeakedHcScratch, HC_SCRATCH_REGISTRY_ENV, HC_SCRATCH_REGISTRY_OWNER_ENV, ownsHcScratchRegistry,
 } from "./hc-scratch-tripwire.js";
+import { asError, cleanupError, throwCleanupFailures } from "./fixture-cleanup.js";
 
 export const FIXTURE_REGISTRY_ENV = "OPENRIG_TEST_FIXTURE_REGISTRY";
 // The pid of the main process that created the registry. A vitest started from inside a test
@@ -62,39 +63,45 @@ export function teardown(): void {
 function teardownOnce(): void {
   // Read what the hc part needs first: the fixture part below may return early or clear the shared variables.
   const hcRegistry = ownsHcScratchRegistry() ? process.env[HC_SCRATCH_REGISTRY_ENV]! : null;
+  // Every step runs whatever an earlier one refused; teardown() sets the exit code for the one throw at the end.
+  const failures: Error[] = [];
   try {
     removeFixtureHomes();
-  } finally {
-    // Last, after the fixture homes are gone, so a failing tripwire never leaves them behind.
-    if (hcRegistry) {
-      delete process.env[HC_SCRATCH_REGISTRY_ENV];
-      delete process.env[HC_SCRATCH_REGISTRY_OWNER_ENV];
+  } catch (error) {
+    failures.push(asError(error));
+  }
+  // Last, after the fixture homes are gone, so a failing tripwire never leaves them behind.
+  if (hcRegistry) {
+    delete process.env[HC_SCRATCH_REGISTRY_ENV];
+    delete process.env[HC_SCRATCH_REGISTRY_OWNER_ENV];
+    try {
+      const leaked = findLeakedHcScratch(hcRegistry);
+      // The message names which roots were left and which test asked for them.
+      if (leaked.length > 0) failures.push(new Error(describeLeak(leaked)));
+    } catch (error) {
+      failures.push(asError(error));
     }
+    try { fs.rmSync(hcRegistry, { recursive: true, force: true }); } catch (error) { failures.push(cleanupError("remove the hc scratch registry", hcRegistry, error)); }
   }
-  if (!hcRegistry) return;
-  let leaked;
-  try {
-    leaked = findLeakedHcScratch(hcRegistry);
-  } finally {
-    try { fs.rmSync(hcRegistry, { recursive: true, force: true }); } catch { /* best effort */ }
-  }
-  // teardown() sets the exit code for this throw; the message names which roots were left and which test asked for them.
-  if (leaked.length > 0) throw new Error(describeLeak(leaked));
+  throwCleanupFailures(failures);
 }
 
 function removeFixtureHomes(): void {
   const registry = process.env[FIXTURE_REGISTRY_ENV];
   if (!ownsRegistry() || !registry || !fs.existsSync(registry)) return;
+  const failures: Error[] = [];
   for (const entry of fs.readdirSync(registry)) {
+    const entryPath = path.join(registry, entry);
     let home: string;
-    try { home = fs.readFileSync(path.join(registry, entry), "utf8"); } catch { continue; }
+    try { home = fs.readFileSync(entryPath, "utf8"); } catch (error) { failures.push(cleanupError("read fixture registry entry", entryPath, error)); continue; }
     // Only paths this suite names as fixture homes are ever removed, whatever a registry file says.
     if (!path.basename(home).startsWith(FIXTURE_HOME_PREFIX) && !path.basename(home).startsWith(FIXTURE_SHORT_STATE_PREFIX)) continue;
     for (const dir of [home, `${home}-user-home`]) {
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) { failures.push(cleanupError("remove test fixture", dir, error)); }
     }
   }
-  try { fs.rmSync(registry, { recursive: true, force: true }); } catch { /* best effort */ }
+  try { fs.rmSync(registry, { recursive: true, force: true }); } catch (error) { failures.push(cleanupError("remove the fixture registry", registry, error)); }
   delete process.env[FIXTURE_REGISTRY_ENV];
   delete process.env[OWNER_ENV];
+  throwCleanupFailures(failures);
 }

@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { HC_SCRATCH_REGISTRY_ENV, HC_SCRATCH_REGISTRY_OWNER_ENV } from "../../../test/hc-scratch-tripwire.js";
 import { teardown as globalTeardown } from "../../../test/hermetic-env.global.js";
 
 const SETUP = path.resolve(__dirname, "../../../test/hermetic-env.setup.ts");
@@ -149,6 +150,77 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
       if (saved.o === undefined) delete process.env.OPENRIG_TEST_FIXTURE_REGISTRY_OWNER; else process.env.OPENRIG_TEST_FIXTURE_REGISTRY_OWNER = saved.o;
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+  // workspaces-oi4t.12: global teardown fails loud. Each refused step names its path and error code, fails the run, and the
+  // steps after it still run. A refusal is real: the refused path's own parent is made read-only, so its removal gets EACCES.
+  // The worker's own registries are swapped out for the row and put back after it.
+  describe("teardown names every path it cannot clean up", () => {
+    const KEYS = ["OPENRIG_TEST_FIXTURE_REGISTRY", "OPENRIG_TEST_FIXTURE_REGISTRY_OWNER", HC_SCRATCH_REGISTRY_ENV, HC_SCRATCH_REGISTRY_OWNER_ENV];
+    type Part = "registry" | "home" | "hcRegistry";
+    function scene(refuse: Part | null, unreadableEntry = false) {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "oi4t12-teardown-"));
+      const saved = KEYS.map((key) => process.env[key]);
+      const savedExitCode = process.exitCode;
+      const parents = { registry: path.join(root, "r"), home: path.join(root, "h"), hcRegistry: path.join(root, "c"), other: path.join(root, "o") };
+      try {
+        const registry = path.join(parents.registry, "registry");
+        const home = path.join(parents.home, `${PREFIX}a`);
+        const other = path.join(parents.other, `${PREFIX}b`);
+        const hcRegistry = path.join(parents.hcRegistry, "hc-registry");
+        for (const d of [registry, home, `${home}-user-home`, other, hcRegistry]) fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(path.join(registry, "a"), home);
+        fs.writeFileSync(path.join(registry, "b"), other);
+        if (unreadableEntry) fs.mkdirSync(path.join(registry, "c"));
+        if (refuse) fs.chmodSync(parents[refuse], 0o555);
+        process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] = registry;
+        process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"] = String(process.pid);
+        process.env[HC_SCRATCH_REGISTRY_ENV] = hcRegistry;
+        process.env[HC_SCRATCH_REGISTRY_OWNER_ENV] = String(process.pid);
+        let thrown: unknown = null;
+        try { globalTeardown(); } catch (error) { thrown = error; }
+        return {
+          message: thrown instanceof Error ? thrown.message : "",
+          exitCode: process.exitCode,
+          left: [registry, home, `${home}-user-home`, other, hcRegistry].filter((d) => fs.existsSync(d)),
+          paths: { registry, home, userHome: `${home}-user-home`, hcRegistry, entry: path.join(registry, "c") },
+        };
+      } finally {
+        KEYS.forEach((key, i) => { const value = saved[i]; if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+        process.exitCode = savedExitCode;
+        for (const parent of Object.values(parents)) if (fs.existsSync(parent)) fs.chmodSync(parent, 0o755);
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    }
+    it("control: with nothing refused, teardown removes everything and does not fail the run", () => {
+      const r = scene(null);
+      expect(r.message).toBe("");
+      expect(r.left).toEqual([]);
+    });
+    it("a refused fixture home fails the run with its path and code, and the rest is still removed", () => {
+      const r = scene("home");
+      expect(r.message).toContain(`${r.paths.home} (EACCES)`);
+      expect(r.message).toContain(`${r.paths.userHome} (EACCES)`);
+      expect(r.exitCode).toBe(1);
+      expect(r.left).toEqual([r.paths.home, r.paths.userHome]);
+    });
+    it("a refused fixture registry fails the run with its path and code", () => {
+      const r = scene("registry");
+      expect(r.message).toContain(`${r.paths.registry} (EACCES)`);
+      expect(r.exitCode).toBe(1);
+      expect(r.left).toEqual([r.paths.registry]);
+    });
+    it("an unreadable registry entry fails the run with its path and code", () => {
+      const r = scene(null, true);
+      expect(r.message).toContain(`${r.paths.entry} (EISDIR)`);
+      expect(r.exitCode).toBe(1);
+      expect(r.left).toEqual([]);
+    });
+    it("a refused hc scratch registry fails the run with its path and code", () => {
+      const r = scene("hcRegistry");
+      expect(r.message).toContain(`${r.paths.hcRegistry} (EACCES)`);
+      expect(r.exitCode).toBe(1);
+      expect(r.left).toEqual([r.paths.hcRegistry]);
+    });
   });
   it("is wired into every package vitest config that uses the hermetic setup", () => {
     for (const pkg of ["cli", "daemon", "tui"]) {
