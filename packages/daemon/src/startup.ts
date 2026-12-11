@@ -1560,6 +1560,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
 
   const podInstantiator = composePodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env, specHostSelector,
+    // workspaces-7qaq: a replaced generation's archive is completed with the root's archived-rig reconcile, as `rig archive` is.
+    archivedRigReconciler: { reconcile: (rigId) => reconciler.reconcileArchivedRigs(rigId) },
     db, projectionManifest: projectionManifestStore, inventory: seatInventory, composedRigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).

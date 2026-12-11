@@ -10,6 +10,8 @@ import { nodeProjectRigFiles } from "./node-project-rig-files.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
 import { nodeRigSpecInstantiatorFiles } from "./sqlite-rigspec-instantiator.js";
 import { SqliteRigMaterializationStore } from "./sqlite-rig-materialization-store.js";
+import { SqliteRigRecords } from "./sqlite-rig-records.js";
+import { rigRecordTransitionsOver } from "../domain/rig-record-lifecycle.js";
 import { SqliteSessionRecords } from "./sqlite-session-records.js";
 import type { RigImportReservations } from "../domain/rig-import-reservations.js";
 import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
@@ -86,7 +88,7 @@ export type ComposedPodRigInstantiator = PodRigInstantiator & {
 };
 
 export function composePodRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo" | "nodeLauncher"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; nodeLauncher: ComposedNodeLauncher },
+  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo" | "nodeLauncher" | "rigRecordTransitions"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; nodeLauncher: ComposedNodeLauncher },
 ): ComposedPodRigInstantiator {
   if (!sqliteConnectionOf(deps.seatEffortReads).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
   if (!sqliteConnectionOf(deps.projectionManifest).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
@@ -108,6 +110,7 @@ export function composePodRigInstantiator(
       catalogGitReads: deps.catalogGitReads,
       importReservations: reservationsFor(db),
       materialization: new SqliteRigMaterializationStore(db, composedRigRepo, deps.podRepo, deps.eventBus),
+      rigRecordTransitions: rigRecordTransitionsOver(new SqliteRigRecords(db, composedRigRepo)),
       runningNameFacts: new SqliteRunningNameFacts(db, db),
     }),
     {

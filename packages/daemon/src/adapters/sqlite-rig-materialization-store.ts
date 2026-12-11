@@ -3,6 +3,9 @@ import type { DeferredMaterialization, MaterializeConflict, RigMaterializationSt
 import type { PodRepository } from "../domain/pod-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { RigId } from "../domain/rig-id.js";
+import type { Committed, RigRecords } from "../domain/rig-records.js";
+import { SqliteRigRecords } from "./sqlite-rig-records.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
@@ -27,12 +30,15 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
   private readonly pods: PodRepository | undefined;
   private readonly events: EventBus | undefined;
   private readonly rigs: RigRepository;
+  /** The rig record's atomic transitions; the generation swap archives through them (workspaces-7qaq). Same connection, so they nest. */
+  private readonly records: RigRecords;
   constructor(db: Database.Database, composedRigRepo: ComposedRigRepository, pods?: PodRepository, events?: EventBus) {
     this.db = db;
     this.pods = pods;
     this.events = events;
     if (!composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RigInstantiator: rigRepo must share the same db handle");
     this.rigs = composedRigRepo.repository;
+    this.records = new SqliteRigRecords(db, composedRigRepo);
   }
 
   sharesConnectionWith(handle: unknown): boolean { return this.db === handle; }
@@ -138,11 +144,16 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
   createRigGeneration(input: Parameters<RigMaterializationStore["createRigGeneration"]>[0]): ReturnType<RigMaterializationStore["createRigGeneration"]> {
     try {
       const rig = this.db.transaction(() => {
+        const archived: Array<{ rigId: RigId; committed: Committed }> = [];
         if (input.replacing) {
           const current = this.rigs.findUnarchivedRigsByName(input.name).map((rig) => rig.id).sort();
           if (current.join(",") !== [...input.replacing.expected].sort().join(",")) throw new GenerationSetChanged();
           for (const id of input.replacing.archive) {
-            if (!input.replacing.stillStopped(id) || !this.rigs.archiveRig(id)) throw new GenerationSetChanged();
+            if (!input.replacing.stillStopped(id)) throw new GenerationSetChanged();
+            // workspaces-7qaq: the RigRecords archive (record, rig.archived, credential revocation), nested in this transaction.
+            const committed = this.records.archiveRig(id);
+            if (!committed.changed) throw new GenerationSetChanged();
+            archived.push({ rigId: id, committed });
           }
         }
         const created = this.rigs.createRig(input.name, input.installRoot);
@@ -163,9 +174,9 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
             launchPosture: attachment.launchPosture,
           });
         }
-        return created;
+        return { created, archived };
       })();
-      return { ok: true, rig };
+      return { ok: true, rig: rig.created, archived: rig.archived };
     } catch (error) {
       if (error instanceof GenerationSetChanged) return { ok: false, refusal: "generation_changed" };
       throw error;

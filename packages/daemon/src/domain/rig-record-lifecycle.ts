@@ -84,15 +84,27 @@ export async function archiveRigRecord(
   const precondition = archivePrecondition(rigStateForArchive(ports.states.seats(rigId)), request.force);
   if (precondition.kind === "live_rig") return { kind: "live_rig", rigName: rig.name, lifecycleState: precondition.lifecycleState };
   const committed = ports.transitions.archive(rigId);
+  return await afterArchiveCommitted(ports, rigId, committed) === "told" ? { kind: "archived", changed: committed.changed } : { kind: "notify_failed" };
+}
+
+/**
+ * What follows an archive once it is committed, wherever it was committed: `rig archive` above, and the generation swap of a YAML import
+ * (workspaces-7qaq), whose archive commits inside the swap's own transaction. The rig's session rows are reconciled first, best effort, then
+ * the subscribers are told. "notify_failed": the archive and its event are stored; telling the subscribers failed.
+ */
+export async function afterArchiveCommitted(
+  ports: { broadcast: LifecycleBroadcast; reconciler?: ArchivedRigReconciler | undefined },
+  rigId: RigId, committed: Committed,
+): Promise<"told" | "notify_failed"> {
   // An archived rig must not keep session rows that read running for hosts that are gone. Best effort, after the commit.
   if (committed.changed && ports.reconciler) {
     try { await ports.reconciler.reconcile(rigId); } catch { /* the archive itself succeeded; the next boot reconcile retries */ }
   }
   try {
     if (committed.event) ports.broadcast.notify(committed.event);
-    return { kind: "archived", changed: committed.changed };
+    return "told";
   } catch {
-    return { kind: "notify_failed" };
+    return "notify_failed";
   }
 }
 
@@ -101,7 +113,7 @@ export type UnarchiveOutcome =
   | { kind: "unarchived"; changed: boolean };
 
 export function unarchiveRigRecord(
-  ports: { rigs: RigDirectory; transitions: RigRecordTransitions; broadcast: LifecycleBroadcast },
+  ports: { rigs: RigDirectory; transitions: Pick<RigRecordTransitions, "unarchive">; broadcast: LifecycleBroadcast },
   rigId: RigId,
 ): UnarchiveOutcome {
   const rig = ports.rigs.find(rigId);

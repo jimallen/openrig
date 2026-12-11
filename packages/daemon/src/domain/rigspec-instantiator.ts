@@ -20,6 +20,8 @@ import { shellWord } from "./active-occupant.js";
 import type { SessionRecords } from "./session-records.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
+import { afterArchiveCommitted, broadcastOver, unarchiveRigRecord, type ArchivedRigReconciler, type RigRecordTransitions } from "./rig-record-lifecycle.js";
+import type { Committed } from "./rig-records.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
 import { deriveCanonicalSessionName, validateSessionComponents, type SessionName } from "./session-name.js";
@@ -366,6 +368,10 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 
 interface PodInstantiatorDeps {
   materialization: RigMaterializationStore;
+  /** workspaces-7qaq: what follows a replaced generation's committed archive (rig-record-lifecycle), the composition root's reconciler. */
+  archivedRigReconciler: ArchivedRigReconciler;
+  /** workspaces-7qaq: the rig record's unarchive, so a rolled-back replacement restores its generation with rig.unarchived. */
+  rigRecordTransitions: Pick<RigRecordTransitions, "unarchive">;
   importReservations: RigImportReservations;
   seatEffortReads: SeatEffortReads & SeatStartupEvidence;
   projectionManifest: ProjectionManifest;
@@ -1501,12 +1507,16 @@ export class PodRigInstantiator {
       }
       archivedGenerations = stopped.rigIds;
     }
+    // workspaces-7qaq: the generation comes back through the lifecycle rule, so rig.unarchived follows its rig.archived in the log.
     const restoreArchived = (): string => {
-      for (const id of archivedGenerations) this.deps.rigRepo.unarchiveRig(id);
+      for (const id of archivedGenerations) {
+        unarchiveRigRecord({ rigs: { find: (rigId) => this.deps.rigRepo.getRig(rigId)?.rig ?? null }, transitions: this.deps.rigRecordTransitions, broadcast: broadcastOver(this.deps.eventBus) }, id);
+      }
       return "";
     };
 
     let rigId: RigId;
+    let archivedCommits: Array<{ rigId: RigId; committed: Committed }> = [];
     try {
       const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
       const created = this.deps.materialization.createRigGeneration({
@@ -1532,9 +1542,15 @@ export class PodRigInstantiator {
       });
       if (!created.ok) throw new GenerationChanged(rigSpec.name);
       rigId = created.rig.id;
+      archivedCommits = created.archived;
     } catch (err) {
       if (err instanceof GenerationChanged) return { ok: false, code: "generation_unconfirmed", message: err.message };
       return { ok: false, code: "instantiate_error", message: (err as Error).message };
+    }
+    // workspaces-7qaq (nzmp F010): each archive the swap committed is completed as `rig archive` completes one: the replaced generation's
+    // session rows reconciled, then subscribers told. A failed notify leaves the stored event for replay; the import goes on.
+    for (const { rigId: archivedId, committed } of archivedCommits) {
+      await afterArchiveCommitted({ broadcast: broadcastOver(this.deps.eventBus), reconciler: this.deps.archivedRigReconciler }, archivedId, committed);
     }
 
     // 5. Create pods + nodes + edges, then launch in topological order

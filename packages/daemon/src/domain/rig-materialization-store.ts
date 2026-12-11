@@ -1,5 +1,6 @@
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
+import type { Committed } from "./rig-records.js";
 import type { NodeOptions } from "./rig-repository.js";
 import type { Rig, RigSpec, RigSpecPod } from "./types.js";
 import type { ResolvedPolicyAttachment } from "./permission-policy/policy-ref.js";
@@ -51,7 +52,11 @@ export interface RigMaterializationStore {
   materializeTopology(plan: TopologyMaterialization): { ok: true; rigId: RigId; nodeIds: NodeId[] } | { ok: false; conflict: MaterializeConflict };
   /** Create one seat and its required policy provenance as a single unit. */
   createSeatWithProvenance(input: { rigId: RigId; logicalId: LogicalId; options: NodeOptions; provenance: DeferredMaterialization<ResolvedPolicyAttachment | undefined> }): NodeId;
-  /** Archive only the generations just confirmed stopped and create the replacement with its rig-row metadata atomically. */
+  /**
+   * Archive only the generations just confirmed stopped and create the replacement with its rig-row metadata atomically. Each archive is
+   * the RigRecords archive (the record, its rig.archived event and the seat-credential revocation, one commit with the swap); the caller
+   * completes each committed archive after the commit with the lifecycle rule (afterArchiveCommitted), as `rig archive` does.
+   */
   createRigGeneration(input: {
     name: string;
     installRoot?: string | undefined;
@@ -62,7 +67,7 @@ export interface RigMaterializationStore {
     managedBlocks?: RigSpec["managedBlocks"];
     rigPolicy?: RigPolicyPlan;
     replacing?: { expected: RigId[]; archive: RigId[]; stillStopped: GenerationStillStopped };
-  }): { ok: true; rig: Rig } | { ok: false; refusal: "generation_changed" };
+  }): { ok: true; rig: Rig; archived: Array<{ rigId: RigId; committed: Committed }> } | { ok: false; refusal: "generation_changed" };
   createRigWithTopology(input: {
     name: string;
     nonInterruptive?: boolean;

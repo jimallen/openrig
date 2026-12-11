@@ -503,7 +503,9 @@ export function createTestApp(
     codex: readyRuntimeAdapter("codex"),
     ...opts?.adapters,
   };
-  const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
+  // pocg.9.20: the archived-rig reconciler, built here as startup.ts builds it (archive route; workspaces-7qaq: generation swap).
+  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => composeReconciler(db, { sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
+  const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ archivedRigReconciler, catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     ...(opts?.appDeps?.specHostSelector ? { specHostSelector: opts.appDeps.specHostSelector } : {}),
@@ -581,7 +583,6 @@ export function createTestApp(
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   // pocg.9.20: the archived-rig reconciler and the edge service, built here as startup.ts builds them.
-  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => composeReconciler(db, { sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
   const rigEdges = new RigEdgeService({ rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, composedRigRepo) });
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
   const persistence = seatPersistence(db, composedRigRepo);

@@ -47,6 +47,10 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
+import type { PersistedEvent } from "../src/domain/types.js";
+import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const RIG_ROOT = existingRigRoot("my-rig");
@@ -102,17 +106,21 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     }),
     adapters: { "claude-code": runtimeAdapter(opts.launchOk ?? true) },
     tmuxAdapter: tmux,
+    archivedRigReconciler: { reconcile: (rigId) => composeReconciler(db, { sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) },
   }));
   const inst = composePodRigInstantiator(deps);
   const another = () => composePodRigInstantiator(deps);
   /** The first `rig up`, then the seats' server died and reconcile marked the session detached. */
-  const priorGeneration = (status: "detached" | "running" = "detached") => {
+  const priorGeneration = (status: "detached" | "running" | "gone" = "detached") => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "impl", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     if (status === "detached") forceSessionStatus(sessionRegistry, session.id, "detached");
+    // "gone": the row still reads running, but the seat's terminal is confirmed missing (OF-287's crashed generation).
+    if (status === "gone") new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, sessionName: mintSessionName(SEAT), observedAt: parseInstant(new Date(Date.now() + 60_000).toISOString()),
+      verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null } });
     return rig.id;
   };
   const yaml = RigSpecCodec.serialize({
@@ -121,7 +129,13 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
   });
   const archivedAt = (id: string) => (db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(id) as { archived_at: string | null } | undefined)?.archived_at;
   const rigsNamed = () => (db.prepare("SELECT id, archived_at FROM rigs WHERE name = 'test-rig' ORDER BY created_at").all() as Array<{ id: string; archived_at: string | null }>);
-  return { db, rigRepo, inst, another, tmux, priorGeneration, yaml, archivedAt, rigsNamed };
+  /** The rig.archived / rig.unarchived rows of the event log, in order. */
+  const archiveLog = () => (db.prepare("SELECT type, rig_id AS rigId FROM events WHERE type IN ('rig.archived', 'rig.unarchived') ORDER BY seq").all() as Array<{ type: string; rigId: string }>);
+  const told: PersistedEvent[] = [];
+  eventBus.subscribe((event) => { told.push(event); });
+  const toldArchive = () => told.filter((e) => e.type === "rig.archived" || e.type === "rig.unarchived").map((e) => ({ type: e.type, rigId: e.rigId }));
+  const sessionStatusOf = (rigId: string) => (db.prepare("SELECT s.status FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?").all(rigId) as Array<{ status: string }>).map((r) => r.status);
+  return { db, rigRepo, inst, another, tmux, priorGeneration, yaml, archivedAt, rigsNamed, archiveLog, toldArchive, sessionStatusOf };
 }
 
 describe("#141 explicit YAML import over a stopped same-name generation", () => {
@@ -416,5 +430,57 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     } finally {
       f.db.close();
     }
+  });
+});
+
+// workspaces-7qaq (nzmp F010): the replaced generation is archived through the Rig lifecycle rule, as `rig archive` is: the
+// rig.archived event commits with the swap, subscribers are told after the commit, and the archived rig's session rows are reconciled.
+// A rollback that brings the generation back is recorded as rig.unarchived, so the log agrees with the rig table.
+describe("workspaces-7qaq: a replaced generation is archived through the lifecycle rule", () => {
+  it("the swap commits one rig.archived for the replaced generation, and subscribers are told", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration();
+      const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
+      expect(result.ok).toBe(true);
+      expect(f.archiveLog()).toEqual([{ type: "rig.archived", rigId: oldId }]);
+      expect(f.toldArchive()).toEqual([{ type: "rig.archived", rigId: oldId }]);
+    } finally { f.db.close(); }
+  });
+
+  it("the replaced generation's session rows are reconciled after the archive (a gone seat's running row ends)", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration("gone");
+      const result = await f.inst.instantiate(f.yaml, RIG_ROOT, { replaceGoneGeneration: true });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      expect(f.archivedAt(oldId)).not.toBeNull();
+      expect(f.sessionStatusOf(oldId)).toEqual(["detached"]);
+    } finally { f.db.close(); }
+  });
+
+  it("a rollback that restores the generation records rig.unarchived after its rig.archived, and tells subscribers both", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration();
+      const result = await f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => Promise.resolve({ ok: false, code: "svc", message: "service failed" }) });
+      expect(result).toMatchObject({ ok: false, code: "service_boot_failed" });
+      expect(f.archivedAt(oldId)).toBeNull();
+      expect(f.archiveLog()).toEqual([{ type: "rig.archived", rigId: oldId }, { type: "rig.unarchived", rigId: oldId }]);
+      expect(f.toldArchive()).toEqual([{ type: "rig.archived", rigId: oldId }, { type: "rig.unarchived", rigId: oldId }]);
+    } finally { f.db.close(); }
+  });
+
+  it("control: when the swap's transaction aborts, no rig.archived is stored and nobody is told", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration();
+      vi.spyOn(f.rigRepo, "createRig").mockImplementation(() => { throw new Error("disk full"); });
+      const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
+      expect(result).toMatchObject({ ok: false, code: "instantiate_error" });
+      expect(f.rigsNamed()).toEqual([{ id: oldId, archived_at: null }]);
+      expect(f.archiveLog()).toEqual([]);
+      expect(f.toldArchive()).toEqual([]);
+    } finally { f.db.close(); }
   });
 });
