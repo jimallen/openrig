@@ -63,7 +63,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     const targets: DestroyPlan["targets"] = kind === "state_root"
       ? [{ path: paths.raw, kind }]
       : [{ path: join(scratch, "state"), kind: "state_root" }, { path: paths.raw, kind }];
-    const error = await executeDestroy(plan(targets), d).then(() => "allowed", (e: Error) => e.message);
+    const error = await executeDestroy(plan(targets), d).then(() => "allowed", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(error).toContain("refuses");
     expect(error).toContain(paths.lexical);
     expect(error).toContain(paths.physical);
@@ -75,7 +75,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
   it("refuses an OS-resolved home even when the lexical spelling names a different directory", async () => {
     const paths = splitPath();
     const d = deps({ homeDir: () => paths.physical });
-    const error = await executeDestroy(plan([{ path: paths.raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: Error) => e.message);
+    const error = await executeDestroy(plan([{ path: paths.raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(error).toContain("home directory");
     expect(error).toContain(paths.lexical);
     expect(error).toContain(paths.physical);
@@ -123,7 +123,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     expect(reason).toContain(raw);
     expect(reason).toContain(collapsed);
     const d = deps();
-    const error = await executeDestroy(plan([{ path: join(scratch, "other"), kind: "state_root" }, { path: raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: Error) => e.message);
+    const error = await executeDestroy(plan([{ path: join(scratch, "other"), kind: "state_root" }, { path: raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(error).toContain("refuses");
     expect(error).toContain(raw);
     expect(d.removePath).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     symlinkSync(first, alias);
     const d = deps({ stopDaemon: vi.fn(() => { unlinkSync(alias); symlinkSync(second, alias); return Promise.resolve(); }) });
     const error = await executeDestroy(plan([{ path: alias, kind: "state_root", ...(backup ? { backupPath: `${alias}.backup` } : {}) }], backup), d)
-      .then(() => "allowed", (e: Error) => e.message);
+      .then(() => "allowed", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(error).toContain("refuses");
     expect(error).toContain(first);
     expect(error).toContain(second);
@@ -182,7 +182,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
       { path: kept, kind: "state_root", ...(backup ? { backupPath: `${kept}.backup` } : {}) },
       { path: alias, kind: "transcripts_dir", ...(backup ? { backupPath: `${alias}.backup` } : {}) },
     ];
-    const error = await executeDestroy(plan(targets, backup), d).then(() => "allowed", (e: Error) => e.message);
+    const error = await executeDestroy(plan(targets, backup), d).then(() => "allowed", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(error).toContain("refuses");
     expect(error).toContain(alias);
     expect(error).toContain(second);

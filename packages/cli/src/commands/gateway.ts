@@ -178,7 +178,7 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
     .requiredOption(
       "--binding <kind:connectorRef:secretsRef:role[:handle=<id>]>",
       "Connector binding (repeatable); role primary|secondary, EXACTLY ONE primary. connectorRef and secretsRef are config/vault labels (e.g. for Slack: slack:openrig-personal:file:<env-path>:primary:handle=<id>; tokens come from 'rig slack setup --secrets-env-file', never inline). Optional handle=<platform id> makes the binding inbound-resolvable (unique per kind); omit it for outbound-only.",
-      (v: string, acc: string[] = []) => { acc.push(v); return acc; },
+      (v: string, acc: string[] | undefined) => { const bindings = acc ?? []; bindings.push(v); return bindings; },
     )
     .requiredOption("--delivery-class <A|B|C|D>", "Notification loudness class (the notifications register selection)")
     .option("--away", "Set the AWAY preset")

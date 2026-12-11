@@ -101,7 +101,7 @@ export type PlacementNameRestorer = ((seat: string, address: string, names: Plac
 
 export function createPlacementNameRestorer(app: AppPort, options: PlacementNameOptions = {}): PlacementNameRestorer {
   const restore: PlacementNameRestorer = async (seat, address, names) => {
-    const outcome = await restorePlacementNames(app, address, names, options).catch((err): PlacementNameOutcome => ({ kind: "failed", reason: err instanceof Error ? err.message : String(err) }));
+    const outcome = await restorePlacementNames(app, address, names, options).catch((err: unknown): PlacementNameOutcome => ({ kind: "failed", reason: err instanceof Error ? err.message : String(err) }));
     return outcome.kind === "failed" ? [`${seat}: its Herdr space and tab names were not restored (${outcome.reason.slice(0, 200)})`] : [];
   };
   restore.hasTab = async (id) => {

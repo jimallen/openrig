@@ -67,7 +67,7 @@ setInterval(() => {
   polling = true;
   rmSync(tick);
   void enforcer.drainPendingPostCompactStage({ sessionName: seat, runtime: "claude-code" })
-    .then((outcome) => note(`drained ${outcome.triggered ? "triggered" : outcome.reason}`), (error: Error) => note(`drain threw ${error.message}`))
+    .then((outcome) => note(`drained ${outcome.triggered ? "triggered" : outcome.reason}`), (error: unknown) => note(`drain threw ${(error instanceof Error ? error.message : String(error))}`))
     .finally(() => { polling = false; });
 }, 20);
 setInterval(() => undefined, 60_000);

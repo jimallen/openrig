@@ -271,7 +271,7 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
     .option(
       "--caveat <text>",
       "Caveat to include in the packet (repeatable)",
-      (value: string, prev: string[] = []) => prev.concat([value]),
+      (value: string, prev: string[] | undefined) => (prev ?? []).concat([value]),
       [] as string[],
     )
     .option(

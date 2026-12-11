@@ -32,9 +32,9 @@ export function useActivityFeed(): UseActivityFeedResult {
   const addEvent = useCallback((parsed: TopologyEvent) => {
     const event: ActivityEvent = {
       seq: typeof parsed["seq"] === "number" ? parsed["seq"] : Date.now(),
-      type: (parsed["type"] as string) ?? "unknown",
+      type: parsed["type"] ?? "unknown",
       payload: parsed,
-      createdAt: (parsed["createdAt"] as string) ?? new Date().toISOString(),
+      createdAt: parsed["createdAt"] ?? new Date().toISOString(),
       receivedAt: Date.now(),
     };
     setEvents((prev) => [event, ...prev].slice(0, MAX_ACTIVITY_EVENTS));

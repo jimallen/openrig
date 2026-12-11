@@ -82,7 +82,7 @@ export class PiResumeAdapter implements PiSeatResume {
   private options: PiResumeOptions;
   protected readonly runtime: RunnerRuntime = "pi";
   /** Operator-facing name in resume messages; Pi keeps main's wording. */
-  private get label(): string { return "Pi"; }
+  private readonly label: string = "Pi";
   constructor(
     tmux: TmuxAdapter,
     fs: PiResumeFsOps,

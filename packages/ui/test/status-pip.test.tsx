@@ -25,8 +25,10 @@ describe("StatusPip (Phase 1 primitive)", () => {
 
   it.each(ALL_STATUSES)("dot variant tone for %s status maps to expected class", (status) => {
     const { container } = render(<StatusPip status={status} testId={`sp-${status}`} />);
-    const root = container.querySelector(`[data-testid='sp-${status}']`) as HTMLElement;
-    const dot = root.querySelector("span[aria-hidden]") as HTMLElement;
+    const root = container.querySelector(`[data-testid='sp-${status}']`);
+    if (!(root instanceof HTMLElement)) throw new Error("Expected root to be a HTMLElement");
+    const dot = root.querySelector("span[aria-hidden]");
+    if (!(dot instanceof HTMLElement)) throw new Error("Expected dot to be a HTMLElement");
     if (status === "active" || status === "running") expect(dot.className).toContain("bg-success");
     if (status === "stopped") expect(dot.className).toContain("bg-outline-variant");
     if (status === "warning") expect(dot.className).toContain("bg-warning");
@@ -44,7 +46,8 @@ describe("StatusPip (Phase 1 primitive)", () => {
     const { container } = render(
       <StatusPip status="warning" variant="pill" testId="sp-w-pill" />,
     );
-    const root = container.querySelector("[data-testid='sp-w-pill']") as HTMLElement;
+    const root = container.querySelector("[data-testid='sp-w-pill']");
+    if (!(root instanceof HTMLElement)) throw new Error("Expected root to be a HTMLElement");
     expect(root.className).toContain("border-warning");
     // workspaces-o9o.113: amber text uses the readable ink; the border keeps the brand amber.
     expect(root.className.split(/\s+/)).toContain("text-warning-ink");

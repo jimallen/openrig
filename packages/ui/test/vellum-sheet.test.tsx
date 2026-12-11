@@ -14,13 +14,15 @@ describe("VellumSheet (Phase 1 primitive)", () => {
 
   it("default carries vellum-heavy class", () => {
     const { container } = render(<VellumSheet testId="vs">x</VellumSheet>);
-    const el = container.querySelector("[data-testid='vs']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vs']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("vellum-heavy");
   });
 
   it("default width=wide applies the wide width class (38rem ~608px iPad-portrait)", () => {
     const { container } = render(<VellumSheet testId="vs-w">x</VellumSheet>);
-    const el = container.querySelector("[data-testid='vs-w']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vs-w']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("lg:w-[38rem]");
     expect(el.className).toContain("lg:max-w-[80vw]");
   });
@@ -29,13 +31,15 @@ describe("VellumSheet (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumSheet width="narrow" testId="vs-n">x</VellumSheet>,
     );
-    const el = container.querySelector("[data-testid='vs-n']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vs-n']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("lg:w-[22rem]");
   });
 
   it("edge=right (default) places left border (1px outline-variant per border weight doctrine)", () => {
     const { container } = render(<VellumSheet testId="vs-r">x</VellumSheet>);
-    const el = container.querySelector("[data-testid='vs-r']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vs-r']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("border-l");
     expect(el.className).toContain("border-outline-variant");
   });
@@ -44,7 +48,8 @@ describe("VellumSheet (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumSheet edge="left" testId="vs-l">x</VellumSheet>,
     );
-    const el = container.querySelector("[data-testid='vs-l']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vs-l']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("border-r");
     expect(el.className).toContain("border-outline-variant");
   });
@@ -72,7 +77,8 @@ describe("VellumSheet (Phase 1 primitive)", () => {
 
   it("dialog role + aria-modal=false (non-modal drawer per content-drawer.md)", () => {
     const { container } = render(<VellumSheet testId="vs-aria">x</VellumSheet>);
-    const el = container.querySelector("[data-testid='vs-aria']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vs-aria']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.getAttribute("role")).toBe("dialog");
     expect(el.getAttribute("aria-modal")).toBe("false");
   });

@@ -95,7 +95,7 @@ export interface ReviewGathererDeps {
 
 interface ReviewQueueCandidate {
   qitemId: QitemId;
-  createdAt: string;
+  createdAt: string | null;
   destinationSession: string;
   state: string;
   priority: string | null;
@@ -104,15 +104,15 @@ interface ReviewQueueCandidate {
   summary: string | null;
   blockedOn: string | null;
   closureRequiredAt: string | null;
-  updatedAt: string;
+  updatedAt: string | null;
   evidenceRef: string | null;
 }
 
 function reviewAttentionCandidate(f: ReviewAttentionCandidate): ReviewQueueCandidate {
   return {
     qitemId: f.qitemId,
-    createdAt: (f.createdAt?.text ?? null) as string,
-    updatedAt: (f.updatedAt?.text ?? null) as string,
+    createdAt: f.createdAt?.text ?? null,
+    updatedAt: f.updatedAt?.text ?? null,
     destinationSession: f.destinationSession,
     state: f.state,
     priority: f.priority,
@@ -455,7 +455,7 @@ export class ReviewGatherer {
                   qitemId: p.qitemId,
                   state: p.state,
                   destinationSession: p.destinationSession,
-                  tsCreated: (p.createdAt?.text ?? null) as string,
+                  tsCreated: p.createdAt?.text ?? null,
                   claimedAt: p.claimedAt?.text ?? null,
                   closureRequiredAt: p.closureRequiredAt?.text ?? null,
                 }

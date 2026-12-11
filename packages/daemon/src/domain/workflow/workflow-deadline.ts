@@ -67,7 +67,7 @@ export interface DeadlinePacketView {
   qitemId: QitemId;
   state: string;
   destinationSession: string;
-  tsCreated: string;
+  tsCreated: string | null;
   claimedAt: string | null;
   closureRequiredAt: string | null;
 }
@@ -156,7 +156,8 @@ export function evaluateStepDeadline(
       const deadlineMs = packet.closureRequiredAt
         ? storedInstantMs(packet.closureRequiredAt)
         : plusMs(storedInstantMs(packet.claimedAt ?? packet.tsCreated), thresholdMs);
-      if (deadlineMs !== null && nowMs >= deadlineMs) {
+      const anchorAt = packet.closureRequiredAt ?? packet.claimedAt ?? packet.tsCreated;
+      if (anchorAt !== null && deadlineMs !== null && nowMs >= deadlineMs) {
         return {
           state: "overdue-claimed",
           evidence: buildEvidence(instance, packet, nowMs, {
@@ -165,10 +166,7 @@ export function evaluateStepDeadline(
               : packet.claimedAt
                 ? "claimed_at"
                 : "created_at",
-            anchorAt:
-              packet.closureRequiredAt ??
-              packet.claimedAt ??
-              packet.tsCreated,
+            anchorAt,
             deadlineMs,
           }),
         };
@@ -178,7 +176,7 @@ export function evaluateStepDeadline(
       // (indistinguishable at the row after unclaim NULLs claimed_at;
       // both deliberately anchor on created_at).
       const deadlineMs = plusMs(storedInstantMs(packet.tsCreated), thresholdMs);
-      if (deadlineMs !== null && nowMs >= deadlineMs) {
+      if (packet.tsCreated !== null && deadlineMs !== null && nowMs >= deadlineMs) {
         return {
           state: "overdue-unclaimed",
           evidence: buildEvidence(instance, packet, nowMs, {
@@ -216,7 +214,7 @@ function buildEvidence(
     overdueBySeconds: Math.max(0, Math.floor((nowMs - input.deadlineMs) / 1000)),
     ageSeconds: Math.max(
       0,
-      Math.floor((nowMs - new Date(packet.tsCreated).getTime()) / 1000),
+      Math.floor((nowMs - new Date(packet.tsCreated ?? 0).getTime()) / 1000),
     ),
     claimedAt: packet.claimedAt,
   };

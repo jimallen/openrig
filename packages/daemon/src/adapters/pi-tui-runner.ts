@@ -781,7 +781,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   };
   const usageTimer = usageUrl
     ? setInterval(() => {
-      pollUsage().catch((err) => {
+      pollUsage().catch((err: unknown) => {
         console.error(sanitizeForPane(`[pi-tui-runner] usage poll failed: ${(err as Error).message}`));
       });
     }, 15_000)
@@ -830,7 +830,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
 if (process.argv[1] && import.meta.url === pathToFileURL(nodePath.resolve(process.argv[1])).href) {
   runPiTuiRunner().then((code) => {
     process.exitCode = code;
-  }).catch((err) => {
+  }).catch((err: unknown) => {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} ${(err as Error).message}`));
     process.exitCode = 1;
   });

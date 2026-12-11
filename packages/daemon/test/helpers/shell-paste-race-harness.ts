@@ -137,7 +137,7 @@ export function createShellPasteRaceHarness(tag: string) {
   async function race(killAfterMs: number | null, shape: Shape = "runner", shell: string = SHELLS[0]!, repaint = false): Promise<Outcome> {
     const t = await seat(shape, shell, repaint);
     try {
-      const sending = input.submitText(t.seat, t.body).then((r) => (r.ok ? "accepted" : r.code), (e) => `threw ${(e as Error).message}`);
+      const sending = input.submitText(t.seat, t.body).then((r) => (r.ok ? "accepted" : r.code), (e: unknown) => `threw ${(e as Error).message}`);
       if (killAfterMs !== null) {
         await wait(killAfterMs);
         try { process.kill(t.pid, "SIGKILL"); } catch { /* already gone */ }

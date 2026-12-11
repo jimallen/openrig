@@ -204,7 +204,7 @@ describe("bundle contents are routed before any seat launches", () => {
       podInstantiator: stubOf<NonNullable<ConstructorParameters<typeof BootstrapOrchestrator>[0]["podInstantiator"]>>({
         instantiate: podInstantiator.instantiate as NonNullable<ConstructorParameters<typeof BootstrapOrchestrator>[0]["podInstantiator"]>["instantiate"],
       }),
-      routeBundleContents: route ?? ((p) => routeBundleContents(p, { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
+      routeBundleContents: route ?? ((p) => routeBundleContents(p, { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; return undefined; } })),
     });
   }
 

@@ -93,7 +93,6 @@ export function parseTimelineBlock(body: string): TimelineParseResult {
 // --- stats -----
 
 export type StatsTrend = "up" | "flat" | "down";
-const STATS_TRENDS = new Set<StatsTrend>(["up", "flat", "down"]);
 
 export interface StatsEntry {
   label: string;
@@ -117,11 +116,12 @@ export function parseStatsBlock(body: string): StatsParseResult {
   for (const item of parsed) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
     const r = item as Record<string, unknown>;
-    const trendRaw = r.trend as StatsTrend | undefined;
+    const trendRaw = r.trend;
+    const trend = trendRaw === "up" || trendRaw === "flat" || trendRaw === "down" ? trendRaw : undefined;
     entries.push({
       label: stringField(r.label),
       value: stringField(r.value),
-      ...(STATS_TRENDS.has(trendRaw as StatsTrend) ? { trend: trendRaw } : {}),
+      ...(trend ? { trend } : {}),
     });
   }
   return { ok: true, entries };

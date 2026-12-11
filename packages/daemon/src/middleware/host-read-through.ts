@@ -14,9 +14,9 @@ import "../routes/app-context.js";
  *  else through untouched. `credentialFiles` (workspaces-o9o.151) reads hosts.yaml under the credential rule. `remoteDaemonsFor`
  *  (workspaces-o9o.161) gives the port to the origin daemon for one request (the adapter side decides its transport). */
 export function hostReadThrough(credentialFiles: CredentialFileReader, remoteDaemonsFor: (c: Context) => RemoteDaemonClient) {
-  return async (c: Context, next: Next): Promise<void | Response> => {
+  return async (c: Context, next: Next): Promise<Response | undefined> => {
     const decision = decideReadThrough({ method: c.req.method, path: c.req.path, hostParam: c.req.query("host"), selfHostId: getSelfHostId() });
-    if (decision.kind === "local") return next();
+    if (decision.kind === "local") { await next(); return undefined; }
     if (decision.kind === "refuse") return c.json(decision.body, decision.status);
     // Same injected-loader seam as the write twin: tests swap the registry loader; production reads the registry.
     const registryLoader = c.get("hostRegistryLoader");

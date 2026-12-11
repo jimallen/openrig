@@ -407,7 +407,7 @@ describe("daemon startServer", () => {
       }
       vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", configured);
       const { startServer } = await import("../src/index.js");
-      const failure = await startServer(7441).then(() => "started", (error: Error) => error.message);
+      const failure = await startServer(7441).then(() => "started", (error: unknown) => (error instanceof Error ? error.message : String(error)));
       expect(failure).toContain(lexical);
       expect(failure).toContain(physical);
       expect(createDaemonMock).not.toHaveBeenCalled();

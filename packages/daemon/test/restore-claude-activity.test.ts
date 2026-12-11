@@ -160,12 +160,17 @@ describe("contained Claude restore activity resources", () => {
     db.prepare("DELETE FROM bindings WHERE node_id=?").run(node.id);
     return { rig, node, snap, saved };
   }
-  function restore(f: ReturnType<typeof seed>, runtimeAdapter: RuntimeAdapter = adapter, beforeResume = () => {}) {
+  function restore(f: ReturnType<typeof seed>, runtimeAdapter: RuntimeAdapter = adapter, beforeResume = () => {}, failJoined = false) {
     const claude = stubOf<ClaudeResumeAdapter>({ canResume: () => true, resume: vi.fn(() => { beforeResume(); return Promise.resolve({ ok: true as const }); }) });
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux, db });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: registry.sessionRecords, eventBus: events,
       snapshotRepo: snapshots, snapshotCapture: capture, checkpointStore: checkpoints, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: claude, codexResume: stubOf<CodexResumeAdapter>({ canResume: () => true, resume: () => Promise.resolve({ ok: true }) }) })).orchestrator;
+    if (failJoined) {
+      const identity: unknown = Reflect.get(orch, "paneIdentity");
+      if (typeof identity !== "object" || identity === null || !("rebindAndVerify" in identity) || typeof identity.rebindAndVerify !== "function") throw new Error("Missing identity port");
+      Object.defineProperty(identity, "rebindAndVerify", { value: () => Promise.reject(new Error("joined identity unavailable")), configurable: true });
+    }
     return orch.restore(f.snap.id, { adapters: { [runtimeAdapter.runtime]: runtimeAdapter }, fsOps: { exists: fs.existsSync } });
   }
 
@@ -209,6 +214,20 @@ describe("contained Claude restore activity resources", () => {
     if (!result.ok) return;
     expect(result.result.nodes[0]).toMatchObject({ status: "attention_required" });
     expect(result.result.warnings).toContain(warning);
+  });
+
+  it("preserves the outer restore failure when joined identity rejects after startup", async () => {
+    const f = seed(true);
+    const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
+    vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue({
+      ok: true, startupStatus: "ready", continuityOutcome: "resumed", warnings: [],
+    });
+    const result = await restore(f, adapter, () => {}, true);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("Expected a per-seat restore result");
+    expect(result.result.nodes[0]).toMatchObject({
+      status: "failed", error: "joined identity unavailable; the launched session was left in place (not rolled back)",
+    });
   });
 
   it.each([false, true])("heals already stripped settings before native resume (pod=%s)", async pod => {

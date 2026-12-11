@@ -518,7 +518,7 @@ describe("MCP Server", () => {
     });
 
     expect(getFn).toHaveBeenCalled();
-    const calledPath = getFn.mock.calls.find((c) => (c[0]).includes("/nodes"))?.[0] as string;
+    const calledPath = must(getFn.mock.calls.find((c) => (c[0]).includes("/nodes")), "nodes request")[0];
     expect(calledPath).toBe("/api/rigs/rig-1/nodes");
     expect(result.isError).toBeUndefined();
     const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Array<{ nodeKind: string }>;

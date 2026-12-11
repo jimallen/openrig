@@ -3292,7 +3292,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       setInterval(() => { runnerHeldEscalations.pass().catch((err: unknown) => console.warn(`[seat-messaging] runner-held escalations: ${err instanceof Error ? err.message : String(err)}`)); }, 60_000).unref();
     }
     // After the hand-off is wired, so a gated seat's prompt is re-accepted on the pump's path and never takes the ungated loop.
-    void postRestart.rederiveFromLog().catch((err) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));
+    void postRestart.rederiveFromLog().catch((err: unknown) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));
     queueRepoInstance.attachActivityReader((session) => {
       const nodeId = resolveSessionNodeId(sessionNameLookup, session);
       return nodeId ? seatActivityService.getSeatState(nodeId) : null;

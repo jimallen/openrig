@@ -50,7 +50,7 @@ interface ClaudeResumeOptions {
   /** workspaces-o9o.123: records Code Mode's one-time answer in the Claude home a code_mode seat's restore reads (the launch
    *  adapter's ensureCodeModeAccepted). Best effort: a failure is logged and the restore goes ahead. */
   /** workspaces-o9o.123: records Code Mode's one-time answer in the seat's own Claude home; returns what it did not do, as warnings. */
-  prepareCodeMode?: (binding: { nodeId?: NodeId | undefined; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
+  prepareCodeMode?: (binding: { nodeId?: NodeId | undefined; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | undefined;
   /** HarnessTax 3C: reads this seat's activated MCP servers (`nodes.seat_mcp_servers`). */
   readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
   /** HarnessTax 3C: path-trust I/O port for verifying pinned MCP binaries & arg files. */
@@ -222,7 +222,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       return { ok: false, code: "resume_failed", message: textResult.message };
     }
 
-    const result = await this.verifyResume(tmuxSessionName, resumeToken!).catch((error): ResumeResult => ({
+    const result = await this.verifyResume(tmuxSessionName, resumeToken!).catch((error: unknown): ResumeResult => ({
       ok: false,
       code: "attention_required",
       message: `Claude resume observation unavailable; launch retained: ${error instanceof Error ? error.message : String(error)}`,

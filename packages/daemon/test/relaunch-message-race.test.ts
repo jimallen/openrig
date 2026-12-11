@@ -421,12 +421,12 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const store = new MessageStore(db);
     let eligibilityReads = 0;
     const hop = claudeHop(store, () => { eligibilityReads += 1; return Promise.resolve(eligible); }, () => Promise.resolve("all"));
-    const release = deferred<void>();
+    const release = deferred<undefined>();
     const launch = lifecycle(release.promise);
     await settle();
 
     const result = await hop.attempt(acceptedMessage(store));
-    release.resolve();
+    release.resolve(undefined);
     await launch;
 
     expect({ result, eligibilityReads, events }).toEqual({ result: { kind: "paused", reason: "busy" }, eligibilityReads: 0, events: ["lifecycle body", "lifecycle end"] });
@@ -438,12 +438,12 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const hop = claudeHop(store, () => eligibility.promise, () => Promise.resolve("all"));
     const attempt = hop.attempt(acceptedMessage(store));
     await settle();
-    const release = deferred<void>();
+    const release = deferred<undefined>();
     const launch = lifecycle(release.promise);
     await settle();
     eligibility.resolve(eligible);
     await settle();
-    release.resolve();
+    release.resolve(undefined);
     await launch;
 
     expect(await attempt).toEqual({ kind: "paused", reason: "busy" });
@@ -456,12 +456,12 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const hop = claudeHop(store, () => Promise.resolve(eligible), () => write.promise);
     const attempt = hop.attempt(acceptedMessage(store));
     await settle();
-    const release = deferred<void>();
+    const release = deferred<undefined>();
     const launch = lifecycle(release.promise);
     await settle();
     write.resolve("all");
     await settle();
-    release.resolve();
+    release.resolve(undefined);
     await launch;
 
     expect(await attempt).toEqual({ kind: "sent" });
@@ -495,12 +495,12 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
     const sent = transport.send(SEAT, "sent as launch --stop begins", { deliveryId: "m-direct", actorSession: "exec-cos@race-rig" });
     await settle();
-    const release = deferred<void>();
+    const release = deferred<undefined>();
     const launch = lifecycle(release.promise);
     await settle();
     eligibility.resolve(eligible);
     await settle();
-    release.resolve();
+    release.resolve(undefined);
     await launch;
     await sent;
 

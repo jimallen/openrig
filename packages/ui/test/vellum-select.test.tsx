@@ -34,7 +34,8 @@ describe("VellumSelect (Phase 1 primitive)", () => {
         <option>x</option>
       </VellumSelect>,
     );
-    const el = container.querySelector("select[data-testid='vs-c']") as HTMLSelectElement;
+    const el = container.querySelector("select[data-testid='vs-c']");
+    if (!(el instanceof HTMLSelectElement)) throw new Error("Expected el to be a HTMLSelectElement");
     expect(el.className).toContain("border-outline-variant");
     expect(el.className).toContain("bg-surface-lowest");
     expect(el.className).toContain("font-mono");
@@ -65,7 +66,8 @@ describe("VellumSelect (Phase 1 primitive)", () => {
         <option value="b">B</option>
       </VellumSelect>,
     );
-    const el = container.querySelector("select[data-testid='vs-n']") as HTMLSelectElement;
+    const el = container.querySelector("select[data-testid='vs-n']");
+    if (!(el instanceof HTMLSelectElement)) throw new Error("Expected el to be a HTMLSelectElement");
     fireEvent.change(el, { target: { value: "b" } });
     expect(captured).toBe("b");
   });

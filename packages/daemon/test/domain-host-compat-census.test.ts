@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // workspaces-egy6.1.1 (egy6.1 S7): the domain asks for host facts (the OpenRig home, a path under it, the shared-docs root) through its HostEnvironment port,
 // never by importing openrig-compat, whose helpers read process.env and the file system on the domain's behalf. This census fails when any file under
 // src/domain imports that module again, statically or by import(). The predicate is positional (every import specifier whose last segment is
@@ -37,7 +38,7 @@ function specifiers(text: string): string[] {
   const code = withoutComments(text);
   const found: string[] = [];
   const patterns = [/\bfrom\s*["']([^"']+)["']/g, /\bimport\s*["']([^"']+)["']/g, /\bimport\s*\(\s*["']([^"']+)["']\s*[,)]/g, /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g];
-  for (const re of patterns) for (const m of code.matchAll(re)) found.push(m[1] as string);
+  for (const re of patterns) for (const m of code.matchAll(re)) found.push(must(m[1]));
   return found;
 }
 
@@ -133,7 +134,7 @@ function resolveSpecifier(spec: string, file: string, workspace: string): string
   }
   const match = /^(@openrig\/[^/]+)(\/.*)?$/.exec(spec);
   if (!match) return null;
-  const pkg = workspacePackage(workspace, match[1] as string);
+  const pkg = workspacePackage(workspace, must(match[1]));
   if (!pkg) return null;
   const target = subpathTarget(pkg.exports, match[2] ? "." + match[2] : ".");
   return target ? sourceOfTarget(pkg.dir, target) : null;

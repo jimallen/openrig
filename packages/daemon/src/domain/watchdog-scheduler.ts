@@ -122,7 +122,7 @@ export class WatchdogScheduler {
     if (this.shuttingDown) return;
     this.timer = this.setTimer(() => {
       void this.runTickNow()
-        .catch((err) => this.onTickError(err))
+        .catch((err: unknown) => this.onTickError(err))
         .finally(() => this.scheduleNextTick());
     }, this.tickIntervalMs);
   }

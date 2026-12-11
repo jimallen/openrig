@@ -34,7 +34,7 @@ export function useReviewAgents(scope: string | null): UseQueryResult<ReviewAgen
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["review", "agents", scope, hostId],
-    queryFn: () => fetchReviewAgents(scope as string, hostId),
+    queryFn: () => fetchReviewAgents(String(scope), hostId),
     enabled: !!scope,
   });
 }

@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // #995 — the caller's missions root travels WITH the approve request, so a
 // second worktree of the same repo is stamped where the caller asked instead of
 // in the daemon's own workspace. Before this, the daemon resolved the relative
@@ -105,7 +106,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
 
     expect(frontmatterOf(namedRoot)["approved-by"]).toBe("human-review@kernel");
     expect(specOf(daemonRoot)).toBe(SPEC);
-    const notes = auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]!.auditNotes as Record<string, unknown>;
+    const notes = must(auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]!.auditNotes);
     expect(notes.missions_root).toBe(fs.realpathSync(namedRoot));
     fs.rmSync(linkParent, { recursive: true, force: true });
   });
@@ -119,7 +120,7 @@ describe("ScopeApproveService — the caller's missions root (#995)", () => {
 
       expect(frontmatterOf(daemonRoot)["approved-by"]).toBe("human-review@kernel");
       expect(specOf(namedRoot)).toBe(SPEC);
-      const notes = auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]!.auditNotes as Record<string, unknown>;
+      const notes = must(auditBrowse.query({ scopeId: "OPR.X.19" }).rows[0]!.auditNotes);
       expect(notes.missions_root).toBe(fs.realpathSync(daemonRoot));
     }
   });

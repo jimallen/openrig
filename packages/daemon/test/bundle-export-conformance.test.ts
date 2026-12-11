@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // workspaces-pocg.8 F2: the spec-vs-live export rule in the domain (domain/bundle/bundle-export-conformance.ts), driven through an in-memory
 // fake of its one outbound port, with no HTTP and no database; and the SQLite adapter of that port against a real database.
 // The route-level behaviour (the 409 text, the stamp) stays pinned by bundle-create-drift-refusal.test.ts and bundle-export-drift-warning.test.ts.
@@ -13,7 +14,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import {
   assessSpecLiveDrift, decideBundleExport, specDivergesFromLive, type LiveRigTopology,
 } from "../src/domain/bundle/bundle-export-conformance.js";
-import type { ConformanceResult } from "../src/domain/spec-live-conformance.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const POD_SPEC = { name: "r", pods: [{ id: "orch", members: [{ id: "lead" }] }, { id: "dev", members: [{ id: "driver" }] }] };
@@ -75,8 +75,8 @@ describe("assessSpecLiveDrift: what there is to compare", () => {
 });
 
 describe("decideBundleExport: the policy as data", () => {
-  const diverges = assessSpecLiveDrift(POD_SPEC, fakeLive({ r: ["orch.lead"] })) as ConformanceResult;
-  const conforms = assessSpecLiveDrift(POD_SPEC, fakeLive({ r: ["orch.lead", "dev.driver"] })) as ConformanceResult;
+  const diverges = must(assessSpecLiveDrift(POD_SPEC, fakeLive({ r: ["orch.lead"] })));
+  const conforms = must(assessSpecLiveDrift(POD_SPEC, fakeLive({ r: ["orch.lead", "dev.driver"] })));
 
   it("positive controls: the two drifts are what they say", () => {
     expect(diverges.conforms).toBe(false);

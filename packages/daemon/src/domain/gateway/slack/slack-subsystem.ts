@@ -316,7 +316,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       ].join("\n"),
       evidenceRef: `rig queue show ${p.qitemId}`,
       tags: ["slack-undeliverable"],
-    }).catch((e) => log(`undeliverable notice FAILED for ${p.qitemId}: ${(e as Error).message}`));
+    }).catch((e: unknown) => log(`undeliverable notice FAILED for ${p.qitemId}: ${(e as Error).message}`));
   };
 
   const recordTransportFailed = (p: OutboundPostPayload, failureClass: string, detail: string, partlyPosted?: boolean): void => {

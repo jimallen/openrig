@@ -236,8 +236,8 @@ export class SessionReconciler {
         { runtime: input.runtime, sessionName: input.sessionName },
         { contextUsageStore: this.contextUsageStore, claudeProcessStartedAt: this.claudeProcessStartedAt, resumeTokenCapturer: this.resumeTokenCapturer, piRunnerStateStore: this.piRunnerStateStore, agyStateStore: this.agyStateStore },
       );
-      if (derived.outcome === "exempt" || derived.outcome === "noop") return;
-      const runtime = input.runtime as string; // non-null past exempt
+      if (derived.outcome === "exempt" || derived.outcome === "noop" || input.runtime === null) return;
+      const runtime = input.runtime;
       if (derived.outcome === "skipped") {
         this.emitCaptureSkip(input, runtime, derived.reason);
         return;

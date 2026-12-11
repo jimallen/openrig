@@ -171,7 +171,7 @@ async function runCrossHostBroadcast(
   text: string,
   opts: { rig?: string; pod?: string; force?: boolean; json?: boolean },
   deps: BroadcastDeps,
-  seatSender: string | undefined = undefined,
+  seatSender?: string,
 ): Promise<void> {
   const loader = deps.hostRegistryLoader ?? loadHostRegistry;
   const registry = loader();

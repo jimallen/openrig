@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // workspaces-lwpv: the identity lock pruner. It removes only lock files no process holds, only while it holds them, and never creates one.
 // Every row runs on a private root (the pruner's root parameter); a live holder is a second process, and interleavings are placed at hooks.
 import { spawn, type ChildProcess } from "node:child_process";
@@ -382,7 +383,7 @@ describe("lwpv: the daemon's sweep (composition root)", () => {
     const lines: string[] = [];
     const report = sweepOwnershipLocks(identity ? [identity] : [], (opts) => createLockPruner(() => Database, () => root)({ ...opts, graceMs: 0 }), (line) => lines.push(line));
     expect(report?.removed).toEqual([identityLockName(identityOf(stale.db))]);
-    expect(reasonOf(report as LockPruneReport, identityLockName(identityOf(db)))).toBe("held by this process");
+    expect(reasonOf(must(report), identityLockName(identityOf(db)))).toBe("held by this process");
     expect(lines).toEqual(["[db-owner] lock sweep: removed 1, held by another process 0, left 1 (1 held by this process)"]);
   });
 

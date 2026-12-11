@@ -208,7 +208,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   const retryDeadLetters = (): void => {
     if (stopped) return;
     void deps.recovery?.run().catch(() => log("channel recovery failed; checkpoint retained"));
-    void router.retryDeadLetters().catch((error) => {
+    void router.retryDeadLetters().catch((error: unknown) => {
       log(`dead-letter retry failed: ${(error as Error).message}`);
     });
   };
@@ -465,7 +465,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
               reason: disposition.reason,
             });
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             status.lastDisposition = "handler-failed";
             receipt({
               generation: conn.generation,

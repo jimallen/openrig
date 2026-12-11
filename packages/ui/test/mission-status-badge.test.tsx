@@ -21,7 +21,8 @@ describe("MissionStatusBadge", () => {
 
   it("status=blocked applies warning border", () => {
     const { container } = render(<MissionStatusBadge status="blocked" />);
-    const el = container.querySelector("[data-testid='mission-status-blocked']") as HTMLElement;
+    const el = container.querySelector("[data-testid='mission-status-blocked']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("border-warning");
   });
 });

@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
@@ -280,7 +281,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
   async function show(): Promise<Record<string, unknown>> {
     const result = await projector.show("execution", { mission: MISSION });
     expect(result.rowCount).toBe(1);
-    return result.rows[0] as Record<string, unknown>;
+    return must(result.rows[0]);
   }
 
   it("keeps raw database and filesystem imports out of execution-view", () => {
@@ -399,7 +400,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       VALUES ('qitem-new-mission', ?, ?, 'lead@exec-fixture', ?, 'in-progress', 'routine', ?, 'body')`)
       .run("2026-01-01 11:00:00", "2026-01-01 11:00:00", SEAT_A, JSON.stringify(["mission:release-10.0"]));
     const result = await projector.show("execution");
-    expect((result.rows[0] as Record<string, unknown>).mission).toBe("release-10.0");
+    expect(must(result.rows[0]).mission).toBe("release-10.0");
   });
 
   it("3gvk: wave map source is the latest created instant across encodings", async () => {
@@ -426,13 +427,13 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const other = path.join(missionsRoot, "release-10.0");
     fs.mkdirSync(path.join(other, "slices"), { recursive: true });
     fs.writeFileSync(path.join(other, "README.md"), "---\nid: OPR.10\n---\n# Other\n");
-    const before = (await projector.show("execution")).rows[0] as Record<string, unknown>;
+    const before = must((await projector.show("execution")).rows[0]);
     db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
       VALUES ('qitem-damaged-mission', 'not a time', 'not a time', 'lead@exec-fixture', ?, 'in-progress', 'routine', ?, 'body')`)
       .run(SEAT_A, JSON.stringify(["mission:release-10.0"]));
     const result = await projector.show("execution");
     expect(before.mission, "control: the readable in-progress row's mission").not.toBe("release-10.0");
-    expect((result.rows[0] as Record<string, unknown>).mission).toBe(before.mission);
+    expect(must(result.rows[0]).mission).toBe(before.mission);
   });
 
   it("3gvk: a wave map with an unreadable creation time is not the wave map source", async () => {
@@ -453,7 +454,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
   it("defaults to the mission with real in-progress work before a newer planned release directory", async () => {
     fs.mkdirSync(path.join(missionsRoot, "release-10.0", "slices"), { recursive: true });
     const result = await projector.show("execution");
-    expect((result.rows[0] as Record<string, unknown>).mission).toBe(MISSION);
+    expect(must(result.rows[0]).mission).toBe(MISSION);
   });
 
   it("accepts a unique body-only mission on the active row before the newer-directory fallback", async () => {
@@ -464,7 +465,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       `Mission: ${MISSION}\nSlice: OPR.9.9.31\nworktree_path=${laneWorktree}\n`,
     );
     const result = await projector.show("execution");
-    const doc = result.rows[0] as Record<string, unknown>;
+    const doc = must(result.rows[0]);
     expect(doc.mission).toBe(MISSION);
     expect((doc.q1_lanes as Record<string, unknown>[]).map((lane) => lane.slice)).toContain("OPR.9.9.31");
   });
@@ -488,7 +489,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       JSON.stringify(["mission:OPR.9.9", "slice:OPR.9.9.31", `candidate:${candidateSha.slice(0, 9)}`]),
     );
     const result = await projector.show("execution");
-    const doc = result.rows[0] as Record<string, unknown>;
+    const doc = must(result.rows[0]);
     expect(doc.mission).toBe(MISSION);
     expect((doc.q1_lanes as Record<string, unknown>[]).map((lane) => lane.qitem_id)).toContain("qitem-lane-31");
   });

@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
@@ -1000,7 +1001,7 @@ describe("seat request deadlines (#260)", () => {
 
   async function run(deps: StatusDeps, argv: string[], advanceMs: number) {
     const result = captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", ...argv]).then(() => undefined))
-      .catch(error => ({ error: error as Error }));
+      .catch((error: unknown) => ({ error }));
     await vi.advanceTimersByTimeAsync(advanceMs);
     return result;
   }
@@ -1035,9 +1036,10 @@ describe("seat request deadlines (#260)", () => {
       const { deps, fetchImpl } = slowClient(null, () => Response.json({}));
       const argv = [...alias, "dev-impl@seat-rig", "--reason", "context-wall", ...(json ? ["--json"] : [])];
       const result = captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", ...argv]).then(() => undefined))
-        .catch(error => ({ error: error as Error }));
+        .catch((error: unknown) => ({ error }));
       await vi.advanceTimersByTimeAsync(119_999);
-      const signal = (fetchImpl.mock.calls[0]![1] as RequestInit).signal!;
+      const signal = must(must(fetchImpl.mock.calls[0], "fetch call")[1], "request options").signal;
+      if (!signal) throw new Error("Expected abort signal");
       expect(signal.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
       expect(signal.aborted).toBe(true);
@@ -1073,10 +1075,11 @@ describe("seat request deadlines (#260)", () => {
     const deps = makeDeps({ status: 200, data: {} }, []);
     deps.clientFactory = url => new DaemonClient(url, { fetchImpl });
     const output = await captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", ...HANDOVER]).then(() => undefined))
-      .catch(error => ({ error: error as Error }));
+      .catch((error: unknown) => ({ error }));
     expect(output).toHaveProperty("error");
-    expect((output as { error: Error }).error.name).toBe("DaemonConnectionError");
-    expect((output as { error: Error }).error.message).not.toContain("outcome is unknown");
+    if (!("error" in output) || !(output.error instanceof Error)) throw new Error("Expected connection error");
+    expect(output.error.name).toBe("DaemonConnectionError");
+    expect(output.error.message).not.toContain("outcome is unknown");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 

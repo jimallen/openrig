@@ -141,7 +141,8 @@ describe("PL-slice-story-view-v0 TestsVerificationTab", () => {
     const tests = makeTests([makePacket({ traces: ["headed-browser/trace.zip"] })]);
     render(<TestsVerificationTab sliceName="t-slice" tests={tests} />);
     const section = screen.getByTestId("tests-packet-traces-pl005-phase-a-mission-control-queue-observability-20260504");
-    const link = section.querySelector("a") as HTMLAnchorElement;
+    const link = section.querySelector("a");
+    if (!(link instanceof HTMLAnchorElement)) throw new Error("Expected link to be a HTMLAnchorElement");
     expect(link).not.toBeNull();
     expect(link.getAttribute("href")).toContain("/api/slices/t-slice/proof-asset/headed-browser/trace.zip");
     expect(link.hasAttribute("download")).toBe(true);

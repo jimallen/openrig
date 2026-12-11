@@ -64,7 +64,7 @@ export interface CompactStatusRow {
   nextAction: string | null;
   pendingHumanDecision: string | null;
   readCost: "full" | "skim/approve" | "summary-only" | null;
-  lastUpdate: string;
+  lastUpdate: string | null;
   confidenceFreshness: string | null;
   evidenceLink: string | null;
   /** Carrier metadata (id used for verb actions). */

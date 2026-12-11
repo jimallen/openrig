@@ -327,16 +327,16 @@ export class WorkflowRuntime {
   exceptionObligations(instanceId: string): ExceptionObligation[] {
     const instanceTag = `instance:${instanceId}`;
     const inspectCommand = (qitemId: QitemId) => "rig queue show " + qitemId + " --full --json";
-    const entries: Array<{ tsCreated: string; qitemId: QitemId; entry: ExceptionObligation }> = [];
+    const entries: Array<{ tsCreated: string | null; qitemId: QitemId; entry: ExceptionObligation }> = [];
     const readable = this.queueRepo.itemReads.workflowExceptionObligationCandidates(instanceId);
     for (const row of readable) {
       try {
         const q = this.queueRepo.getById(row.qitemId)!;
-        entries.push({ tsCreated: (row.createdAt?.text ?? null) as string, qitemId: row.qitemId, entry: { qitemId: q.qitemId, ownerSession: q.destinationSession, state: q.state,
+        entries.push({ tsCreated: row.createdAt?.text ?? null, qitemId: row.qitemId, entry: { qitemId: q.qitemId, ownerSession: q.destinationSession, state: q.state,
           evidenceRef: q.evidenceRef, tags: q.tags, handedOffFrom: q.handedOffFrom, inspectCommand: inspectCommand(q.qitemId) } });
       } catch (err) {
         if (!isUnreadableRowError(err)) throw err;
-        entries.push({ tsCreated: (row.createdAt?.text ?? null) as string, qitemId: row.qitemId, entry: { qitemId: row.qitemId, unreadable: [...err.columns], inspectCommand: inspectCommand(row.qitemId) } });
+        entries.push({ tsCreated: row.createdAt?.text ?? null, qitemId: row.qitemId, entry: { qitemId: row.qitemId, unreadable: [...err.columns], inspectCommand: inspectCommand(row.qitemId) } });
       }
     }
     for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", instanceTag] })) {

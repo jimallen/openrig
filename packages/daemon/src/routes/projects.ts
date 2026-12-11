@@ -227,7 +227,7 @@ export function projectsRoutes(): Hono {
         streamItemId: body.streamItemId,
         classifierSession: actor.session,
         identityProvenance: resolveRecordedProvenance(c, actor),
-        leaseId: body.leaseId as string,
+        leaseId: body.leaseId ?? "",
         attemptId: body.attemptId,
         executionId: body.executionId,
         classificationType: body.classificationType,

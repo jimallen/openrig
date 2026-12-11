@@ -491,7 +491,7 @@ const invokedDirectly =
 
 if (invokedDirectly) {
   installPaneGuard();
-  runStubRunner(parseStubRunnerArgs(process.argv.slice(2))).catch((err) => {
+  runStubRunner(parseStubRunnerArgs(process.argv.slice(2))).catch((err: unknown) => {
     console.error(`${STUB_RUNNER_ERROR_MARKER} ${(err as Error).message}`);
     process.exit(1);
   });

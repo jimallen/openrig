@@ -1877,6 +1877,7 @@ export class RestoreOrchestrator {
             ...(node.codeMode ? { codeMode: true } : {}),
           };
 
+          let joinedResume: Promise<RestoreNodeResult> | undefined;
           try {
             const replayAsRestore = baseStatus !== "fresh-primed";
             const shouldLaunchHarness = isPodAware;
@@ -1937,65 +1938,67 @@ export class RestoreOrchestrator {
                 ? ((startupResult.continuityOutcome === "resumed" || nativeContinuityProved) ? "resumed" : baseStatus)
                 : baseStatus;
               if (finalStatus === "resumed") {
-                return this.finishJoinedResume(rigId, node, sessionName, resumeToken, launchResult?.session.id,
+                joinedResume = this.finishJoinedResume(rigId, node, sessionName, resumeToken, launchResult?.session.id,
                   isPodAware && node.runtime === "claude-code");
+              } else {
+                return { nodeId: node.id, logicalId: node.logicalId, status: finalStatus };
               }
-              return { nodeId: node.id, logicalId: node.logicalId, status: finalStatus };
-            }
-            // Pod-aware attention_required: hoisted above both the
-            // resume-requested and non-resume-requested failed branches so
-            // that pod-aware Codex auth-refusal (verifyResumeLaunch →
-            // recovery: "attention_required") surfaces honestly regardless
-            // of whether resume was requested. Mirrors the runtime-agnostic
-            // legacy mapping at lines 725-735. This MUST come before the
-            // line 859 / 867 failed branches; otherwise the production
-            // pod-aware-resume path (most common) returns `status: "failed"`
-            // and the slice's "attention_required end-to-end" claim breaks.
-            if (isPodAware && startupResult.startupStatus === "attention_required") {
-              return {
-                nodeId: node.id,
-                logicalId: node.logicalId,
-                status: "attention_required",
-                error: `Restore startup requires attention: ${startupResult.errors.join("; ")}`,
-                attentionEvidence: startupResult.evidence ?? null,
-                ...tailField,
-              };
-            }
-            if (isPodAware && resumeRequested) {
-              // Only the runtime's own report that the conversation doesn't exist rolls the seat back
-              // as unresumable. A pane that went back to its shell for another reason stays failed,
-              // with its pane and binding kept, so its output can still be read.
-              if (startupResult.recovery === "retry_fresh" && startupResult.missingConversation) {
-                await this.rollbackToZeroSession(node.id, rigId, node.logicalId, sessionName, launchResult?.session.id, priorState);
+            } else {
+              // Pod-aware attention_required: hoisted above both the
+              // resume-requested and non-resume-requested failed branches so
+              // that pod-aware Codex auth-refusal (verifyResumeLaunch →
+              // recovery: "attention_required") surfaces honestly regardless
+              // of whether resume was requested. Mirrors the runtime-agnostic
+              // legacy mapping at lines 725-735. This MUST come before the
+              // line 859 / 867 failed branches; otherwise the production
+              // pod-aware-resume path (most common) returns `status: "failed"`
+              // and the slice's "attention_required end-to-end" claim breaks.
+              if (isPodAware && startupResult.startupStatus === "attention_required") {
                 return {
                   nodeId: node.id,
                   logicalId: node.logicalId,
-                  status: "awaiting-decision",
-                  error: `Original session unresumable: ${startupResult.errors.join("; ")}. The blank session was rolled back; no session is running. ${this.freshStartAdvice(rigId, data, node.logicalId, opts?.startupFrom)}; or restore the original session manually.`,
+                  status: "attention_required",
+                  error: `Restore startup requires attention: ${startupResult.errors.join("; ")}`,
+                  attentionEvidence: startupResult.evidence ?? null,
                   ...tailField,
                 };
               }
-              return {
-                nodeId: node.id,
-                logicalId: node.logicalId,
-                status: "failed",
-                error: startupResult.errors.join("; "),
-                ...tailField,
-              };
+              if (isPodAware && resumeRequested) {
+                // Only the runtime's own report that the conversation doesn't exist rolls the seat back
+                // as unresumable. A pane that went back to its shell for another reason stays failed,
+                // with its pane and binding kept, so its output can still be read.
+                if (startupResult.recovery === "retry_fresh" && startupResult.missingConversation) {
+                  await this.rollbackToZeroSession(node.id, rigId, node.logicalId, sessionName, launchResult?.session.id, priorState);
+                  return {
+                    nodeId: node.id,
+                    logicalId: node.logicalId,
+                    status: "awaiting-decision",
+                    error: `Original session unresumable: ${startupResult.errors.join("; ")}. The blank session was rolled back; no session is running. ${this.freshStartAdvice(rigId, data, node.logicalId, opts?.startupFrom)}; or restore the original session manually.`,
+                    ...tailField,
+                  };
+                }
+                return {
+                  nodeId: node.id,
+                  logicalId: node.logicalId,
+                  status: "failed",
+                  error: startupResult.errors.join("; "),
+                  ...tailField,
+                };
+              }
+              if (isPodAware) {
+                const prefix = startupResult.startupStatus === "attention_required"
+                  ? "Restore startup requires attention"
+                  : "Restore startup failed";
+                return {
+                  nodeId: node.id,
+                  logicalId: node.logicalId,
+                  status: "failed",
+                  error: `${prefix}: ${startupResult.errors.join("; ")}`,
+                  ...tailField,
+                };
+              }
+              warnings?.push(`Restore startup failed for ${node.logicalId}: ${startupResult.errors.join("; ")}`);
             }
-            if (isPodAware) {
-              const prefix = startupResult.startupStatus === "attention_required"
-                ? "Restore startup requires attention"
-                : "Restore startup failed";
-              return {
-                nodeId: node.id,
-                logicalId: node.logicalId,
-                status: "failed",
-                error: `${prefix}: ${startupResult.errors.join("; ")}`,
-                ...tailField,
-              };
-            }
-            warnings?.push(`Restore startup failed for ${node.logicalId}: ${startupResult.errors.join("; ")}`);
           } catch (err) {
             if (isPodAware && resumeRequested) {
               return {
@@ -2015,6 +2018,8 @@ export class RestoreOrchestrator {
             }
             warnings?.push(`Restore startup error for ${node.logicalId}: ${(err as Error).message}`);
           }
+          // Joined identity failures belong to the outer post-launch handler, not the startup catch.
+          if (joinedResume) return joinedResume;
         }
       }
     }

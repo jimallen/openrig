@@ -114,7 +114,7 @@ export class PrivateCore {
     if (!lsof) return false;
     const out = spawnSync(lsof, ["-nP", "-a", "-p", String(pid), "-U", "-Fn"], { encoding: "utf8" });
     const names = out.stdout.split("\n").filter((line) => line.startsWith("n/")).map((line) => line.slice(1));
-    const session = this.env.HC_SESSION as string;
+    const session = this.env.HC_SESSION;
     return names.some((name) => name === this.socketPath || (dirname(name) === dirname(this.socketPath) && basename(name).startsWith(`${session}.holder.`) && name.endsWith(".sock")));
   }
 

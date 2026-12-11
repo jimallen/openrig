@@ -70,9 +70,9 @@ function BoardRowExpansion({ slot }: { slot: BoardSlot }) {
   // CORRECTIVE §3.1 — the expansion reads the SAME collapsed contract as the
   // slice tab: INTENT verbatim + the DELIVERED per-item verified summary at
   // altitude (bounded — the full pairing w/ media lives on the slice page).
-  const verifiedCounts = d.delivered.items.reduce(
+  const verifiedCounts = d.delivered.items.reduce<Record<string, number>>(
     (acc, it) => ({ ...acc, [it.verified]: (acc[it.verified] ?? 0) + 1 }),
-    {} as Record<string, number>,
+    {},
   );
   return (
     <div data-testid={`board-expansion-${slot.slice}`} className="space-y-2 border-t border-outline-variant/60 bg-surface p-2">

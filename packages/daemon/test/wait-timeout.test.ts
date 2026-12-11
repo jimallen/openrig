@@ -29,8 +29,8 @@ describe("workspaces-o9o.174: a shared test wait that times out reports the time
   });
 
   it("the time it reports is the time it waited: at least the bound, measured from the start of the wait", async () => {
-    const err = await coreUntil(() => 0, (v) => v === 1, "the probe", 60).then(() => null, (e: Error) => e);
-    const waited = Number(new RegExp(EVIDENCE).exec(err?.message ?? "")?.[1]);
+    const err = await coreUntil(() => 0, (v) => v === 1, "the probe", 60).then(() => null, (e: unknown) => e);
+    const waited = Number(new RegExp(EVIDENCE).exec(err instanceof Error ? err.message : "")?.[1]);
     expect(waited).toBeGreaterThanOrEqual(60);
     expect(waited).toBeLessThan(5_000);
   });

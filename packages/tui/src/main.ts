@@ -513,7 +513,7 @@ async function run(): Promise<void> {
           pauseInput: () => { process.stdin.pause(); }, resumeInput: () => { process.stdin.resume(); },
           setSuspended: on => { nativeAttached = on; launching = on; }, isShuttingDown: () => shuttingDown,
           notice: message => view.dispatch({ type: "notice", message }), draw,
-        }).catch(error => view.dispatch({ type: "notice", message: String(error) }));
+        }).catch((error: unknown) => view.dispatch({ type: "notice", message: String(error) }));
       } catch (err) { view.dispatch({ type: "notice", message: (err as Error).message }); }
       return;
     }

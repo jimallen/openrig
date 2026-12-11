@@ -354,7 +354,7 @@ export async function readTreeFacts(
     const dir = gd.stdout.trim();
     const operations = [];
     for (const marker of OPERATION_MARKERS) {
-      const present = await fs.stat(path.join(dir, marker)).then(() => true, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? false : null));
+      const present = await fs.stat(path.join(dir, marker)).then(() => true, (e: unknown) => (typeof e === "object" && e !== null && "code" in e && e.code === "ENOENT" ? false : null));
       operations.push({ marker, present });
     }
     gitDir = { ok: true, value: { operations, activity: await (opts.activity ?? newestActivityMs)(dir) } };

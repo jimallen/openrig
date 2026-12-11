@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // workspaces-egy6.1.1 slice 2b: every place the daemon names the hosts registry file or hands a registry reader its path. The reader keeps no default, so each caller names the
 // file, and a caller that named another one would read or write a registry the operator never edited. Three positional predicates over src, each with its population printed and
 // a positive control: (A) every string literal that holds "hosts.yaml" is exactly that name, in a known context; (B) every loadHostRegistry / addHostEntry call passes a path
@@ -29,7 +30,7 @@ function callArguments(text: string, start: number): string[] {
   const args: string[] = [];
   let depth = 1; let cur = ""; let quote: string | null = null;
   for (let i = start; i < text.length && depth > 0; i++) {
-    const c = text[i] as string;
+    const c = text.charAt(i);
     if (quote) { cur += c; if (c === "\\") { cur += text[++i] ?? ""; } else if (c === quote) quote = null; continue; }
     if (c === '"' || c === "'" || c === "`") { quote = c; cur += c; continue; }
     if (c === "(" || c === "{" || c === "[") depth++;
@@ -53,7 +54,7 @@ const ALLOWED_BINDING = new Set([HOME_FILE, "hostRegistryPath(hostEnvironment)"]
 export function literalViolations(rel: string, text: string): string[] {
   const out: string[] = [];
   for (const m of withoutComments(text).matchAll(/(["'`])([^"'`\n]*hosts?\.ya?ml[^"'`\n]*)\1/g)) {
-    const text = m[2] as string;
+    const text = must(m[2]);
     if (/\s/.test(text)) continue; // prose (a message that names the file), not a path
     if (text === ".hosts.yaml.tmp-${process.pid}") continue; // the writer's temp file beside the registry
     if (text !== "hosts.yaml") out.push(`${rel}: literal ${m[0]} is not exactly "hosts.yaml"`);
@@ -77,7 +78,7 @@ export function callViolations(rel: string, text: string): string[] {
 export function bindingViolations(rel: string, text: string): string[] {
   const out: string[] = [];
   for (const m of withoutComments(text).matchAll(/\bhostRegistryPath:\s*(?:\(\)\s*=>\s*)?([^,}\n;]+)/g)) {
-    const value = (m[1] as string).trim();
+    const value = must(m[1]).trim();
     if (value.startsWith("string")) continue; // a dependency's type, not a binding
     if (!ALLOWED_BINDING.has(value)) out.push(`${rel}: hostRegistryPath bound to ${JSON.stringify(value)}`);
   }

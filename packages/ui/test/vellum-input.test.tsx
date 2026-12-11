@@ -14,7 +14,8 @@ describe("VellumInput (Phase 1 primitive)", () => {
 
   it("applies vellum form classes", () => {
     const { container } = render(<VellumInput testId="vi-c" />);
-    const el = container.querySelector("input[data-testid='vi-c']") as HTMLInputElement;
+    const el = container.querySelector("input[data-testid='vi-c']");
+    if (!(el instanceof HTMLInputElement)) throw new Error("Expected el to be a HTMLInputElement");
     expect(el.className).toContain("border-outline-variant");
     expect(el.className).toContain("bg-surface-lowest");
     expect(el.className).toContain("font-mono");
@@ -39,7 +40,8 @@ describe("VellumInput (Phase 1 primitive)", () => {
         testId="vi-n"
       />,
     );
-    const el = container.querySelector("input[data-testid='vi-n']") as HTMLInputElement;
+    const el = container.querySelector("input[data-testid='vi-n']");
+    if (!(el instanceof HTMLInputElement)) throw new Error("Expected el to be a HTMLInputElement");
     expect(el.value).toBe("abc");
     fireEvent.change(el, { target: { value: "xyz" } });
     expect(captured).toBe("xyz");
@@ -47,7 +49,8 @@ describe("VellumInput (Phase 1 primitive)", () => {
 
   it("merges custom className", () => {
     const { container } = render(<VellumInput className="border-red-500" testId="vi-m" />);
-    const el = container.querySelector("input[data-testid='vi-m']") as HTMLInputElement;
+    const el = container.querySelector("input[data-testid='vi-m']");
+    if (!(el instanceof HTMLInputElement)) throw new Error("Expected el to be a HTMLInputElement");
     expect(el.className).toContain("border-red-500");
   });
 });

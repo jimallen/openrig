@@ -54,10 +54,12 @@ describe("EmptyState (Phase 1 primitive)", () => {
     const { container } = render(
       <EmptyState label="X" variant="card" testId="es-c" />,
     );
-    const body = container.querySelector("[data-testid='es-c']") as HTMLElement;
+    const body = container.querySelector("[data-testid='es-c']");
+    if (!(body instanceof HTMLElement)) throw new Error("Expected body to be a HTMLElement");
     // The VellumCard wrapper renders the body inside an inner flex container,
     // so VellumCard root = body.parentElement.parentElement.
-    const wrapper = body.parentElement?.parentElement as HTMLElement;
+    const wrapper = body.parentElement?.parentElement;
+    if (!(wrapper instanceof HTMLElement)) throw new Error("Expected wrapper to be a HTMLElement");
     expect(wrapper.className).toContain("bg-transparent");
     expect(wrapper.className).toContain("border-outline-variant");
     // Flat elevation = no hard-shadow.
@@ -66,9 +68,11 @@ describe("EmptyState (Phase 1 primitive)", () => {
 
   it("variant=minimal does NOT wrap in VellumCard", () => {
     const { container } = render(<EmptyState label="X" testId="es-m" />);
-    const root = container.querySelector("[data-testid='es-m']") as HTMLElement;
+    const root = container.querySelector("[data-testid='es-m']");
+    if (!(root instanceof HTMLElement)) throw new Error("Expected root to be a HTMLElement");
     // No vellum-card wrapper around the testid.
-    const parent = root.parentElement as HTMLElement;
+    const parent = root.parentElement;
+    if (!(parent instanceof HTMLElement)) throw new Error("Expected parent to be a HTMLElement");
     expect(parent.className ?? "").not.toContain("bg-transparent");
     expect(parent.className ?? "").not.toContain("border-stone-900");
   });

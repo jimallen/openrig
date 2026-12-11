@@ -105,7 +105,7 @@ describe("child-bound startup", () => {
     f.body.bind.hosts.push(remote);
     f.body.bind.tailscaleDetected = true;
     Reflect.deleteProperty(f.deps, "fetchListenerHealth");
-    const result = startDaemon(opts, f.deps).catch((error: Error) => error);
+    const result = startDaemon(opts, f.deps).catch((error: unknown) => error);
     await vi.runAllTimersAsync();
     expect(await result).toBeInstanceOf(Error);
     expect(vi.mocked(f.deps.fetch).mock.calls.every(([url]) => !url.includes(remote))).toBe(true);
@@ -161,7 +161,7 @@ describe("child-bound startup", () => {
     const f = fixture(); f.body.bind.hosts.push("127.0.0.2");
     const fetch = f.deps.fetch;
     f.deps.fetch = (url) => { if (url.includes("127.0.0.2")) return Promise.reject(new Error("timeout")); return Promise.resolve(fetch(url)); };
-    const result = startDaemon(opts, f.deps).catch((e: Error) => e);
+    const result = startDaemon(opts, f.deps).catch((e: unknown) => e);
     await vi.runAllTimersAsync();
     expect(await result).toBeInstanceOf(Error); expect(f.files.has(STATE_FILE)).toBe(false);
   });
@@ -219,7 +219,7 @@ describe("child-bound startup", () => {
     vi.useFakeTimers();
     const f = fixture(); f.body.pid = 999; f.deps.kill = vi.fn(() => true);
     f.deps.isProcessAlive = () => observedAlive;
-    const result = startDaemon(opts, f.deps).catch((e: Error) => e);
+    const result = startDaemon(opts, f.deps).catch((e: unknown) => e);
     await vi.runAllTimersAsync();
     expect((await result as Error).message).toMatch(/reservation retained/);
     expect(f.lock.release).toHaveBeenCalledWith(true);
@@ -232,7 +232,7 @@ describe("child-bound startup", () => {
       queueMicrotask(() => f.child.emit("error", new Error("signal failed")));
       return false;
     };
-    const result = startDaemon(opts, f.deps).catch((e: Error) => e);
+    const result = startDaemon(opts, f.deps).catch((e: unknown) => e);
     await vi.runAllTimersAsync();
     expect((await result as Error).message).toMatch(/exit is unconfirmed/);
     expect(f.child.exitCode).toBeNull();

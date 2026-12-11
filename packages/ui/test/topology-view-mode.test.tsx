@@ -91,7 +91,8 @@ describe("SC-10: topology view-mode tabs IN-PLACE single URL", () => {
       expect(container.querySelector("[data-testid='topology-host-tab-table']")).toBeTruthy();
     });
     expect(r.history.location.pathname).toBe("/topology");
-    const tableTab = container.querySelector("[data-testid='topology-host-tab-table']") as HTMLElement;
+    const tableTab = container.querySelector("[data-testid='topology-host-tab-table']");
+    if (!(tableTab instanceof HTMLElement)) throw new Error("Expected tableTab to be a HTMLElement");
     fireEvent.click(tableTab);
     // URL must remain unchanged.
     expect(r.history.location.pathname).toBe("/topology");
@@ -132,8 +133,10 @@ describe("SC-10: topology view-mode tabs IN-PLACE single URL", () => {
     const nodeUrls = mockFetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/nodes/"));
     expect(nodeUrls, "the page asks for the route's own rig and seat").toContain("/api/rigs/rig-1/nodes/dev.impl");
 
-    const overview = container.querySelector("[data-testid='live-tab-overview']") as HTMLElement;
-    const details = container.querySelector("[data-testid='live-tab-details']") as HTMLElement;
+    const overview = container.querySelector("[data-testid='live-tab-overview']");
+    if (!(overview instanceof HTMLElement)) throw new Error("Expected overview to be a HTMLElement");
+    const details = container.querySelector("[data-testid='live-tab-details']");
+    if (!(details instanceof HTMLElement)) throw new Error("Expected details to be a HTMLElement");
     expect(overview.getAttribute("aria-selected")).toBe("true");
     fireEvent.click(details);
     expect(r.history.location.pathname).toBe(seatPath);

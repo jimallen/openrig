@@ -1332,9 +1332,10 @@ export class SettingsStore implements SettingsReader {
     const fc = this.readConfigFile();
     const parts = KEY_TO_PATH[key];
     const parent = getNestedValue(fc, parts.slice(0, -1)) as Record<string, unknown> | undefined;
-    if (parent && parts[parts.length - 1]! in parent) {
+    const leaf = parts[parts.length - 1];
+    if (parent && leaf !== undefined && leaf in parent) {
       // The config is serialized after validation; undefined removes the JSON member.
-      parent[parts[parts.length - 1]!] = undefined;
+      parent[leaf] = undefined;
       if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
         const workspaceRoot = this.resolveWorkspaceRootRaw(fc);
         const warning = Number(

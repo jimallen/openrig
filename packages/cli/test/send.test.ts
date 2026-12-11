@@ -382,8 +382,8 @@ describe("Send CLI", () => {
     expect(exitCode).toBeFalsy(); // DELIVERED, not refused
     expect(lastSent()).not.toBeNull(); // dispatch reached the wire
     // Honest label on the rendered envelope; NO forged actor identity on the record.
-    expect((lastSendBody as Record<string, unknown>).text).toContain("From: <unknown sender>");
-    expect((lastSendBody as Record<string, unknown>).actorSession).toBeNull();
+    expect(must(lastSent(), "send body").text).toContain("From: <unknown sender>");
+    expect(must(lastSent(), "send body").actorSession).toBeNull();
   });
 
   // workspaces-o9o.34: on the far host of an ssh relay, a SHELL's send carries the shell's own label and host (set by the relay), never this
@@ -395,7 +395,7 @@ describe("Send CLI", () => {
       vi.stubEnv("OPENRIG_ORIGIN_HOST_ID", host);
       vi.stubEnv("OPENRIG_ORIGIN_SHELL_LABEL", label ?? "");
     };
-    const body = () => lastSendBody as Record<string, unknown>;
+    const body = () => must(lastSent(), "send body");
 
     it("labels the envelope with the relayed shell's label and states the origin", async () => {
       vi.stubEnv("OPENRIG_SESSION_NAME", "");
@@ -452,10 +452,10 @@ describe("Send CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
     expect(exitCode).toBeFalsy();
-    const text = String((lastSendBody as Record<string, unknown>).text);
+    const text = String(must(lastSent(), "send body").text);
     expect(text).toContain("From: operator-jim@kernel");
     expect(text).not.toContain("<unknown sender>");
-    expect((lastSendBody as Record<string, unknown>).actorSession).toBeNull();
+    expect(must(lastSent(), "send body").actorSession).toBeNull();
   });
 
   it("OF-196: a padded operator seat name renders trimmed, so the reply hint names a seat", async () => {
@@ -465,7 +465,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
-    const text = String((lastSendBody as Record<string, unknown>).text);
+    const text = String(must(lastSent(), "send body").text);
     expect(text).toContain("From: operator-jim@kernel\nTo:");
     expect(text).toContain('↩ Reply: rig send operator-jim@kernel \'...\'');
   });
@@ -475,7 +475,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
-    expect(String((lastSendBody as Record<string, unknown>).text)).toContain("From: sender@my-rig");
+    expect(String(must(lastSent(), "send body").text)).toContain("From: sender@my-rig");
   });
 
   it("OF-196: with no operator seat name set an env-less send still reads <unknown sender>", async () => {
@@ -485,7 +485,7 @@ describe("Send CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello world"]);
     });
-    expect(String((lastSendBody as Record<string, unknown>).text)).toContain("From: <unknown sender>");
+    expect(String(must(lastSent(), "send body").text)).toContain("From: <unknown sender>");
   });
 
   it("hc-w41: a plain send waits out an answer that takes longer than the client's 5 s read default (hc's started-window), not 'UNCONFIRMED'", async () => {
@@ -524,7 +524,7 @@ describe("Send CLI", () => {
     });
     expect(exitCode).toBeFalsy(); // sent (not refused)
     expect(lastSent()).not.toBeNull(); // dispatch reached the wire
-    expect((lastSendBody as Record<string, unknown>)["actorSession"]).toBe("driver@my-rig");
+    expect(must(lastSent(), "send body")["actorSession"]).toBe("driver@my-rig");
   });
 
   // P18 CANONICITY GUARD (rework of the A1 negative control). Two intents, split so the one that still

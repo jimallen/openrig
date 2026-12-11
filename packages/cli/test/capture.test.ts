@@ -219,7 +219,7 @@ describe("Capture CLI", () => {
     it("control: without the `--`, -x is an unknown option and nothing is sent", async () => {
       requests.length = 0;
       let code: string | undefined;
-      await captureLogs(async () => { await program().parseAsync(["node", "rig", "capture", "-x"]).catch((e: { code?: string }) => { code = e.code; }); });
+      await captureLogs(async () => { await program().parseAsync(["node", "rig", "capture", "-x"]).catch((e: unknown) => { if (typeof e === "object" && e !== null && "code" in e && typeof e.code === "string") code = e.code; }); });
       expect(requests).toEqual([]);
       expect(code).toBe("commander.unknownOption");
     });

@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -277,7 +278,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   it("handover: an operator's --hand-over-since LATER than the handover file wins, and the file and its time are named", async () => {
     const path = writeHandover("HANDOVER.md", "2026-11-16T09:00:00.000Z");
     const asked: string[] = [];
-    const handOff = tmux.messageHandOff as MessageHandOff;
+    const handOff = must(tmux.messageHandOff);
     handOff.handOverFromRetiringOccupant = ((_seat: string, since: string) => { asked.push(since); return { carried: [], reissued: [], notHandedOver: [] }; });
     const result = await relaunch({ handOverSince: "2026-11-16T09:30:00Z" });
     expect(result.ok).toBe(true);

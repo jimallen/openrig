@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // OPR.0.5.0.18 — scope amend/re-stamp verb (kills the already_approved
 // Status-note workaround). Design of record: ARCH-SHAPING 9d64ceb6 v2 — a lock
 // is a point-in-time ATTESTATION; re-approval = a new reasoned attestation
@@ -107,7 +108,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const rows = auditBrowse.query({ scopeId: "OPR.X.18", approvalScope: "spec" }).rows;
     expect(rows).toHaveLength(2);
     const amendment = rows.find((r) => r.actionId === result.actionId)!;
-    const notes = amendment.auditNotes as Record<string, unknown>;
+    const notes = must(amendment.auditNotes);
     expect(notes["re_approval"]).toBe(true);
     expect(notes["reason"]).toBe("PRD §3 amended after guard round 2");
     expect(notes["prior_approved_by"]).toBe("pm@rig");
@@ -117,7 +118,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(amendment.reason).toContain("PRD §3 amended after guard round 2");
     // the PRIOR attestation row is untouched (append-only; nothing deleted)
     const prior = rows.find((r) => r.actionId === first.actionId)!;
-    expect((prior.auditNotes as Record<string, unknown>)["re_approval"]).toBeUndefined();
+    expect(must(prior.auditNotes)["re_approval"]).toBeUndefined();
   });
 
   it("the bare re-approve refusal still fires without the flag AND its message names the sanctioned verb", () => {
@@ -206,7 +207,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(fm["approved-spec-by"]).toBe("lead@rig");
     const rows = auditBrowse.query({ scopeId: "OPR.X.18", approvalScope: "spec" }).rows;
     expect(rows).toHaveLength(3);
-    const reasons = rows.map((r) => (r.auditNotes as Record<string, unknown>)["reason"]).filter(Boolean);
+    const reasons = rows.map((r) => must(r.auditNotes)["reason"]).filter(Boolean);
     expect(reasons).toEqual(expect.arrayContaining(["amendment one", "amendment two"]));
   });
 
@@ -260,7 +261,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(okBody.reApproved).toBe(true);
     expect(okBody.priorApprovedBy).toBe("pm@rig");
     const rows = auditBrowse.query({ scopeId: "OPR.X.18", approvalScope: "spec" }).rows;
-    expect(rows.some((r) => (r.auditNotes as Record<string, unknown>)["reason"] === "wire-level amend")).toBe(true);
+    expect(rows.some((r) => must(r.auditNotes)["reason"] === "wire-level amend")).toBe(true);
   });
 
   it("P21 I1: the signing surface derives the approver from the transport header — deliver-and-label (401/409 retired)", async () => {
@@ -318,7 +319,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(fm["approved-spec-priors"]).toBeUndefined();
     const rows = auditBrowse.query({ scopeId: "OPR.X.18" }).rows;
     expect(rows).toHaveLength(1);
-    const notes = rows[0]!.auditNotes as Record<string, unknown>;
+    const notes = must(rows[0]!.auditNotes);
     expect(notes["re_approval"]).toBeUndefined();
     expect(notes["reason"]).toBeUndefined();
   });

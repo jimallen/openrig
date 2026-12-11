@@ -381,7 +381,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
   it("restore pre-answers the picker for a code_mode seat (a session started without Code Mode, resumed with it, shows the picker too)", async () => {
     const tmux = mockTmux();
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(tmux, { settleMs: 1, prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1, prepareCodeMode: (b) => { prepared.push(b); return undefined; } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(prepared).toEqual([{ nodeId: "node-7", cwd: "/repo", permissionMode: undefined }]);
   });
 
@@ -404,7 +404,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
 
   it.each([[undefined], [false]])("codeMode=%s -> restore never pre-answers (control)", async (flag) => {
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(mockTmux(), { settleMs: 1, prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(mockTmux(), { settleMs: 1, prepareCodeMode: (b) => { prepared.push(b); return undefined; } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect(prepared).toEqual([]);
   });
 

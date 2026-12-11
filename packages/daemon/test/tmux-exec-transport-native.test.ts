@@ -58,7 +58,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
     const unreachable = new HcAdapter(new HcClient(path.join(root, "no-core.sock")));
     const probe = await unreachable.probeSession("seat a");
     result.noCoreProbe = probe.state;
-    result.noCoreSessions = await unreachable.listSessions().then(() => "listed", (err: Error) => err.message);
+    result.noCoreSessions = await unreachable.listSessions().then(() => "listed", (err: unknown) => (err instanceof Error ? err.message : String(err)));
   }, 120_000);
   afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
 

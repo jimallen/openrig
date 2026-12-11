@@ -80,8 +80,8 @@ describe("ContextMonitor readiness ownership", () => {
       .map(change => ({ runtime, ready, change })))))("discards $runtime ready=$ready after $change", async ({ runtime, ready, change }) => {
     const result: ReadinessResult = ready ? { ready: true } : blocked;
     const { rig, node, session } = seed(runtime);
-    const gate = deferred<ReadinessResult>(); const entered = deferred<void>();
-    const check = vi.fn(() => { entered.resolve(); return gate.promise; });
+    const gate = deferred<ReadinessResult>(); const entered = deferred<undefined>();
+    const check = vi.fn(() => { entered.resolve(undefined); return gate.promise; });
     const monitor = makeMonitor(runtime, check);
     const poll = monitor.pollOnce(); await entered.promise;
     if (change === "replacement") registry.registerSession(node.id, session.sessionName);
@@ -105,13 +105,13 @@ describe("ContextMonitor readiness ownership", () => {
 
   it("does not probe a later seat using an obsolete poll snapshot", async () => {
     const seeds = [seed("claude-code", "dev-one@fixture"), seed("claude-code", "dev-two@fixture")];
-    const entered = deferred<NodeBinding>(); const gate = deferred<void>();
+    const entered = deferred<NodeBinding>(); const gate = deferred<undefined>();
     const check = vi.fn(async (binding: NodeBinding) => { entered.resolve(binding); await gate.promise; return blocked; });
     const poll = makeMonitor("claude-code", check).pollOnce();
     const first = await entered.promise;
     const later = seeds.find(({ node }) => node.id !== first.nodeId)!;
     forceStartupStatus(registry, later.session.id, "ready");
-    gate.resolve(); await poll;
+    gate.resolve(undefined); await poll;
     expect(check).toHaveBeenCalledTimes(1);
     expect(state(later.session.id)).toMatchObject({ startup_status: "ready" });
   });
@@ -141,8 +141,8 @@ describe("ContextMonitor readiness ownership", () => {
     project.mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "projection unavailable" }] });
     expect((await orchestrator.startNode(input)).startupStatus).toBe("failed");
     expect(sendText).not.toHaveBeenCalled();
-    const probe = deferred<ReadinessResult>(); const entered = deferred<void>();
-    const monitor = makeMonitor("claude-code", () => { entered.resolve(); return probe.promise; });
+    const probe = deferred<ReadinessResult>(); const entered = deferred<undefined>();
+    const monitor = makeMonitor("claude-code", () => { entered.resolve(undefined); return probe.promise; });
     const poll = monitor.pollOnce(); await entered.promise;
     const projection = deferred<ProjectionResult>();
     if (status === "pending") project.mockReturnValueOnce(projection.promise);

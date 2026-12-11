@@ -89,8 +89,7 @@ export function deriveSeatStatus(seat: SeatStatusFields, input: SeatStatusInput 
   if (seat.intentionallyStopped === true) return of("stopped", "stopped on purpose", "the seat's intentional-stop mark");
   // workspaces-6lsc: no session word is compared here. The exclusions this guard had for a "failed" or "stopped" session never fired: neither is
   // a session value (SESSION_STATUSES, session-status.ts).
-  const held = seat.heldReason != null && seat.startupStatus !== "failed" && !launchBlocked;
-  if (held) return of("held", seat.heldReason as string, "the seat's held reason (a node.held event)");
+  if (seat.heldReason != null && seat.startupStatus !== "failed" && !launchBlocked) return of("held", seat.heldReason, "the seat's held reason (a node.held event)");
   if (verdict && identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") {
     return of("detached", "its session is confirmed missing", "the seat's identity verdict");
   }

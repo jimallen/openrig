@@ -1,5 +1,4 @@
 import { createRouteApp } from "../middleware/json-body-error.js";
-import type { AskService } from "../domain/ask-service.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { Hono } from "hono";
@@ -8,7 +7,7 @@ export const askRoutes: Hono = createRouteApp();
 // workspaces-o9o.78: the answer carries transcript excerpts (a seat's screen history), so it takes the terminal guard.
 
 askRoutes.post("/", async (c) => {
-  const askService = c.get("askService") as AskService;
+  const askService = c.get("askService");
 
   const body = await c.req.json<{ rig?: string; question?: string; nodeId?: NodeId; sessionName?: SessionName; seat?: string; session?: string }>();
 
@@ -16,6 +15,7 @@ askRoutes.post("/", async (c) => {
     return c.json({ error: "Missing required fields: rig, question" }, 400);
   }
 
+  if (!askService) throw new Error("Ask service unavailable");
   const result = await askService.ask(body.rig, body.question, {
     nodeId: body.nodeId,
     sessionName: body.sessionName,

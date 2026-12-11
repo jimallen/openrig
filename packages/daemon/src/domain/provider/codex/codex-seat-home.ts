@@ -515,11 +515,11 @@ export async function ensureCodexSeatHome(
   // hfdb.3 umask fix: the seat home is made 0700 whatever the daemon's umask (the Sparky unit runs UMask=0002, which made it 0775, and
   // the socket launch's closed-home check then sent the seat to paste). The parent is made only when missing and keeps its own mode; an
   // existing home is untouched here. A parent that is not a folder still fails as ENOTDIR on the home itself (o5hv names that error).
-  const makeHome = () => seatFs.mkdir(home, { mode: 0o700 }).then(() => undefined, (err: NodeJS.ErrnoException) => {
-    if (err.code !== "EEXIST") throw err;
+  const makeHome = () => seatFs.mkdir(home, { mode: 0o700 }).then(() => undefined, (err: unknown) => {
+    if (!(typeof err === "object" && err !== null && "code" in err && err.code === "EEXIST")) throw err;
   });
-  await makeHome().catch(async (err: NodeJS.ErrnoException) => {
-    if (err.code !== "ENOENT") throw err;
+  await makeHome().catch(async (err: unknown) => {
+    if (!(typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT")) throw err;
     await seatFs.mkdir(path.dirname(home), { recursive: true });
     await makeHome();
   });

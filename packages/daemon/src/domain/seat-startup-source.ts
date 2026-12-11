@@ -502,12 +502,13 @@ export function readStoredStartupContext(
   const rawActions = row.startupActions;
   const parsed = parseStartupContextShape({ projectionEntries: rawEntries, resolvedStartupFiles: rawFiles, startupActions: rawActions, runtime: row.runtime }, exists);
   if (!parsed.ok) return malformedStartupContext(nodeId, parsed.detail);
+  if (typeof row.runtime !== "string") return malformedStartupContext(nodeId, "runtime must be a string");
   const { entries, resolvedStartupFiles, startupActions } = parsed;
 
   const hash = createHash("sha256")
     .update(JSON.stringify([row.projectionText, row.filesText, row.actionsText, row.runtime]))
     .digest("hex");
-  return { ok: true, context: startupContextOf({ entries, resolvedStartupFiles, startupActions }, row.runtime as string, cwd, hash) };
+  return { ok: true, context: startupContextOf({ entries, resolvedStartupFiles, startupActions }, row.runtime, cwd, hash) };
 }
 
 function startupContextOf(

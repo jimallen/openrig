@@ -23,9 +23,9 @@ for (const p of providers) {
   const kinds = Object.keys(auth);
   const ak = auth.apiKey;
   const res = async (set) => { if (!ak) return false; const ctx = { env: async (n) => (set.has(n) ? "dummy" : undefined), fileExists: async () => false }; try { return !!(await ak.resolve({ ctx, credential: undefined, signal: sig })); } catch { return false; } };
-  let pool = new Set(names);
+  const pool = new Set(names);
   // find sufficient sets: take the whole pool; if it resolves, shrink greedily to a minimal set; remove one member of it from the pool (try each) to find alternatives
-  const minimal = async (start) => { let cur = new Set(start); for (const n of [...cur]) { cur.delete(n); if (!(await res(cur))) cur.add(n); } return cur; };
+  const minimal = async (start) => { const cur = new Set(start); for (const n of [...cur]) { cur.delete(n); if (!(await res(cur))) cur.add(n); } return cur; };
   const found = [];
   const explore = async (poolSet, depth) => {
     if (depth > 4 || !(await res(poolSet))) return;

@@ -29,10 +29,11 @@ function rowToBinding(row: BindingRow): OperatorContextModeBinding {
   const columns = new RowColumnReader("operator_context_mode_bindings", row.id);
   const record = columns.required<OperatorContextModeRecord>("record_json", row.record_json);
   columns.refuseIfDamaged();
+  if (record === null) throw new Error("Required mode record was not marked damaged");
   return {
     id: row.id,
     mode: row.mode,
-    record: record as OperatorContextModeRecord,
+    record,
     qualifier: row.qualifier,
     setAt: storedTimeOf(row.set_at),
     setBy: "operator",

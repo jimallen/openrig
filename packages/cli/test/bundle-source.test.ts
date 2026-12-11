@@ -130,7 +130,7 @@ describe("GitHub bundle source", () => {
       writeAgent(helper, "helper");
       fs.appendFileSync(path.join(helper, "agent.yaml"), "#".repeat(64 * 1024));
     });
-    const failure = await prepareGitHubBundle(URL, git, imports).then(() => "accepted", (e: Error) => e.message);
+    const failure = await prepareGitHubBundle(URL, git, imports).then(() => "accepted", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(failure).toMatch(/persona file refused: persona file ".*agent\.yaml" .* is \d+ bytes, over the 65536-byte limit for an agent\.yaml/);
     expect(failure).not.toMatch(/refs must resolve inside/);
     expect(fs.readdirSync(imports)).toEqual([]);
@@ -155,7 +155,7 @@ describe("GitHub bundle source", () => {
         writeAgent(path.join(checkout, "agents/helper"), "helper", ["shipped:agents/shared"]);
       }
     });
-    const failure = await prepareGitHubBundle(URL, git, imports).then(() => "accepted", (e: Error) => e.message);
+    const failure = await prepareGitHubBundle(URL, git, imports).then(() => "accepted", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(failure).toBe(`GitHub bundles take local: or path: refs; shipped: is not allowed ("shipped:agents/shared"); no bundle was built.`);
     expect(fs.readdirSync(imports)).toEqual([]);
   });
@@ -170,7 +170,7 @@ describe("GitHub bundle source", () => {
         writeAgent(path.join(checkout, "agents/helper"), "helper", ["agents-release:agents/rsi-steward"]);
       }
     });
-    const failure = await prepareGitHubBundle(URL, git, imports).then(() => "accepted", (e: Error) => e.message);
+    const failure = await prepareGitHubBundle(URL, git, imports).then(() => "accepted", (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(failure).toBe(`GitHub bundles take local: or path: refs; agents-release: is not allowed ("agents-release:agents/rsi-steward"); no bundle was built.`);
     expect(fs.readdirSync(imports)).toEqual([]);
   });

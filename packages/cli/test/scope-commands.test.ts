@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 // release-0.3.2 slice 12 — `rig scope` command-surface integration
 // tests. Drives the commander tree end-to-end with a tmp substrate
 // fixture so every HG-N gate has direct coverage.
@@ -845,7 +846,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
     const parsed = parseScopeJson(r.stdout);
     expect(parsed.mission.notesPath).toBeTruthy();
     expect(parsed.mission.notesResolvedFrom).toBe("built-in");
-    const mnPath = parsed.mission.notesPath as string;
+    const mnPath = must(parsed.mission.notesPath, "notes path");
     expect(fs.existsSync(mnPath)).toBe(true);
     const content = fs.readFileSync(mnPath, "utf8");
     // Placeholders must be substituted.
@@ -892,7 +893,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       expect(r.exitCode).toBe(0);
       const parsed = parseScopeJson(r.stdout);
       expect(parsed.mission.notesResolvedFrom).toBe("env");
-      const content = fs.readFileSync(parsed.mission.notesPath as string, "utf8");
+      const content = fs.readFileSync(must(parsed.mission.notesPath, "notes path"), "utf8");
       expect(content).toMatch(/CUSTOM TEMPLATE — 0\.8\.0/);
       expect(content).toMatch(/mission: OPR\.0\.8\.0/);
       // Built-in canonical sections must NOT appear (proves we used the custom one).

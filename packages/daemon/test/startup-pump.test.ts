@@ -197,7 +197,7 @@ describe("startup text through the pump", () => {
     // The timer's pass sits in the gate on an older row. When it comes back it reaches the startup row and can only pause it. That order is forced,
     // so this does not depend on how many steps a pass takes.
     store.accept({ id: messageId("old"), seat: SEAT, sender: "lead@seat-rig", body: "older" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
-    let release = () => undefined as void;
+    let release: () => void = () => undefined;
     gateHold = new Promise<void>((resolve) => { release = resolve; });
     await vi.waitFor(() => expect(holding).toBe(true));
     const accept = store.accept.bind(store);

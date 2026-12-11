@@ -64,15 +64,32 @@ export default defineConfig(
   js.configs.recommended,
   tseslint.configs.recommended,
   {
+    name: "openrig/core-tail-rules",
+    files: ["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    rules: { "no-var": "error", "prefer-const": "error" },
+  },
+  {
     name: "openrig/pattern-rules",
     files: ["**/*.{ts,tsx,mts,cts}"],
-    rules: { "@typescript-eslint/prefer-for-of": "error", "@typescript-eslint/no-dynamic-delete": "error" },
+    rules: {
+      "@typescript-eslint/prefer-for-of": "error",
+      "@typescript-eslint/no-dynamic-delete": "error",
+      "@typescript-eslint/no-invalid-void-type": "error",
+      "@typescript-eslint/no-extraneous-class": "error",
+      "@typescript-eslint/class-literal-property-style": "error",
+      "@typescript-eslint/no-confusing-non-null-assertion": "error",
+    },
   },
   {
     name: "openrig/type-aware",
     files: TYPED_FILES,
     extends: [tseslint.configs.recommendedTypeCheckedOnly],
     rules: {
+      "@typescript-eslint/non-nullable-type-assertion-style": "error",
+      "@typescript-eslint/use-unknown-in-catch-callback-variable": "error",
+      "@typescript-eslint/no-useless-default-assignment": "error",
+      "@typescript-eslint/return-await": ["error", "error-handling-correctness-only"],
+      "@typescript-eslint/prefer-reduce-type-parameter": "error",
       "@typescript-eslint/prefer-regexp-exec": "error",
       "@typescript-eslint/prefer-includes": "error",
       "@typescript-eslint/prefer-string-starts-ends-with": "error",

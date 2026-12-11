@@ -1330,7 +1330,7 @@ async function handleNodes(
   // follow the hint (the derived-label-must-carry-liveness / width-clip-honesty class).
   const rigsOnHost = rigRes.data.filter(isActiveRig).length;
   const scope = scopedToSessionRig && rigsOnHost > 1
-    ? { rig: opts.rig as string, rigsOnHost, hint: `1 of ${rigsOnHost} rigs shown; rig ps lists all; --rig NAME or -A for others` }
+    ? { rig: opts.rig, rigsOnHost, hint: `1 of ${rigsOnHost} rigs shown; rig ps lists all; --rig NAME or -A for others` }
     : null;
 
   if (opts.json) {

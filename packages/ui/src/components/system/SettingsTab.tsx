@@ -176,7 +176,7 @@ export function SettingsTab(): JSX.Element {
     // yet; the route lands at v0.3.0. Render an honest empty-state pointing
     // at the CLI (canonical edit path per useSettings.ts header note),
     // not a raw "HTTP 404" red error.
-    const errMsg = (error as Error)?.message ?? "";
+    const errMsg = error?.message ?? "";
     const looksLikeMissingEndpoint = errMsg.includes("404");
     return (
       <div

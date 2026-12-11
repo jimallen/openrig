@@ -16,7 +16,8 @@ describe("VellumCard (Phase 1 primitive)", () => {
 
   it("default container carries vellum classes (bg-white + border-stone-900 + hard-shadow)", () => {
     const { container } = render(<VellumCard testId="vc">x</VellumCard>);
-    const el = container.querySelector("[data-testid='vc']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("bg-surface-lowest");
     expect(el.className).toContain("border-on-surface");
     expect(el.className).toContain("hard-shadow");
@@ -49,7 +50,8 @@ describe("VellumCard (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumCard variant="ghost" testId="vc-g">x</VellumCard>,
     );
-    const el = container.querySelector("[data-testid='vc-g']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc-g']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("bg-transparent");
     expect(el.className).not.toContain("bg-white");
   });
@@ -58,7 +60,8 @@ describe("VellumCard (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumCard elevation="flat" testId="vc-f">x</VellumCard>,
     );
-    const el = container.querySelector("[data-testid='vc-f']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc-f']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).not.toContain("hard-shadow");
   });
 
@@ -66,7 +69,8 @@ describe("VellumCard (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumCard accentClass="border-l-4 border-l-tertiary" testId="vc-a">x</VellumCard>,
     );
-    const el = container.querySelector("[data-testid='vc-a']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc-a']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("border-l-tertiary");
   });
 
@@ -97,7 +101,8 @@ describe("VellumCard (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumCard href="/foo" testId="vc-fv-href">x</VellumCard>,
     );
-    const el = container.querySelector("[data-testid='vc-fv-href']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc-fv-href']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("focus-visible:outline");
     expect(el.className).toContain("focus-visible:outline-on-surface");
   });
@@ -106,13 +111,15 @@ describe("VellumCard (Phase 1 primitive)", () => {
     const { container } = render(
       <VellumCard onClick={() => {}} testId="vc-fv-click">x</VellumCard>,
     );
-    const el = container.querySelector("[data-testid='vc-fv-click']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc-fv-click']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("focus-visible:outline");
   });
 
   it("non-interactive does NOT add focus-visible classes", () => {
     const { container } = render(<VellumCard testId="vc-static">x</VellumCard>);
-    const el = container.querySelector("[data-testid='vc-static']") as HTMLElement;
+    const el = container.querySelector("[data-testid='vc-static']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).not.toContain("focus-visible:outline");
   });
 });

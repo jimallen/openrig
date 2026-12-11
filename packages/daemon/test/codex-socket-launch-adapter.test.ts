@@ -336,11 +336,11 @@ describe("paste: today's command, byte for byte", () => {
     expect(await f.launch(kind, { on: false })).toBe(await f.launch(kind, null));
   });
 
-  const refusals: Array<[string, (f: ReturnType<typeof fixture>) => { codexHome?: string } | void, boolean?]> = [
+  const refusals: Array<[string, (f: ReturnType<typeof fixture>) => { codexHome?: string } | undefined, boolean?]> = [
     ["an explicitly selected CODEX_HOME (#638)", (f) => ({ codexHome: path.join(f.root, "h") })],
-    ["a run folder that is a link", (f) => { fs.symlinkSync(f.root, path.join(f.seatHome, "run")); }],
-    ["a run folder open to the group", (f) => { fs.mkdirSync(path.join(f.seatHome, "run"), { mode: 0o700 }); fs.chmodSync(path.join(f.seatHome, "run"), 0o770); }],
-    ["a seat profile path that is a link", (f) => { fs.symlinkSync(path.join(f.root, "elsewhere"), f.profileFile); }],
+    ["a run folder that is a link", (f) => { fs.symlinkSync(f.root, path.join(f.seatHome, "run")); return undefined; }],
+    ["a run folder open to the group", (f) => { fs.mkdirSync(path.join(f.seatHome, "run"), { mode: 0o700 }); fs.chmodSync(path.join(f.seatHome, "run"), 0o770); return undefined; }],
+    ["a seat profile path that is a link", (f) => { fs.symlinkSync(path.join(f.root, "elsewhere"), f.profileFile); return undefined; }],
     ["a socket path over 107 bytes", () => undefined, true],
   ];
   it.each(refusals)("%s: launches on paste, says why, writes nothing through it", async (_name, arrange, longHome) => {

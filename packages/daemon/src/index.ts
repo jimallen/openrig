@@ -96,7 +96,7 @@ export async function drainSlowOpRecorderOnShutdown(
     .then(() => drain.call(recorder))
     .then(
       () => { settled = true; },
-      (error) => { drainError = error; rejected = true; settled = true; },
+      (error: unknown) => { drainError = error; rejected = true; settled = true; },
     );
 
   // This finite timer is the ONLY thing keeping shutdown alive long enough to

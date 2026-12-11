@@ -352,6 +352,9 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
     // Control: dropping the reader fails closed even on an otherwise valid pane
     const withoutReader = await runRestore(undefined);
     expect(withoutReader?.status).toBe("attention_required");
+
+    const failedReader = await runRestore(() => { throw new Error("identity probe unavailable"); });
+    expect(failedReader).toMatchObject({ status: "failed", error: "identity probe unavailable; the launched session was left in place (not rolled back)" });
   });
 
   it("F2: reconcileNodeRuntimeTruth proves Pi sidecar lineage and refuses mismatched or missing sidecars", async () => {

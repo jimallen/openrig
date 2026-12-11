@@ -396,7 +396,7 @@ try {
   seatName = (db.prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(controlNode) as { session_name: string }).session_name;
   const after = nodeOfSeat(seatName);
   note({ kind: "after-op", heldAfterOp: after !== null && guard.lifecycleHeld(mintNodeId(after)), missing: missing(), rows: process.env.LOD_TRACE ? db.prepare("SELECT session_name, status, startup_status FROM sessions ORDER BY id").all() : undefined });
-  await client.call("terminal.kill", { terminal: hcTerminalName(seatName) }).catch((error) => note({ kind: "control-kill-failed", error: String(error) }));
+  await client.call("terminal.kill", { terminal: hcTerminalName(seatName) }).catch((error: unknown) => note({ kind: "control-kill-failed", error: String(error) }));
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 1, missing: missing() });
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 2, missing: missing() });
 } catch (error) {

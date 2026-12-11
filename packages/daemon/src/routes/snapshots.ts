@@ -198,7 +198,7 @@ restoreRoutes.post("/:snapshotId", async (c) => {
         // bypassed. Surface the result anyway with a synthesized attemptId.
         resolve(c.json({ ok: true, attemptId: -1, status: "completed", rigId, result: outcome.result }, 200));
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (resolved) return;
         resolved = true;
         resolve(c.json({

@@ -251,7 +251,7 @@ function LibrarySpecReview({ entryId }: LibraryReviewProps) {
     return (
       <WorkspacePage>
         <div data-testid="library-review-error" className="space-y-4">
-          <WorkflowHeader eyebrow="Library" title="Spec Not Found" description={(error as Error)?.message ?? "Could not load spec."} />
+          <WorkflowHeader eyebrow="Library" title="Spec Not Found" description={error?.message ?? "Could not load spec."} />
           <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
         </div>
       </WorkspacePage>
@@ -425,7 +425,7 @@ function LibraryContextPackReviewPage({ entryId }: { entryId: string }) {
           <WorkflowHeader
             eyebrow="Library"
             title="Context Pack Not Found"
-            description={(packsError as Error)?.message ?? `No context pack with id ${entryId}.`}
+            description={packsError?.message ?? `No context pack with id ${entryId}.`}
           />
           <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
         </div>
@@ -564,7 +564,7 @@ function LibraryAgentImageReviewPage({ entryId }: { entryId: string }) {
           <WorkflowHeader
             eyebrow="Library"
             title="Agent Image Not Found"
-            description={(imagesError as Error)?.message ?? `No agent image with id ${entryId}.`}
+            description={imagesError?.message ?? `No agent image with id ${entryId}.`}
           />
           <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
         </div>

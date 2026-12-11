@@ -163,7 +163,7 @@ export interface InboundDeps {
    *  dead-letters. Absent → a failed click is only logged. */
   actionDeadLetter?: DeadLetterStore<SlackBlockActions>;
   /** #193 — tell the human in the decision's thread what a click did. Best-effort; false when the post failed. */
-  acknowledgeAnswer?: ((input: { channel?: string | undefined; threadTs: string; text: string }) => Promise<boolean | void>) | undefined;
+  acknowledgeAnswer?: ((input: { channel?: string | undefined; threadTs: string; text: string }) => Promise<boolean | undefined>) | undefined;
   /** OPR.0.5.6.2 — inbound file transfer. Absent with a file-bearing event →
    *  every file is a NAMED failure on the row ("transfer unavailable"), never
    *  a silent drop of message or file. */

@@ -140,7 +140,7 @@ export class KernelBootTracker {
 
     bootstrapPromise
       .then((result) => this.onBootstrapComplete(result))
-      .catch((err) => this.onBootstrapError(err));
+      .catch((err: unknown) => this.onBootstrapError(err));
   }
 
   /** Read current status. Computes agents[] live from the sessions

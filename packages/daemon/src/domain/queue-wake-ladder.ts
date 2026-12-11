@@ -1461,7 +1461,7 @@ export class WakeLadderScheduler {
     const ms = this.deps.tickIntervalMs ?? DEFAULT_WAKE_RETRY_INTERVAL_SECONDS * 1000;
     this.timer = (this.deps.setTimer ?? setTimeout)(() => {
       void this.runTickNow()
-        .catch((err) => (this.deps.onTickError ?? console.error)(err))
+        .catch((err: unknown) => (this.deps.onTickError ?? console.error)(err))
         .finally(() => this.scheduleNext());
     }, ms);
   }

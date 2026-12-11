@@ -205,7 +205,7 @@ export function WorkflowInstancePage({
           <WorkflowHeader
             eyebrow="Workflow — Instance"
             title="Instance Not Found"
-            description={(error as Error)?.message ?? `No workflow instance ${instanceId}.`}
+            description={error?.message ?? `No workflow instance ${instanceId}.`}
           />
           <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/workflows" }); }}>
             Back to Workflows

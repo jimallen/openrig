@@ -52,7 +52,7 @@ export class ProcessCensus {
         this.inFlight = null;
         return rows;
       },
-      (err) => {
+      (err: unknown) => {
         // Honest failure: nothing cached, next call retries.
         this.inFlight = null;
         throw err;

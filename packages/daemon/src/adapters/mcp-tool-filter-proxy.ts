@@ -224,7 +224,7 @@ export async function runMcpToolFilterProxy(argv: string[] = process.argv.slice(
 if (process.argv[1] && import.meta.url === pathToFileURL(nodePath.resolve(process.argv[1])).href) {
   runMcpToolFilterProxy().then((code) => {
     process.exitCode = code;
-  }).catch((err) => {
+  }).catch((err: unknown) => {
     process.stderr.write(`[openrig-mcp-proxy] ${(err as Error).message}\n`);
     process.exitCode = 1;
   });

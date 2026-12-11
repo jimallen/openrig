@@ -506,7 +506,7 @@ export async function hydrateSnapshot(
       try { return await read() as T; } catch (error) { if (error instanceof DaemonRefusalError) throw error; readErrors.push(`${label}: unavailable`); return null; }
     };
     const [config, controlPlane, connections] = await Promise.all([
-      passive<ConfigRead>("CONFIG", () => actionClient.configBrowser().catch(error => {
+      passive<ConfigRead>("CONFIG", () => actionClient.configBrowser().catch((error: unknown) => {
         configError = error instanceof Error ? error.message : "Read failed; cause not identified.";
         throw error;
       })),

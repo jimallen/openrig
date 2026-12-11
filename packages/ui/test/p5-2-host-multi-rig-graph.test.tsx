@@ -310,24 +310,16 @@ describe("HostMultiRigGraph (P5.2-1 reachability — ritual #6)", () => {
     fireEvent.click(node);
     await waitFor(() => {
       expect(
-        (
-          document.querySelector(
-            "[data-testid='rig-group-node-rig-1']",
-          ) as HTMLElement
-        ).getAttribute("data-collapsed"),
+        document.querySelector("[data-testid='rig-group-node-rig-1']")?.getAttribute("data-collapsed"),
       ).toBe("true");
     });
     // Re-click expands again.
-    fireEvent.click(
-      document.querySelector("[data-testid='rig-group-node-rig-1']") as HTMLElement,
-    );
+    const collapsedNode = document.querySelector("[data-testid='rig-group-node-rig-1']");
+    if (!collapsedNode) throw new Error("Expected the collapsed rig node");
+    fireEvent.click(collapsedNode);
     await waitFor(() => {
       expect(
-        (
-          document.querySelector(
-            "[data-testid='rig-group-node-rig-1']",
-          ) as HTMLElement
-        ).getAttribute("data-collapsed"),
+        document.querySelector("[data-testid='rig-group-node-rig-1']")?.getAttribute("data-collapsed"),
       ).toBe("false");
     });
   });
@@ -342,36 +334,20 @@ describe("HostMultiRigGraph (P5.2-1 reachability — ritual #6)", () => {
     fireEvent.click(collapseAll);
     await waitFor(() => {
       expect(
-        (
-          document.querySelector(
-            "[data-testid='rig-group-node-rig-1']",
-          ) as HTMLElement
-        ).getAttribute("data-collapsed"),
+        document.querySelector("[data-testid='rig-group-node-rig-1']")?.getAttribute("data-collapsed"),
       ).toBe("true");
       expect(
-        (
-          document.querySelector(
-            "[data-testid='rig-group-node-rig-2']",
-          ) as HTMLElement
-        ).getAttribute("data-collapsed"),
+        document.querySelector("[data-testid='rig-group-node-rig-2']")?.getAttribute("data-collapsed"),
       ).toBe("true");
     });
 
     fireEvent.click(expandAll);
     await waitFor(() => {
       expect(
-        (
-          document.querySelector(
-            "[data-testid='rig-group-node-rig-1']",
-          ) as HTMLElement
-        ).getAttribute("data-collapsed"),
+        document.querySelector("[data-testid='rig-group-node-rig-1']")?.getAttribute("data-collapsed"),
       ).toBe("false");
       expect(
-        (
-          document.querySelector(
-            "[data-testid='rig-group-node-rig-2']",
-          ) as HTMLElement
-        ).getAttribute("data-collapsed"),
+        document.querySelector("[data-testid='rig-group-node-rig-2']")?.getAttribute("data-collapsed"),
       ).toBe("false");
     });
   });

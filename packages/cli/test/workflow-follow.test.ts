@@ -212,10 +212,10 @@ describe("workflow-follow (WF3 FR-1)", () => {
       traceResponses: [{ status: 200, data: { instance: { instanceId: "WF1", status: "aborted" }, trail: [] } }],
       streams: [droppedStream()],
     });
-    let streamSignal: AbortSignal | undefined;
+    let streamSignal: AbortSignal | null | undefined;
     const fetchImpl = h.io.fetchImpl;
     h.io.fetchImpl = ((input, init) => {
-      streamSignal = init?.signal as AbortSignal;
+      streamSignal = init?.signal;
       return fetchImpl(input, init);
     });
     h.io.sleep = () => { return Promise.reject(new Error("terminal snapshot must not wait")); };

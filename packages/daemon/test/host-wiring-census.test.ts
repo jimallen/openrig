@@ -46,7 +46,7 @@ const FORWARDS: Record<string, string> = {
 function code(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i] as string;
+    const ch = text.charAt(i);
     if (ch === "/" && text[i + 1] === "/") { const e = text.indexOf("\n", i); const stop = e < 0 ? text.length : e; out += " ".repeat(stop - i); i = stop - 1; continue; }
     if (ch === "/" && text[i + 1] === "*") { const e = text.indexOf("*/", i + 2); const stop = e < 0 ? text.length : e + 2; out += " ".repeat(stop - i); i = stop - 1; continue; }
     if (ch === '"' || ch === "'" || ch === "`") {

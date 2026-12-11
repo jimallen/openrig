@@ -156,8 +156,8 @@ async function factsOf(tree: PorcelainTree, opts?: WorktreeListOptions): Promise
   const errors: string[] = [];
   try {
     const gitDir = await resolveWorktreeGitDir(facts.path);
-    facts.ownerMarker = await readFile(path.join(gitDir, OWNER_MARKER_FILE), "utf8").catch((err: NodeJS.ErrnoException) => {
-      if (err.code === "ENOENT") return null;
+    facts.ownerMarker = await readFile(path.join(gitDir, OWNER_MARKER_FILE), "utf8").catch((err: unknown) => {
+      if ((typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT")) return null;
       throw err;
     });
   } catch (err) {
@@ -271,8 +271,8 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);
       const facts = await mapBounded(trees, WORKTREE_FACTS_CONCURRENCY, (tree) => factsOf(tree, opts));
       const root = path.join(repo.mainWorktree, RIG_WORKTREES_DIR);
-      const entries = await readdir(root, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
-        if (err.code === "ENOENT") return [];
+      const entries = await readdir(root, { withFileTypes: true }).catch((err: unknown) => {
+        if ((typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT")) return [];
         throw err;
       });
       // Only directories can be stray worktree folders. Git-listed trees are read separately above.
@@ -286,7 +286,7 @@ export function nodeWorktreeInventory(): WorktreeInventory {
         if (!name.startsWith(".")) continue;
         const hasNoGit = await lstat(path.join(root, name, ".git")).then(
           () => false,
-          (err: NodeJS.ErrnoException) => err.code === "ENOENT",
+          (err: unknown) => (typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT"),
         );
         if (hasNoGit) nonGitDotEntries.push(rigWorktreeEntries[i]!);
       }

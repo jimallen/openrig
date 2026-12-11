@@ -355,7 +355,7 @@ async function main() {
       }
       for (const theme of THEMES) {
         const r = await withTimeout(scanOne(cdp, surface, theme, axeSource, args.allRules), args.surfaceTimeoutMs, `timed out after ${args.surfaceTimeoutMs} ms`)
-          .catch((e: Error): ScanRecord => ({ surface: surface.id, theme, ok: false, error: e.message }));
+          .catch((e: unknown): ScanRecord => ({ surface: surface.id, theme, ok: false, error: (e instanceof Error ? e.message : String(e)) }));
         records.push(r);
         process.stdout.write(`${r.ok ? `${r.violations.length} rule(s)` : `FAILED: ${r.error}`}  ${surface.id} [${theme}]\n`);
       }

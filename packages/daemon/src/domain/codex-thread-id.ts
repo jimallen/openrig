@@ -226,7 +226,7 @@ export class CodexThreadIdResolver {
           if (home) this.cacheHome(key, home, settled);
           return home;
         },
-        (err) => {
+        (err: unknown) => {
           // Honest failure: nothing cached, next call retries.
           this.inFlightByKey.delete(key);
           throw err;

@@ -156,25 +156,29 @@ describe("AppShell — Phase 2 chrome", () => {
   describe("Active rail state", () => {
     it("Topology rail icon active at /topology", async () => {
       const { container } = await renderAt("/topology");
-      const icon = container.querySelector("[data-testid='rail-topology']") as HTMLElement;
+      const icon = container.querySelector("[data-testid='rail-topology']");
+      if (!(icon instanceof HTMLElement)) throw new Error("Expected icon to be a HTMLElement");
       expect(icon.getAttribute("data-active")).toBe("true");
     });
 
     it("Topology rail icon active at /rigs/$rigId (legacy graph route)", async () => {
       const { container } = await renderAt("/rigs/abc");
-      const icon = container.querySelector("[data-testid='rail-topology']") as HTMLElement;
+      const icon = container.querySelector("[data-testid='rail-topology']");
+      if (!(icon instanceof HTMLElement)) throw new Error("Expected icon to be a HTMLElement");
       expect(icon.getAttribute("data-active")).toBe("true");
     });
 
     it("Project rail icon active at /project", async () => {
       const { container } = await renderAt("/project");
-      const icon = container.querySelector("[data-testid='rail-project']") as HTMLElement;
+      const icon = container.querySelector("[data-testid='rail-project']");
+      if (!(icon instanceof HTMLElement)) throw new Error("Expected icon to be a HTMLElement");
       expect(icon.getAttribute("data-active")).toBe("true");
     });
 
     it("For You rail icon active at /for-you", async () => {
       const { container } = await renderAt("/for-you");
-      const icon = container.querySelector("[data-testid='rail-for-you']") as HTMLElement;
+      const icon = container.querySelector("[data-testid='rail-for-you']");
+      if (!(icon instanceof HTMLElement)) throw new Error("Expected icon to be a HTMLElement");
       expect(icon.getAttribute("data-active")).toBe("true");
     });
   });
@@ -196,33 +200,39 @@ describe("AppShell — Phase 2 chrome", () => {
   describe("Surface routing — Explorer surface union", () => {
     it("Topology routes set surface=topology", async () => {
       const { container } = await renderAt("/topology");
-      const explorer = container.querySelector("[data-testid='explorer']") as HTMLElement;
+      const explorer = container.querySelector("[data-testid='explorer']");
+      if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
       expect(explorer?.getAttribute("data-surface")).toBe("topology");
     });
 
     it("Project routes set surface=project", async () => {
       const { container } = await renderAt("/project");
-      const explorer = container.querySelector("[data-testid='explorer']") as HTMLElement;
+      const explorer = container.querySelector("[data-testid='explorer']");
+      if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
       expect(explorer?.getAttribute("data-surface")).toBe("project");
     });
 
     it("Specs routes set surface=specs", async () => {
       const { container } = await renderAt("/specs");
-      const explorer = container.querySelector("[data-testid='explorer']") as HTMLElement;
+      const explorer = container.querySelector("[data-testid='explorer']");
+      if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
       expect(explorer?.getAttribute("data-surface")).toBe("specs");
     });
 
     it("Plugin detail routes keep the Library Explorer mounted", async () => {
       const { container } = await renderAt("/plugins/openrig-core");
-      const explorer = container.querySelector("[data-testid='explorer']") as HTMLElement;
-      const railSpecs = container.querySelector("[data-testid='rail-specs']") as HTMLAnchorElement;
+      const explorer = container.querySelector("[data-testid='explorer']");
+      if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
+      const railSpecs = container.querySelector("[data-testid='rail-specs']");
+      if (!(railSpecs instanceof HTMLAnchorElement)) throw new Error("Expected railSpecs to be a HTMLAnchorElement");
       expect(explorer?.getAttribute("data-surface")).toBe("specs");
       expect(railSpecs?.getAttribute("data-active")).toBe("true");
     });
 
     it("For You route sets surface=for-you", async () => {
       const { container } = await renderAt("/for-you");
-      const explorer = container.querySelector("[data-testid='explorer']") as HTMLElement;
+      const explorer = container.querySelector("[data-testid='explorer']");
+      if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
       expect(explorer?.getAttribute("data-surface")).toBe("for-you");
     });
   });
@@ -230,7 +240,8 @@ describe("AppShell — Phase 2 chrome", () => {
   describe("Top bar — universal-shell.md L40–L53 (Phase 2 bounce-fix)", () => {
     it("top bar renders at desktop (single source of truth — no lg:hidden)", async () => {
       const { container } = await renderAt("/");
-      const topbar = container.querySelector("[data-testid='app-topbar']") as HTMLElement;
+      const topbar = container.querySelector("[data-testid='app-topbar']");
+      if (!(topbar instanceof HTMLElement)) throw new Error("Expected topbar to be a HTMLElement");
       expect(topbar).toBeTruthy();
       // Single source of truth — top bar is universal, NOT lg:hidden.
       expect(topbar.className).not.toContain("lg:hidden");
@@ -239,7 +250,8 @@ describe("AppShell — Phase 2 chrome", () => {
 
     it("brand link visible at desktop and links to / (Dashboard)", async () => {
       const { container } = await renderAt("/topology");
-      const brand = container.querySelector("[data-testid='brand-home-link']") as HTMLAnchorElement;
+      const brand = container.querySelector("[data-testid='brand-home-link']");
+      if (!(brand instanceof HTMLAnchorElement)) throw new Error("Expected brand to be a HTMLAnchorElement");
       expect(brand).toBeTruthy();
       expect(brand.getAttribute("href")).toBe("/");
       expect(brand.textContent).toContain("OPENRIG");
@@ -251,7 +263,8 @@ describe("AppShell — Phase 2 chrome", () => {
       const { container } = await renderAt("/");
       const indicator = container.querySelector(
         "[data-testid='host-indicator']",
-      ) as HTMLElement;
+      );
+      if (!(indicator instanceof HTMLElement)) throw new Error("Expected indicator to be a HTMLElement");
       expect(indicator).toBeTruthy();
       expect(indicator.getAttribute("data-state")).toBe("local");
       expect(indicator.textContent?.toLowerCase()).toContain("localhost");
@@ -261,7 +274,8 @@ describe("AppShell — Phase 2 chrome", () => {
       const { container } = await renderAt("/");
       const hamburger = container.querySelector(
         "[data-testid='mobile-menu-toggle']",
-      ) as HTMLElement;
+      );
+      if (!(hamburger instanceof HTMLElement)) throw new Error("Expected hamburger to be a HTMLElement");
       expect(hamburger).toBeTruthy();
       expect(hamburger.className).toContain("lg:hidden");
     });
@@ -276,9 +290,11 @@ describe("AppShell — Phase 2 chrome", () => {
   describe("SC-8: mobile rail collapses to slide-over tray", () => {
     it("mobile rail tray renders only at narrow viewport (conditional)", async () => {
       const { container } = await renderAt("/", { innerWidth: 375 });
-      const topbar = container.querySelector("[data-testid='app-topbar']") as HTMLElement;
+      const topbar = container.querySelector("[data-testid='app-topbar']");
+      if (!(topbar instanceof HTMLElement)) throw new Error("Expected topbar to be a HTMLElement");
       expect(topbar).toBeTruthy();
-      const tray = container.querySelector("[data-testid='mobile-rail-tray']") as HTMLElement;
+      const tray = container.querySelector("[data-testid='mobile-rail-tray']");
+      if (!(tray instanceof HTMLElement)) throw new Error("Expected tray to be a HTMLElement");
       expect(tray).toBeTruthy();
       expect(tray.className).toContain("-translate-x-full");
     });
@@ -290,8 +306,10 @@ describe("AppShell — Phase 2 chrome", () => {
     // rendered DOM regardless of open state (className is fixed at mount).
     it("slice 20: mobile slide-over Rail renders vertical (flex-col) — not horizontal scroll", async () => {
       const { container } = await renderAt("/", { innerWidth: 375 });
-      const tray = container.querySelector("[data-testid='mobile-rail-tray']") as HTMLElement;
-      const rail = tray.querySelector("[data-testid='app-rail']") as HTMLElement;
+      const tray = container.querySelector("[data-testid='mobile-rail-tray']");
+      if (!(tray instanceof HTMLElement)) throw new Error("Expected tray to be a HTMLElement");
+      const rail = tray.querySelector("[data-testid='app-rail']");
+      if (!(rail instanceof HTMLElement)) throw new Error("Expected rail to be a HTMLElement");
       expect(rail, "rail nav inside mobile slide-over tray").toBeTruthy();
       // Vertical Rail mode adds flex-col + w-12 + border-r; horizontal
       // mode adds flex-row + w-full + border-b + overflow-x-auto.
@@ -310,7 +328,8 @@ describe("AppShell — Phase 2 chrome", () => {
       const { container } = await renderAt("/");
       const dashIcon = container.querySelector(
         "[data-testid='rail-dashboard']",
-      ) as HTMLElement;
+      );
+      if (!(dashIcon instanceof HTMLElement)) throw new Error("Expected dashIcon to be a HTMLElement");
       expect(dashIcon, "rail dashboard icon link").toBeTruthy();
       // Mobile default: 44px square.
       expect(dashIcon.className).toMatch(/\bh-11\b/);

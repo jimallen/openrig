@@ -99,9 +99,9 @@ export async function deriveResumeToken(
   deps: ResumeTokenCaptureDeps,
 ): Promise<ResumeTokenDeriveResult> {
   const resumeType = resumeTypeForRuntime(input.runtime);
-  if (!resumeType) return { outcome: "exempt" }; // terminal / unknown — exempt, not a failure
+  if (!resumeType || input.runtime === null) return { outcome: "exempt" }; // terminal / unknown — exempt, not a failure
 
-  const runtime = input.runtime as string; // non-null: resumeType resolves only for supported runtimes
+  const runtime = input.runtime;
 
   let token: string | undefined;
   if (runtime === "claude-code") {

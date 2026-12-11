@@ -394,10 +394,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       ["workflow", "show", inst.instance.instanceId], ["queue", "show", inst.entryQitemId, "--full"],
     ]);
     for (const command of setOffCommands(evaluation.message)) expect(closesCleanly(evaluation.message, command)).toBe(true);
-    const deadlineNotes = (evaluation.notes as Record<string, unknown>)
-      .deadline as Record<string, unknown>;
-    expect(deadlineNotes.state).toBe("overdue-unclaimed");
-    expect(deadlineNotes.packetId).toBe(inst.entryQitemId);
+    expect(evaluation.notes).toMatchObject({ deadline: { state: "overdue-unclaimed", packetId: inst.entryQitemId } });
   });
 
   it("U9c-1: a per-packet job takes the step from the packet's frontier binding, and reads no step (null) when the binding row is gone", async () => {
@@ -414,7 +411,9 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     const stepOf = async (): Promise<unknown> => {
       const evaluation = await policy.evaluate(job());
       if (evaluation.action !== "send") throw new Error("expected a send, got " + evaluation.action);
-      return ((evaluation.notes as Record<string, unknown>).deadline as Record<string, unknown>).stepId;
+      const deadline = evaluation.notes?.["deadline"];
+      if (typeof deadline !== "object" || deadline === null || !("stepId" in deadline)) throw new Error("Missing deadline step");
+      return deadline.stepId;
     };
     expect(await stepOf()).toBe(bound.step_id);
     db.prepare("DELETE FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?").run(inst.instance.instanceId, inst.entryQitemId);

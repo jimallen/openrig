@@ -52,7 +52,7 @@ export interface SeatLifecyclePorts {
 
 /** One checked lifecycle store. Its collaborators cannot be replaced after construction. */
 export abstract class SeatLifecycleStore {
-  declare private readonly lifecycleStoreBrand: void;
+  declare private readonly lifecycleStoreBrand: undefined;
   abstract readonly ports: SeatLifecyclePorts;
   abstract readonly rigRepo: RigRepository;
   abstract readonly sessionRecords: SessionRecords;

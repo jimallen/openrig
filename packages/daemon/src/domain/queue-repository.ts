@@ -1115,7 +1115,7 @@ export class QueueRepository {
 
   private deliverWakeIntentAfterCommit(outboxId: string): void {
     queueMicrotask(() => {
-      void this.deliverWakeIntent(outboxId).catch((err) => {
+      void this.deliverWakeIntent(outboxId).catch((err: unknown) => {
         console.error(`Queue wake delivery failed for ${outboxId}:`, err);
       });
     });
@@ -4045,7 +4045,7 @@ export class QueueRepository {
       this.deliverWakeIntentAfterCommit(fallbackWakeId);
     } else if (nextState === "pending" && !this.outbox && this.transport) {
       queueMicrotask(() => {
-        void this.maybeNudge(qitemId, fallbackDestination, true, "system:queue-fallback").catch((err) => {
+        void this.maybeNudge(qitemId, fallbackDestination, true, "system:queue-fallback").catch((err: unknown) => {
           console.error(`Queue fallback nudge failed for ${qitemId}:`, err);
         });
       });

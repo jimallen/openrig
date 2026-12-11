@@ -46,7 +46,7 @@ export interface BundleContentRoutingOptions {
   /** What the five content routers copy with (built by the adapter, never here). */
   routerFiles: BundleRouterFiles;
   /** Called after context packs were routed, so the live library can rescan them. Returns the scan's per-pack errors. */
-  onContextPacksRouted?: () => { errors?: Array<{ source: string; error: string }> } | void;
+  onContextPacksRouted?: () => { errors?: Array<{ source: string; error: string }> } | undefined;
   /** The daemon's settings, for the workspace and context roots the contents land in (workspaces-6ul). DEFAULT_SETTINGS has no
    *  home, so without it each path-routed kind is recorded as a failure, never routed to an invented path. */
   settings?: SettingsReader;
@@ -171,7 +171,7 @@ export async function routeBundleContents(
         ));
         if (routing.contextPacksRouting && opts.onContextPacksRouted) {
           const rescan = opts.onContextPacksRouted;
-          const scan = attempt("contextPacks", () => rescan()) as { errors?: Array<{ source: string; error: string }> } | undefined;
+          const scan = attempt("contextPacks", () => rescan());
           // A pack the live library rejects (for example a manifest without a version) is not usable,
           // whatever the copy said: report the library's diagnostic for each pack routed here.
           const routedDirs = routing.contextPacksRouting.records

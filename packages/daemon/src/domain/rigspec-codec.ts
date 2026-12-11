@@ -109,12 +109,12 @@ function serializeCheckpointHook(hook: RigServicesCheckpointHook): Record<string
 /**
  * Pod-aware RigSpec codec. Canonical contract for the AgentSpec reboot.
  */
-export class RigSpecCodec {
-  static parse(yamlString: string): unknown {
+export const RigSpecCodec = {
+  parse(yamlString: string): unknown {
     return parseYaml(yamlString);
-  }
+  },
 
-  static serialize(spec: RigSpec): string {
+  serialize(spec: RigSpec): string {
     const doc: Record<string, unknown> = {
       version: spec.version,
       name: spec.name,
@@ -227,8 +227,8 @@ export class RigSpecCodec {
     if (spec.hosts) doc["hosts"] = serializeRigSpecHosts(spec.hosts);
 
     return stringifyYaml(doc);
-  }
-}
+  },
+};
 
 function serializeStartupBlock(startup: import("./startup-block.js").StartupBlock): Record<string, unknown> {
   return {
@@ -261,12 +261,12 @@ function serializeStartupBlock(startup: import("./startup-block.js").StartupBloc
  * Legacy flat-node RigSpec codec (pre-reboot).
  * TODO: Remove when AS-T08b/AS-T12 migrate all consumers.
  */
-export class LegacyRigSpecCodec {
-  static parse(yamlString: string): unknown {
+export const LegacyRigSpecCodec = {
+  parse(yamlString: string): unknown {
     return parseYaml(yamlString);
-  }
+  },
 
-  static serialize(spec: LegacyRigSpec): string {
+  serialize(spec: LegacyRigSpec): string {
     const doc = {
       schema_version: spec.schemaVersion,
       name: spec.name,
@@ -287,5 +287,5 @@ export class LegacyRigSpecCodec {
     };
 
     return stringifyYaml(doc);
-  }
-}
+  },
+};

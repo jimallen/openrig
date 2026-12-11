@@ -1091,7 +1091,7 @@ async function runCrossHostSend(
   waitForIdleMs?: number,
   hint?: string,
   selfHostId?: string,
-  seatSender: string | undefined = undefined,
+  seatSender?: string,
 ): Promise<void> {
   const loader = deps.hostRegistryLoader ?? loadHostRegistry;
   const runner = deps.crossHostRun ?? runCrossHostCommand;
@@ -1318,7 +1318,7 @@ async function runHttpHostSend(
   waitForIdleMs?: number,
   hint?: string,
   selfHostId?: string,
-  seatSender: string | undefined = undefined,
+  seatSender?: string,
 ): Promise<void> {
   // P21 I4: cross-host send — the origin is the LOCAL seat env (this daemon's authenticated context per
   // rail 2), never a caller --from string. The remote renders From: = env; --from is deprecated + ignored.

@@ -19,7 +19,7 @@ import {
 // a fragment edit re-projects; the projection hand-edit refuses.
 
 function fragment(over: Partial<HumanFragment> = {}): Record<string, unknown> {
-  const entityId = (over.entityId as string) ?? "mike";
+  const entityId = over.entityId ?? "mike";
   return {
     entityId,
     class: "human",

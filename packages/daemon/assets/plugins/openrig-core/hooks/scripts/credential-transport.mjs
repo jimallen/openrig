@@ -1,5 +1,5 @@
 // packages/daemon/src/domain/connection-ownership.ts
-var WILDCARD_ADDRESSES = /* @__PURE__ */ new Set(["0.0.0.0", "::", "*"]);
+const WILDCARD_ADDRESSES = /* @__PURE__ */ new Set(["0.0.0.0", "::", "*"]);
 function listenersFor(rows, peer) {
   return rows.filter((row) => row.port === peer.port && (row.address === peer.address || WILDCARD_ADDRESSES.has(row.address)));
 }
@@ -15,12 +15,12 @@ function requiresCredentialProtection(method, hasCredential) {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
 }
-var OWNER_VERIFICATION_RETRY_BUDGET_MS = 1e4;
-var OWNER_VERIFICATION_HTTP_HEADROOM_MS = 5e3;
-var NO_MATCHING_SOCKET_RETRY_BUDGET_MS = OWNER_VERIFICATION_RETRY_BUDGET_MS;
-var NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
-var NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
-var DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5e3;
+const OWNER_VERIFICATION_RETRY_BUDGET_MS = 1e4;
+const OWNER_VERIFICATION_HTTP_HEADROOM_MS = 5e3;
+const NO_MATCHING_SOCKET_RETRY_BUDGET_MS = OWNER_VERIFICATION_RETRY_BUDGET_MS;
+const NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
+const NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
+const DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5e3;
 function isTransientOwnershipReason(reason) {
   return reason === "no-matching-socket" || reason === "inspection-timeout" || reason === "ambiguous-socket";
 }
@@ -235,7 +235,7 @@ function connectionOwnership(inspection) {
     }
   };
 }
-var InspectionError = class extends Error {
+const InspectionError = class extends Error {
   reason;
   constructor(reason) {
     super(reason);
@@ -248,8 +248,8 @@ function checkedLsofOutput(result) {
   if (result.stderr.trim()) throw new InspectionError("inspection-stderr");
   return result.stdout;
 }
-var DARWIN_LSOF = "/usr/sbin/lsof";
-var localConnectionOwnership = connectionOwnership({
+const DARWIN_LSOF = "/usr/sbin/lsof";
+const localConnectionOwnership = connectionOwnership({
   platform: process.platform,
   uid: () => process.getuid?.(),
   readTable: (path) => readFileSync(path, "utf8"),
@@ -265,7 +265,7 @@ var localConnectionOwnership = connectionOwnership({
     return checkedLsofOutput(result);
   }
 });
-var localConnectionLocality = {
+const localConnectionLocality = {
   isLocal(connection) {
     const peer = canonicalAddress(connection.peer.address);
     if (isLoopbackAddress(peer)) return true;
@@ -300,10 +300,10 @@ function carriesGuidance(body) {
 }
 
 // packages/daemon/src/domain/seat-identity/seat-credential.ts
-var SEAT_CREDENTIAL_HEADER = "x-openrig-seat-credential";
+const SEAT_CREDENTIAL_HEADER = "x-openrig-seat-credential";
 
 // packages/daemon/src/adapters/verified-credential-fetch.ts
-var withheldResponses = /* @__PURE__ */ new WeakMap();
+const withheldResponses = /* @__PURE__ */ new WeakMap();
 function responseWithheldReason(response) {
   return withheldResponses.get(response);
 }
@@ -340,7 +340,7 @@ function withheldNextStep(reason) {
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }
-var PeerUidUnverifiedError = class extends Error {
+const PeerUidUnverifiedError = class extends Error {
   reason;
   source;
   code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
@@ -378,8 +378,8 @@ async function refusesWithheldCredential(response) {
   const body = await response.clone().json().catch(() => null);
   return typeof body === "object" && body !== null && body.error === "seat_credential_required";
 }
-var GUIDANCE_INSPECTION_LIMIT = 64 * 1024;
-var guidedRedirectPolicy = {
+const GUIDANCE_INSPECTION_LIMIT = 64 * 1024;
+const guidedRedirectPolicy = {
   async stopAt(response) {
     let clone;
     try {
@@ -617,9 +617,9 @@ function dominantReason(counts, finalReason) {
   if ((counts[finalReason] ?? 0) === most) return finalReason;
   return TRANSIENT_REASONS.find((reason) => (counts[reason] ?? 0) === most) ?? finalReason;
 }
-var TRANSIENT_REASONS = ["no-matching-socket", "inspection-timeout", "ambiguous-socket"];
-var PROBE_CONNECT_TIMEOUT_MS = 1e4;
-var LISTENER_LOOKUP_TIMEOUT_MS = 1e3;
+const TRANSIENT_REASONS = ["no-matching-socket", "inspection-timeout", "ambiguous-socket"];
+const PROBE_CONNECT_TIMEOUT_MS = 1e4;
+const LISTENER_LOOKUP_TIMEOUT_MS = 1e3;
 function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, hooks) {
   const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
   const startedAt = Date.now();

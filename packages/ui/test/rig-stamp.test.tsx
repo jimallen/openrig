@@ -12,25 +12,29 @@ describe("RigStamp (Phase 1 primitive)", () => {
 
   it("applies stamp-watermark class", () => {
     const { container } = render(<RigStamp text="X" testId="rs" />);
-    const el = container.querySelector("[data-testid='rs']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("stamp-watermark");
   });
 
   it("size=md is default and applies text-sm", () => {
     const { container } = render(<RigStamp text="X" testId="rs-md" />);
-    const el = container.querySelector("[data-testid='rs-md']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-md']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("text-sm");
   });
 
   it("size=xl applies text-4xl", () => {
     const { container } = render(<RigStamp text="X" size="xl" testId="rs-xl" />);
-    const el = container.querySelector("[data-testid='rs-xl']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-xl']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("text-4xl");
   });
 
   it("size=sm applies the small class", () => {
     const { container } = render(<RigStamp text="X" size="sm" testId="rs-sm" />);
-    const el = container.querySelector("[data-testid='rs-sm']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-sm']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("text-[10px]");
   });
 
@@ -38,7 +42,8 @@ describe("RigStamp (Phase 1 primitive)", () => {
     const { container } = render(
       <RigStamp text="X" position={{ top: 12, right: 8 }} testId="rs-p" />,
     );
-    const el = container.querySelector("[data-testid='rs-p']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-p']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.style.top).toBe("12px");
     expect(el.style.right).toBe("8px");
   });
@@ -47,7 +52,8 @@ describe("RigStamp (Phase 1 primitive)", () => {
     const { container } = render(
       <RigStamp text="X" position={{ left: "1rem", bottom: "auto" }} testId="rs-ps" />,
     );
-    const el = container.querySelector("[data-testid='rs-ps']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-ps']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.style.left).toBe("1rem");
     expect(el.style.bottom).toBe("auto");
   });
@@ -56,13 +62,15 @@ describe("RigStamp (Phase 1 primitive)", () => {
     const { container } = render(
       <RigStamp text="X" className="opacity-25" testId="rs-c" />,
     );
-    const el = container.querySelector("[data-testid='rs-c']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-c']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("opacity-25");
   });
 
   it("aria-hidden true (decorative)", () => {
     const { container } = render(<RigStamp text="X" testId="rs-a" />);
-    const el = container.querySelector("[data-testid='rs-a']") as HTMLElement;
+    const el = container.querySelector("[data-testid='rs-a']");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.getAttribute("aria-hidden")).toBe("true");
   });
 });

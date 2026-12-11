@@ -12,7 +12,7 @@ export interface FleetRollupRow {
   activityState: "active" | "idle" | "attention" | "blocked" | "degraded";
   lifecycleState: string | null;
   attentionReason: string | null;
-  lastUpdate: string;
+  lastUpdate: string | null;
   /** v0.1.12-style label or "head" / "unknown". */
   cliVersionLabel: string;
   cliCapabilityStatus: "available" | "unavailable" | "unknown";
@@ -184,7 +184,7 @@ export class MissionControlFleetCliCapability {
     activityState: FleetRollupRow["activityState"];
     lifecycleState: string | null;
     attentionReason: string | null;
-    lastUpdate: string;
+    lastUpdate: string | null;
   } {
     const ownedSessions = this.queueItems.fleetRigQueueRows(rigName, RIG_ROWS_LIMIT);
 
@@ -196,7 +196,7 @@ export class MissionControlFleetCliCapability {
         lastUpdate: this.now().toISOString(),
       };
     }
-    const lastUpdate = (ownedSessions[0]!.updatedAt?.text ?? null) as string;
+    const lastUpdate = ownedSessions[0]!.updatedAt?.text ?? null;
     const hasInProgress = ownedSessions.some((q) => q.state === "in-progress");
     const hasBlocked = ownedSessions.some((q) => q.state === "blocked");
     const hasFailed = ownedSessions.some((q) =>

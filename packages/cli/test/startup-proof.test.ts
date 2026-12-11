@@ -1,3 +1,4 @@
+import { must } from "./helpers/must.js";
 import { fakeCredentialProtection } from "../../daemon/test/helpers/xow7-protection.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { chmodSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
@@ -87,8 +88,10 @@ describe("rig startup-proof", () => {
     expect(fetchImpl).toHaveBeenCalledWith("http://127.0.0.1:7433/api/activity/hooks", expect.objectContaining({
       method: "POST",
     }));
-    expect(new Headers((fetchImpl.mock.calls[0]?.[1] as RequestInit).headers).has("authorization")).toBe(false);
-    const body: unknown = JSON.parse((fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string);
+    const init = must(must(fetchImpl.mock.calls[0], "fetch call")[1], "request options");
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
+    if (typeof init.body !== "string") throw new Error("Expected JSON request body");
+    const body: unknown = JSON.parse(init.body);
     expect(body).toMatchObject({
       eventFamily: "startup_proof",
       sessionName: "dev-qa@test-rig",

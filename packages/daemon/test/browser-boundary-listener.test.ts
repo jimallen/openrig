@@ -177,7 +177,7 @@ describe("real request constructors against the real route table on a real liste
     const ok = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${port}` }));
     await expect(ok.healthFindings(5)).resolves.toBeDefined();
     const named = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } }));
-    const err = await named.healthFindings(5).then(() => null, (e: Error) => e.message);
+    const err = await named.healthFindings(5).then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)));
     console.log(`TUI-READ-REFUSAL ${err ?? "no refusal (Host override not honoured)"}`);
     if (err) expect(err).toContain("OPENRIG_ALLOWED_HOSTS");
   });

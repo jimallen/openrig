@@ -12,7 +12,8 @@ describe("SectionHeader (Phase 1 primitive)", () => {
 
   it("applies canonical eyebrow classes", () => {
     const { container } = render(<SectionHeader>X</SectionHeader>);
-    const el = container.querySelector("header") as HTMLElement;
+    const el = container.querySelector("header");
+    if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");
     expect(el.className).toContain("font-mono");
     expect(el.className).toContain("text-[10px]");
     expect(el.className).toContain("uppercase");

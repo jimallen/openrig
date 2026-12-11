@@ -202,13 +202,13 @@ function isMapping(value: unknown): value is Record<string, unknown> {
 /**
  * Pod-aware RigSpec validator. Canonical contract for the AgentSpec reboot.
  */
-export class RigSpecSchema {
+export const RigSpecSchema = {
   /**
    * Validate a parsed rig spec object. Collects all errors.
    * @param raw - parsed YAML object
    * @returns validation result
    */
-  static validate(raw: unknown, opts?: { externalQualifiedIds?: Iterable<string> | undefined }): ValidationResult {
+  validate(raw: unknown, opts?: { externalQualifiedIds?: Iterable<string> | undefined }): ValidationResult {
     const errors: string[] = [];
     // OPR.0.5.3.3 — fail-open advisories (never affect `valid`); e.g. alias-form model pins.
     const advisories: string[] = [];
@@ -357,14 +357,14 @@ export class RigSpecSchema {
     }
 
     return { valid: errors.length === 0, errors, ...(advisories.length ? { advisories } : {}) };
-  }
+  },
 
   /**
    * Normalize a validated rig spec into the canonical typed shape.
    * @param raw - parsed YAML object (must pass validation first)
    * @returns normalized RigSpec
    */
-  static normalize(raw: Record<string, unknown>): RigSpec {
+  normalize(raw: Record<string, unknown>): RigSpec {
     const pods = (raw["pods"] as Record<string, unknown>[]).map(normalizePod);
     const edges = Array.isArray(raw["edges"])
       ? (raw["edges"] as Record<string, unknown>[]).map((e) => ({
@@ -395,19 +395,19 @@ export class RigSpecSchema {
       edges,
       ...(raw["hosts"] !== undefined ? { hosts: normalizeRigSpecHosts(raw["hosts"]) } : {}),
     };
-  }
+  },
 
   /** Validate only a RigSpec workspace block through the canonical schema. */
-  static validateWorkspace(raw: unknown): ValidationResult {
+  validateWorkspace(raw: unknown): ValidationResult {
     const errors = validateWorkspaceBlock(raw, "workspace");
     return { valid: errors.length === 0, errors };
-  }
+  },
 
   /** Normalize only a validated RigSpec workspace block. */
-  static normalizeWorkspace(raw: unknown): WorkspaceSpec | undefined {
+  normalizeWorkspace(raw: unknown): WorkspaceSpec | undefined {
     return normalizeWorkspaceBlock(raw);
-  }
-}
+  },
+};
 
 /** PL-007 Workspace Primitive — validate the optional rig-level workspace
  *  block. Required: workspace_root (non-empty string), repos (array of
@@ -1564,8 +1564,8 @@ const LEGACY_KNOWN_RUNTIMES = new Set(["claude-code", "codex", "pi", "agy"]);
 const LEGACY_KNOWN_RESTORE_POLICIES = new Set(["resume_if_possible", "relaunch_fresh", "checkpoint_only"]);
 const LEGACY_KNOWN_EDGE_KINDS = new Set(["delegates_to", "spawned_by", "can_observe"]);
 
-export class LegacyRigSpecSchema {
-  static validate(raw: unknown): ValidationResult {
+export const LegacyRigSpecSchema = {
+  validate(raw: unknown): ValidationResult {
     const errors: string[] = [];
     // OPR.0.5.3.3 (r2 HIGH-1): the legacy auto-detected path must ALSO surface alias-pin
     // advisories — fail-open, never affecting valid/errors (the pod-aware path already does).
@@ -1671,9 +1671,9 @@ export class LegacyRigSpecSchema {
     }
 
     return { valid: errors.length === 0, errors, ...(advisories.length ? { advisories } : {}) };
-  }
+  },
 
-  static normalize(raw: unknown): LegacyRigSpec {
+  normalize(raw: unknown): LegacyRigSpec {
     const result = this.validate(raw);
     if (!result.valid) {
       throw new Error(`RigSpec validation failed: ${result.errors.join("; ")}`);
@@ -1709,5 +1709,5 @@ export class LegacyRigSpecSchema {
       nodes,
       edges,
     };
-  }
-}
+  },
+};
