@@ -46,12 +46,13 @@ Node `^22 || ^24 || ^26`, a working `tmux`, and Python 3.11 or later with `venv`
 git clone https://github.com/mvschwarz/openrig.git
 cd openrig
 npm ci                 # exactly what package-lock.json records
+node scripts/run-python-lint.mjs --setup  # once per fresh worktree, with network access
 npm run build          # all workspaces
 npm test               # repo checks + daemon, cli, tui, ui test suites
 npm run lint           # typechecks, ESLint, ShellCheck, and strict Python checks
 ```
 
-The Python lint gate provisions the hash-locked `dev` and `lint` dependency groups in `.cache/python-lint` on its first run, downloading wheels from PyPI. The first run needs network access. To set it up separately, run `node scripts/run-python-lint.mjs --setup`.
+The explicit setup command downloads hash-locked Python wheels from PyPI into the worktree cache and provisions the `dev` and `lint` dependency groups. Run it once per fresh worktree and again after the Python lock changes. Ordinary lint and repository checks use the cached wheels offline and fail with the setup command if the cache is missing or stale.
 
 The shell gate downloads the official pinned ShellCheck 0.11.0 binary on its first run,
 checks its release archive and executable hashes, and caches it under `node_modules/.cache`.

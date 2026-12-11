@@ -40,11 +40,48 @@ function runGate(wt, logs, envExtra = {}, workers = "6") {
   });
 }
 
+test("run-merge-gate runs Python wheel setup before lint and stops on setup failure", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-python-setup-stage-"));
+  try {
+    const { wt, logs } = makeFixtureRepo(root);
+    const result = runGate(wt, logs, {
+      MERGE_GATE_BUILD_CMD: "echo build-ok",
+      MERGE_GATE_PYTHON_SETUP_CMD: "echo setup-failed; exit 7",
+      MERGE_GATE_LINT_CMD: "echo lint-should-not-run",
+      MERGE_GATE_TEST_REPO_CMD: "true",
+      MERGE_GATE_DAEMON_CMD: 'echo "✓ test/sample-census.test.ts (1 test) 5ms"',
+      MERGE_GATE_CLI_CMD: "true",
+      MERGE_GATE_TUI_CMD: "true",
+    });
+    assert.equal(result.status, 7, result.stdout + result.stderr);
+    assert.match(result.stdout, /python-setup exit=7/);
+    assert.match(readFileSync(join(logs, "python-setup.log"), "utf8"), /setup-failed/);
+    assert.equal(existsSync(join(logs, "lint.log")), false);
+    assert.equal(existsSync(join(logs, "test-repo.log")), false);
+    const marker = join(root, "setup-complete");
+    const success = runGate(wt, join(root, "success"), {
+      MERGE_GATE_BUILD_CMD: "true",
+      MERGE_GATE_PYTHON_SETUP_CMD: `touch "${marker}"`,
+      MERGE_GATE_LINT_CMD: `test -f "${marker}"`,
+      MERGE_GATE_TEST_REPO_CMD: "true",
+      MERGE_GATE_DAEMON_CMD: 'echo "✓ test/sample-census.test.ts (1 test) 5ms"',
+      MERGE_GATE_CLI_CMD: "true",
+      MERGE_GATE_TUI_CMD: "true",
+    });
+    assert.equal(success.status, 0, success.stdout + success.stderr);
+    assert.match(success.stdout, /python-setup exit=0/);
+    assert.match(success.stdout, /lint exit=0/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("run-merge-gate fails fast on build or lint failure without starting test suites", () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-bnxp-ff-"));
   try {
     const { wt, logs } = makeFixtureRepo(root);
     const rBuild = runGate(wt, logs, {
+      MERGE_GATE_PYTHON_SETUP_CMD: "true",
       MERGE_GATE_BUILD_CMD: "echo build-boom; exit 2",
       MERGE_GATE_LINT_CMD: "echo lint-should-not-run",
       MERGE_GATE_TEST_REPO_CMD: "echo repo-should-not-run",
@@ -59,6 +96,7 @@ test("run-merge-gate fails fast on build or lint failure without starting test s
 
     const logs2 = join(root, "logs2");
     const rLint = runGate(wt, logs2, {
+      MERGE_GATE_PYTHON_SETUP_CMD: "true",
       MERGE_GATE_BUILD_CMD: "echo build-ok",
       MERGE_GATE_LINT_CMD: "echo lint-boom; exit 3",
       MERGE_GATE_TEST_REPO_CMD: "echo repo-should-not-run",
@@ -85,6 +123,7 @@ test("run-merge-gate runs test-repo serially before parallel cli+tui, finishes a
       "OPENRIG_bad.name": "dot-leak",
       "RIGGED_bad-name": "dash-leak",
       RIGGED_Port: "9999",
+      MERGE_GATE_PYTHON_SETUP_CMD: "true",
       MERGE_GATE_BUILD_CMD: "echo build-ok",
       MERGE_GATE_LINT_CMD: "echo lint-ok",
       MERGE_GATE_TEST_REPO_CMD: `sleep 0.15; touch "${marker}"; echo repo-done`,
@@ -113,8 +152,9 @@ test("run-merge-gate rejects whitespace-only overrides, checks distinct census S
     const { wt, logs } = makeFixtureRepo(root, ["alpha-census.test.ts", "beta-census.test.ts"]);
 
     // F2: whitespace-only overrides on repo, CLI, or TUI MUST fail closed (exit 2), never exit 0!
-    for (const varName of ["MERGE_GATE_TEST_REPO_CMD", "MERGE_GATE_CLI_CMD", "MERGE_GATE_TUI_CMD"]) {
+    for (const varName of ["MERGE_GATE_PYTHON_SETUP_CMD", "MERGE_GATE_TEST_REPO_CMD", "MERGE_GATE_CLI_CMD", "MERGE_GATE_TUI_CMD"]) {
       const rWs = runGate(wt, join(root, `logs-${varName}`), {
+        MERGE_GATE_PYTHON_SETUP_CMD: "true",
         MERGE_GATE_BUILD_CMD: "true",
         MERGE_GATE_LINT_CMD: "true",
         [varName]: "   \t  ",
@@ -125,6 +165,7 @@ test("run-merge-gate rejects whitespace-only overrides, checks distinct census S
 
     // F3: 2 duplicate lines for alpha-census.test.ts with beta-census.test.ts missing MUST fail closed!
     const rDupCensus = runGate(wt, logs, {
+      MERGE_GATE_PYTHON_SETUP_CMD: "true",
       MERGE_GATE_BUILD_CMD: "true",
       MERGE_GATE_LINT_CMD: "true",
       MERGE_GATE_TEST_REPO_CMD: "true",
@@ -148,6 +189,7 @@ test("run-merge-gate rejects whitespace-only overrides, checks distinct census S
       wt,
       join(root, "logs1"),
       {
+        MERGE_GATE_PYTHON_SETUP_CMD: "true",
         MERGE_GATE_BUILD_CMD: "true",
         MERGE_GATE_LINT_CMD: "true",
         MERGE_GATE_TEST_REPO_CMD: "true",
@@ -180,6 +222,7 @@ test("run-merge-gate strips ANSI color codes when matching census lines and forc
     const { wt, logs } = makeFixtureRepo(root, ["alpha-census.test.ts"]);
     const res = runGate(wt, logs, {
       FORCE_COLOR: "1",
+      MERGE_GATE_PYTHON_SETUP_CMD: "true",
       MERGE_GATE_BUILD_CMD: "true",
       MERGE_GATE_LINT_CMD: "true",
       MERGE_GATE_TEST_REPO_CMD: "true",
@@ -209,6 +252,7 @@ test("run-merge-gate census set comparison uses LC_ALL=C so UTF-8 locale collati
     const res = runGate(wt, logs, {
       LC_ALL: "en_US.UTF-8",
       LANG: "en_US.UTF-8",
+      MERGE_GATE_PYTHON_SETUP_CMD: "true",
       MERGE_GATE_BUILD_CMD: "true",
       MERGE_GATE_LINT_CMD: "true",
       MERGE_GATE_TEST_REPO_CMD: "true",
@@ -310,6 +354,7 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
         env: {
           PATH: `${defaultBin}:${process.env.PATH ?? ""}`,
           HOME: process.env.HOME ?? "",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
           MERGE_GATE_TEST_REPO_CMD: "true",
@@ -353,6 +398,7 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
         env: {
           PATH: `${optInBin}:${process.env.PATH ?? ""}`,
           HOME: process.env.HOME ?? "",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
           MERGE_GATE_TEST_REPO_CMD: "true",
@@ -393,6 +439,7 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
           PATH: `${arteryBin}:${process.env.PATH ?? ""}`,
           HOME: process.env.HOME ?? "",
           MERGE_GATE_REACH_ONLY: "1",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
           MERGE_GATE_TEST_REPO_CMD: "true",
@@ -445,6 +492,7 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
           env: {
             PATH: `${nBin}:${process.env.PATH ?? ""}`,
             HOME: process.env.HOME ?? "",
+            MERGE_GATE_PYTHON_SETUP_CMD: "true",
             MERGE_GATE_BUILD_CMD: "true",
             MERGE_GATE_LINT_CMD: "true",
             MERGE_GATE_TEST_REPO_CMD: "true",
@@ -511,6 +559,7 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
         env: {
           PATH: `${binA}:${process.env.PATH ?? ""}`,
           HOME: process.env.HOME ?? "",
+          MERGE_GATE_PYTHON_SETUP_CMD: "true",
           MERGE_GATE_BUILD_CMD: "true",
           MERGE_GATE_LINT_CMD: "true",
           MERGE_GATE_TEST_REPO_CMD: "true",
@@ -573,6 +622,7 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
           env: {
             PATH: `${binB}:${process.env.PATH ?? ""}`,
             HOME: process.env.HOME ?? "",
+            MERGE_GATE_PYTHON_SETUP_CMD: "true",
             MERGE_GATE_BUILD_CMD: "true",
             MERGE_GATE_LINT_CMD: "true",
             MERGE_GATE_TEST_REPO_CMD: "true",

@@ -5,7 +5,7 @@
 #   1. Run each lint/typecheck once (`npm run lint` already executes typecheck:prep, all 4
 #      package tsc --noEmit checks, all 4 test typechecks, ESLint, and Python checks — no duplicate
 #      post-lint re-runs).
-#   2. Fail fast ONLY on setup stages (build, lint). Test stages (test-repo, suite-daemon,
+#   2. Fail fast ONLY on setup stages (build, Python wheel setup, lint). Test stages (test-repo, suite-daemon,
 #      suite-cli, suite-tui) ALWAYS run to completion so the CoS sees the full failure list.
 #   3. Run test-repo SERIALLY before CLI/TUI (build-testbed-cli-pack.test.mjs inside
 #      test:repo invokes build-package.sh and rewrites dist/); run ONLY suite-cli and
@@ -100,6 +100,7 @@ else
 fi
 
 BUILD_CMD="$(resolve_cmd MERGE_GATE_BUILD_CMD "npm run build")" || exit $?
+PYTHON_SETUP_CMD="$(resolve_cmd MERGE_GATE_PYTHON_SETUP_CMD "node scripts/run-python-lint.mjs --setup")" || exit $?
 # workspaces-uhju: Stage 1 (npm run build) just built packages/daemon, so the gate's default
 # lint and test-repo stages skip the duplicate daemon builds while running the exact same checks.
 # run-typechecks.mjs owns the authoritative tsconfig list; when WORKERS >= 4 raise ESLint's
@@ -255,7 +256,20 @@ if [[ "${rc_build}" -ne 0 ]]; then
   exit "${rc_build}"
 fi
 
-# Setup stage 2: lint (fail-fast; covers all package/test typechecks, ESLint, ShellCheck, and Python checks)
+# Setup stage 2: prime the hash-locked Python wheelhouse before offline checks.
+run_scrubbed "${PYTHON_SETUP_CMD}" > "${D}/python-setup.log" 2>&1
+rc_python_setup=$?
+timestamp=$(date -u +%TZ)
+load=$(load1)
+echo "python-setup exit=${rc_python_setup}  ${timestamp}  load ${load}"
+log_tail=$(tail -4 "${D}/python-setup.log")
+printf '%s\n' "${log_tail}" | cut -c1-220
+if [[ "${rc_python_setup}" -ne 0 ]]; then
+  print_head_after
+  exit "${rc_python_setup}"
+fi
+
+# Setup stage 3: lint (fail-fast; covers all package/test typechecks, ESLint, ShellCheck, and Python checks)
 run_scrubbed "${LINT_CMD}" > "${D}/lint.log" 2>&1
 rc_lint=$?
 timestamp=$(date -u +%TZ)

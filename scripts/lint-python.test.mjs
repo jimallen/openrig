@@ -5,10 +5,32 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { pythonLintEnvironment } from "./python-lint-env.mjs";
 
-const gate = resolve("scripts/lint-python.mjs");
+// Every subprocess uses a private tool root; the checkout wheelhouse is read only.
+const toolsRoot = mkdtempSync(join(tmpdir(), "python-gate-tools-"));
+after(() => rmSync(toolsRoot, { recursive: true, force: true }));
+const checkoutWheels = resolve(".cache/python-lint-wheels");
+try {
+  assert.ok(existsSync(join(checkoutWheels, ".openrig-lock-sha256")),
+    "Python lint wheel cache is missing; run node scripts/run-python-lint.mjs --setup");
+  mkdirSync(join(toolsRoot, "scripts"));
+  mkdirSync(join(toolsRoot, ".cache"));
+  for (const name of ["lint-python.mjs", "python-lint-env.mjs", "run-python-lint.mjs"]) {
+    copyFileSync(resolve("scripts", name), join(toolsRoot, "scripts", name));
+  }
+  copyFileSync(resolve("pyproject.toml"), join(toolsRoot, "pyproject.toml"));
+  cpSync(checkoutWheels, join(toolsRoot, ".cache/python-lint-wheels"), { recursive: true });
+  // Ordinary preparation refuses a stale lock and never refreshes it.
+  const prepare = spawnSync(process.execPath, ["--input-type=module", "-e", 'import { preparePythonLint } from "./scripts/python-lint-env.mjs"; preparePythonLint();'],
+    { cwd: toolsRoot, encoding: "utf8", timeout: 180_000 });
+  assert.equal(prepare.status, 0, prepare.stdout + prepare.stderr);
+} catch (error) {
+  rmSync(toolsRoot, { recursive: true, force: true });
+  throw error;
+}
+const gate = join(toolsRoot, "scripts/lint-python.mjs");
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "python-gate-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -100,7 +122,7 @@ test("Python gate fails closed when there are no tracked Python files", (t) => {
 
 test("Python lint bootstrap fails closed with its setup command when Python is missing", (t) => {
   const f = fixture(t);
-  const wrapper = resolve("scripts/run-python-lint.mjs");
+  const wrapper = join(toolsRoot, "scripts/run-python-lint.mjs");
   const result = spawnSync(process.execPath, [wrapper], { cwd: f.root, env: { ...process.env, PATH: f.root }, encoding: "utf8" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /node scripts\/run-python-lint\.mjs --setup/);
@@ -109,7 +131,7 @@ test("Python lint bootstrap fails closed with its setup command when Python is m
 const forbiddenVariables = [
   "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "PYTHONSTARTUP", "PYTHONSAFEPATH",
   "PYRIGHT_PYTHON_CACHE_DIR", "PYRIGHT_PYTHON_DEBUG", "PYRIGHT_PYTHON_ENV_DIR",
-  "PYRIGHT_PYTHON_FORCE_VERSION", "PYRIGHT_PYTHON_GLOBAL_NODE", "PYRIGHT_PYTHON_IGNORE_WARNINGS",
+  "PYRIGHT_PYTHON_FORCE_VERSION", "PYRIGHT_PYTHON_GLOBAL_NODE",
   "PYRIGHT_PYTHON_NODEJS_WHEEL", "PYRIGHT_PYTHON_NODE_VERSION", "PYRIGHT_PYTHON_PYLANCE_VERSION",
   "PYRIGHT_PYTHON_USE_BUNDLED_PYRIGHT", "PYRIGHT_PYTHON_VERBOSE", "PYRIGHT_TMPDIR",
   "MYPYPATH", "MYPY_ALT_LIB_PATH", "MYPY_CACHE_DIR", "MYPY_CONFIG_FILE_DIR",
@@ -120,6 +142,23 @@ const forbiddenVariables = [
 for (const name of forbiddenVariables) test(`Python lint strips ${name}`, () => {
   const env = pythonLintEnvironment({ [name]: "untrusted" });
   assert.equal(env[name], undefined);
+});
+
+test("Python lint disables only Pyright's wrapper update check", () => {
+  const env = pythonLintEnvironment({ PYRIGHT_PYTHON_IGNORE_WARNINGS: "0" });
+  assert.equal(env.PYRIGHT_PYTHON_IGNORE_WARNINGS, "1");
+});
+
+test("Python lint still fails on Pyright diagnostic warnings", (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.root, "pyrightconfig.json"), JSON.stringify({
+    typeCheckingMode: "strict", pythonVersion: "3.9", include: ["plain.py"], reportUnnecessaryIsInstance: "warning",
+  }));
+  f.write("plain.py", "def check(value: str) -> bool:\n    return isinstance(value, str)\n");
+  f.track("plain.py");
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /warning:.*reportUnnecessaryIsInstance/i);
 });
 
 test("Python lint ignores a foreign mypy module and a forced Pyright version", (t) => {
@@ -164,7 +203,7 @@ test("hash-locked setup repairs a modified executable and refuses altered hashes
   const config = readFileSync(resolve("pyproject.toml"), "utf8");
   writeFileSync(join(root, "pyproject.toml"), config);
   mkdirSync(join(root, ".cache"));
-  cpSync(resolve(".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
+  cpSync(join(toolsRoot, ".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
   const python = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
   assert.ok(python, "Python 3.11+ is required for the setup fixture");
   const pathBin = join(root, "path-bin");
@@ -213,10 +252,111 @@ with record_path.open("w", newline="", encoding="utf-8") as output:
   assert.match(result.stdout + result.stderr, /lock changed/i);
 });
 
+test("a changed lock cannot make the test suite refresh its checkout wheel cache", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-test-isolation-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, ".cache"));
+  for (const name of ["lint-python.test.mjs", "lint-python.mjs", "python-lint-env.mjs", "run-python-lint.mjs"]) {
+    copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  }
+  const config = readFileSync(resolve("pyproject.toml"), "utf8");
+  const changed = config.replace(/("[a-f0-9]{64}")/, "$1, $1");
+  assert.notEqual(changed, config);
+  writeFileSync(join(root, "pyproject.toml"), changed);
+  const cache = join(root, ".cache/python-lint-wheels");
+  cpSync(checkoutWheels, cache, { recursive: true });
+  const fingerprint = () => readdirSync(cache).sort().map((name) => [name, createHash("sha256").update(readFileSync(join(cache, name))).digest("hex")]);
+  const before = fingerprint();
+  // A local index lets the old, unsafe test refresh successfully: no public network is used.
+  const index = join(root, "index");
+  mkdirSync(index);
+  for (const wheel of readdirSync(cache).filter((name) => name.endsWith(".whl"))) {
+    const directory = join(index, wheel.split("-")[0].replace(/[-_.]+/g, "-").toLowerCase());
+    mkdirSync(directory, { recursive: true });
+    appendFileSync(join(directory, "index.html"), `<a href="${pathToFileURL(join(cache, wheel)).href}">${wheel}</a>\n`);
+  }
+  const provider = join(root, "scripts/python-lint-env.mjs");
+  const original = readFileSync(provider, "utf8");
+  const local = original.replace("https://pypi.org/simple", pathToFileURL(index + "/").href);
+  assert.notEqual(local, original);
+  writeFileSync(provider, local);
+  const childEnv = { ...process.env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ["--test", "--test-name-pattern=a primed checkout supplies", "scripts/lint-python.test.mjs"],
+    { cwd: root, env: childEnv, encoding: "utf8", timeout: 240_000 });
+  assert.notEqual(result.status, 0, `a stale lock must be refused: ${result.stdout}${result.stderr}`);
+  assert.match(result.stdout + result.stderr, /lock changed/i);
+  assert.deepEqual(fingerprint(), before, "a test run must not modify the checkout wheel cache");
+});
+
+test("ordinary Python installs use only the verified offline wheelhouse", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-offline-commands-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, ".cache"));
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  copyFileSync(resolve("pyproject.toml"), join(root, "pyproject.toml"));
+  const cache = join(root, ".cache/python-lint-wheels");
+  cpSync(join(toolsRoot, ".cache/python-lint-wheels"), cache, { recursive: true });
+  const calls = join(root, "pip-calls.jsonl");
+  const probe = String.raw`
+original_run = subprocess.run
+def recording_run(args, *positional, **kwargs):
+    if "-m" in args and "pip" in args:
+        if "download" in args:
+            raise RuntimeError("ordinary lint must not download")
+        if "install" in args:
+            if "--no-index" not in args or "--find-links" not in args:
+                raise RuntimeError("ordinary pip install must use --no-index and --find-links")
+            if pathlib.Path(args[args.index("--find-links") + 1]) != wheelhouse:
+                raise RuntimeError("ordinary pip install must use the verified wheelhouse")
+            with pathlib.Path(PIP_CALLS_PATH).open("a", encoding="utf-8") as log:
+                log.write(json.dumps(args) + "\n")
+    return original_run(args, *positional, **kwargs)
+subprocess.run = recording_run
+`;
+  const provider = join(root, "scripts/python-lint-env.mjs");
+  const original = readFileSync(provider, "utf8");
+  const injection = 'with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=env) as locked:';
+  assert.ok(original.includes(injection));
+  writeFileSync(provider, original.replace(injection, `PIP_CALLS_PATH = ${JSON.stringify(calls)}\n${probe}\n${injection}`));
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", 'import { preparePythonLint } from "./scripts/python-lint-env.mjs"; preparePythonLint();'],
+    { cwd: root, encoding: "utf8", timeout: 180_000 });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const observed = readFileSync(calls, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.ok(observed.length >= 2, "expected the wheel check and installation");
+  assert.ok(observed.some((args) => args.includes("--dry-run")));
+  assert.ok(observed.some((args) => !args.includes("--dry-run")));
+});
+
+test("an ordinary run refuses an empty cache without fetching", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-empty-wheel-cache-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  copyFileSync(resolve("pyproject.toml"), join(root, "pyproject.toml"));
+  const index = join(root, "index");
+  mkdirSync(index);
+  const wheels = join(toolsRoot, ".cache/python-lint-wheels");
+  for (const wheel of readdirSync(wheels).filter((name) => name.endsWith(".whl"))) {
+    const directory = join(index, wheel.split("-")[0].replace(/[-_.]+/g, "-").toLowerCase());
+    mkdirSync(directory, { recursive: true });
+    appendFileSync(join(directory, "index.html"), `<a href="${pathToFileURL(join(wheels, wheel)).href}">${wheel}</a>\n`);
+  }
+  const provider = join(root, "scripts/python-lint-env.mjs");
+  const original = readFileSync(provider, "utf8");
+  const local = original.replace("https://pypi.org/simple", pathToFileURL(index + "/").href);
+  assert.notEqual(local, original);
+  writeFileSync(provider, local);
+  const result = spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs")], { cwd: root, encoding: "utf8", timeout: 180_000 });
+  assert.equal(existsSync(join(root, ".cache/python-lint-wheels")), false, "an ordinary run must not populate the wheel cache");
+  assert.notEqual(result.status, 0, "an ordinary empty-cache run must refuse before fetching");
+  assert.match(result.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+});
+
 test("a primed checkout supplies hash-locked wheels to a fresh offline setup", (t) => {
-  const prime = spawnSync(process.execPath, [resolve("scripts/run-python-lint.mjs"), "--setup"], { encoding: "utf8", timeout: 180_000 });
-  assert.equal(prime.status, 0, prime.stdout + prime.stderr);
-  const wheelhouse = resolve(".cache/python-lint-wheels");
+  const wheelhouse = join(toolsRoot, ".cache/python-lint-wheels");
   assert.ok(existsSync(wheelhouse), "setup must retain the verified wheel cache for offline reuse");
   const root = mkdtempSync(join(tmpdir(), "python-offline-setup-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -236,6 +376,8 @@ test("a primed checkout supplies hash-locked wheels to a fresh offline setup", (
   const corrupted = run();
   assert.notEqual(corrupted.status, 0);
   assert.match(corrupted.stdout + corrupted.stderr, /do not match the hashes/);
+  assert.match(corrupted.stdout + corrupted.stderr, /\.cache\/python-lint-wheels/);
+  assert.match(corrupted.stdout + corrupted.stderr, /run node scripts\/run-python-lint\.mjs --setup/);
   rmSync(join(root, ".cache/python-lint"), { recursive: true, force: true });
   rmSync(join(root, ".cache/python-lint-wheels"), { recursive: true, force: true });
   const empty = run();
@@ -252,7 +394,7 @@ test("a changed wheel lock requires explicit setup and failed refresh preserves 
   const config = readFileSync(resolve("pyproject.toml"), "utf8");
   const configFile = join(root, "pyproject.toml");
   writeFileSync(configFile, config);
-  cpSync(resolve(".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
+  cpSync(join(toolsRoot, ".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
   const env = { ...process.env, HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9", ALL_PROXY: "http://127.0.0.1:9", NO_PROXY: "", no_proxy: "" };
   const run = (args = []) => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), ...args], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
   let result = run(["--setup"]);
@@ -289,6 +431,18 @@ test("a changed wheel lock requires explicit setup and failed refresh preserves 
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /injected refresh failure after download/);
   assert.deepEqual(fingerprint(), before, "failed refresh must preserve every cached byte");
+  result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /lock changed/i);
+
+  // Fail after the old wheelhouse was moved aside, at the new-cache rename.
+  const swap = "                os.replace(fresh, wheelhouse)";
+  assert.ok(local.includes(swap));
+  writeFileSync(provider, local.replace(swap, '                raise OSError("injected wheelhouse swap failure")'));
+  result = run(["--setup"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /injected wheelhouse swap failure/);
+  assert.deepEqual(fingerprint(), before, "a failed swap must restore every cached byte");
   result = run();
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /lock changed/i);

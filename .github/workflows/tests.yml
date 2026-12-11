@@ -64,6 +64,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - run: node scripts/run-python-lint.mjs --setup
       - run: npm run lint
 
   repo-checks:
@@ -81,6 +82,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - run: node scripts/run-python-lint.mjs --setup
       - run: npm run test:repo
 
   package-tests:

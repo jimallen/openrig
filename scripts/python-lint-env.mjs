@@ -20,6 +20,8 @@ export function pythonLintEnvironment(source = process.env) {
   env.PIP_CONFIG_FILE = process.platform === "win32" ? "NUL" : "/dev/null";
   env.PYTHONNOUSERSITE = "1";
   env.PYTHONDONTWRITEBYTECODE = "1";
+  // The Python wrapper's version-notice check calls PyPI; checker diagnostics remain enabled.
+  env.PYRIGHT_PYTHON_IGNORE_WARNINGS = "1";
   env.VIRTUAL_ENV = envPath;
   env.PATH = [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(delimiter);
   return env;
@@ -39,6 +41,17 @@ if not lock or any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-
 normalized = [re.sub(r"[-_.]+", "-", item.split("==", 1)[0]).lower() for item in lock]
 if len(normalized) != len(set(normalized)):
     raise SystemExit("Python lint lock has duplicate distribution names")
+# Never provision or refresh a wheelhouse during an ordinary check.
+lock_digest = hashlib.sha256(json.dumps(lock, sort_keys=True).encode("utf-8")).hexdigest()
+wheelhouse = root / ".cache" / "python-lint-wheels"
+wheel_stamp = wheelhouse / ".openrig-lock-sha256"
+cached_lock = wheel_stamp.read_text(encoding="utf-8") if wheel_stamp.is_file() else None
+explicit_setup = sys.argv[2] == "setup"
+lock_changed = cached_lock is not None and cached_lock != lock_digest
+if cached_lock is None and not explicit_setup:
+    raise SystemExit("Python lint wheel cache is missing; run node scripts/run-python-lint.mjs --setup")
+if lock_changed and not explicit_setup:
+    raise SystemExit("Python lint lock changed; run node scripts/run-python-lint.mjs --setup")
 env = root / ".cache" / "python-lint"
 python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 if not python.exists():
@@ -67,17 +80,7 @@ def verified():
     return subprocess.run([str(python), "-I", "-B", "-c", check, *lock], check=False).returncode == 0
 executables = [python.parent / (name + (".exe" if sys.platform == "win32" else "")) for name in ("ruff", "pyright", "mypy")]
 stamp = env / ".openrig-lock-sha256"
-lock_digest = hashlib.sha256(json.dumps(lock, sort_keys=True).encode("utf-8")).hexdigest()
 installed_lock = stamp.read_text(encoding="utf-8") if stamp.is_file() else ""
-# Retain a checkout-local wheelhouse separately from the replaceable virtualenv.
-# A changed lock is refreshed only by the explicit setup command.
-wheelhouse = root / ".cache" / "python-lint-wheels"
-wheel_stamp = wheelhouse / ".openrig-lock-sha256"
-cached_lock = wheel_stamp.read_text(encoding="utf-8") if wheel_stamp.is_file() else None
-explicit_setup = sys.argv[2] == "setup"
-lock_changed = cached_lock is not None and cached_lock != lock_digest
-if lock_changed and not explicit_setup:
-    raise SystemExit("Python lint lock changed; run node scripts/run-python-lint.mjs --setup")
 requirements = "\n".join(requirement + " " + " ".join("--hash=sha256:" + digest for digest in hashes) for requirement, hashes in lock.items()) + "\n"
 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=env) as locked:
     locked.write(requirements)
@@ -117,7 +120,7 @@ with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=
                 raise
     else:
         if not check_wheels(wheelhouse):
-            raise SystemExit("Python lint wheel cache is incomplete or wheels do not match the hashes in the lock")
+            raise SystemExit("Python lint wheel cache is incomplete or wheels do not match the hashes in the lock; remove .cache/python-lint-wheels and run node scripts/run-python-lint.mjs --setup")
         install_if_needed(wheelhouse)
         stamp.write_text(lock_digest, encoding="utf-8")
 `;

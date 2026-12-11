@@ -436,6 +436,14 @@ Optional:
 - herdr for terminal workspaces showing the agents together
 - Docker for service-backed rigs and managed apps
 
+## Running checks
+
+For each fresh checkout or worktree, install the Node dependencies with `npm ci`, then run
+`node scripts/run-python-lint.mjs --setup` once with Python 3.11+ and network access. The setup downloads
+and verifies the pinned Python wheels. After setup, `npm run lint` and `npm run test:repo` use the local
+cache without fetching wheels. If the Python lock changes, rerun the setup command explicitly.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development workflow.
+
 ## Setup and Troubleshooting
 
 - `rig setup` attempts core machine preparation: it installs a missing Claude Code or Codex, checks hc (it does not install it: a missing hc fails the check with a pointer to https://herdr.dev/core/), and writes no tmux configuration. It installs Herdr by default on macOS and Linux; use `--no-herdr` if you decline it. On a Mac, the installing agent offers Ghostty once; accepting uses `rig setup --ghostty`, and declining leaves Terminal.app available. It reports what it tried and what actually succeeded. If something fails, it gives the local agent enough context to finish the job.
