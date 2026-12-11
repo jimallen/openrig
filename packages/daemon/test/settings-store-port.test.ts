@@ -30,8 +30,7 @@ function memoryFile(content: string | null = null, refusal?: CredentialFileRead 
   return { file, port };
 }
 
-const ENV = "OPENRIG_QUEUE_WAKE_RETRY_CAP";
-afterEach(() => { delete process.env[ENV]; });
+afterEach(() => { delete process.env["OPENRIG_QUEUE_WAKE_RETRY_CAP"]; });
 
 describe("workspaces-9z6: the ui.timezone default is the host zone the adapter supplies", () => {
   it("an unset key resolves to the zone the store was given, asked afresh on every resolve", () => {
@@ -66,7 +65,7 @@ describe("workspaces-6ul: SettingsStore reaches config.json only through its Set
     const env: Record<string, string | undefined> = {};
     const store = new SettingsStore(port, "/home/x/.openrig", env, NOOP_DIAGNOSTIC_SINK);
     expect(store.resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 5, source: "file" });
-    env[ENV] = "7";
+    env["OPENRIG_QUEUE_WAKE_RETRY_CAP"] = "7";
     expect(store.resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 7, source: "env" });
     expect(store.resolveOne("queue.wake_swap_grace_seconds")).toMatchObject({ value: 180, source: "default" });
     expect(store.resolveOne("topology.root").value).toBe("/home/x/.openrig/topology");
@@ -76,9 +75,9 @@ describe("workspaces-6ul: SettingsStore reaches config.json only through its Set
   // workspaces-ilu0, group C: the overrides come from the environment the store is handed; the process's own is never read.
   it("an override only in the process environment is not seen; one in the handed environment is", () => {
     const { port } = memoryFile(JSON.stringify({ queue: { wakeRetryCap: 5 } }));
-    process.env[ENV] = "9";
+    process.env["OPENRIG_QUEUE_WAKE_RETRY_CAP"] = "9";
     expect(new SettingsStore(port, "/h", {}, NOOP_DIAGNOSTIC_SINK).resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 5, source: "file" });
-    expect(new SettingsStore(port, "/h", { [ENV]: "7" }, NOOP_DIAGNOSTIC_SINK).resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 7, source: "env" });
+    expect(new SettingsStore(port, "/h", { ["OPENRIG_QUEUE_WAKE_RETRY_CAP"]: "7" }, NOOP_DIAGNOSTIC_SINK).resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 7, source: "env" });
   });
 
   it("the workspace root and a legacy-named override come from the handed environment", () => {
@@ -132,7 +131,7 @@ describe("workspaces-6ul: SettingsStore reaches config.json only through its Set
   });
 
   it("DEFAULT_SETTINGS resolves a key to its built-in default and reads nothing; a home-derived key has no default there", () => {
-    process.env[ENV] = "9";
+    process.env["OPENRIG_QUEUE_WAKE_RETRY_CAP"] = "9";
     expect(DEFAULT_SETTINGS.resolveOne("queue.wake_retry_cap")).toEqual({ value: 3, source: "default", defaultValue: 3 });
     expect(() => DEFAULT_SETTINGS.resolveOne("topology.root")).toThrow("topology.root has no default without an OpenRig home");
     expect(() => DEFAULT_SETTINGS.resolveOne("policies.claude_compaction.message_file_path")).toThrow(/no default without an OpenRig home/);

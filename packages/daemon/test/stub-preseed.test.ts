@@ -30,8 +30,9 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
 
   async function runnerOutput(home: string, launchId: string): Promise<string> {
     const cwd = temp();
-    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OPENRIG_HOME: join(cwd, "openrig-home") };
-    for (const key of ["OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_ACTIVITY_HOOK_TOKEN", "CLAUDE_CONFIG_DIR"]) delete env[key];
+    const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      !["OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_ACTIVITY_HOOK_TOKEN", "CLAUDE_CONFIG_DIR"].includes(key))),
+    HOME: home, OPENRIG_HOME: join(cwd, "openrig-home") };
     let out = "";
     child = execFile("node", ["--import", "tsx", RUNNER, "--session-name", "dev@rig", "--cwd", cwd, "--launch-id", launchId, "--posture", "floor"], { env });
     child.stdout?.on("data", (d) => { out += String(d); });

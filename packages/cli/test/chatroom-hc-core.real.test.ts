@@ -9,15 +9,24 @@ import { chatroomCommand, realHcDeps, type ChatroomHcDeps } from "../src/command
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
-import { mkHcTestRoot, hcServerUntilUp } from "../../daemon/test/helpers/hc-scratch.js";
+import { mkHcTestRoot, hcServerUntilUp, overlayProcessEnv, privateCoreEnv } from "../../daemon/test/helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 import { PrivateCoreGuard } from "../../daemon/test/helpers/private-core-guard.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
 // The four names the daemon never hands to a seat or to a core it starts (hc-seat.ts OPERATOR_SECRET_ENV_NAMES, restated here).
-const SECRETS = ["OPENRIG_AUTH_BEARER_TOKEN", "OPENRIG_TERMINAL_BEARER_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"];
+const SECRETS = ["OPENRIG_AUTH_BEARER_TOKEN", "OPENRIG_TERMINAL_BEARER_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"] as const;
 const SECRET_VALUE = (name: string): string => `w31-fake-${name.toLowerCase()}`;
+
+function restoreSecret(name: (typeof SECRETS)[number], value: string | undefined): void {
+  switch (name) {
+    case "OPENRIG_AUTH_BEARER_TOKEN": if (value === undefined) delete process.env["OPENRIG_AUTH_BEARER_TOKEN"]; else process.env["OPENRIG_AUTH_BEARER_TOKEN"] = value; break;
+    case "OPENRIG_TERMINAL_BEARER_TOKEN": if (value === undefined) delete process.env["OPENRIG_TERMINAL_BEARER_TOKEN"]; else process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = value; break;
+    case "SLACK_BOT_TOKEN": if (value === undefined) delete process.env["SLACK_BOT_TOKEN"]; else process.env["SLACK_BOT_TOKEN"] = value; break;
+    case "SLACK_APP_TOKEN": if (value === undefined) delete process.env["SLACK_APP_TOKEN"]; else process.env["SLACK_APP_TOKEN"] = value; break;
+  }
+}
 
 function lifecycle(port: number): StatusDeps {
   const state: DaemonState = { pid: 123, port, db: "t.sqlite", startedAt: "2026-04-01T00:00:00Z" };
@@ -45,50 +54,61 @@ function lifecycle(port: number): StatusDeps {
 describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core (private core)", () => {
   const root = mkHcTestRoot("crhc-");
   const envFile = join(root, "terminal-env.txt");
-  const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `w31${process.pid}`,
-    XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
-  };
+  const env = privateCoreEnv(root, "w31");
   /** The second core of the control row, under r2. */
-  const env2: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: join(root, "h2"), HC_SESSION: `w31c${process.pid}`,
-    XDG_CONFIG_HOME: join(root, "c2"), XDG_DATA_HOME: join(root, "d2"), XDG_STATE_HOME: join(root, "s2"), XDG_RUNTIME_DIR: join(root, "r2"),
-  };
+  const env2 = privateCoreEnv(root, "w31c", "2");
   // workspaces-djh: each guard reaps its core (serve, hold, terminal programs) if the worker dies before the core is stopped.
   const guard = new PrivateCoreGuard(env, root, "chatroom-hc-core.real", HC);
   const guard2 = new PrivateCoreGuard(env2, root, "chatroom-hc-core.real:control", HC);
-  const saved = { ...process.env };
+  let overlay: ReturnType<typeof overlayProcessEnv> | undefined;
+  const savedSecrets = new Map<(typeof SECRETS)[number], string | undefined>();
+  let armed = false;
   const socket = () => resolveHcSocket(env);
-  let server: http.Server;
+  let server: http.Server | undefined;
   let port: number;
 
   beforeAll(async () => {
+    expect(Object.keys(process.env).filter((key) => key.startsWith("HC_"))).toEqual([]);
     // Both cores' folders before arming: a guard arms only on a runtime dir that exists and resolves inside the root (workspaces-1lk).
     for (const d of ["h", "c", "d", "s", "r", "h2", "c2", "d2", "s2", "r2"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     // Before any core can start, and before process.env carries env: a watchdog inherits process.env, and one holding a core's
     // runtime dir would be selected by that core's guard.
     guard.arm();
+    armed = true;
     guard2.arm();
-    for (const k of Object.keys(process.env)) if (/^(HC_|XDG_)/.test(k) || k === "HOME") delete process.env[k];
-    Object.assign(process.env, env);
-    for (const name of SECRETS) process.env[name] = SECRET_VALUE(name);
+    overlay = overlayProcessEnv(env);
+    for (const name of SECRETS) {
+      savedSecrets.set(name, process.env[name]);
+      process.env[name] = SECRET_VALUE(name);
+    }
     server = http.createServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify([{ id: "rig-1", name: "my-rig", nodeCount: 1 }]));
     });
-    port = await new Promise<number>((resolve) => server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
+    const activeServer = server;
+    port = await new Promise<number>((resolve) => activeServer.listen(0, "127.0.0.1", () => {
+      const address = activeServer.address();
       resolve(typeof address === "object" && address ? address.port : 0);
     }));
   });
   afterAll(() => {
-    server.close();
-    spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
-    guard.releaseWhenStopped();  // a core not seen stopped keeps its guard, which reaps it when the worker exits
-    guard2.releaseWhenStopped();  // the control row stops its own core in its finally
-    for (const k of Object.keys(process.env)) delete process.env[k];
-    Object.assign(process.env, saved);
+    server?.close();
+    if (armed) {
+      spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
+      guard.releaseWhenStopped();  // a core not seen stopped keeps its guard, which reaps it when the worker exits
+      guard2.releaseWhenStopped();  // the control row stops its own core in its finally
+    }
+    for (const [name, value] of savedSecrets) restoreSecret(name, value);
+    overlay?.restore();
     rmSync(root, { recursive: true, force: true });
+    for (const [name, value] of savedSecrets) {
+      expect(process.env[name]).toBe(value);
+      expect(Object.hasOwn(process.env, name)).toBe(value !== undefined);
+    }
+    for (const [key, value] of overlay?.saved ?? []) {
+      expect(process.env[key]).toBe(value);
+      expect(Object.hasOwn(process.env, key)).toBe(value !== undefined);
+    }
   });
 
   // The program writes to a temporary name and renames it: `env > file` creates the file empty before `env` writes, and the tests poll for the

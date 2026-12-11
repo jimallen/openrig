@@ -110,16 +110,16 @@ function captureLog<T>(fn: () => Promise<T>): Promise<{ value: T; lines: string[
   })();
 }
 
-function mockTmuxForRestore(overrides?: Partial<{
+function mockTmuxForRestoreMembers(overrides?: Partial<{
   hasSession: boolean | (() => Promise<boolean>);
   paneCommand: string;
   paneContent: string;
-}>): TmuxAdapter {
+}>) {
   const hasSessionVal = overrides?.hasSession ?? true;
   const hasSessionFn = typeof hasSessionVal === "function"
     ? hasSessionVal
     : () => Promise.resolve(hasSessionVal);
-  return stubOf<TmuxAdapter>({
+  return {
     createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -134,7 +134,11 @@ function mockTmuxForRestore(overrides?: Partial<{
     listSessions: () => Promise.resolve([]),
     listWindows: () => Promise.resolve([]),
     listPanes: () => Promise.resolve([]),
-  });
+  };
+}
+
+function mockTmuxForRestore(overrides?: Parameters<typeof mockTmuxForRestoreMembers>[0]): TmuxAdapter {
+  return stubOf<TmuxAdapter>(mockTmuxForRestoreMembers(overrides));
 }
 
 function mockClaudeResumeReturning(result: ResumeResult): ClaudeResumeAdapter {
@@ -736,7 +740,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       // another. Codex returns failed for the third. We seed three nodes
       // sharing one snapshot.
       const tmux = stubOf<TmuxAdapter>({
-        ...mockTmuxForRestore({ hasSession: false }),
+        ...mockTmuxForRestoreMembers({ hasSession: false }),
         listPanes: vi.fn(() => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }])),
         getPanePid: vi.fn(() => Promise.resolve(1234)),
       });

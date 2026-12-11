@@ -229,10 +229,6 @@ export function projectionPath(home: string): string {
   return join(home, "gateway", "humans.generated.yaml");
 }
 
-/** @deprecated Historical spelling retained for readers of old records only.
- * Never a routing default: an address must resolve to an actual registry entity. */
-export const OPERATOR_HUMAN_DEFAULT_SLOT = "human-operator@kernel";
-
 const PROJECTION_HEADER =
   "# GENERATED FILE — DO NOT EDIT.\n" +
   "# Projection of the human fragments under gateway/humans/<entityId>.yaml.\n" +

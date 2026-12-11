@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -66,7 +67,7 @@ describe("o9o.66: the scenario scaffold's env is an allow-list", () => {
     const seat = seatNames(root);
     const saved = new Map(Object.keys(seat).map((k) => [k, process.env[k]]));
     Object.assign(process.env, seat);
-    restoreEnv = () => { for (const [k, v] of saved) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+    restoreEnv = () => { restoreDaemonFixtureEnvironment(saved); };
     const scaffold = prepareHermeticEnv();
     scaffolds.push(scaffold);
     expect(leaks(scaffold.env, seat, root)).toEqual([]);

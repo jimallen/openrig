@@ -57,11 +57,10 @@ describe("#707 local tiles run the hc the daemon resolves", () => {
     expect(before.opened.map((p) => p.paneCommand)).toEqual([`hc attach -- '${hcName("a")}'`, `hc attach --observe -- '${hcName("b")}'`]);
   });
 
-  it("the removed tmux context fields change nothing: a path and server flags still compose a bare hc", () => {
+  it("composes a bare hc path without an override", () => {
     const members = [local("a")];
     const plain = composeView("v", members, { resolveHost: () => null });
-    const legacy = composeView("v", members, { resolveHost: () => null, localTmux: "/usr/bin/tmux", localTmuxServer: ["-L", "x"] });
-    expect(legacy.opened[0]!.paneCommand).toBe(plain.opened[0]!.paneCommand);
+    expect(plain.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("a")}'`);
   });
 });
 
@@ -77,7 +76,7 @@ class RecordingHerdr implements TerminalProvider {
   }
 }
 
-function service(resolveLocalHc?: TerminalServiceDeps["resolveLocalHc"], resolveLocalTmux?: TerminalServiceDeps["resolveLocalTmux"]): { svc: TerminalService; herdr: RecordingHerdr } {
+function service(resolveLocalHc?: TerminalServiceDeps["resolveLocalHc"]): { svc: TerminalService; herdr: RecordingHerdr } {
   const herdr = new RecordingHerdr();
   const rows = [{ canonicalSessionName: "a@r", attachmentType: "hc" as const, tmuxSession: "a@r", rigName: "r", logicalId: "pod.a" }];
   const deps = {
@@ -90,7 +89,6 @@ function service(resolveLocalHc?: TerminalServiceDeps["resolveLocalHc"], resolve
     resolveHost: () => null,
     hasSession: () => true,
     ...(resolveLocalHc ? { resolveLocalHc } : {}),
-    ...(resolveLocalTmux ? { resolveLocalTmux } : {}),
   } as TerminalServiceDeps;
   return { svc: new TerminalService(deps), herdr };
 }
@@ -113,13 +111,11 @@ describe("#707 the service passes the resolved hc to the composer", () => {
     expect(herdr.last!.opened[0]!.paneCommand).toBe(expected);
   });
 
-  it("never reads the removed tmux resolver: its absolute path is not an hc", async () => {
-    let tmuxCalls = 0;
-    const { svc, herdr } = service(undefined, () => { tmuxCalls++; return "/usr/local/bin/tmux"; });
+  it("uses the bare hc command when no resolver is configured", async () => {
+    const { svc, herdr } = service();
     const res = await svc.openView({ view: "rig:r" });
     expect(res.ok).toBe(true);
     expect(herdr.last!.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("a@r")}'`);
-    expect(tmuxCalls).toBe(0);
   });
 
   it("resolves once, so the preview's plan still matches the open", async () => {

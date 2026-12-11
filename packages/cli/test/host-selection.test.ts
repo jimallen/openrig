@@ -4,6 +4,7 @@
 // construction).
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -11,23 +12,17 @@ import { readOwnHostName, readSelectedHost, resolveEffectiveHost } from "../src/
 
 describe("host selection (OPR.0.4.6.MH1)", () => {
   let tmp: string;
-  const savedEnv: Record<string, string | undefined> = {};
+  let restoreEnv: () => void;
 
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), "mh1-sel-"));
-    for (const k of ["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_HOST_SELECTED", "OPENRIG_HOST_NAME"]) {
-      savedEnv[k] = process.env[k];
-      delete process.env[k];
-    }
+    restoreEnv = isolateHostFixtureEnv(["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_HOST_SELECTED", "OPENRIG_HOST_NAME"]);
     process.env["OPENRIG_HOME"] = tmp;
   });
 
   afterEach(() => {
     rmSync(tmp, { recursive: true, force: true });
-    for (const [k, v] of Object.entries(savedEnv)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    restoreEnv();
   });
 
   it("defaults to 'local' with no config file (the zero-regression posture)", () => {

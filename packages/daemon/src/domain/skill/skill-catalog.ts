@@ -1190,9 +1190,6 @@ export function reconcileSkillLoadout(input: {
     };
   }
   const topologySelections: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
-  for (const owner of Object.keys(manifest.topologySelections).sort(compareBytes)) {
-    topologySelections[owner] = [...manifest.topologySelections[owner]!].sort(compareBytes);
-  }
   // A topology skill skipped for uncommitted catalog content stays in this owner's selection while its kept copy
   // exists, so another owner reconciling the same cwd doesn't remove that copy as deselected.
   const keptSkippedTopology = (input.loadout.skipped ?? [])
@@ -1206,8 +1203,10 @@ export function reconcileSkillLoadout(input: {
     ...loadoutEntries.filter((entry) => entry.selectedBy.includes("topology")).map((entry) => entry.id),
     ...keptSkippedTopology,
   ])].sort(compareBytes);
+  for (const owner of Object.keys(manifest.topologySelections).sort(compareBytes)) {
+    if (owner !== topologyOwner) topologySelections[owner] = [...manifest.topologySelections[owner]!].sort(compareBytes);
+  }
   if (currentTopology.length > 0) topologySelections[topologyOwner] = currentTopology;
-  else delete topologySelections[topologyOwner];
   const canonicalTopologySelections: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
   for (const owner of Object.keys(topologySelections).sort(compareBytes)) {
     canonicalTopologySelections[owner] = topologySelections[owner]!;

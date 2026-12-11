@@ -133,7 +133,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     const evil = "/r/.rig-worktrees/a\x1b]0;pwned\x07'; rm -rf ~ #";
     const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: evil, ownerMarker: null })], rigWorktreeEntries: [] }, none, noProcs)] };
     const { body } = renderSweep(report, "daemon start", "2026-11-25T20:00:00.000Z", "footer");
-    const raw = [...body].filter((ch) => { const cp = ch.codePointAt(0)!; return (cp < 0x20 && cp !== 0x0a) || cp === 0x7f; });
+    const raw = Array.from(body).filter((ch) => { const cp = ch.codePointAt(0)!; return (cp < 0x20 && cp !== 0x0a) || cp === 0x7f; });
     expect(raw).toEqual([]);
     expect(body).toContain("a\\x1b]0;pwned\\x07");
     expect(shellQuote("a'b")).toBe(`'a'\\''b'`);

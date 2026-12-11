@@ -161,9 +161,9 @@ describe("slice-04 ps/summary event-loop regression", () => {
 
   // ---------- D2 (regression pin): real localhost N=24 burst health budget ----------
   it("D2 regression: N=24 real-HTTP ps+summary burst keeps worst /healthz < budget", async () => {
-    const env: NodeJS.ProcessEnv = { ...process.env };
-    for (const k of ["OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_HOME", "OPENRIG_HOST", "OPENRIG_DB",
-      "RIGGED_URL", "RIGGED_PORT", "RIGGED_HOME", "RIGGED_HOST", "RIGGED_DB"]) delete env[k];
+    const excluded = new Set(["OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_HOME", "OPENRIG_HOST", "OPENRIG_DB",
+      "RIGGED_URL", "RIGGED_PORT", "RIGGED_HOME", "RIGGED_HOST", "RIGGED_DB"]);
+    const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !excluded.has(key)));
 
     const CAP = 64 * 1024;
     let out = "", err = "", outTrunc = false, errTrunc = false;

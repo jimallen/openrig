@@ -6,7 +6,10 @@
 
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+
+const twinOut = path.resolve(__dirname, "twin-out");
 
 function escapeRe(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -16,6 +19,7 @@ function escapeRe(value: string): string {
 // Binary assets (fonts) are already inlined as base64 data: URLs via assetsInlineLimit, so
 // the emitted HTML is fully self-contained — no sibling asset folder needed to open it.
 function singleFileInline(): Plugin {
+  let output: string | undefined;
   return {
     name: "twin-single-file-inline",
     enforce: "post",
@@ -36,19 +40,24 @@ function singleFileInline(): Plugin {
           // (e.g. React's key-escaping `.replace(B,"$&/")`) that String.replace would
           // expand into the matched tag, corrupting the inlined code.
           html = html.replace(scriptTag, () => `<script type="module">\n${item.code}\n</script>`);
-          delete bundle[item.fileName];
         } else if (item.fileName.endsWith(".css")) {
           const linkTag = new RegExp(
             `<link[^>]*\\shref="[^"]*${escapeRe(item.fileName)}"[^>]*>`,
             "g",
           );
           html = html.replace(linkTag, () => `<style>\n${String(item.source)}\n</style>`);
-          delete bundle[item.fileName];
         }
       }
 
-      delete bundle[htmlEntry.fileName];
-      this.emitFile({ type: "asset", fileName: "intent.html", source: html });
+      output = html;
+    },
+    closeBundle() {
+      const target = path.join(twinOut, "intent.html");
+      rmSync(target, { force: true });
+      if (output !== undefined) {
+        mkdirSync(twinOut, { recursive: true });
+        writeFileSync(target, output);
+      }
     },
   };
 }
@@ -72,8 +81,8 @@ export default defineConfig({
     alias: { "@": path.resolve(__dirname, "src") },
   },
   build: {
-    outDir: path.resolve(__dirname, "twin-out"),
-    emptyOutDir: true,
+    outDir: twinOut,
+    write: false,
     assetsInlineLimit: 100_000_000, // inline all binary assets (fonts) as base64 data: URLs
     cssCodeSplit: false,
     chunkSizeWarningLimit: 100_000, // heavy single file is acceptable per founder

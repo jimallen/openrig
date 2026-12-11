@@ -189,9 +189,8 @@ describe("the daemon's `rig health` carries it", () => {
       daemon.eventLoopMonitor.stop();
       daemon.db.close();
       await core.close();
-      for (const [key, value] of [["HC_SOCKET", saved.HC_SOCKET], ["OPENRIG_HC_NO_START_CORE", saved.NO_START]] as const) {
-        if (value === undefined) delete process.env[key]; else process.env[key] = value;
-      }
+      if (saved.HC_SOCKET === undefined) delete process.env["HC_SOCKET"]; else process.env["HC_SOCKET"] = saved.HC_SOCKET;
+      if (saved.NO_START === undefined) delete process.env["OPENRIG_HC_NO_START_CORE"]; else process.env["OPENRIG_HC_NO_START_CORE"] = saved.NO_START;
       rmSync(dir, { recursive: true, force: true });
     }
   }, 120_000);

@@ -34,7 +34,6 @@ const SEAT_IDENTITY_ENV_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIG
  *  env without the identity: the refusal is for a seat that reaches for the command, not for the person who asks the TUI to. Nothing
  *  else changes, so the daemon still starts in the runtime location and home the pane names. */
 export function daemonStartExecOptions(env: NodeJS.ProcessEnv): { timeout: number; env: NodeJS.ProcessEnv } {
-  const child = { ...env };
-  for (const name of SEAT_IDENTITY_ENV_NAMES) delete child[name];
+  const child = Object.fromEntries(Object.entries(env).filter(([name]) => !SEAT_IDENTITY_ENV_NAMES.includes(name)));
   return { timeout: 30_000, env: child };
 }

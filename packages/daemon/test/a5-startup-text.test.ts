@@ -24,7 +24,7 @@ describe("inertStartupText (OF-169)", () => {
   });
   it("differs from inertPacketText only on CR (inertPacketText keeps TAB and LF and removes CR)", () => {
     const sample = Array.from({ length: 0xa0 }, (_, c) => String.fromCharCode(c)).join("");
-    const extra = [...inertStartupText(sample)].filter(ch => !inertPacketText(sample).includes(ch));
+    const extra = Array.from(inertStartupText(sample)).filter(ch => !inertPacketText(sample).includes(ch));
     expect(extra.map(ch => ch.charCodeAt(0))).toEqual([0x0d]);
     expect(inertStartupText(sample)).toContain("\t");
   });

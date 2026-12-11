@@ -35,8 +35,8 @@ afterEach(() => {
 async function innerRun(mode: "fail" | "pass"): Promise<{ code: number | null; output: string; report: Report; error: string | null }> {
   const base = mkTemp(path.join(os.tmpdir(), "failed-fixture-stop-"));
   const reportPath = path.join(base, "report.json");
-  const env: NodeJS.ProcessEnv = { ...process.env, FAILED_STOP_BASE: base, FAILED_STOP_REPORT: reportPath, FAILED_STOP_MODE: mode };
-  for (const k of Object.keys(env)) if (k.startsWith("VITEST")) delete env[k]; // the inner run is a run of its own
+  // The inner run is a run of its own.
+  const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VITEST"))), FAILED_STOP_BASE: base, FAILED_STOP_REPORT: reportPath, FAILED_STOP_MODE: mode };
   const runner = spawn(process.execPath, [VITEST, "run", "--config", CONFIG], { cwd: here, env, stdio: ["ignore", "pipe", "pipe"] });
   runners.push(runner);
   let output = "";

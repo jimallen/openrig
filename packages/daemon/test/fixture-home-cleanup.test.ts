@@ -183,9 +183,14 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
           exitCode: process.exitCode,
           left: [registry, home, `${home}-user-home`, other, hcRegistry].filter((d) => fs.existsSync(d)),
           paths: { registry, home, userHome: `${home}-user-home`, hcRegistry, entry: path.join(registry, "c") },
+          envLeft: KEYS.filter((key) => process.env[key] !== undefined),
         };
       } finally {
-        KEYS.forEach((key, i) => { const value = saved[i]; if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+        const [registryValue, ownerValue, hcRegistryValue, hcOwnerValue] = saved;
+        if (registryValue === undefined) delete process.env["OPENRIG_TEST_FIXTURE_REGISTRY"]; else process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] = registryValue;
+        if (ownerValue === undefined) delete process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"]; else process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"] = ownerValue;
+        if (hcRegistryValue === undefined) delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"]; else process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = hcRegistryValue;
+        if (hcOwnerValue === undefined) delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"]; else process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"] = hcOwnerValue;
         process.exitCode = savedExitCode;
         for (const parent of Object.values(parents)) if (fs.existsSync(parent)) fs.chmodSync(parent, 0o755);
         fs.rmSync(root, { recursive: true, force: true });
@@ -195,6 +200,9 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
       const r = scene(null);
       expect(r.message).toBe("");
       expect(r.left).toEqual([]);
+      // workspaces-oi4t.9: teardown and the restore above name these keys literally; both must be exactly the shared constants.
+      expect(KEYS).toEqual(["OPENRIG_TEST_FIXTURE_REGISTRY", "OPENRIG_TEST_FIXTURE_REGISTRY_OWNER", "OPENRIG_TEST_HC_SCRATCH_REGISTRY", "OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"]);
+      expect(r.envLeft, "teardown clears every registry variable it owns").toEqual([]);
     });
     it("a refused fixture home fails the run with its path and code, and the rest is still removed", () => {
       const r = scene("home");

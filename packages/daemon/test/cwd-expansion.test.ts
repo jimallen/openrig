@@ -112,12 +112,12 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
   });
 
   describe("through the launch, profile and preflight paths", () => {
-    afterEach(() => { delete process.env[VAR]; });
+    afterEach(() => { delete process.env["OPENRIG_CWD_VAR"]; });
     // This block sets the process environment and asks through a host that answers it; cwd-host-environment.test.ts holds the rows where host and process differ.
     const launchHost = () => fixedHostEnvironment({ homeDir: homedir(), environment: process.env });
 
     it("launch: literal wins, absent literal expands, --cwd wins over both", () => {
-      process.env[VAR] = target;
+      process.env["OPENRIG_CWD_VAR"] = target;
       expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost(), undefined, existsSync)).toBe(nodePath.join(specRoot, `$${VAR}/app`));
       expect(resolveLaunchCwd("~/app", specRoot, launchHost(), undefined, existsSync)).toBe(nodePath.join(specRoot, "~/app"));
       expect(resolveLaunchCwd(`$${VAR}/app`, root, launchHost(), undefined, existsSync)).toBe(nodePath.join(target, "app"));
@@ -151,7 +151,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
     }
 
     it("profile: literal wins, absent literal expands, --cwd wins over both", () => {
-      process.env[VAR] = target;
+      process.env["OPENRIG_CWD_VAR"] = target;
       expect(profileCwd(`$${VAR}/app`, specRoot)).toBe(nodePath.join(specRoot, `$${VAR}/app`));
       expect(profileCwd(`$${VAR}/app`, root)).toBe(nodePath.join(target, "app"));
       expect(profileCwd(`$${VAR}/app`)).toBe(nodePath.join(target, "app"));
@@ -171,17 +171,17 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
 
     it("preflight: literal wins, absent literal expands, unset reference fails only when the literal is absent", async () => {
       const literal = nodePath.join(root, "abs", `$${VAR}`, "app");
-      process.env[VAR] = "nowhere";
+      process.env["OPENRIG_CWD_VAR"] = "nowhere";
       expect(await preflightErrors(literal)).toEqual([]);
 
-      process.env[VAR] = "expanded";
+      process.env["OPENRIG_CWD_VAR"] = "expanded";
       const expandedOnly = nodePath.join(root, "abs", `$${VAR}`, "missing");
       expect(await preflightErrors(expandedOnly))
         .toEqual([`cwd '${nodePath.join(root, "abs", "expanded", "missing")}' does not exist for node 'worker'`]);
-      process.env[VAR] = target;
+      process.env["OPENRIG_CWD_VAR"] = target;
       expect(await preflightErrors(`$${VAR}/app`)).toEqual([]);
 
-      delete process.env[VAR];
+      delete process.env["OPENRIG_CWD_VAR"];
       expect(await preflightErrors(literal)).toEqual([]);
       const missing = nodePath.join(root, `$${VAR}`, "app");
       expect(await preflightErrors(missing)).toEqual([`cwd '${missing}' does not exist for node 'worker'`]);

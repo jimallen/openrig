@@ -14,7 +14,7 @@
 // file path points at a user-owned extra-instructions placeholder.
 
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { SectionHeader } from "../ui/section-header.js";
 import { useSettings, useSetSetting } from "../../hooks/useSettings.js";
 import type { JSX } from "react";
@@ -109,7 +109,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitOk, setSubmitOk] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitOk(false);
     setSubmitError(null);

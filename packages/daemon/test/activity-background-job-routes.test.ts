@@ -7,7 +7,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 // Real AgentActivityStore rows (a Stop hook) over the real routes.
 
 import { describe, it, expect } from "vitest";
-import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -63,7 +63,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   await structural.pollSeat(mintSessionName(SESSION));
   const livePane = opts.livePane;
   const tmux = livePane === undefined ? undefined : stubOf<TmuxAdapter>({
-    ...mockTmuxAdapter(),
+    ...mockTmuxAdapterMembers(),
     hasSession: () => Promise.resolve(true),
     getPaneCommand: () => Promise.resolve("claude"),
     capturePaneContent: () => Promise.resolve(livePane),

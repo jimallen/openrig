@@ -158,8 +158,7 @@ describe("o9o.69: no TranscriptFiles port is refused at the start, never a silen
 
   // Written out here, not imported from the module under test.
   it.each(["exists", "stat", "makeFolder", "append", "readText", "write", "rename", "openRead"])("a port without %s is refused", (op) => {
-    const partial: Record<string, unknown> = { ...memoryFiles() };
-    delete partial[op];
+    const partial = Object.fromEntries(Object.entries(memoryFiles()).filter(([name]) => name !== op));
     expect(() => { Reflect.construct(TranscriptStore, [{ files: partial, transcriptsRoot: "/transcripts" }]); }).toThrow(/TranscriptFiles port/);
     expect(() => new TranscriptStore({ files: memoryFiles(), transcriptsRoot: "/transcripts" })).not.toThrow();
   });

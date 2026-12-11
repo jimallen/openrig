@@ -14,8 +14,7 @@ export async function reconcileCarriedTab(labels: Record<string, string>, placem
   if (!tab || !placement?.hasTab) return { labels, dropped: false };
   try {
     if (await placement.hasTab(tab) !== false) return { labels, dropped: false };
-    const kept = { ...labels };
-    delete kept[TAB_LABEL];
+    const kept = Object.fromEntries(Object.entries(labels).filter(([key]) => key !== TAB_LABEL));
     return { labels: kept, dropped: true };
   } catch {
     return { labels, dropped: false };

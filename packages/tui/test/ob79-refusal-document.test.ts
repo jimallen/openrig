@@ -113,8 +113,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
       cli,
       `const args = process.argv.slice(2);\nif (args[0] === "crash-cart") { console.log(JSON.stringify({ ok: false, error: "outside_tailnet", what_to_do: ${JSON.stringify(hint)} })); console.error("what to do: " + ${JSON.stringify(hint)}); process.exit(1); }\nelse if (args[0] === "config") console.log(JSON.stringify({ value: "UTC" }));\n`,
     );
-    const env = { ...process.env };
-    for (const key of Object.keys(env)) if (/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)) delete env[key];
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)));
     Object.assign(env, {
       HOME: root, TMPDIR: root, TMP: root, TEMP: root, TSX_DISABLE_CACHE: "1",
       OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli,
@@ -152,8 +151,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
       cli,
       `import { appendFileSync, readFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nif (args[0] === "crash-cart") { appendFileSync(${JSON.stringify(log)}, "probe\\n"); const n = readFileSync(${JSON.stringify(log)}, "utf8").trim().split("\\n").length; if (n === 1) { console.log(JSON.stringify({ state: "unverified", evidence: { pidState: "alive", probeResult: "timeout", failedSignal: "unavailable" } })); process.exit(1); } else { console.log(JSON.stringify({ ok: false, status: 200, state: "up", error: "outside_tailnet", what_to_do: ${JSON.stringify(hint)} })); process.exit(0); } } else if (args[0] === "config") console.log(JSON.stringify({ value: "UTC" })); else appendFileSync(${JSON.stringify(log)}, "unexpected " + args.join(" ") + "\\n");\n`,
     );
-    const env = { ...process.env };
-    for (const key of Object.keys(env)) if (/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)) delete env[key];
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)));
     Object.assign(env, {
       HOME: root, TMPDIR: root, TMP: root, TEMP: root, TSX_DISABLE_CACHE: "1",
       OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli,

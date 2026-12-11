@@ -32,8 +32,7 @@ it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and s
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("fixture failed to bind");
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)) delete env[key];
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)));
   Object.assign(env, { TSX_DISABLE_CACHE: "1", TMPDIR: root, TMP: root, TEMP: root, HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho-action", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", "pipe", "pipe"] });
   let output = "", errors = "";

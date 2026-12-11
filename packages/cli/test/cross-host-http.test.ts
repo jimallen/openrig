@@ -813,7 +813,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
       const realClientFactory = (url: string) => new DaemonClient(url, {
         ...fakeTransportProtection,
         fetchImpl: (_u, init) => {
-          wire.headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
+          wire.headers = Object.fromEntries(new Headers(init?.headers).entries());
           return Promise.resolve(new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }));
         },
       });
@@ -827,7 +827,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
       const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), { clientFactory: realClientFactory, lifecycleDeps });
       const cmd = broadcastCommand(deps);
       await cmd.parseAsync(["--host", "vps-b", "--rig", "remote-rig", "coordinate"], { from: "user" });
-      expect(wire.headers[SENDER_IDENTITY_HEADER]).toBe("dev50@v-rig@origin-host"); // ORIGIN triple, not "dev50@v-rig@vps-b"
+      expect(wire.headers[SENDER_IDENTITY_HEADER.toLowerCase()]).toBe("dev50@v-rig@origin-host"); // ORIGIN triple, not "dev50@v-rig@vps-b"
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
 
@@ -839,7 +839,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const realClientFactory = (url: string) => new DaemonClient(url, {
       ...fakeTransportProtection,
       fetchImpl: (_u, init) => {
-        wire.headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
+        wire.headers = Object.fromEntries(new Headers(init?.headers).entries());
         return Promise.resolve(new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }));
       },
     });
@@ -847,8 +847,8 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), { clientFactory: realClientFactory, lifecycleDeps });
     const cmd = broadcastCommand(deps);
     await cmd.parseAsync(["--host", "vps-b", "--rig", "remote-rig", "coordinate"], { from: "user" });
-    expect(wire.headers[SENDER_IDENTITY_HEADER]).toBe("dev50@v-rig"); // 2-part, fail-open — no new failure mode
-    expect(wire.headers["X-OpenRig-Origin-Unknown"]).toBe("true");
+    expect(wire.headers[SENDER_IDENTITY_HEADER.toLowerCase()]).toBe("dev50@v-rig"); // 2-part, fail-open — no new failure mode
+    expect(wire.headers["x-openrig-origin-unknown"]).toBe("true");
     expect(captured.stderrLines.join("\n")).toContain("Origin instance unknown");
   });
 });

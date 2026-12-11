@@ -6,6 +6,7 @@ import type { WakeRunner } from "../src/ask-wake.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -107,11 +108,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   // raw-token tip survives as a supplementary line.
   it("seat-form --wake with the daemon DOWN renders the chokepoint 3-part + the raw-token tip", async () => {
     // hermetic: a leaked OPENRIG_URL/PORT routes getDaemonStatus at the LIVE daemon
-    const saved: Record<string, string | undefined> = {};
-    for (const k of ["OPENRIG_URL", "OPENRIG_PORT", "RIGGED_URL", "RIGGED_PORT"]) {
-      saved[k] = process.env[k];
-      delete process.env[k];
-    }
+    const restoreEnv = isolateHostFixtureEnv(["OPENRIG_URL", "OPENRIG_PORT", "RIGGED_URL", "RIGGED_PORT"]);
     const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: 0, timedOut: false }));
     // positive-down: the default-port probe must REFUSE (ok:true would fake a live daemon)
     const refused = vi.fn(() => {
@@ -134,10 +131,7 @@ describe("rig ask --wake (L3 CLI)", () => {
     expect(out).toMatch(/Error: /); // 3-part structure, not the old single-line literal
     expect(out).toMatch(/raw session token.*--wake/i); // the site-specific tip survives
     expect(runner).not.toHaveBeenCalled();
-    for (const [k, v] of Object.entries(saved)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    restoreEnv();
   });
 
   it("wakes by raw token and prints the snapshot answer (checked-not-believed)", async () => {

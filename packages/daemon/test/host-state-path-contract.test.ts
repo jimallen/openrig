@@ -20,7 +20,9 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(() => {
-  for (const [k, v] of Object.entries(SAVED)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  if (SAVED.HOME === undefined) delete process.env["HOME"]; else process.env["HOME"] = SAVED.HOME;
+  if (SAVED.OPENRIG_HOME === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = SAVED.OPENRIG_HOME;
+  if (SAVED.RIGGED_HOME === undefined) delete process.env["RIGGED_HOME"]; else process.env["RIGGED_HOME"] = SAVED.RIGGED_HOME;
   vi.restoreAllMocks();
   rmSync(scratch, { recursive: true, force: true });
 });

@@ -158,7 +158,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
           handedOffTo: "elsewhere@rig",
         });
       })(),
-    ).toThrowError(/workflow instance/);
+    ).toThrow(/workflow instance/);
   });
 
   it("the workflow verbs themselves are UNAFFECTED (they hold the invariant)", async () => {

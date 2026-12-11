@@ -14,7 +14,7 @@ const DialogPortal: React.FC<DialogPrimitive.DialogPortalProps> = DialogPrimitiv
 const DialogClose: React.ForwardRefExoticComponent<DialogPrimitive.DialogCloseProps & React.RefAttributes<HTMLButtonElement>> = DialogPrimitive.Close
 
 const DialogOverlay: React.ForwardRefExoticComponent<Omit<DialogPrimitive.DialogOverlayProps & React.RefAttributes<HTMLDivElement>, "ref"> & React.RefAttributes<HTMLDivElement>> = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Overlay>,
+  React.ComponentRef<typeof DialogPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
@@ -30,8 +30,8 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { hideCloseButton?: boolean }
 
-const DialogContent: React.ForwardRefExoticComponent<DialogContentProps & React.RefAttributes<React.ElementRef<typeof DialogPrimitive.Content>>> = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Content>,
+const DialogContent: React.ForwardRefExoticComponent<DialogContentProps & React.RefAttributes<React.ComponentRef<typeof DialogPrimitive.Content>>> = React.forwardRef<
+  React.ComponentRef<typeof DialogPrimitive.Content>,
   DialogContentProps
 >(({ className, children, hideCloseButton, ...props }, ref) => (
   <DialogPortal>
@@ -91,7 +91,7 @@ const DialogFooter: DialogSection = ({
 DialogFooter.displayName = "DialogFooter"
 
 const DialogTitle: React.ForwardRefExoticComponent<Omit<DialogPrimitive.DialogTitleProps & React.RefAttributes<HTMLHeadingElement>, "ref"> & React.RefAttributes<HTMLHeadingElement>> = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Title>,
+  React.ComponentRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
@@ -106,7 +106,7 @@ const DialogTitle: React.ForwardRefExoticComponent<Omit<DialogPrimitive.DialogTi
 DialogTitle.displayName = DialogPrimitive.Title.displayName
 
 const DialogDescription: React.ForwardRefExoticComponent<Omit<DialogPrimitive.DialogDescriptionProps & React.RefAttributes<HTMLParagraphElement>, "ref"> & React.RefAttributes<HTMLParagraphElement>> = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Description>,
+  React.ComponentRef<typeof DialogPrimitive.Description>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description

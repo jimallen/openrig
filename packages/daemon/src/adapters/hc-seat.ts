@@ -1,4 +1,4 @@
-import { PARENT_SESSION_ENV_KEYS, removeParentSessionEnv } from "../domain/parent-session-env.js";
+import { PARENT_SESSION_ENV_KEYS, withoutParentSessionEnv } from "../domain/parent-session-env.js";
 import { REMOTE_CONTROL_ENV_NAMES, remoteControlClearedWarnings, remoteControlEnvWarnings, type SeatLaunchHints } from "./hc-remote-control-env.js";
 import type { RespawnCredentialIssuer } from "../domain/seat-identity/respawn-credential-issuer.js";
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
@@ -47,13 +47,12 @@ export interface SeatEnvironment {
  *  A Remote Control seat loses the names that switch Remote Control off, stated and core alike, unless it set them itself. */
 export function seatEnvironment(seat: Readonly<Record<string, string>> = {}, daemon: NodeJS.ProcessEnv = process.env, hints: SeatLaunchHints = {}): SeatEnvironment {
   const remoteControlNames = hints.remoteControl === true ? REMOTE_CONTROL_ENV_NAMES : [];
-  const inherited: Record<string, string | undefined> = { ...daemon };
-  removeParentSessionEnv(inherited);
-  for (const key of Object.keys(inherited)) {
-    if (key.startsWith("HC_") || HOST_ENV_KEYS.includes(key) || OPERATOR_SECRET_ENV_NAMES.includes(key) || remoteControlNames.includes(key)) delete inherited[key];
-  }
+  const inherited = withoutParentSessionEnv(daemon).env;
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(inherited)) if (value !== undefined) env[key] = value;
+  for (const [key, value] of Object.entries(inherited)) {
+    if (value !== undefined && !key.startsWith("HC_") && !HOST_ENV_KEYS.includes(key)
+      && !OPERATOR_SECRET_ENV_NAMES.includes(key) && !remoteControlNames.includes(key)) env[key] = value;
+  }
   // An empty value keeps a stale policy from pinning over config.json, as on tmux. Explicit seat settings win.
   Object.assign(env, { OPENRIG_TRANSCRIPTS_LINES: "", OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS: "" }, seat);
   for (const [key, value] of Object.entries(env)) {
@@ -89,8 +88,7 @@ export class SeatLaunchRecords {
    *  program gets its own (handoffs/workspaces-8en0.md §5). With no issuer, no seat named, or no current generation, the env carries none. The
    *  give-back returns the credential when the respawn does not happen. */
   withFreshCredential(env: Readonly<Record<string, string>>): { ok: true; env: Record<string, string>; giveBack: () => void; credentialMissing: boolean } | { ok: false; code: "seat_credential_revoke_failed"; message: string } {
-    const rest = { ...env };
-    delete rest[SEAT_CREDENTIAL_ENV];
+    const rest = Object.fromEntries(Object.entries(env).filter(([key]) => key !== SEAT_CREDENTIAL_ENV));
     const seat = rest["OPENRIG_NODE_ID"];
     if (!this.credentials) return { ok: true, env: rest, giveBack: () => {}, credentialMissing: false };
     if (!seat) return { ok: false, code: "seat_credential_revoke_failed", message: "The seat could not be identified for credential revocation; the respawn was refused." };

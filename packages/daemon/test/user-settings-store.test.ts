@@ -1,3 +1,4 @@
+import { isolateSettingsFixtureEnv } from "../../../test/settings-fixture-env.js";
 // User Settings v0 — daemon-side SettingsStore tests.
 //
 // Pins that the daemon's SettingsStore stays in lockstep with the CLI
@@ -55,17 +56,7 @@ function clearEnv(): () => void {
     "RIGGED_PORT", "RIGGED_HOST", "RIGGED_DB",
     "RIGGED_TRANSCRIPTS_ENABLED", "RIGGED_TRANSCRIPTS_PATH",
   ];
-  const saved: Record<string, string | undefined> = {};
-  for (const k of keys) {
-    saved[k] = process.env[k];
-    delete process.env[k];
-  }
-  return () => {
-    for (const k of keys) {
-      if (saved[k] !== undefined) process.env[k] = saved[k]!;
-      else delete process.env[k];
-    }
-  };
+  return isolateSettingsFixtureEnv(keys);
 }
 
 describe("SettingsStore (User Settings v0)", () => {

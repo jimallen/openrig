@@ -599,8 +599,10 @@ describe("rig proof add --replace swaps the entry and never writes through links
     fs.writeFileSync(linkedTarget, png("mode victim"));
     fs.chmodSync(linkedTarget, 0o600);
     fs.symlinkSync(linkedTarget, path.join(proofDir, "via-link.md"));
+    const modeReference = path.join(proofDir, "mode-reference");
+    fs.writeFileSync(modeReference, "", { flag: "wx", mode: 0o666 });
     await add("via-link.md", ["--replace"]);
-    expect(fs.lstatSync(path.join(proofDir, "via-link.md")).mode & 0o777).toBe(0o666 & ~process.umask());
+    expect(fs.lstatSync(path.join(proofDir, "via-link.md")).mode & 0o777).toBe(fs.statSync(modeReference).mode & 0o777);
     expect(fs.statSync(linkedTarget).mode & 0o777).toBe(0o600);
     expect(fs.readFileSync(linkedTarget)).toEqual(png("mode victim"));
   });

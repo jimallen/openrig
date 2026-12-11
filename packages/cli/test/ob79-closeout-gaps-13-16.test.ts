@@ -90,8 +90,12 @@ function countOccurrences(haystack: string, needle: string): number {
 function clearSeatEnv(): void {
   for (const key of ["OPENRIG_SESSION_NAME", "RIGGED_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"]) {
     vi.stubEnv(key, "");
-    delete process.env[key];
   }
+  delete process.env["OPENRIG_SESSION_NAME"];
+  delete process.env["RIGGED_SESSION_NAME"];
+  delete process.env["OPENRIG_NODE_ID"];
+  delete process.env["RIGGED_NODE_ID"];
+  delete process.env["OPENRIG_SEAT_CREDENTIAL"];
 }
 
 afterEach(() => {

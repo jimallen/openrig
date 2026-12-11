@@ -55,7 +55,7 @@ describe("@openrig/daemon/settings-validation surface", () => {
       const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
       for (const stmt of sf.statements) {
         let spec: string | null = null;
-        if (ts.isImportDeclaration(stmt) && !stmt.importClause?.isTypeOnly) {
+        if (ts.isImportDeclaration(stmt) && !(stmt.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword)) {
           const named = stmt.importClause?.namedBindings;
           const allTypesOnly =
             !stmt.importClause?.name &&

@@ -227,13 +227,13 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
   it(
     "every Wave I --json action emits one JSON refusal document on stdout + hint on stderr for guided 200/201/307/403/503",
     async () => {
-      const responses: Record<string, Answer> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, Answer> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       const fixtures = createFixtures(daemon.home);
       try {
         for (const row of GROUP_I_JSON_ROWS) {
           for (const status of GUIDED_STATUSES) {
-            for (const key of Object.keys(responses)) delete responses[key];
+            responses = {};
             row.setup?.(responses, fixtures, status);
             const body = status === 200 || status === 201 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL;
             responses[row.target] = { status, body };
@@ -296,8 +296,8 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
   it(
     "positive controls: human-mode guided refusals print what to do, unguided 2xx succeeds, and unguided 500 restore-check keeps local fallback",
     async () => {
-      const responses: Record<string, Answer> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, Answer> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       const fixtures = createFixtures(daemon.home);
       try {
         // Human-mode guided refusal across each Wave I command family
@@ -319,7 +319,7 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
           { name: "specs ls", args: ["specs", "ls"], target: "GET /api/specs/library" },
         ];
         for (const check of humanChecks) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           check.setup?.();
           responses[check.target] = { status: 403, body: GUIDED_REFUSAL };
           const r = await daemon.run(check.args, undefined, { json: false });
@@ -328,7 +328,7 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
         }
 
         // Unguided 2xx happy paths remain untouched
-        for (const key of Object.keys(responses)) delete responses[key];
+        responses = {};
         responses["GET /api/skills/audit"] = {
           status: 200,
           body: { ok: true, entries: [], totalFindings: 0 },

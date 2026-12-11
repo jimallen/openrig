@@ -9,6 +9,7 @@
 // in a comment.
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -18,22 +19,16 @@ import { addHostEntry, loadHostRegistry, resolveHost } from "../src/host-registr
 
 describe("rig host ls — the hostId join key is visible, bound or not", () => {
   let dir: string;
-  let savedEnv: Record<string, string | undefined>;
+  let restoreEnv: () => void;
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "host-ls-identity-"));
-    savedEnv = {};
-    for (const k of ["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_URL", "RIGGED_URL", "OPENRIG_HOST_SELECTED"]) {
-      savedEnv[k] = process.env[k];
-      delete process.env[k];
-    }
+    restoreEnv = isolateHostFixtureEnv(["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_URL", "RIGGED_URL", "OPENRIG_HOST_SELECTED"]);
     process.env.OPENRIG_HOME = dir;
   });
 
   afterEach(() => {
-    for (const [k, v] of Object.entries(savedEnv)) {
-      if (v === undefined) delete process.env[k]; else process.env[k] = v;
-    }
+    restoreEnv();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 

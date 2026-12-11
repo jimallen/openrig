@@ -22,7 +22,7 @@ import { createDaemon, logStartupPhase } from "./startup.js";
 import { installProcessStartClock } from "./domain/process-start-clock.js";
 import { createProcessStartClock } from "./adapters/linux-proc-start-clock.js";
 import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant-file-store.js";
-import { removeParentSessionEnv } from "./domain/parent-session-env.js";
+import { scrubLaunchingSessionFromProcessEnv } from "./adapters/launching-session-env.js";
 import { listenerAddressProblem, resolveBindPlan, tailnetListenerToOpen, withTailnetListener, WAITING_FOR_TAILNET_REASON, type BindPlan } from "./domain/network/bind-plan.js";
 import { isDefaultOpenRigHome } from "./domain/default-home.js";
 import { currentAccount, privateInstanceOnAccountCoreRefusal, type CoreAccount } from "./adapters/hc-client.js";
@@ -602,7 +602,7 @@ const isDirectRun =
 if (isDirectRun) {
   // Before anything spawns: the tmux server this daemon starts passes its
   // environment to every seat, so drop the launching session's identity.
-  const removed = removeParentSessionEnv(process.env);
+  const removed = scrubLaunchingSessionFromProcessEnv();
   if (removed.length) console.log(`[openrig] Seats will not inherit the launching session's ${removed.join(", ")}.`);
   void startServer(undefined, { realSimctl: true });
 }

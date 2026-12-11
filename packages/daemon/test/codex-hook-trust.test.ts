@@ -236,6 +236,18 @@ describe("OF-42 N10 — codexHookTrustEditAccepted (parsed acceptance of a trust
     expect(codexHookTrustEditAccepted("a = 1\n", `a = 1\n\n${H}\ntrusted_hash = "sha256:new"\n`, K, "sha256:new")).toBe(true);
   });
 
+  it("keeps unrelated records when comparing an edited record", () => {
+    const before = `[hooks.state.other]\ntrusted_hash = "sha256:keep"\n${H}\ntrusted_hash = "sha256:old"\n`;
+    const edited = before.replace("sha256:old", "sha256:new");
+    expect(codexHookTrustEditAccepted(before, edited, K, "sha256:new")).toBe(true);
+    expect(codexHookTrustEditAccepted(before, edited.replace("sha256:keep", "sha256:changed"), K, "sha256:new")).toBe(false);
+  });
+
+  it("compares array-shaped state without changing the deletion's JSON semantics", () => {
+    const before = `[[hooks.state]]\ntrusted_hash = "sha256:old"\n`;
+    expect(codexHookTrustEditAccepted(before, before.replace("sha256:old", "sha256:new"), "0", "sha256:new")).toBe(true);
+  });
+
   it("rejects a fake header edited inside a string outside the record, even though the real record already holds the hash", () => {
     const before = `junk = '''\n${H}\n'''\n\n${H}\ntrusted_hash = "sha256:new"\n`;
     const candidate = `junk = '''\n${H}\ntrusted_hash = "sha256:new"\n'''\n\n${H}\ntrusted_hash = "sha256:new"\n`;

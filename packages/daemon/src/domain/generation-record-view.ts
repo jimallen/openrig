@@ -73,12 +73,12 @@ export function redactedRecordView(slice: string, startsAtLine: boolean, matches
     } catch {
       return `${redactTranscriptContent(line)}\n`;
     }
-    const redacted = redactStrings(parsed);
+    let redacted = redactStrings(parsed);
     if (matchesPiece && redacted !== null && typeof redacted === "object" && !Array.isArray(redacted)) {
-      const view = redacted as Record<string, unknown>;
-      delete view[PIECE_MATCH_FIELD];
+      const view = Object.fromEntries(Object.entries(redacted).filter(([key]) => key !== PIECE_MATCH_FIELD));
       const content = userMessageContent(parsed);
       if (content !== undefined && matchesPiece(canonicalMessageText(content))) view[PIECE_MATCH_FIELD] = true;
+      redacted = view;
     }
     return `${JSON.stringify(redacted)}\n`;
   }).join("");

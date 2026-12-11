@@ -61,8 +61,8 @@ describe("validateRecord — slice 09 frozen contract", () => {
   // diff in one round, not one-error-per-retry).
   it("HG-2 negative: a record missing any single field is rejected with a 3-part error", () => {
     for (const field of REQUIRED_RECORD_FIELDS) {
-      const record = validRecord();
-      delete record[field];
+      const { [field]: omitted, ...record } = validRecord();
+      void omitted;
       const result = validateRecord(record);
       expect(result.ok).toBe(false);
       if (!result.ok) {

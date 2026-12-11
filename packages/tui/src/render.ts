@@ -1942,7 +1942,7 @@ export function renderScreen(state: ViewState, snap: FleetSnapshot, options: Ren
     screen.lines[row] = pad(`${label} ${socketPath} · ${screen.lines[row]!.trimEnd()}`, cols);
     // The status stays compact; its copy target retains the actual bound path.
     screen.hitMap.unshift({ y: row + 1, x1: 1, x2: Math.min(cols, label.length), action: { type: "print-for-copy", label: "Control socket", value: options.controlSocketPath } });
-    if (screen.segRows) delete screen.segRows[row + 1];
+    if (screen.segRows) screen.segRows = Object.fromEntries(Object.entries(screen.segRows).filter(([key]) => key !== String(row + 1)));
   }
   const commandReady = !state.palette && !options.startup?.open && !options.restore && !options.unavailable && (!options.daemonState || options.daemonState === "up");
   if (commandReady) {

@@ -47,8 +47,17 @@ let port = 0;
 // even on failure. The env is neutralized only for the CLI-invocation window (runCli).
 const AMBIENT_KEYS = ["OPENRIG_URL", "RIGGED_URL", "OPENRIG_PORT"] as const;
 const savedEnv: Record<string, string | undefined> = {};
-function neutralizeAmbient(): void { for (const k of AMBIENT_KEYS) { savedEnv[k] = process.env[k]; delete process.env[k]; } }
-function restoreAmbient(): void { for (const k of AMBIENT_KEYS) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k]; } }
+function neutralizeAmbient(): void {
+  for (const k of AMBIENT_KEYS) savedEnv[k] = process.env[k];
+  delete process.env["OPENRIG_URL"];
+  delete process.env["RIGGED_URL"];
+  delete process.env["OPENRIG_PORT"];
+}
+function restoreAmbient(): void {
+  if (savedEnv["OPENRIG_URL"] === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = savedEnv["OPENRIG_URL"];
+  if (savedEnv["RIGGED_URL"] === undefined) delete process.env["RIGGED_URL"]; else process.env["RIGGED_URL"] = savedEnv["RIGGED_URL"];
+  if (savedEnv["OPENRIG_PORT"] === undefined) delete process.env["OPENRIG_PORT"]; else process.env["OPENRIG_PORT"] = savedEnv["OPENRIG_PORT"];
+}
 
 beforeAll(async () => {
   db = createDb();

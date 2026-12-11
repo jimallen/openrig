@@ -787,7 +787,12 @@ export class ConfigStore {
       if (!existsSync(this.configPath)) return;
       const fcDyn = this.readConfigFile();
       const subsParent = getNestedValue(fcDyn, ["feed", "subscriptions"]) as Record<string, unknown> | undefined;
-      if (subsParent && feedHost.hostId in subsParent) delete subsParent[feedHost.hostId];
+      if (Array.isArray(subsParent) && feedHost.hostId === "length") {
+        throw new TypeError("Cannot delete property 'length' of [object Array]");
+      }
+      // This parsed value is immediately serialized: undefined omits object
+      // members and leaves null slots in arrays, just as a deleted member does.
+      if (subsParent && feedHost.hostId in subsParent) subsParent[feedHost.hostId] = undefined;
       this.writeConfig(JSON.stringify(fcDyn, null, 2) + "\n");
       return;
     }
@@ -801,7 +806,8 @@ export class ConfigStore {
     const leaf = parts[parts.length - 1]!;
     const parent = getNestedValue(fileConfig, parentParts) as Record<string, unknown> | undefined;
     if (parent && leaf in parent) {
-      delete parent[leaf];
+      // The config is serialized after validation; undefined removes the JSON member.
+      parent[leaf] = undefined;
       if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
         const workspaceRoot = (getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined)
           || readOpenRigEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy)

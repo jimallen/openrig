@@ -10,7 +10,7 @@ function legacyImports(text: string): string[] {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
       !/(?:latest-session-name-match|session-name-matches)\.js$/.test(statement.moduleSpecifier.text)) return [];
     const clause = statement.importClause;
-    if (!clause || clause.isTypeOnly) return [];
+    if (!clause || (clause.phaseModifier === ts.SyntaxKind.TypeKeyword)) return [];
     const bindings = clause.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings)) return ["namespace"];
     return [...(clause.name ? ["default"] : []), ...(bindings && ts.isNamedImports(bindings)

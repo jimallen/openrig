@@ -47,7 +47,7 @@ describe("complete human notifications", () => {
 
   it("keeps the complete action beyond the old excerpt in blocks and accessible fallback", () => {
     const body = "Context. ".repeat(100) + "\nAction: approve or hold.";
-    const result = buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "Decision", body }, { sourceLabel: "proof", bodyExcerpt: 1, reconcileMarker: reconcileToken("d") });
+    const result = buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "Decision", body }, { sourceLabel: "proof", reconcileMarker: reconcileToken("d") });
     expect(result.text).toContain(body);
     expect(JSON.stringify(result.blocks)).toContain("Action: approve or hold.");
     expect(result.text).toContain(reconcileToken("d"));

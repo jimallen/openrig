@@ -146,7 +146,10 @@ export function checkLocalPath(raw: string): PathCheck {
  *  no surviving traversal, the shell-inert charset (G18-P3), and the
  *  denied-segment list. Errors TEACH (offending char + workaround). */
 export function checkRemotePath(raw: string, hostId: string): PathCheck {
-  const charsetViolation = [...raw].find((ch) => !REMOTE_PATH_CHARSET.test(ch));
+  let charsetViolation: string | undefined;
+  for (const ch of raw) {
+    if (!REMOTE_PATH_CHARSET.test(ch)) { charsetViolation = ch; break; }
+  }
   if (charsetViolation !== undefined) {
     const shown = charsetViolation === " " ? "a space" : `'${charsetViolation}'`;
     return {

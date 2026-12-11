@@ -136,12 +136,12 @@ describe("the local origin's launch record is a daemon.json that passes the rule
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const sent: Array<Record<string, string>> = [];
     const client = new DaemonClient("http://127.0.0.1:12345", { fetchImpl: ((url, init) => {
-      sent.push((init?.headers ?? {}) as Record<string, string>);
+      sent.push(Object.fromEntries(new Headers(init?.headers).entries()));
       const href = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
       return Promise.resolve(new Response(JSON.stringify(href.endsWith("/healthz") ? { selfHostId: "parent-origin" } : { ok: true })));
     }) });
     await client.post("/write", {});
-    expect(sent.at(-1)?.["X-OpenRig-Session"]).toBe("rig-admin@ops");
+    expect(sent.at(-1)?.["x-openrig-session"]).toBe("rig-admin@ops");
     expect(JSON.stringify(sent)).not.toContain("launch-origin");
     errors.mockRestore();
   });

@@ -134,7 +134,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const inbox = build();
     const absorbFirst = drop(inbox, "a-first");
     const absorbed = inbox.absorb(absorbFirst, "bob@rig"); // starts now, finishes synchronously
-    expect(() => inbox.deny(absorbFirst, "bob@rig", "late")).toThrowError(expect.objectContaining({ code: "inbox_not_pending" }));
+    expect(() => inbox.deny(absorbFirst, "bob@rig", "late")).toThrow(expect.objectContaining({ code: "inbox_not_pending" }));
     await absorbed;
     expect(inbox.getById(absorbFirst)?.state).toBe("absorbed");
     const denyFirst = drop(inbox, "d-first");
@@ -157,7 +157,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     }
     const stale = new InboxHandler(new StaleReader(db, bus, composeQueueRepository(db, bus)));
     captured.length = 0;
-    expect(() => stale.deny(id, "bob@rig", "stale")).toThrowError(expect.objectContaining({ code: "inbox_deny_lost" }));
+    expect(() => stale.deny(id, "bob@rig", "stale")).toThrow(expect.objectContaining({ code: "inbox_deny_lost" }));
     expect(inbox.getById(id)).toMatchObject({ state: "absorbed", absorbedQitemId: first.qitemId });
     expect(typesOf(), "no inbox.denied event").toEqual([]);
   });
@@ -167,7 +167,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     const id = drop(inbox);
     db.exec("CREATE TRIGGER swallow_claim BEFORE UPDATE ON inbox_entries BEGIN SELECT RAISE(IGNORE); END");
     captured.length = 0;
-    expect(() => inbox.deny(id, "bob@rig", "no")).toThrowError(expect.objectContaining({ code: "inbox_deny_lost" }));
+    expect(() => inbox.deny(id, "bob@rig", "no")).toThrow(expect.objectContaining({ code: "inbox_deny_lost" }));
     expect(typesOf()).toEqual([]);
     db.exec("DROP TRIGGER swallow_claim");
     expect(inbox.getById(id)?.state).toBe("pending");

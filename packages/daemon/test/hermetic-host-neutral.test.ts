@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
@@ -23,7 +23,14 @@ describe("test setup pins process basics", () => {
     expect(process.env.SHELL).toBe("/bin/bash");
   });
   it("umask is 022, whatever the account default", () => {
-    expect(process.umask()).toBe(0o022);
+    const dir = mkdtempSync(join(tmpdir(), "openrig-umask-test-"));
+    try {
+      const file = join(dir, "mode");
+      writeFileSync(file, "", { flag: "wx", mode: 0o777 });
+      expect(statSync(file).mode & 0o777).toBe(0o755);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
   it("os.tmpdir() is already a real path (macOS hands out the /var -> /private/var symlink otherwise)", () => {
     expect(realpathSync(tmpdir())).toBe(tmpdir());

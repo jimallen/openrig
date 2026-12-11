@@ -92,7 +92,7 @@ describe("the rows a drawn line reflows to (OF-218)", () => {
 describe("the rule", () => {
   it("is the label, then rule characters to the edge of the pane", () => {
     expect(ruleText("── s@r · pi ──", 30)).toBe(`── s@r · pi ── ${"─".repeat(30 - 14 - 1)}`);
-    expect([...ruleText("── s@r · pi ──", 30)]).toHaveLength(30);
+    expect(Array.from(ruleText("── s@r · pi ──", 30))).toHaveLength(30);
   });
   it("is cut to the pane's width when the label is wider", () => {
     expect(ruleText("── a-very-long-seat-name@some-rig ──", 12)).toBe("── a-very-lo");

@@ -267,8 +267,10 @@ export function codexHookTrustEditAccepted(before: string, candidate: string, ke
     const without = (doc: unknown): unknown => {
       const copy = JSON.parse(JSON.stringify(doc)) as { hooks?: { state?: Record<string, unknown> } };
       if (copy.hooks?.state) {
-        delete copy.hooks.state[key];
-        if (Object.keys(copy.hooks.state).length === 0) delete copy.hooks.state; // an emptied table is no table
+        // This clone is only compared as JSON: undefined serializes like a deleted
+        // property, including the null slot left by deletion from a JSON array.
+        copy.hooks.state[key] = undefined;
+        if (!Object.keys(copy.hooks.state).some((name) => name !== key)) delete copy.hooks.state; // an emptied table is no table
         if (Object.keys(copy.hooks).length === 0) delete copy.hooks;
       }
       return copy;

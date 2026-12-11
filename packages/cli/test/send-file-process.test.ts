@@ -62,8 +62,8 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
-    env = { ...process.env, SEND_DRIVER_PORT: String(port), OPENRIG_SESSION_NAME: "sender@my-rig", FORCE_COLOR: "0" };
-    for (const k of ["OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_PORT"]) delete env[k];
+    env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !["OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_PORT"].includes(key))),
+      SEND_DRIVER_PORT: String(port), OPENRIG_SESSION_NAME: "sender@my-rig", FORCE_COLOR: "0" };
   });
   afterEach(async () => { await new Promise<void>((r) => server.close(() => r())); });
 

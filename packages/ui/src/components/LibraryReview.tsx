@@ -47,6 +47,7 @@ import { AgentSpecDisplay } from "./AgentSpecDisplay.js";
 import { RigSpecDisplay } from "./RigSpecDisplay.js";
 import { buildSetupPrompt } from "../lib/build-setup-prompt.js";
 import { copyText } from "../lib/copy-text.js";
+import { CopyFailure } from "./CopyFailure.js";
 import { findShippedAgentEntry } from "../lib/agent-ref.js";
 import type { JSX } from "react";
 
@@ -99,6 +100,7 @@ function LibraryAgentReviewPage({ review }: { review: LibraryAgentReview }) {
 function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
   const navigate = useNavigate();
   const [setupPromptCopied, setSetupPromptCopied] = useState(false);
+  const [setupCopyFailure, setSetupCopyFailure] = useState<{ text: string } | null>(null);
   const { data: agentEntries = [] } = useSpecLibrary("agent");
   const reviewPods = review.pods ?? [];
   const reviewNodes = review.nodes ?? [];
@@ -139,12 +141,15 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
                   size="sm"
                   data-testid="copy-setup-prompt"
                   onClick={() => void (async () => {
-                    const copied = await copyText(buildSetupPrompt({
+                    const text = buildSetupPrompt({
                       name: review.name,
                       summary: review.summary,
                       sourcePath: review.sourcePath,
-                    }));
-                    if (!copied) return;
+                    });
+                    setSetupPromptCopied(false);
+                    setSetupCopyFailure(null);
+                    const copied = await copyText(text);
+                    if (!copied) { setSetupCopyFailure({ text }); return; }
                     setSetupPromptCopied(true);
                     window.setTimeout(() => setSetupPromptCopied(false), 2000);
                   })()}
@@ -156,6 +161,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
             </div>
           }
         />
+        {setupCopyFailure !== null && <CopyFailure failure={setupCopyFailure} />}
         <ProvenanceBadge sourcePath={review.sourcePath} sourceState={review.sourceState} />
 
         <WorkflowSummaryGrid>
@@ -580,15 +586,18 @@ function AgentImageReviewBody({
   const navigate = useNavigate();
   const pinMutation = useAgentImagePin();
   const [snippetCopied, setSnippetCopied] = useState(false);
+  const [snippetCopyFailure, setSnippetCopyFailure] = useState<{ text: string } | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
 
   const onCopySnippet = async () => {
     if (!preview?.starterSnippet) return;
+    setSnippetCopied(false);
+    setSnippetCopyFailure(null);
     const ok = await copyText(preview.starterSnippet);
     if (ok) {
       setSnippetCopied(true);
       window.setTimeout(() => setSnippetCopied(false), 2000);
-    }
+    } else setSnippetCopyFailure({ text: preview.starterSnippet });
   };
 
   const onTogglePin = async () => {
@@ -660,6 +669,7 @@ function AgentImageReviewBody({
         <ForkNowAction entry={entry} />
 
         <section data-testid="lib-image-starter-snippet" className="border border-outline bg-surface-lowest px-3 py-3 space-y-2">
+          {snippetCopyFailure !== null && <CopyFailure failure={snippetCopyFailure} />}
           <div className="flex items-center justify-between">
             <div className="font-mono text-[10px] uppercase tracking-[0.10em] text-on-surface">Use as starter</div>
             <Button

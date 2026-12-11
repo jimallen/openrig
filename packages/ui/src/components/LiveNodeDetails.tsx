@@ -37,6 +37,7 @@ import { SeatNotificationBanner } from "./SeatNotificationBanner.js";
 import { FileReferenceTrigger } from "./drawer-triggers/FileReferenceTrigger.js";
 import { displayPodName, inferPodName } from "../lib/display-name.js";
 import { copyText } from "../lib/copy-text.js";
+import { CopyFailure } from "./CopyFailure.js";
 import { useSelectedHostId } from "../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../lib/host-param.js";
 // V0.3.1 slice 25 follow-on — activity helpers no longer imported here
@@ -194,11 +195,13 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
   // remote selection the row renders an honest read-only marker instead —
   // acting on a remote host is MH-3/MH-4.
   const actionsAreRemote = useSelectedHostId() !== LOCAL_HOST_ID;
-  const handleCopyAttach = async () => {
-    if (data.tmuxAttachCommand) await copyText(data.tmuxAttachCommand);
-  };
-  const handleCopyResume = async () => {
-    if (data.resumeCommand) await copyText(data.resumeCommand);
+  const [copiedAction, setCopiedAction] = useState<"attach" | "resume" | null>(null);
+  const [copyFailure, setCopyFailure] = useState<{ text: string } | null>(null);
+  const handleCopy = async (text: string, action: "attach" | "resume") => {
+    setCopiedAction(null);
+    setCopyFailure(null);
+    if (await copyText(text)) setCopiedAction(action);
+    else setCopyFailure({ text });
   };
   if (actionsAreRemote) {
     return (
@@ -215,24 +218,25 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
     <div data-testid="live-node-actions" className="flex flex-wrap gap-2">
       {data.tmuxAttachCommand && (
         <button
-          onClick={() => { void handleCopyAttach(); }}
+          onClick={() => { void handleCopy(data.tmuxAttachCommand!, "attach"); }}
           data-testid="detail-copy-attach"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
           <ToolMark tool="tmux" size="sm" />
-          Copy tmux attach
+          {copiedAction === "attach" ? "Copied" : "Copy tmux attach"}
         </button>
       )}
       {data.resumeCommand && (
         <button
-          onClick={() => { void handleCopyResume(); }}
+          onClick={() => { void handleCopy(data.resumeCommand!, "resume"); }}
           data-testid="detail-copy-resume"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
           <CirclePlay aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-          Copy resume command
+          {copiedAction === "resume" ? "Copied" : "Copy resume command"}
         </button>
       )}
+      {copyFailure !== null && <CopyFailure failure={copyFailure} />}
     </div>
   );
 }
@@ -628,6 +632,8 @@ function StartupContent({ rigId: _rigId, logicalId: _logicalId, data }: { rigId:
 }
 
 function TranscriptContent({ data }: { data: NodeDetailData }) {
+  const [copied, setCopied] = useState(false);
+  const [copyFailure, setCopyFailure] = useState<{ text: string } | null>(null);
   if (!data.transcript.enabled) {
     return (
       <div data-testid="live-transcript-section" className="font-mono text-[10px] text-on-surface-variant p-4">
@@ -644,12 +650,19 @@ function TranscriptContent({ data }: { data: NodeDetailData }) {
         {data.transcript.tailCommand && (
           <button
             type="button"
-            onClick={() => { void copyText(data.transcript.tailCommand!); }}
+            onClick={() => { void (async () => {
+              const text = data.transcript.tailCommand!;
+              setCopied(false);
+              setCopyFailure(null);
+              if (await copyText(text)) setCopied(true);
+              else setCopyFailure({ text });
+            })(); }}
             className="mt-2 w-full border border-outline-variant bg-surface-lowest/40 px-2 py-1 text-left font-mono text-[8px] uppercase text-on-surface hover:bg-surface-low"
           >
-            Copy tail command
+            {copied ? "Copied" : "Copy tail command"}
           </button>
         )}
+        {copyFailure !== null && <CopyFailure failure={copyFailure} />}
       </section>
     </div>
   );

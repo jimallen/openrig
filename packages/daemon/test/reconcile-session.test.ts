@@ -188,7 +188,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const launchSpy = vi.spyOn(setup.nodeLauncher, "launchNode");
 
     // Reset the call log AFTER seeding (expand legitimately creates sessions).
-    for (const key of Object.keys(tmuxCalls)) delete tmuxCalls[key];
+    for (const calls of Object.values(tmuxCalls)) calls.length = 0;
 
     const result = await setup.sessionReconciler.reconcileSession({ sessionName });
     expect(result.ok).toBe(true);

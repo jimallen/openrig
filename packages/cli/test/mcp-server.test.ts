@@ -331,17 +331,28 @@ describe("MCP Server", () => {
     const result = await mcpClient.listTools();
 
     const upTool = result.tools.find((t) => t.name === "rig_up")!;
+    expect(upTool.description).toBe("Bootstrap a rig from a spec or bundle");
     expect(upTool.inputSchema.required).toContain("sourceRef");
     expect(upTool.inputSchema.properties).toHaveProperty("plan");
     expect(upTool.inputSchema.properties).toHaveProperty("autoApprove");
 
     const downTool = result.tools.find((t) => t.name === "rig_down")!;
+    expect(downTool.description).toBe("Tear down a rig");
     expect(downTool.inputSchema.required).toContain("rigId");
 
     const restoreTool = result.tools.find((t) => t.name === "rig_restore")!;
     expect(restoreTool.inputSchema.required).toContain("rigId");
     expect(restoreTool.inputSchema.required).toContain("snapshotId");
 
+    await cleanup();
+  });
+
+  it("rejects an invalid tool argument without calling the daemon", async () => {
+    const post = vi.fn(() => Promise.resolve({ status: 200, data: {} }));
+    await setup({ post });
+    const result = await mcpClient.callTool({ name: "rig_up", arguments: { plan: true } });
+    expect(result.isError).toBe(true);
+    expect(post).not.toHaveBeenCalled();
     await cleanup();
   });
 

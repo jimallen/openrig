@@ -1608,6 +1608,7 @@ describe("startDaemon env sanitization", () => {
       COMMAND_MODE: "unix2003",
       __CFBundleIdentifier: "com.test",
     };
+    expect(Object.keys(pollutants).sort()).toEqual(["CMUX_BUNDLED_CLI_PATH", "CMUX_PANEL_ID", "CMUX_WORKSPACE", "CODEX_CI", "CODEX_HOME", "CODEX_THREAD_ID", "COMMAND_MODE", "GHOSTTY_BIN_DIR", "TERM_PROGRAM", "__CFBundleIdentifier"]);
     for (const [k, v] of Object.entries(pollutants)) {
       saved[k] = process.env[k];
       process.env[k] = v;
@@ -1642,8 +1643,19 @@ describe("startDaemon env sanitization", () => {
     } finally {
       // Restore process.env
       for (const [k, v] of Object.entries(saved)) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
+        if (v !== undefined) { process.env[k] = v; continue; }
+        switch (k) {
+          case "GHOSTTY_BIN_DIR": delete process.env["GHOSTTY_BIN_DIR"]; break;
+          case "TERM_PROGRAM": delete process.env["TERM_PROGRAM"]; break;
+          case "CMUX_WORKSPACE": delete process.env["CMUX_WORKSPACE"]; break;
+          case "CMUX_PANEL_ID": delete process.env["CMUX_PANEL_ID"]; break;
+          case "CMUX_BUNDLED_CLI_PATH": delete process.env["CMUX_BUNDLED_CLI_PATH"]; break;
+          case "CODEX_HOME": delete process.env["CODEX_HOME"]; break;
+          case "CODEX_CI": delete process.env["CODEX_CI"]; break;
+          case "CODEX_THREAD_ID": delete process.env["CODEX_THREAD_ID"]; break;
+          case "COMMAND_MODE": delete process.env["COMMAND_MODE"]; break;
+          case "__CFBundleIdentifier": delete process.env["__CFBundleIdentifier"]; break;
+        }
       }
     }
   });

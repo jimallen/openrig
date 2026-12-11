@@ -275,7 +275,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
     const paths = piSeatPaths(stateRoot, sName);
     const sessionFile = `${paths.sessionsDir}/sess-1.jsonl`;
     const nowMs = Date.UTC(2026, 11, 4, 12, 0, 0);
-    const files: Record<string, string> = {
+    let files: Record<string, string> = {
       [paths.runnerStatePath]: JSON.stringify({
         ready: true,
         launchId: "l-9",
@@ -306,7 +306,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
       sessionFileExists: true,
     });
 
-    delete files[sessionFile];
+    files = Object.fromEntries(Object.entries(files).filter(([name]) => name !== sessionFile));
     expect(adapter.readLiveIdentity(sName)?.sessionFileExists).toBe(false);
   });
 

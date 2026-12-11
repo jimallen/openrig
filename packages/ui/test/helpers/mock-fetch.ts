@@ -7,7 +7,7 @@ export function requestUrl(input: RequestInfo | URL): string {
 export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
-    headers: { "Content-Type": "application/json", ...init.headers },
+    headers: { "Content-Type": "application/json" },
     ...init,
   });
 }

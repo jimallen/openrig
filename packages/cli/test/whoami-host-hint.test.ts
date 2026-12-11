@@ -100,7 +100,7 @@ const REMOTE = { nodeId: "node-remote", session: "o'neil impl@big" }; // a quote
 const LOCAL = { nodeId: "node-local", session: "local-impl@big" };
 const remoteD = daemon(REMOTE.nodeId, REMOTE.session);
 const localD = daemon(LOCAL.nodeId, LOCAL.session);
-let remoteEnv: Record<string, string> = {};
+let remoteEnv: Partial<Record<"OPENRIG_NODE_ID", string>> = {};
 let remoteOverride: ((stdout: string) => string) | null = null;
 let sshCalls: string[] = [];
 
@@ -123,12 +123,20 @@ const fakeSsh: NonNullable<WhoamiDeps["crossHostRun"]> = async (_host, argv) => 
   const line = argv.map(shellQuote).join(" "); // what the SSH executor sends
   sshCalls.push(line);
   const words = shellWords(line);
-  const saved: Record<string, string | undefined> = {};
+  const savedHost = process.env["OPENRIG_HOST_SELECTED"];
+  const savedNode = process.env["OPENRIG_NODE_ID"];
+  const overridesNode = Object.hasOwn(remoteEnv, "OPENRIG_NODE_ID");
   // The remote host has its own configuration: no host selection of the origin's, plus anything a case sets.
-  for (const [k, v] of Object.entries({ OPENRIG_HOST_SELECTED: "", ...remoteEnv })) { saved[k] = process.env[k]; process.env[k] = v; }
+  process.env["OPENRIG_HOST_SELECTED"] = "";
+  if (remoteEnv.OPENRIG_NODE_ID !== undefined) process.env["OPENRIG_NODE_ID"] = remoteEnv.OPENRIG_NODE_ID;
   let result;
   try { result = await capture(() => rig(words.slice(1), { lifecycleDeps: lifecycle(remoteD.port), clientFactory: (u) => new DaemonClient(u) })); }
-  finally { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  finally {
+    if (savedHost === undefined) delete process.env["OPENRIG_HOST_SELECTED"]; else process.env["OPENRIG_HOST_SELECTED"] = savedHost;
+    if (overridesNode) {
+      if (savedNode === undefined) delete process.env["OPENRIG_NODE_ID"]; else process.env["OPENRIG_NODE_ID"] = savedNode;
+    }
+  }
   const stdout = remoteOverride ? remoteOverride(result.out) : result.out;
   return result.exitCode ? { ok: false, failedStep: "remote-command-failed", stdout, stderr: result.err, remoteExitCode: result.exitCode }
     : { ok: true, failedStep: "none", stdout, stderr: result.err, remoteExitCode: 0 };

@@ -81,14 +81,16 @@ export function createMcpServer(client: DaemonClient): McpServer {
   });
 
   // 1. rig_up — bootstrap/bundle install
-  server.tool(
+  server.registerTool(
     "rig_up",
-    "Bootstrap a rig from a spec or bundle",
     {
-      sourceRef: z.string().describe("Path to .yaml rig spec or .rigbundle"),
-      plan: z.boolean().optional().describe("Plan mode — preview without executing"),
-      autoApprove: z.boolean().optional().describe("Auto-approve trusted actions"),
-      targetRoot: z.string().optional().describe("Target root directory for package installation"),
+      description: "Bootstrap a rig from a spec or bundle",
+      inputSchema: {
+        sourceRef: z.string().describe("Path to .yaml rig spec or .rigbundle"),
+        plan: z.boolean().optional().describe("Plan mode — preview without executing"),
+        autoApprove: z.boolean().optional().describe("Auto-approve trusted actions"),
+        targetRoot: z.string().optional().describe("Target root directory for package installation"),
+      },
     },
     async ({ sourceRef, plan, autoApprove, targetRoot }) => {
       try {
@@ -105,14 +107,16 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 2. rig_down — rig teardown
-  server.tool(
+  server.registerTool(
     "rig_down",
-    "Tear down a rig",
     {
-      rigId: z.string().describe("Rig identifier to tear down"),
-      delete: z.boolean().optional().describe("Delete rig record after stopping"),
-      force: z.boolean().optional().describe("Kill sessions immediately"),
-      snapshot: z.boolean().optional().describe("Take snapshot before teardown"),
+      description: "Tear down a rig",
+      inputSchema: {
+        rigId: z.string().describe("Rig identifier to tear down"),
+        delete: z.boolean().optional().describe("Delete rig record after stopping"),
+        force: z.boolean().optional().describe("Kill sessions immediately"),
+        snapshot: z.boolean().optional().describe("Take snapshot before teardown"),
+      },
     },
     async (params) => {
       try {
@@ -130,10 +134,12 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 3. rig_ps — list running rigs
-  server.tool(
+  server.registerTool(
     "rig_ps",
-    "List rigs and their status",
-    {},
+    {
+      description: "List rigs and their status",
+      inputSchema: {},
+    },
     async () => {
       try {
         const res = await client.get("/api/ps");
@@ -145,10 +151,12 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 4. rig_status — daemon health
-  server.tool(
+  server.registerTool(
     "rig_status",
-    "Check daemon health",
-    {},
+    {
+      description: "Check daemon health",
+      inputSchema: {},
+    },
     async () => {
       try {
         const res = await client.get("/healthz");
@@ -160,11 +168,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 5. rig_snapshot_create — create snapshot
-  server.tool(
+  server.registerTool(
     "rig_snapshot_create",
-    "Create a snapshot for a rig",
     {
-      rigId: z.string().describe("Rig identifier"),
+      description: "Create a snapshot for a rig",
+      inputSchema: {
+        rigId: z.string().describe("Rig identifier"),
+      },
     },
     async ({ rigId }) => {
       try {
@@ -177,11 +187,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 6. rig_snapshot_list — list snapshots
-  server.tool(
+  server.registerTool(
     "rig_snapshot_list",
-    "List snapshots for a rig",
     {
-      rigId: z.string().describe("Rig identifier"),
+      description: "List snapshots for a rig",
+      inputSchema: {
+        rigId: z.string().describe("Rig identifier"),
+      },
     },
     async ({ rigId }) => {
       try {
@@ -194,12 +206,14 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 7. rig_restore — restore from snapshot
-  server.tool(
+  server.registerTool(
     "rig_restore",
-    "Restore a rig from a snapshot",
     {
-      rigId: z.string().describe("Rig identifier"),
-      snapshotId: z.string().describe("Snapshot identifier"),
+      description: "Restore a rig from a snapshot",
+      inputSchema: {
+        rigId: z.string().describe("Rig identifier"),
+        snapshotId: z.string().describe("Snapshot identifier"),
+      },
     },
     async ({ rigId, snapshotId }) => {
       try {
@@ -212,11 +226,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 10. rig_bundle_inspect — inspect a bundle
-  server.tool(
+  server.registerTool(
     "rig_bundle_inspect",
-    "Inspect a .rigbundle file",
     {
-      bundlePath: z.string().describe("Path to .rigbundle file"),
+      description: "Inspect a .rigbundle file",
+      inputSchema: {
+        bundlePath: z.string().describe("Path to .rigbundle file"),
+      },
     },
     async ({ bundlePath }) => {
       try {
@@ -235,11 +251,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 11. rig_agent_validate — validate an AgentSpec
-  server.tool(
+  server.registerTool(
     "rig_agent_validate",
-    "Validate an AgentSpec (agent.yaml) from YAML text",
     {
-      yaml: z.string().describe("YAML text of the agent spec"),
+      description: "Validate an AgentSpec (agent.yaml) from YAML text",
+      inputSchema: {
+        yaml: z.string().describe("YAML text of the agent spec"),
+      },
     },
     async ({ yaml }) => {
       try {
@@ -252,11 +270,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 12. rig_rig_validate — validate a RigSpec
-  server.tool(
+  server.registerTool(
     "rig_rig_validate",
-    "Validate a RigSpec (rig.yaml) from YAML text",
     {
-      yaml: z.string().describe("YAML text of the rig spec"),
+      description: "Validate a RigSpec (rig.yaml) from YAML text",
+      inputSchema: {
+        yaml: z.string().describe("YAML text of the rig spec"),
+      },
     },
     async ({ yaml }) => {
       try {
@@ -269,11 +289,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 13. rig_rig_nodes — node inventory for a rig
-  server.tool(
+  server.registerTool(
     "rig_rig_nodes",
-    "Get node inventory for a rig — session names, status, attach commands, resume commands",
     {
-      rigId: z.string().describe("Rig identifier"),
+      description: "Get node inventory for a rig — session names, status, attach commands, resume commands",
+      inputSchema: {
+        rigId: z.string().describe("Rig identifier"),
+      },
     },
     async ({ rigId }) => {
       try {
@@ -286,15 +308,17 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 14. rig_send — send message to agent session
-  server.tool(
+  server.registerTool(
     "rig_send",
-    "Send a message to an agent's terminal using reliable two-step send",
     {
-      session: z.string().describe("Target session name (e.g. dev-impl@my-rig)"),
-      text: z.string().describe("Message text to send"),
-      verify: z.boolean().optional().describe("Verify delivery by checking pane content"),
-      force: z.boolean().optional().describe("Send even if target appears mid-task"),
-      waitForIdleSeconds: z.number().positive().optional().describe("Wait until explicit idle evidence before sending"),
+      description: "Send a message to an agent's terminal using reliable two-step send",
+      inputSchema: {
+        session: z.string().describe("Target session name (e.g. dev-impl@my-rig)"),
+        text: z.string().describe("Message text to send"),
+        verify: z.boolean().optional().describe("Verify delivery by checking pane content"),
+        force: z.boolean().optional().describe("Send even if target appears mid-task"),
+        waitForIdleSeconds: z.number().positive().optional().describe("Wait until explicit idle evidence before sending"),
+      },
     },
     async ({ session, text, verify, force, waitForIdleSeconds }) => {
       try {
@@ -320,14 +344,16 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 15. rig_capture — capture terminal output from agent session
-  server.tool(
+  server.registerTool(
     "rig_capture",
-    "Capture terminal output from an agent session",
     {
-      session: z.string().optional().describe("Session name (omit for multi-target with rig/pod)"),
-      rig: z.string().optional().describe("Capture all sessions in a rig"),
-      pod: z.string().optional().describe("Capture all sessions in a pod"),
-      lines: z.number().optional().describe("Number of lines to capture (default: 20)"),
+      description: "Capture terminal output from an agent session",
+      inputSchema: {
+        session: z.string().optional().describe("Session name (omit for multi-target with rig/pod)"),
+        rig: z.string().optional().describe("Capture all sessions in a rig"),
+        pod: z.string().optional().describe("Capture all sessions in a pod"),
+        lines: z.number().optional().describe("Number of lines to capture (default: 20)"),
+      },
     },
     async ({ session, rig, pod, lines }) => {
       try {
@@ -345,13 +371,15 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 16. rig_chatroom_send — send message to rig chatroom
-  server.tool(
+  server.registerTool(
     "rig_chatroom_send",
-    "Send a message to a rig's chatroom",
     {
-      rigName: z.string().describe("Rig name to send message to"),
-      body: z.string().describe("Message body"),
-      sender: z.string().optional().describe("(deprecated, ignored) the sender is derived from the seat env (X-OpenRig-Session, stamped by the MCP server's DaemonClient); the chat route derives it from the transport header"),
+      description: "Send a message to a rig's chatroom",
+      inputSchema: {
+        rigName: z.string().describe("Rig name to send message to"),
+        body: z.string().describe("Message body"),
+        sender: z.string().optional().describe("(deprecated, ignored) the sender is derived from the seat env (X-OpenRig-Session, stamped by the MCP server's DaemonClient); the chat route derives it from the transport header"),
+      },
     },
     async ({ rigName, body }) => {
       try {
@@ -384,11 +412,13 @@ export function createMcpServer(client: DaemonClient): McpServer {
   );
 
   // 17. rig_chatroom_watch — get recent chatroom history for a rig
-  server.tool(
+  server.registerTool(
     "rig_chatroom_watch",
-    "Get recent chatroom messages for a rig (MCP returns history, not streaming)",
     {
-      rigName: z.string().describe("Rig name"),
+      description: "Get recent chatroom messages for a rig (MCP returns history, not streaming)",
+      inputSchema: {
+        rigName: z.string().describe("Rig name"),
+      },
     },
     async ({ rigName }) => {
       try {
@@ -418,17 +448,19 @@ export function createMcpServer(client: DaemonClient): McpServer {
   // 18. rig_add — add a single member to an existing pod (the add_member
   // converge op). Agent parity for `rig add`: the ergonomics live ON the
   // converge interface, so every future reshape verb inherits this surface.
-  server.tool(
+  server.registerTool(
     "rig_add",
-    "Add a single member to an existing pod in a running rig (the add_member converge op). Identity-migration-free: mints a fresh seat, nothing existing re-keys.",
     {
-      rigId: z.string().describe("Target rig identifier"),
-      podNamespace: z.string().describe("Namespace of the existing pod to add the member to"),
-      member: z.record(z.string(), z.unknown()).describe("Member fragment with spec snake_case fields: id, runtime, agent_ref, profile, cwd (and optional model, codex_config_profile, restore_policy, label)"),
-      edges: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() })).optional().describe("Optional pod-local edges (from/to are member ids within the pod; resolved against the new member + existing pod-mates)"),
-      rigRoot: z.string().optional().describe("Root directory for agent resolution"),
-      task: z.string().optional().describe("The task this seat is added for (an open task id, for example a bead id). Required by the daemon: an add with no task is refused task_required; with a task tracker configured, one it does not report open for the new seat is refused task_not_open, and one it cannot check task_unknown. Same as `rig add --task`"),
-      cultureFile: z.string().optional().describe("Absolute path to the rig's own culture file (CULTURE.md); the rig does not remember it, so name it to give the added seat the rig's culture. Same as `rig add --culture`, but must be absolute: an MCP caller shares no working directory with the daemon. The daemon API caller is trusted to name any readable file (its content is injected into the seat); the checks guard against accidents and swaps, not a hostile caller: only a regular, single-link file of at most 256 KiB is accepted, re-checked at every delivery, restore and relaunch (the remaining window is a content swap of a regular file)"),
+      description: "Add a single member to an existing pod in a running rig (the add_member converge op). Identity-migration-free: mints a fresh seat, nothing existing re-keys.",
+      inputSchema: {
+        rigId: z.string().describe("Target rig identifier"),
+        podNamespace: z.string().describe("Namespace of the existing pod to add the member to"),
+        member: z.record(z.string(), z.unknown()).describe("Member fragment with spec snake_case fields: id, runtime, agent_ref, profile, cwd (and optional model, codex_config_profile, restore_policy, label)"),
+        edges: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() })).optional().describe("Optional pod-local edges (from/to are member ids within the pod; resolved against the new member + existing pod-mates)"),
+        rigRoot: z.string().optional().describe("Root directory for agent resolution"),
+        task: z.string().optional().describe("The task this seat is added for (an open task id, for example a bead id). Required by the daemon: an add with no task is refused task_required; with a task tracker configured, one it does not report open for the new seat is refused task_not_open, and one it cannot check task_unknown. Same as `rig add --task`"),
+        cultureFile: z.string().optional().describe("Absolute path to the rig's own culture file (CULTURE.md); the rig does not remember it, so name it to give the added seat the rig's culture. Same as `rig add --culture`, but must be absolute: an MCP caller shares no working directory with the daemon. The daemon API caller is trusted to name any readable file (its content is injected into the seat); the checks guard against accidents and swaps, not a hostile caller: only a regular, single-link file of at most 256 KiB is accepted, re-checked at every delivery, restore and relaunch (the remaining window is a content swap of a regular file)"),
+      },
     },
     async ({ rigId, podNamespace, member, edges, rigRoot, task, cultureFile }) => {
       try {

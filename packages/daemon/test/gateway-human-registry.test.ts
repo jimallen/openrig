@@ -11,7 +11,6 @@ import {
   loadHumanRegistry,
   humansDir,
   projectionPath,
-  OPERATOR_HUMAN_DEFAULT_SLOT,
   type HumanFragment,
 } from "../src/domain/gateway/human-registry.js";
 
@@ -91,8 +90,8 @@ describe("A3 human-fragment validation (add-time == load-time)", () => {
     expect(validateHumanFragment(fragment({ entityId: "../evil" })).ok).toBe(false);
   });
 
-  it("human-operator@kernel is the fallback HUMAN slot, NOT a fragment", () => {
-    expect(OPERATOR_HUMAN_DEFAULT_SLOT).toBe("human-operator@kernel");
+  it("a historical session reference is not a registry entity id", () => {
+    expect(validateHumanFragment(fragment({ entityId: "human-operator@kernel" })).ok).toBe(false);
   });
 });
 

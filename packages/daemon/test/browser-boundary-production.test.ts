@@ -8,7 +8,7 @@ import { serve } from "@hono/node-server";
 import type Database from "better-sqlite3";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
 import type { NodeListenerOptions } from "../src/adapters/node-websocket.js";
-import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp, mockTmuxAdapter, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
@@ -44,7 +44,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
     db = createFullTestDb();
     const ok = () => Promise.resolve({ ok: true as const });
     const tmux = stubOf<TmuxAdapter>({
-      ...mockTmuxAdapter(),
+      ...mockTmuxAdapterMembers(),
       hasSession: () => { hasSessionCalls++; return Promise.resolve(true); },
       setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
     });

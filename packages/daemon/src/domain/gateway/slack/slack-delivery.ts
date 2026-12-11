@@ -39,7 +39,6 @@ export interface SubsystemSlackDeliveryOpts {
    *  (no map) nothing is recorded and the channel is resolved as before. */
   pinChannel?: boolean;
   sourceLabel: string; // host/box/rig — from config, never hardcoded (item 7)
-  bodyExcerpt?: number;
   /** HTTP to Slack (o9o.183: required; the domain holds no default; production wires src/adapters/slack-http-transport.ts). */
   transport: SlackTransport;
   /** The owning gateway run's stop signal. When the wire stops (restart, disable,
@@ -315,7 +314,6 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
       },
       {
         sourceLabel: opts.sourceLabel,
-        bodyExcerpt: opts.bodyExcerpt,
         mediaRefs,
         evidenceLink,
         // A1.2 — attribution rides every post; identity stays the app's own (postChatMessage

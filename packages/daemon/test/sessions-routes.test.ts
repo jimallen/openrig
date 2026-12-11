@@ -4,7 +4,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SnapshotData } from "../src/domain/snapshot-repository.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp, mockTmuxAdapter, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -102,7 +102,7 @@ describe("Session routes", () => {
 
   it("POST clear-attention re-scopes a legacy attempt-zero reconciliation to the real restore attempt", async () => {
     const tmux = stubOf<TmuxAdapter>({
-      ...mockTmuxAdapter(),
+      ...mockTmuxAdapterMembers(),
       probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
       listPanes: vi.fn(() => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }])),
       getPanePid: vi.fn(() => Promise.resolve(1234)),

@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
@@ -119,7 +120,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
   afterAll(() => {
     stopMonitor?.();
     db?.close();
-    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    restoreDaemonFixtureEnvironment(new Map(Object.entries(saved)));
     fs.rmSync(scratch, { recursive: true, force: true });
   });
 

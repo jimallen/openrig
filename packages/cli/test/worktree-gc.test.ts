@@ -7,6 +7,7 @@
 // Every test drives REAL git on private temp repositories through the CLI program; the process probe and the clock are the real ones, so
 // each tree is aged by setting its git-dir timestamps back ten days.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { serve, type ServerType } from "@hono/node-server";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
@@ -34,12 +35,7 @@ beforeAll(() => {
     process.env[k] = v;
   }
 });
-afterAll(() => {
-  for (const [k, v] of Object.entries(savedEnv)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-});
+afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

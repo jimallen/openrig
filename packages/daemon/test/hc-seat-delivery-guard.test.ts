@@ -68,7 +68,7 @@ describe("resolveGuardTarget for a seat on hc", () => {
     await guard.operation("hc-worker@fixture", async () => {
       db.prepare("UPDATE bindings SET terminal_address = 't8' WHERE node_id = 'h'").run();
       await expect(guard.input("hc-worker@fixture", async () => {})).rejects.toMatchObject({ code: "guard_target_changed" });
-      expect(() => guard.checkInput("hc-worker@fixture")).toThrowError(expect.objectContaining({ code: "guard_target_changed" }));
+      expect(() => guard.checkInput("hc-worker@fixture")).toThrow(expect.objectContaining({ code: "guard_target_changed" }));
     });
     db.close();
   });

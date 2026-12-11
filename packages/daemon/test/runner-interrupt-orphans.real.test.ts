@@ -105,9 +105,10 @@ interface RunOptions { readyMs?: number; noReady?: boolean }
 async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = false }: RunOptions = {}): Promise<Row> {
   const scratch = mkdtempSync(join(tmpdir(), "ri21r-"));
   const metaFile = join(scratch, "meta.jsonl");
-  const env: NodeJS.ProcessEnv = { ...process.env, RI_META: metaFile, RI_TEST_TIMEOUT_MS: String(testTimeoutMs) };
+  const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    !["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"].includes(key))),
+  RI_META: metaFile, RI_TEST_TIMEOUT_MS: String(testTimeoutMs) };
   if (noReady) env.RI_NO_READY = "1";
-  for (const k of ["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"]) delete env[k];
   // detached: the runner leads its own process group, so stopRun can find the whole run by group as well as by RI_META.
   const runner = spawn(process.execPath, [VITEST, "run", "--config", join(FIXTURE_DIR, "vitest.config.mts")], {
     cwd: FIXTURE_DIR, env, stdio: ["ignore", "pipe", "pipe"], detached: true,

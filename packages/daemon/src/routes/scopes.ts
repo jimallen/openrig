@@ -72,11 +72,8 @@ export function scopesRoutes(): Hono {
         .filter(s => realFs.isDirectory(path.join(dir, "slices", s)))
         .map(s => detailFor(name, s)).filter((s): s is NonNullable<typeof s> => s !== null);
       const toSummary = (slice: NonNullable<ReturnType<typeof detailFor>>): Record<string, unknown> => {
-        const summary: Record<string, unknown> = { ...slice };
-        for (const key of ["intent", "miniRequirements", "proofContract", "progressPath", "specShaShort", "prdExists", "narrative"]) {
-          delete summary[key];
-        }
-        return summary;
+        const detailedFields = new Set(["intent", "miniRequirements", "proofContract", "progressPath", "specShaShort", "prdExists", "narrative"]);
+        return Object.fromEntries(Object.entries(slice).filter(([key]) => !detailedFields.has(key)));
       };
       return { mission: name, slices: wantDetail ? slices : slices.map(toSummary), readiness: readMissionReadiness(dir, nodeProofFs, readPolicy, bound) };
     };

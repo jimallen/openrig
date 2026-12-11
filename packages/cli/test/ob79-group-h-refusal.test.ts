@@ -202,13 +202,13 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
   it(
     "every Wave H --json command emits one JSON refusal document on stdout + hint on stderr for guided 200/201/307/403/503",
     async () => {
-      const responses: Record<string, Answer> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, Answer> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       try {
         await seedWaveHFixtures(daemon.home);
         for (const row of GROUP_H_ROWS) {
           for (const status of GUIDED_STATUSES) {
-            for (const key of Object.keys(responses)) delete responses[key];
+            responses = {};
             if (row.prereqs) Object.assign(responses, row.prereqs);
             const body = status === 200 || status === 201 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL;
             responses[row.target] = { status, body };
@@ -239,8 +239,8 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
   it(
     "keeps unguided 2xx JSON output unchanged and preserves human-mode refusal hints without JSON stdout across all 5 families",
     async () => {
-      const responses: Record<string, Answer> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, Answer> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       try {
         await seedWaveHFixtures(daemon.home);
         const okControls: Array<{
@@ -293,7 +293,7 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
         ];
 
         for (const control of okControls) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           if (control.prereqs) Object.assign(responses, control.prereqs);
           responses[control.target] = { status: 200, body: control.body };
           const result = await daemon.run(control.args);
@@ -311,7 +311,7 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
         ];
 
         for (const control of humanControls) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           responses[control.target] = { status: 403, body: GUIDED_REFUSAL };
           const result = await daemon.run(control.args, undefined, { json: false });
           expect(result.exit, control.name).toBe(1);

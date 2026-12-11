@@ -35,7 +35,12 @@ describe("the tab row's selection marker never overwrites tab text", () => {
       it(`${active} active, ${tab} selected: the marker sits on the space before ${LABEL[tab]}, every label intact`, () => {
         const plain = tabRow(active, null);
         const marked = tabRow(active, index);
-        const changed = [...marked].flatMap((ch, i) => (ch === plain[i] ? [] : [i]));
+        const changed: number[] = [];
+        let i = 0;
+        for (const ch of marked) {
+          if (ch !== plain[i]) changed.push(i);
+          i++;
+        }
         expect(changed, `${plain}\n${marked}`).toHaveLength(1); // one column changes: the marker's
         const at = changed[0]!;
         expect(marked[at]).toBe("›");

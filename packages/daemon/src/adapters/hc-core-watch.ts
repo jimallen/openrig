@@ -113,12 +113,12 @@ export function startCoreWithCli(options: { env?: NodeJS.ProcessEnv; hcPath?: st
   const log = options.log ?? ((line: string) => { console.warn(line); });
   let skipLogged = false;
   return async () => {
-    const env = { ...(options.env ?? process.env) };
+    const inherited = { ...(options.env ?? process.env) };
     // Never start a core that names no runtime location of its own: it would take the host's (see coreRuntimeLocationRefusal).
-    const refusal = coreRuntimeLocationRefusal(env, options.platform, options.account);
+    const refusal = coreRuntimeLocationRefusal(inherited, options.platform, options.account);
     if (refusal) throw new HcUnavailableError(refusal);
-    for (const name of OPERATOR_SECRET_ENV_NAMES) delete env[name];
-    for (const name of HERDR_CORE_TERMINAL_ENV_KEYS) delete env[name];
+    const env = Object.fromEntries(Object.entries(inherited).filter(([name]) =>
+      !OPERATOR_SECRET_ENV_NAMES.includes(name) && !HERDR_CORE_TERMINAL_ENV_KEYS.some((key) => key === name)));
     const hc = options.hcPath ?? "hc";
     const timeout = options.timeoutMs ?? 30_000;
     const plain = async () => {

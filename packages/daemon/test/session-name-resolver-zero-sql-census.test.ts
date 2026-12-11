@@ -23,7 +23,7 @@ function retiredResolverUses(text: string): string[] {
   function visit(node: ts.Node): void {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) &&
       legacyModules.has(node.moduleSpecifier.text.split("/").at(-1)?.replace(/\.[^.]+$/, "") ?? "") &&
-      !node.importClause?.isTypeOnly) hits.push("import");
+      !(node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword)) hits.push("import");
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
       const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";

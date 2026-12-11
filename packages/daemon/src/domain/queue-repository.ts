@@ -572,7 +572,14 @@ function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffM
 function compactRow(item: QueueItem): CompactQueueItem {
   type ElidedField = (typeof COMPACT_ELIDED_FIELDS)[number];
   const row: Omit<QueueItem, ElidedField | "fieldsElided"> & Partial<Pick<QueueItem, ElidedField | "fieldsElided">> = { ...item };
-  for (const field of COMPACT_ELIDED_FIELDS) delete row[field];
+  delete row.body;
+  delete row.evidenceRef;
+  delete row.humanDetail;
+  delete row.waiting;
+  delete row.chainOfRecord;
+  delete row.replyTo;
+  delete row.humanQuestions;
+  delete row.humanAnswers;
   delete row.fieldsElided;
   return { ...row, fieldsElided: [...COMPACT_ELIDED_FIELDS] };
 }

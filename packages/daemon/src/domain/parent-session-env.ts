@@ -41,10 +41,9 @@ export function parentSessionEnvKeys(env: Readonly<Record<string, string | undef
   return keys.filter((key) => key in env);
 }
 
-/** Remove the parent session's identity from `env` in place; nothing else is
- * set or changed. Returns the removed names. */
-export function removeParentSessionEnv(env: Record<string, string | undefined>): string[] {
+/** Return a copy without the parent session's identity, and the removed names. */
+export function withoutParentSessionEnv(env: Readonly<Record<string, string | undefined>>): { env: Record<string, string | undefined>; removed: string[] } {
   const removed = parentSessionEnvKeys(env);
-  for (const key of removed) delete env[key];
-  return removed;
+  const removedNames = new Set(removed);
+  return { env: Object.fromEntries(Object.entries(env).filter(([key]) => !removedNames.has(key))), removed };
 }

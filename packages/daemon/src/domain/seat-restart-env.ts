@@ -33,7 +33,7 @@ export function seatRestartEnv(identity: Readonly<Record<string, string>>, sourc
   withWorktreeShimPath(env, home);
   const actor = identity["OPENRIG_SESSION_NAME"] === undefined ? undefined : seatBeadsActor(identity["OPENRIG_SESSION_NAME"], runtime, sources.runtimeSessionEnv);
   // The identity the labels kept wins over the daemon's values, except the runtime: that is the record's, so a label cannot say it.
-  const result: Record<string, string> = { ...env, ...identity, ...(runtime ? { OPENRIG_RUNTIME: runtime } : {}) };
+  const result = new Map(Object.entries({ ...env, ...identity, ...(runtime ? { OPENRIG_RUNTIME: runtime } : {}) }));
   if (identity["OPENRIG_SESSION_NAME"] !== undefined || runtime !== undefined) {
     const gitEditors = seatGitEditorEnv(runtime, {
       sessionEnv: sources.sessionEnv,
@@ -43,11 +43,11 @@ export function seatRestartEnv(identity: Readonly<Record<string, string>>, sourc
     for (const key of SEAT_GIT_EDITOR_KEYS) {
       if (!(key in gitEditors)) continue;
       const value = gitEditors[key];
-      if (value === undefined) delete result[key];
-      else result[key] = value;
+      if (value === undefined) result.delete(key);
+      else result.set(key, value);
     }
   }
-  delete result["BEADS_ACTOR"];
-  if (actor !== undefined) result["BEADS_ACTOR"] = actor;
-  return result;
+  result.delete("BEADS_ACTOR");
+  if (actor !== undefined) result.set("BEADS_ACTOR", actor);
+  return Object.fromEntries(result);
 }

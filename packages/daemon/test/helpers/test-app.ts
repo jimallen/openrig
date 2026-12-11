@@ -307,8 +307,9 @@ export function createFullTestDb(): Database.Database {
   return db;
 }
 
-export function mockTmuxAdapter(): TmuxAdapter {
-  return mockShellCommand(stubOf<TmuxAdapter>({
+/** Plain own members of the tmux fixture, for tests that build a modified fake. */
+export function mockTmuxAdapterMembers() {
+  const members = {
     createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     listSessions: vi.fn(() => Promise.resolve([])),
@@ -324,7 +325,16 @@ export function mockTmuxAdapter(): TmuxAdapter {
     startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
     setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     getSessionOption: vi.fn(() => Promise.resolve(null)),
-  }));
+  } satisfies Partial<TmuxAdapter>;
+  const adapter = mockShellCommand(stubOf<TmuxAdapter>(members));
+  const shellCommand = adapter.sendShellCommand.bind(adapter);
+  return Object.assign(members, {
+    sendShellCommand: vi.fn((target: string, command: string) => shellCommand(target, command)),
+  });
+}
+
+export function mockTmuxAdapter(): TmuxAdapter {
+  return stubOf<TmuxAdapter>(mockTmuxAdapterMembers());
 }
 
 /**
@@ -333,7 +343,7 @@ export function mockTmuxAdapter(): TmuxAdapter {
  * default double stays exactly as the lifecycle tests rely on it.
  */
 export function mockTmuxAdapterProbing(state: "present" | "absent"): TmuxAdapter {
-  return stubOf<TmuxAdapter>({ ...mockTmuxAdapter(), probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(state === "present")) });
+  return stubOf<TmuxAdapter>({ ...mockTmuxAdapterMembers(), probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(state === "present")) });
 }
 
 function readyRuntimeAdapter(runtime: string): RuntimeAdapter {

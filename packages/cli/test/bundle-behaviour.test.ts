@@ -37,7 +37,7 @@ describe("before-action bundle view", () => {
     const lines = formatBundleBehaviour({ ...view, reason: "unknown\u001b[2J\nvalue" });
     expect(lines.join("\n")).toContain("Integrity means the archive is self-consistent, not who made it.");
     expect(lines.join("\n")).toContain("Provenance is stated by the bundle and not verified.");
-    expect(lines.some(line => [...line].some(ch => ch.charCodeAt(0) <= 0x1f))).toBe(false);
+    expect(lines.some(line => Array.from(line).some(ch => ch.charCodeAt(0) <= 0x1f))).toBe(false);
     expect(lines.join(" ")).not.toMatch(/verified safe|trusted bundle|secure bundle/i);
   });
 

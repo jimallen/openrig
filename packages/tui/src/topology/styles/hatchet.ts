@@ -123,7 +123,7 @@ const BY_SIDES = new Map(Object.entries(SIDES).map(([ch, sides]) => [sides, ch])
 
 function joinAt(canvas: GraphCanvas, x: number, y: number, sides: string, token: ReturnType<typeof edgeToken>): void {
   const existing = SIDES[canvas.charAt(x, y)] ?? "";
-  const merged = [..."udlr"].filter((s) => existing.includes(s) || sides.includes(s)).join("");
+  const merged = ["u", "d", "l", "r"].filter((s) => existing.includes(s) || sides.includes(s)).join("");
   canvas.set(x, y, BY_SIDES.get(merged) ?? "┼", token);
 }
 

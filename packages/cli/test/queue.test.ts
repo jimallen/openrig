@@ -1807,7 +1807,7 @@ describe("rig queue CLI", () => {
       expect(out.bodyBytes).toBe(2400); // honest total byte size
       // Preview is exactly the first 512 code points (each a whole emoji)...
       expect(Array.from(out.preview).length).toBe(512);
-      expect([...out.preview].every((ch) => ch === emoji)).toBe(true);
+      expect(Array.from(out.preview).every((ch) => ch === emoji)).toBe(true);
       // ...ending on a clean code-point boundary: re-encode round-trips, no
       // lone surrogate / U+FFFD replacement char from a split sequence.
       expect(Buffer.byteLength(out.preview, "utf8")).toBe(512 * 4);

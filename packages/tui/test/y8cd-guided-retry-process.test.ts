@@ -12,8 +12,7 @@ it("shows a guided retry in the cockpit and blocks start and restore", async () 
   const log = path.join(root, "calls");
   const hint = "Connect before retrying.";
   await writeFile(cli, `import { appendFileSync, readFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nif (args[0] === "crash-cart") { appendFileSync(${JSON.stringify(log)}, "probe\\n"); const n = readFileSync(${JSON.stringify(log)}, "utf8").trim().split("\\n").length; console.log(JSON.stringify({ state: "unverified", evidence: { pidState: "alive", probeResult: n === 1 ? "timeout" : "guided", failedSignal: "unavailable", ...(n === 1 ? {} : { guidance: { status: 403, error: "denied", whatToDo: ${JSON.stringify(hint)} } }) } })); } else if (args[0] === "config") console.log(JSON.stringify({ value: "UTC" })); else appendFileSync(${JSON.stringify(log)}, "unexpected " + args.join(" ") + "\\n");\n`);
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)) delete env[key];
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|AWS_|HC_)/.test(key)));
   Object.assign(env, { HOME: root, TMPDIR: root, TMP: root, TEMP: root, TSX_DISABLE_CACHE: "1", OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--demo", "--instance", "y8cd", "--no-color"], { env, stdio: ["pipe", "pipe", "pipe"] });
   let output = "", errors = "";

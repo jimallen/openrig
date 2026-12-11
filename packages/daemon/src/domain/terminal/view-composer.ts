@@ -81,10 +81,6 @@ export interface ComposeContext {
    * pane: a remote member also attaches through the local hc, which forwards over its machine link.
    */
   localHc?: string | undefined;
-  /** @deprecated tmux is gone; ignored. Kept only so terminal-service.ts, which still passes it, compiles until it is rewired. */
-  localTmux?: string;
-  /** @deprecated tmux is gone; ignored (see localTmux). */
-  localTmuxServer?: readonly string[];
 }
 
 /** POSIX single-quote a string so session names / targets are shell-inert in the composed command. */

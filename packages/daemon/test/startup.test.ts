@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import * as invalidatorPorts from "../src/adapters/occupant-invalidator-ports.js";
 import type { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
@@ -53,10 +54,7 @@ function saveEnv(...names: string[]): Record<string, string | undefined> {
 }
 
 function restoreEnv(saved: Record<string, string | undefined>): void {
-  for (const [name, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[name];
-    else process.env[name] = value;
-  }
+  restoreDaemonFixtureEnvironment(new Map(Object.entries(saved)));
 }
 
 function seedDbWithStaleSessions(dbPath: string, rigs: { rigName: string; logicalId: string; sessionName: string }[]) {

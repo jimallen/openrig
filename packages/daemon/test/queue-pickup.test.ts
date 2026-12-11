@@ -26,7 +26,6 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-const THRESHOLD_ENV = "OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES";
 
 interface PickupShape {
   state: "unclaimed" | "working" | "stalled-after-claim" | "parked" | "terminal";
@@ -46,12 +45,12 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true });
-    priorEnv = process.env[THRESHOLD_ENV];
-    delete process.env[THRESHOLD_ENV];
+    priorEnv = process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"];
+    delete process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"];
   });
   afterEach(() => {
-    if (priorEnv === undefined) delete process.env[THRESHOLD_ENV];
-    else process.env[THRESHOLD_ENV] = priorEnv;
+    if (priorEnv === undefined) delete process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"];
+    else process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"] = priorEnv;
     db.close();
   });
 
@@ -174,7 +173,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
     expect(pickupOf(repo.getById(row.qitemId)!)?.state).toBe("stalled-after-claim");
-    process.env[THRESHOLD_ENV] = "120"; // fresh-read config surface: no restart needed
+    process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"] = "120"; // fresh-read config surface: no restart needed
     expect(pickupOf(repo.getById(row.qitemId)!)?.state).toBe("working");
   });
 

@@ -469,9 +469,8 @@ export class DaemonClient {
     const callerSpecifiedTimeout = options?.timeoutMs !== undefined || this.explicitTimeout;
     let timeoutMs = options?.timeoutMs ?? this.timeoutMs;
     if (options?.signal) init = { ...init, signal: options.signal };
-    if (options?.headers) {
-      init = { ...init, headers: { ...(init.headers ?? {}), ...options.headers } };
-    }
+    const requestHeaders = new Headers(init.headers);
+    for (const [key, value] of Object.entries(options?.headers ?? {})) requestHeaders.set(key, value);
     // workspaces-06u5: no terminal token is sent; the daemon trusts the socket address. The seat credential below is the one
     // credential this client adds.
     const loopbackTarget = isLoopbackAddress(new URL(this.baseUrl).hostname);
@@ -481,13 +480,14 @@ export class DaemonClient {
     if (!this.remoteTarget && this.mayCarrySeatCredential()) {
       const seatHeaders = seatCredentialHeaders();
       seatCredentialAdded = SEAT_CREDENTIAL_HEADER in seatHeaders;
-      init = { ...init, headers: { ...(init.headers ?? {}), ...seatHeaders } };
+      for (const [key, value] of Object.entries(seatHeaders)) requestHeaders.set(key, value);
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.
     // Known remote or unproved direct endpoints carry origin; proven local requests remain bare.
     this.identity ??= this.identityHeaders();
-    init = { ...init, headers: { ...(init.headers ?? {}), ...await this.identity } };
+    for (const [key, value] of Object.entries(await this.identity)) requestHeaders.set(key, value);
+    init = { ...init, headers: requestHeaders };
     let responseStatus: number | undefined;
     try {
       const requiresOwnershipVerification = hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER);

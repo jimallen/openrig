@@ -38,7 +38,7 @@ describe("DaemonClient header merge", () => {
       ...fakeTransportProtection,
       fetchImpl: mockFetch((_url, init) => {
         capturedHeaders = Object.fromEntries(
-          Object.entries(init.headers as Record<string, string>),
+          new Headers(init.headers).entries(),
         );
         return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
           status: 200,
@@ -51,8 +51,8 @@ describe("DaemonClient header merge", () => {
       headers: { Authorization: "Bearer my-token" },
     });
 
-    expect(capturedHeaders["Authorization"]).toBe("Bearer my-token");
-    expect(capturedHeaders["Content-Type"]).toBe("application/json");
+    expect(capturedHeaders["authorization"]).toBe("Bearer my-token");
+    expect(capturedHeaders["content-type"]).toBe("application/json");
   });
 
   it("get() merges options.headers into the request", async () => {
@@ -61,7 +61,7 @@ describe("DaemonClient header merge", () => {
       ...fakeTransportProtection,
       fetchImpl: mockFetch((_url, init) => {
         capturedHeaders = Object.fromEntries(
-          Object.entries((init.headers ?? {}) as Record<string, string>),
+          new Headers(init.headers).entries(),
         );
         return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
           status: 200,
@@ -72,7 +72,7 @@ describe("DaemonClient header merge", () => {
 
     await client.get("/test", { headers: { Authorization: "Bearer token-2" } });
 
-    expect(capturedHeaders["Authorization"]).toBe("Bearer token-2");
+    expect(capturedHeaders["authorization"]).toBe("Bearer token-2");
   });
 
   it("post() without options.headers works normally", async () => {
@@ -103,7 +103,7 @@ describe("DaemonClient sender-identity header (P18)", () => {
     const box: { headers: Record<string, string> } = { headers: {} };
     const client = new DaemonClient("http://localhost:7433", {
       fetchImpl: mockFetch((_url, init) => {
-        box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
+        box.headers = Object.fromEntries(new Headers(init.headers).entries());
         return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
       }),
     });
@@ -125,14 +125,14 @@ describe("DaemonClient sender-identity header (P18)", () => {
     process.env.OPENRIG_SESSION_NAME = "alice@rig";
     const { client, box } = captureHeaders();
     await client.post("/inbox/drop", { destinationSession: "bob@rig", body: "x" });
-    expect(box.headers[SENDER_IDENTITY_HEADER]).toBe("alice@rig");
+    expect(box.headers[SENDER_IDENTITY_HEADER.toLowerCase()]).toBe("alice@rig");
   });
 
   it("the transport identity is AUTHORITATIVE — a caller cannot override it via options.headers", async () => {
     process.env.OPENRIG_SESSION_NAME = "alice@rig";
     const { client, box } = captureHeaders();
     await client.post("/inbox/drop", { body: "x" }, { headers: { [SENDER_IDENTITY_HEADER]: "mallory@rig" } });
-    expect(box.headers[SENDER_IDENTITY_HEADER]).toBe("alice@rig"); // the seat env wins, not the caller's claim
+    expect(box.headers[SENDER_IDENTITY_HEADER.toLowerCase()]).toBe("alice@rig"); // the seat env wins, not the caller's claim
   });
 });
 
@@ -193,14 +193,14 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     const box: { headers: Record<string, string> } = { headers: {} };
     const factory = (url: string) => new DaemonClient(url, {
       fetchImpl: mockFetch((_u, init) => {
-        box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
+        box.headers = Object.fromEntries(new Headers(init.headers).entries());
         return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
       }),
     });
     const client = remoteDaemonClient(factory, "http://vps-b:7433", "mm2-openrig1");
     expect(client.originSelfHostId).toBe("mm2-openrig1");
     await client.post("/api/transport/broadcast", { text: "hi" });
-    expect(box.headers[SENDER_IDENTITY_HEADER]).toBe("dev50@v-rig@mm2-openrig1"); // ORIGIN triple on the wire
+    expect(box.headers[SENDER_IDENTITY_HEADER.toLowerCase()]).toBe("dev50@v-rig@mm2-openrig1"); // ORIGIN triple on the wire
   });
 
   it("a LOCAL client (not built via remoteDaemonClient) stamps 2-part on the wire — the scope stays narrow", async () => {
@@ -208,13 +208,13 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     const box: { headers: Record<string, string> } = { headers: {} };
     const client = new DaemonClient("http://localhost:7433", {
       fetchImpl: mockFetch((_u, init) => {
-        box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
+        box.headers = Object.fromEntries(new Headers(init.headers).entries());
         return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
       }),
     });
     expect(client.originSelfHostId).toBeUndefined();
     await client.post("/api/transport/send", { text: "hi" });
-    expect(box.headers[SENDER_IDENTITY_HEADER]).toBe("dev50@v-rig"); // unchanged — no triple on the local path
+    expect(box.headers[SENDER_IDENTITY_HEADER.toLowerCase()]).toBe("dev50@v-rig"); // unchanged — no triple on the local path
   });
 
   // ── A4 GREP-GUARD — the two structural laws, asserted as EFFECTS (canonicity, not comments). ──

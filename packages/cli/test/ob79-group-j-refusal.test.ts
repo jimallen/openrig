@@ -238,13 +238,13 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
   it(
     "every Wave J --json action emits one JSON refusal document on stdout + hint on stderr for guided 200/201/307/403/503",
     async () => {
-      const responses: Record<string, AnswerSpec> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, AnswerSpec> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       const fixtures = seedWaveJFixtures(daemon.home, daemon.url);
       try {
         for (const row of GROUP_J_ROWS) {
           for (const status of GUIDED_STATUSES) {
-            for (const key of Object.keys(responses)) delete responses[key];
+            responses = {};
             daemon.requests.length = 0;
             const body = status === 200 || status === 201 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL;
             row.configure(responses, status, body, fixtures);
@@ -276,13 +276,13 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
   it(
     "whoami guided 404 skips identityRoutingHint (/healthz) in both --json and human mode, and --all-hosts refuses guided 2xx/3xx/4xx/5xx",
     async () => {
-      const responses: Record<string, AnswerSpec> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, AnswerSpec> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       seedWaveJFixtures(daemon.home, daemon.url);
       try {
         // Local guided 404 must NOT trigger identityRoutingHint's extra GET /healthz
         for (const json of [true, false]) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           responses["GET /api/whoami?sessionName=ob79%40stub&compact=1"] = { status: 404, body: GUIDED_REFUSAL };
           const before = daemon.requests.length;
           const result = await daemon.run(["whoami"], undefined, { json });
@@ -299,7 +299,7 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
         // Fan-out --all-hosts must never treat guided 200/201/307/403/503 on /api/info or /api/ps as ok:true
         for (const target of ["GET /api/info", "GET /api/ps"] as const) {
           for (const status of GUIDED_STATUSES) {
-            for (const key of Object.keys(responses)) delete responses[key];
+            responses = {};
             daemon.requests.length = 0;
             if (target === "GET /api/ps") {
               responses["GET /api/info"] = { status: 200, body: { installRoot: "/opt/openrig" } };
@@ -338,8 +338,8 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
   it(
     "positive controls: human-mode guided 403 prints what to do with empty stdout, and unguided 2xx JSON remains unchanged",
     async () => {
-      const responses: Record<string, AnswerSpec> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, AnswerSpec> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       const fixtures = seedWaveJFixtures(daemon.home, daemon.url);
       try {
         const humanChecks: Array<{
@@ -370,7 +370,7 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
           { name: "workspace doctor human", args: ["workspace", "doctor"], target: "POST /api/workspace/doctor" },
         ];
         for (const check of humanChecks) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           daemon.requests.length = 0;
           if (check.prereqs) Object.assign(responses, check.prereqs);
           responses[check.target] = { status: 403, body: GUIDED_REFUSAL };
@@ -384,7 +384,7 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
         }
 
         // Unguided 2xx happy-path controls (+ unguided 404 preProbe still falls back to consumptionVerified: false)
-        for (const key of Object.keys(responses)) delete responses[key];
+        responses = {};
         responses["GET /api/sessions/dev%40ob79/generation-record"] = { status: 404, body: { error: "no_record" } };
         responses["POST /api/transport/send"] = { status: 200, body: { ok: true } };
         const walkUnverified = await daemon.run(["walk", "dev@ob79", "--through", fixtures.pieceFile, "--pace", "0ms"]);

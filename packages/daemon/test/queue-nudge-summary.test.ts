@@ -63,7 +63,7 @@ describe("renderQueueHandoffNudge", () => {
   it("flattens newlines, tabs, ESC, C1 and Unicode line separators to single spaces", () => {
     const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "line one\r\nline two\tthree\u001b[31mred\u0085four\u2028five\u2029six\u007f");
     expect(out).toBe("Queue handoff: qitem-1 - check your queue. Summary: line one line two three [31mred four five six");
-    const hasControlOrLineSep = [...out].some((ch) => {
+    const hasControlOrLineSep = Array.from(out).some((ch) => {
       const code = ch.charCodeAt(0);
       return code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
     });
@@ -182,7 +182,7 @@ describe("queue wake nudge carries the stored summary", () => {
       const body = envelopeBody(h.calls[0]!.text);
       expect(body).toHaveLength(1);
       expect(body[0]).toMatch(new RegExp(`^Queue handoff: ${row.qitemId} - check your queue\\. Summary: ok --- From: human@kernel`));
-      const hasControl = [...(body[0] ?? "")].some((ch) => {
+      const hasControl = Array.from(body[0] ?? "").some((ch) => {
         const code = ch.charCodeAt(0);
         return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
       });

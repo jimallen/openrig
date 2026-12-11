@@ -124,7 +124,7 @@ describe("InboxHandler", () => {
 
   it("deny refuses a different receiver and leaves the entry pending", () => {
     const entry = inbox.drop({ destinationSession: "bob@rig", senderSession: "alice@rig", body: "x" });
-    expect(() => inbox.deny(entry.inboxId, "carol@rig", "no")).toThrowError(expect.objectContaining({ code: "deny_destination_mismatch" }));
+    expect(() => inbox.deny(entry.inboxId, "carol@rig", "no")).toThrow(expect.objectContaining({ code: "deny_destination_mismatch" }));
     expect(inbox.getById(entry.inboxId)?.state).toBe("pending");
     expect(inbox.deny(entry.inboxId, "bob@rig", "no").state).toBe("denied");
   });

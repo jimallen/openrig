@@ -9,14 +9,15 @@ export const GUIDED_REFUSAL = { error: "ob79_refusal", what_to_do: "Connect to t
 
 /** A loopback-only fake daemon and private home for process-level command rows. */
 type Answer = { status: number; body: unknown; headers?: Record<string, string> };
-export async function guidedRefusalDaemon(options: { responses?: Record<string, Answer | Answer[]> } = {}) {
+export async function guidedRefusalDaemon(options: { responses?: Record<string, Answer | Answer[]> | (() => Record<string, Answer | Answer[]>) } = {}) {
   const requests: string[] = [];
   const home = await mkdtemp(join(tmpdir(), "openrig-refusal-"));
   const server = createServer((request, response) => {
     requests.push(`${request.method} ${request.url}`);
     const healthy = request.url === "/healthz";
     const key = `${request.method} ${request.url}`;
-    const configured = options.responses?.[key];
+    const responses = typeof options.responses === "function" ? options.responses() : options.responses;
+    const configured = responses?.[key];
     const chosen = Array.isArray(configured) ? configured[requests.filter((entry) => entry === key).length - 1] : configured;
     response.writeHead(chosen?.status ?? (healthy ? 200 : 403), { "content-type": "application/json", ...chosen?.headers });
     response.end(JSON.stringify(chosen ? chosen.body : healthy ? { ok: true } : GUIDED_REFUSAL));

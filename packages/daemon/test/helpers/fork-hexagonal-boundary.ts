@@ -54,7 +54,7 @@ export function scanImports(fileName: string, source: string): { edges: ImportEd
       // `import "x"` loads x; `import type` loads nothing; `import { type A, type B }` is elided (isolatedModules, no
       // verbatimModuleSyntax in tsconfig.base.json), so it names x only for the type checker.
       let kind: ImportKind = "value";
-      if (clause?.isTypeOnly) kind = "type";
+      if ((clause?.phaseModifier === ts.SyntaxKind.TypeKeyword)) kind = "type";
       else if (clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings)
         && clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((e) => e.isTypeOnly)) kind = "type";
       add(node.moduleSpecifier, kind, kind === "type" ? "import-type" : "import", node);

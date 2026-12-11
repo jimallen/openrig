@@ -8,7 +8,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveHcSocket } from "../src/adapters/hc-client.js";
 import { HC_SCRATCH_ROOT_ENV, HC_SOCKET_PATH_LIMIT, HcSocketTooLongError, hcScratchBase, hcScratchFallback, startHcScratch } from "./helpers/hc-scratch.js";
-import { HC_SCRATCH_REGISTRY_ENV, registerHcScratchRoot } from "../../../test/hc-scratch-tripwire.js";
+import { registerHcScratchRoot } from "../../../test/hc-scratch-tripwire.js";
 import { PrivateCore as RootPrivateCore } from "./hc-private-core.js";
 import { PrivateCore as HelperPrivateCore } from "./helpers/hc-private-core.js";
 import { TRUSTED_BASE_ENV, TRUSTED_RUN_ROOT_PREFIX, TrustedBaseRefusedError, removeTrustedRunRoots, sweepAbandonedRunRoots, trustedBaseFolder } from "./helpers/trusted-scaffold.js";
@@ -18,6 +18,7 @@ const repoRoot = resolve(import.meta.dirname, "../../..");
 
 describe("where a scratch core is made", () => {
   it("follows OPENRIG_TEST_SCRATCH_ROOT when a run sets it, and is /tmp when it does not", () => {
+    expect(HC_SCRATCH_ROOT_ENV).toBe("OPENRIG_TEST_SCRATCH_ROOT");
     expect(hcScratchBase({ [HC_SCRATCH_ROOT_ENV]: "/run/root/scr" })).toBe("/run/root/scr");
     expect(hcScratchBase({})).toBe("/tmp");
     expect(hcScratchBase({ [HC_SCRATCH_ROOT_ENV]: "" })).toBe("/tmp");
@@ -42,9 +43,9 @@ describe("where a scratch core is made", () => {
 
 describe("where the other private cores are made, and their socket limit", () => {
   const withScratchRoot = <T>(base: string, run: () => T): T => {
-    const saved = process.env[HC_SCRATCH_ROOT_ENV];
-    process.env[HC_SCRATCH_ROOT_ENV] = base;
-    try { return run(); } finally { if (saved === undefined) delete process.env[HC_SCRATCH_ROOT_ENV]; else process.env[HC_SCRATCH_ROOT_ENV] = saved; }
+    const saved = process.env["OPENRIG_TEST_SCRATCH_ROOT"];
+    process.env["OPENRIG_TEST_SCRATCH_ROOT"] = base;
+    try { return run(); } finally { if (saved === undefined) delete process.env["OPENRIG_TEST_SCRATCH_ROOT"]; else process.env["OPENRIG_TEST_SCRATCH_ROOT"] = saved; }
   };
   // Short on every host: this base carries a private core's root, sockets and holders, and macOS's own tmpdir() (/var/folders/xx/<32 chars>/T,
   // 56 bytes once resolved) leaves a core's socket 108 bytes. The row below that needs a TOO-deep root builds it on top of this base.
@@ -58,7 +59,7 @@ describe("where the other private cores are made, and their socket limit", () =>
   };
   /** The run's registry entry for `base`, or null when this run has no registry (a vitest without the suite's global setup). */
   const registered = (base: string): string | null => {
-    const registry = process.env[HC_SCRATCH_REGISTRY_ENV];
+    const registry = process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"];
     if (!registry) return null;
     const entry = join(registry, basename(base));
     return existsSync(entry) ? (JSON.parse(readFileSync(entry, "utf8")) as { root: string }).root : "missing";
@@ -67,7 +68,7 @@ describe("where the other private cores are made, and their socket limit", () =>
   it("both PrivateCore classes make their root under the run's scratch root", () => {
     const base = shortBase();
     try {
-      expect(registered(base), "the base holding the PrivateCore roots is on the run's tripwire list").toBe(process.env[HC_SCRATCH_REGISTRY_ENV] ? base : null);
+      expect(registered(base), "the base holding the PrivateCore roots is on the run's tripwire list").toBe(process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] ? base : null);
       const a = withScratchRoot(base, () => new RootPrivateCore("iso"));
       const b = withScratchRoot(base, () => new HelperPrivateCore());
       expect(a.root.startsWith(`${base}/`)).toBe(true);
@@ -79,7 +80,7 @@ describe("where the other private cores are made, and their socket limit", () =>
     const base = join(shortBase(), "d".repeat(HC_SOCKET_PATH_LIMIT));
     mkdirSync(base, { recursive: true });
     try {
-      expect(registered(dirname(base))).toBe(process.env[HC_SCRATCH_REGISTRY_ENV] ? dirname(base) : null);
+      expect(registered(dirname(base))).toBe(process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] ? dirname(base) : null);
       expect(() => withScratchRoot(base, () => new RootPrivateCore("iso"))).toThrow(/socket path would be \d+ bytes/);
       const b = withScratchRoot(base, () => new HelperPrivateCore());
       expect(() => b.start()).toThrow(/socket path would be \d+ bytes/);
@@ -302,8 +303,8 @@ describe("census: no test reaches the account's real home or a hard-coded scratc
   it("a caller whose baseEnv does not carry the variable still lands under the run's root (the scaffold's startHcCore did not)", () => {
     const base = join(mkdtempSync(join(tmpdir(), "iso-")), "x".repeat(HC_SOCKET_PATH_LIMIT));
     mkdirSync(base, { recursive: true });
-    const saved = process.env[HC_SCRATCH_ROOT_ENV];
-    process.env[HC_SCRATCH_ROOT_ENV] = base;
+    const saved = process.env["OPENRIG_TEST_SCRATCH_ROOT"];
+    process.env["OPENRIG_TEST_SCRATCH_ROOT"] = base;
     try {
       startHcScratch({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/bash" }, hcBin: ["/usr/bin/false", "/bin/false"].find((p) => existsSync(p)) ?? "/usr/bin/false" });
       expect.unreachable("a root too deep for a socket must be refused");
@@ -311,7 +312,7 @@ describe("census: no test reaches the account's real home or a hard-coded scratc
       expect(error).toBeInstanceOf(HcSocketTooLongError);
       expect((error as HcSocketTooLongError).path.startsWith(`${base}/hcs-`)).toBe(true);
     } finally {
-      if (saved === undefined) delete process.env[HC_SCRATCH_ROOT_ENV]; else process.env[HC_SCRATCH_ROOT_ENV] = saved;
+      if (saved === undefined) delete process.env["OPENRIG_TEST_SCRATCH_ROOT"]; else process.env["OPENRIG_TEST_SCRATCH_ROOT"] = saved;
       rmSync(dirname(base), { recursive: true, force: true });
     }
   });

@@ -1,3 +1,4 @@
+import { isolateSettingsFixtureEnv } from "../../../test/settings-fixture-env.js";
 // User Settings v0 — extended ConfigStore + init-workspace tests.
 //
 // Pins the load-bearing behaviors of the v0 extension:
@@ -82,17 +83,7 @@ function clearEnv(): () => void {
     "RIGGED_PORT", "RIGGED_HOST", "RIGGED_DB",
     "RIGGED_TRANSCRIPTS_ENABLED", "RIGGED_TRANSCRIPTS_PATH",
   ];
-  const saved: Record<string, string | undefined> = {};
-  for (const k of keysToClear) {
-    saved[k] = process.env[k];
-    delete process.env[k];
-  }
-  return () => {
-    for (const k of keysToClear) {
-      if (saved[k] !== undefined) process.env[k] = saved[k]!;
-      else delete process.env[k];
-    }
-  };
+  return isolateSettingsFixtureEnv(keysToClear);
 }
 
 describe("ConfigStore — extended namespaces (User Settings v0)", () => {

@@ -26,9 +26,8 @@ const INJECTED_CLOCK = "2026-08-11T00:00:00.000Z";
 const RUNNER_LOCAL_RECORD_FIELDS = ["durationMs"] as const;
 
 function normalizeRecord(rec: RunRecord): Record<string, unknown> {
-  const copy: Record<string, unknown> = Object.fromEntries(Object.entries(rec));
-  for (const f of RUNNER_LOCAL_RECORD_FIELDS) delete copy[f];
-  return copy;
+  const excluded: ReadonlySet<string> = new Set(RUNNER_LOCAL_RECORD_FIELDS);
+  return Object.fromEntries(Object.entries(rec).filter(([key]) => !excluded.has(key)));
 }
 
 function scenarioDir(): string {

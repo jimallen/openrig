@@ -256,8 +256,8 @@ describe("session_source codec roundtrip", () => {
 // Claude adapter fork branch
 // ============================================================================
 
-function mockTmux(): TmuxAdapter {
-  return mockShellCommand(stubOf<TmuxAdapter>({
+function mockTmuxMembers() {
+  const methods = {
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
     hasSession: vi.fn(() => Promise.resolve(true)),
     getPaneCommand: vi.fn(() => Promise.resolve("claude")),
@@ -268,7 +268,16 @@ function mockTmux(): TmuxAdapter {
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
-  }));
+  };
+  const adapter = mockShellCommand(stubOf<TmuxAdapter>(methods));
+  const shellCommand = adapter.sendShellCommand.bind(adapter);
+  return Object.assign(methods, {
+    sendShellCommand: vi.fn((target: string, command: string) => shellCommand(target, command)),
+  });
+}
+
+function mockTmux(): TmuxAdapter {
+  return stubOf<TmuxAdapter>(mockTmuxMembers());
 }
 
 function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
@@ -429,7 +438,7 @@ describe("ClaudeCodeAdapter.launchHarness resume-selection menu (OPR.0.3.4.5)", 
     const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
     const sendKeys = vi.fn<(target: string, keys: string[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
     const tmux = stubOf<TmuxAdapter>({
-      ...mockTmux(),
+      ...mockTmuxMembers(),
       sendText,
       sendKeys,
       getPaneCommand: vi.fn(() => Promise.resolve("claude")),

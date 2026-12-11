@@ -68,7 +68,7 @@ describe("the daemon's tmux server", () => {
       `hc attach -- '${hcName("dev-review@starter")}'`,
       `hc attach -- 'box/${hcName("dev-build@starter")}'`,
     ]);
-    const onServer = composeView("v", [local, remote], { resolveHost, localHc: "/usr/bin/hc", localTmux: "/usr/bin/tmux", localTmuxServer: ["-L", "person"] });
+    const onServer = composeView("v", [local, remote], { resolveHost, localHc: "/usr/bin/hc" });
     expect(onServer.opened.map((p) => p.paneCommand)).toEqual([
       `'/usr/bin/hc' attach -- '${hcName("dev-review@starter")}'`,
       `'/usr/bin/hc' attach -- 'box/${hcName("dev-build@starter")}'`,

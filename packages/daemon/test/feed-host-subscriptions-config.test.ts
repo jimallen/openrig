@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SettingsStore, parseFeedHostSubscriptionKey as daemonParse } from "../src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { parseFeedHostSubscriptionKey as cliParse } from "../../cli/src/config-store.js";
+import { ConfigStore, parseFeedHostSubscriptionKey as cliParse } from "../../cli/src/config-store.js";
 
 let dir: string;
 let configPath: string;
@@ -91,6 +91,19 @@ describe("dynamic feed-host subscription keys — daemon store", () => {
 });
 
 describe("dynamic feed-host subscription keys — CLI/daemon twin parity", () => {
+  it.each([
+    ["daemon", () => store()],
+    ["CLI", () => new ConfigStore(configPath)],
+  ] as const)("%s reset preserves siblings and array-shaped persisted data", (_name, make) => {
+    writeFileSync(configPath, JSON.stringify({ feed: { subscriptions: { first: { enabled: true }, second: { enabled: false } } } }));
+    make().reset("feed.subscriptions.first.enabled");
+    expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({ feed: { subscriptions: { second: { enabled: false } } } });
+    writeFileSync(configPath, JSON.stringify({ feed: { subscriptions: [{ enabled: true }, { enabled: false }] } }));
+    make().reset("feed.subscriptions.0.enabled");
+    expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({ feed: { subscriptions: [null, { enabled: false }] } });
+    expect(() => make().reset("feed.subscriptions.length.enabled")).toThrow(TypeError);
+  });
+
   const PARSE_FIXTURES: Array<{ key: string; hostId: string | null }> = [
     { key: "feed.subscriptions.vps-b.enabled", hostId: "vps-b" },
     { key: "feed.subscriptions.mac_mini2.enabled", hostId: "mac_mini2" },

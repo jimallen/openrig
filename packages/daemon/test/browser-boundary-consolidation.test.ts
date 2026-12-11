@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import http from "node:http";
 import { serve } from "@hono/node-server";
 import type Database from "better-sqlite3";
-import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
@@ -23,7 +23,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
     const built = createTestApp(db, {
       withWebSocket: true,
       tmux: stubOf<TmuxAdapter>({
-        ...mockTmuxAdapter(), hasSession: () => { routeEffects++; return Promise.resolve(true); },
+        ...mockTmuxAdapterMembers(), hasSession: () => { routeEffects++; return Promise.resolve(true); },
         setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
       }),
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => decisions.push(d.code ?? d.outcome) },

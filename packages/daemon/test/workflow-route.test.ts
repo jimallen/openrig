@@ -324,7 +324,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
       runtime.instanceStore.updateFrontier(instanceId, [mintQitemId("qitem-fake")], "active", {
         expectedVersion: stale.version,
       }),
-    ).toThrowError(/instance_version_conflict|version/);
+    ).toThrow(/instance_version_conflict|version/);
   });
 
   it("HUMAN-GATED park routes with summary/evidence_ref PRESERVED — never human_route_fields_required (rev1-r2 BLOCKING fold)", async () => {

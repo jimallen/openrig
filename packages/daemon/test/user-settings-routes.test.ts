@@ -1,3 +1,4 @@
+import { isolateSettingsFixtureEnv } from "../../../test/settings-fixture-env.js";
 // User Settings v0 — daemon HTTP route tests.
 //
 // Pins the load-bearing behaviors of /api/config:
@@ -33,17 +34,7 @@ function clearEnv(): () => void {
     "OPENRIG_POLICIES_CLAUDE_COMPACTION_MESSAGE_FILE_PATH",
     "OPENRIG_POLICIES_CLAUDE_COMPACTION_POST_RESTORE_AUDIT_INSTRUCTION",
   ];
-  const saved: Record<string, string | undefined> = {};
-  for (const k of keys) {
-    saved[k] = process.env[k];
-    delete process.env[k];
-  }
-  return () => {
-    for (const k of keys) {
-      if (saved[k] !== undefined) process.env[k] = saved[k]!;
-      else delete process.env[k];
-    }
-  };
+  return isolateSettingsFixtureEnv(keys);
 }
 
 describe("config routes (User Settings v0)", () => {

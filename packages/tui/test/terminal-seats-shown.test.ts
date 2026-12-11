@@ -74,7 +74,7 @@ describe("a rig's terminal seats are shown on its page, not dropped (workspaces-
     const lines = await rigPage([shell("shell1", "running", "05e363bd4b7f2436f3815d20")], 80, true);
     expect(lines.join("\n")).toMatch(/TERMINAL SEATS · 1/);
     expect(lines.join("\n")).toContain("hc attach -- s-05e363bd4b7f2436f3815d20");
-    expect(lines.every((l) => [...l].length <= 80)).toBe(true);
+    expect(lines.every((line) => Array.from(line).length <= 80)).toBe(true);
   });
 
   it("the host page counts them and its seat table says the rig holds terminal seats, not that it has none", async () => {

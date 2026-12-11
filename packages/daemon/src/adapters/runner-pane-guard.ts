@@ -43,7 +43,7 @@ export { sanitizeForPane };
 //
 // Linear: one pass over the text, a bounded look-ahead at each ESC.
 
-const CSI_FINALS = new Set([..."ABCDGHJKm"].map((c) => c.charCodeAt(0)));
+const CSI_FINALS = new Set(["A", "B", "C", "D", "G", "H", "J", "K", "m"].map((c) => c.charCodeAt(0)));
 const MAX_CSI_PARAMS = 12;
 
 type CsiMatch = { end: number } | "partial" | null;

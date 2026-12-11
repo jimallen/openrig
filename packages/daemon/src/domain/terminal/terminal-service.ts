@@ -119,8 +119,6 @@ export interface TerminalServiceDeps {
    * absolute path is used; anything else, or no resolver, keeps the bare `hc` token.
    */
   resolveLocalHc?(): Promise<string | null> | string | null;
-  /** @deprecated tmux is gone; never read. Kept only so startup.ts, which still supplies it, compiles until it is rewired to `resolveLocalHc`. */
-  resolveLocalTmux?(): Promise<string | null> | string | null;
 }
 
 /** Build the one shared result shape for a pre-provider failure (view/provider not found). */

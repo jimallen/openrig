@@ -80,14 +80,14 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
 
   it("rejects unknown root with code 'root_unknown'", () => {
     expect(() => new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("not-allowlisted", "any.md"))
-      .toThrowError(/allowlist root 'not-allowlisted' is not configured/);
+      .toThrow(/allowlist root 'not-allowlisted' is not configured/);
     try { new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("not-allowlisted", "any.md"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("root_unknown"); }
   });
 
   it("rejects '..' segment with code 'path_escape'", () => {
     expect(() => new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "../outside-root/secret.txt"))
-      .toThrowError(/contains a '\.\.' segment/);
+      .toThrow(/contains a '\.\.' segment/);
     try { new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "../outside-root/secret.txt"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("path_escape"); }
   });
@@ -100,7 +100,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
 
   it("rejects an absolute path passed as relative", () => {
     expect(() => new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "/etc/passwd"))
-      .toThrowError(/must not be absolute/);
+      .toThrow(/must not be absolute/);
     try { new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "/etc/passwd"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("path_invalid"); }
   });
@@ -109,7 +109,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
     // Create a symlink inside the workspace pointing OUTSIDE the root.
     symlinkSync(join(tempDir, "outside-root", "secret.txt"), join(tempDir, "workspace", "escape-link"));
     expect(() => new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "escape-link"))
-      .toThrowError(/falls outside allowlist root/);
+      .toThrow(/falls outside allowlist root/);
     try { new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace", "escape-link"); }
     catch (e) { expect((e as FilePathSafetyError).code).toBe("path_escape"); }
   });
@@ -124,7 +124,7 @@ describe("UI Enhancement Pack v0 — resolveAllowedPath", () => {
     // expressed without a mismatched root, so the test verifies the
     // root-name mismatch instead.
     expect(() => new PathSafety(allowlist, reader, NO_PROTECTED_PATHS).resolvePath("workspace-other", "leak.md"))
-      .toThrowError(/'workspace-other' is not configured/);
+      .toThrow(/'workspace-other' is not configured/);
   });
 });
 
@@ -174,6 +174,6 @@ describe("an unreadable path is refused as stat_failed by resolveAllowedFile and
     ["file", () => new PathSafety(allowlist, unreadableResolution, NO_PROTECTED_PATHS).resolveFile("ws", "a.md")],
     ["directory", () => new PathSafety(allowlist, unreadableResolution, NO_PROTECTED_PATHS).resolveDirectory("ws", "sub")],
   ])("a %s", (_kind, resolve) => {
-    expect(resolve).toThrowError(expect.objectContaining({ code: "stat_failed" }));
+    expect(resolve).toThrow(expect.objectContaining({ code: "stat_failed" }));
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
 
 interface RestoreCheckJson {
   verdict: string;
@@ -574,8 +575,8 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
   let logs: string[];
   let fixtureHome: string;
   // Snapshot of the OpenRig target env vars the ambient session may set.
-  const ENV_KEYS = ["OPENRIG_HOME", "OPENRIG_PORT", "OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_DB", "RIGGED_PORT", "RIGGED_URL"];
-  const saved: Record<string, string | undefined> = {};
+  const ENV_KEYS = ["OPENRIG_HOME", "OPENRIG_PORT", "OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_DB", "RIGGED_PORT", "RIGGED_URL"] as const;
+  let restoreEnv: () => void;
 
   beforeEach(() => {
     logs = [];
@@ -585,10 +586,7 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
     // Isolate the target env: clear ambient OPENRIG_PORT/URL/etc so the
     // fixture's config.json is the resolved daemon target, then point HOME
     // at a fresh fixture dir.
-    for (const k of ENV_KEYS) {
-      saved[k] = process.env[k];
-      delete process.env[k];
-    }
+    restoreEnv = isolateHostFixtureEnv(ENV_KEYS);
     fixtureHome = mkdtempSync(join(tmpdir(), "openrig-qa-rc-test-"));
     writeFileSync(join(fixtureHome, ".openrig-fixture"), "");
     process.env.OPENRIG_HOME = fixtureHome;
@@ -596,10 +594,7 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
 
   afterEach(() => {
     rmSync(fixtureHome, { recursive: true, force: true });
-    for (const k of ENV_KEYS) {
-      if (saved[k] === undefined) delete process.env[k];
-      else process.env[k] = saved[k];
-    }
+    restoreEnv();
     vi.restoreAllMocks();
   });
 

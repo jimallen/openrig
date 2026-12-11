@@ -76,9 +76,9 @@ afterEach(async () => {
 });
 
 async function startWorker(helper: "test" | "helpers"): Promise<{ worker: ChildProcess; meta: WorkerMeta }> {
-  const env = { ...process.env };
   // The worker makes a core of its own: nothing of an enclosing seat's or run's hc names reaches it.
-  for (const k of ["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"]) delete env[k];
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    !["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"].includes(key)));
   const worker = spawn(process.execPath, ["--import", "tsx", WORKER, helper], { cwd: here, env, stdio: ["ignore", "pipe", "pipe"] });
   workers.push(worker);
   let stderr = "";

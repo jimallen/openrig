@@ -10,8 +10,8 @@ import type { GraphEdge, RigGraph } from "../src/topology/graph-types.js";
 
 const WIDTH = 140;
 const CTX = { host: "h", rig: "acme-team", selected: null };
-const CONNECTOR = new Set([..."─│┌┐└┘├┤┬┴┼▸◂▾▴"]);
-const ARROWS = new Set([..."▸◂▾▴"]);
+const CONNECTOR = new Set("─│┌┐└┘├┤┬┴┼▸◂▾▴");
+const ARROWS = new Set("▸◂▾▴");
 
 function seat(id: string, logicalId: string) {
   return {

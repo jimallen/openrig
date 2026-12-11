@@ -713,6 +713,48 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     expect(resumeButton.querySelector("svg")).toBeDefined();
   });
 
+  it("reports copy success and selects the command when the clipboard is unavailable or rejects", async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    try {
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      mockNodeDetail({ ...NODE_DETAIL, resumeCommand: "rig seat resume dev.impl" });
+      renderDetails();
+      const button = await screen.findByTestId("detail-copy-resume");
+      fireEvent.click(button);
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("rig seat resume dev.impl"));
+      expect(await screen.findByText("Copied")).toBeDefined();
+
+      writeText.mockRejectedValue(new Error("denied"));
+      fireEvent.click(button);
+      expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
+      await waitFor(() => {
+        const fallback = screen.getByLabelText<HTMLTextAreaElement>("Text to copy");
+        expect(fallback.value).toBe("rig seat resume dev.impl");
+        expect(fallback.selectionStart).toBe(0);
+        expect(fallback.selectionEnd).toBe(fallback.value.length);
+        expect(document.activeElement).toBe(fallback);
+      });
+
+      writeText.mockResolvedValue(undefined);
+      fireEvent.click(button);
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      fireEvent.click(button);
+      expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
+      await waitFor(() => {
+        const fallback = screen.getByLabelText<HTMLTextAreaElement>("Text to copy");
+        expect(fallback.value).toBe("rig seat resume dev.impl");
+        expect(fallback.selectionStart).toBe(0);
+        expect(fallback.selectionEnd).toBe(fallback.value.length);
+        expect(document.activeElement).toBe(fallback);
+      });
+    } finally {
+      if (previous) Object.defineProperty(navigator, "clipboard", previous);
+      else Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    }
+  });
+
   // OF-56 (review-of45 delta): the daemon serves startupUnreadable / sessionSourceUnreadable / packageRefsUnreadable on
   // the node-detail route (node-inventory.ts), but the UI type and the page never read them, so a seat whose saved row
   // is damaged showed an empty startup list, indistinguishable from "this seat declared none".

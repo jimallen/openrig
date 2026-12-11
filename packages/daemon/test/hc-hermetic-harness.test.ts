@@ -45,8 +45,8 @@ const POISON_ENV = {
 /** A real vitest of this package: this file's rows named by `testNamePattern`, or (null) the tripwire probe, which lives outside the
  *  suite's collection in hc-tripwire-probe.opt-in.ts and runs through vitest.opt-in.config.ts. */
 function childVitest(testNamePattern: string | null, extraEnv: Record<string, string | undefined>) {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  for (const [key, value] of Object.entries(extraEnv)) { if (value === undefined) delete env[key]; else env[key] = value; }
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !Object.hasOwn(extraEnv, key)));
+  Object.assign(env, Object.fromEntries(Object.entries(extraEnv).filter(([, value]) => value !== undefined)));
   const vitestBin = join(dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
   const args = testNamePattern === null
     ? ["run", "-c", "vitest.opt-in.config.ts", "test/hc-tripwire-probe.opt-in.ts"]
@@ -171,14 +171,16 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
   });
 
   it("startHcScratch registers its root before anything can fail (hc absent: the start fails, the root is gone, the entry stays)", () => {
+    expect(HC_SCRATCH_REGISTRY_ENV).toBe("OPENRIG_TEST_HC_SCRATCH_REGISTRY");
+    expect(HC_SCRATCH_REGISTRY_OWNER_ENV).toBe("OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER");
     const { env, registry } = registryEnv();
     const base = fresh("tripwire-base-");
-    const saved = process.env[HC_SCRATCH_REGISTRY_ENV];
-    process.env[HC_SCRATCH_REGISTRY_ENV] = env[HC_SCRATCH_REGISTRY_ENV];
+    const saved = process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"];
+    process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = env[HC_SCRATCH_REGISTRY_ENV];
     try {
       expect(() => startHcScratch({ baseDir: base, hcBin: FALSE_BIN, baseEnv: { PATH: process.env.PATH } })).toThrow(/exited/);
     } finally {
-      if (saved === undefined) delete process.env[HC_SCRATCH_REGISTRY_ENV]; else process.env[HC_SCRATCH_REGISTRY_ENV] = saved;
+      if (saved === undefined) delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"]; else process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = saved;
     }
     const entries = readdirSync(registry);
     expect(entries).toHaveLength(1);
@@ -195,17 +197,17 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
     const root = join(fresh("tripwire-base-"), "hcs-live11");
     mkdirSync(root);
     registerHcScratchRoot(root, "other-worker.test.ts", env);
-    const saved = { r: process.env[HC_SCRATCH_REGISTRY_ENV], o: process.env[HC_SCRATCH_REGISTRY_OWNER_ENV] };
-    process.env[HC_SCRATCH_REGISTRY_ENV] = registry;
-    process.env[HC_SCRATCH_REGISTRY_OWNER_ENV] = String(process.pid + 1);
+    const saved = { r: process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"], o: process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"] };
+    process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = registry;
+    process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"] = String(process.pid + 1);
     try {
       expect(() => globalTeardown()).not.toThrow();
       expect(existsSync(registry), "the owner's registry survived").toBe(true);
       expect(existsSync(root)).toBe(true);
-      expect(process.env[HC_SCRATCH_REGISTRY_ENV]).toBe(registry);
+      expect(process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"]).toBe(registry);
     } finally {
-      if (saved.r === undefined) delete process.env[HC_SCRATCH_REGISTRY_ENV]; else process.env[HC_SCRATCH_REGISTRY_ENV] = saved.r;
-      if (saved.o === undefined) delete process.env[HC_SCRATCH_REGISTRY_OWNER_ENV]; else process.env[HC_SCRATCH_REGISTRY_OWNER_ENV] = saved.o;
+      if (saved.r === undefined) delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"]; else process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = saved.r;
+      if (saved.o === undefined) delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"]; else process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"] = saved.o;
     }
   });
 });

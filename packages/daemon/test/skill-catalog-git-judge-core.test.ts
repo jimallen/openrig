@@ -124,8 +124,7 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
     });
 
     it("'not a git repository' with no .git entry from the root up is none", () => {
-      const tree = repoTree();
-      delete tree[GIT_DIR];
+      const tree = Object.fromEntries(Object.entries(repoTree()).filter(([name]) => name !== GIT_DIR));
       const w = world(tree, { kind: "failed", stderr: "fatal: not a git repository (or any of the parent directories): .git\n", message: "Command failed" });
       expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "none" });
       expect(w.seen.filter((s) => s.startsWith("reads.hasEntry"))).toEqual([
@@ -198,8 +197,7 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
       const unresolved = world(repoTree(), { kind: "failed", stderr: "fatal: bad config line 7\n", message: "Command failed" });
       expect(catalogGitProblem(CATALOG, unresolved.reads, unresolved.tree, unresolved.io, undefined, undefined))
         .toBe(`the managed skill catalog root ${CATALOG} is in a git repository git could not resolve (fatal: bad config line 7), so it cannot be judged`);
-      const tree = repoTree();
-      delete tree[GIT_DIR];
+      const tree = Object.fromEntries(Object.entries(repoTree()).filter(([name]) => name !== GIT_DIR));
       const none = world(tree, { kind: "failed", stderr: "fatal: not a git repository\n", message: "Command failed" });
       expect(catalogGitProblem(CATALOG, none.reads, none.tree, none.io, undefined, undefined)).toBeNull();
     });

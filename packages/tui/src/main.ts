@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { pageReadKey } from "./page-read.js";
+import { removeLastGrapheme } from "./keyboard-edit.js";
 import { resolveCliEntry } from "./cli-entry.js";
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
@@ -622,7 +623,7 @@ async function run(): Promise<void> {
           continue;
         }
         if (ev.type === "key" && ev.key === "backspace") {
-          view.dispatch({ type: "palette-query", query: [...pal.query].slice(0, -1).join("") });
+          view.dispatch({ type: "palette-query", query: removeLastGrapheme(pal.query) });
           continue;
         }
         if (ev.type === "key" && (ev.key === "up" || ev.key === "down")) {
@@ -751,7 +752,7 @@ async function run(): Promise<void> {
         }
         inputLine += ev.ch;
       } else if (ev.type === "key" && ev.key === "backspace") {
-        inputLine = [...inputLine].slice(0, -1).join("");
+        inputLine = removeLastGrapheme(inputLine);
       } else if (ev.type === "key" && ev.key === "escape") {
         if (pendingRestoreConfirm) {
           // H2 — cancel the armed restore confirm (no fresh-prime happens). Clear the cockpit banner.

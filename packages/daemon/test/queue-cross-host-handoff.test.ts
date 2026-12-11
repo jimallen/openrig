@@ -416,7 +416,7 @@ describe("MH-3 C2 — closeCrossHostHandoffSource (repo, re-drive semantics)", (
         qitemId: mintQitemId("qitem-source-1"), fromSession: "worker@rig-a", toSession: "other@rig-c",
         closureTarget: `${deriveCrossHostSuccessorId(mintQitemId("qitem-source-1"), "other@rig-c", "vps-b")}@vps-b`, terminalState: "handed-off",
       }),
-    ).toThrowError(expect.objectContaining({ code: "cross_host_close_conflict" }));
+    ).toThrow(expect.objectContaining({ code: "cross_host_close_conflict" }));
     expect(h.repo.getById(mintQitemId("qitem-source-1"))!.closureTarget).toBe(closureTarget);
   });
 });

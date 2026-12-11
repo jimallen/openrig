@@ -132,7 +132,12 @@ describe("S03 production managed capability selection", () => {
       inheritedGitConfig,  // workspaces-f286: the initializer also carries the daemon's own git config entries (none in this env)
     }) as Record<string, string | undefined>;
     expect(sessionEnv).not.toHaveProperty("BEADS_ACTOR");
-    for (const key of Object.keys(f.env)) delete f.env[key];
+    expect(Object.keys(f.env).sort()).toEqual(["ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "HOME", "OPENRIG_HOME", "PATH"]);
+    delete f.env["ANTHROPIC_API_KEY"];
+    delete f.env["CLAUDE_CONFIG_DIR"];
+    delete f.env["HOME"];
+    delete f.env["OPENRIG_HOME"];
+    delete f.env["PATH"];
     Object.assign(f.env, sessionEnv);
     writeFileSync(f.executable, `#!${process.execPath}\nif (process.argv.includes('--help')) console.log(${JSON.stringify(help)}); else console.log(JSON.stringify(Object.fromEntries(['USER','LOGNAME','BEADS_ACTOR','UNRELATED_VALUE'].filter(k => process.env[k] !== undefined).map(k => [k,process.env[k]]))));\n`);
     const native = await vi.importActual<typeof import("node:child_process")>("node:child_process");

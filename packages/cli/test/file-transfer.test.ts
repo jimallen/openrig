@@ -207,6 +207,11 @@ describe("checkLocalPath — resolve-then-recheck deny wall", () => {
 });
 
 describe("checkRemotePath — the shell-inert charset wall (G18-P3) + absolute-only + traversal + segments", () => {
+  it("reports an entire non-ASCII code point as the first offending character", () => {
+    const result = checkRemotePath("/srv/😀.txt", "vps-a");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("'😀'");
+  });
   it("rejects every shell-interpretable character class, TEACHING the offending char", () => {
     const cases: Array<[string, string]> = [
       ["/srv/a b.md", "a space"],

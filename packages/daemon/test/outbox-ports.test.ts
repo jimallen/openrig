@@ -128,7 +128,7 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {
     const repo = composeQueueRepository(db, createTestApp(db).eventBus, { validateRig: () => true });
-    expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(db).seatDirectory)).toThrowError(QueueRepositoryError);
+    expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(db).seatDirectory)).toThrow(QueueRepositoryError);
     expect(() => repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory)).not.toThrow();
   });
 
@@ -237,7 +237,7 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   afterEach(() => { db.close(); other.close(); });
 
   it("MessageLedger refuses a custody built on another database, and accepts one on its own (control)", () => {
-    expect(() => composeMessageLedger(db, new OutboxHandler(other))).toThrowError(/SAME database connection/);
+    expect(() => composeMessageLedger(db, new OutboxHandler(other))).toThrow(/SAME database connection/);
     expect(() => composeMessageLedger(db, new OutboxHandler(db))).not.toThrow();
   });
 
@@ -254,7 +254,7 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 
   it("ClaudeNativeInbox refuses a custody built on another database, and accepts one on its own (control)", () => {
-    expect(() => assertNativeInboxConnections(db, nativeDeps(db, new OutboxHandler(other)))).toThrowError(/SAME database connection/);
+    expect(() => assertNativeInboxConnections(db, nativeDeps(db, new OutboxHandler(other)))).toThrow(/SAME database connection/);
     expect(() => assertNativeInboxConnections(db, nativeDeps(db, new OutboxHandler(db)))).not.toThrow();
   });
 });

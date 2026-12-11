@@ -1264,12 +1264,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
         settings = {};
       }
 
-      const hooks = this.readJsonObjectField(settings, "hooks");
+      const hooks = new Map(Object.entries(this.readJsonObjectField(settings, "hooks")));
 
       // 1. Strip OpenRig-owned relay entries (EXACT node-command shape) from all events;
       //    prune emptied groups + events. User-authored hooks are untouched.
-      for (const event of Object.keys(hooks)) {
-        const groups = Array.isArray(hooks[event]) ? (hooks[event] as unknown[]) : null;
+      for (const [event, value] of hooks) {
+        const groups = Array.isArray(value) ? value : null;
         if (!groups) continue;
         const keptGroups: unknown[] = [];
         for (const group of groups) {
@@ -1280,8 +1280,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           if (keptHooks.length === 0) continue; // prune emptied group
           keptGroups.push({ ...group, hooks: keptHooks });
         }
-        if (keptGroups.length === 0) delete hooks[event]; // prune emptied event
-        else hooks[event] = keptGroups;
+        if (keptGroups.length === 0) hooks.delete(event); // prune emptied event
+        else hooks.set(event, keptGroups);
       }
 
       // 2. Deliverable enable: copy the relay asset + upsert the owned entry for each
@@ -1301,19 +1301,20 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           this.preserveMode(source, dest);
         }
         for (const { event, timeout, async: background, matcher, script } of derivedEvents) {
-          const groups = Array.isArray(hooks[event]) ? (hooks[event] as unknown[]) : [];
+          const current = hooks.get(event);
+          const groups = Array.isArray(current) ? current : [];
           const hook: Record<string, unknown> = { type: "command", command: `node ${shellQuote(claudeManagedHookPath(script ?? "activity-relay.cjs", this.stateDir ?? getOpenRigHome()))}` };
           if (typeof timeout === "number") hook["timeout"] = timeout;
           if (background) hook["async"] = true;
           groups.push(matcher ? { matcher, hooks: [hook] } : { hooks: [hook] });
-          hooks[event] = groups;
+          hooks.set(event, groups);
           changed = true;
         }
       }
 
       // 3. Persist only when something changed (never touch an unchanged / never-managed file).
       if (!changed) return null;
-      if (Object.keys(hooks).length > 0) settings["hooks"] = hooks;
+      if (hooks.size > 0) settings["hooks"] = Object.fromEntries(hooks);
       else delete settings["hooks"];
       return JSON.stringify(settings, null, 2);
     });

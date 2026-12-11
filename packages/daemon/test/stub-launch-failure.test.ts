@@ -124,8 +124,8 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     mkdirSync(dirname(stubSeatScriptPath(dir)), { recursive: true });
     if (priorSidecar) writeFileSync(stubSeatSidecarPath(dir), JSON.stringify(priorSidecar));
     writeFileSync(stubSeatScriptPath(dir), JSON.stringify(script));
-    const env: NodeJS.ProcessEnv = { ...process.env, OPENRIG_HOME: join(dir, "home") };
-    for (const key of ["OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_ACTIVITY_HOOK_TOKEN"]) delete env[key];
+    const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      !["OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_ACTIVITY_HOOK_TOKEN"].includes(key))), OPENRIG_HOME: join(dir, "home") };
     let out = "";
     child = execFile("node", ["--import", "tsx", RUNNER, "--session-name", "dev@rig", "--cwd", dir, "--launch-id", "launch-9", "--posture", "floor"], { env });
     child.stdout?.on("data", (d) => { out += String(d); });

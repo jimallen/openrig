@@ -3662,13 +3662,15 @@ describe("bundle create --project-dir: install registers the project and associa
   let setup: ReturnType<typeof createTestApp>;
   let work: string;
   const saved: Record<string, string | undefined> = {};
+  const projectEnvKeys = ["OPENRIG_WORKSPACE_PROJECTS_ROOT", "OPENRIG_WORKSPACE_CATALOG_PATH"];
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     setup = createTestApp(db);
     work = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-project-"));
-    for (const key of ["OPENRIG_WORKSPACE_PROJECTS_ROOT", "OPENRIG_WORKSPACE_CATALOG_PATH"]) saved[key] = process.env[key];
+    expect(projectEnvKeys).toEqual(["OPENRIG_WORKSPACE_PROJECTS_ROOT", "OPENRIG_WORKSPACE_CATALOG_PATH"]);
+    for (const key of projectEnvKeys) saved[key] = process.env[key];
     process.env["OPENRIG_WORKSPACE_PROJECTS_ROOT"] = path.join(work, "workspace", "projects");
     process.env["OPENRIG_WORKSPACE_CATALOG_PATH"] = path.join(work, "workspace", "workspace.yaml");
     const rigDir = path.join(work, "src", "rigs", "dev");
@@ -3689,9 +3691,8 @@ describe("bundle create --project-dir: install registers the project and associa
 
   afterEach(() => {
     db.close();
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
+    if (saved["OPENRIG_WORKSPACE_PROJECTS_ROOT"] === undefined) delete process.env["OPENRIG_WORKSPACE_PROJECTS_ROOT"]; else process.env["OPENRIG_WORKSPACE_PROJECTS_ROOT"] = saved["OPENRIG_WORKSPACE_PROJECTS_ROOT"];
+    if (saved["OPENRIG_WORKSPACE_CATALOG_PATH"] === undefined) delete process.env["OPENRIG_WORKSPACE_CATALOG_PATH"]; else process.env["OPENRIG_WORKSPACE_CATALOG_PATH"] = saved["OPENRIG_WORKSPACE_CATALOG_PATH"];
     fs.rmSync(work, { recursive: true, force: true });
   });
 

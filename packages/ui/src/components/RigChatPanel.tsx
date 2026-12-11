@@ -10,7 +10,7 @@ export function RigChatPanel({ rigId }: RigChatPanelProps): JSX.Element {
   const { messages, isLoading, send, isSending } = useRigChat(rigId);
   const [input, setInput] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent) => {
     e.preventDefault();
     const text = input.trim();
     if (!text) return;

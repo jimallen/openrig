@@ -103,7 +103,7 @@ describe("the prompt", () => {
     const f = make({ over: { rigNameOf: () => "ez\u001b[201~\u0007\u009b2Jtrack\u0000" } });
     await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent).toHaveLength(1);
-    const hasControl = [...f.sent[0]!.text].some((ch) => {
+    const hasControl = Array.from(f.sent[0]!.text).some((ch) => {
       const code = ch.charCodeAt(0);
       return code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || (code >= 0x7f && code <= 0x9f);
     });

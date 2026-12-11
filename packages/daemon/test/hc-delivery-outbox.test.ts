@@ -309,8 +309,8 @@ describe("the sweep of rows the core may still deliver", () => {
 });
 
 function omitKey<T extends object, K extends keyof T>(obj: T, key: K): Omit<T, K> {
-  const copy = { ...obj };
-  delete copy[key];
+  const { [key]: omitted, ...copy } = obj;
+  void omitted;
   return copy;
 }
 

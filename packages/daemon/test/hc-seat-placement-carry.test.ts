@@ -189,7 +189,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
   it("carries a space with no tab, and a tab with no space, as they are", async () => {
     const core = new FakeCore();
     await placedAndStopped(core);
-    delete core.records[0]!.labels[TAB];
+    core.records[0]!.labels = Object.fromEntries(Object.entries(core.records[0]!.labels).filter(([name]) => name !== TAB));
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
     expect(lastRun(core).labels).toMatchObject({ [SPACE]: PLACED[SPACE] });
     expect((lastRun(core).labels as Record<string, string>)[TAB]).toBeUndefined();

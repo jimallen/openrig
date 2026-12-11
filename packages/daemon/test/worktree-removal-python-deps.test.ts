@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 // workspaces-tko9: Python dependency-tree exemption for worktree removal (threat-line pinned).
 // Threat line:
 //   in scope: a real secret (.env, key, or token file) at a project path, or in an ignored folder
@@ -37,10 +38,7 @@ beforeAll(() => {
   }
 });
 afterAll(() => {
-  for (const [k, v] of Object.entries(savedEnv)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
+  restoreDaemonFixtureEnvironment(new Map(Object.entries(savedEnv)));
 });
 
 const git = (cwd: string, ...args: string[]): string =>

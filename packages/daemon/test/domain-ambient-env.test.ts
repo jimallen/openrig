@@ -107,7 +107,7 @@ function countProcessEnvReads(source: string, fileName = "domain.ts"): number {
   const collectAliases = (node: ts.Node): void => {
     if (
       ts.isImportDeclaration(node)
-      && !node.importClause?.isTypeOnly
+      && !(node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword)
       && ts.isStringLiteral(node.moduleSpecifier)
       && PROCESS_SPECIFIERS.has(node.moduleSpecifier.text)
     ) {
@@ -132,7 +132,7 @@ function countProcessEnvReads(source: string, fileName = "domain.ts"): number {
     if (ts.isTypeNode(node)) return;
     if (ts.isImportDeclaration(node)) {
       if (
-        !node.importClause?.isTypeOnly
+        !(node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword)
         && ts.isStringLiteral(node.moduleSpecifier)
         && PROCESS_SPECIFIERS.has(node.moduleSpecifier.text)
       ) {

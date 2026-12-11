@@ -170,10 +170,9 @@ describe("Whoami CLI", () => {
   });
 
   afterEach(() => {
-    for (const [key, val] of Object.entries(savedEnv)) {
-      if (val === undefined) delete process.env[key];
-      else process.env[key] = val;
-    }
+    if (savedEnv["OPENRIG_NODE_ID"] === undefined) delete process.env["OPENRIG_NODE_ID"]; else process.env["OPENRIG_NODE_ID"] = savedEnv["OPENRIG_NODE_ID"];
+    if (savedEnv["OPENRIG_SESSION_NAME"] === undefined) delete process.env["OPENRIG_SESSION_NAME"]; else process.env["OPENRIG_SESSION_NAME"] = savedEnv["OPENRIG_SESSION_NAME"];
+    if (savedEnv["HC_TERMINAL_ID"] === undefined) delete process.env["HC_TERMINAL_ID"]; else process.env["HC_TERMINAL_ID"] = savedEnv["HC_TERMINAL_ID"];
   });
 
   function makeCmd(): Command {

@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createHash } from "node:crypto";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -67,10 +68,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   db?.close();
-  for (const [k, v] of Object.entries(savedEnv)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
+  restoreDaemonFixtureEnvironment(new Map(Object.entries(savedEnv)));
   fs.rmSync(scratch, { recursive: true, force: true });
 });
 

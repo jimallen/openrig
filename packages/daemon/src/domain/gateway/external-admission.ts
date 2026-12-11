@@ -9,15 +9,11 @@
 //   scheme        slack:U012AB3CD@external -> a one-off ADDRESS (never a registry entry;
 //                                            connector #1 delivers it directly)
 //   unregistered  stranger@external        -> LOUD structured teaching refusal
-//   (unresolved inbound with no target)    -> the default HUMAN slot human-operator@kernel
+// An unresolved address never acquires an implicit human destination.
 //
 // proof-2 captures BOTH refusal texts: the DOMAIN-level bounce (a token NOT in the
 // closed set falls through to unknown_destination_rig, from A1/A2) AND the ENTITY-level
 // teaching refusal here (valid @external domain, entity absent).
-
-// The default HUMAN operator identity — re-exported from its canonical home in the
-// human-registry (ONE source, no dup). See there for the concept-1/concept-2 note.
-export { OPERATOR_HUMAN_DEFAULT_SLOT } from "./human-registry.js";
 
 /** The identity a registered human contributes to admission (a projection of the A3
  *  fragment; the resolver only needs the key + address for admission). */

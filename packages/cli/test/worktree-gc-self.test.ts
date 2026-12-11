@@ -12,6 +12,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName } from "../../daemon/src/domain/session-name.js";
@@ -34,12 +35,7 @@ beforeAll(() => {
     process.env[k] = v;
   }
 });
-afterAll(() => {
-  for (const [k, v] of Object.entries(savedEnv)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-});
+afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {

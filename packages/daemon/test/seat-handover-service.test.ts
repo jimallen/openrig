@@ -149,8 +149,12 @@ describe("SeatHandoverService", () => {
     }
   });
 
+  function tmuxMembers() {
+    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand };
+  }
+
   function tmux(): TmuxAdapter {
-    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand });
+    return stubOf<TmuxAdapter>(tmuxMembers());
   }
 
   function fakeAdapter(runtime = "codex"): RuntimeAdapter {
@@ -989,7 +993,7 @@ describe("SeatHandoverService", () => {
         });
         return newService();
       }],
-      ["deliveryGuard.rebindLifecycle", () => newService(stubOf<TmuxAdapter>({ ...tmux(),
+      ["deliveryGuard.rebindLifecycle", () => newService(stubOf<TmuxAdapter>({ ...tmuxMembers(),
         deliveryGuard: stubOf<NonNullable<TmuxAdapter["deliveryGuard"]>>({ ownsLifecycle: () => true, rebindLifecycle: () => throwAfterCommit("rebind") }) }))],
       ["seatCredentials.missingWarning", () => newService(undefined, undefined, undefined, {
         seatCredentials: stubOf<SeatCredentials>({ mint: () => null, abandon: vi.fn(), missingWarning: () => throwAfterCommit("credential warning") }) })],
@@ -1251,7 +1255,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: `context-wall${evil}`, source: "fresh" });
     expect(result.ok).toBe(true);
     const [, packet] = sendText.mock.calls[0]!;
-    expect([...packet].some((ch) => { const c = ch.charCodeAt(0); return c <= 0x08 || (c >= 0x0b && c <= 0x1f) || (c >= 0x7f && c <= 0x9f); })).toBe(false);
+    expect(Array.from(packet).some((ch) => { const c = ch.charCodeAt(0); return c <= 0x08 || (c >= 0x0b && c <= 0x1f) || (c >= 0x7f && c <= 0x9f); })).toBe(false);
     expect(packet).toContain("Reason: context-wall[201~touch /tmp/owned201~");
     expect(packet).toContain("screen [201~touch /tmp/owned201~\tkept\nsecond line");
     expect(packet).toContain("user: recap [201~touch /tmp/owned201~");

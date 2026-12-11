@@ -85,6 +85,61 @@ export function hcSocketFits(socketPath: string): boolean {
 /** The env var a run sets to say where scratch cores are made (a run root, for a run that must contain everything it starts). */
 export const HC_SCRATCH_ROOT_ENV = "OPENRIG_TEST_SCRATCH_ROOT";
 
+export const PRIVATE_CORE_ENV_KEYS = ["PATH", "HOME", "HC_SESSION", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"] as const;
+export type PrivateCoreEnvKey = (typeof PRIVATE_CORE_ENV_KEYS)[number];
+export const OVERLAY_KEYS = [...PRIVATE_CORE_ENV_KEYS, "HC_TERMINAL_ID"] as const;
+export type OverlayKey = (typeof OVERLAY_KEYS)[number];
+
+/** Construct the private core environment without inheriting ambient HC selectors. */
+export function privateCoreEnv(root: string, tag: string, suffix = ""): Record<PrivateCoreEnvKey, string | undefined> {
+  return {
+    PATH: process.env["PATH"],
+    HOME: join(root, `h${suffix}`),
+    HC_SESSION: `${tag}${process.pid}`,
+    XDG_CONFIG_HOME: join(root, `c${suffix}`),
+    XDG_DATA_HOME: join(root, `d${suffix}`),
+    XDG_STATE_HOME: join(root, `s${suffix}`),
+    XDG_RUNTIME_DIR: join(root, `r${suffix}`),
+  };
+}
+
+function clearOverlayKey(key: OverlayKey): void {
+  switch (key) {
+    case "PATH": delete process.env["PATH"]; break;
+    case "HOME": delete process.env["HOME"]; break;
+    case "HC_SESSION": delete process.env["HC_SESSION"]; break;
+    case "XDG_CONFIG_HOME": delete process.env["XDG_CONFIG_HOME"]; break;
+    case "XDG_DATA_HOME": delete process.env["XDG_DATA_HOME"]; break;
+    case "XDG_STATE_HOME": delete process.env["XDG_STATE_HOME"]; break;
+    case "XDG_RUNTIME_DIR": delete process.env["XDG_RUNTIME_DIR"]; break;
+    case "HC_TERMINAL_ID": delete process.env["HC_TERMINAL_ID"]; break;
+  }
+}
+
+/** Overlay only named keys on Node's native environment and return their exact prior values. */
+export function overlayProcessEnv(values: Partial<Record<OverlayKey, string | undefined>>): {
+  saved: ReadonlyMap<OverlayKey, string | undefined>;
+  restore: () => void;
+} {
+  const saved = new Map<OverlayKey, string | undefined>();
+  for (const key of OVERLAY_KEYS) {
+    if (!Object.hasOwn(values, key)) continue;
+    saved.set(key, process.env[key]);
+    const value = values[key];
+    if (value === undefined) clearOverlayKey(key);
+    else process.env[key] = value;
+  }
+  return {
+    saved,
+    restore: () => {
+      for (const [key, value] of saved) {
+        if (value === undefined) clearOverlayKey(key);
+        else process.env[key] = value;
+      }
+    },
+  };
+}
+
 /**
  * Where a scratch core's short root is made: the folder `OPENRIG_TEST_SCRATCH_ROOT` names when a run sets it (an absolute
  * path), else `fallback` (`/tmp`, as before). The socket is measured against the limit under whatever this returns, so a

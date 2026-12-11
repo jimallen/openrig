@@ -109,8 +109,7 @@ describe("scope-view projection (store-direct)", () => {
   });
 
   it("PROGRESS.md is NEVER a data source: its lying checkbox moves nothing (the drift-class kill)", () => {
-    const withoutProgress = { ...baseFiles };
-    delete (withoutProgress as Record<string, string>)[`${S}/PROGRESS.md`];
+    const withoutProgress = Object.fromEntries(Object.entries(baseFiles).filter(([name]) => name !== `${S}/PROGRESS.md`));
     const a = projectSliceScope(fsFixture(baseFiles, baseDirs), S)!;
     const b = projectSliceScope(fsFixture(withoutProgress, baseDirs), S)!;
     expect(a.proof).toEqual(b.proof); // counts identical with/without the narrative file

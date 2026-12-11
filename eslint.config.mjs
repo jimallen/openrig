@@ -66,7 +66,7 @@ export default defineConfig(
   {
     name: "openrig/pattern-rules",
     files: ["**/*.{ts,tsx,mts,cts}"],
-    rules: { "@typescript-eslint/prefer-for-of": "error" },
+    rules: { "@typescript-eslint/prefer-for-of": "error", "@typescript-eslint/no-dynamic-delete": "error" },
   },
   {
     name: "openrig/type-aware",
@@ -77,6 +77,8 @@ export default defineConfig(
       "@typescript-eslint/prefer-includes": "error",
       "@typescript-eslint/prefer-string-starts-ends-with": "error",
       "@typescript-eslint/prefer-find": "error",
+      "@typescript-eslint/no-deprecated": "error",
+      "@typescript-eslint/no-misused-spread": "error",
     },
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },

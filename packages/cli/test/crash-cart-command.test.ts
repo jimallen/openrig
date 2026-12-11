@@ -33,8 +33,7 @@ describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
       db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-private', 'private-rig')").run();
       db.prepare("INSERT INTO self_host_identity (singleton, host_id, minted_at, reconciled_at) VALUES (1, 'private-host', '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z')").run();
       db.close();
-      const env = { ...process.env };
-      for (const key of Object.keys(env)) if (key.startsWith("OPENRIG_") || key.startsWith("RIGGED_")) delete env[key];
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_")));
       Object.assign(env, { HOME: home, OPENRIG_HOME: home, OPENRIG_DB: path });
       const result = spawnSync(process.execPath, [join(process.cwd(), "dist", "bin-wrapper.js"), "crash-cart", "--json"], { env, encoding: "utf8", timeout: 15000 });
       expect(result.error).toBeUndefined();

@@ -1,3 +1,4 @@
+import { restoreSettingsFixtureEnv } from "../../../test/settings-fixture-env.js";
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -53,10 +54,7 @@ describe("ConfigStore", () => {
   afterEach(() => {
     rmSync(tmpDir, { recursive: true, force: true });
     // Restore env vars
-    for (const [key, val] of Object.entries(savedEnv)) {
-      if (val === undefined) delete process.env[key];
-      else process.env[key] = val;
-    }
+    restoreSettingsFixtureEnv(savedEnv);
   });
 
   // Test 1
@@ -144,10 +142,7 @@ describe("DaemonClient config integration", () => {
 
   afterEach(() => {
     rmSync(tmpDir, { recursive: true, force: true });
-    for (const [key, value] of Object.entries(savedEnv)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    restoreSettingsFixtureEnv(savedEnv);
   });
 
   it("ConfigStore resolves non-default host/port from config file", async () => {

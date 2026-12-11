@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import type { TestProject } from "vitest/node";
 import {
-  createHcScratchRegistry, describeLeak, findLeakedHcScratch, HC_SCRATCH_REGISTRY_ENV, HC_SCRATCH_REGISTRY_OWNER_ENV, ownsHcScratchRegistry,
+  createHcScratchRegistry, describeLeak, findLeakedHcScratch, HC_SCRATCH_REGISTRY_ENV, ownsHcScratchRegistry,
 } from "./hc-scratch-tripwire.js";
 import { asError, cleanupError, throwCleanupFailures } from "./fixture-cleanup.js";
 
@@ -72,8 +72,9 @@ function teardownOnce(): void {
   }
   // Last, after the fixture homes are gone, so a failing tripwire never leaves them behind.
   if (hcRegistry) {
-    delete process.env[HC_SCRATCH_REGISTRY_ENV];
-    delete process.env[HC_SCRATCH_REGISTRY_OWNER_ENV];
+    // Literal keys (HC_SCRATCH_REGISTRY_ENV, HC_SCRATCH_REGISTRY_OWNER_ENV); fixture-home-cleanup.test.ts pins that teardown clears them.
+    delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"];
+    delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"];
     try {
       const leaked = findLeakedHcScratch(hcRegistry);
       // The message names which roots were left and which test asked for them.
@@ -101,7 +102,8 @@ function removeFixtureHomes(): void {
     }
   }
   try { fs.rmSync(registry, { recursive: true, force: true }); } catch (error) { failures.push(cleanupError("remove the fixture registry", registry, error)); }
-  delete process.env[FIXTURE_REGISTRY_ENV];
-  delete process.env[OWNER_ENV];
+  // Literal keys (FIXTURE_REGISTRY_ENV, OWNER_ENV); fixture-home-cleanup.test.ts pins that teardown clears them.
+  delete process.env["OPENRIG_TEST_FIXTURE_REGISTRY"];
+  delete process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"];
   throwCleanupFailures(failures);
 }

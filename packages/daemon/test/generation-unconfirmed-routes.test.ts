@@ -5,7 +5,7 @@ import type Database from "better-sqlite3";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -38,7 +38,7 @@ describe("#141 generation_unconfirmed crosses both import routes as a 409", () =
   beforeEach(() => {
     db = createFullTestDb();
     // The earlier rig's tmux session is reported present, so it can't be confirmed stopped.
-    const tmux = stubOf<TmuxAdapter>({ ...mockTmuxAdapter(), probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })) });
+    const tmux = stubOf<TmuxAdapter>({ ...mockTmuxAdapterMembers(), probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })) });
     setup = createTestApp(db, {
       tmux,
       upRouterFsOps: {

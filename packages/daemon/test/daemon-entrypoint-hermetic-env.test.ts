@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import net from "node:net";
@@ -39,12 +40,7 @@ afterEach(async () => {
 function withCallerEnv(values: Record<string, string>): void {
   const saved = new Map(Object.keys(values).map((k) => [k, process.env[k]]));
   Object.assign(process.env, values);
-  restoreEnv = () => {
-    for (const [k, v] of saved) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
-  };
+  restoreEnv = () => { restoreDaemonFixtureEnvironment(saved); };
 }
 
 /** A fake hc core: a unix socket that records each connection and answers nothing. */
@@ -123,8 +119,7 @@ describe("o9o.61: a test daemon started outside vitest gets none of the caller's
     const ambient = await fakeCore(core(root));
     const toldHome = fs.realpathSync(tempDir("o9o61-told-")); // canonical: on macOS os.tmpdir() sits under a symlinked /var
     const explicit = await fakeCore(path.join(toldHome, "own.sock"));
-    const seat = seatEnv(root);
-    for (const name of drop) delete seat[name];
+    const seat = Object.fromEntries(Object.entries(seatEnv(root)).filter(([name]) => !drop.includes(name)));
     withCallerEnv(seat);
 
     // The same daemon, given a private core through the helper's seam, connects to it: so the observation is reachable, and a

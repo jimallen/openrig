@@ -148,7 +148,7 @@ describe("WF-5 FR-2 dial grammar strictness (WF-2 rail)", () => {
         specYaml("  exception_routing:\n    escalation_ladder: pagerduty\n"),
         "test://dial-unknown.yaml",
       ),
-    ).toThrowError(/exception_routing/);
+    ).toThrow(/exception_routing/);
   });
 
   it("an invalid dial position rejects loud", () => {
@@ -157,7 +157,7 @@ describe("WF-5 FR-2 dial grammar strictness (WF-2 rail)", () => {
         specYaml("  exception_routing:\n    default: founder-first\n"),
         "test://dial-badpos.yaml",
       ),
-    ).toThrowError(/orchestrator.*human_only|human_only.*orchestrator/);
+    ).toThrow(/orchestrator.*human_only|human_only.*orchestrator/);
   });
 
   it("classes.human_gate_trip is not configurable — rejects with the intrinsic-human explanation", () => {
@@ -166,7 +166,7 @@ describe("WF-5 FR-2 dial grammar strictness (WF-2 rail)", () => {
         specYaml("  exception_routing:\n    classes:\n      human_gate_trip: orchestrator\n"),
         "test://dial-gatetrip.yaml",
       ),
-    ).toThrowError(/intrinsically human-only/);
+    ).toThrow(/intrinsically human-only/);
   });
 
   it("an unknown class key rejects naming the allowed classes", () => {
@@ -175,7 +175,7 @@ describe("WF-5 FR-2 dial grammar strictness (WF-2 rail)", () => {
         specYaml("  exception_routing:\n    classes:\n      disk_full: human_only\n"),
         "test://dial-badclass.yaml",
       ),
-    ).toThrowError(/unmapped_failed, stuck_overdue/);
+    ).toThrow(/unmapped_failed, stuck_overdue/);
   });
 
   it("a spec WITHOUT exception_routing still parses (the zero-regression negative)", () => {

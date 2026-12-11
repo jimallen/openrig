@@ -53,10 +53,6 @@ export interface SlackMediaRef {
 
 export interface OutboundMessageOpts {
   sourceLabel: string; // where the queue lives (host/box/rig), from config — never hardcoded
-  /** @deprecated Ignored: complete briefs are rendered or explicitly refused. */
-  bodyExcerpt?: number | undefined;
-  /** @deprecated Refused without an accessible projection; use mediaRefs. */
-  extraBlocks?: unknown[];
   /** M1 A5b: outbound image attachments, rendered as Block Kit `image` blocks (the wired seam). */
   mediaRefs?: SlackMediaRef[] | undefined;
   /** #47 — an https evidenceRef that is NOT an image (GitLab issue link, PROOF.md URL, …),
@@ -386,9 +382,6 @@ export function buildOutboundMessage(q: QitemLike, opts: OutboundMessageOpts): S
   const attachmentText = imageBlocks.map((b) => `Image: ${(b as { alt_text: string }).alt_text}`).join("\n");
   const evidence = buildEvidenceLink(opts.evidenceLink);
   const questionParts = q.humanQuestions?.length ? buildQuestionBlocks(q.humanQuestions) : null;
-  if (opts.extraBlocks?.length) {
-    throw new HumanMessageShapeError("Extra blocks have no complete accessible fallback. Use mediaRefs for images or author supplemental human detail.");
-  }
   const fallback = (context: string | null) => [headline, context, body, questionParts?.text, attr, evidence ? evidence.text : null, attachmentText, opts.reconcileMarker].filter(Boolean).join("\n");
   // The gate context line is supplementary: when it alone would push the complete fallback over
   // budget, the instance part alone is tried, and the line is left out only when even that

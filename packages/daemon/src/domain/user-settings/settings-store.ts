@@ -1316,7 +1316,12 @@ export class SettingsStore implements SettingsReader {
       if (!this.file.exists()) return;
       const fcDyn = this.readConfigFile();
       const parent = getNestedValue(fcDyn, ["feed", "subscriptions"]) as Record<string, unknown> | undefined;
-      if (parent && feedHost.hostId in parent) delete parent[feedHost.hostId];
+      if (Array.isArray(parent) && feedHost.hostId === "length") {
+        throw new TypeError("Cannot delete property 'length' of [object Array]");
+      }
+      // This parsed value is immediately serialized: undefined omits object
+      // members and leaves null slots in arrays, just as a deleted member does.
+      if (parent && feedHost.hostId in parent) parent[feedHost.hostId] = undefined;
       this.writeConfig(JSON.stringify(fcDyn, null, 2) + "\n");
       return;
     }
@@ -1328,7 +1333,8 @@ export class SettingsStore implements SettingsReader {
     const parts = KEY_TO_PATH[key];
     const parent = getNestedValue(fc, parts.slice(0, -1)) as Record<string, unknown> | undefined;
     if (parent && parts[parts.length - 1]! in parent) {
-      delete parent[parts[parts.length - 1]!];
+      // The config is serialized after validation; undefined removes the JSON member.
+      parent[parts[parts.length - 1]!] = undefined;
       if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
         const workspaceRoot = this.resolveWorkspaceRootRaw(fc);
         const warning = Number(

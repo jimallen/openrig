@@ -132,6 +132,16 @@ function mockTmux(over: Partial<TmuxAdapter> = {}): TmuxAdapter {
   return mockShellCommand(stubOf<TmuxAdapter>({ ...tmuxMethods(), ...over }));
 }
 
+/** Own members of the plain stub for rows that add their own overrides. */
+function mockTmuxMembers() {
+  const methods = tmuxMethods();
+  const adapter = mockShellCommand(stubOf<TmuxAdapter>(methods));
+  const shellCommand = adapter.sendShellCommand.bind(adapter);
+  return Object.assign(methods, {
+    sendShellCommand: vi.fn((target: string, command: string) => shellCommand(target, command)),
+  });
+}
+
 /** The RestoreResult an outcome carries (a completed restore, or one refused before any change); one that carries none fails the row. */
 function carriedResult(outcome: RestoreOutcome): RestoreResult {
   if ("result" in outcome) return outcome.result;
@@ -2527,7 +2537,7 @@ describe("RestoreOrchestrator", () => {
     };
     let launched = false;
     const tmux = stubOf<TmuxAdapter>({
-      ...mockTmux(),
+      ...mockTmuxMembers(),
       createSession: vi.fn(() => { launched = true; return Promise.resolve({ ok: true as const }); }),
       probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(launched)),
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -2642,7 +2652,7 @@ describe("RestoreOrchestrator", () => {
         return Promise.resolve(observed.map(row => ({ ...row, startedAt: mode === "replaced-process" && row.pid === 1236 && samples % 2 === 0 ? "changed" : row.startedAt })));
       });
       const tmux = stubOf<TmuxAdapter>({
-        ...mockTmux(),
+        ...mockTmuxMembers(),
         createSession: vi.fn(() => { launched = true; return Promise.resolve({ ok: true as const }); }),
         probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(launched)),
         getPaneCommand: vi.fn((target: string) => {
@@ -3953,7 +3963,7 @@ describe("RestoreOrchestrator", () => {
 
     const hasSession = vi.fn(() => Promise.resolve(false));
     const tmux = stubOf<TmuxAdapter>({
-      ...mockTmux(),
+      ...mockTmuxMembers(),
       hasSession,
       capturePaneContent: vi.fn(() => Promise.resolve([
         "Claude Code v2.1.89",

@@ -229,6 +229,13 @@ describe("DaemonClient", () => {
     expect(res.data.body).toBe(yaml); // Raw text, NOT JSON-stringified
   });
 
+  it("applies per-call header overrides case-insensitively", async () => {
+    const client = new DaemonClient(baseUrl);
+    const res = await client.postText<{ contentType: string }>("/api/echo-raw", "data", "text/yaml", undefined,
+      { headers: { "content-type": "text/plain" } });
+    expect(res.data.contentType).toBe("text/plain");
+  });
+
   // Test 9: getText returns raw text body for non-JSON content (YAML export)
   it("getText returns raw text body for text/yaml response", async () => {
     const client = new DaemonClient(baseUrl);

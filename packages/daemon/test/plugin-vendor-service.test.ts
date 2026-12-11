@@ -21,23 +21,23 @@ import { PluginVendorService, skillVendoringPattern } from "../src/domain/plugin
 
 // Injectable fs ops for test mock
 function mockFs(initialFiles?: Record<string, string>) {
-  const store: Record<string, string> = { ...initialFiles };
+  const store = new Map(Object.entries(initialFiles ?? {}));
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
-    writeFile: (p: string, c: string) => { store[p] = c; },
-    exists: (p: string) => p in store || Object.keys(store).some((k) => k.startsWith(p + "/")),
+    readFile: (p: string) => { const content = store.get(p); if (content !== undefined) return content; throw new Error(`Not found: ${p}`); },
+    writeFile: (p: string, c: string) => { store.set(p, c); },
+    exists: (p: string) => store.has(p) || Array.from(store.keys()).some((k) => k.startsWith(p + "/")),
     mkdirp: () => {},
-    listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
-    lstat: (p: string): "file" | "directory" | null => p in store ? "file" : Object.keys(store).some((k) => k.startsWith(p + "/")) ? "directory" : null,
-    removeFile: (p: string) => { delete store[p]; },
+    listFiles: (dir: string) => Array.from(store.keys()).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
+    lstat: (p: string): "file" | "directory" | null => store.has(p) ? "file" : Array.from(store.keys()).some((k) => k.startsWith(p + "/")) ? "directory" : null,
+    removeFile: (p: string) => { store.delete(p); },
     gitWorkTreeOf: (): string | null => null,
     // workspaces-o9o.55: the whole-tree swap, over the same flat store (a folder exists while a file is under it).
-    makeDir: (p: string) => { if (p in store || Object.keys(store).some((k) => k.startsWith(p + "/"))) throw new Error(`EEXIST: ${p}`); },
+    makeDir: (p: string) => { if (store.has(p) || Array.from(store.keys()).some((k) => k.startsWith(p + "/"))) throw new Error(`EEXIST: ${p}`); },
     rename: (from: string, to: string) => {
-      for (const k of Object.keys(store)) if (k === from || k.startsWith(from + "/")) { store[to + k.slice(from.length)] = store[k]!; delete store[k]; }
+      for (const [k, value] of Array.from(store.entries())) if (k === from || k.startsWith(from + "/")) { store.set(to + k.slice(from.length), value); store.delete(k); }
     },
-    removeTree: (p: string) => { for (const k of Object.keys(store)) if (k === p || k.startsWith(p + "/")) delete store[k]; },
-    readdir: (dir: string) => [...new Set(Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1).split("/")[0]!))],
+    removeTree: (p: string) => { for (const k of store.keys()) if (k === p || k.startsWith(p + "/")) store.delete(k); },
+    readdir: (dir: string) => [...new Set(Array.from(store.keys()).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1).split("/")[0]!))],
     _store: store,
   };
 }
@@ -64,10 +64,10 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     await svc.ensureVendored("openrig-core");
 
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json"]).toBe('{"name":"openrig-core","version":"0.1.0"}');
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/.codex-plugin/plugin.json"]).toBe('{"name":"openrig-core","version":"0.1.0","description":"v"}');
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/skills/openrig-user/SKILL.md"]).toBe("# openrig-user vendored");
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/hooks/claude.json"]).toBe('{"hooks":{}}');
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json")).toBe('{"name":"openrig-core","version":"0.1.0"}');
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/.codex-plugin/plugin.json")).toBe('{"name":"openrig-core","version":"0.1.0","description":"v"}');
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/skills/openrig-user/SKILL.md")).toBe("# openrig-user vendored");
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/hooks/claude.json")).toBe('{"hooks":{}}');
   });
 
   it("ensureVendored is idempotent — re-running with same content does not re-write (hash-skip)", async () => {
@@ -117,8 +117,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     await svc.ensureVendored("openrig-core");
 
-    expect(fs._store[installedSkill]).toBe("# openrig-skills index");
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json"]).toContain('"0.1.0"');
+    expect(fs._store.get(installedSkill)).toBe("# openrig-skills index");
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json")).toContain('"0.1.0"');
     expect(logger).toHaveBeenCalledWith(expect.stringMatching(/replacing installed 'openrig-core' 0\.2\.0 .* with the running package's 0\.1\.0/));
   });
 
@@ -141,7 +141,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     await svc.ensureVendored("openrig-core");
 
-    expect(fs._store[installedSkill]).toBe("# openrig-skills index");
+    expect(fs._store.get(installedSkill)).toBe("# openrig-skills index");
   });
 
   it("upgrades an older installed plugin only when the bundled manifest version is newer", async () => {
@@ -164,8 +164,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     await svc.ensureVendored("openrig-core");
 
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/skills/openrig-skills/SKILL.md"]).toBe("# bundled 0.2.0");
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json"]).toContain('"0.2.0"');
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/skills/openrig-skills/SKILL.md")).toBe("# bundled 0.2.0");
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json")).toContain('"0.2.0"');
   });
 
   it("the shipped core upgrades 0.1.5 installs to daemon-publication instructions", async () => {
@@ -188,8 +188,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       fs, httpClient: vi.fn(),
     });
     await svc.ensureVendored("openrig-core");
-    for (const rel of files) expect(fs._store[`${target}/${rel}`]).toBe(bundled[`${source}/${rel}`]);
-    expect(fs._store[`${target}/${skill}`]).toContain("The daemon publishes");
+    for (const rel of files) expect(fs._store.get(`${target}/${rel}`)).toBe(bundled[`${source}/${rel}`]);
+    expect(fs._store.get(`${target}/${skill}`)).toContain("The daemon publishes");
   });
 
   // #1077 — the relay forwards SessionStart's source, the occupant generation and the resume launch
@@ -217,8 +217,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       fs, httpClient: vi.fn(),
     });
     await svc.ensureVendored("openrig-core");
-    for (const rel of files) expect(fs._store[`${target}/${rel}`]).toBe(bundled[`${source}/${rel}`]);
-    expect(fs._store[`${target}/${relay}`]).toContain("OPENRIG_RESUME_LAUNCH");
+    for (const rel of files) expect(fs._store.get(`${target}/${rel}`)).toBe(bundled[`${source}/${rel}`]);
+    expect(fs._store.get(`${target}/${relay}`)).toContain("OPENRIG_RESUME_LAUNCH");
   });
 
   it("ensureVendored skips silently when vendored asset doesn't exist (no source to copy)", async () => {
@@ -232,7 +232,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     });
 
     await expect(svc.ensureVendored("nonexistent-plugin")).resolves.not.toThrow();
-    expect(fs._store["/home/test/.openrig/plugins/nonexistent-plugin/anything"]).toBeUndefined();
+    expect(fs._store.get("/home/test/.openrig/plugins/nonexistent-plugin/anything")).toBeUndefined();
   });
 
   it("projects a plugin seed skill into both harness-global skill roots", async () => {
@@ -251,8 +251,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       "/home/test/.agents/skills",
     ]);
 
-    expect(fs._store["/home/test/.claude/skills/openrig-skills/SKILL.md"]).toBe("# openrig-skills index");
-    expect(fs._store["/home/test/.agents/skills/openrig-skills/SKILL.md"]).toBe("# openrig-skills index");
+    expect(fs._store.get("/home/test/.claude/skills/openrig-skills/SKILL.md")).toBe("# openrig-skills index");
+    expect(fs._store.get("/home/test/.agents/skills/openrig-skills/SKILL.md")).toBe("# openrig-skills index");
   });
 
   it("does not overwrite a pre-existing unversioned global skill target", () => {
@@ -273,7 +273,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     svc.ensureSkillGlobally("openrig-core", "openrig-skills", ["/home/test/.agents/skills"]);
 
-    expect(fs._store["/home/test/.agents/skills/openrig-skills/SKILL.md"]).toBe("# externally managed newer canon");
+    expect(fs._store.get("/home/test/.agents/skills/openrig-skills/SKILL.md")).toBe("# externally managed newer canon");
     expect(logger).toHaveBeenCalledWith(expect.stringMatching(/unversioned\/external authority.*unchanged/i));
   });
 
@@ -300,8 +300,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     svc.ensureSkillGlobally("openrig-core", "openrig-skills", ["/home/test/.agents/skills"]);
 
-    expect(fs._store[skill]).toBe("# bundled 0.2.0");
-    expect(fs._store[marker]).toBe("0.2.0\n");
+    expect(fs._store.get(skill)).toBe("# bundled 0.2.0");
+    expect(fs._store.get(marker)).toBe("0.2.0\n");
   });
 
   // workspaces-o9o.17 reversed this row: a target carrying OpenRig's marker is OpenRig's copy and follows the running
@@ -327,8 +327,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     svc.ensureSkillGlobally("openrig-core", "openrig-skills", ["/home/test/.agents/skills"]);
 
-    expect(fs._store[skill]).toBe("# bundled 0.1.0");
-    expect(fs._store[marker]).toBe("0.1.0\n");
+    expect(fs._store.get(skill)).toBe("# bundled 0.1.0");
+    expect(fs._store.get(marker)).toBe("0.1.0\n");
   });
 
   it("fails loudly when the required global seed is missing from the vendored plugin", async () => {
@@ -369,10 +369,10 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     service(fs, logger).ensureSkillDirGlobally(RIGS, "rigs", "0.6.7", ["/home/test/.claude/skills", "/home/test/.agents/skills"]);
 
-    expect(fs._store["/home/test/.claude/skills/rigs/SKILL.md"]).toBe("# rigs 0.6.7");
-    expect(fs._store["/home/test/.claude/skills/rigs/.openrig-vendor-version"]).toBe("0.6.7\n");
-    expect(fs._store["/home/test/.agents/skills/rigs/SKILL.md"]).toBe("# rigs installed by skills.sh");
-    expect(fs._store["/home/test/.agents/skills/rigs/.openrig-vendor-version"]).toBeUndefined();
+    expect(fs._store.get("/home/test/.claude/skills/rigs/SKILL.md")).toBe("# rigs 0.6.7");
+    expect(fs._store.get("/home/test/.claude/skills/rigs/.openrig-vendor-version")).toBe("0.6.7\n");
+    expect(fs._store.get("/home/test/.agents/skills/rigs/SKILL.md")).toBe("# rigs installed by skills.sh");
+    expect(fs._store.get("/home/test/.agents/skills/rigs/.openrig-vendor-version")).toBeUndefined();
     expect(logger).toHaveBeenCalledWith(expect.stringMatching(/'rigs'.*unversioned\/external authority.*unchanged/i));
   });
 
@@ -384,15 +384,15 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     const svc = service(fs);
 
     svc.ensureSkillDirGlobally(RIGS, "rigs", "0.6.8", ["/home/test/.claude/skills"]);
-    expect(fs._store[skill]).toBe("# rigs 0.6.8");
-    expect(fs._store[marker]).toBe("0.6.8\n");
+    expect(fs._store.get(skill)).toBe("# rigs 0.6.8");
+    expect(fs._store.get(marker)).toBe("0.6.8\n");
 
-    fs._store[`${RIGS}/SKILL.md`] = "# rigs edited, same version";
+    fs._store.set(`${RIGS}/SKILL.md`, "# rigs edited, same version");
     svc.ensureSkillDirGlobally(RIGS, "rigs", "0.6.8", ["/home/test/.claude/skills"]);
-    expect(fs._store[skill]).toBe("# rigs edited, same version");
+    expect(fs._store.get(skill)).toBe("# rigs edited, same version");
 
     expect(() => svc.ensureSkillDirGlobally(RIGS, "rigs", "unknown", ["/home/test/.claude/skills"])).toThrow(/invalid version 'unknown'/);
-    expect(fs._store[marker]).toBe("0.6.8\n");
+    expect(fs._store.get(marker)).toBe("0.6.8\n");
   });
 
   it("fails loudly when a skill folder to project is missing", () => {
@@ -412,8 +412,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     service(fs, logger).ensureSkillDirGlobally(RIGS, "rigs", "0.6.9", ["/home/test/.claude/skills"]);
 
-    expect(fs._store[skill]).toBe(FORKED);        // not overwritten
-    expect(fs._store[marker]).toBe("0.6.8\n");    // version marker not bumped
+    expect(fs._store.get(skill)).toBe(FORKED);        // not overwritten
+    expect(fs._store.get(marker)).toBe("0.6.8\n");    // version marker not bumped
     expect(logger).toHaveBeenCalledWith(expect.stringMatching(/'rigs'.*modify-the-file.*deliberate fork.*unchanged/i));
   });
 
@@ -425,8 +425,8 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
     service(fs).ensureSkillDirGlobally(RIGS, "rigs", "0.6.9", ["/home/test/.claude/skills"]);
 
-    expect(fs._store[skill]).toBe("# rigs 0.6.9 from the package");  // overwritten
-    expect(fs._store[marker]).toBe("0.6.9\n");
+    expect(fs._store.get(skill)).toBe("# rigs 0.6.9 from the package");  // overwritten
+    expect(fs._store.get(marker)).toBe("0.6.9\n");
   });
 });
 
@@ -474,7 +474,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
 
     await expect(svc.attemptAutoFetch("openrig-core")).resolves.not.toThrow();
     // Vendored copy still available (404-tolerant fallback contract)
-    expect(fs._store["/asset-root/openrig-core/.claude-plugin/plugin.json"]).toBeDefined();
+    expect(fs._store.get("/asset-root/openrig-core/.claude-plugin/plugin.json")).toBeDefined();
   });
 
   it("attemptAutoFetch tolerates network errors silently (DNS / connection refused / etc.)", async () => {
@@ -588,9 +588,9 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
     await svc.attemptAutoFetch("openrig-core");
 
     // User plugin content unchanged — v0 doesn't extract/install on 200
-    expect(fs._store[initialUserPlugin]).toBe(initialContent);
+    expect(fs._store.get(initialUserPlugin)).toBe(initialContent);
     // No .version file written either
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/.version"]).toBeUndefined();
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/.version")).toBeUndefined();
   });
 });
 
@@ -609,7 +609,7 @@ describe("PluginVendorService — ensureLatest orchestration", () => {
     await svc.ensureLatest("openrig-core");
 
     // Vendored copy lands first (so fallback is always there even if fetch fails)
-    expect(fs._store["/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json"]).toBeDefined();
+    expect(fs._store.get("/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json")).toBeDefined();
     // And fetch was attempted
     expect(httpClient).toHaveBeenCalled();
   });

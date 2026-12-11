@@ -61,8 +61,8 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
   it("a multi-code-point sequence is drawn as the code points added up (hc 0.1.16) or as one cluster (hc 0.1.17), nothing else; charWidth adds up", async () => {
     const drawn = await coreSequenceWidths(scratch, SEQUENCES.map(([s]) => s));
     SEQUENCES.forEach(([text, added, cluster], i) => {
-      const label = [...text].map((c) => c.codePointAt(0)!.toString(16)).join("+");
-      expect(added, `${label}: charWidth adds the code points up`).toBe([...text].reduce((n, c) => n + charWidth(c.codePointAt(0)!), 0));
+      const label = Array.from(text).map((c) => c.codePointAt(0)!.toString(16)).join("+");
+      expect(added, `${label}: charWidth adds the code points up`).toBe(Array.from(text).reduce((n, c) => n + charWidth(c.codePointAt(0)!), 0));
       expect([added, cluster], `${label}: the core drew ${drawn[i]} cells`).toContain(drawn[i]);
     });
   }, 90_000 * MAX_LOAD_SCALE);

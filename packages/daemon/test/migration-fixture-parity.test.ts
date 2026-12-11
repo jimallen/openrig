@@ -31,7 +31,7 @@ describe("P24 — migration-fixture parity (curated lists are DECLARED subsets o
         exclusions: {},
         allMigrations: [fake("001_a.sql"), fake("068_brand_new.sql")],
       }),
-    ).toThrowError(/068_brand_new\.sql[\s\S]*ADD it to fixtureX[\s\S]*DECLARE it/);
+    ).toThrow(/068_brand_new\.sql[\s\S]*ADD it to fixtureX[\s\S]*DECLARE it/);
   });
 
   it("passes when the new migration is LISTED, and (separately) when it is DECLARED-excluded", () => {
@@ -59,7 +59,7 @@ describe("P24 — migration-fixture parity (curated lists are DECLARED subsets o
         exclusions: { "999_ghost.sql": "reason" },
         allMigrations: [fake("001_a.sql")],
       }),
-    ).toThrowError(/stale[\s\S]*999_ghost\.sql/);
+    ).toThrow(/stale[\s\S]*999_ghost\.sql/);
   });
 
   it("FIRES on a REDUNDANT exclusion (a migration both listed AND excluded)", () => {
@@ -70,6 +70,6 @@ describe("P24 — migration-fixture parity (curated lists are DECLARED subsets o
         exclusions: { "002_b.sql": "reason" },
         allMigrations: [fake("001_a.sql"), fake("002_b.sql")],
       }),
-    ).toThrowError(/redundant[\s\S]*002_b\.sql/i);
+    ).toThrow(/redundant[\s\S]*002_b\.sql/i);
   });
 });

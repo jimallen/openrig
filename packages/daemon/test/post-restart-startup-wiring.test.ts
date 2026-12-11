@@ -28,7 +28,6 @@ import { censusTimeout } from "./helpers/wait-timeout.js";
 // workspaces-8or4: this census costs 9.0 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(9_000) });
 
-const SWITCH_ENV = "OPENRIG_RECOVERY_POST_RESTART_PROMPT";
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const fn of cleanup.splice(0)) fn(); });
 
@@ -84,9 +83,9 @@ describe("OF-184 wiring pin: startup connects restore.completed to the post-rest
   });
 
   it("startup reads the recovery.post_restart_prompt setting: switched off through its environment variable, nothing is sent", async () => {
-    const before = process.env[SWITCH_ENV];
-    process.env[SWITCH_ENV] = "false";
-    cleanup.push(() => { if (before === undefined) delete process.env[SWITCH_ENV]; else process.env[SWITCH_ENV] = before; });
+    const before = process.env["OPENRIG_RECOVERY_POST_RESTART_PROMPT"];
+    process.env["OPENRIG_RECOVERY_POST_RESTART_PROMPT"] = "false";
+    cleanup.push(() => { if (before === undefined) delete process.env["OPENRIG_RECOVERY_POST_RESTART_PROMPT"]; else process.env["OPENRIG_RECOVERY_POST_RESTART_PROMPT"] = before; });
     const { calls, daemon } = await boot(":memory:");
     const { rig, node } = seed(daemon.db, "boot-off");
     daemon.deps.eventBus.emit({ type: "restore.completed", rigId: rig.id, snapshotId: "s", result: resultFor(node.id) });

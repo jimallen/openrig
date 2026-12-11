@@ -40,10 +40,6 @@ describe("Slice-11 outbound message — content hygiene (item 7)", () => {
     expect(JSON.stringify(m.blocks)).toContain(body);
   });
 
-  it("refuses extra blocks without a complete accessible projection", () => {
-    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), body: "b" }, { ...opts, extraBlocks: [{ type: "section", text: "unrepresented" }] })).toThrow(/accessible fallback/);
-  });
-
   it("redactSecrets/containsSecret round-trip", () => {
     expect(containsSecret("xoxb-1-2-abc")).toBe(true);
     expect(containsSecret(redactSecrets("xoxb-1-2-abc"))).toBe(false);

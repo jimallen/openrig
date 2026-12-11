@@ -5,7 +5,7 @@ import { mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { cachedFlag, nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/provider/claude/native-claude-setting.js";
+import { cachedFlag, nativeClaudeFlag } from "../src/domain/provider/claude/native-claude-setting.js";
 import { settingsFileSignature } from "../src/adapters/node-settings-signature.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -17,7 +17,7 @@ vi.mock("node:fs", async (importOriginal) => {
 });
 
 const cleanups: Array<() => void> = [];
-afterEach(() => { for (const c of cleanups.splice(0)) c(); delete process.env[NATIVE_CLAUDE_ENV]; });
+afterEach(() => { for (const c of cleanups.splice(0)) c(); delete process.env["OPENRIG_TRANSPORT_NATIVE_CLAUDE"]; });
 
 function scratch(): string {
   const dir = mkdtempSync(join(tmpdir(), "nc-setting-"));
@@ -122,9 +122,9 @@ describe("the wired flag: a real SettingsStore, a real file", () => {
     writeFileSync(p, '{"transport":{"nativeClaude":false}}');
     const w = wired(p);
     expect(w.flag()).toBe(false);
-    process.env[NATIVE_CLAUDE_ENV] = "true";
+    process.env["OPENRIG_TRANSPORT_NATIVE_CLAUDE"] = "true";
     expect(w.flag()).toBe(true);
-    delete process.env[NATIVE_CLAUDE_ENV];
+    delete process.env["OPENRIG_TRANSPORT_NATIVE_CLAUDE"];
     expect(w.flag()).toBe(false);
   });
 });

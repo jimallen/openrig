@@ -28,7 +28,7 @@ function client(targetId?: string) {
   const requests: Array<{url: string; headers: Record<string,string>}> = [];
   const factory = (url: string) => new DaemonClient(url, { fetchImpl: ((input, init) => {
     const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    requests.push({url: reqUrl, headers: (init?.headers ?? {}) as Record<string,string>});
+    requests.push({url: reqUrl, headers: Object.fromEntries(new Headers(init?.headers).entries())});
     return Promise.resolve(new Response(JSON.stringify(reqUrl.endsWith("/healthz") ? {selfHostId: targetId} : {ok:true})));
   }) });
   return {requests, factory};
@@ -65,7 +65,7 @@ describe("direct endpoint attribution", () => {
     seed("vm-origin"); const {factory,requests}=client(target); const c=factory("http://127.0.0.1:12345");
     await c.post("/write",{}); await c.post("/again",{});
     expect(requests.filter(r=>r.url.endsWith("/healthz"))).toHaveLength(1);
-    expect(requests.at(-1)?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops@vm-origin");
+    expect(requests.at(-1)?.headers["x-openrig-session"]).toBe("rig-admin@ops@vm-origin");
   });
   it("does not send a token on the loopback locality health probe", async () => {
     seed("vm-origin");
@@ -86,23 +86,23 @@ describe("direct endpoint attribution", () => {
 
   it("proven-local direct endpoint preserves bare addressing", async () => {
     seed("vm-origin"); const {factory,requests}=client("vm-origin"); await factory("http://alias:7433").post("/write",{});
-    expect(requests.at(-1)?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops");
+    expect(requests.at(-1)?.headers["x-openrig-session"]).toBe("rig-admin@ops");
   });
   it("unknown origin delivers a durable uncertainty marker and diagnostic", async () => {
     const {factory,requests}=client("parent-origin"); await factory("http://parent:7433").post("/write",{});
-    expect(requests.at(-1)?.headers).toMatchObject({"X-OpenRig-Session":"rig-admin@ops","X-OpenRig-Origin-Unknown":"true"});
+    expect(requests.at(-1)?.headers).toMatchObject({"x-openrig-session":"rig-admin@ops","x-openrig-origin-unknown":"true"});
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("Origin instance unknown"));
   });
   it("ordinary default local requests do not need an origin read/probe", async () => {
     vi.stubEnv("OPENRIG_URL",""); const {factory,requests}=client(); await factory("http://localhost:7433").post("/write",{});
-    expect(requests).toHaveLength(1); expect(requests[0]?.headers).toMatchObject({"X-OpenRig-Session":"rig-admin@ops"});
+    expect(requests).toHaveLength(1); expect(requests[0]?.headers).toMatchObject({"x-openrig-session":"rig-admin@ops"});
   });
   it("already-qualified sender survives unavailable local evidence", async () => {
     vi.stubEnv("OPENRIG_SESSION_NAME","rig-admin@ops@upstream"); const {factory,requests}=client(); await factory("http://parent:7433").post("/write",{});
-    expect(requests).toHaveLength(1); expect(requests[0]?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops@upstream");
+    expect(requests).toHaveLength(1); expect(requests[0]?.headers["x-openrig-session"]).toBe("rig-admin@ops@upstream");
   });
   it("registered remote construction uses local durable fallback, never its target", async () => {
     seed("vm-origin"); const {factory,requests}=client("parent-origin"); await remoteDaemonClient(factory,"http://parent:7433").post("/write",{});
-    expect(requests).toHaveLength(1); expect(requests[0]?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops@vm-origin");
+    expect(requests).toHaveLength(1); expect(requests[0]?.headers["x-openrig-session"]).toBe("rig-admin@ops@vm-origin");
   });
 });

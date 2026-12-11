@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 // workspaces-0ik2: non-interactive GIT_EDITOR / GIT_SEQUENCE_EDITOR defaults across every managed seat env path.
 // Choice: `true` for both GIT_EDITOR and GIT_SEQUENCE_EDITOR on all non-interactive agent runtimes
 // (`claude-code`, `codex`, `pi`, `agy`, `stub`), never overriding a value the user or seat already set,
@@ -53,10 +54,7 @@ beforeAll(() => {
   }
 });
 afterAll(() => {
-  for (const [k, v] of Object.entries(savedEnv)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
+  restoreDaemonFixtureEnvironment(new Map(Object.entries(savedEnv)));
 });
 
 const tempDirs: string[] = [];

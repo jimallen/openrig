@@ -6,6 +6,7 @@
 // (FR-1 ACs) as regressions.
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
 import http from "node:http";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -17,7 +18,7 @@ import { setOffCommands, closesCleanly } from "../../daemon/test/helpers/shell-a
 
 describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   let dir: string;
-  let savedEnv: Record<string, string | undefined>;
+  let restoreEnv: () => void;
   let server: http.Server;
   let port: number;
   let writes: Array<{ method: string; url: string; body: string }>;
@@ -25,11 +26,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hostselect-"));
-    savedEnv = {};
-    for (const k of ["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_URL", "RIGGED_URL", "OPENRIG_HOST_SELECTED"]) {
-      savedEnv[k] = process.env[k];
-      delete process.env[k];
-    }
+    restoreEnv = isolateHostFixtureEnv(["OPENRIG_HOME", "RIGGED_HOME", "OPENRIG_URL", "RIGGED_URL", "OPENRIG_HOST_SELECTED"]);
     process.env.OPENRIG_HOME = dir;
 
     writes = [];
@@ -51,10 +48,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   afterEach(() => {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
-    for (const [k, v] of Object.entries(savedEnv)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    restoreEnv();
   });
 
   async function capture(fn: () => Promise<unknown>): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {

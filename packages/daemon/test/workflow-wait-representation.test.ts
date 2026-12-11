@@ -179,7 +179,7 @@ describe("workflow authored waiting re-presentation", () => {
   it("rejects a non-positive authored waiting deadline", () => {
     const invalidPath = join(tmp, "invalid.yaml");
     writeFileSync(invalidPath, AUTHORED_WAIT_SPEC.replace("re_present_after_seconds: 60", "re_present_after_seconds: 0"));
-    expect(() => runtime.validate(invalidPath)).toThrowError(
+    expect(() => runtime.validate(invalidPath)).toThrow(
       expect.objectContaining({ code: "spec_field_invalid" }),
     );
   });

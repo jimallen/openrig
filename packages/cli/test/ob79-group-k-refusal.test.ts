@@ -341,13 +341,13 @@ const GROUP_K_ROWS: GroupKRow[] = [
 
 describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, workflow-follow, doctor, agent", () => {
   it("emits one JSON refusal document across 200/201/307/403/503 for every Wave K daemon call site", { timeout: 180_000 }, async () => {
-    const responses: Record<string, Answer> = {};
-    const daemon = await guidedRefusalDaemon({ responses });
+    let responses: Record<string, Answer> = {};
+    const daemon = await guidedRefusalDaemon({ responses: () => responses });
     const fixtures = seedFixtures(daemon.home);
     try {
       for (const row of GROUP_K_ROWS) {
         for (const status of GUIDED_STATUSES) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           daemon.requests.length = 0;
           const redirectHeaders = status === 307 ? { location: `${daemon.url}/redirected-ok` } : undefined;
           responses["GET /redirected-ok"] = { status: 200, body: { ok: true } };
@@ -383,8 +383,8 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
   });
 
   it("handles human-mode guided refusals and unguided happy-path positive controls", { timeout: 90_000 }, async () => {
-    const responses: Record<string, Answer> = {};
-    const daemon = await guidedRefusalDaemon({ responses });
+    let responses: Record<string, Answer> = {};
+    const daemon = await guidedRefusalDaemon({ responses: () => responses });
     const fixtures = seedFixtures(daemon.home);
     try {
       const workflowHumanChecks: Array<{ name: string; args: string[]; target: string; status: number; prereqs?: Record<string, Answer>; forbiddenAfter?: string[] }> = [
@@ -411,7 +411,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         },
       ];
       for (const check of workflowHumanChecks) {
-        for (const key of Object.keys(responses)) delete responses[key];
+        responses = {};
         daemon.requests.length = 0;
         if (check.prereqs) Object.assign(responses, check.prereqs);
         responses[check.target] = { status: check.status, body: GUIDED_REFUSAL };
@@ -425,7 +425,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       }
 
       // doctor human mode preserves check table on stdout AND emits what to do: hint on stderr + exit 1
-      for (const key of Object.keys(responses)) delete responses[key];
+      responses = {};
       daemon.requests.length = 0;
       responses["GET /healthz"] = { status: 200, body: { ok: true } };
       responses["POST /api/doctor/host"] = { status: 200, body: GUIDED_REFUSAL };
@@ -435,14 +435,14 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       expect(docHuman.stderr, "doctor human stderr hint").toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
 
       // Unguided happy-path positive controls
-      for (const key of Object.keys(responses)) delete responses[key];
+      responses = {};
       daemon.requests.length = 0;
       responses["GET /api/workflow/list"] = { status: 200, body: { instances: [] } };
       const wfOk = await daemon.run(["workflow", "list"]);
       expect(wfOk.exit).toBe(0);
       expect(JSON.parse(wfOk.stdout)).toEqual({ instances: [] });
 
-      for (const key of Object.keys(responses)) delete responses[key];
+      responses = {};
       daemon.requests.length = 0;
       responses["GET /api/workflow/list"] = { status: 200, body: { instances: [] } };
       const wfStatusOk = await daemon.run(["workflow", "status"]);
@@ -452,7 +452,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         attention: [],
       });
 
-      for (const key of Object.keys(responses)) delete responses[key];
+      responses = {};
       daemon.requests.length = 0;
       responses["GET /healthz"] = { status: 200, body: { ok: true } };
       responses["POST /api/doctor/host"] = {
@@ -464,7 +464,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       expect(docOkJson["ok"]).not.toBe(false);
       expect(docOk.stderr).not.toContain("what to do:");
 
-      for (const key of Object.keys(responses)) delete responses[key];
+      responses = {};
       daemon.requests.length = 0;
       responses["POST /api/agents/validate"] = { status: 200, body: { valid: true, errors: [] } };
       const agentOk = await daemon.run(["agent", "validate", fixtures.agentSpec]);

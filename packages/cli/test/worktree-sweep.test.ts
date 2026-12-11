@@ -2,6 +2,7 @@
 // the only injected seams are the process-cwd probe and the clock. The consequence under test is
 // data loss: a sweep that removes a worktree holding uncommitted changes or unmerged commits.
 import { afterEach, beforeAll, afterAll, describe, expect, it, vi } from "vitest";
+import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -31,12 +32,7 @@ beforeAll(() => {
     process.env[k] = v;
   }
 });
-afterAll(() => {
-  for (const [k, v] of Object.entries(savedEnv)) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-});
+afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

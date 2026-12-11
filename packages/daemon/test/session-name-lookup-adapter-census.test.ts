@@ -20,7 +20,7 @@ function legacyImports(text: string): string[] {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
       !/(?:latest-session-name-match|session-name-matches)\.js$/.test(statement.moduleSpecifier.text)) continue;
     const clause = statement.importClause;
-    if (!clause || clause.isTypeOnly) continue;
+    if (!clause || (clause.phaseModifier === ts.SyntaxKind.TypeKeyword)) continue;
     const bindings = clause.namedBindings;
     if (bindings && ts.isNamespaceImport(bindings)) { found.push("namespace import"); continue; }
     if (bindings && ts.isNamedImports(bindings)) {

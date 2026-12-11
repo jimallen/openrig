@@ -256,7 +256,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       actor_role: a
       gates: [approval]
 `;
-      expect(() => parseWorkflowSpec(yaml, "legacy.yaml")).toThrowError(
+      expect(() => parseWorkflowSpec(yaml, "legacy.yaml")).toThrow(
         expect.objectContaining({ code: "spec_gates_removed" }),
       );
       try {
@@ -280,7 +280,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
         mode: prefer
         suggested_roles: [a]
 `;
-      expect(() => parseWorkflowSpec(yaml, "legacy.yaml")).toThrowError(
+      expect(() => parseWorkflowSpec(yaml, "legacy.yaml")).toThrow(
         expect.objectContaining({ code: "spec_prefer_mode_removed" }),
       );
       try {
@@ -303,7 +303,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       next_hop:
         on: { success: s1 }
 `;
-      expect(() => parseWorkflowSpec(yaml, "bad.yaml")).toThrowError(
+      expect(() => parseWorkflowSpec(yaml, "bad.yaml")).toThrow(
         expect.objectContaining({ code: "spec_branch_key_invalid" }),
       );
     });
@@ -345,7 +345,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
         evidence_ref: proof/x.md
         condition: always
 `;
-      expect(() => parseWorkflowSpec(yaml, "bad.yaml")).toThrowError(
+      expect(() => parseWorkflowSpec(yaml, "bad.yaml")).toThrow(
         expect.objectContaining({ code: "spec_unknown_key" }),
       );
     });

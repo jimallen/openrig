@@ -301,7 +301,8 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     "FINDING 2: a file system with %s is refused (fail closed), and the warning says why", async (_label, missing) => {
       const { files, ops } = memFs({ [STATE]: "{}" });
       const bare: ClaudeAdapterFsOps = { ...ops };
-      for (const key of missing) delete bare[key as "lstat" | "writeFileNoFollow"];
+      if (missing.includes("lstat")) delete bare.lstat;
+      if (missing.includes("writeFileNoFollow")) delete bare.writeFileNoFollow;
       const result = await adapterWith(mockTmux(), bare, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
       expect(files.get(STATE)).toBe("{}");
       expect(launchWarnings(result)).toEqual([`code_mode: ${STATE} was not written: this file system cannot check for or refuse a symbolic link`]);

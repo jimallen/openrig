@@ -48,13 +48,15 @@ function diagnosisPreview(entry: DiagnosisEntry) {
   // ponytail: omit only known evidence payloads; keep current decisions and unknowns intact.
   function without<T extends object>(record: T, keys: string[], prefix = ""): T {
     const copy = { ...record } as Record<string, unknown>;
+    const excluded = new Set<string>();
     for (const key of keys) {
       const value = copy[key];
       if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
       omitted.push(omittedReadField(`${prefix}${key}`, value));
-      delete copy[key];
+      excluded.add(key);
     }
-    return copy as T;
+    return Object.fromEntries(Reflect.ownKeys(copy).filter((key) => typeof key !== "string" || !excluded.has(key))
+      .map((key) => [key, Reflect.get(copy, key)])) as T;
   }
   const result = without(entry, ["receipts", "guidance"]);
   result.row = without(entry.row, ["body", "chainOfRecord"], "row.");

@@ -397,13 +397,13 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
   it(
     "every Wave G --json command emits one JSON refusal document on stdout + hint on stderr for guided 200/201/307/403/503",
     async () => {
-      const responses: Record<string, Answer> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, Answer> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       try {
         await seedPackFixture(daemon.home);
         for (const row of GROUP_G_ROWS) {
           for (const status of GUIDED_STATUSES) {
-            for (const key of Object.keys(responses)) delete responses[key];
+            responses = {};
             const ctx = { home: daemon.home, status };
             if (row.prereqs) {
               Object.assign(responses, typeof row.prereqs === "function" ? row.prereqs(ctx) : row.prereqs);
@@ -438,8 +438,8 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
   it(
     "keeps unguided 2xx JSON output unchanged and preserves human-mode refusal hints without JSON stdout across all 6 families",
     async () => {
-      const responses: Record<string, Answer> = {};
-      const daemon = await guidedRefusalDaemon({ responses });
+      let responses: Record<string, Answer> = {};
+      const daemon = await guidedRefusalDaemon({ responses: () => responses });
       try {
         await seedPackFixture(daemon.home);
         const okControls: Array<{ name: string; args: string[]; target: string; body: unknown; assertOk: (parsed: unknown) => void }> = [
@@ -502,7 +502,7 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
         ];
 
         for (const control of okControls) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           responses[control.target] = { status: 200, body: control.body };
           const result = await daemon.run(control.args);
           expect(result.exit, control.name).toBe(0);
@@ -553,7 +553,7 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
         ];
 
         for (const control of humanControls) {
-          for (const key of Object.keys(responses)) delete responses[key];
+          responses = {};
           if (control.prereqs) Object.assign(responses, control.prereqs);
           responses[control.target] = { status: 403, body: GUIDED_REFUSAL };
           const beforeCount = daemon.requests.length;

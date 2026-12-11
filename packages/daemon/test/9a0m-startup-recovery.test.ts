@@ -13,6 +13,8 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteDbForQueueRepo } from "../src/adapters/sqlite-queue-ports.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
+
 it("finishes wake recovery before starting the pump or native sender", async () => {
   const dir = mkdtempSync(join(tmpdir(), "9a0m-startup-"));
   const saved = new Map(["OPENRIG_HOME", "OPENRIG_DB", "OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_NO_KERNEL"].map(key => [key, process.env[key]]));
@@ -47,7 +49,7 @@ it("finishes wake recovery before starting the pump or native sender", async () 
     }
   } finally {
     recoverySpy.mockRestore(); pumpSpy.mockRestore(); nativeSpy.mockRestore();
-    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    restoreDaemonFixtureEnvironment(saved);
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
@@ -72,7 +74,7 @@ it("does not start senders if wake recovery cannot complete", async () => {
     expect(nativeSpy).not.toHaveBeenCalled();
   } finally {
     recoverySpy.mockRestore(); pumpSpy.mockRestore(); nativeSpy.mockRestore();
-    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    restoreDaemonFixtureEnvironment(saved);
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
@@ -103,7 +105,7 @@ it("reconciles an abandoned direct delivery when the daemon boots", async () => 
       daemon.db.close();
     }
   } finally {
-    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    restoreDaemonFixtureEnvironment(saved);
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);

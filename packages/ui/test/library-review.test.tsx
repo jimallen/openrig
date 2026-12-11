@@ -113,6 +113,65 @@ describe("LibraryReview", () => {
     expect(copiedText).toContain("secrets-manager");
     expect(copiedText).toContain("HashiCorp Vault in dev mode");
     expect(copiedText).toContain("secrets-manager/rig.yaml");
+
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
+    fireEvent.click(copyBtn);
+    expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
+    await waitFor(() => {
+      const fallback = screen.getByLabelText<HTMLTextAreaElement>("Text to copy");
+      expect(fallback.value).toBe(copiedText);
+      expect(fallback.selectionStart).toBe(0);
+      expect(fallback.selectionEnd).toBe(fallback.value.length);
+      expect(document.activeElement).toBe(fallback);
+    });
+
+    Object.defineProperty(navigator, "clipboard", { value: clipboardMock, configurable: true });
+    fireEvent.click(copyBtn);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    fireEvent.click(copyBtn);
+    expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
+    await waitFor(() => {
+      const fallback = screen.getByLabelText<HTMLTextAreaElement>("Text to copy");
+      expect(fallback.value).toBe(copiedText);
+      expect(fallback.selectionStart).toBe(0);
+      expect(fallback.selectionEnd).toBe(fallback.value.length);
+      expect(document.activeElement).toBe(fallback);
+    });
+  });
+
+  it("offers an agent-image snippet for manual copying when clipboard access fails", async () => {
+    const previous = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const id = "agent-image:fixture";
+    const entry = {
+      id, kind: "agent-image", name: "Fixture", version: "1", runtime: "codex", sourceSeat: "dev@rig",
+      sourceSessionId: "s", sourceCwd: "/fixture", notes: null, createdAt: "now", sourceType: "user_file",
+      sourcePath: "/fixture/image.yaml", relativePath: "image.yaml", updatedAt: "now", manifestEstimatedTokens: null,
+      derivedEstimatedTokens: 1, files: [], sourceResumeToken: "(redacted)",
+      stats: { forkCount: 0, lastUsedAt: null, estimatedSizeBytes: 1, lineage: [] }, lineage: [], pinned: false,
+    };
+    try {
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+        const url = toUrl(input);
+        if (url === "/api/agent-images/library") return Promise.resolve(new Response(JSON.stringify([entry])));
+        if (url.includes("/preview")) return Promise.resolve(new Response(JSON.stringify({ ...entry, starterSnippet: "session_source: fixture" })));
+        return Promise.resolve(new Response(JSON.stringify([])));
+      }));
+      render(createAppTestRouter({ initialPath: "/specs/library/image", routes: [
+        { path: "/specs/library/image", component: () => <LibraryReview entryId={id} /> },
+      ] }));
+      const button = await screen.findByTestId("agent-image-copy-snippet");
+      await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(button);
+      expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
+      const field = screen.getByLabelText<HTMLTextAreaElement>("Text to copy");
+      expect(field.value).toBe("session_source: fixture");
+      expect(field.selectionEnd).toBe(field.value.length);
+    } finally {
+      if (previous) Object.defineProperty(navigator, "clipboard", previous);
+      else Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    }
   });
 
   it("non-service rig has no environment tab and no setup prompt", async () => {

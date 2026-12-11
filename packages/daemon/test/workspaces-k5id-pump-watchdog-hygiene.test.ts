@@ -1,3 +1,4 @@
+import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 // workspaces-k5id — Pump and watchdog hygiene (Jim's 2026-12-07 ruling: "Return at once"):
 // 1. Messages to a seat removed from a live rig (rig remove / rig shrink) end undeliverable immediately on the next
 //    pump pass (both open and guard-held rows, including pre-existing stuck rows) and return to sender with reason
@@ -366,10 +367,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
   });
 
   afterEach(() => {
-    for (const [k, v] of Object.entries(savedEnv)) {
-      if (v === undefined) delete process.env[k];
-      else process.env[k] = v;
-    }
+    restoreDaemonFixtureEnvironment(new Map(Object.entries(savedEnv)));
     fs.rmSync(scratch, { recursive: true, force: true });
   });
 

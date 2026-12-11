@@ -14,18 +14,18 @@ interface Session {
   command?: string; pid?: number; options?: Record<string, string>; size?: string;
   dead?: boolean; cursor?: string; activity?: number; respawned?: boolean; viewed?: boolean;
 }
-type Sessions = Record<string, Session>;
+type Sessions = Map<string, Session>;
 
 /** tmux's session resolution: `=name` is exact; a bare name is exact first, then a unique prefix. `%N` is a pane id. */
 function resolve(target: string, sessions: Sessions): string | null {
-  const names = Object.keys(sessions);
+  const names = [...sessions.keys()];
   if (/^[%@$]\d+$/.test(target)) return names[Number(target.slice(1))] ?? null;
   if (target.startsWith("=")) {
     const name = target.slice(1).replace(/:.*$/, "");
-    return name in sessions ? name : null;
+    return sessions.has(name) ? name : null;
   }
   const name = target.replace(/:.*$/, "");
-  if (name in sessions) return name;
+  if (sessions.has(name)) return name;
   const matches = names.filter((n) => n.startsWith(name));
   return matches.length === 1 ? matches[0]! : null;
 }
@@ -44,7 +44,7 @@ function runTmux(argv: string[], sessions: Sessions): string {
     if (argv[1] === "detach-client") throw new Error("no current client");
     throw new Error(`can't find session: ${target.replace(/^=/, "").replace(/:$/, "")}`);
   }
-  const session = sessions[name]!;
+  const session = sessions.get(name)!;
   switch (argv[1]) {
     case "display-message": {
       const format = argv[argv.length - 1]!;
@@ -60,7 +60,7 @@ function runTmux(argv: string[], sessions: Sessions): string {
     case "switch-client": session.viewed = true; return "";
     case "resize-window": { session.size = `${argv[argv.indexOf("-x") + 1]}x${argv[argv.indexOf("-y") + 1]}`; return ""; }
     case "detach-client": throw new Error("no current client");
-    case "kill-session": { delete sessions[name]; return ""; }
+    case "kill-session": { sessions.delete(name); return ""; }
     case "capture-pane": return session.screen;
     case "show-environment": return Object.entries(session.env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n";
     case "pipe-pane": { session.pipedTo = argv[argv.indexOf("-t") + 2]; return ""; }
@@ -90,46 +90,46 @@ describe("exact session targets for capture, session environment and pipe-pane",
         : new TmuxAdapter((cmd: string) => Promise.resolve(run(shellToArgv(cmd))));
       return { a, calls };
     }
-    const onlySibling = (): Sessions => ({
-      [SIBLING]: { screen: "SIBLING-SCREEN\n", env: { OPENRIG_PROBE: "yes" }, command: "cat", pid: 4242, size: "120x40" },
-    });
+    const onlySibling = (): Sessions => new Map([
+      [SIBLING, { screen: "SIBLING-SCREEN\n", env: { OPENRIG_PROBE: "yes" }, command: "cat", pid: 4242, size: "120x40" }],
+    ]);
 
     it(`${mode}: remaining: respawning an ended session does not respawn its sibling`, async () => {
       const sessions = onlySibling();
       const { a } = adapter(sessions);
       expect(await a.respawnPane(GONE, "cat")).toMatchObject({ ok: false });
-      expect(sessions[SIBLING]!.respawned).toBeUndefined();
+      expect(sessions.get(SIBLING)!.respawned).toBeUndefined();
     });
 
     it(`${mode}: remaining: switching to an ended session leaves the client alone`, async () => {
       const sessions = onlySibling();
       const { a } = adapter(sessions);
       expect(await a.switchClient("client", GONE)).toMatchObject({ ok: false });
-      expect(sessions[SIBLING]!.viewed).toBeUndefined();
+      expect(sessions.get(SIBLING)!.viewed).toBeUndefined();
     });
 
     it(`${mode}: remaining: remain-on-exit does not change a sibling pane`, async () => {
       const sessions = onlySibling();
       const { a } = adapter(sessions);
       expect(await a.setRemainOnExit(GONE, true)).toMatchObject({ ok: false });
-      expect(sessions[SIBLING]!.options).toBeUndefined();
+      expect(sessions.get(SIBLING)!.options).toBeUndefined();
     });
 
     it(`${mode}: remaining: a dead sibling is not evidence the addressed pane is dead`, async () => {
-      const sessions = onlySibling(); sessions[SIBLING]!.dead = true;
+      const sessions = onlySibling(); sessions.get(SIBLING)!.dead = true;
       const { a } = adapter(sessions);
       // display-message returns an empty field for a missing name (exit 0), not pane_dead=1.
       expect(await a.isPaneDead(GONE)).toBe(false);
     });
 
     it(`${mode}: remaining: cursor coordinates do not come from the sibling`, async () => {
-      const sessions = onlySibling(); sessions[SIBLING]!.cursor = "2|3|80|24";
+      const sessions = onlySibling(); sessions.get(SIBLING)!.cursor = "2|3|80|24";
       const { a } = adapter(sessions);
       expect(await a.getPaneCursorPosition(GONE)).toBeNull();
     });
 
     it(`${mode}: remaining: activity does not come from the sibling`, async () => {
-      const sessions = onlySibling(); sessions[SIBLING]!.activity = 1790000100;
+      const sessions = onlySibling(); sessions.get(SIBLING)!.activity = 1790000100;
       const { a } = adapter(sessions);
       expect(await a.readPaneLastActivity(GONE)).toBeNull();
     });
@@ -138,20 +138,20 @@ describe("exact session targets for capture, session environment and pipe-pane",
       const sessions = onlySibling();
       const { a } = adapter(sessions);
       expect(await a.setSessionOption(GONE, "@probe", "new")).toMatchObject({ ok: false });
-      expect(sessions[SIBLING]!.options).toBeUndefined();
+      expect(sessions.get(SIBLING)!.options).toBeUndefined();
     });
 
     it(`${mode}: remaining: session option reads do not come from the sibling`, async () => {
-      const sessions = onlySibling(); sessions[SIBLING]!.options = { "@probe": "sibling" };
+      const sessions = onlySibling(); sessions.get(SIBLING)!.options = { "@probe": "sibling" };
       const { a } = adapter(sessions);
       expect(await a.getSessionOption(mintSessionName(GONE), "@probe")).toBeNull();
     });
 
     for (const target of [GONE, "%1", "@1", "$1", `=${GONE}:0.0`]) {
       it(`${mode}: remaining: live name/id/qualified target ${target} still addresses itself`, async () => {
-        const sessions: Sessions = { ...onlySibling(), [GONE]: {
+        const sessions: Sessions = new Map([...onlySibling(), [GONE, {
           screen: "OWN", env: {}, cursor: "2|3|80|24", activity: 1790000100, dead: true,
-        } };
+        }]]);
         const { a, calls } = adapter(sessions);
         expect(await a.isPaneDead(target)).toBe(true);
         expect(await a.getPaneCursorPosition(target)).toEqual({ x: 2, y: 3, width: 80, height: 24 });
@@ -161,8 +161,8 @@ describe("exact session targets for capture, session environment and pipe-pane",
         expect(await a.setRemainOnExit(target, true)).toEqual({ ok: true });
         expect(await a.respawnPane(target, "cat")).toEqual({ ok: true });
         expect(await a.switchClient("client", target)).toEqual({ ok: true });
-        expect(sessions[GONE]).toMatchObject({ respawned: true, viewed: true, options: { "@probe": "own", "remain-on-exit": "on" } });
-        expect(sessions[SIBLING]!.options).toBeUndefined();
+        expect(sessions.get(GONE)).toMatchObject({ respawned: true, viewed: true, options: { "@probe": "own", "remain-on-exit": "on" } });
+        expect(sessions.get(SIBLING)!.options).toBeUndefined();
         // The respawn's server-wide read of inherited parent-session identity addresses no session.
         expect(calls.filter((c) => !c.includes("-t")).map((c) => c.join(" "))).toEqual(["tmux show-environment -g"]);
         if (target !== GONE) expect(calls.filter((c) => c.includes("-t")).every((c) => c[c.indexOf("-t") + 1] === target)).toBe(true);
@@ -181,39 +181,39 @@ describe("exact session targets for capture, session environment and pipe-pane",
       const { a } = adapter(sessions);
       expect(await a.setWindowOption(GONE, "automatic-rename", "off")).toMatchObject({ ok: false });
       expect(await a.resizeWindow(GONE, 50, 20)).toMatchObject({ ok: false });
-      expect(sessions[SIBLING]).toMatchObject({ size: "120x40" });
-      expect(sessions[SIBLING]!.options).toBeUndefined();
+      expect(sessions.get(SIBLING)).toMatchObject({ size: "120x40" });
+      expect(sessions.get(SIBLING)!.options).toBeUndefined();
     });
 
     it(`${mode}: killing an ended session by name kills nothing; the sibling survives`, async () => {
       const sessions = onlySibling();
       const { a, calls } = adapter(sessions);
       expect(await a.killSession(GONE)).toMatchObject({ ok: false, code: "session_not_found" });
-      expect(Object.keys(sessions)).toEqual([SIBLING]);
+      expect([...sessions.keys()]).toEqual([SIBLING]);
       expect(calls.map((c) => c[c.indexOf(c[1] === "detach-client" ? "-s" : "-t") + 1])).toEqual([`=${GONE}`, `=${GONE}`]);
     });
 
     it(`${mode}: the guarded kill's immutable $N id passes through and kills exactly that session`, async () => {
-      const sessions: Sessions = { ...onlySibling(), [GONE]: { screen: "OWN-SCREEN\n", env: {} } };
+      const sessions: Sessions = new Map([...onlySibling(), [GONE, { screen: "OWN-SCREEN\n", env: {} }]]);
       const { a, calls } = adapter(sessions);
       const unchecked: unknown = Reflect.get(a, "killSessionUnchecked");
       if (typeof unchecked !== "function") throw new Error("missing killSessionUnchecked");
       expect(await (Reflect.apply(unchecked, a, ["$1"]) as Promise<{ ok: boolean }>)).toEqual({ ok: true });
-      expect(Object.keys(sessions)).toEqual([SIBLING]);
+      expect([...sessions.keys()]).toEqual([SIBLING]);
       expect(calls.map((c) => c[c.indexOf(c[1] === "detach-client" ? "-s" : "-t") + 1])).toEqual(["$1", "$1"]);
     });
 
     it(`${mode}: a live session's command, pid, window and kill act on itself only`, async () => {
-      const sessions: Sessions = { ...onlySibling(), [GONE]: { screen: "OWN-SCREEN\n", env: {}, command: "codex", pid: 7, size: "80x24" } };
+      const sessions: Sessions = new Map([...onlySibling(), [GONE, { screen: "OWN-SCREEN\n", env: {}, command: "codex", pid: 7, size: "80x24" }]]);
       const { a } = adapter(sessions);
       expect(await a.getPaneCommand(GONE)).toBe("codex");
       expect(await a.getPanePid(GONE)).toBe(7);
       expect(await a.setWindowOption(GONE, "automatic-rename", "off")).toEqual({ ok: true });
       expect(await a.resizeWindow(GONE, 100, 30)).toEqual({ ok: true });
-      expect(sessions[GONE]).toMatchObject({ size: "100x30", options: { "automatic-rename": "off" } });
-      expect(sessions[SIBLING]).toMatchObject({ size: "120x40" });
+      expect(sessions.get(GONE)).toMatchObject({ size: "100x30", options: { "automatic-rename": "off" } });
+      expect(sessions.get(SIBLING)).toMatchObject({ size: "120x40" });
       expect(await a.killSession(GONE)).toEqual({ ok: true });
-      expect(Object.keys(sessions)).toEqual([SIBLING]);
+      expect([...sessions.keys()]).toEqual([SIBLING]);
     });
 
     it(`${mode}: a capture of a session that has ended is missing, not its prefix sibling's screen`, async () => {
@@ -232,20 +232,20 @@ describe("exact session targets for capture, session environment and pipe-pane",
       const sessions = onlySibling();
       const { a } = adapter(sessions);
       expect(await a.startPipePane(mintSessionName(GONE), "/tmp/transcript.log")).toMatchObject({ ok: false, code: "session_not_found" });
-      sessions[SIBLING]!.pipedTo = "cat >> '/tmp/sibling.log'";
+      sessions.get(SIBLING)!.pipedTo = "cat >> '/tmp/sibling.log'";
       expect(await a.stopPipePane(mintSessionName(GONE))).toMatchObject({ ok: false });
-      expect(sessions[SIBLING]!.pipedTo).toBe("cat >> '/tmp/sibling.log'");
+      expect(sessions.get(SIBLING)!.pipedTo).toBe("cat >> '/tmp/sibling.log'");
     });
 
     it(`${mode}: a live session still reads and pipes itself; pane ids and explicit targets pass through`, async () => {
-      const sessions: Sessions = { ...onlySibling(), [GONE]: { screen: "OWN-SCREEN\n", env: {} } };
+      const sessions: Sessions = new Map([...onlySibling(), [GONE, { screen: "OWN-SCREEN\n", env: {} }]]);
       const { a, calls } = adapter(sessions);
       expect(await a.capturePaneContent(GONE)).toBe("OWN-SCREEN\n");
       expect(await a.capturePaneScreen(GONE)).toBe("OWN-SCREEN\n");
       expect(await a.hasSessionEnv(GONE, "OPENRIG_PROBE")).toBe(false);
       expect(await a.startPipePane(mintSessionName(GONE), "/tmp/own.log")).toEqual({ ok: true });
-      expect(sessions[GONE]!.pipedTo).toBe("cat >> '/tmp/own.log'");
-      expect(sessions[SIBLING]!.pipedTo).toBeUndefined();
+      expect(sessions.get(GONE)!.pipedTo).toBe("cat >> '/tmp/own.log'");
+      expect(sessions.get(SIBLING)!.pipedTo).toBeUndefined();
       expect(await a.capturePaneContent("%0")).toBe("SIBLING-SCREEN\n");
       expect(await a.capturePaneContent(`${GONE}:0.0`)).toBe("OWN-SCREEN\n");
       expect(await a.capturePaneContent("%dev")).toBeNull(); // a name that only starts like an id is still exact

@@ -694,11 +694,13 @@ function removeObsoleteLabRefocusCommands(registry: Record<string, unknown>): bo
   if (!isObject(registry["hooks"])) return false;
 
   let changed = false;
+  const kept: Array<[string, unknown]> = [];
   for (const [event, rawGroups] of Object.entries(registry["hooks"])) {
     if (!Array.isArray(rawGroups)) {
       if (isObsoleteLabRefocusHook(rawGroups)) {
-        delete registry["hooks"][event];
         changed = true;
+      } else {
+        kept.push([event, rawGroups]);
       }
       continue;
     }
@@ -728,9 +730,9 @@ function removeObsoleteLabRefocusCommands(registry: Record<string, unknown>): bo
       }
     }
 
-    if (groups.length > 0) registry["hooks"][event] = groups;
-    else delete registry["hooks"][event];
+    if (groups.length > 0) kept.push([event, groups]);
   }
+  registry["hooks"] = Object.fromEntries(kept);
   return changed;
 }
 
