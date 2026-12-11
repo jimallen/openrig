@@ -71,14 +71,20 @@ describe("the adapter's compare-and-set (workspaces-xvp1)", () => {
     expect(state()).toEqual({ s: "retired", by: "operator@rig" });
   });
 
-  it("a row the sweep settles after the decision read it is not retired: the UPDATE's own condition refuses it", () => {
-    // Settle the row between the read the decision uses and the UPDATE: after `prepare` of the retiring UPDATE, before it runs.
+  // Each shape breaks exactly one of the UPDATE's three conditions (state, path, label), so dropping any one of them is seen.
+  it.each([
+    ["settled delivered", "delivered", "hc", "verified_after_wait"],
+    ["settled failed, label still unsettled", "failed", "hc", "send_gone"],
+    ["relabelled by another writer, still indeterminate", "indeterminate", "hc", "superseded"],
+    ["moved to another path, still indeterminate and unsettled", "indeterminate", "tmux", "waiting_on_person"],
+  ])("a row %s after the decision read it is not retired: the UPDATE's own condition refuses it", (_shape, deliveryState, deliveryPath, ackEvidence) => {
+    // Change the row between the read the decision uses and the UPDATE: after `prepare` of the retiring UPDATE, before it runs.
     const prepare = db.prepare.bind(db);
     Object.defineProperty(db, "prepare", {
       configurable: true,
       value: (sql: string) => {
         if (sql.includes("SET delivery_state = 'retired'")) {
-          prepare("UPDATE outbox_entries SET delivery_state = 'delivered', ack_evidence = 'verified_after_wait' WHERE outbox_id = 'o-1'").run();
+          prepare("UPDATE outbox_entries SET delivery_state = ?, delivery_path = ?, ack_evidence = ? WHERE outbox_id = 'o-1'").run(deliveryState, deliveryPath, ackEvidence);
         }
         return prepare(sql);
       },
@@ -88,7 +94,7 @@ describe("the adapter's compare-and-set (workspaces-xvp1)", () => {
     expect(caught).toBeInstanceOf(OutboxHandlerError);
     expect(caught instanceof OutboxHandlerError && caught.code).toBe("not_unsettled");
     expect(caught instanceof OutboxHandlerError && caught.message).toBe("outbox o-1 was settled while this ran; nothing was changed.");
-    expect(state()).toEqual({ s: "delivered", by: null });
+    expect(state()).toEqual({ s: deliveryState, by: null });
   });
 
   it("a refusal from the domain reaches the caller as the same OutboxHandlerError code, with the row untouched", () => {
