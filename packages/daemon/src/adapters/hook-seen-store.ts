@@ -389,12 +389,12 @@ export function reconcileSeen(input: {
   return result;
 }
 
-/** The inbox's view of a seat's gate. `processAlive` answers for a pid; a recycled pid only delays a clear, which is the safe way round. */
 /** The native seat gate this store builds: the port, with reconcile also reporting what stayed unsettled and what was pruned. */
 export interface HookSeenSeatGate extends NativeSeatGate {
   reconcile(sessionName: string, transcripts: Array<string | null>): SeenReconcile;
 }
 
+/** The inbox's view of a seat's gate. `processAlive` answers for a pid; a recycled pid only delays a clear, which is the safe way round. */
 export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean, retention?: SeenRetentionPolicy): HookSeenSeatGate {
   return {
     reconcile: (seat: string, transcripts: Array<string | null>): SeenReconcile =>
