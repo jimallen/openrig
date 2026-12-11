@@ -133,6 +133,15 @@ test("Python lint ignores a foreign mypy module and a forced Pyright version", (
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /no-any-return/);
   assert.equal(existsSync(marker), false);
+  const poisonBin = join(f.root, "poison-bin");
+  mkdirSync(poisonBin);
+  for (const name of ["ruff", "pyright", "mypy"]) {
+    writeFileSync(join(poisonBin, name), `#!/bin/sh\ntouch '${marker}'\nexit 0\n`, { mode: 0o755 });
+  }
+  result = f.run({ ...process.env, PATH: `${poisonBin}:/usr/bin:/bin` });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /no-any-return/);
+  assert.equal(existsSync(marker), false);
   f.write("plain.py", "value: int = 1\n");
   result = f.run({ ...process.env, PYRIGHT_PYTHON_FORCE_VERSION: "0.0.0" });
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -161,7 +170,6 @@ test("hash-locked setup repairs a modified executable and refuses altered hashes
   let result = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const ruff = join(root, ".cache/python-lint/bin/ruff");
-  const interpreter = join(root, ".cache/python-lint/bin/python");
   const stale = String.raw`
 import base64, csv, hashlib, importlib.metadata as metadata
 package = metadata.distribution("ruff")
@@ -181,7 +189,8 @@ for row in rows:
 with record_path.open("w", newline="", encoding="utf-8") as output:
     csv.writer(output).writerows(rows)
 `;
-  const mutate = spawnSync(interpreter, ["-I", "-c", stale], { encoding: "utf8" });
+  const fixtureEnv = { ...process.env, PATH: `${join(root, ".cache/python-lint/bin")}:/usr/bin:/bin` };
+  const mutate = spawnSync("python3", ["-I", "-c", stale], { encoding: "utf8", env: fixtureEnv });
   assert.equal(mutate.status, 0, mutate.stdout + mutate.stderr);
   result = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -189,7 +198,7 @@ with record_path.open("w", newline="", encoding="utf-8") as output:
   writeFileSync(ruff, "#!/bin/sh\necho poisoned\n", { mode: 0o755 });
   result = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  const version = spawnSync(ruff, ["--version"], { encoding: "utf8" });
+  const version = spawnSync("ruff", ["--version"], { encoding: "utf8", env: fixtureEnv });
   assert.equal(version.status, 0);
   assert.match(version.stdout, /ruff 0\.17\.1/);
   const altered = config.replace(/"[a-f0-9]{64}"/g, '"' + "0".repeat(64) + '"');
