@@ -410,12 +410,12 @@ import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd
 import { registeredPaneOf } from "./binding-pane.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
-import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle, SessionPresence } from "./seat-terminal.js";
+import type { PaneListReads, PaneObservation, SeatDelivery, SessionControl, SessionLifecycle, SessionPresence } from "./seat-terminal.js";
 import { isInactiveSessionStatus, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
-type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle & SessionControl;
+type SeatTerminal = SeatDelivery & PaneObservation & PaneListReads & SessionLifecycle & SessionControl;
 import type { NativeRuntime } from "./runtime.js";
 export type { FreshStartupSource };
 

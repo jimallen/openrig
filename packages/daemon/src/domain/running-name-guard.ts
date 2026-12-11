@@ -4,6 +4,7 @@ import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import { setOff, shellPath, shellWord } from "./active-occupant.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { TerminalServerState } from "./seat-terminal.js";
 
 /** `setOff` lives beside `shellWord` (OF-288), and `shellPath` with them
  *  (OF-289) so the CLI's command-text surface loads none of them either; importers here keep both. */
@@ -207,7 +208,8 @@ export type StoppedGenerationsVerdict =
  * #141: before an explicit YAML import creates a replacement generation, find the unarchived same-name
  * generations it may archive. Each must have no running sessions (the guard above) and, for every
  * session name it has used, this daemon's tmux must report positive absence or, on the same socket the
- * launch uses, "no server running". Any other probe result is uncertainty, not absence. This is a
+ * launch uses, a server that is not running (the probe's typed `server` answer, workspaces-91qk). Any other probe result is
+ * uncertainty, not absence. This is a
  * generation-management rule for the daemon's own tmux namespace, not proof that no process is alive.
  * `probe` is undefined when the adapter cannot probe; the caller then keeps its existing behavior.
  */
@@ -215,7 +217,7 @@ export async function confirmStoppedGenerations(
   facts: RunningNameFacts,
   inventory: SeatInventory,
   unarchivedRigIds: RigId[],
-  probe: (sessionName: string) => Promise<{ state: string; cause?: string }>,
+  probe: (sessionName: string) => Promise<{ state: string; cause?: string; server?: TerminalServerState }>,
   lifecycleHeld?: LifecycleHeld,
 ): Promise<StoppedGenerationsVerdict> {
   const running = makeRunningSessionCounter(facts, inventory, lifecycleHeld);
@@ -223,14 +225,14 @@ export async function confirmStoppedGenerations(
     if (running(rigId) > 0) return { ok: false, rigId, reason: "it has a running session" };
     const names = facts.sessionNames(rigId);
     for (const name of names) {
-      let result: { state: string; cause?: string };
+      let result: { state: string; cause?: string; server?: TerminalServerState };
       try {
         result = await probe(name);
       } catch (err) {
         return { ok: false, rigId, reason: `tmux could not check session ${name}: ${(err as Error).message}` };
       }
       if (result.state === "absent") continue;
-      if (result.state === "transport_unavailable" && result.cause?.includes("no server running")) continue;
+      if (result.state === "transport_unavailable" && result.server === "not_running") continue;
       return {
         ok: false,
         rigId,

@@ -13,7 +13,7 @@ import { stopTranscriptRotation } from "./transcript-rotation.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
-import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
+import type { SeatDelivery, SessionLifecycle, TerminalServerState } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
@@ -370,8 +370,9 @@ export class RigTeardownOrchestrator {
     const killResult = absent ? { ok: false, code: "session_not_found" } :
       await this.deps.tmuxAdapter.killSession(session.sessionName);
 
-    const missingSession = (killResult as { code?: string; message?: string }).code === "session_not_found" &&
-      !/no server running/i.test((killResult as { message?: string }).message ?? "");
+    // workspaces-91qk: a stopped terminal server is the result's typed `server` answer; the message is never read for it.
+    const missingSession = (killResult as { code?: string; server?: TerminalServerState }).code === "session_not_found" &&
+      (killResult as { server?: TerminalServerState }).server !== "not_running";
     if (killResult.ok || missingSession) {
       // Stop capture only when termination is confirmed. A failed kill leaves
       // the session running. An archived namesake leaves the live owner's

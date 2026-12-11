@@ -30,7 +30,7 @@ import { sameProcessIdentity } from "./process-start-clock.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
-import type { SeatTerminalSurface } from "./seat-terminal.js";
+import type { PaneListRead, PaneListReads, SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
@@ -50,7 +50,7 @@ import type { SessionName } from "./session-name.js";
 export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
   | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "setRemainOnExit"
   | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "getPaneLocalOption" | "restorePaneOption"
-  | "capturePaneHistory">;
+  | "capturePaneHistory"> & PaneListReads;
 
 /** The Codex runtime adapter's resume surface this operation reuses. */
 export interface InPlaceCodexLauncher {
@@ -824,11 +824,10 @@ export class CodexInPlaceRestart {
   private async observeAfterStop(sessionName: SessionName, pane: string, pid: number, startedAt: string | null):
     Promise<{ pane: "present" | "gone" | "unknown"; process: "running" | "exited" | "unknown" }> {
     let paneState: "present" | "gone" | "unknown";
-    try {
-      paneState = (await this.deps.tmux.listPanes(sessionName)).some((candidate) => candidate.id === pane) ? "present" : "gone";
-    } catch (error) {
-      paneState = /can't find|not found|no such/i.test((error as Error).message) ? "gone" : "unknown";
-    }
+    // workspaces-91qk: gone is the terminal's typed absence, never the wording of a failure.
+    const listing = await this.deps.tmux.readPanes(sessionName).catch((): PaneListRead => ({ state: "unknown", cause: "the pane read failed" }));
+    if (listing.state === "listed") paneState = listing.panes.some((candidate) => candidate.id === pane) ? "present" : "gone";
+    else paneState = listing.state === "absent" ? "gone" : "unknown";
     const rows = await (async () => this.listProcesses())().catch(() => [] as NativeProcessRow[]);
     const processState = rows.length === 0 ? "unknown"
       : rows.some((row) => row.pid === pid && (row.startedAt ?? null) === startedAt) ? "running" : "exited";

@@ -127,7 +127,9 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
 describe("#141 explicit YAML import over a stopped same-name generation", () => {
   it.each([
     ["positive session absence", () => Promise.resolve({ state: "absent" })],
-    ["tmux reports no server running on the daemon's socket", () => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" })],
+    ["tmux reports no server running on the daemon's socket", () => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default", server: "not_running" })],
+    // workspaces-91qk: the typed answer decides, whatever words the terminal used.
+    ["the terminal reports its server not running in other words", () => Promise.resolve({ state: "transport_unavailable", cause: "the terminal server is down", server: "not_running" })],
   ] as Array<[string, Probe]>)("archives the prior generation when %s, and the new seat resolves", async (_label, probe) => {
     const f = setup(probe);
     const oldId = f.priorGeneration();
@@ -150,6 +152,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
 
   it.each([
     ["its tmux session still exists", () => Promise.resolve({ state: "present" })],
+    ["the cause merely mentions no server running, with no typed answer", () => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" })],
     ["another tmux transport error", () => Promise.resolve({ state: "transport_unavailable", cause: "error connecting to /tmp/tmux-501/default (Permission denied)" })],
     ["the probe throws", () => Promise.reject(new Error("timed out"))],
   ] as Array<[string, Probe]>)("keeps the prior generation and creates nothing when %s", async (_label, probe) => {

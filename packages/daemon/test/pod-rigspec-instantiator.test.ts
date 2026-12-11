@@ -1447,7 +1447,7 @@ profiles:
     });
     tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
     const killSession = vi.fn((): Promise<TmuxResult> => Promise.resolve({
-      ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default",
+      ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default", server: "not_running",
     }));
     tmux.killSession = killSession;
     const prior = rigRepo.createRig("test-rig");
@@ -1458,6 +1458,30 @@ profiles:
     expect(killSession).toHaveBeenCalled();
     expect(rigRepo.findRigsByName("test-rig")).toHaveLength(2);
     expect(rigRepo.findUnarchivedRigsByName("test-rig")[0]?.id).not.toBe(prior.id);
+    db.close();
+  });
+
+  // workspaces-91qk: the rollback reads the kill result's typed `server` answer, never tmux's wording.
+  it.each([
+    ["retains", "the kill reports the terminal server not running in other words", { message: "the terminal server is down", server: "not_running" as const }, 2],
+    ["removes", "the kill reports a missing session whose message mentions no server running", { message: "no server running on /tmp/tmux-501/default" }, 1],
+  ] as const)("%s a failed rig when %s", async (_verb, _label, failure, rigs) => {
+    const { db, rigRepo, inst, adapter, tmux } = setup({
+      [nodePath.resolve(RIG_ROOT, "agents/impl/agent.yaml")]: agentYaml("impl"),
+    });
+    adapter.project.mockResolvedValue({
+      projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }],
+    });
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
+    const killSession = vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: false, code: "session_not_found", ...failure }));
+    tmux.killSession = killSession;
+    rigRepo.createRig("test-rig");
+
+    const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
+
+    expect(result.ok).toBe(false);
+    expect(killSession).toHaveBeenCalled();
+    expect(rigRepo.findRigsByName("test-rig")).toHaveLength(rigs);
     db.close();
   });
 

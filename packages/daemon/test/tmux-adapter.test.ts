@@ -20,6 +20,32 @@ function mockExec(responses: Record<string, { stdout?: string; error?: Error }>)
 }
 
 describe("TmuxAdapter", () => {
+  // workspaces-91qk: the probe's typed `server` answer is set for tmux's "no server running" only, never for a socket failure.
+  it.each([
+    ["no server running on /tmp/tmux-1000/default", { server: "not_running" }],
+    ["error connecting to /tmp/tmux-1000/default (No such file or directory)", {}],
+  ] as const)("a probe that cannot reach the server (%s) is transport_unavailable with exactly the typed answer", async (said, typed) => {
+    const adapter = new TmuxAdapter(mockExec({ "has-session": { error: new Error(said) } }));
+    expect(await adapter.probeSession("r01-dev1-impl")).toEqual({ state: "transport_unavailable", cause: said, ...typed });
+  });
+
+  // workspaces-91qk: the three-valued pane listing the domain decides on.
+  it.each([
+    ["can't find session: =r01-dev1-impl", { state: "absent" }],
+    ["can't find window: =r01-dev1-impl:", { state: "absent" }],
+    ["permission denied", { state: "unknown", cause: "permission denied" }],
+  ] as const)("a pane listing that fails with %j reads as %j", async (said, read) => {
+    const adapter = new TmuxAdapter(mockExec({ "list-panes": { error: new Error(said) } }));
+    expect(await adapter.readPanes("r01-dev1-impl")).toEqual(read);
+  });
+
+  it("a pane listing that succeeds, or finds no server, is listed", async () => {
+    const listed = new TmuxAdapter(mockExec({ "list-panes": { stdout: "%1|0|/work|80|24|1\n" } }));
+    expect(await listed.readPanes("r01-dev1-impl")).toMatchObject({ state: "listed", panes: [{ id: "%1" }] });
+    const noServer = new TmuxAdapter(mockExec({ "list-panes": { error: NO_SERVER_ERROR } }));
+    expect(await noServer.readPanes("r01-dev1-impl")).toEqual({ state: "listed", panes: [] });
+  });
+
   it("starts only an empty terminal server and reconciles repeated requests", async () => {
     let live = false;
     const exec = vi.fn((command: string) => {
@@ -551,6 +577,15 @@ describe("TmuxAdapter", () => {
       if (!result.ok) {
         expect(result.code).toBe("session_not_found");
       }
+    });
+
+    // workspaces-91qk: tmux's "no server running" is translated into the typed `server` answer here, so the domain never reads the words.
+    it.each([
+      ["no server running on /tmp/tmux-1000/default", { code: "session_not_found", server: "not_running" }],
+      ["can't find session: r01-dev1-impl", { code: "session_not_found" }],
+    ] as const)("a kill failure %j carries exactly the typed answer", async (said, expected) => {
+      const adapter = new TmuxAdapter(mockExec({ "kill-session": { error: new Error(said) } }));
+      expect(await adapter.killSession("r01-dev1-impl")).toEqual({ ok: false, ...expected, message: said });
     });
 
     it("with shell-sensitive name: exact quoted command", async () => {

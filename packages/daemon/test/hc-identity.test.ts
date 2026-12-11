@@ -116,6 +116,11 @@ describe("HcIdentity listing", () => {
   it("throws for a pane list the core could not give", async () => {
     await expect(new HcIdentity(new FakeHc(getting(unreachable))).listPanes("a@r")).rejects.toBeInstanceOf(HcUnavailableError);
     await expect(new HcIdentity(new FakeHc(getting(lost))).listPanes("a@r")).rejects.toBeInstanceOf(HcOutcomeUnknownError);
+    // workspaces-91qk: the typed listing. A gone terminal lists no pane; a core that cannot be asked is unknown, never a gone pane.
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).readPanes("gone@rig")).resolves.toEqual({ state: "listed", panes: [] });
+    await expect(new HcIdentity(new FakeHc(getting(seat("a@r", { address: "t1" })))).readPanes("a@r")).resolves.toMatchObject({ state: "listed", panes: [{ id: "t1" }] });
+    await expect(new HcIdentity(new FakeHc(getting(unreachable))).readPanes("a@r")).resolves.toEqual({ state: "unknown", cause: "down" });
+    await expect(new HcIdentity(new FakeHc(getting(lost))).readPanes("a@r")).resolves.toMatchObject({ state: "unknown" });
   });
   it("lists one window, index 0, named by the seat", async () => {
     const hc = new FakeHc(getting(seat("qa@rig")));

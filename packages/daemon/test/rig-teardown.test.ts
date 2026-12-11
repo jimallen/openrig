@@ -45,9 +45,9 @@ function spyOf<T extends object, K extends keyof T>(
   return Reflect.get(obj, key) as ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>>;
 }
 
-function mockTmux(killResult?: { ok: true } | { ok: false; code: string; message?: string }): TmuxAdapter {
+function mockTmux(killResult?: { ok: true } | { ok: false; code: string; message?: string; server?: "not_running" }): TmuxAdapter {
   const result: TmuxResult = killResult
-    ? (killResult.ok ? { ok: true } : { ok: false, code: killResult.code, message: killResult.message ?? "" })
+    ? (killResult.ok ? { ok: true } : { ok: false, code: killResult.code, message: killResult.message ?? "", ...(killResult.server ? { server: killResult.server } : {}) })
     : { ok: true };
   return stubOf<TmuxAdapter>({
     killSession: vi.fn(() => Promise.resolve(result)),
@@ -660,7 +660,7 @@ describe("RigTeardownOrchestrator", () => {
   it("retains the binding if the tmux server vanishes between probe and kill", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
     seedSeatBinding(sessionRegistry, mintNodeId(nodeId), { tmuxSession: "r01-dev" });
-    const tmux = mockTmux({ ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default" });
+    const tmux = mockTmux({ ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default", server: "not_running" });
     tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
@@ -669,6 +669,29 @@ describe("RigTeardownOrchestrator", () => {
     expect(rigRepo.getRig(mintRigId(rigId))).not.toBeNull();
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("r01-dev");
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((session) => session.id === sessionId)?.status).toBe("running");
+  });
+
+  // workspaces-91qk: a stopped terminal server is the kill result's typed `server` answer, not tmux's wording.
+  it("retains the binding when the kill reports the terminal server not running, whatever its wording", async () => {
+    const { rigId, nodeId } = seedRig();
+    seedSeatBinding(sessionRegistry, mintNodeId(nodeId), { tmuxSession: "r01-dev" });
+    const tmux = mockTmux({ ok: false, code: "session_not_found", message: "the terminal server is down", server: "not_running" });
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
+
+    const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
+
+    expect(result).toMatchObject({ deleted: false, deleteBlocked: true, sessionsKilled: 0 });
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("r01-dev");
+  });
+
+  it("a missing session whose message merely mentions no server running is still a missing session", async () => {
+    const { rigId } = seedRig();
+    const tmux = mockTmux({ ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default" });
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
+
+    const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
+
+    expect(result).toMatchObject({ deleted: true, errors: [] });
   });
 
   // workspaces-kjrp: a case-insensitive volume that reports no inode numbers (ino 0), as Windows volumes can. Paths

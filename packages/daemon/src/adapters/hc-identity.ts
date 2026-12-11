@@ -2,7 +2,7 @@ import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTe
 import { SEAT_LABEL, hcTerminalName, isSeatTerminal } from "./hc-seat.js";
 import type { SessionWindowSnapshot, TmuxPane, TmuxResult, TmuxSession, TmuxWindow } from "./tmux.js";
 import type { SessionName } from "../domain/session-name.js";
-import type { PanePidRead } from "../domain/seat-terminal.js";
+import type { PaneListRead, PanePidRead } from "../domain/seat-terminal.js";
 
 /** hc addresses (`t7`, or `machine/t7` for a terminal on another machine). The number after `t` is written in base 30: the digits
  *  and the letters `bcdfghjkmnpqrstvwxyz` (no vowels, no `l`), so the 20th terminal of a core is `t1b` and the 1,000th `t1t0`
@@ -205,6 +205,16 @@ export class HcIdentity {
     const seat = hcSeatName(target);
     if (seat !== null && terminal.labels[SEAT_LABEL] !== seat) return [];
     return [{ id: terminal.address, index: 0, cwd: terminal.foreground?.cwd ?? terminal.cwd, width: terminal.cols, height: terminal.rows, active: true }];
+  }
+
+  /** workspaces-91qk: the listing three-valued. A terminal hc reports absent or finished lists no pane (`listPanes` already reads absence
+   *  that way), so `absent` never comes from here; a core that cannot be asked is `unknown`, never a gone pane. */
+  async readPanes(target: string): Promise<PaneListRead> {
+    try {
+      return { state: "listed", panes: await this.listPanes(target) };
+    } catch (err) {
+      return { state: "unknown", cause: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   // --- pane identity ---------------------------------------------------------------------------------------------------

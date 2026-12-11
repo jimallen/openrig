@@ -15,10 +15,17 @@ import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import type { ShellExecOptions } from "./shell-exec.js";
 import type { SessionName } from "./session-name.js";
 
-/** How a terminal operation ended. */
+/**
+ * What a terminal failure established about the terminal server itself (workspaces-91qk). `not_running`: the server answered that none is
+ * running where the daemon looks for it, so no session can exist there. An adapter sets it only on that answer, translated from its
+ * backend's own words; a failure without it says nothing about the server. The domain decides on this value, never on a message.
+ */
+export type TerminalServerState = "not_running";
+
+/** How a terminal operation ended. `message` is for people; decisions read `code` and `server`. */
 export type TerminalResult =
   | { ok: true; warnings?: string[] }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; server?: TerminalServerState };
 
 /** A pane of a seat's terminal session. */
 export interface TerminalPane {
@@ -62,7 +69,7 @@ export interface TerminalClient {
 export type SessionPresence =
   | { state: "present" }
   | { state: "absent" }
-  | { state: "transport_unavailable"; cause: string };
+  | { state: "transport_unavailable"; cause: string; server?: TerminalServerState };
 
 /** One pane's text from a batched capture, with the time its chunk was read. `text` is null for a session that is gone or an empty capture. */
 export interface PaneCapture { text: string | null; capturedAt: Date; /** The listing lacked the session. */ missing?: true }
@@ -116,6 +123,20 @@ export interface SeatDelivery {
 /** What asking for a pane's pid answered. "gone": the terminal server positively said the pane is not there. "unknown": it could not be asked, or its answer
  *  is not a pid. A caller that needs positive proof of absence (a sweep that tells a person a seat left its pane) reads only "gone" as absence. */
 export type PanePidRead = { readonly state: "pid"; readonly pid: number } | { readonly state: "gone" } | { readonly state: "unknown" };
+
+/**
+ * A pane listing as a decision reads it (workspaces-91qk): `absent` is the terminal's positive answer that the target is not there;
+ * `unknown` is a listing that failed for any other reason, which proves nothing about the target.
+ */
+export type PaneListRead =
+  | { state: "listed"; panes: TerminalPane[] }
+  | { state: "absent" }
+  | { state: "unknown"; cause: string };
+
+/** The three-valued pane listing; `listPanes` stays the read that throws, for the callers that treat any failure alike. */
+export interface PaneListReads {
+  readPanes(target: string): Promise<PaneListRead>;
+}
 
 /** The three-valued pane pid read; `getPanePid` stays the null-on-any-failure read the other callers use. */
 export interface PanePidReads {

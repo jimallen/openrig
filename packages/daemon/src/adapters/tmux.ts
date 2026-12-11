@@ -11,7 +11,7 @@ import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
 import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX, isStagedSendScriptPath } from "../domain/staged-send-script.js";
 import {
   CAPTURE_BATCH, snapshotLacks,
-  type BlockedDeliveryPolicy, type PaneCapture, type PaneObservation, type PanePidRead, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
+  type BlockedDeliveryPolicy, type PaneCapture, type PaneListRead, type PaneObservation, type PanePidRead, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
   type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalSession, type TerminalWindow,
 } from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
@@ -249,7 +249,8 @@ function classifyWriteError(err: unknown): TmuxResult {
     return { ok: false, code: "duplicate_session", message: err.message };
   }
   if (err.message.includes("can't find session") || err.message.includes("no server running")) {
-    return { ok: false, code: "session_not_found", message: err.message };
+    // workspaces-91qk: tmux's "no server running" becomes the typed answer the domain decides on.
+    return { ok: false, code: "session_not_found", message: err.message, ...(/no server running/i.test(err.message) ? { server: "not_running" as const } : {}) };
   }
   return { ok: false, code: "unknown", message: err.message };
 }
@@ -598,9 +599,22 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         return { state: "absent" };
       }
       if (isNoServerError(err) || isTmuxTransportAbsentError(err)) {
-        return { state: "transport_unavailable", cause: (err as Error).message };
+        // workspaces-91qk: only tmux's own "no server running" says the server is not running; a socket failure does not.
+        const cause = (err as Error).message;
+        return { state: "transport_unavailable", cause, ...(cause.includes("no server running") ? { server: "not_running" as const } : {}) };
       }
       throw err;
+    }
+  }
+
+  /** workspaces-91qk: the pane listing three-valued. tmux's not-found answers (can't find a session, window or pane; not found; no
+   *  such ...) are `absent`; any other failure is `unknown`. A server that is not running lists no panes, as `listPanes` does. */
+  async readPanes(target: string): Promise<PaneListRead> {
+    try {
+      return { state: "listed", panes: await this.listPanes(target) };
+    } catch (err) {
+      if (err instanceof Error && /can't find|not found|no such/i.test(err.message)) return { state: "absent" };
+      return { state: "unknown", cause: err instanceof Error ? err.message : String(err) };
     }
   }
 
