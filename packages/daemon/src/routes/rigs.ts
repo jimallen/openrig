@@ -404,15 +404,17 @@ async function planRefusals(
   }
 }
 
-// workspaces-oz5y: a rig is created only by the rigspec instantiator, which runs the running-name guard and writes rig.created.
-// This endpoint created a bare named rig around both and had no product caller, so it is removed; a caller gets this explicit
-// refusal naming the supported path (405 with Allow: GET, nothing written), never a silent 404.
+// workspaces-oz5y: a rig is created only by the rigspec instantiator paths, each of which runs the running-name guard and records
+// an event: the pod and legacy instantiate paths (rig up) write rig.imported, and materializeTopology (the materialize route and
+// expansion) writes rig.created plus rig.imported unless its plan suppresses the summary. This endpoint created a bare named rig
+// around the guard with no event and had no product caller, so it is removed; a caller gets this explicit refusal naming the
+// supported path (405 with Allow: GET, nothing written), never a silent 404.
 rigsRoutes.post("/", (c) => {
   c.header("Allow", "GET");
   return c.json({
     code: "rig_create_needs_spec",
     error: `A rig is not created from a name alone: nothing was created. Launch it from its spec with ${setOff("rig up <spec.yaml>")}, `
-      + "which checks for a running rig of the same name and records the rig's creation.",
+      + "which checks for a running rig of the same name and records the rig in the event log.",
   }, 405);
 });
 
