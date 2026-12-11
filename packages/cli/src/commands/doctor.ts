@@ -636,7 +636,12 @@ export function productionDoctorDeps(
   };
 }
 
-export function doctorCommand(depsOverride?: DoctorDeps): Command {
+/**
+ * `depsOverride` replaces every dep (the unit tests' fixtures). `hostOverrides` (workspaces-0xcq) instead lays a few host-facing deps
+ * (process scans, exec, file reads) over the PRODUCTION deps, so a test can run doctor's own composition, including the host-rows
+ * call below, without touching this host. It must not carry fetchHostRows or daemonOwner, which are the composition under test.
+ */
+export function doctorCommand(depsOverride?: DoctorDeps, hostOverrides?: Omit<Partial<DoctorDeps>, "fetchHostRows" | "daemonOwner">): Command {
   const cmd = new Command("doctor")
     .description("Check installation, provider authentication, writable paths, port/daemon, the hc core, and this host before a first launch")
     .addHelpText("after", "\nWith --spec, compares declared and live topology. This is not an end-to-end readiness check.\nReports Claude and Codex authentication using setup's checks, including configured Codex credential variables. No agent task or provider request is tested.\nInspect your team with rig ps --nodes --rig <rig> and rig capture <seat> --lines 30.\nThe host rows check this machine before a first launch: a seat's login shell and the runtimes it finds (seat_shell, seat_runtime_*), the spec folders, the Pi operator login, inotify headroom, the git template and the registered remote hosts. seat_shell starts one login shell the way a seat launch does, so your login profile runs once; --no-seat-shell skips it. Nothing is changed: each problem row names its fix.");
@@ -681,8 +686,11 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
         } catch { return null; }
       } };
       // The daemon call stays here, in the command (refusal-hint-verbs census); its owner probe is composed by productionDoctorDeps.
-      const deps: DoctorDeps = depsOverride ?? productionDoctorDeps(opts, topology.fetchLiveLogicalIds,
-        (base, input, ownerProbe) => fetchProtectedDoctorHostRows(base, input, undefined, ownerProbe));
+      const deps: DoctorDeps = depsOverride ?? {
+        ...productionDoctorDeps(opts, topology.fetchLiveLogicalIds,
+          (base, input, ownerProbe) => fetchProtectedDoctorHostRows(base, input, undefined, ownerProbe)),
+        ...hostOverrides,
+      };
       if (depsOverride?.topologyBase) deps.fetchLiveLogicalIds = topology.fetchLiveLogicalIds;
 
       // Only the newly added provider probes inherit setup's timeout.

@@ -254,3 +254,50 @@ describe("workspaces-0xcq review R1: rig doctor's own wiring runs the owner chec
     expect(r.probes).toBe(1);
   });
 });
+
+// Review round 3 nit (verify-qa, exec-cos): the forwarding lambda in doctorCommand is the production path, so it is driven for real here:
+// the production deps with only host-facing deps laid over them (no live process scan; the suite forbids one), OPENRIG_URL naming a
+// loopback stand-in daemon. A loopback daemon is trusted, so the probe passes, but it still opens
+// its own connection and sends nothing on it. /healthz answers 503, so the port row never reads the verdict, and with no --spec there is
+// no conformance row: the host rows are then the only path that runs the probe. Real forwarding gives exactly one such empty connection,
+// before the host request; forwarding a no-op probe gives none.
+describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its host rows", () => {
+  it("opens the probe's own connection (no request on it) before the host-rows request", async () => {
+    const requestsOn = new Map<object, number>(); const order: string[] = [];
+    const server = http.createServer((req, res) => {
+      requestsOn.set(req.socket, (requestsOn.get(req.socket) ?? 0) + 1);
+      order.push(`${req.method} ${req.url}`);
+      if (req.url === "/healthz") { res.statusCode = 503; res.end("{}"); return; }
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] }));
+    });
+    const connections: object[] = [];
+    server.on("connection", (socket) => { connections.push(socket); order.push(`connect ${connections.length}`); });
+    servers.push(server);
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    const base = `http://127.0.0.1:${portOf(server)}`;
+    allowFetchTarget(base);
+    const saved = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = base;
+    const logs: string[] = []; const orig = console.log; const exit = process.exitCode;
+    console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
+    try {
+      // Only host-facing deps are laid over the production ones: no live process scan, no provider binaries, no hc core.
+      const host = deps(() => Promise.resolve(null));
+      const program = new Command(); program.exitOverride();
+      program.addCommand(doctorCommand(undefined, {
+        readSeatProcesses: () => [], exec: host.exec, readHcHello: host.readHcHello, localHostFacts: host.localHostFacts,
+        exists: () => true, baseDir: "/install/cli/dist", mkdirp: () => {}, checkWritable: () => {},
+      }));
+      await program.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]);
+    } finally {
+      console.log = orig; process.exitCode = exit;
+      if (saved === undefined) Reflect.deleteProperty(process.env, "OPENRIG_URL"); else process.env["OPENRIG_URL"] = saved;
+    }
+    const empty = connections.filter((c) => (requestsOn.get(c) ?? 0) === 0);
+    expect(empty, order.join(" | ")).toHaveLength(1);
+    const probeAt = order.indexOf(`connect ${connections.indexOf(empty[0]!) + 1}`);
+    const hostAt = order.indexOf("POST /api/doctor/host");
+    expect(hostAt, order.join(" | ")).toBeGreaterThan(probeAt);
+  }, 60_000);
+});
