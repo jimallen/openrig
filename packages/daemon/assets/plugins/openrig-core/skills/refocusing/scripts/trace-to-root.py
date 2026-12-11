@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import errno
 import json
 import os
 import re
@@ -168,7 +169,7 @@ def rig_output(*args: str) -> str | None:
         return None
     try:
         result = subprocess.run(
-            [str(Path(executable).resolve()), *args],
+            [executable, *args],
             capture_output=True,
             text=True,
             timeout=10,
@@ -251,11 +252,14 @@ def resolve_notes(node: Path) -> tuple[tuple[Path, str] | None, str | None]:
 
     """
     executable = shutil.which("rig")
-    if executable is None or not node.is_absolute():
+    if executable is None:
+        error = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), "rig")
+        return None, f"resolver command could not start: {error}"
+    if not node.is_absolute():
         return None, "resolver command could not start"
     try:
         result = subprocess.run(
-            [str(Path(executable).resolve()), "scope", "resolve-notes", str(node), "--json"],
+            [executable, "scope", "resolve-notes", str(node), "--json"],
             capture_output=True,
             text=True,
             timeout=10,

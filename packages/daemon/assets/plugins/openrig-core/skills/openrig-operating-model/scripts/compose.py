@@ -501,7 +501,7 @@ def rig_config(key: str) -> str | None:
         return None
     try:
         p = subprocess.run(
-            [str(pathlib.Path(executable).resolve()), "config", "get", key],
+            [executable, "config", "get", key],
             capture_output=True,
             text=True,
             timeout=10,
