@@ -4,10 +4,17 @@ import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import type { FileReader } from "./files-ports.js";
 import type { PathSafety } from "./path-safety.js";
+import type { Instant } from "../time-values.js";
 
 export const FILE_READ_TRUNCATION_BYTES = 1_048_576;
 
-export function readAllowedFile(pathSafety: PathSafety, reader: FileReader, root: string, relativePath: string) {
+/** One allowed file as read: where it is, its text (cut at the truncation limit on a character boundary) and its facts. */
+export interface AllowedFileRead {
+  root: string; path: string; absolutePath: string; resolvedPath: string; content: string; binary: boolean;
+  mtime: Instant; contentHash: string; size: number; truncated: boolean; truncatedAtBytes: number | null; totalBytes: number;
+}
+
+export function readAllowedFile(pathSafety: PathSafety, reader: FileReader, root: string, relativePath: string): AllowedFileRead {
   const resolved = pathSafety.resolveFile(root, relativePath);
   const stat = reader.facts(resolved);
   if (stat.kind === "unreadable") throw new Error(stat.message);

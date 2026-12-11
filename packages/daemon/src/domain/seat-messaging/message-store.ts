@@ -31,7 +31,7 @@ export type HopPause = Extract<LastHopResult, { kind: "paused" }>["reason"];
 export type MessagePauseReason = HopPause | "gate_unavailable" | "lane_held" | "far_held" | "far_no_state";
 
 /** FIFO's unit (S4 design, N4). The lowest open lane goes first, so nothing lands between restore stages or ahead of a startup packet. */
-export const MESSAGE_LANES = { startup: 0, compaction: 1, content: 2 } as const satisfies Record<string, SeatMessageLane>;
+export const MESSAGE_LANES: { readonly startup: 0; readonly compaction: 1; readonly content: 2 } = { startup: 0, compaction: 1, content: 2 } as const satisfies Record<string, SeatMessageLane>;
 
 /** A message's lane when its caller named none. The compaction enforcer names its own. */
 export function defaultLane(messageClass: SeatMessageClass | undefined): SeatMessageLane {

@@ -1,7 +1,7 @@
 import { setOff } from "../active-occupant.js";
 import type { IdentityProvenance } from "../identity-provenance.js";
 import type { SeatInventory } from "../node-inventory.js";
-import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
+import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidance, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
 import type { SessionNameLookup } from "../session-name-lookup.js";
 import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow-exception-readiness.js";
 import { inspectGraph, recoverGraphOperation, reviseGraph, type WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
@@ -82,7 +82,7 @@ import { compileProjectLifecycle, type LifecycleCompilation } from "../project-l
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../workspace-repository.js";
 import { compareStoredInstants, instantOf, storedInstantMs } from "../time-values.js";
-import type { GraphReconciliation } from "./workflow-reconciliation.js";
+import type { GraphOperation, GraphReconciliation, GraphRevision } from "./workflow-reconciliation.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -289,8 +289,8 @@ export class WorkflowRuntime {
   }
 
   inspectGraph(instanceId: string): GraphReconciliation { return inspectGraph(this.instanceStore, instanceId, this.specCache, this.lifecycleFiles); }
-  recoverOperation(key: string) { return recoverGraphOperation(this.instanceStore, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles); }
+  recoverOperation(key: string): GraphOperation | null { return recoverGraphOperation(this.instanceStore, key); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[2]): GraphRevision { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey, files: this.lifecycleFiles });
@@ -303,7 +303,7 @@ export class WorkflowRuntime {
       hostDefault: () => this.exceptionDial?.hostDefault() ?? null, humanFallbackSeat: this.exceptionDial?.humanFallbackSeat });
   }
 
-  guidance(instanceId: string, options: Pick<GuidanceInput, "packetId" | "component" | "full"> = {}) {
+  guidance(instanceId: string, options: Pick<GuidanceInput, "packetId" | "component" | "full"> = {}): WorkflowGuidance {
     const instance = this.instanceStore.getByIdOrThrow(instanceId);
     const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
     const packetId = options.packetId ?? (instance.currentFrontier.length === 1 ? instance.currentFrontier[0] : undefined);

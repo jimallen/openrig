@@ -13,6 +13,7 @@ import { runningShippedSpecsRoot } from "../domain/builtin-startup-files.js";
 import { checkVendoredFileWith, type VendoredDirEntry, type VendoredTreeDeps } from "../domain/vendored-file-guard.js";
 import { PERSONA_FILE_KIND, readPersonaFileWith } from "../domain/agent-ref-guard.js";
 import { specSourceRefused, type SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
+import type { GuardedRigSpecFsOps } from "../domain/agent-resolver.js";
 
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
 export const nodeGuardedReadOps: GuardedReadOps = guardedReadOpsFrom(fs);
@@ -84,7 +85,7 @@ export function readGuardedPersonaFile(path: string): string {
  * preflight read culture and guarded startup files through. Without them the resolver can only check refs lexically, which is all an
  * in-memory test filesystem needs.
  */
-export const guardedAgentRefFsOps = {
+export const guardedAgentRefFsOps: Pick<GuardedRigSpecFsOps, "realpath" | "readPersonaFile" | "guardedRead"> = {
   realpath: (p: string): string => fs.realpathSync(p),
   readPersonaFile: readGuardedPersonaFile,
   guardedRead: nodeGuardedReadOps,

@@ -18,6 +18,7 @@ import {
   type SeenRetentionPolicy,
 } from "../domain/seat-messaging/seen-retention.js";
 import { promptMarkers as markersOfPrompt, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
+import type { NativeSeatGate } from "../domain/claude-native-inbox.js";
 
 export { SEEN_RETENTION_MS, type SeenRetentionPolicy };
 
@@ -389,7 +390,7 @@ export function reconcileSeen(input: {
 }
 
 /** The inbox's view of a seat's gate. `processAlive` answers for a pid; a recycled pid only delays a clear, which is the safe way round. */
-export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean, retention?: SeenRetentionPolicy) {
+export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean, retention?: SeenRetentionPolicy): NativeSeatGate {
   return {
     reconcile: (seat: string, transcripts: Array<string | null>): SeenReconcile =>
       reconcileSeen({ store, seat, transcripts, processAlive, ...(retention ? { retention } : {}) }),

@@ -14,7 +14,7 @@ export class WorkflowHumanDestinationError extends Error {
 /** The existing operator selection, resolved afresh only when a human is needed. `settings` is the daemon's (workspaces-6ul);
  *  DEFAULT_SETTINGS, which selects no operator, when absent. */
 export function resolveWorkflowHumanDestination(
-  settings: SettingsReader = DEFAULT_SETTINGS,
+  settings: SettingsReader | undefined = DEFAULT_SETTINGS,
   registry: () => LoadResult,
 ): string {
   const configured = (): unknown => settings.resolveOne("workspace.operator_seat_name").value;

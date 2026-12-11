@@ -173,7 +173,10 @@ export const PI_SETTINGS_POLICY: CredentialFilePolicy = { label: "the Pi setting
  * may be a link to its runtime's shared file and nothing else; every other link, anywhere, is refused. The shared file is passed in
  * by the adapter that knows it (the domain cannot read the home directory).
  */
-export const SEAT_CREDENTIAL_LINKS = {
+/** One seat credential link: the runtime, the seat's file, the shared file it may link to, and the file's policy. */
+export interface SeatCredentialLinkDeclaration { readonly runtime: string; readonly seatFile: string; readonly sharedFile: string; readonly policy: CredentialFilePolicy }
+
+export const SEAT_CREDENTIAL_LINKS: Readonly<Record<"pi-auth" | "pi-models" | "codex-auth" | "codex-config", SeatCredentialLinkDeclaration>> = {
   /** A Pi seat's auth.json -> <pi.operator_login_dir>/auth.json (OF-279, linkPiOperatorLogin). */
   "pi-auth": { runtime: "pi", seatFile: "auth.json", sharedFile: "<pi.operator_login_dir>/auth.json", policy: PI_AUTH_POLICY },
   /** A Pi seat's models.json -> <pi.operator_login_dir>/models.json, for members with pi.link_operator_models (OF-279). */

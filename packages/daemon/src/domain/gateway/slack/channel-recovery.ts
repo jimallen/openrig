@@ -15,6 +15,12 @@ interface RecoveryOptions {
   now?: () => number;
 }
 
+/** Channel recovery as reported: its state and reason, the channel's scanned coverage, this process's counts, and the stated limits. */
+export interface ChannelRecoveryStatus {
+  state: string; reason: string | undefined; channel: string | null; lastScanAt: string | undefined; coverage: ChannelCoverage | null;
+  acceptedThisProcess: number; deadLetteredThisProcess: number; limits: string[];
+}
+
 /** One owner across socket generations. Stop fences admission and checkpoint writes;
  * already admitted I/O remains owned until it settles (no timeout/unlock race). */
 export class ChannelRecovery {
@@ -46,7 +52,7 @@ export class ChannelRecovery {
     } catch { this.state = "unavailable"; this.reason = "checkpoint-unreadable-or-unwritable"; }
   }
 
-  status() {
+  status(): ChannelRecoveryStatus {
     return { state: this.state, reason: this.reason, channel: this.opts.channel, lastScanAt: this.lastScanAt,
       coverage: this.coverage ? structuredClone(this.coverage) : null,
       acceptedThisProcess: this.accepted, deadLetteredThisProcess: this.deadLettered,

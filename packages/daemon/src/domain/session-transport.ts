@@ -1438,6 +1438,11 @@ function hcRefusal(sessionName: string, outcome: HcDeliveryOutcome, evidence: Pi
 
 interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
 
+/** How a wait for an idle seat ended: idle, or not, with the last activity read, the time waited and the attempts made. */
+export type IdleWaitOutcome =
+  | { ok: true; activity: AgentActivity; waitedMs: number; attempts: number }
+  | { ok: false; reason: string; error: string; activity: AgentActivity; waitedMs: number; attempts: number };
+
 export class SessionTransport {
   private readonly seatInventoryFacts: SeatInventoryFacts;
   private readonly outboxPorts: OutboxPorts;
@@ -3055,7 +3060,7 @@ export class SessionTransport {
   }
 
   /** Wait on the existing classifier without occupying the input/lifecycle lease. */
-  async waitUntilIdle(sessionName: string, timeoutMs: number, signal?: AbortSignal) {
+  async waitUntilIdle(sessionName: string, timeoutMs: number, signal?: AbortSignal): Promise<IdleWaitOutcome> {
     const meta = this.getSessionMeta(sessionName);
     return this.waitForIdle({ sessionName, runtime: meta.runtime, attachmentType: meta.attachmentType, timeoutMs, signal,
       binding: { sessionName, nodeId: meta.nodeId, occupant: meta.occupant, pane: meta.pane } });

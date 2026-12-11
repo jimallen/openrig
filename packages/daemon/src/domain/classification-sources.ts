@@ -20,6 +20,20 @@ export function classifierOccupant(occupants: ClassifierOccupants, session: stri
   return rows.length === 1 && rows[0]!.generation ? rows[0]! : null;
 }
 
+/** What a classifier reads: the project's files, its scopes, the occupant roster and the recent stream. */
+export interface ClassificationSourceSet {
+  project: { id: string; root: string; missionsRoot: string; files: Array<{ source: string; hash: string }> };
+  scopes: Array<{ id: string; source: string; hash: string }>;
+  rosterSource: string;
+  roster: ClassifierOccupant[];
+  recent: Array<{ streamItemId: string; body: string; bodyTruncated: boolean; sourceSession: string; evidenceRef: string }>;
+}
+
+/** A classifier occupant's sources at one reading, their version hash, and what could not be read. */
+export interface ClassificationSources {
+  occupant: ClassifierOccupant; observedAt: string; version: string; sources: ClassificationSourceSet; unavailable: string[]; duplicateCoverage: string;
+}
+
 export function classificationSources(
   reader: ProjectReader & Pick<FileReader, "facts">,
   occupants: ClassifierOccupants,
@@ -27,7 +41,7 @@ export function classificationSources(
   occupant: ClassifierOccupant,
   stream: StreamStore,
   readBounded: BoundedTextReader,
-) {
+): ClassificationSources {
   const unavailable: string[] = [];
   const scopes: { id: string; source: string; hash: string }[] = [];
   const observedAt = new Date().toISOString();

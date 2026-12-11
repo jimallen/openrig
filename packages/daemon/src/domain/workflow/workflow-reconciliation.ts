@@ -12,6 +12,12 @@ export interface WorkflowReconciliationFiles extends ProjectLifecycleFiles {
   statSignature(filePath: string): [string, string, string, string] | null;
 }
 
+/** A recorded graph operation (an instantiation or a revision), its receipt and the instance it left. */
+export interface GraphOperation { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance }
+
+/** A graph revision; `replayed` says its operation key had already been applied. */
+export interface GraphRevision extends GraphOperation { replayed: boolean }
+
 export interface GraphReconciliation {
   status: "current" | "source-only" | "compatible" | "incompatible" | "unavailable" | "unbound";
   adopted: boolean | null;
@@ -190,7 +196,7 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
 
 /** Native effect readback survives lost responses and later authored changes.
  * Receipts live in the existing instance binding; prior specs/step/queue history remain. */
-export function recoverGraphOperation(store: WorkflowInstanceStore, key: string): { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance } | null {
+export function recoverGraphOperation(store: WorkflowInstanceStore, key: string): GraphOperation | null {
   const created = store.getByLifecycleOperationKey(key);
   if (created) return { kind: "instantiate", instance: created, receipt: {
     operationKey: key, instanceId: created.instanceId, entryQitemId: created.lifecycleBinding?.["entryQitemId"],
@@ -223,7 +229,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
 
 export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: WorkflowInstanceStore, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string; identityProvenance?: IdentityProvenance | null;
-}, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles) {
+}, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles): GraphRevision {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
     fail("Revision needs the inspected version/digest, stable operation key, actor and decision. Run rig workflow revise <instance>.");

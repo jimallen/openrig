@@ -295,7 +295,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
     now?: () => Date;
   };
   readonly name = "live-context";
-  readonly detectors = ["context.pressure"];
+  readonly detectors: string[] = ["context.pressure"];
   constructor(deps: {
     usageSamples: UsageSamples;
     rigRepo: RigRepository;

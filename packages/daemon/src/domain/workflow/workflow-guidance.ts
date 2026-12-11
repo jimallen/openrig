@@ -16,6 +16,15 @@ export interface WorkflowGuidanceFiles {
 type Mapping = Record<string, unknown>;
 type Source = { kind: string; path: string; sha256: string; binding: "matches-bound" | "differs-from-bound" | "not-bound" };
 type Component = { id: string; owner?: string; admission?: string };
+/** A workflow's method guidance at one position: its sources, the rendered lines, and with `full` the stories, components, edges and teaching. */
+export interface WorkflowGuidance {
+  state: string; selectionSource: string | null; catalogSource: string | null; catalogPath: string | null; catalogHash: string | null;
+  sources: Source[]; position: string; ownerSession: string | null; unknowns: string[]; expansionCommand: string; lines: string[];
+  stories?: Array<{ address: string; text: string }>;
+  components?: Component[];
+  edges?: Array<{ from: string; to: string; when?: string }>;
+  teaching?: Array<Component & { address: string; text: string }>;
+}
 export interface GuidanceInput {
   instanceId: string;
   contextRefs?: string[];
@@ -51,7 +60,7 @@ const describeScalar = (value: unknown): string => {
 };
 
 /** Current authored advice. No component cursor, scheduler, cache or adoption write. */
-export function readWorkflowGuidance(input: GuidanceInput) {
+export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
   const unknowns: string[] = [], sources: Source[] = [], stories: Array<{ address: string; text: string }> = [];
   const bound = Array.isArray(input.binding?.["sources"]) ? input.binding["sources"] as Array<{kind: string; path: string; sha256: string}> : [];
   const refs = [...new Set([...(input.contextRefs ?? []), ...bound.filter(s => s.kind !== "slice").map(s => s.path)])];

@@ -40,6 +40,8 @@ export interface Judgment {
   subject: { kind: "artifact" | "commit" | "patch-equivalent"; ref: string; comparison?: string };
   intent: string;
 }
+/** One item of a proof contract, where it was read and its place in the contract. */
+export interface ProofContractItem { id: string; text: string; index: number; source: { file: string; line: number } }
 export interface ItemReadiness {
   id: string; text: string; revision: string; index: number; source: { file: string; line: number };
   state: "accepted" | "pending" | "rejected" | "withdrawn" | "unknown";
@@ -57,6 +59,8 @@ export interface MissionReadiness {
   slices: Array<{ scope: string; id: string; readiness: ScopeReadiness; dependsOn: string[]; eligible: boolean | null }>;
   historicalStatus: string | null;
 }
+/** Readiness of every mission under a missions root, judged on the active ones. */
+export interface ProjectReadiness { revision: string; state: string; missions: Array<MissionReadiness & { name: string }>; basis: string }
 export class JudgmentError extends Error {
   public code: string;
   public status: number;
@@ -125,7 +129,7 @@ export function createProofPolicyRead(): ProofPolicyRead {
     return files.get(file)!;
   }, root);
 }
-export function readProofContract(dir: string, io: ScopeFsDeps) {
+export function readProofContract(dir: string, io: ScopeFsDeps): ProofContractItem[] {
   const files = { prd: "IMPLEMENTATION-PRD.md", readme: "README.md", spec: "SPEC.md" };
   const contents = Object.fromEntries(Object.entries(files).map(([key, file]) => [key, io.readFile(path.join(dir, file))]));
   const selected = extractProofContractSelected(contents["prd"] ?? null, contents["readme"] ?? null, contents["spec"] ?? null);
@@ -387,7 +391,7 @@ export function readMissionReadiness(missionDir: string, io: ProofReadFs, readPo
   return { revision: hash([slices, issues, historicalStatus]), state, slices, issues, historicalStatus };
 }
 
-export function readProjectReadiness(missionsRoot: string, io: ProofReadFs, readPolicy: ProofPolicyRead = defaultPolicyRead, root?: string) {
+export function readProjectReadiness(missionsRoot: string, io: ProofReadFs, readPolicy: ProofPolicyRead = defaultPolicyRead, root?: string): ProjectReadiness {
   const missions = io.listDir(missionsRoot).filter(n => io.isDirectory(path.join(missionsRoot, n))).map(name => ({ name, ...readMissionReadiness(contained(missionsRoot, path.join(missionsRoot, name), io), io, readPolicy, root) }));
   const active = missions.filter(m => ["active", "release-candidate"].includes(m.historicalStatus ?? ""));
   return { revision: hash(active), state: active.length && active.every(m => m.state === "ready") ? "ready" : active.some(m => m.state === "unknown") ? "unknown" : "not-ready", missions, basis: "Active mission readiness; distinct outcome judgment and publication remain separate" };

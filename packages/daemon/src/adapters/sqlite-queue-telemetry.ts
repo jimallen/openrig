@@ -8,7 +8,7 @@ const transitionFields = [field("qitem_id", "qitemId"), field("ts", "originalTim
     field("closure_reason", "closureReason", 128), field("closure_target", "closureTarget", 512)].join(",");
 
 /** The exact statements the finite telemetry page reads for the queue-transitions stream, exported for the query-plan controls. */
-export const QUEUE_TRANSITION_TELEMETRY_SQL = {
+export const QUEUE_TRANSITION_TELEMETRY_SQL: { readonly active: string; readonly archive: string } = {
     active: `SELECT CAST(transition_id AS TEXT) AS _id, ${transitionFields} FROM queue_transitions WHERE transition_id > ? AND transition_id <= ? ORDER BY transition_id LIMIT ?`,
     archive: `SELECT CAST(transition_id AS TEXT) AS _id, ${transitionFields} FROM queue_transitions_archive WHERE transition_id > ? AND transition_id <= ? ORDER BY transition_id LIMIT ?`,
 } as const;

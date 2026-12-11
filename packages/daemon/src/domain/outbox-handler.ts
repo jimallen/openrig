@@ -30,7 +30,7 @@ export const SEAT_MESSAGE_ID_PREFIX = "seat-msg-";
  * the later daemon row returned unchanged, carrying the manual-record origin marker that hides it
  * from RSI D8 (OF-77, u16 review N1).
  */
-export const DAEMON_OUTBOX_ID_PREFIXES = [WAKE_INTENT_PREFIX, "guard-", SEAT_MESSAGE_ID_PREFIX] as const;
+export const DAEMON_OUTBOX_ID_PREFIXES: readonly [typeof WAKE_INTENT_PREFIX, "guard-", typeof SEAT_MESSAGE_ID_PREFIX] = [WAKE_INTENT_PREFIX, "guard-", SEAT_MESSAGE_ID_PREFIX] as const;
 
 // `delivered` has TWO meanings in this table, keyed on the id prefix (OF-74 / review F1):
 //  - `wake-intent-*` rows (drained by QueueRepository): `delivered` = the render was CONFIRMED;

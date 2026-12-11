@@ -13,6 +13,9 @@ export interface DeclaredSeatConfiguration {
   models?: Record<string, string | null>;
 }
 
+/** One declared preset as listed: its configuration id, and whether it is recommended and matches what is authored. */
+export interface ConfigurationListing { preset: string; configurationId: string; recommended: boolean; authored: boolean }
+
 export interface DeclaredConfigurations {
   recommended: string;
   seats: Record<string, DeclaredSeatConfiguration>;
@@ -185,7 +188,7 @@ export function resolveConfiguration(
   return { mapping, configurationId: configurationId(mapping), ...(preset ? { preset } : {}) };
 }
 
-export function listConfigurations(declared: DeclaredConfigurations, authored: Record<string, string>) {
+export function listConfigurations(declared: DeclaredConfigurations, authored: Record<string, string>): ConfigurationListing[] {
   return Object.entries(declared.presets).map(([name, mapping]) => ({
     preset: name,
     configurationId: configurationId(mapping),

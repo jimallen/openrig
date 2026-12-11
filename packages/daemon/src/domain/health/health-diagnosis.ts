@@ -18,6 +18,25 @@ export interface HealthDisposition {
 export interface AuthorityReference { level?: "project" | "mission" | "slice"; path: string; state: "available" | "unavailable"; sha256?: string; content?: string; role?: string; selectedBy?: string; reason?: string; }
 interface Packet { schema: "openrig.health-diagnosis/v0alpha1"; finding: HealthRecord; policyVersion: string; authority: AuthorityReference[]; presentedAt: string; instructions: string; }
 interface Receipt { kind: "health-diagnosis"; at: string; action: "presented" | "observed" | "disposition" | "notification-readiness"; finding?: HealthRecord; disposition?: HealthDisposition; authority?: AuthorityReference[]; episodeCleared?: boolean; progressEvidence?: AuthorityReference[]; correctionEvidence?: AuthorityReference[]; actor?: string; transitionId?: number; notificationReadiness?: { ready: boolean; reason: string }; }
+/** Whether a registered human can be notified now, and why not. */
+export interface HumanNotificationReadiness { ready: boolean; reason: string }
+/** The last scheduled evaluation: when it ran, its error and the sources it covered. */
+export interface HealthEvaluation { at: string; error: string | null; coverage: HealthSourceCoverage[] | null }
+/** Whether evaluation is scheduled, and the last evaluation. */
+export interface HealthDiagnosisStatus { scheduled: boolean; lastEvaluation: HealthEvaluation | null }
+/** One diagnosis queue item as presented: the packet, its receipts, the authority read for it and the latest disposition. */
+export interface HealthDiagnosis {
+  row: QueueItem; packet: Packet; receipts: Receipt[];
+  notificationReadiness: HumanNotificationReadiness | null;
+  humanDelivery: { qitemId: QitemId; outcome: string } | null;
+  finding: HealthRecord; authority: AuthorityReference[]; authorityReadAt: string | null; guidance: string;
+  disposition: HealthDisposition | null;
+  assessment: { actor: string | undefined; at: string; transitionId: number | undefined } | null;
+  correctionEvidence: AuthorityReference[];
+  behavioralEffect: "observed" | "unobserved";
+}
+/** The human notification of a diagnosis: its queue item, delivery outcome and where to inspect it next. */
+export interface HealthNotification { qitemId: QitemId; deliveryOutcome: string; nextInspection: string }
 interface DiagnosisAction { qitemId: QitemId; findingId: string; action: "create" | "represent" | "observe" | "retained" | "deferred" | "notify" | "notification-deferred"; reason?: string; operatingPosture?: HealthRecord["operatingPosture"]; }
 const instructions = "This packet is a shortcut, not the whole story. Start with the exact evidence and current project/mission/slice authority below; read those sources again before acting. You may extend the investigation. The deterministic signal is not a psychological or epistemic diagnosis. Self-scout is supported: trace the earliest causal point, examine your own contribution, distinguish another seat or stale control-plane source, and request a second agent only when useful. Record one bounded disposition with causal start (or unknown), smallest corrective steering, evidence and remaining uncertainty. Advice is not authorization to cancel work, change scope/rigor/ownership/lifecycle, restart agents, or relax safety. Human escalation requires explicit policy and verified delivery readiness.";
 const correctionGuidance = "Inspect current selected context and its provenance, including project planning before any successor mission exists. An authorized restriction can still have a disproved premise or be disproportionate; uncertainty about a complete workflow outcome census does not justify retaining that restriction. Apply current corrections within their authority and preserve unrelated valid boundaries, including publication. Normal interactive planning is not itself pathology. Separate automatic wake/receipt bookkeeping from useful owner work; assess the relevance and interruption cost of investigating. Use one bounded correction when useful, not a recurring self-audit or universal reviewer. In an optional correction, record applicability and attributed causalJudgment separately from action {state: proposed|taken, summary, evidenceRefs} and later effect {state: unobserved|observed, summary, evidenceRefs}. A disposition, queue closure, prompt edit or numerical clearance is not observed behavioral improvement. If no later natural opportunity occurs, leave effect unobserved; retained-case replay proves mechanics only. Never infer another seat's context or re-enable live diagnosis from this advice.";
@@ -32,7 +51,7 @@ export class HealthDiagnosisService {
   private pending: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | undefined;
   private lastEvaluation: { at: string; error: string | null; coverage: HealthSourceCoverage[] | null } | null = null;
-  status() { return { scheduled: this.timer !== undefined, lastEvaluation: this.lastEvaluation }; }
+  status(): HealthDiagnosisStatus { return { scheduled: this.timer !== undefined, lastEvaluation: this.lastEvaluation }; }
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
@@ -70,7 +89,7 @@ export class HealthDiagnosisService {
       transitionNote: JSON.stringify({ kind: "health-diagnosis", at: this.now(), ...value }),
     });
   }
-  show(qitemId: QitemId, refresh = true) {
+  show(qitemId: QitemId, refresh = true): HealthDiagnosis {
     const row = this.deps.queue.getById(qitemId);
     if (!row || !this.owns(row)) throw new Error("health_diagnosis_not_found");
     const invalid = () => new Error(`health_diagnosis_invalid_packet: ${qitemId}`);
@@ -97,7 +116,7 @@ export class HealthDiagnosisService {
       correctionEvidence: last?.correctionEvidence ?? [],
       behavioralEffect: last?.disposition?.correction?.effect.state ?? "unobserved" };
   }
-  list(refresh = true) {
+  list(refresh = true): HealthDiagnosis[] {
     // Refuse a truncated ownership census rather than treating a hidden occurrence as absent.
     const rows = this.deps.queue.list({ tag: "health-diagnosis", limit: 10000 });
     if (rows.length === 10000) throw new Error("health_diagnosis_census_truncated");
@@ -193,7 +212,7 @@ export class HealthDiagnosisService {
     if (diagnosis.row.destinationSession !== actor) throw new Error("health_diagnosis_owner_required");
     return diagnosis;
   }
-  dispose(qitemId: QitemId, actor: string, value: unknown, identityProvenance: string | null = null) {
+  dispose(qitemId: QitemId, actor: string, value: unknown, identityProvenance: string | null = null): HealthDiagnosis {
     const diagnosis = this.requireOwner(qitemId, actor);
     const d = object(value, ["verdict", "causalStart", "steering", "uncertainty", "evidenceRefs", ...["progress", "correction"].filter(k => Object.hasOwn(value ?? {}, k))]);
     const verdict = DIAGNOSIS_VERDICTS.find((v) => v === d["verdict"]);
@@ -263,7 +282,7 @@ export class HealthDiagnosisService {
     if (evidence.some((e) => e.state !== "available")) throw new Error("health_progress_evidence_unavailable");
     return evidence;
   }
-  async notify(qitemId: QitemId, actor: string, identityProvenance: string | null = null) {
+  async notify(qitemId: QitemId, actor: string, identityProvenance: string | null = null): Promise<HealthNotification> {
     return this.notifyOccurrence(qitemId, actor, identityProvenance, false, false);
   }
   private async notifyOccurrence(qitemId: QitemId, actor: string, identityProvenance: string | null, automatic: boolean, viaDaemonInternal = false) {

@@ -119,8 +119,15 @@ async function activityHint(adapter: TranscriptHost, session: string, cadence: n
   return { activity: listing?.activity.get(session), absent: listing?.sessions != null && listing.sessions.size > 0 && !listing.sessions.has(session) };
 }
 
+/** Process-local capture observations across the rotating seats; the interval and line figures are null with no seat. */
+export interface TranscriptCaptureStats {
+  rotatingSeats: number; idleSeats: number; captures: number; failures: number; capturedBytes: number; captureDurationMs: number;
+  activeIntervalMs: number | null; lines: number | null; maxIdleIntervalMs: number | null; settingsReloadError: string | null;
+  activityHintDeadlineMs: number; captureResultDeadlineMs: number;
+}
+
 /** Process-local capture observations, never provider readiness or per-process CPU. */
-export function getTranscriptCaptureStats() {
+export function getTranscriptCaptureStats(): TranscriptCaptureStats {
   const entries = [...captureStats.values()];
   return {
     rotatingSeats: entries.length, idleSeats: entries.filter((s) => s.idle).length,

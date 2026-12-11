@@ -12,7 +12,7 @@ export interface TelemetryRead {
     rigId?: string;
     qitemId?: string;
 }
-export const TELEMETRY_LIMITS = { rows: 128, responseBytes: 128 * 1024, recordBytes: 4096, cursorBytes: 2048 } as const;
+export const TELEMETRY_LIMITS: { readonly rows: 128; readonly responseBytes: number; readonly recordBytes: 4096; readonly cursorBytes: 2048 } = { rows: 128, responseBytes: 128 * 1024, recordBytes: 4096, cursorBytes: 2048 } as const;
 export type Row = Record<string, string | null> & {
     _id: string;
 };
@@ -104,8 +104,26 @@ function utc(value: string | null): string | null {
     return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
+/** One finite telemetry page: its rows, where the page sits in the retained history, and how complete that history is. */
+export interface TelemetryPage {
+    schemaVersion: number;
+    stream: TelemetryStream;
+    observedAt: string;
+    source: { hostId: string | null; bootEpoch: string; sequenceSpaceId: null };
+    rows: Record<string, string | null>[];
+    page: {
+        requestedAfter: string | null; requestedBefore: string | null; lastScanned: string; through: string; retainedHighWatermark: string;
+        hasMore: boolean; nextCursor: string | null; restartCursor: string | null;
+        fetched: number; scanned: number; filtered: number; withheld: number; returned: number; capReason: string | null;
+    };
+    coverage: {
+        status: string; historyCompleteness: string; retainedMinimum: string | null; gaps: Gap[]; gapCount: number; gapDetailsTruncated: boolean;
+        eventPayloads: string;
+    };
+}
+
 /** One read snapshot and a finite source prefix. No writes, subscription or catch-up loop. */
-export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt: string = new Date().toISOString()) {
+export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt: string = new Date().toISOString()): TelemetryPage {
     const nodeId = boundedFilter(input.nodeId), rigId = boundedFilter(input.rigId), qitemId = boundedFilter(input.qitemId);
     if (stream === "tenures" ? (!nodeId || rigId || qitemId) : stream === "events" ? qitemId : (nodeId || rigId))
         throw new TelemetryInputError("Unsupported filter for telemetry stream");

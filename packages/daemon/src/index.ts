@@ -309,7 +309,7 @@ export function accountCoreRefusalAtStart(env: NodeJS.ProcessEnv, openrigHome: s
   }, account, osResolvedPath);
 }
 
-export async function startServer(port?: number, opts?: { realSimctl?: boolean }) {
+export async function startServer(port?: number, opts?: { realSimctl?: boolean }): Promise<ServerType | null> {
   logStartupPhase("start begin");
   // workspaces-4t07: before anything is written, refuse an instance with its own OPENRIG_HOME whose seats would run on the account's
   // hc core.

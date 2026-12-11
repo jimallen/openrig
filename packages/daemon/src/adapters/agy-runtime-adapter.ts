@@ -84,7 +84,7 @@ export interface AgyRuntimeAdapterDeps {
 }
 
 export class AgyRuntimeAdapter implements RuntimeAdapter {
-  readonly runtime = AGY_RUNTIME;
+  readonly runtime: typeof AGY_RUNTIME = AGY_RUNTIME;
   private tmux: AgyTmuxSurface;
   private seatLaunchEnvironment?: SeatLaunchEnvironment;
   private fs: AgyAdapterFsOps;

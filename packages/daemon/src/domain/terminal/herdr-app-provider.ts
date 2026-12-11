@@ -66,7 +66,7 @@ export class HerdrAppCommandError extends Error {}
 export class HerdrAppProvider implements TerminalProvider {
   private readonly app: AppPort;
   readonly name = "herdr";
-  readonly panesPerPage = HERDR_APP_PANES_PER_PAGE;
+  readonly panesPerPage: typeof HERDR_APP_PANES_PER_PAGE = HERDR_APP_PANES_PER_PAGE;
 
   constructor(app: AppPort) {
     this.app = app;

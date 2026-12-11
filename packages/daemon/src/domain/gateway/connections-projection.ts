@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { loadConfig, configPathFor, DEFAULT_CONFIG, type SlackConnectorConfig, type SlackConnectorFiles } from "./slack/config.js";
 import { resolveSecret } from "./slack/secrets.js";
-import { loadHumanRegistry, type HumanRegistryFiles } from "./human-registry.js";
+import { loadHumanRegistry, type HumanConnectorBinding, type HumanFragment, type HumanPrefs, type HumanRegistryFiles } from "./human-registry.js";
 import { channelStateDigest, type ChannelOperation } from "./channel-operations.js";
 import type { SettingsStore } from "../user-settings/settings-store.js";
 
@@ -11,10 +11,56 @@ export interface ConnectionAuditLog {
   open(path: string): { tail(limit: number): { text: string; truncated: boolean }; close(): void };
 }
 
+/** The Slack connector's configuration as read, the state of its source, the resolved tokens and the redactor that hides them. */
+export interface ConnectionConfigurationRead {
+  cfg: SlackConnectorConfig | null;
+  configPath: string;
+  configState: string;
+  sourceState: "unavailable" | "available" | "missing" | "malformed";
+  fields: string[];
+  bot: string | null;
+  app: string | null;
+  secretsAvailable: boolean;
+  text: (v: unknown) => string | null;
+}
+
+/** One registered human as the connections view shows it, keyed for the browser, with each connector binding; identifiers are redacted. */
+export interface ConnectionHuman {
+  browserKey: string; entityId: string; address: string; displayName: string | null; class: HumanFragment["class"]; away: boolean | null;
+  deliveryClass: HumanPrefs["deliveryClass"]; availability: NonNullable<HumanPrefs["availability"]>; excluded: boolean | null;
+  bindings: Array<{
+    browserKey: string; kind: HumanConnectorBinding["kind"]; ref: string | null; role: HumanConnectorBinding["role"]; handle: string | null;
+    credentialReference: boolean;
+  }>;
+}
+
+/** Passive evidence of the Slack connection: the instance settings, the configuration and its source, the running wire, the last
+ *  verification, and the registered humans. */
+export interface ConnectionsProjection {
+  observedAt: string; home: string | null; pid: number; settingsSource: string | null;
+  settings: Array<{ key: "host.name" | "workspace.root" | "workspace.operator_seat_name"; value: string | null; source: string }>;
+  configSource: { state: string; path: string | null; sourceState: ConnectionConfigurationRead["sourceState"] };
+  configuration: {
+    enabled: boolean; channel: string | null; inboundDestination: string | null; outboundDestinations: (string | null)[];
+    channelMap: Array<{ match: string | null; channel: string | null }>;
+    postLevel: SlackConnectorConfig["minimumLevelThatPosts"]; interruptLevel: SlackConnectorConfig["minimumLevelThatInterrupts"];
+    botToken: string; appToken: string;
+  } | null;
+  running: {
+    state: string; activatedAt: string | null; outboundReady: boolean | null; inboundReady: boolean | null; inboundState: string;
+    inboundDelivery: string | null; inboundEventsMissingSince: string | null; applied: string;
+  };
+  state: string;
+  nextAction: string;
+  verification: { state: string; at: string | null; actor: string | null };
+  registry: { state: string; path: string | null };
+  humans: ConnectionHuman[];
+}
+
 const CONTROL_CHARS = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\x7f]`, "g");
 
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule. */
-export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, slackFiles: SlackConnectorFiles) {
+export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, slackFiles: SlackConnectorFiles): ConnectionConfigurationRead {
   let cfg: SlackConnectorConfig | null;
   const configPath = configPathFor(home);
   let configState = "unavailable";
@@ -60,7 +106,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 
 /** Passive evidence only. No provider client, queue writer, or service activation. */
 export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
-  read = readConnectionConfiguration(home, credentialFiles, env, slackFiles)) {
+  read: ConnectionConfigurationRead = readConnectionConfiguration(home, credentialFiles, env, slackFiles)): ConnectionsProjection {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read;
   const connector = gateway?.["connector"] as Record<string, unknown> | undefined;
   const inbound = connector?.["inbound"] as Record<string, unknown> | undefined;

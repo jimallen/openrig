@@ -11,7 +11,7 @@ export class SqlitePermissionDriftFacts implements PermissionDriftFacts {
     this.observations = new SqliteAppliedLaunchObservations(db);
   }
 
-  of(nodeId: NodeId) {
+  of(nodeId: NodeId): ReturnType<PermissionDriftFacts["of"]> {
     const node = this.db.prepare("SELECT runtime, cwd FROM nodes WHERE id = ?").get(nodeId) as {
       runtime: string | null;
       cwd: string | null;

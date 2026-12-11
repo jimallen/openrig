@@ -42,8 +42,8 @@ export class HealthCheckpointSource implements HealthObservationSource {
   private readonly now: () => string;
   private readonly workspace: string;
   readonly name = "health-checkpoints";
-  readonly detectors = ["process.ceremony-amplification"];
-  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, now: () => string = (): string => new Date().toISOString(), workspace = join(home, "workspace")) {
+  readonly detectors: string[] = ["process.ceremony-amplification"];
+  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, now: () => string = (): string => new Date().toISOString(), workspace: string = join(home, "workspace")) {
     this.files = files;
     this.evidence = evidence;
     this.queue = queue;

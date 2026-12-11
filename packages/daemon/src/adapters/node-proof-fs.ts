@@ -6,6 +6,7 @@ import {
   evidenceAt,
   readMissionReadiness,
   readProjectReadiness,
+  type ProjectReadiness,
   readSliceReadiness,
   recordJudgment,
   resolveProofScope,
@@ -96,7 +97,7 @@ export function readNodeMissionReadiness(missionDir: string, readPolicy?: ProofP
   return readMissionReadiness(missionDir, nodeProofFs, readPolicy, root);
 }
 
-export function readNodeProjectReadiness(missionsRoot: string, readPolicy?: ProofPolicyRead, root?: string) {
+export function readNodeProjectReadiness(missionsRoot: string, readPolicy?: ProofPolicyRead, root?: string): ProjectReadiness {
   return readProjectReadiness(missionsRoot, nodeProofFs, readPolicy, root);
 }
 

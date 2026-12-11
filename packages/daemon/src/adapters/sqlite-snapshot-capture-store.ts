@@ -21,7 +21,7 @@ export class SqliteSnapshotCaptureStore implements SnapshotCaptureStore {
     this.db = db;
     bindSqliteConnection(this, db);
   }
-  nodeStartupSnapshot(nodeId: NodeId) {
+  nodeStartupSnapshot(nodeId: NodeId): NodeStartupSnapshot | null {
     const ctx = this.db.prepare<[NodeId], NodeStartupContextRow>("SELECT * FROM node_startup_context WHERE node_id = ?").get(nodeId);
     return ctx ? {
       projectionEntries: JSON.parse(ctx.projection_entries_json) as NodeStartupSnapshot["projectionEntries"], resolvedStartupFiles: JSON.parse(ctx.resolved_files_json) as NodeStartupSnapshot["resolvedStartupFiles"],
@@ -32,7 +32,7 @@ export class SqliteSnapshotCaptureStore implements SnapshotCaptureStore {
     return this.db.prepare<[NodeId], { logical_id: LogicalId }>("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId)?.logical_id;
   }
   persistSnapshotAndEvent(snapshots: Pick<SnapshotRepository, "createSnapshot">,
-    rigId: RigId, kind: string, data: SnapshotData) {
+    rigId: RigId, kind: string, data: SnapshotData): ReturnType<SnapshotCaptureStore["persistSnapshotAndEvent"]> {
     return this.db.transaction(() => {
       const snapshot = snapshots.createSnapshot(rigId, kind, data);
       const persistedEvent = appendEventInTransaction(this.db, { type: "snapshot.created", rigId, snapshotId: snapshot.id, kind });

@@ -57,7 +57,7 @@ export interface SeatLostHealthDeps {
 export class SeatLostHealthSource implements HealthObservationSource {
   private readonly deps: SeatLostHealthDeps;
   readonly name = "seat-lost";
-  readonly detectors = ["seat.lost"];
+  readonly detectors: string[] = ["seat.lost"];
   private readonly firstSeen = new Map<string, string>();
 
   constructor(deps: SeatLostHealthDeps) {

@@ -1,11 +1,25 @@
 import type { SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry } from "./types.js";
 import path from "node:path";
-import { CaptureObserver, type Observation } from "./capture-observer.js";
+import { CaptureObserver, type CaptureObserverStats, type ObservedBinding, type Observation } from "./capture-observer.js";
 
 export interface ShadowConfig { destination: string; maxRecords: number; maxBytes: number; capacity: number; maxQueuedBytes: number; maxObservationBytes: number }
 export interface ShadowWriter { append(bytes: string): Promise<void>; close(): Promise<void> }
 export type ShadowWriterOpener = (destination: string) => Promise<ShadowWriter>;
+
+/** What the shadow sink has reserved, completed and dropped, and whether it has stopped. */
+export interface ShadowSinkStats {
+  reservedRecords: number; reservedBytes: number; completedRecords: number; completedBytes: number;
+  dropped: number; errors: number; stopped: boolean; error: string | null;
+}
+
+/** One reading of a shadow capture: whether it collects, its configuration, the observer and the sink. */
+export interface ShadowCaptureStatus { enabled: boolean; config: ShadowConfig; observer: CaptureObserverStats; sink: ShadowSinkStats }
+
+/** The capture hooks an inventory read takes: none when capture is off, else the observer and the seat binding of an entry. */
+export type InventoryCaptureOptions =
+  | { captureObserver?: undefined; observationBinding?: undefined }
+  | { captureObserver: CaptureObserver; observationBinding: (entry: NodeInventoryEntry) => Omit<ObservedBinding, "sessionName"> };
 
 export class ShadowCapture {
   readonly config: ShadowConfig;
@@ -28,7 +42,7 @@ export class ShadowCapture {
     this.open = open;
     this.observer = new CaptureObserver(config);
   }
-  async drain() {
+  async drain(): Promise<ShadowCaptureStatus> {
     if (this.activeDrain) return this.status();
     this.activeDrain = this.observer.drain(async batch => {
       for (let i = 0; i < batch.length; i++) {
@@ -63,7 +77,7 @@ export class ShadowCapture {
     return this.status();
   }
   /** Disable immediately, then finish the finite retained queue before closing. */
-  stop() {
+  stop(): Promise<ShadowCaptureStatus> {
     this.collecting = false;
     this.observer.stopRecording();
     return this.stopping ??= (async () => {
@@ -76,7 +90,7 @@ export class ShadowCapture {
       return this.status();
     })();
   }
-  status() {
+  status(): ShadowCaptureStatus {
     return {enabled: this.collecting && !this.stopped, config: this.config, observer: this.observer.stats(),
       sink: {reservedRecords: this.written, reservedBytes: this.bytes, completedRecords: this.completedRecords, completedBytes: this.completedBytes, dropped: this.dropped, errors: this.sinkErrors, stopped: this.stopped, error: this.error}};
   }
@@ -96,7 +110,7 @@ export function configureShadowCapture(raw: string | undefined, open: ShadowWrit
 }
 
 /** Inventory has its own probe path. Resolve labels synchronously before that probe awaits. */
-export function inventoryCaptureOptions(records: Pick<SessionRecords, "captureBindingOf">, capture?: ShadowCapture) {
+export function inventoryCaptureOptions(records: Pick<SessionRecords, "captureBindingOf">, capture?: ShadowCapture): InventoryCaptureOptions {
   if (!capture) return {};
   return { captureObserver: capture.observer, observationBinding: (entry: NodeInventoryEntry) => {
     try {

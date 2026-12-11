@@ -8,7 +8,7 @@ export class NodePersonaDeliveryEvidence implements PersonaDeliveryEvidence {
   constructor(currentPath: string) {
     this.currentPath = currentPath;
   }
-  fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }) {
+  fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }): ReturnType<PersonaDeliveryEvidence["fromDelivered"]> {
     try {
       const root = realpathSync(nodePath.dirname(this.currentPath));
       // The adapter's guarded read bound this path to the exact delivered bytes.

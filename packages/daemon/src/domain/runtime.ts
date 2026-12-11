@@ -64,7 +64,7 @@ export function isVendor(value: unknown): value is Vendor {
 }
 
 /** A plugin resource's `plugin_type`: a vendor's plugin family, or "auto" (the adapter detects the manifest directory). */
-export const PLUGIN_TYPES = [...VENDORS, "auto"] as const;
+export const PLUGIN_TYPES: readonly [...typeof VENDORS, "auto"] = [...VENDORS, "auto"] as const;
 export type PluginType = (typeof PLUGIN_TYPES)[number];
 
 export function isPluginType(value: unknown): value is PluginType {

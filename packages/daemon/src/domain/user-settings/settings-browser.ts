@@ -104,6 +104,11 @@ function application(key: string): string {
   return "Resolved configuration; running application unverified.";
 }
 
+/** The settings browser's view: each setting with its source, and what the view deliberately leaves out. */
+export interface SettingsBrowserView {
+  observedAt: string; home: string | null; sources: BrowserSource[]; entries: BrowserEntry[]; exclusions: string[]; readOnly: boolean;
+}
+
 /** Additive safe view of existing owners. No mutation, host probe, provider call or repair. */
 /** `credentialFiles` (workspaces-o9o.151) reads hosts.yaml under the credential rule. */
 export function settingsBrowser(
@@ -116,7 +121,7 @@ export function settingsBrowser(
   gateway: Record<string, unknown> | null,
   home: string,
   sourceFile: SettingsSourceFileReader,
-) {
+): SettingsBrowserView {
   const read = readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const redact = read.text;
   const entries: BrowserEntry[] = [];

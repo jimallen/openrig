@@ -26,7 +26,7 @@ import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
 import type { NodeLauncher } from "./node-launcher.js";
-import type { StartupOrchestrator } from "./startup-orchestrator.js";
+import type { StartupOrchestrator, StartupResult } from "./startup-orchestrator.js";
 import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, skillsAfterLaunch, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
@@ -352,6 +352,23 @@ export type LaunchFreshResult =
       handOver?: LaunchHandOver;
       relaunchChecks?: RelaunchChecks;
     });
+
+/** A refused fresh-launch preview: the refusal, marked plan-only and not launchable, with a message safe to show. */
+export type FreshLaunchPlanRefusal = Omit<SeatRefusal, "previewMessage"> & { planOnly: true; complete: boolean; launchable: false; message: string };
+
+/** A fresh-launch preview: what the launch would stop and deliver, what blocks it, and the seat's siblings it leaves alone. */
+export interface FreshLaunchPlan {
+  ok: true; planOnly: true; complete: boolean; launchable: boolean | null;
+  seat: SeatDescriptor; sessionName: SessionName; currentOccupant: string; stopRequired: boolean | null; wouldStop: boolean | null;
+  blockers: Array<{ code: string; message: string; guidance?: string }>;
+  warnings: string[];
+  siblings: Array<{ logicalId: LogicalId; sessionName: SessionName | null; effect: "unchanged" }>;
+  relaunchChecks?: RelaunchChecks;
+  startup: { source: FreshStartupSource; projectionCount: number; fileCount: number; actionCount: number };
+}
+
+/** Continuing a fresh occupant's startup: the startup's own result with a message, or a refusal. */
+export type ContinueFreshStartupResult = { ok: false; code: string; message: string } | (StartupResult & { message: string });
 
 /** workspaces-o9o.8: `rig seat lease`'s answer. */
 export type SeatLeaseResult =
@@ -1395,7 +1412,7 @@ export class SeatLifecycleService {
   /** Finish context delivery to the same fresh occupant after its native gate.
    * This never launches a process or replays an uncertain/finished delivery.
    */
-  async continueFreshStartup(seatRef: string) {
+  async continueFreshStartup(seatRef: string): Promise<ContinueFreshStartupResult> {
     const resolved = this.resolveSeat(seatRef);
     if ("code" in resolved) return resolved;
     const guard = this.tmuxAdapter.deliveryGuard;
@@ -1601,7 +1618,7 @@ export class SeatLifecycleService {
    * Errors are reduced to safe codes;
    * startup text, credentials and process output are not included in the response.
    */
-  async planFresh(input: { seatRef: string; fresh: boolean; stop?: boolean; startupFrom?: StartupFrom; storedEscape?: StoredEscape; despite?: readonly RelaunchCheckName[] }) {
+  async planFresh(input: { seatRef: string; fresh: boolean; stop?: boolean; startupFrom?: StartupFrom; storedEscape?: StoredEscape; despite?: readonly RelaunchCheckName[] }): Promise<FreshLaunchPlan | FreshLaunchPlanRefusal> {
     const refusal = ({ previewMessage, ...error }: SeatRefusal) => ({
       ...error, planOnly: true as const, complete: error.code !== "tmux_probe_failed", launchable: false as const,
       // Parser/probe errors can embed persisted startup content or process output.

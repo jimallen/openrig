@@ -33,7 +33,7 @@ import { nodeChannelOperationsLedger } from "./adapters/node-channel-operations-
 export const runChannelOperation = <T>(
   input: Parameters<typeof coreRunChannelOperation<T>>[0],
   home: string,
-) => coreRunChannelOperation(input, home, nodeChannelOperationsLedger);
+): ReturnType<typeof coreRunChannelOperation<T>> => coreRunChannelOperation(input, home, nodeChannelOperationsLedger);
 // workspaces-o9o.183: the domain's Slack checks take their HTTP as a port; the CLI's `rig slack verify` gets the production
 // transport here (an adapter: the surface is outside the domain).
 export { slackHttpTransport } from "./adapters/slack-http-transport.js";

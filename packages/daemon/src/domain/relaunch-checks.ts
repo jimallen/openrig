@@ -38,7 +38,16 @@ export const RELAUNCH_CHECK_NAMES: readonly RelaunchCheckName[] = ["lease", "chi
  * The defaults. A seat's spec may name its own handover file and add expected processes (`relaunch_checks`, RelaunchCheckSettings,
  * workspaces-o9o.64); these stay the floor.
  */
-export const RELAUNCH_CHECK_DEFAULTS = {
+/** What the checks know without a spec: the handover file, the children an agent keeps running, interpreters, shells, and each runtime's agent. */
+export interface RelaunchCheckDefaults {
+  readonly handoverFile: { readonly prefix: string; readonly suffix: string };
+  readonly expectedChildren: ReadonlyArray<{ readonly kind: string; readonly identity: RegExp }>;
+  readonly interpreters: RegExp;
+  readonly shells: RegExp;
+  readonly agentProcesses: Record<string, RegExp>;
+}
+
+export const RELAUNCH_CHECK_DEFAULTS: RelaunchCheckDefaults = {
   /** A seat writes its handover into its own folder, often in dated variants (HANDOVER.md, HANDOVER-2026-11-15-1910.md); the newest wins. */
   handoverFile: { prefix: "HANDOVER", suffix: ".md" },
   /**

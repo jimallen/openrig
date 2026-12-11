@@ -10,14 +10,14 @@ import { nodeChannelOperationsLedger } from "./adapters/node-channel-operations-
 export const runChannelOperation = <T>(
   input: Parameters<typeof coreRunChannelOperation<T>>[0],
   home: string,
-) => coreRunChannelOperation(input, home, nodeChannelOperationsLedger);
+): ReturnType<typeof coreRunChannelOperation<T>> => coreRunChannelOperation(input, home, nodeChannelOperationsLedger);
 
 // CLI composition: keep the public commands on the same registry implementation.
 import * as core from "./domain/gateway/human-registry.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
 export const projectHumans = (home: string): core.ProjectResult => core.projectHumans(home, nodeHumanRegistryFiles);
-export const writeProjection = (home: string) => core.writeProjection(home, nodeHumanRegistryFiles);
+export const writeProjection = (home: string): ReturnType<typeof core.writeProjection> => core.writeProjection(home, nodeHumanRegistryFiles);
 export const addHumanFragment = (raw: unknown, home: string, opts: { replace?: boolean } = {}): core.AddHumanResult => core.addHumanFragment(raw, home, nodeHumanRegistryFiles, opts);
 export const listHumans = (home: string): core.ListHumansResult => core.listHumans(home, nodeHumanRegistryFiles);
 export const showHuman = (id: string, home: string): core.ShowHumanResult => core.showHuman(id, home, nodeHumanRegistryFiles);

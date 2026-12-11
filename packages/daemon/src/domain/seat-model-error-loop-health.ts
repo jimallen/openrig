@@ -25,7 +25,7 @@ export interface SeatModelErrorLoopHealthDeps {
 export class SeatModelErrorLoopHealthSource implements HealthObservationSource {
   private readonly deps: SeatModelErrorLoopHealthDeps;
   readonly name = "seat-model-error-loop";
-  readonly detectors = ["seat.model-error-loop"];
+  readonly detectors: string[] = ["seat.model-error-loop"];
 
   constructor(deps: SeatModelErrorLoopHealthDeps) {
     this.deps = deps;

@@ -10,7 +10,7 @@ export class SqliteSeatRehydrateCapture extends SqliteSnapshotCapture implements
     super(dependencies);
     this.dependencies = dependencies;
   }
-  captureCurrentStateForSeat(...args: Parameters<SeatRehydrateCapture["captureCurrentStateForSeat"]>) {
+  captureCurrentStateForSeat(...args: Parameters<SeatRehydrateCapture["captureCurrentStateForSeat"]>): ReturnType<SeatRehydrateCapture["captureCurrentStateForSeat"]> {
     const [events, history, rig, node, occupants] = args;
     return captureSeatFromCurrentState(sqliteRehydrateSnapshotFacts(this.dependencies.db), events, history, this, rig, node, occupants);
   }

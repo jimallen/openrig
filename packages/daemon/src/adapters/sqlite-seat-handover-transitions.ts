@@ -39,7 +39,7 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
     this.appliedLaunchObservations = new SqliteAppliedLaunchObservations(db);
     this.seatWriter = new SqliteSeatWriter(db, deps.sessionRegistry);
   }
-  commitHandover(input: HandoverCommitInput) {
+  commitHandover(input: HandoverCommitInput): ReturnType<SeatHandoverTransitions["commitHandover"]> {
     const tx = this.db.transaction(() => {
       const seat = seatId(input.rigId, input.logicalId);
       // SEAT-INV-3: supersede live and parked (detached) rows through planFreshLaunch/SeatWriter.
@@ -148,7 +148,7 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
     });
     return tx();
   }
-  recordHandoverFailure(input: HandoverFailureInput) {
+  recordHandoverFailure(input: HandoverFailureInput): ReturnType<SeatHandoverTransitions["recordHandoverFailure"]> {
     return this.db.transaction(() => {
       if (input.binding) {
         const bound = this.seatWriter.replaceBinding(seatId(input.rigId, input.logicalId), toExactSeatBinding(input.binding));
