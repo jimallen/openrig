@@ -188,6 +188,22 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(f.commands).toEqual([]);
     f.db.close();
   });
+  // workspaces-865n: the transport's held-row readback asks the Message aggregate's one rule, so class counts there as everywhere.
+  it("a held row re-sent under its id reads back as retained, but not with another class", async () => {
+    const f = transportFixture();
+    await f.guard.set(mintNodeId("a"), true, "person", "draft");
+    expect(await f.transport.send("a", "body", { deliveryId: "held-865n", actorSession: "sender" })).toMatchObject({ ok: true, outcome: "retained" });
+    expect(await f.transport.send("a", "body", { deliveryId: "held-865n", actorSession: "sender" })).toMatchObject({ ok: true, outcome: "retained" });
+    expect(await f.transport.send("a", "body", { deliveryId: "held-865n", actorSession: "sender", messageClass: "nudge" }))
+      .toMatchObject({ ok: false, sent: false, reason: "delivery_identity_conflict" });
+    // A caller that owns its row skips the ledger and reaches the attempt's held-row readback directly: the same rule answers there.
+    expect(await f.transport.send("a", "body", { deliveryId: "held-865n", actorSession: "sender", ownsOutboxRow: true }))
+      .toMatchObject({ ok: true, outcome: "retained" });
+    expect(await f.transport.send("a", "body", { deliveryId: "held-865n", actorSession: "sender", ownsOutboxRow: true, messageClass: "nudge" }))
+      .toMatchObject({ ok: false, sent: false, reason: "delivery_identity_conflict" });
+    expect(f.commands).toEqual([]);
+    f.db.close();
+  });
   it("refuses a replay if the node behind the name changed before the guard was acquired", async () => {
     const f = transportFixture();
     const result = await f.transport.send("a", "old text", { ownsOutboxRow: true, expectedNodeId: mintNodeId("b") });
