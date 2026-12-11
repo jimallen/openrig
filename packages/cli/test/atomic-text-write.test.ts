@@ -11,10 +11,11 @@ import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
 import { assertFixtureScopedHome } from "./live-daemon-guard.js";
 
-const failure = vi.hoisted(() => ({ active: false }));
+const failure = vi.hoisted(() => ({ active: false, inspectStaging: false, stagingMode: undefined as number | undefined, createModes: [] as number[] }));
 vi.mock("node:fs", async (original) => {
   const actual = await original<typeof import("node:fs") & { default: typeof import("node:fs") }>();
   const writeFileSync = (...args: Parameters<typeof fs.writeFileSync>) => {
+    if (failure.inspectStaging && typeof args[0] === "number") failure.stagingMode = actual.fstatSync(args[0]).mode & 0o777;
     if (failure.active) {
       failure.active = false;
       actual.writeFileSync(args[0], "partial YAML");
@@ -22,10 +23,15 @@ vi.mock("node:fs", async (original) => {
     }
     return actual.writeFileSync(...args);
   };
-  return { ...actual, writeFileSync, default: { ...actual.default, writeFileSync } };
+  // The mode each file is created with (openSync's third argument), recorded while a row inspects staging.
+  const openSync = (...args: Parameters<typeof fs.openSync>) => {
+    if (failure.inspectStaging && typeof args[2] === "number") failure.createModes.push(args[2]);
+    return actual.openSync(...args);
+  };
+  return { ...actual, writeFileSync, openSync, default: { ...actual.default, writeFileSync, openSync } };
 });
 let dir: string | undefined;
-afterEach(() => { failure.active = false; if (dir) fs.rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { failure.active = false; failure.inspectStaging = false; failure.stagingMode = undefined; failure.createModes = []; if (dir) fs.rmSync(dir, { recursive: true, force: true }); });
 it("preserves an existing export and removes staging after a partial failed write", () => {
   dir = fs.mkdtempSync(join(tmpdir(), "export-atomic-"));
   const target = join(dir, "rig.yaml");
@@ -124,7 +130,7 @@ it("uses the default export writer to preserve the saved spec after a partial wr
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
-// Production computes a NEW file's mode from the process umask (0o666 & ~umask); the shared test setup pins 022, so
+// A NEW file gets the mode the OS gives a 0666 create (0o666 & ~umask without an ACL); the shared test setup pins 022, so
 // without these rows no test sees any other umask. Each row sets its own umask and restores it.
 it.skipIf(process.platform === "win32").each([
   [0o077, 0o600], [0o022, 0o644], [0o002, 0o664],
@@ -132,6 +138,54 @@ it.skipIf(process.platform === "win32").each([
   dir = fs.mkdtempSync(join(tmpdir(), "export-atomic-umask-"));
   const target = join(dir, "new.yaml");
   const before = process.umask(mask);
+  failure.inspectStaging = true;
   try { writeTextAtomically(target, "name: new\n", "export"); } finally { process.umask(before); }
+  expect(failure.stagingMode).toBe(0o600 & ~mask);
   expect(fs.statSync(target).mode & 0o777).toBe(expected);
+});
+
+// workspaces-oi4t.9 (no-deprecated, process.umask): pins (a)-(c) of the 09:01Z ruling; (d) is the census in the daemon's atomic-write-modes.test.ts.
+it.skipIf(process.platform === "win32")("replacing an existing 0640 file creates the temp at 0600, stages at 0600, and keeps 0640 (b, c)", () => {
+  dir = fs.mkdtempSync(join(tmpdir(), "export-atomic-existing-"));
+  const target = join(dir, "rig.yaml");
+  fs.writeFileSync(target, "name: old\n");
+  fs.chmodSync(target, 0o640);
+  failure.inspectStaging = true;
+  writeTextAtomically(target, "name: new\n", "export");
+  failure.inspectStaging = false;
+  expect(failure.createModes.length).toBeGreaterThan(0);
+  expect(failure.createModes.every((m) => m === 0o600), `created with ${failure.createModes.map((m) => m.toString(8)).join(",")}`).toBe(true);
+  expect(failure.stagingMode).toBe(0o600);
+  expect(fs.statSync(target).mode & 0o777).toBe(0o640);
+  expect(fs.readFileSync(target, "utf8")).toBe("name: new\n");
+});
+
+/** A directory whose default ACL grants a named user rw and others nothing, or null where setfacl or ACLs are unavailable. */
+function defaultAclDirectory(): string | null {
+  if (process.platform !== "linux") return null;
+  const probe = fs.mkdtempSync(join(tmpdir(), "export-atomic-acl-"));
+  try {
+    execFileSync("setfacl", ["-d", "-m", "u:nobody:rw,g::r,o::-", probe], { stdio: "ignore" });
+    return probe;
+  } catch {
+    fs.rmSync(probe, { recursive: true, force: true });
+    return null;
+  }
+}
+const aclProbe = defaultAclDirectory();
+if (aclProbe) fs.rmSync(aclProbe, { recursive: true, force: true });
+const aclOf = (file: string) => execFileSync("getfacl", ["--omit-header", "--absolute-names", file], { encoding: "utf8" });
+
+// Conditional: NOT RUN where setfacl is missing or the temp filesystem refuses a default ACL (named condition: aclProbe === null).
+it.skipIf(aclProbe === null)("a new file in a default-ACL directory gets exactly the mode and ACL a plain write gives (a)", () => {
+  const made = defaultAclDirectory();
+  if (made === null) throw new Error("setfacl worked for the probe but not for this row");
+  dir = made;
+  const plain = join(dir, "plain.yaml");
+  const target = join(dir, "atomic.yaml");
+  fs.writeFileSync(plain, "name: new\n");
+  writeTextAtomically(target, "name: new\n", "export");
+  expect(fs.statSync(target).mode & 0o777).toBe(fs.statSync(plain).mode & 0o777);
+  expect(aclOf(target)).toBe(aclOf(plain));
+  expect(aclOf(plain)).toMatch(/^other::---$/m);
 });

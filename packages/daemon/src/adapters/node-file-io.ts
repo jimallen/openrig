@@ -132,15 +132,23 @@ function tempPathFor(target: string): string {
   return path.join(path.dirname(target), tmpName);
 }
 
-/** Write the content to a new temp file and sync it, closing the descriptor on every path; the temp file is removed when anything fails. */
+/** Write the content to a new temp file and sync it, closing the descriptor on every path; the temp file is removed when anything fails.
+ *  With an explicit `mode` the temp is created 0600 and given that mode after the write. Without one (a new file) it is created 0666, so the
+ *  OS applies the umask or the directory's default ACL as a direct write would; that mode is recorded, the temp is made 0600 before any
+ *  byte is written, and the recorded mode is restored after the write. The umask is never read. */
 function writeTemp(tempPath: string, content: string, mode: number | undefined): { ok: true } | { ok: false; message: string } {
   let fd: number | null = null;
   let ownsTemp = false;
   try {
-    fd = fs.openSync(tempPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
+    fd = fs.openSync(tempPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, mode === undefined ? 0o666 : 0o600);
     ownsTemp = true;
+    let finalMode = mode;
+    if (finalMode === undefined) {
+      finalMode = fs.fstatSync(fd).mode & 0o777;
+      fs.fchmodSync(fd, 0o600);
+    }
     fs.writeFileSync(fd, content);
-    fs.fchmodSync(fd, mode ?? (0o666 & ~process.umask()));
+    fs.fchmodSync(fd, finalMode);
     fs.fsyncSync(fd);
     return { ok: true };
   } catch (err) {

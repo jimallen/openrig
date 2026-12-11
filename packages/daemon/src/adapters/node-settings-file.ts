@@ -2,7 +2,8 @@
 // link-following atomic write, moved here unchanged from domain/user-settings/settings-store.ts, plus the instance home the path
 // defaults derive from. openSettingsStore is how the daemon builds its store.
 import {
-  chmodSync, chownSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readlinkSync, renameSync, statSync, unlinkSync, writeFileSync,
+  chmodSync, chownSync, closeSync, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readlinkSync, renameSync, statSync, unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import * as os from "node:os";
@@ -61,8 +62,19 @@ export class NodeSettingsFile implements SettingsFile {
     try {
       // Atomic replacement requires directory create/rename permission. Keep
       // staged bytes private until the original ownership and mode are restored.
-      const fd = openSync(temporary, "wx", 0o600);
+      // A replaced file is staged at 0600 from the start. A new file is created at
+      // 0666 so the OS applies the umask or the directory's default ACL, exactly as
+      // a direct write would; that mode is recorded, then the file is made 0600
+      // before any byte is written and given the recorded mode back at the end.
+      const fd = openSync(temporary, "wx", existing ? 0o600 : 0o666);
       owned = true;
+      let createdMode = 0o600;
+      if (!existing) {
+        try {
+          createdMode = fstatSync(fd).mode & 0o777;
+          fchmodSync(fd, 0o600);
+        } catch (error) { closeSync(fd); throw error; }
+      }
       // A failed data write must never retry against the original file.
       canFallBack = false;
       try { writeFileSync(fd, content, "utf-8"); } finally { closeSync(fd); }
@@ -78,7 +90,7 @@ export class NodeSettingsFile implements SettingsFile {
         }
       }
       // chown may clear permission bits, so apply the final mode afterward.
-      chmodSync(temporary, existing ? existing.mode & 0o777 : 0o666 & ~process.umask());
+      chmodSync(temporary, existing ? existing.mode & 0o777 : createdMode);
       renameSync(temporary, target);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;

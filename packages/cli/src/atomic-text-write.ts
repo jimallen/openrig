@@ -1,4 +1,4 @@
-import { constants, writeFileSync, unlinkSync, lstatSync, readlinkSync, statSync, chmodSync, chownSync, openSync, closeSync, renameSync } from "node:fs";
+import { constants, writeFileSync, unlinkSync, lstatSync, readlinkSync, statSync, chmodSync, chownSync, openSync, closeSync, renameSync, fstatSync, fchmodSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 
@@ -30,8 +30,19 @@ export function writeTextAtomically(path: string, content: string, label = "file
   try {
     // Atomic replacement requires directory create/rename permission. Keep
     // staged bytes private until the original ownership and mode are restored.
-    const fd = openSync(temporary, "wx", 0o600);
+    // A replaced file is staged at 0600 from the start. A new file is created at
+    // 0666 so the OS applies the umask or the directory's default ACL, exactly as
+    // a direct write would; that mode is recorded, then the file is made 0600
+    // before any byte is written and given the recorded mode back at the end.
+    const fd = openSync(temporary, "wx", existing ? 0o600 : 0o666);
     owned = true;
+    let createdMode = 0o600;
+    if (!existing) {
+      try {
+        createdMode = fstatSync(fd).mode & 0o777;
+        fchmodSync(fd, 0o600);
+      } catch (error) { closeSync(fd); throw error; }
+    }
     // A failed data write must never retry against the original file.
     canFallBack = false;
     try { writeFileSync(fd, content, "utf-8"); } finally { closeSync(fd); }
@@ -47,7 +58,7 @@ export function writeTextAtomically(path: string, content: string, label = "file
       }
     }
     // chown may clear permission bits, so apply the final mode afterward.
-    chmodSync(temporary, existing ? existing.mode & 0o777 : 0o666 & ~process.umask());
+    chmodSync(temporary, existing ? existing.mode & 0o777 : createdMode);
     renameSync(temporary, target);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
