@@ -27,19 +27,19 @@ import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settin
 import type { PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import { linkPiOperatorLogin, piSeatCredentialRefusal } from "./pi-operator-login.js";
 
-export function piAssetsDir(fromDir = import.meta.dirname): string {
+export function piAssetsDir(fromDir: string = import.meta.dirname): string {
   return nodePath.resolve(fromDir, "..", "..", "assets", "plugins", "openrig-core", "pi");
 }
 
-export function piTuiBridgeExtensionPath(fromDir = import.meta.dirname): string {
+export function piTuiBridgeExtensionPath(fromDir: string = import.meta.dirname): string {
   return nodePath.join(piAssetsDir(fromDir), "openrig-tui-bridge.mjs");
 }
 
-export function piRigBodyGuardPath(fromDir = import.meta.dirname): string {
+export function piRigBodyGuardPath(fromDir: string = import.meta.dirname): string {
   return nodePath.join(piAssetsDir(fromDir), "rig-body-guard.cjs");
 }
 
-export function piKilledCommandNotePath(fromDir = import.meta.dirname): string {
+export function piKilledCommandNotePath(fromDir: string = import.meta.dirname): string {
   return nodePath.join(piAssetsDir(fromDir), "killed-command-note.cjs");
 }
 

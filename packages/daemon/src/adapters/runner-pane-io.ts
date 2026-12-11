@@ -28,7 +28,7 @@ import type { PaneFrame } from "./runner-pane-frame.js";
 
 // Canonical TTY buffers can overflow before Node sees even the paste terminator.
 // Use Node's line editor in raw mode, with only paste framing handled here.
-export const MAX_RUNNER_INPUT_BYTES = 1024 * 1024;
+export const MAX_RUNNER_INPUT_BYTES: number = 1024 * 1024;
 /** OF-119: how long a bracketed paste may stay open before the editor tells the operator what holds Ctrl-C and Enter,
  *  and (OF-148) before the runner records `pasteOpen` so `rig send` refuses. A terminal or tmux delivers a paste in one
  *  write, so an open paste after this long has lost its closing marker. OF-151: 2 s, down from 10 s, to shorten the

@@ -40,7 +40,7 @@ export interface LsofCwdsIo {
 const activeDarwinProbePids = new Set<number>();
 
 /** The output cap of one command: a cut-off listing could omit the very process standing in a worktree, so hitting it is a failure. */
-export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+export const MAX_OUTPUT_BYTES: number = 64 * 1024 * 1024;
 
 /** Bounded timeout for full-user macOS lsof/ps sweep probes (workspaces-zuo4: full-user lsof scans 2,000+ processes and exceeded 3s under load 84 on stu). */
 export const COMMAND_TIMEOUT_MS = 15_000;

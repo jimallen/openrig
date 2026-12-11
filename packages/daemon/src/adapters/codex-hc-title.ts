@@ -5,7 +5,7 @@ import { shellQuote } from "./shell-quote.js";
 export const CODEX_HC_TITLE_KEY = "tui.terminal_title";
 
 /** Launch-local override: leave the title set immediately before Codex starts. */
-export const CODEX_HC_TITLE_ARG = ` -c ${shellQuote(`${CODEX_HC_TITLE_KEY}=[]`)}`;
+export const CODEX_HC_TITLE_ARG: string = ` -c ${shellQuote(`${CODEX_HC_TITLE_KEY}=[]`)}`;
 
 /** A shell wrapper preserves the terminal while replacing itself with the launch command. */
 export function codexHcTitleCommand(sessionName: string, command: string): string {

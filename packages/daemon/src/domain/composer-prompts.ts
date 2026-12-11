@@ -13,7 +13,7 @@
 export const COMPOSER_PROMPT_CHARS = ["❯", "›", "»"] as const;
 
 /** Character-class fragment (without brackets) for the prompt glyphs. */
-export const COMPOSER_PROMPT_CLASS = COMPOSER_PROMPT_CHARS.join("");
+export const COMPOSER_PROMPT_CLASS: string = COMPOSER_PROMPT_CHARS.join("");
 
 /**
  * The glyph set for one runtime. A Claude pane uses `❯`; a Codex pane uses `›`
@@ -34,9 +34,9 @@ function promptPattern(promptClass: string, suffix: string, flags = ""): RegExp 
 }
 
 /** A numbered option line (`❯ 1. Yes`, `› 2. No`): a prompt selection, never staged input. */
-export const COMPOSER_SELECTION_PATTERN = promptPattern(COMPOSER_PROMPT_CLASS, "\\s*\\d+\\.\\s");
+export const COMPOSER_SELECTION_PATTERN: RegExp = promptPattern(COMPOSER_PROMPT_CLASS, "\\s*\\d+\\.\\s");
 /** Same selection shape, matched line-wise across a multi-line scan window. */
-export const COMPOSER_SELECTION_SCAN_PATTERN = promptPattern(COMPOSER_PROMPT_CLASS, "\\s*\\d+\\.\\s", "m");
+export const COMPOSER_SELECTION_SCAN_PATTERN: RegExp = promptPattern(COMPOSER_PROMPT_CLASS, "\\s*\\d+\\.\\s", "m");
 /**
  * The broader numbered-option exclusion the staged-input checks always had:
  * number plus dot, with or without a space (`❯ 1.Yes` is still a selector). A
@@ -56,13 +56,13 @@ export function composerNumberedChoicePattern(promptClass: string = COMPOSER_PRO
 }
 
 /** Empty composer: prompt glyph, optional whitespace, end of line. */
-export const COMPOSER_EMPTY_PATTERN = promptPattern(COMPOSER_PROMPT_CLASS, "\\s*$");
+export const COMPOSER_EMPTY_PATTERN: RegExp = promptPattern(COMPOSER_PROMPT_CLASS, "\\s*$");
 /** Codex renders a fixed placeholder in its empty composer (`›` or 0.153's `»`). */
-export const COMPOSER_EMPTY_CODEX_PLACEHOLDER_PATTERN = /^[›»]\s+Ask Codex to do anything\s*$/;
+export const COMPOSER_EMPTY_CODEX_PLACEHOLDER_PATTERN: RegExp = /^[›»]\s+Ask Codex to do anything\s*$/;
 /** Draft present: prompt glyph followed by non-whitespace text. */
-export const COMPOSER_DRAFT_PATTERN = promptPattern(COMPOSER_PROMPT_CLASS, "\\s+\\S");
+export const COMPOSER_DRAFT_PATTERN: RegExp = promptPattern(COMPOSER_PROMPT_CLASS, "\\s+\\S");
 /** True when a line begins with any composer prompt glyph (union default). */
-export const COMPOSER_PROMPT_LINE_PATTERN = promptPattern(COMPOSER_PROMPT_CLASS, "");
+export const COMPOSER_PROMPT_LINE_PATTERN: RegExp = promptPattern(COMPOSER_PROMPT_CLASS, "");
 
 /**
  * Index of the last composer prompt line in a capture, or -1 when the capture

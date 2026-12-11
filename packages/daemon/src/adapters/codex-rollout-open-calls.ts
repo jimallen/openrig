@@ -6,7 +6,7 @@ import { instantOf } from "../domain/time-values.js";
 
 /** How much of a rollout's end is read. A turn's start and its open calls are near the end; a call older than the window is not shown, which
  *  reads as today's "turn running" line, never a wrong tool. */
-export const CODEX_ROLLOUT_TAIL_BYTES = 256 * 1024;
+export const CODEX_ROLLOUT_TAIL_BYTES: number = 256 * 1024;
 
 /**
  * The anti-corruption translation of a Codex rollout line into a seat turn event (o9o.31 review FIX 5: the wire labels live here only).

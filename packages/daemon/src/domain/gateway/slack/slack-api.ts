@@ -47,7 +47,7 @@ export async function postWebhook(
   url: string,
   payload: unknown,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<HttpResult> {
   try {
     return await withTimeout(timeoutMs, async (signal) => {
@@ -94,7 +94,7 @@ export async function callWebApi(
   token: string,
   body: Record<string, unknown>,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
   shape: WebApiRequestShape = "json-post",
 ): Promise<WebApiResult> {
   try {
@@ -165,7 +165,7 @@ export async function callWebApi(
 export async function getGrantedScopes(
   token: string,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; granted: string[]; error?: string }> {
   const r = await callWebApi("auth.test", token, {}, transport, timeoutMs);
   return { ok: r.ok, granted: r.grantedScopes, error: r.error };
@@ -198,7 +198,7 @@ export async function downloadPrivateFile(
   token: string,
   transport: SlackTransport,
   timeoutMs = 30_000,
-  maxBytes = INBOUND_FILE_MAX_BYTES,
+  maxBytes: number = INBOUND_FILE_MAX_BYTES,
 ): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; error: string }> {
   // The token boundary: refuse before ANY network I/O so a future caller
   // cannot send this Bearer token off slack.com by forgetting its own check.
@@ -259,7 +259,7 @@ export async function verifyScopes(
   token: string,
   required: string[],
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<ScopeVerdict> {
   const g = await getGrantedScopes(token, transport, timeoutMs);
   if (!g.ok) return { ok: false, granted: g.granted, missing: required, error: g.error };
@@ -273,7 +273,7 @@ export async function verifyChannelMembership(
   token: string,
   channel: string,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; isMember: boolean; name?: string; error?: string }> {
   const r = await callWebApi("conversations.info", token, { channel }, transport, timeoutMs, "get-query");
   if (!r.ok) return { ok: false, isMember: false, error: r.error };
@@ -285,7 +285,7 @@ export async function verifyChannelMembership(
 export async function openSocketConnection(
   appToken: string,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; url?: string; error?: string }> {
   const r = await callWebApi("apps.connections.open", appToken, {}, transport, timeoutMs);
   if (!r.ok) return { ok: false, error: r.error };
@@ -304,7 +304,7 @@ export async function getUploadURLExternal(
   filename: string,
   length: number,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; uploadUrl?: string; fileId?: string; error?: string }> {
   const r = await callWebApi("files.getUploadURLExternal", token, { filename, length }, transport, timeoutMs, "form-post");
   if (!r.ok) return { ok: false, error: r.error };
@@ -317,7 +317,7 @@ export async function uploadBytesExternal(
   uploadUrl: string,
   bytes: Uint8Array,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS + Math.ceil(bytes.length / 524_288) * 1000,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS + Math.ceil(bytes.length / 524_288) * 1000,
 ): Promise<HttpResult> {
   try {
     return await withTimeout(timeoutMs, async (signal) => {
@@ -339,7 +339,7 @@ export async function completeUploadExternal(
   token: string,
   input: { files: { id: string; title?: string }[]; channelId: string; threadTs?: string; initialComment?: string },
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; error?: string }> {
   const body: Record<string, unknown> = { files: input.files, channel_id: input.channelId };
   if (input.threadTs) body["thread_ts"] = input.threadTs;
@@ -358,7 +358,7 @@ export async function fetchRecentMessageTexts(
   threadTs: string | undefined,
   transport: SlackTransport,
   limit = 100,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
   reconcileMarker?: string,
 ): Promise<{ ok: boolean; texts: string[]; messages: { text: string; ts: string }[]; error?: string; incomplete?: string }> {
   const method = threadTs ? "conversations.replies" : "conversations.history";
@@ -424,7 +424,7 @@ export async function postChatMessage(
   token: string,
   input: PostChatMessageInput,
   transport: SlackTransport,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<PostChatMessageResult> {
   const body: Record<string, unknown> = { channel: input.channel, text: input.text };

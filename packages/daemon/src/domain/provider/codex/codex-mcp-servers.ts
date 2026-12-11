@@ -34,7 +34,7 @@ export interface CodexMcpServerDeclaration {
 
 export type CodexMcpServers = Record<string, CodexMcpServerDeclaration>;
 
-export const MCP_SERVER_NAME = /^[A-Za-z0-9_-]{1,64}$/;
+export const MCP_SERVER_NAME: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
 const TOOL_NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 const ALLOWED_KEYS = ["command", "args", "enabled_tools", "startup_timeout_sec", "tool_timeout_sec"] as const;
 /** Codex server keys a spec may not set, named so the refusal says why. */

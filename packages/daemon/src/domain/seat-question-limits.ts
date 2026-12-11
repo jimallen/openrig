@@ -7,9 +7,9 @@ export const DEFAULT_AUTO_ANSWER_MINUTES = 15;
  *  960 s; nothing longer was run. Raising it needs a measured run at the new length (follow-up). */
 export const MAX_AUTO_ANSWER_MINUTES = 20;
 /** Seconds the hook's `timeout` carries: the longest wait plus a margin. hooks/claude.json and question-wait.cjs hold the same number (pinned by test). */
-export const QUESTION_HOOK_TIMEOUT_SECONDS = MAX_AUTO_ANSWER_MINUTES * 60 + 300;
+export const QUESTION_HOOK_TIMEOUT_SECONDS: number = MAX_AUTO_ANSWER_MINUTES * 60 + 300;
 /** A hook that started longer ago than the longest wait plus this is dead (its own timeout is that sum), so its start time is not believed. */
-export const QUESTION_ASKED_AT_MARGIN_MS = 5 * 60_000;
+export const QUESTION_ASKED_AT_MARGIN_MS: number = 5 * 60_000;
 /** Held question-wait connections: at most this many for one seat, and this many for the whole daemon (each polls the database once a second). */
 export const MAX_QUESTION_WAITS_PER_SEAT = 4;
 export const MAX_QUESTION_WAITS_TOTAL = 64;

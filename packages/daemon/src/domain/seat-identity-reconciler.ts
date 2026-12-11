@@ -45,11 +45,11 @@ export const DEFAULT_IDENTITY_POLL_INTERVAL_MS = 5000;
  *  under 5 min, which no measurement here shows). The 10 min base is the margin for that case, and the ceiling is finite either way. A seat whose readiness times out
  *  fails there and never reaches the text wait, so the terms add only for a seat that becomes ready just inside its window. Before OF-247 the term was the text wait alone, 32.5 s short of that turn at the default window and 10 min
  *  short at the largest. */
-export const LIFECYCLE_EXCUSE_BASE_MS = 10 * 60_000;
+export const LIFECYCLE_EXCUSE_BASE_MS: number = 10 * 60_000;
 /** One seat's turn of the restore for a readiness window of `readinessMs`: the window, the resume settle and one startup text wait. */
 function perSeatTermMs(readinessMs: number): number { return STARTUP_TEXT_WAIT_MS + RESUME_SETTLE_MS + readinessMs; }
 /** The per-seat term at the default readiness window; the reconciler uses the window in force when `readinessTimeoutMs` is wired. */
-export const LIFECYCLE_EXCUSE_PER_SEAT_MS = perSeatTermMs(DEFAULT_READINESS_TIMEOUT_MS);
+export const LIFECYCLE_EXCUSE_PER_SEAT_MS: number = perSeatTermMs(DEFAULT_READINESS_TIMEOUT_MS);
 
 /** Foreground commands that read as a bare shell (a seat that dropped to a
  *  prompt, or an orphan/QA-squat shell occupying the pane). Mirrors the
@@ -548,7 +548,7 @@ export class SeatIdentityReconciler {
  * bare display default "localhost" (host.name's default — display-only per DP4,
  * never an identity). Compared case-insensitively.
  */
-export const RESERVED_SELF_HOST_SEEDS = new Set<string>([...RESERVED_HOST_IDS, "localhost"]);
+export const RESERVED_SELF_HOST_SEEDS: Set<string> = new Set<string>([...RESERVED_HOST_IDS, "localhost"]);
 
 function isReservedSeed(candidate: string): boolean {
   return RESERVED_SELF_HOST_SEEDS.has(candidate.trim().toLowerCase());

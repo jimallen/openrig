@@ -19,7 +19,7 @@ export const TRANSPORT_MARGIN_MS = 15_000;
 export const HC_HELD_SEND_CAP_MS = 300_000;
 
 /** One send: past the daemon's bound with room for the rest. */
-export const TRANSPORT_SEND_BUDGET_MS = DAEMON_DELIVERY_BOUND_MS + TRANSPORT_MARGIN_MS;
+export const TRANSPORT_SEND_BUDGET_MS: number = DAEMON_DELIVERY_BOUND_MS + TRANSPORT_MARGIN_MS;
 
 /** How many recipients of a broadcast the daemon delivers to at once. Seats are independent (each has its own terminal, its own hold
  *  by herdr-core), so the wait stops scaling with the rig; the bound keeps one broadcast from opening a connection per seat of a large

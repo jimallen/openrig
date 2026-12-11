@@ -12,12 +12,12 @@ import { surelyWithin } from "./worktree/worktree-removal.js";
 export const HOST_MEMORY_WATCH_SOURCE = "daemon@kernel";
 export const HOST_MEMORY_WATCH_HUMAN = "human@kernel";
 export const HOST_MEMORY_WATCH_TAG = "host-memory-watch";
-export const HOST_MEMORY_WATCH_INTERVAL_MS = 60 * 60_000;
+export const HOST_MEMORY_WATCH_INTERVAL_MS: number = 60 * 60_000;
 export const SWAP_ALERT_THRESHOLD_PCT = 80;
 export const FREE_MEMORY_ALERT_THRESHOLD_PCT = 20;
-export const ORPHAN_MIN_AGE_MS = 10 * 60_000;
-export const RUNAWAY_HELPER_MIN_BYTES = 16 * 1024 * 1024 * 1024;
-export const ALERT_REMINDER_INTERVAL_MS = 6 * 60 * 60_000;
+export const ORPHAN_MIN_AGE_MS: number = 10 * 60_000;
+export const RUNAWAY_HELPER_MIN_BYTES: number = 16 * 1024 * 1024 * 1024;
+export const ALERT_REMINDER_INTERVAL_MS: number = 6 * 60 * 60_000;
 export const SWAP_WORSEN_DELTA_PCT = 10;
 export const FREE_WORSEN_DELTA_PCT = 5;
 

@@ -38,7 +38,7 @@ export const NON_ACTIVITY_EPHEMERAL_EVENT_TYPES = [
   "view.changed",
 ] as const;
 
-export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE = ACTIVITY_SCAN_ROWS;
+export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE: typeof ACTIVITY_SCAN_ROWS = ACTIVITY_SCAN_ROWS;
 export const DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS = 48;
 export const DEFAULT_WATCHDOG_QUIET_SKIP_RETENTION_HOURS = 24;
 /** Hard floor for the 24h quiet-skip watchdog lane (workspaces-vxhz F1 / workspaces-32np):

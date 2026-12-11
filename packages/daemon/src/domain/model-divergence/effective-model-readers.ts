@@ -115,7 +115,7 @@ function newestCodexModel(lines: string[]): string | null {
 export function readCodexEffectiveModel(
   rolloutPath: string,
   files: EffectiveModelFileReader,
-  maxScanBytes = MAX_SCAN_BYTES,
+  maxScanBytes: number = MAX_SCAN_BYTES,
 ): string | null {
   const handle = files.open(rolloutPath);
   if (!handle) return null;

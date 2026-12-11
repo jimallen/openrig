@@ -64,7 +64,7 @@ export type HostResolution =
 // parity test pins both). See the CLI twin for the collision rationale.
 // M1 A1: the virtual-domain tokens (VIRTUAL_DOMAIN_TOKENS, the A2 closed set) are
 // reserved too — a host named `external` would collide with the @external classifier.
-export const RESERVED_HOST_IDS = new Set(["kernel", "host", "local", ...VIRTUAL_DOMAIN_TOKENS]);
+export const RESERVED_HOST_IDS: Set<string> = new Set(["kernel", "host", "local", ...VIRTUAL_DOMAIN_TOKENS]);
 
 const KNOWN_TRANSPORTS = new Set(["ssh", "http"]);
 

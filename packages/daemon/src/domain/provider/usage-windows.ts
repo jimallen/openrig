@@ -14,7 +14,7 @@ import type {
 } from "./provider-types.js";
 
 /** A reading is too old to claim current capacity after this (Ops' openrig.subscription-usage.v1 rule). */
-export const USAGE_FRESH_FOR_MS = 15 * 60_000;
+export const USAGE_FRESH_FOR_MS: number = 15 * 60_000;
 /** An observation up to this far in the future is clock skew within tolerance (same rule). */
 export const USAGE_CLOCK_TOLERANCE_MS = 60_000;
 

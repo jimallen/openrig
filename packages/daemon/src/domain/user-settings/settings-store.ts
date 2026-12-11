@@ -466,7 +466,7 @@ const FEED_HOST_KEY_RE = /^feed\.subscriptions\.([A-Za-z0-9_-]+)\.enabled$/;
 // Reserved in BOTH spellings: the key-level snake_case toggle tails AND the
 // camelCase FILE-level leaf names (KEY_TO_PATH maps audit_log→auditLog etc.),
 // so no host id can ever shadow a flat toggle at either layer.
-export const FEED_HOST_RESERVED_SEGMENTS = new Set([
+export const FEED_HOST_RESERVED_SEGMENTS: Set<string> = new Set([
   "action_required",
   "actionRequired",
   "approvals",

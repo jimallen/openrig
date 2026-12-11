@@ -1,7 +1,7 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 
 /** A finding stays this long after the gate gave up on a part. */
-export const GAVE_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const GAVE_UP_WINDOW_MS: number = 24 * 60 * 60 * 1000;
 
 /** What the daemon's gate gave up on (OF-243): a long message's part whose text was not on the agent's file after every resend allowed. Read-only. */
 export interface GaveUpSource {

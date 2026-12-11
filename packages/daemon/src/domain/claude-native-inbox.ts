@@ -38,7 +38,7 @@ import type { SessionName } from "./session-name.js";
 import type { RigEventLog } from "./rig-event-log.js";
 
 /** The marker line appended to a native message. `<id>` is the outbox row, `<nonce>` a per-row secret the sender never sees. */
-export const NATIVE_MARKER_RE = /\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]/g;
+export const NATIVE_MARKER_RE: RegExp = /\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]/g;
 export function nativeMarker(outboxId: string, nonce: string): string {
   return `[openrig-msg ${outboxId}:${nonce}]`;
 }

@@ -31,7 +31,7 @@ export const TEAM_CLAUDE_ALLOW = [
     "bun test", "bun run test", "node --test", "npx vitest", "npx jest", "pytest", "python -m pytest",
     "python3 -m pytest", "go test", "cargo test", "make test"].map(command => `Bash(${command}:*)`),
 ];
-export const TEAM_CLAUDE_ASK = [
+export const TEAM_CLAUDE_ASK: string[] = [
   "up", "down", "start", "launch", "restore", "fork", "bootstrap", "create", "add", "remove",
   "grow", "shrink", "expand", "archive", "unarchive", "destroy", "compact", "setup", "import",
   "handover", "release", "reconcile-session", "env down",

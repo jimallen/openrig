@@ -38,8 +38,8 @@ import { checkGuardedFileWith, type GuardedFileCheck, type GuardedFileKind } fro
  * below a credential bundle, a database or a log, and the 1 MiB matches the per-file limit bundle inspect
  * already applies.
  */
-export const VENDORED_FILE_MAX_BYTES = 1024 * 1024;
-export const VENDORED_TREE_MAX_BYTES = 8 * 1024 * 1024;
+export const VENDORED_FILE_MAX_BYTES: number = 1024 * 1024;
+export const VENDORED_TREE_MAX_BYTES: number = 8 * 1024 * 1024;
 /**
  * `--project-dir` carries a whole project workspace (SPEC.md, missions and slices), not one skill, so its tree
  * cap is twice the author-tree cap. The per-file cap and entry cap are shared. Measured 2026-10-15 (read-only):
@@ -47,9 +47,9 @@ export const VENDORED_TREE_MAX_BYTES = 8 * 1024 * 1024;
  * under ~/.openrig were not read, so this figure is a judgment, not a measurement: 16 MiB is 2x the author cap.
  * The built-in context packs, for scale, are at most 127,413 bytes in total.
  */
-export const VENDORED_PROJECT_TREE_MAX_BYTES = 16 * 1024 * 1024;
+export const VENDORED_PROJECT_TREE_MAX_BYTES: number = 16 * 1024 * 1024;
 /** Every file of one carried context pack together: a pack is a manifest and the files it names. */
-export const VENDORED_CONTEXT_PACK_MAX_BYTES = VENDORED_TREE_MAX_BYTES;
+export const VENDORED_CONTEXT_PACK_MAX_BYTES: number = VENDORED_TREE_MAX_BYTES;
 
 export const VENDORED_FILE_KIND: GuardedFileKind = {
   label: "bundled file",

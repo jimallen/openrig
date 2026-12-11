@@ -93,7 +93,7 @@ export function resolveRigSpecForHost(
 // OPR.0.3.3.24: exported so the add_member converge op validates pod-local edge
 // kinds against the SAME canonical set as a rigspec pod-local edge (no second,
 // looser edge input path).
-export const VALID_EDGE_KINDS = new Set(["delegates_to", "spawned_by", "can_observe", "collaborates_with", "escalates_to"]);
+export const VALID_EDGE_KINDS: Set<string> = new Set(["delegates_to", "spawned_by", "can_observe", "collaborates_with", "escalates_to"]);
 
 /** SPEC-VALIDATION CAPABILITY REGISTRY (B8-family, r2-ruled expiry coupling). Behavioral sentinel,
  *  not a filename: a validation feature that other code must react to REGISTERS itself here, and

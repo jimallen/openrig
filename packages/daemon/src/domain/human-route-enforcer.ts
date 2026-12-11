@@ -26,7 +26,7 @@ import { setOff } from "./active-occupant.js";
  * (queue-repository.ts constructor) so SQL-side and TS-side checks cannot
  * drift. Mirrors the UI's feed-classifier isHumanSeat.
  */
-export const HUMAN_SEAT_SESSION_PATTERN = /^human(?:-[A-Za-z0-9._-]+)?@(kernel|host)$/;
+export const HUMAN_SEAT_SESSION_PATTERN: RegExp = /^human(?:-[A-Za-z0-9._-]+)?@(kernel|host)$/;
 
 export function isHumanSeatSession(value: unknown): boolean {
   return typeof value === "string" && HUMAN_SEAT_SESSION_PATTERN.test(value);

@@ -10,7 +10,7 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { activityTimeOf, instantOf, storedInstantMs, timeTextOf, type Instant } from "./time-values.js";
 
-export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
+export const AGENT_ACTIVITY_FRESHNESS_MS: number = 5 * 60 * 1000;
 
 export interface HookActivityInput {
   runtime: string | null;

@@ -109,7 +109,7 @@ export interface BackgroundHeldSeatNotice {
 }
 
 /** An id is echoed into a command only when it is a plain id: anything else is shown as data and the remedy says to read it from `claude agents`. */
-export const PLAIN_BACKGROUND_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const PLAIN_BACKGROUND_ID: RegExp = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** An id or session id as a person sees it: the text when it is plain, else a fixed phrase. The listing adapter refuses anything else, so this is the second wall. */
 const NOT_SHOWN = "(an id that is not shown: it is not a plain id)";

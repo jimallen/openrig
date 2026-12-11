@@ -28,7 +28,7 @@ const DEFAULT_DENSE_SESSION_TOKENS_PER_MB = 153_000;
 const PREPARE_TARGET_TOKENS = 600_000;
 const CUTOVER_TARGET_TOKENS = 900_000;
 
-export const CONTINUITY_POLICY_DOC = [
+export const CONTINUITY_POLICY_DOC: string = [
   "Transcript bytes are a calibrated proxy, not tokens: measured density on this VM ranged 113K–153K tokens/MB and varies by session shape.",
   "The conservative default uses the dense end of that range; a seat may supply its observed density when materializing its own registrations.",
   "Retune threshold_bytes from a measured transcript-density sample for that seat; never copy the default blindly across session shapes.",

@@ -22,7 +22,7 @@ import type { LogicalId } from "../logical-id.js";
 import { representationOf, type SeatTasks } from "./seat-tasks.js";
 
 /** The sweep's cadence: fixed, since each pass asks the tracker once per seat. A threshold below it is reached on the first pass past it. */
-export const UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS = 5 * 60_000;
+export const UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS: number = 5 * 60_000;
 
 /** Every prompt carries this tag; `unrepresentedSeatTag(seat)` names the seat it is about (the open-prompt check reads it). */
 export const UNREPRESENTED_SEAT_PROMPT_TAG = "unrepresented-seat";

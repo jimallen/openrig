@@ -35,7 +35,7 @@ export class CrashCartReadError extends Error {
 }
 
 /** The daemon's default DB basename (`$OPENRIG_HOME/openrig.sqlite`) — NOT `main.db`. */
-export const DAEMON_DB_BASENAME = DEFAULT_DB_FILE;
+export const DAEMON_DB_BASENAME: typeof DEFAULT_DB_FILE = DEFAULT_DB_FILE;
 
 /** The daemon state file shape (`$OPENRIG_HOME/daemon.json`) — the authoritative DB-path + liveness record. */
 export interface DaemonJson {

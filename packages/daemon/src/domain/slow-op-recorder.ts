@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 
 export const SLOW_OPERATION_BARRIER_TIMEOUT_MS = 250;
 export const SLOW_OPERATION_THRESHOLD_MS = 250;
-export const SLOW_OPERATION_ROTATION_BYTES = 1024 * 1024;
+export const SLOW_OPERATION_ROTATION_BYTES: number = 1024 * 1024;
 export const SLOW_OPERATION_ROTATION_COUNT = 3;
 export const SLOW_OPERATION_LOG_BASENAME = "slow-operations.jsonl";
 

@@ -10,7 +10,7 @@ import type { RigId } from "../rig-id.js";
 import { instantOf } from "../time-values.js";
 
 /** A message older than this and still open is stuck. Attempts go on regardless: this says so, it decides nothing. */
-export const MESSAGE_STUCK_AFTER_MS = 15 * 60 * 1000;
+export const MESSAGE_STUCK_AFTER_MS: number = 15 * 60 * 1000;
 const ENDED_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**

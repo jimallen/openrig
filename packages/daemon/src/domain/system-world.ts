@@ -11,7 +11,7 @@ export const DEFAULT_SYSTEM_WORLD_SELECTION = "default";
 export const DISABLED_SYSTEM_WORLD_SELECTION = "disabled";
 export const DEFAULT_SYSTEM_WORLD_RELATIVE_PATH = "system/system-world.yaml";
 
-export const DEFAULT_SYSTEM_WORLD_MANIFEST = `schema: ${SYSTEM_WORLD_SCHEMA}
+export const DEFAULT_SYSTEM_WORLD_MANIFEST: string = `schema: ${SYSTEM_WORLD_SCHEMA}
 id: openrig-default
 version: "0.5.9"
 context:

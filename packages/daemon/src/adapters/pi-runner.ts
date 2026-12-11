@@ -320,7 +320,7 @@ const PARENT_SESSION_READ_LIMIT_BYTES = 64 * 1024 * 1024;
  */
 export async function readPiSessionEntryIds(
   path: string,
-  limitBytes = PARENT_SESSION_READ_LIMIT_BYTES,
+  limitBytes: number = PARENT_SESSION_READ_LIMIT_BYTES,
   /** Test seam only: called after the stat and after the read, to change the file at those points. */
   testHooks?: { afterStat?: () => void | Promise<void>; afterRead?: () => void | Promise<void> },
 ): Promise<ReadonlySet<string> | null> {
@@ -1099,7 +1099,7 @@ export function wirePiRunnerInput(
   input: NodeJS.ReadStream,
   output: NodeJS.WriteStream,
   frame?: PaneFrame | null,
-) {
+): readline.Interface {
   return createRunnerInput(input, output, (block) => core.handleUserBlock(block), {
     interruptInsidePaste: "content",
     ...(frame ? { frame } : {}),
@@ -1362,7 +1362,7 @@ export function piLaunchCapabilityError(
   return `Pi invoked as ${command} (${version}; exact executable path unknown) rejects the managed --name/--${trust} flags. Install the current @earendil-works/pi-coding-agent (npm install -g @earendil-works/pi-coding-agent) and check 'command -v pi' in this pane; an older Pi installation may be shadowing it.`;
 }
 
-export function main(argv = process.argv.slice(2)): Promise<void> {
+export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   let args: RunnerArgs;
   try {
     args = parseRunnerArgs(argv);

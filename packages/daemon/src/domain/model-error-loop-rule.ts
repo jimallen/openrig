@@ -2,7 +2,7 @@
 // N failed model requests within W flag a Pi or OMP seat. Measured on every recorded Pi session of this machine (11-10): the 10 bad turns crossed
 // 0-4.2 min after their first failure; 2 would flag a pair of transient errors, 4 crossed up to 21 min in, 5 never crossed in 2 of the 10.
 export const MODEL_ERROR_LOOP_THRESHOLD = 3;
-export const MODEL_ERROR_LOOP_WINDOW_MS = 15 * 60_000;
+export const MODEL_ERROR_LOOP_WINDOW_MS: number = 15 * 60_000;
 // T turns in a row that END on a model error (the runtime gave up, nothing answered in between) also flag the seat, however far apart they are.
 // verify-sec@cel-identity, 11-13/14: after a WebSocket failure Pi's Codex provider stayed on HTTP and every turn ended on one 400, 14-15 min or
 // hours apart, so the window rule never saw 3 in 15 min and the seat sat stuck for 19 hours. One such turn can be a one-off (a request the
@@ -28,7 +28,7 @@ export function providerRejectedText(seat: string): string {
     + `a fresh relaunch clears it: rig seat launch ${seat} --fresh --stop --reason "provider rejects the conversation history"`;
 }
 /** The rules in words, for the notice to the Chief of Staff. */
-export const MODEL_ERROR_LOOP_RULE_TEXT = `flagged at ${MODEL_ERROR_LOOP_THRESHOLD} within ${MODEL_ERROR_LOOP_WINDOW_MS / 60_000} minutes, at ${MODEL_ERROR_FAILED_TURNS_THRESHOLD} turns in a row that end on a model error, or at one turn that ends on the provider rejecting the request (a 4xx)`;
+export const MODEL_ERROR_LOOP_RULE_TEXT: string = `flagged at ${MODEL_ERROR_LOOP_THRESHOLD} within ${MODEL_ERROR_LOOP_WINDOW_MS / 60_000} minutes, at ${MODEL_ERROR_FAILED_TURNS_THRESHOLD} turns in a row that end on a model error, or at one turn that ends on the provider rejecting the request (a 4xx)`;
 
 // ── Normalized Pi-ai assistant stopReason classification (domain decider) ────
 // Pi-ai (1.4.0 / 1.5.0 types.d.ts) normalizes provider stop reasons to:

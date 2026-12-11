@@ -25,7 +25,7 @@ import type { SessionName } from "../domain/session-name.js";
 // authoritative liveness source; distinct from the ctx% context sidecar under
 // <OPENRIG_HOME>/context/ consumed by ContextUsageStore in a later increment).
 
-export const STUB_READINESS_SIDECAR_SUBPATH = nodePath.join(".openrig", "stub", "state.json");
+export const STUB_READINESS_SIDECAR_SUBPATH: string = nodePath.join(".openrig", "stub", "state.json");
 
 /** Absolute path to the readiness sidecar for a seat whose managed cwd is `cwd`. */
 export function stubSeatSidecarPath(cwd: string): string {
@@ -39,7 +39,7 @@ export function stubSeatSidecarPath(cwd: string): string {
 // runner falls back to the built-in DEFAULT_STUB_SCRIPT. A cwd convention (not a
 // launch flag) so the launch command stays byte-stable across fresh/resume.
 
-export const STUB_SCRIPT_SUBPATH = nodePath.join(".openrig", "stub", "script.json");
+export const STUB_SCRIPT_SUBPATH: string = nodePath.join(".openrig", "stub", "script.json");
 
 /** Absolute path to the scenario-resolved behavior script for a seat whose managed
  *  cwd is `cwd` (absent = the runner uses DEFAULT_STUB_SCRIPT). */

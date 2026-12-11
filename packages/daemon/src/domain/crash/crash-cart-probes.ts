@@ -67,7 +67,7 @@ export interface ProbeDeps {
   timeoutMs?: number;
 }
 
-export const MAX_HEALTH_BODY_BYTES = 16 * 1024;
+export const MAX_HEALTH_BODY_BYTES: number = 16 * 1024;
 
 /** Translate a bounded health response before interpreting its HTTP status. */
 export function healthzAnswerOf(status: number, bodyText: string | null): HealthzProbe {

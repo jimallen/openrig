@@ -13,7 +13,7 @@ import type { RigSpecPodMember } from "../types.js";
 import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "../runner-vocabulary.js";
 
 /** Runtimes whose seat identity fields (`agent_ref`, `profile`) `rig seat apply-spec` can realign. */
-export const APPLY_SPEC_IDENTITY_RUNTIMES = ["pi", "claude-code", "codex", "agy"] as const satisfies readonly Runtime[];
+export const APPLY_SPEC_IDENTITY_RUNTIMES: readonly ["pi", "claude-code", "codex", "agy"] = ["pi", "claude-code", "codex", "agy"] as const satisfies readonly Runtime[];
 export type ApplySpecIdentityRuntime = (typeof APPLY_SPEC_IDENTITY_RUNTIMES)[number];
 
 export function isApplySpecIdentityRuntime(runtime: string | null | undefined): runtime is ApplySpecIdentityRuntime {

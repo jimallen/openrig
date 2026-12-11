@@ -13,11 +13,12 @@ export {
 } from "./domain/system-world.js";
 import { resolveSystemWorld as coreResolveSystemWorld, type SystemWorldSource } from "./domain/system-world.js";
 import { nodeSystemWorldFiles } from "./adapters/node-system-world-files.js";
+import type { SystemWorldResolution } from "./domain/system-world.js";
 
 export function resolveSystemWorld(input: {
   contextRoot: string;
   selection: string;
   source: SystemWorldSource;
-}) {
+}): SystemWorldResolution {
   return coreResolveSystemWorld({ ...input, files: nodeSystemWorldFiles });
 }

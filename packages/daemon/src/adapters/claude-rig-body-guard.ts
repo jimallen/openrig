@@ -52,7 +52,7 @@ const KILL_CASE = KILL_WORDS.map((w) => `*[!A-Za-z0-9_-]${w}[!A-Za-z0-9_-]*`).jo
  *  decoded: with a backtick or `$(` in it, it counts as mentioning rig. `set +e` first, so an inherited errexit (SHELLOPTS) cannot end the script on the guard's exit code before the
  *  degraded check. The watchdog is plain sh (no `timeout` binary): TERM at the deadline, KILL one second later. The two paths that cannot be made fail-closed from here: the shell binary
  *  itself missing (the hook command names /bin/sh by absolute path) and the process being killed from outside before the watchdog. */
-export const RIG_BODY_GUARD_WRAPPER = String.raw`set +e
+export const RIG_BODY_GUARD_WRAPPER: string = String.raw`set +e
 PATH=/usr/bin:/bin:@@{PATH:-/usr/bin:/bin}
 N=$1; S=$2; W=$3
 bt=$(printf '\140')

@@ -1,4 +1,4 @@
-export const COMPOSE_PROJECT_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
+export const COMPOSE_PROJECT_NAME_PATTERN: RegExp = /^[a-z0-9][a-z0-9_-]*$/;
 
 export function deriveComposeProjectName(rawName: string): string {
   const lower = rawName.toLowerCase();

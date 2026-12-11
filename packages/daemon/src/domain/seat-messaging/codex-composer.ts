@@ -42,7 +42,7 @@ const EMPTY_COMPOSER = "Ask Codex to do anything";
 // The reader recognizes the whole placeholder after the prompt glyph and its separating space. If it cannot fit on one line,
 // a bare prompt can conceal a wrapped draft on the next line; never treat that pane as empty. Codex 0.166.0 leaves the last
 // column unused: measured at widths 26 and 27 in an isolated tmux session (workspaces-r8w6).
-export const MIN_READABLE_COLUMNS = Array.from(`› ${EMPTY_COMPOSER}`).length + 1;
+export const MIN_READABLE_COLUMNS: number = Array.from(`› ${EMPTY_COMPOSER}`).length + 1;
 
 export type ComposerRead =
   | { kind: "empty" }

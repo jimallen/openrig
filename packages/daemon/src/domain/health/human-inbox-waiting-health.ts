@@ -13,7 +13,7 @@ import type { QitemId } from "../qitem-id.js";
  * An item waits when it is `pending` and addressed to the inbox (age from ts_created), or `blocked` on the inbox
  * (age from ts_updated, which only understates a long park, so it never over-flags).
  */
-export const HUMAN_INBOX_WAIT_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+export const HUMAN_INBOX_WAIT_THRESHOLD_MS: number = 24 * 60 * 60 * 1000;
 
 export interface InboxWaitingRow { qitemId: QitemId; since: string }
 export type InboxWaitingRows = () => InboxWaitingRow[];

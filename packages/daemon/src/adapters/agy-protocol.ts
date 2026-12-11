@@ -23,7 +23,7 @@ import { shellQuote } from "./shell-quote.js";
 export const AGY_RUNTIME = "agy" as const;
 
 /** Maximum age of an agy hook status sidecar before self-report expires and falls back to sampling. */
-export const AGY_STATUS_STALE_MS = 10 * 60_000;
+export const AGY_STATUS_STALE_MS: number = 10 * 60_000;
 
 export type AgyLstatKind = "file" | "directory" | "symlink" | "other" | null;
 

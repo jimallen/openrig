@@ -81,7 +81,7 @@ import { untrustedPathProblem, type PathJudgeIo } from "./provider/codex/codex-m
  * persona; the deployed release's largest is 1,218). 64 KiB is ~31x that, and far below any credential
  * bundle or log.
  */
-export const PERSONA_FILE_MAX_BYTES = 64 * 1024;
+export const PERSONA_FILE_MAX_BYTES: number = 64 * 1024;
 
 export const PERSONA_FILE_KIND: GuardedFileKind = {
   label: "persona file",

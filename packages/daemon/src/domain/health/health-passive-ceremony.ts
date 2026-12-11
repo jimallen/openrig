@@ -33,7 +33,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
   readonly name = "passive-ceremony";
   readonly detectors = ["process.ceremony-amplification"];
   constructor(files: HealthEvidenceFiles, workspace: string, queue: QueueRepository, policy: HealthPolicyStore, facts: CeremonyEvidence,
-    now = () => new Date().toISOString(), checkpoints?: HealthCheckpointSource,
+    now = (): string => new Date().toISOString(), checkpoints?: HealthCheckpointSource,
     posture?: { reader: OperatingPostureService; instanceId: string }) {
     this.files = files;
     this.workspace = workspace;

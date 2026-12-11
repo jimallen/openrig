@@ -7,7 +7,7 @@ import type { ArgvExecFn, ExecFn, TmuxExecOptions } from "./tmux.js";
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 // exec's 1 MiB default holds about a dozen 1000-line panes; a batched capture chains 24 (#161). A bound, not an allocation.
-export const TMUX_MAX_BUFFER = 64 * 1024 * 1024;
+export const TMUX_MAX_BUFFER: number = 64 * 1024 * 1024;
 
 /** Node's own exec timeout for one call: the child is SIGKILLed when it passes (a hung tmux ignores nothing gentler reliably).
  *  No options, or no positive bound, adds nothing, so every other call is unchanged. On the shell-string path the kill reaches the

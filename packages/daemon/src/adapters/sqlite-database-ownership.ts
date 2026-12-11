@@ -42,7 +42,7 @@ function fileIdentity(file: string, follow: boolean): DatabaseIdentity | null {
 }
 
 /** The one host/user lock root. It comes from the account database, not HOME or any XDG/TMP environment setting. */
-export function databaseOwnershipRoot(root = path.join(os.userInfo().homedir, ".local", "state", "openrig", "db-owner")): string {
+export function databaseOwnershipRoot(root: string = path.join(os.userInfo().homedir, ".local", "state", "openrig", "db-owner")): string {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const st = fs.lstatSync(root);
   if (!st.isDirectory() || st.isSymbolicLink() || st.uid !== process.getuid?.() || (st.mode & 0o022) !== 0) {

@@ -6,7 +6,7 @@ import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
 /** Only these edge kinds constrain launch order (restore plan). */
-export const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
+export const LAUNCH_DEPENDENCY_KINDS: Set<string> = new Set(["delegates_to", "spawned_by"]);
 
 /** The seat that must launch first and the one that waits, for an edge that constrains launch order; null for a record-only kind.
  *  delegates_to: the source launches before the target. spawned_by: the target (the parent) launches before the source (the child).

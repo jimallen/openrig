@@ -1102,7 +1102,7 @@ function promptAnswerStaged(pane: string | null, answer: string, runtime: string
 
 export const HANDED_TO_PUMP = "handed_to_pump";
 /** One limit, the held-message quota's: a row is stored, and a pumped one is retried until it arrives. */
-export const MESSAGE_MAX_BYTES = 1024 * 1024;
+export const MESSAGE_MAX_BYTES: number = 1024 * 1024;
 
 /** `!cmd` runs in a Codex composer with no hook (s0 M7), so no gate records it and each resend would run it again. It stays a single send. */
 function startsLikeShellEscape(text: string): boolean {
@@ -1783,10 +1783,10 @@ export class SessionTransport {
     return targets;
   }
 
-  deliveryTarget(sessionName: SessionName) { return this.tmuxAdapter.deliveryGuard?.maybeTarget(sessionName) ?? null; }
+  deliveryTarget(sessionName: SessionName): GuardTarget | null { return this.tmuxAdapter.deliveryGuard?.maybeTarget(sessionName) ?? null; }
 
   /** A compaction command must remain bound to the node it was prepared for. */
-  compactionTargetNode(sessionName: string) {
+  compactionTargetNode(sessionName: string): NodeId | null {
     try {
       const target = targetNodeAtAdmission(this.outboxPorts.seatDirectory, sessionName);
       return target.kind === "node" ? target.nodeId : null;
@@ -1796,12 +1796,12 @@ export class SessionTransport {
     }
   }
 
-  get deliveryGuard() { return this.tmuxAdapter.deliveryGuard; }
+  get deliveryGuard(): SeatDeliveryGuard | undefined { return this.tmuxAdapter.deliveryGuard; }
 
   /** Absent: the pump is off. A consumer that must follow a message past `send` (S4) reads it here, as it reads the guard. */
   get messageHandOff(): MessageHandOff | undefined { return this.tmuxAdapter.messageHandOff; }
 
-  retentionTarget(sessionName: SessionName) {
+  retentionTarget(sessionName: SessionName): GuardTarget | null {
     const guard = this.tmuxAdapter.deliveryGuard;
     const target = guard?.maybeTarget(sessionName);
     if (!guard || !target) return null;

@@ -31,7 +31,7 @@ import nodePath from "node:path";
 import { parsePiModelsJson } from "./pi-readiness.js";
 import { normalizePiModelOverrides, type PiModelOverrides } from "./pi-runner-protocol.js";
 
-export const PI_MODELS_JSON_MAX_BYTES = 1024 * 1024;
+export const PI_MODELS_JSON_MAX_BYTES: number = 1024 * 1024;
 
 /** The subset of node:fs this module uses, injectable so a failure mid-write can be tested without a broken disk. */
 export interface PiModelOverridesFs {

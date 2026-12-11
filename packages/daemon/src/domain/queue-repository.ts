@@ -68,7 +68,7 @@ export type { QueueState };
  *  state (done/handed-off/canceled/denied/failed) means the block will never lift. This is DISTINCT
  *  from the archiver's TERMINAL_QUEUE_STATES (done/handed-off) — a narrower concept — so it is named
  *  separately and derived from QUEUE_STATES (the `satisfies` guard fails if a state is removed). */
-export const ACTIVE_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const satisfies readonly QueueState[];
+export const ACTIVE_QUEUE_STATES: readonly ["pending", "in-progress", "blocked"] = ["pending", "in-progress", "blocked"] as const satisfies readonly QueueState[];
 export function isBlockerLive(state: string): boolean {
   return (ACTIVE_QUEUE_STATES as readonly string[]).includes(state);
 }

@@ -233,7 +233,7 @@ export function freshStartUnsupportedRefusal(runtime: string, logicalId: Logical
   };
 }
 
-export const NO_RECORDED_SOURCE_WARNING = "This rig records no spec source (it was created before OpenRig recorded one, or not from a spec file), "
+export const NO_RECORDED_SOURCE_WARNING: string = "This rig records no spec source (it was created before OpenRig recorded one, or not from a spec file), "
   + "so this fresh launch replays the startup files saved at the seat's last successful launch. To pick up spec changes, create the rig again from its spec.";
 
 /** OF-32: a seat its rig's spec does not declare (added later with `rig add`, or dropped from the spec). */

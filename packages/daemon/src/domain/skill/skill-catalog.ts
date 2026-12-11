@@ -328,7 +328,7 @@ function scanCatalog(catalogRoot: string, reads: CatalogRepositoryReads, tree: C
 }
 
 /** What to do about an unprotected catalog root (workspaces-n31), in rig doctor's words for spec folders. */
-export const CATALOG_ROOT_FIX = "Remove group and other write access from each folder named (chmod go-w <folder>), and keep the catalog in folders"
+export const CATALOG_ROOT_FIX: string = "Remove group and other write access from each folder named (chmod go-w <folder>), and keep the catalog in folders"
   + " owned by you or root; or point skills.root (OPENRIG_SKILLS_ROOT) back at the default under the OpenRig home.";
 
 /**

@@ -92,4 +92,4 @@ export class HeldSends {
 }
 
 /** The daemon's one registry: several HcInput instances exist (the adapter, the terminal websocket) and a verify must see any hold. */
-export const sharedHeldSends = new HeldSends();
+export const sharedHeldSends: HeldSends = new HeldSends();

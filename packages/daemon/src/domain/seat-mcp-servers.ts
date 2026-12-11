@@ -113,7 +113,7 @@ export function writeSeatMcpSelection(storage: SeatMcpStorage, nodeId: NodeId, n
   return storage.writeColumn(nodeId, value);
 }
 
-export const declarationSha256 = (declaration: Record<string, unknown>) =>
+export const declarationSha256 = (declaration: Record<string, unknown>): string =>
   createHash("sha256").update(JSON.stringify(declaration)).digest("hex");
 
 export type DeclaredServerRead =

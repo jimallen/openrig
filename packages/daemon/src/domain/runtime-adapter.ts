@@ -96,7 +96,7 @@ export interface ReadinessResult {
   code?: string;
 }
 
-export const ATTENTION_REQUIRED_READINESS_CODES = new Set([
+export const ATTENTION_REQUIRED_READINESS_CODES: Set<string> = new Set([
   "claude_chrome_intro",
   "trust_gate",
   "hook_trust_gate",

@@ -51,13 +51,13 @@ export const RIG_WORKTREES_DIR = ".rig-worktrees";
 export const SWEEP_FIELD_MAX = 240;
 /** Age floor for the safety snapshot and the suggested gc dry run. */
 const SWEEP_GC_OLDER_THAN_HOURS = 24;
-export const SWEEP_GC_OLDER_THAN = `${SWEEP_GC_OLDER_THAN_HOURS}h`;
-export const SWEEP_GC_OLDER_THAN_MS = SWEEP_GC_OLDER_THAN_HOURS * 60 * 60 * 1000;
+export const SWEEP_GC_OLDER_THAN: `${typeof SWEEP_GC_OLDER_THAN_HOURS}h` = `${SWEEP_GC_OLDER_THAN_HOURS}h`;
+export const SWEEP_GC_OLDER_THAN_MS: number = SWEEP_GC_OLDER_THAN_HOURS * 60 * 60 * 1000;
 /** The notice's one line on its gc rows (workspaces-2kk9 U2): what gc's dry run reports, how to remove, and which branch it judges against.
  *  Every claim is gc's own behaviour (packages/cli/src/worktree-gc.ts): REMOVE/KEEP labels with a reason under each KEEP only, a run that reads
  *  every tree afresh (so a removal run re-checks, never replays the preview), `git worktree remove` never --force, no branch deleted
  *  (verify-qa2 F1 and F2, measured on the installed gc). */
-export const SWEEP_GC_NOTE = "Each `rig worktree gc ... --dry-run` command marks its repo's trees REMOVE or KEEP, with the reason for each KEEP, and removes nothing. "
+export const SWEEP_GC_NOTE: string = "Each `rig worktree gc ... --dry-run` command marks its repo's trees REMOVE or KEEP, with the reason for each KEEP, and removes nothing. "
   + "The same command without --dry-run checks every tree again and removes those it then finds removable (git worktree remove, never --force; their branches stay). "
   + "Its --into names the configured repository integration branch, or origin/HEAD when none is configured.";
 /** The most rows one notice lists; the rest are counted. */

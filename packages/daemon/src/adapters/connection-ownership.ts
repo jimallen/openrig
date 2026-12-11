@@ -145,7 +145,7 @@ export function checkedLsofOutput(result: { error?: Error; status: number | null
 /** macOS's own lsof, by its fixed path: a seat's PATH may lack /usr/sbin or name another lsof (workspaces-clkz). */
 export const DARWIN_LSOF = "/usr/sbin/lsof";
 
-export const localConnectionOwnership = connectionOwnership({
+export const localConnectionOwnership: ConnectionOwnership = connectionOwnership({
   platform: process.platform,
   uid: () => process.getuid?.(),
   readTable: (path) => readFileSync(path, "utf8"),

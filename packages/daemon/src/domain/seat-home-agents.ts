@@ -31,7 +31,7 @@ export function assertNoSymlinkedAncestors(
   ops: Pick<SeatHomeAgentsFsOps, "lstat">,
   targetPath: string,
   stopAtRoot?: string,
-  maxDepth = stopAtRoot ? 8 : 2,
+  maxDepth: number = stopAtRoot ? 8 : 2,
 ): SeatHomeAgentsResult {
   const stop = stopAtRoot ? nodePath.resolve(stopAtRoot) : null;
   let current = nodePath.resolve(nodePath.dirname(targetPath));

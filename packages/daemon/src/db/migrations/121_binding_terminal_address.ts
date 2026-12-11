@@ -45,7 +45,7 @@ export const bindingTerminalAddressSchema: Migration = {
 };
 
 /** The reverse, as one script. Runs in a transaction (see `reverseBindingTerminalAddress`; by hand: `BEGIN; ...; COMMIT;`). */
-export const BINDING_TERMINAL_ADDRESS_REVERSE_SQL = `
+export const BINDING_TERMINAL_ADDRESS_REVERSE_SQL: string = `
 UPDATE bindings
   SET tmux_pane = CASE WHEN terminal_address IS NULL THEN pre_hc_tmux_pane ELSE NULL END,
       attachment_type = 'tmux'

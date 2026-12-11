@@ -158,7 +158,7 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
 // subscription window is ever turned into dollars.
 
 /** A Claude estimate older than this reads stale (it stays shown, as history). Matches context freshness. */
-export const COST_STALE_AFTER_MS = 10 * 60_000;
+export const COST_STALE_AFTER_MS: number = 10 * 60_000;
 
 export const CODEX_NO_COST_NOTE = "no cost reported by the inspected method (Codex token_count events carry tokens only)";
 

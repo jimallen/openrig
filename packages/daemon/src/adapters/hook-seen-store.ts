@@ -21,7 +21,7 @@ import { promptMarkers as markersOfPrompt, seatMarkerKey, type SeatMarker } from
 
 export { SEEN_RETENTION_MS, type SeenRetentionPolicy };
 
-export const SEEN_RECORD_NAME = /^[a-f0-9]{64}$/;
+export const SEEN_RECORD_NAME: RegExp = /^[a-f0-9]{64}$/;
 
 export interface SeenRecord {
   id: string;
@@ -391,12 +391,12 @@ export function reconcileSeen(input: {
 /** The inbox's view of a seat's gate. `processAlive` answers for a pid; a recycled pid only delays a clear, which is the safe way round. */
 export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean, retention?: SeenRetentionPolicy) {
   return {
-    reconcile: (seat: string, transcripts: Array<string | null>) =>
+    reconcile: (seat: string, transcripts: Array<string | null>): SeenReconcile =>
       reconcileSeen({ store, seat, transcripts, processAlive, ...(retention ? { retention } : {}) }),
     seenBy: (seat: string, marker: SeatMarker) => {
       const read = store.read(seat, marker);
       return read.kind === "seen" ? { agentPid: read.record.agentPid, durable: read.record.durable } : null;
     },
-    markReceived: (seat: string, marker: SeatMarker) => store.markReceived(seat, marker),
+    markReceived: (seat: string, marker: SeatMarker): void => store.markReceived(seat, marker),
   };
 }

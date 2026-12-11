@@ -20,7 +20,7 @@ export type QueueState = (typeof QUEUE_STATES)[number];
  *  `['done','handed-off']` is the full terminal set — workflow step closures exit
  *  `handoff -> state=handed-off`, the highest-volume terminal class. The `satisfies`
  *  clause is the compile guard: removing a state from QUEUE_STATES fails here. */
-export const TERMINAL_QUEUE_STATES = ["done", "handed-off"] as const satisfies readonly QueueState[];
+export const TERMINAL_QUEUE_STATES: readonly ["done", "handed-off"] = ["done", "handed-off"] as const satisfies readonly QueueState[];
 export function isTerminalState(state: string): boolean {
   return (TERMINAL_QUEUE_STATES as readonly string[]).includes(state);
 }

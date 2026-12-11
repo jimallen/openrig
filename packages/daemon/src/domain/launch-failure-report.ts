@@ -20,7 +20,7 @@ import { redactTranscriptContent } from "./transcript-redaction.js";
 /** workspaces-sgoa: what a launch whose staged script was still there at the failure may be waiting on. Only "not yet" is known:
  *  a slow startup can still run the pending line later, so the text never says it will not run and never says only "launch
  *  again", which could start the seat twice (CoS ruling after verify-qa's review). */
-export const LAUNCH_LINE_PENDING = "the shell had not run the launch line when readiness timed out; its startup may be slow or "
+export const LAUNCH_LINE_PENDING: string = "the shell had not run the launch line when readiness timed out; its startup may be slow or "
   + "waiting on the terminal (an update or [y/n] prompt). Look at the pane before launching again: a pending line can still run";
 
 /** The durable suffix when the pane showed something but no runner ERROR line: the tail is withheld from every store. */

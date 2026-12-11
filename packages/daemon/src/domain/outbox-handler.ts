@@ -159,7 +159,7 @@ function labelForHcSend(res: { ok: boolean; verified?: boolean; outcome?: string
 }
 
 /** How a row's message is carried and what a repeat of it costs (design part 2, "Content versus nudge"). */
-export const SEAT_MESSAGE_CLASSES = ["content", "nudge", "lifecycle", "command"] as const satisfies readonly SeatMessageClass[];
+export const SEAT_MESSAGE_CLASSES: readonly ["content", "nudge", "lifecycle", "command"] = ["content", "nudge", "lifecycle", "command"] as const satisfies readonly SeatMessageClass[];
 export type { SeatMessageClass, SeatMessageLane };
 
 /** A message's own state (migration 122). Separate from `delivery_state`, whose vocabulary an older build must be able to read. */

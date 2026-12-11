@@ -26,7 +26,7 @@ export function isRetiredRuntime(value: unknown): boolean {
 }
 
 /** The runtimes of a vendor's own CLI: native resume, process lineage, effort, skill projection and agent images apply to these. */
-export const NATIVE_RUNTIMES = ["claude-code", "codex"] as const satisfies readonly Runtime[];
+export const NATIVE_RUNTIMES: readonly ["claude-code", "codex"] = ["claude-code", "codex"] as const satisfies readonly Runtime[];
 export type NativeRuntime = (typeof NATIVE_RUNTIMES)[number];
 
 export function isNativeRuntime(value: unknown): value is NativeRuntime {
@@ -34,11 +34,11 @@ export function isNativeRuntime(value: unknown): value is NativeRuntime {
 }
 
 /** The runtimes the daemon hosts through its own runner (pi-runner), not a vendor CLI. */
-export const RUNNER_RUNTIMES = ["pi"] as const satisfies readonly Runtime[];
+export const RUNNER_RUNTIMES: readonly ["pi"] = ["pi"] as const satisfies readonly Runtime[];
 export type RunnerRuntime = (typeof RUNNER_RUNTIMES)[number];
 
 /** The runtimes that run as a CLI program in a pane and keep a skills home: the native pair and Pi. */
-export const SKILL_RUNTIMES = [...NATIVE_RUNTIMES, "pi", "agy"] as const satisfies readonly Runtime[];
+export const SKILL_RUNTIMES: readonly [...typeof NATIVE_RUNTIMES, "pi", "agy"] = [...NATIVE_RUNTIMES, "pi", "agy"] as const satisfies readonly Runtime[];
 export type SkillRuntime = (typeof SKILL_RUNTIMES)[number];
 
 export function isSkillRuntime(value: unknown): value is SkillRuntime {

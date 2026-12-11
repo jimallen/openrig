@@ -5,7 +5,7 @@ import path from "node:path";
 
 /** Single-path OpenRig env vars. List-valued vars (…_ROOTS, …_ALLOWLIST) are
  * deliberately excluded: their separator syntax is not ours to rewrite. */
-export const SINGLE_PATH_ENV = /^(?:OPENRIG|RIGGED)_(?:[A-Z0-9_]*_)?(?:HOME|DB|ROOT|PATH|DIR|FILE|SOCKET)$/;
+export const SINGLE_PATH_ENV: RegExp = /^(?:OPENRIG|RIGGED)_(?:[A-Z0-9_]*_)?(?:HOME|DB|ROOT|PATH|DIR|FILE|SOCKET)$/;
 
 /** workspaces-5nd1: names SINGLE_PATH_ENV matches by their suffix that hold no path, so they are never rebased.
  *  OPENRIG_TRANSPORT_CODEX_SOCKET is the boolean `transport.codex_socket`; rebased, `true` became `<cwd>/true` and was rejected.

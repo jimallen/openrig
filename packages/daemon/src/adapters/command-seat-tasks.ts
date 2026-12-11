@@ -17,7 +17,7 @@ import type { SeatTasksCommandSetting } from "../domain/seat-tasks/seat-tasks-co
 export { parseSeatTasksCommand, type SeatTasksCommandSetting } from "../domain/seat-tasks/seat-tasks-command.js";
 
 export const SEAT_TASKS_TIMEOUT_MS = 10_000;
-export const SEAT_TASKS_MAX_OUTPUT_BYTES = 64 * 1024;
+export const SEAT_TASKS_MAX_OUTPUT_BYTES: number = 64 * 1024;
 const STOP_GRACE_MS = 1_000;
 
 export interface CommandSeatTasksOptions {

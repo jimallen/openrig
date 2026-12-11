@@ -16,7 +16,7 @@ export const HC_TESTED_VERSIONS = ["0.1.16", "0.1.17", "0.1.18", "0.1.22"] as co
 
 /** The newest tested release: the one install hints and fixes name ("Install hc ${HC_TESTED_VERSION}"), and the minor line the
  *  rule accepts. */
-export const HC_TESTED_VERSION = HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1]!;
+export const HC_TESTED_VERSION: (typeof HC_TESTED_VERSIONS)[number] = HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1]!;
 
 /** The tested set as prose for messages: "0.1.16, 0.1.17, 0.1.18 and 0.1.22". */
 const TESTED_SET_TEXT = `${HC_TESTED_VERSIONS.slice(0, -1).join(", ")} and ${HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1]}`;

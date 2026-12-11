@@ -51,7 +51,7 @@ import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
  * timer waits for the handover's lifecycle lease, so one that started during the wait would hold the seat's pass until the lease ends, and
  * then type a packet the handover has already cancelled. So a gated seat gets the one attempt `accept` starts, under this lease.
  */
-export const HANDOVER_PACKET_WAIT_MS = PUMP_PAUSE_RECHECK_MS - 3_000;
+export const HANDOVER_PACKET_WAIT_MS: number = PUMP_PAUSE_RECHECK_MS - 3_000;
 const HANDOVER_PACKET_SENDER = "handover@system";
 
 type PacketKind = "restore" | "rebuild" | `startup-${string}`;

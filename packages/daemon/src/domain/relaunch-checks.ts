@@ -23,7 +23,7 @@ import type { LogicalId } from "./logical-id.js";
  * (75, 2026-11-21). A file written longer than this before the launch no longer sets the hand-over time unless the operator passes it as
  * --hand-over-since; the launch names it instead (CoS decision, 2026-11-22).
  */
-export const HANDOVER_FILE_REACH_MS = 24 * 60 * 60 * 1000;
+export const HANDOVER_FILE_REACH_MS: number = 24 * 60 * 60 * 1000;
 
 /** True when a handover file written at `writtenAt` is too old to set the hand-over time of a launch that began at `launchBeganAt`. */
 export function handoverFileBeyondReach(writtenAt: string, launchBeganAt: string): boolean {

@@ -26,7 +26,7 @@ import { createNodeHostEnvironment } from "./node-host-environment.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 
 /** Per-probe deadline shared with the restore orchestrator. */
-export const RESTORE_CHECK_PROBE_TIMEOUT_MS = SESSION_LIVENESS_DEADLINE_MS;
+export const RESTORE_CHECK_PROBE_TIMEOUT_MS: typeof SESSION_LIVENESS_DEADLINE_MS = SESSION_LIVENESS_DEADLINE_MS;
 
 /**
  * OPR.0.4.3.22 — build a RestoreCheckService wired to the live daemon

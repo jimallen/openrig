@@ -6,7 +6,7 @@
 /** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
  *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
  *  about 15 times that table. Past it the read fails with ProcessTableTooLargeError, never a silent truncation. */
-export const PROCESS_TABLE_MAX_BYTES = 256 * 1024 * 1024;
+export const PROCESS_TABLE_MAX_BYTES: number = 256 * 1024 * 1024;
 
 /** The longest one process-table read may take before `ps` is killed and the read fails (workspaces-o9o.67 review: a hung
  *  `ps` left every caller pending). The native inbox's listers already used this bound. */

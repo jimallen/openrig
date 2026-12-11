@@ -62,7 +62,7 @@ const STARTUP_SUBMIT_SETTLE_LOOKS = 25;
  * How long one piece of startup text may take to reach the seat's gate. Each waits for the last, and a gate records a text only when the agent takes
  * it, so this covers the first turn the text before it started. A guess until M7 is measured on real agents.
  */
-export const STARTUP_TEXT_WAIT_MS = 5 * 60_000;
+export const STARTUP_TEXT_WAIT_MS: number = 5 * 60_000;
 /** Inside that wait, how often the row is read, a pass is made under this startup's lease, and a staged paste is looked for. */
 const STARTUP_TEXT_LOOK_MS = 500;
 const STARTUP_TEXT_SENDER = "startup@system";

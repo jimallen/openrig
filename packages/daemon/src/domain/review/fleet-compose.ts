@@ -46,7 +46,7 @@ import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
  *  (20%) for union/serialization, transport and scheduling after fan-out;
  *  remote waits share the remaining four seconds, INCLUDING elapsed local
  *  work. This margin is not a guarantee under synchronous/event-loop stalls. */
-export const FLEET_READ_TIMEOUT_MS = 5_000 - 1_000;
+export const FLEET_READ_TIMEOUT_MS: number = 5_000 - 1_000;
 
 /** Fixed fan-out cap — a poll across a handful of hosts (the shipped
  *  aggregator's v1 posture; adaptive throttling out of scope). */

@@ -7,8 +7,9 @@ export {
 
 // workspaces-n31: the catalog root's path judge, so a CLI command (and its tests) can pass the one a loadout judges with.
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
+import type { NodePathJudgeIo } from "./adapters/node-path-judge-io.js";
 /** The real file system, with the fixed temp roots only: what a CLI command passes (the daemon builds its own with the host's temp directory). */
-export const NODE_PATH_JUDGE_IO = nodePathJudgeIo(null);
+export const NODE_PATH_JUDGE_IO: NodePathJudgeIo = nodePathJudgeIo(null);
 export type { PathJudgeIo } from "./domain/provider/codex/codex-mcp-servers.js";
 
 // workspaces-7c2: the catalog git judgement's reads, for the CLI's loadout commands to pass (the domain has no default in production).

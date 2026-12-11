@@ -8,7 +8,7 @@ import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/cod
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 
-export const CATALOG_GIT_FIX = "Remove group and other write access in the catalog's git directory and every folder above it (chmod -R go-w <git directory>),"
+export const CATALOG_GIT_FIX: string = "Remove group and other write access in the catalog's git directory and every folder above it (chmod -R go-w <git directory>),"
   + " keep them owned by you or root, and remove any link inside it; the same for an object store it borrows (objects/info/alternates).";
 
 /** Where the catalog's git directory is, as git itself resolves it (a linked worktree's `gitdir:` file, GIT_DIR and the like

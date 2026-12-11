@@ -36,7 +36,7 @@ import type { QitemId } from "../qitem-id.js";
  * nothing on the happy path (quiet skips are not even recorded in
  * watchdog history).
  */
-export const WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS = 15 * 60;
+export const WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS: number = 15 * 60;
 
 export function buildKeepaliveSpecYaml(instanceId: string, targetSession: string, packetId?: QitemId): string {
   return [

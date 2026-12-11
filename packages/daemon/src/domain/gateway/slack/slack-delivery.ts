@@ -90,7 +90,7 @@ export interface SubsystemSlackDeliveryOpts {
 
 const LOCAL_IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 /** Well under Slack's 1 GB per-file limit, and bounded for a daemon that holds the bytes in memory. */
-export const LOCAL_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
+export const LOCAL_ATTACHMENT_MAX_BYTES: number = 50 * 1024 * 1024;
 export type LocalAttachment = { bytes: Uint8Array; filename: string } | { skipped: string };
 const TRANSPORT_FAILURE_RECEIPT_PREFIX = "::transport-failure-receipt::";
 /** #192: `<decisionId>::channel::<channel>` in the attempted store = the channel this post's first

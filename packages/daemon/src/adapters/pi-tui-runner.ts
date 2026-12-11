@@ -188,7 +188,7 @@ export function piTuiActivityLogPath(seatRoot: string): string {
   return nodePath.join(seatRoot, PI_TUI_ACTIVITY_LOG_FILENAME);
 }
 
-export const PI_TUI_ACTIVITY_READ_WINDOW_BYTES = 256 * 1024;
+export const PI_TUI_ACTIVITY_READ_WINDOW_BYTES: number = 256 * 1024;
 const MAX_PI_TUI_ACTIVITY_SYNC_BYTES = 4 * 1024 * 1024;
 
 export interface PiTuiActivitySyncState {

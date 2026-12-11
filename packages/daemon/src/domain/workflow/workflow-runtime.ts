@@ -82,6 +82,7 @@ import { compileProjectLifecycle, type LifecycleCompilation } from "../project-l
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../workspace-repository.js";
 import { compareStoredInstants, instantOf, storedInstantMs } from "../time-values.js";
+import type { GraphReconciliation } from "./workflow-reconciliation.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -287,7 +288,7 @@ export class WorkflowRuntime {
     });
   }
 
-  inspectGraph(instanceId: string) { return inspectGraph(this.instanceStore, instanceId, this.specCache, this.lifecycleFiles); }
+  inspectGraph(instanceId: string): GraphReconciliation { return inspectGraph(this.instanceStore, instanceId, this.specCache, this.lifecycleFiles); }
   recoverOperation(key: string) { return recoverGraphOperation(this.instanceStore, key); }
   reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles); }
 
@@ -323,7 +324,7 @@ export class WorkflowRuntime {
 
   /** The instance's exception items. A damaged item is MARKED (`unreadable: [columns]`, nothing else read from it), never left
    * out: a listing that drops it reads as "no such obligation" (OF-159). */
-  exceptionObligations(instanceId: string) {
+  exceptionObligations(instanceId: string): ExceptionObligation[] {
     const instanceTag = `instance:${instanceId}`;
     const inspectCommand = (qitemId: QitemId) => "rig queue show " + qitemId + " --full --json";
     const entries: Array<{ tsCreated: string; qitemId: QitemId; entry: ExceptionObligation }> = [];

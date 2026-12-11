@@ -19,7 +19,7 @@ import { instantOf, storedInstantOf, type Instant, type StoredTime } from "./tim
 import type { SessionName } from "./session-name.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
-export const QUESTION_WAIT_MAX_BODY_BYTES = 64 * 1024;
+export const QUESTION_WAIT_MAX_BODY_BYTES: number = 64 * 1024;
 
 export type SeatQuestionState = "waiting" | "held" | "answered_auto" | "confirmed_auto" | "answered_human" | "abandoned";
 
@@ -101,7 +101,7 @@ export function turnEndAbandons(rawEvent: string | null, asksFromCode: () => boo
 }
 
 /** What a questionKey looks like on the wire; anything else is taken as no key. */
-export const QUESTION_KEY_PATTERN = /^[0-9a-f]{32}$/;
+export const QUESTION_KEY_PATTERN: RegExp = /^[0-9a-f]{32}$/;
 
 export interface SeatQuestionRow {
   id: string;

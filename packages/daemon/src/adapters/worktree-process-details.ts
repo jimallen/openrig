@@ -4,7 +4,7 @@ import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 
 /** Where macOS/Linux keep `ps`. Matches darwin-lsof-cwds.ts SYSTEM_PATH. */
 export const PROCESS_DETAILS_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
-export const PROCESS_DETAILS_MAX_BYTES = 64 * 1024 * 1024;
+export const PROCESS_DETAILS_MAX_BYTES: number = 64 * 1024 * 1024;
 /** Bounded timeout matching darwin-lsof-cwds.ts COMMAND_TIMEOUT_MS (15 s + SIGKILL). */
 export const PROCESS_DETAILS_TIMEOUT_MS = 15_000;
 

@@ -43,7 +43,7 @@ export type SimctlExec = (args: string[]) => Promise<string>;
 
 export const SIMULATOR_SIZE_CAP_DEFAULT_GB = 20;
 /** 1 GB = 1024^3 bytes. */
-export const BYTES_PER_GB = 1024 ** 3;
+export const BYTES_PER_GB: number = 1024 ** 3;
 /** The reserved name of the kernel rig (project-rig.ts reserves it). */
 const KERNEL_RIG_NAME = "kernel";
 const UDID_SRC = "[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}";
@@ -57,7 +57,7 @@ interface Claims {
   /** Why the claims could not be read (the sweep then erases nothing), or null. */
   unreadable: string | null;
 }
-export const SIMULATOR_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
+export const SIMULATOR_SWEEP_INTERVAL_MS: number = 10 * 60 * 1000;
 
 export type SimulatorEraseReason = "seat_removed" | "rig_deleted" | "over_size_cap";
 

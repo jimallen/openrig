@@ -26,8 +26,8 @@ export { ProbeTimeoutError };
  * running, as execCommand leaves it.
  */
 export function boundedProbeExec(
-  timeoutMs = RUNTIME_PROBE_TIMEOUT_MS,
-  graceMs = PROBE_GRACE_MS,
+  timeoutMs: number = RUNTIME_PROBE_TIMEOUT_MS,
+  graceMs: number = PROBE_GRACE_MS,
   deps: { stopGroup?: typeof stopGroup } = {},
 ): ExecFn {
   const endGroup = deps.stopGroup ?? stopGroup;

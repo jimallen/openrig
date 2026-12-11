@@ -28,7 +28,7 @@ import type { Instant, StoredTime } from "../time-values.js";
 
 export type OperatorContextMode = "sleep" | "desk" | "mobile" | "away" | "focus" | "debug" | "human-led" | "delegated";
 
-export const OPERATOR_CONTEXT_MODES = [
+export const OPERATOR_CONTEXT_MODES: readonly ["sleep", "desk", "mobile", "away", "focus", "debug", "human-led", "delegated"] = [
   "sleep",
   "desk",
   "mobile",
@@ -46,7 +46,7 @@ export const OPERATOR_CONTEXT_MODES = [
  */
 export type OperatorContextScope = "global_host" | "rig" | "project" | "mission" | "workstream" | "qitem";
 
-export const OPERATOR_CONTEXT_SCOPES = [
+export const OPERATOR_CONTEXT_SCOPES: readonly ["global_host", "rig", "project", "mission", "workstream", "qitem"] = [
   "global_host",
   "rig",
   "project",
@@ -115,7 +115,7 @@ export type PermissionPromptPosture =
   | "batch_for_human"
   | "do_not_prompt_unless_blocked";
 
-export const SAFE_PERMISSION_PROMPT_POSTURES = [
+export const SAFE_PERMISSION_PROMPT_POSTURES: readonly ["normal", "batch_for_human", "do_not_prompt_unless_blocked"] = [
   "normal",
   "batch_for_human",
   "do_not_prompt_unless_blocked",
@@ -143,7 +143,7 @@ export type ExpiryOrStaleRule =
   | "re_confirm_on_day_boundary"
   | "re_confirm_on_observed_conflict";
 
-export const STALE_RULES = [
+export const STALE_RULES: readonly ["none", "re_confirm_on_long_gap", "re_confirm_on_day_boundary", "re_confirm_on_observed_conflict"] = [
   "none",
   "re_confirm_on_long_gap",
   "re_confirm_on_day_boundary",

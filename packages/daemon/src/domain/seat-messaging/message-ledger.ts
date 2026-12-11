@@ -127,7 +127,7 @@ export class MessageLedger {
   }
 
   /** Read an admitted row when this ledger has durable storage. */
-  recorded(id: string) { return this.hasTable ? this.outbox.getById(id) : undefined; }
+  recorded(id: string): OutboxEntry | null | undefined { return this.hasTable ? this.outbox.getById(id) : undefined; }
 
   /** A known no-write ambiguity leaves an admitted node's message open, never a possibly landed write. */
   retainAmbiguous(id: string, result: AttemptResult, ambiguous: boolean): boolean {

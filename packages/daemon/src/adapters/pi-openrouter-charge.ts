@@ -37,7 +37,7 @@ export interface ChargeLookupIo {
 }
 
 /** The largest generation reply read; a larger one is an explicit "unavailable", never parsed. */
-export const OPENROUTER_REPLY_LIMIT_BYTES = 64 * 1024;
+export const OPENROUTER_REPLY_LIMIT_BYTES: number = 64 * 1024;
 
 /** Replace any string that contains `secret` (anywhere in the reply) with null, so a reply that reflects the key
  *  can never be stored or shown. */
@@ -58,7 +58,7 @@ export function openRouterGenerationFetcher(
   key: () => string | undefined,
   fetchImpl: typeof fetch | undefined = typeof fetch === "function" ? fetch : undefined,
   timeoutMs = 5000,
-  limitBytes = OPENROUTER_REPLY_LIMIT_BYTES,
+  limitBytes: number = OPENROUTER_REPLY_LIMIT_BYTES,
 ): (generationId: string) => Promise<GenerationReply> {
   return async (generationId) => {
     const apiKey = key()?.trim();

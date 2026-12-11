@@ -29,7 +29,7 @@ import type { NodeId } from "./node-id.js";
 /** OPR.0.4.3.20 FR-6 — a present token whose last verification is older than this
  *  is surfaced as `stale` (age-based staleness — the "stale while running" signal
  *  that needs no probe). DELIVERY DEFAULT; pm confirms the exact value. */
-export const RESUME_FRESHNESS_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
+export const RESUME_FRESHNESS_THRESHOLD_MS: number = 60 * 60 * 1000; // 1 hour
 
 /** The plan's words for a resumable seat whose saved session has no token (the `no_token` gate). Unchanged from before OF-44. */
 export const PLAN_NO_TOKEN_REASON = "Prior occupant has no usable native resume identity. No session will be started without a fresh-start decision.";

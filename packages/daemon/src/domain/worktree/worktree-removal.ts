@@ -78,7 +78,7 @@ const PYTHON_VERSION_SEGMENT = /^python\d+\.\d+t?$/;
 const PYTHON_PACKAGES_SEGMENTS = new Set(["site-packages", "dist-packages"]);
 const DOTENV_BASENAME = [/^\.env($|\.|rc$)/, /\.env$/];
 /** PEP 376 installed-distribution metadata directory basename inside a Python `site-packages`/`dist-packages` root. */
-export const PYTHON_DIST_INFO_DIR = /^[A-Za-z0-9][A-Za-z0-9._-]*\.dist-info$/;
+export const PYTHON_DIST_INFO_DIR: RegExp = /^[A-Za-z0-9][A-Za-z0-9._-]*\.dist-info$/;
 
 function isDotEnvBasename(name: string): boolean {
   const lower = name.toLowerCase();

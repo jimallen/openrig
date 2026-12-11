@@ -67,7 +67,7 @@ export type BindPlanResult = { ok: true; plan: BindPlan } | { ok: false; reason:
 
 /** Why a daemon with no tailnet address has no listener yet (D6). */
 /** Why a default bind has no listener: the one D6 wording, shared with the clients' endpoint rule (daemon-endpoint.ts). */
-export const WAITING_FOR_TAILNET_REASON = NO_TAILNET_ADDRESS_REASON;
+export const WAITING_FOR_TAILNET_REASON: typeof NO_TAILNET_ADDRESS_REASON = NO_TAILNET_ADDRESS_REASON;
 
 export function resolveBindPlan(input: BindPlanInput): BindPlanResult {
   const bindHost = input.bindHostEnv?.trim() || undefined;

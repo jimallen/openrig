@@ -20,8 +20,8 @@ import type { SeatMessages } from "./message-store.js";
  * - If the held seat IS the rig Chief of Staff (or the rig has no Chief of Staff), escalate to the local human
  *   inbox fallback instead of sending a notice into the held seat's own queue.
  */
-export const RUNNER_HELD_FIRST_ESCALATION_MS = MESSAGE_STUCK_AFTER_MS;
-export const RUNNER_HELD_SECOND_ESCALATION_MS = 60 * 60 * 1000;
+export const RUNNER_HELD_FIRST_ESCALATION_MS: number = MESSAGE_STUCK_AFTER_MS;
+export const RUNNER_HELD_SECOND_ESCALATION_MS: number = 60 * 60 * 1000;
 
 export type RunnerHeldEscalationStage = 1 | 2;
 

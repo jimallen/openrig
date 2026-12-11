@@ -103,7 +103,7 @@ export class MessagePump {
     return { id: messageId(accepted.id), supersession: accepted.supersession };
   }
 
-  targetAtAdmission(seat: string) { return targetNodeAtAdmission(this.deps.directory, seat); }
+  targetAtAdmission(seat: string): TargetNode { return targetNodeAtAdmission(this.deps.directory, seat); }
 
   /** Waits up to `waitMs` for the message to end, then says where it stands. `open` is not a failure: the pump goes on. */
   async awaitReceived(id: MessageId, waitMs: number): Promise<MessageOutcome> {

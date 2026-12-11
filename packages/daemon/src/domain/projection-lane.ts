@@ -30,4 +30,4 @@ class ProjectionLane {
 
 // Process-local singleton — owned by this module; no wiring/DI change, so the
 // route files import it directly and the (frozen) test fixture wiring is untouched.
-export const projectionLane = new ProjectionLane();
+export const projectionLane: ProjectionLane = new ProjectionLane();

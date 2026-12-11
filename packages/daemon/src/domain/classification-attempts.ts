@@ -49,9 +49,9 @@ const TERMINAL: readonly AttemptStatus[] = ["abstained", "written", "exhausted"]
  * All are constructor options; tests inject time instead of sleeping.
  */
 export const DEFAULT_RETRY_BUDGET = 3;
-export const DEFAULT_BASE_BACKOFF_MS = 5 * 60 * 1000;
-export const DEFAULT_MAX_BACKOFF_MS = 60 * 60 * 1000;
-export const DEFAULT_IN_FLIGHT_TIMEOUT_MS = 15 * 60 * 1000;
+export const DEFAULT_BASE_BACKOFF_MS: number = 5 * 60 * 1000;
+export const DEFAULT_MAX_BACKOFF_MS: number = 60 * 60 * 1000;
+export const DEFAULT_IN_FLIGHT_TIMEOUT_MS: number = 15 * 60 * 1000;
 export const MAX_ELIGIBLE_PAGE = 100;
 
 export interface AttemptIdentity {

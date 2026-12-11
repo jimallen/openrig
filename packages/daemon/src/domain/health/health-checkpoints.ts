@@ -43,7 +43,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
   private readonly workspace: string;
   readonly name = "health-checkpoints";
   readonly detectors = ["process.ceremony-amplification"];
-  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, now = () => new Date().toISOString(), workspace = join(home, "workspace")) {
+  constructor(files: HealthCheckpointFiles, evidence: HealthEvidenceFiles, home: string, queue: QueueRepository, policy: HealthPolicyStore, now = (): string => new Date().toISOString(), workspace = join(home, "workspace")) {
     this.files = files;
     this.evidence = evidence;
     this.queue = queue;
@@ -129,7 +129,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
       : log.listForQitemWindow(c.lineageQitemId, startedAt, observedAt, 10001);
   }
   private file(lineage: string): string { return `${healthHash(lineage)}.json`; }
-  submit(value: unknown, actor: string) {
+  submit(value: unknown, actor: string): StoredCheckpoint {
     const checkpoint = this.validate(structuredClone(value), true);
     text(actor);
     const file = this.file(checkpoint.lineageQitemId);

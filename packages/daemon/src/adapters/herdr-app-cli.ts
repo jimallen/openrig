@@ -16,7 +16,7 @@ export interface HerdrAppExec {
 }
 
 /** The most a run may write to stdout and stderr together. */
-export const OUTPUT_MAX_BYTES = 4 * 1024 * 1024;
+export const OUTPUT_MAX_BYTES: number = 4 * 1024 * 1024;
 const GROUP_GRACE_MS = 250;
 
 /** The tool runs without a shell, stdin closed, in its own process group. It answers when its output closes. Past the bound, or past OUTPUT_MAX_BYTES,

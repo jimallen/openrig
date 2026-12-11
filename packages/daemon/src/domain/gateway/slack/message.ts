@@ -12,7 +12,7 @@ import type { QitemId } from "../../qitem-id.js";
 export const SLACK_TEXT_CAP = 3900; // Our conservative complete-fallback budget, not Slack’s hard limit.
 export const SLACK_SECTION_CAP = 3000;
 /** @deprecated Complete rendering ignores excerpt requests. */
-export const DEFAULT_BODY_EXCERPT = SLACK_SECTION_CAP;
+export const DEFAULT_BODY_EXCERPT: typeof SLACK_SECTION_CAP = SLACK_SECTION_CAP;
 
 export interface QitemLike {
   qitemId: QitemId;

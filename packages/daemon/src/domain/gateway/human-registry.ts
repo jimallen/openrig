@@ -31,13 +31,13 @@ export interface HumanRegistryFiles {
 }
 
 // ── Schema (closed enums; extend only additively behind the contract) ──
-export const HUMAN_ENTITY_CLASSES = new Set(["human"]);          // M1's only class
-export const HUMAN_CONNECTOR_KINDS = new Set(["slack"]);          // M1's only kind
-export const HUMAN_BINDING_ROLES = new Set(["primary", "secondary"]);
-export const HUMAN_DELIVERY_CLASSES = new Set(["A", "B", "C", "D"]);
+export const HUMAN_ENTITY_CLASSES: Set<string> = new Set(["human"]);          // M1's only class
+export const HUMAN_CONNECTOR_KINDS: Set<string> = new Set(["slack"]);          // M1's only kind
+export const HUMAN_BINDING_ROLES: Set<string> = new Set(["primary", "secondary"]);
+export const HUMAN_DELIVERY_CLASSES: Set<string> = new Set(["A", "B", "C", "D"]);
 // entityId is the fragment key + filename: a stable slug that survives platform
 // renames. Lowercase alnum + separators, no path chars (it is spliced into a path).
-export const ENTITY_ID_PATTERN = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
+export const ENTITY_ID_PATTERN: RegExp = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/;
 // The registered @external ref shape (the section2 registered mode). A registry
 // fragment's address is <entityId>@external by convention; literal-scheme addresses
 // (slack:U...@external) are one-off ADDRESSES, never registry entries.
@@ -49,13 +49,13 @@ const ALLOWED_BINDING_KEYS = new Set(["kind", "connectorRef", "secretsRef", "rol
 // A connector handle (M1 A6 v3 schema 9e468b2f): the platform-native id of the human ON that
 // connector (e.g. a Slack user id). Constrained so it can never forge a session ref (no ':' / '@'
 // / whitespace) — it is compared to an inbound sender id and spliced into teaching text.
-export const HANDLE_PATTERN = /^[A-Za-z0-9._-]+$/;
+export const HANDLE_PATTERN: RegExp = /^[A-Za-z0-9._-]+$/;
 const ALLOWED_PREFS_KEYS = new Set(["deliveryClass", "away", "availability"]);
 // OPR.0.5.6.1 — the availability enum the delivery rules engine consumes.
 // Legacy `away: true` reads as availability=away ONLY when availability is
 // whole-field-absent (the D1 convention); a present-but-conflicting pair is
 // refused at validation, never silently resolved.
-export const HUMAN_AVAILABILITY_MODES = new Set(["available", "focus", "away", "off"]);
+export const HUMAN_AVAILABILITY_MODES: Set<string> = new Set(["available", "focus", "away", "off"]);
 function unknownKey(obj: Record<string, unknown>, allowed: Set<string>): string | undefined {
   for (const k of Object.keys(obj)) if (!allowed.has(k)) return k;
   return undefined;

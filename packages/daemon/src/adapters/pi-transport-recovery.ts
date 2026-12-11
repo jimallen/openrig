@@ -15,12 +15,12 @@
 import { isProviderPolicyRefusal, isProviderRejection } from "../domain/model-error-loop-rule.js";
 
 /** The one prompt the runner sends after a recovery, word for word (pinned in test/pi-transport-recovery.test.ts). */
-export const PI_TRANSPORT_CONTINUE_PROMPT = "[OpenRig] Your last turn ended on a model-provider connection error, not on anything you did. "
+export const PI_TRANSPORT_CONTINUE_PROMPT: string = "[OpenRig] Your last turn ended on a model-provider connection error, not on anything you did. "
   + "OpenRig has reconnected you to the provider. Continue the task you were working on from where it stopped; do not repeat steps that "
   + "already completed.";
 
 /** Bounded single-arm continue prompt when a run ended incomplete (max-token length truncation or empty stop). */
-export const PI_INCOMPLETE_CONTINUE_PROMPT = "[OpenRig] Your last turn ended incomplete (truncated or empty response). "
+export const PI_INCOMPLETE_CONTINUE_PROMPT: string = "[OpenRig] Your last turn ended incomplete (truncated or empty response). "
   + "Continue from where you stopped and finish the task; do not repeat steps that already completed.";
 
 /** Pi's diagnostic type for a failed WebSocket attempt (pi-ai createAssistantMessageDiagnostic("provider_transport_failure", ...)). */

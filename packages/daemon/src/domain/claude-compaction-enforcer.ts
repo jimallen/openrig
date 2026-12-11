@@ -59,14 +59,14 @@ import { runTimerTask } from "./timer-edge.js";
  *   context, but they do not create a new assistant turn by themselves.
  */
 export const DEDUP_WINDOW_MS_DEFAULT = 60_000;
-export const POST_COMPACT_RESTORE_COOLDOWN_MS_DEFAULT = 10 * 60_000;
+export const POST_COMPACT_RESTORE_COOLDOWN_MS_DEFAULT: number = 10 * 60_000;
 // OPR.0.4.3.14 — how long the manual trigger waits for the pre-compact prep
 // artifact and idle wait before it sends /compact. Existing request ceiling:
 // writing the restore map can take a minute+; the wait returns as soon as the
 // seat is idle, so this only bounds a pathological never-idle case.
 export const MANUAL_PREP_WAIT_MS_DEFAULT = 120_000;
 // Operational ceiling, not a measured optimum. Existing context polls advance auto preparation.
-export const AUTO_PREP_WAIT_MS_DEFAULT = 25 * 60_000;
+export const AUTO_PREP_WAIT_MS_DEFAULT: number = 25 * 60_000;
 const PREP_SEND_ATTEMPTS_MAX = 3;
 // Slices 13–14 fix — each post-compact back-half send (turn_boundary → restore →
 // audit) is idle-gated so it cannot be injected into the busy pane right after

@@ -811,4 +811,4 @@ export const SAMPLING_IDLE_DEBOUNCE_CAP_MS = 2_500;
 /** AM-2 promotion: a trial rung earns authority after this many agreeing observations… */
 export const RUNG_PROMOTION_AGREEMENT_COUNT = 50;
 /** …spread over at least this window of production time. */
-export const RUNG_PROMOTION_MIN_WINDOW_MS = 60 * 60 * 1000;
+export const RUNG_PROMOTION_MIN_WINDOW_MS: number = 60 * 60 * 1000;

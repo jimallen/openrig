@@ -38,7 +38,7 @@ export const USAGE_HOSTS_VIEW_DEADLINE_MS = 15_000;
 
 /** The largest answer read from a host (status, settings or refresh), stopped at the bound and never parsed. A status
  *  answer with both providers and a few dozen seats is tens of kilobytes; 1 MiB leaves room for hundreds of seats. */
-export const USAGE_HOSTS_MAX_BYTES = 1024 * 1024;
+export const USAGE_HOSTS_MAX_BYTES: number = 1024 * 1024;
 
 /** The deepest nesting accepted in a host's answer. Today's deepest is about seven levels (a status answer's usage row,
  *  window, disagreeing seat); past 32 the answer is malformed, and that host is unavailable. */
@@ -335,7 +335,7 @@ const seatConfiguration: Check = (v) =>
   || record({ source: oneOf("unknown"), reason: str })(v);
 
 /** A served seat account with every field the views read, typed as provider-types.ts says. */
-export const isSeat = record({
+export const isSeat: Check = record({
   seatSession: str,
   rigName: str,
   runtime: str,

@@ -30,7 +30,7 @@ export const ATOM_TAXONOMIES = ["world", "lore", "skills", "mission"] as const;
 /** OPR.0.5.6.10 mini-req 2 — the classification teaching shared by every
  *  refusal surface (daemon parser, CLI install validator): the legal values
  *  and one sentence of meaning each (the coining-session definitions). */
-export const TAXONOMY_TEACHING =
+export const TAXONOMY_TEACHING: string =
   `Legal values: ${ATOM_TAXONOMIES.join(" | ")}. ` +
   "world = where you are (the environment: entities, rules, affordances); " +
   "lore = what has been learned here (position knowledge earned in place); " +
@@ -42,7 +42,7 @@ export const ATOM_SITUATIONS = ["fresh", "handover", "post-compaction"] as const
 export const ATOM_PURPOSES = ["depth", "width"] as const;
 export const ATOM_RUNTIMES = [...VENDORS, "any"] as const;
 export const ATOM_PRIORITIES = ["core", "recommended", "optional"] as const;
-export const CONTEXT_PROFILE_RUNTIMES = VENDORS;
+export const CONTEXT_PROFILE_RUNTIMES: readonly ["claude", "codex"] = VENDORS;
 export const CONTEXT_PROFILE_SOURCES = ["project", "mission", "seat", "slice"] as const;
 
 /** An install ATOM (OPR.0.5.3.5 mini-req 1): an ADDRESS plus composition

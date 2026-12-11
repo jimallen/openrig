@@ -84,7 +84,7 @@ export interface DeadlinePacketView {
  * constant is the effective deadline for both unclaimed anchors and
  * the claimed-null-deadline anchor.
  */
-export const WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS = 4 * 60 * 60;
+export const WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS: number = 4 * 60 * 60;
 
 export type WorkflowStepDeadlineState =
   | "healthy"

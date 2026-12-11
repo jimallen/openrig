@@ -16,7 +16,7 @@ import { messageOfPart } from "./long-message.js";
 import { messageId } from "./ports.js";
 
 /** Default retention floor for durable seen/ records: 7 days. */
-export const SEEN_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+export const SEEN_RETENTION_MS: number = 7 * 24 * 60 * 60 * 1000;
 
 export interface SeenRetentionCandidate {
   readonly id: string;

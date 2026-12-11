@@ -35,7 +35,7 @@ import {
 export const HOST_MEMORY_WATCH_DIR = "host-memory-watch";
 export const HOST_MEMORY_WATCH_LOG_FILE = "watch.jsonl";
 export const HOST_MEMORY_ALERT_STATE_FILE = "alert-state.json";
-export const DEFAULT_LOG_ROTATE_BYTES = 10 * 1024 * 1024;
+export const DEFAULT_LOG_ROTATE_BYTES: number = 10 * 1024 * 1024;
 export const DEFAULT_LOG_MAX_BACKUPS = 5;
 
 export interface RotatingJsonlLogOptions {

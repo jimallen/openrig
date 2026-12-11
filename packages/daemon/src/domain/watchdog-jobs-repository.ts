@@ -45,7 +45,7 @@ export const PHASE_D_POLICIES = [
 ] as const;
 
 /** @deprecated since Phase D — use PHASE_D_POLICIES. */
-export const PHASE_C_POLICIES = PHASE_D_POLICIES;
+export const PHASE_C_POLICIES: typeof PHASE_D_POLICIES = PHASE_D_POLICIES;
 
 export type WatchdogPolicyName = (typeof PHASE_D_POLICIES)[number];
 

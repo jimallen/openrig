@@ -14,7 +14,7 @@ import { parseSqliteUtcMs } from "../sqlite-time.js";
  * notice and the operator's close are all there is. The age is the row's own `ts_dispatched`, kept in the database, so a restart
  * does not reset the 15 minutes.
  */
-export const HC_UNSETTLED_ESCALATE_AFTER_MS = 15 * 60 * 1000;
+export const HC_UNSETTLED_ESCALATE_AFTER_MS: number = 15 * 60 * 1000;
 
 /** How many rows one read looks at (the list is oldest first, so the oldest is always in it). */
 const HC_UNSETTLED_READ_LIMIT = 500;

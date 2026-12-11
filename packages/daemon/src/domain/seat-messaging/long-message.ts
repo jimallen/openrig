@@ -62,7 +62,7 @@ export function messageOfPart(id: MessageId): MessageId {
 
 /** workspaces-7w59 (a): how long a Claude message over the paste limit waits for its socket before it goes in inline parts. Long enough for a
  *  socket that is coming back to win (a relaunch takes about a minute), short enough that 21 messages do not wait 15 h behind it. */
-export const LONG_INLINE_AFTER_MS = 5 * 60_000;
+export const LONG_INLINE_AFTER_MS: number = 5 * 60_000;
 
 /** workspaces-7w59 (a): the first line of an inline part, so the agent knows the text it reads is one share of a longer message. */
 export function inlinePartNote(index: number, total: number): string {

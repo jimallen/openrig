@@ -11,7 +11,7 @@ import { HERDR_CORE_TERMINAL_ENV_KEYS } from "../domain/parent-session-env.js";
 /** The core sends `heartbeat` this often when nothing else is sent (measured: first beat 15.0 s after the last event). */
 export const HC_HEARTBEAT_INTERVAL_MS = 15_000;
 /** Two beats and some slack: one late beat is not a dead stream, two missing ones are. */
-export const HC_HEARTBEAT_TIMEOUT_MS = 2 * HC_HEARTBEAT_INTERVAL_MS + 5_000;
+export const HC_HEARTBEAT_TIMEOUT_MS: number = 2 * HC_HEARTBEAT_INTERVAL_MS + 5_000;
 
 const HELLO_TIMEOUT_MS = 10_000;
 const RECONNECT_DELAYS_MS = [100, 200, 500, 1_000, 2_000, 5_000];

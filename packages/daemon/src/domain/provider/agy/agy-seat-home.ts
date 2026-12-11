@@ -8,10 +8,10 @@ import { shellQuote } from "../../shell-quote.js";
 
 /** Relative path under `<seatHome>` where agy 1.5.26 gates interactive PTY first-run onboarding
  *  (settled by workspaces-dlno.3 Probes A1–A4; `.gemini/config/config.json` is ignored). */
-export const AGY_PER_SEAT_HOME_ONBOARDING_REL = nodePath.join(".gemini", "antigravity-cli", "cache", "onboarding.json");
+export const AGY_PER_SEAT_HOME_ONBOARDING_REL: string = nodePath.join(".gemini", "antigravity-cli", "cache", "onboarding.json");
 
 /** Minimal daemon-authored onboarding suppression payload covering both consumer and enterprise tiers. */
-export const AGY_PER_SEAT_HOME_ONBOARDING_JSON = `${JSON.stringify({
+export const AGY_PER_SEAT_HOME_ONBOARDING_JSON: string = `${JSON.stringify({
   consumerOnboardingComplete: true,
   enterpriseOnboardingComplete: true,
   onboardingComplete: true,
@@ -145,7 +145,7 @@ export function buildAgyPerSeatHomeEnv(opts: {
 }
 
 /** Canonical full UUID form that `agy` writes for conversation IDs (8-4-4-4-12 hex). */
-export const AGY_CONVERSATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const AGY_CONVERSATION_ID_RE: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Strict safe extension pattern for `<cid>.<ext>` entries under `annotations/` and `implicit/`. */
 const AGY_CONVERSATION_ENTRY_EXT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;

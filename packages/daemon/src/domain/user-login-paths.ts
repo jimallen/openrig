@@ -34,7 +34,7 @@ function sharedLoginFiles(runtime: string): readonly string[] {
 }
 
 /** In the shared Codex home: the login, and the config that can hold MCP servers' keys. */
-export const CODEX_LOGIN_FILES = sharedLoginFiles("codex");
+export const CODEX_LOGIN_FILES: readonly string[] = sharedLoginFiles("codex");
 
 /** In a Claude home: the login Claude Code keeps. */
 export const CLAUDE_LOGIN_FILE = ".credentials.json";
@@ -43,16 +43,16 @@ export const CLAUDE_LOGIN_FILE = ".credentials.json";
 export const CLAUDE_CONFIG_FILE = ".claude.json";
 
 /** In the operator's Pi login folder: what a Pi seat links to (pi-operator-login.ts); Pi keeps the same two in its default folder. */
-export const PI_OPERATOR_LOGIN_FILES = sharedLoginFiles("pi");
+export const PI_OPERATOR_LOGIN_FILES: readonly string[] = sharedLoginFiles("pi");
 
 /** Pi's default agent folder under HOME, where `pi` keeps its login when PI_CODING_AGENT_DIR is not set. */
-export const PI_DEFAULT_AGENT_DIR = path.join(".pi", "agent");
+export const PI_DEFAULT_AGENT_DIR: string = path.join(".pi", "agent");
 
 /** agy's folder under HOME: every conversation, the summaries and the login's account scope. */
-export const AGY_CLI_FOLDER = path.join(".gemini", "antigravity-cli");
+export const AGY_CLI_FOLDER: string = path.join(".gemini", "antigravity-cli");
 
 /** agy's MCP servers under HOME, which can carry their environment values: refused like Claude Code's ~/.claude.json. */
-export const AGY_MCP_CONFIG_FILE = path.join(".gemini", "config", "mcp_config.json");
+export const AGY_MCP_CONFIG_FILE: string = path.join(".gemini", "config", "mcp_config.json");
 
 /** agy's folder in the user's config folder (XDG_CONFIG_HOME, default ~/.config): the account scope and the file-based secret store. */
 export const AGY_CONFIG_FOLDER = "antigravity";

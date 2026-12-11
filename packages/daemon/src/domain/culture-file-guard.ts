@@ -33,7 +33,7 @@ import { confineShippedCulture, isShippedCulture, shippedCultureReadProblem, typ
  * Cap: the largest culture file in real use, measured 2026-10-14, is 19,385 bytes (the jims-team release
  * CULTURE.md); the next is 17,053. 256 KiB is ~13x the largest and far below any credential bundle or log.
  */
-export const CULTURE_FILE_MAX_BYTES = 256 * 1024;
+export const CULTURE_FILE_MAX_BYTES: number = 256 * 1024;
 
 export type GuardedFileCheck =
   | { ok: true; realPath: string; bytes: number; content: string; raw: Buffer; /** Permission bits of the descriptor that was read (st_mode & 0o777). */ mode: number }
@@ -68,7 +68,7 @@ export const CULTURE_FILE_KIND: GuardedFileKind = {
  * rig/agent/workflow spec tracked in this repo, measured 2026-10-26 at 18f46db6, is 7,073 bytes. 256 KiB is
  * ~37x that and far below any credential bundle or log. A scan skips (and logs) a file the guard refuses.
  */
-export const SPEC_FILE_MAX_BYTES = 256 * 1024;
+export const SPEC_FILE_MAX_BYTES: number = 256 * 1024;
 
 export const SPEC_FILE_KIND: GuardedFileKind = {
   label: "spec file",

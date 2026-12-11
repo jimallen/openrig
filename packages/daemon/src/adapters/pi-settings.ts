@@ -37,7 +37,7 @@ import { readCredentialFile } from "./node-credential-file-reader.js";
 import { agentDirRefusal, hasUnsafeInteger, type AgentDirRefusalWording } from "./pi-model-overrides.js";
 import { parsePiModelsJson } from "./pi-readiness.js";
 
-export const PI_SETTINGS_JSON_MAX_BYTES = 1024 * 1024;
+export const PI_SETTINGS_JSON_MAX_BYTES: number = 1024 * 1024;
 
 export interface PiSettingsFs {
   readSettingsFile(p: string): CredentialFileRead;
