@@ -41,7 +41,7 @@ export function codexRolloutEvent(line: string): SeatTurnEvent | null {
 export class CodexRolloutOpenCalls implements SeatOpenCallsSource {
   private readonly rolloutOf: (sessionName: SessionName) => string | null;
   private readonly tailBytes: number;
-  constructor(rolloutOf: (sessionName: SessionName) => string | null, tailBytes = CODEX_ROLLOUT_TAIL_BYTES) {
+  constructor(rolloutOf: (sessionName: SessionName) => string | null, tailBytes: number = CODEX_ROLLOUT_TAIL_BYTES) {
     this.rolloutOf = rolloutOf;
     this.tailBytes = tailBytes;
   }

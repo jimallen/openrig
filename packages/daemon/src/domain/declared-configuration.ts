@@ -88,7 +88,7 @@ function parseShape(raw: Record<string, unknown>, label: string): DeclaredConfig
 }
 
 /** Parse and validate an `openrig.bundle-configurations/v1` YAML document. */
-export function parseDeclaredConfigurations(yamlText: string, label = CONFIGURATIONS_FILE): DeclaredConfigurations {
+export function parseDeclaredConfigurations(yamlText: string, label: string = CONFIGURATIONS_FILE): DeclaredConfigurations {
   const raw = parseYaml(yamlText) as unknown;
   if (!isObject(raw) || raw["schema"] !== "openrig.bundle-configurations/v1") {
     throw new ConfigurationError(`${label} is not an openrig.bundle-configurations/v1 file`);

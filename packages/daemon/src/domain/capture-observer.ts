@@ -159,7 +159,7 @@ export class CaptureObserver {
    * before the call: a failing consumer loses that batch (counted), it is never
    * replayed. Concurrent drains are refused (returns 0) rather than awaited.
    */
-  async drain(consumer: ObservationConsumer, maxItems = DEFAULT_DRAIN_BATCH): Promise<number> {
+  async drain(consumer: ObservationConsumer, maxItems: number = DEFAULT_DRAIN_BATCH): Promise<number> {
     if (this.draining) return 0;
     this.draining = true;
     const batch = Object.freeze(this.queue.splice(0, positiveInteger(maxItems, DEFAULT_DRAIN_BATCH)));

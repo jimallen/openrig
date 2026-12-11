@@ -1260,7 +1260,7 @@ export function prepareRunnerSidecar(
  *  reader judges `aliveAt` by it and Node's timers stand still while a laptop sleeps: a plain 60 s interval would leave a
  *  healthy runner looking stale for up to 60 s after a wake, so the check notices the jump and writes at once. A runner
  *  whose event loop is blocked stops ticking, and `rig send` stops believing its last `busy` after the alive window. */
-export function startAliveTick(core: Pick<RunnerCore, "tickAlive">, everyMs = PI_SIDECAR_TICK_MS): ReturnType<typeof setInterval> {
+export function startAliveTick(core: Pick<RunnerCore, "tickAlive">, everyMs: number = PI_SIDECAR_TICK_MS): ReturnType<typeof setInterval> {
   let last = Date.now();
   const timer = setInterval(() => {
     const now = Date.now();

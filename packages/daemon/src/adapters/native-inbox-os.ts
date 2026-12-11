@@ -21,7 +21,7 @@ export const SOCKET_WRITE_TIMEOUT_MS = 3_000;
 /** Writes newline-delimited JSON lines to a Unix socket and closes it. `none`: the connection failed, no byte left;
  *  `all`: every byte was flushed to the socket; `partial`: connected but the flush did not complete (it may or may not
  *  have landed). The inbox replies with nothing (measured), so nothing is read back. */
-export function writeSocketLines(socketPath: string, lines: unknown[], timeoutMs = SOCKET_WRITE_TIMEOUT_MS): Promise<"none" | "all" | "partial"> {
+export function writeSocketLines(socketPath: string, lines: unknown[], timeoutMs: number = SOCKET_WRITE_TIMEOUT_MS): Promise<"none" | "all" | "partial"> {
   return new Promise((resolve) => {
     let connected = false;
     let flushed = false;
@@ -100,7 +100,7 @@ export function processIsAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === "EPERM"; }
 }
 
-export function fileIncludes(path: string, needle: string, chunkBytes = 4 * 1024 * 1024): boolean {
+export function fileIncludes(path: string, needle: string, chunkBytes: number = 4 * 1024 * 1024): boolean {
   const target = Buffer.from(needle, "utf8");
   let fd: number;
   try { fd = openSync(path, "r"); } catch { return false; }

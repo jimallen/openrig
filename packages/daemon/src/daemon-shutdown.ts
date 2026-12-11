@@ -98,7 +98,7 @@ export function trackHttpServerResponses(server: {
 }
 
 /** The requests and upgraded connections a tracked server still has open, oldest first, as "GET /api/x (1.2 s)". */
-export function openHttpRequests(server: object, nowMs = Date.now()): string[] {
+export function openHttpRequests(server: object, nowMs: number = Date.now()): string[] {
   const state = activeResponses.get(server);
   if (!state) return [];
   const age = (label: RequestLabel) => `(${(Math.max(0, nowMs - label.sinceMs) / 1000).toFixed(1)} s)`;
@@ -110,7 +110,7 @@ export function openHttpRequests(server: object, nowMs = Date.now()): string[] {
 
 /** Stop accepting requests and end SSE and upgraded connections after the grace period. Ordinary requests
  * keep the existing whole-shutdown budget and cannot produce a premature clean stop. */
-export function closeHttpServer(server: ServerShutdownHandle, graceMs = DAEMON_HTTP_CONNECTION_GRACE_MS): Promise<void> {
+export function closeHttpServer(server: ServerShutdownHandle, graceMs: number = DAEMON_HTTP_CONNECTION_GRACE_MS): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let settled = false;
     const forceCloseTimer = setTimeout(() => {

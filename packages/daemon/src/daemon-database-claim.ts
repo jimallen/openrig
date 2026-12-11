@@ -21,7 +21,7 @@ const ownedIdentities: DatabaseIdentity[] = [];
 
 /** Claim the daemon's database before anything opens it, or refuse to start, naming why. Returns the database's identity, whose identity
  *  lock this daemon now holds (none for an in-memory database). */
-export function claimDaemonDatabase(dbPath: string, claim = claimDatabaseOwnership, waitMs = DATABASE_OWNERSHIP_START_WAIT_MS): DatabaseIdentity | undefined {
+export function claimDaemonDatabase(dbPath: string, claim: ClaimDatabaseOwnership = claimDatabaseOwnership, waitMs: number = DATABASE_OWNERSHIP_START_WAIT_MS): DatabaseIdentity | undefined {
   if (dbPath === ":memory:") return undefined;
   try {
     const stat = fs.statSync(dbPath, { bigint: true });
@@ -69,7 +69,7 @@ function logLockPruneReport(report: LockPruneReport, log: (line: string) => void
 /** The startup sweep yields between batches; no lock is held across an event-loop turn. */
 export async function sweepOwnershipLocksCooperatively(
   held: readonly DatabaseIdentity[],
-  prune = createCooperativeLockPruner(() => Database, databaseOwnershipRoot),
+  prune: (options: Parameters<PruneUnheldLocks>[0]) => Promise<LockPruneReport> = createCooperativeLockPruner(() => Database, databaseOwnershipRoot),
   log: (line: string) => void = console.log,
 ): Promise<LockPruneReport | null> {
   try {

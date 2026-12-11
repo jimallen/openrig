@@ -31,7 +31,7 @@ const MAX_SCAN_BYTES = 8 * 1024 * 1024;
 
 /** Read at most the last TAIL_BYTES of a file as utf-8, split into whole lines (the first,
  *  possibly-truncated line is dropped). Missing/unreadable → []. */
-export function readTailLines(path: string, files: EffectiveModelFileReader, tailBytes = TAIL_BYTES): string[] {
+export function readTailLines(path: string, files: EffectiveModelFileReader, tailBytes: number = TAIL_BYTES): string[] {
   const handle = files.open(path);
   if (!handle) return [];
   try {

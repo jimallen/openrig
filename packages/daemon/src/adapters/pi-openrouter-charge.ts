@@ -121,7 +121,7 @@ export class OpenRouterChargeLookup {
   private running = false;
   private flushScheduled = false;
 
-  constructor(io: ChargeLookupIo, retryDelaysMs = RETRY_DELAYS_MS) {
+  constructor(io: ChargeLookupIo, retryDelaysMs: number[] = RETRY_DELAYS_MS) {
     this.io = io;
     this.retryDelaysMs = retryDelaysMs;
   }

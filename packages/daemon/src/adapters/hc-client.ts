@@ -297,7 +297,7 @@ export class HcClient {
    *  refused core as `present`. A structural test (hc-unchecked-connections.test.ts) fails on any other construction that turns it off.
    *  `ownCheck` (workspaces-87f): a further check every hello of this client must pass, beside the per-socket one; the core watch's own
    *  reads pass its pin through it, so they are held to it even before pinCallsToCore installs the per-socket check. */
-  constructor(socketPath: string = resolveHcSocket(), defaultTimeoutMs = DEFAULT_TIMEOUT_MS, enforcePin = true, ownCheck?: HcHelloCheck) {
+  constructor(socketPath: string = resolveHcSocket(), defaultTimeoutMs: number = DEFAULT_TIMEOUT_MS, enforcePin = true, ownCheck?: HcHelloCheck) {
     this.socketPath = socketPath;
     this.defaultTimeoutMs = defaultTimeoutMs;
     this.enforcePin = enforcePin;

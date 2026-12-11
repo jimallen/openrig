@@ -101,7 +101,7 @@ interface Reply { id?: number; result?: unknown; error?: { code: number; message
 export class HcAttach implements HcAttachOpener {
   private readonly socketPath: string;
   private readonly timeoutMs: number;
-  constructor(socketPath: string = resolveHcSocket(), timeoutMs = DEFAULT_TIMEOUT_MS) {
+  constructor(socketPath: string = resolveHcSocket(), timeoutMs: number = DEFAULT_TIMEOUT_MS) {
     this.socketPath = socketPath;
     this.timeoutMs = timeoutMs;
   }

@@ -281,7 +281,7 @@ function claudeRecordMarkers(line: string): SeatMarker[] {
 
 /** Every prompt's marker in a Claude transcript, read in chunks, whole lines only: a torn last line is a prompt not yet durable. An empty set
  *  when the file does not exist (the agent writes it with the first prompt, M5), null when it cannot be read, which proves nothing. */
-export function transcriptMarkers(path: string, chunkBytes = 4 * 1024 * 1024): Map<string, SeatMarker> | null {
+export function transcriptMarkers(path: string, chunkBytes: number = 4 * 1024 * 1024): Map<string, SeatMarker> | null {
   const found = new Map<string, SeatMarker>();
   let fd: number;
   try { fd = fs.openSync(path, "r"); } catch (err) {

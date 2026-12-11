@@ -105,7 +105,7 @@ function utc(value: string | null): string | null {
 }
 
 /** One read snapshot and a finite source prefix. No writes, subscription or catch-up loop. */
-export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt = new Date().toISOString()) {
+export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt: string = new Date().toISOString()) {
     const nodeId = boundedFilter(input.nodeId), rigId = boundedFilter(input.rigId), qitemId = boundedFilter(input.qitemId);
     if (stream === "tenures" ? (!nodeId || rigId || qitemId) : stream === "events" ? qitemId : (nodeId || rigId))
         throw new TelemetryInputError("Unsupported filter for telemetry stream");
