@@ -5,10 +5,31 @@ import nodeFs, { existsSync, lstatSync, readFileSync, readdirSync } from "node:f
 import { randomBytes } from "node:crypto";
 import type { ProjectionFileOps } from "../domain/skill/skill-catalog.js";
 import { guardedFileOpsFrom, type NodeFsWriteLike } from "./node-credential-file-ops.js";
-import type { CatalogTreeReads } from "../domain/skill/skill-catalog-tree-reads.js";
+import type { CatalogTreeReads, TreeStat } from "../domain/skill/skill-catalog-tree-reads.js";
+import type { PathKind, PathKinds } from "../domain/cwd-resolution.js";
 import { osRealPath } from "./os-real-path.js";
+import { pathKindOfFailure } from "./node-cwd-fs.js";
+
+/** The tree port's two looks over an lstat and a realpath (workspaces-ca02.1). Following links judges the entry at the real path, as
+ *  spec preflight read it before, so the answers are unchanged; node's errno codes are read here, through pathKindOfFailure, and
+ *  nowhere in the domain. */
+export function catalogTreeKindsFrom(lstat: (path: string) => TreeStat, realpath: (path: string) => string): PathKinds {
+  const look = (entry: () => TreeStat): PathKind => {
+    try {
+      const st = entry();
+      return st.isSymbolicLink() ? { kind: "link" } : st.isDirectory() ? { kind: "directory" } : { kind: "other" };
+    } catch (err) {
+      return pathKindOfFailure(err);
+    }
+  };
+  return {
+    kindOfEntry: (path) => look(() => lstat(path)),
+    kindFollowingLinks: (path) => look(() => lstat(realpath(path))),
+  };
+}
 
 export const NODE_CATALOG_TREE_READS: CatalogTreeReads = {
+  ...catalogTreeKindsFrom(lstatSync, osRealPath),
   realpath: (path) => osRealPath(path),
   hasEntry: (path) => { try { lstatSync(path); return true; } catch { return false; } },
   pathExists: (path) => existsSync(path),

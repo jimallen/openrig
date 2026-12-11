@@ -84,6 +84,7 @@ function world(tree: Record<string, FakeEntry>, git: GitDirectoryAnswer, opts: {
     },
     readText: (p) => { seen.push(`reads.readText ${p}`); const e = entry(p); if (e.kind !== "file") throw enoent(p); return e.text ?? ""; },
     pathExists: treeNotAsked("pathExists"), lstat: treeNotAsked("lstat"), readBytes: treeNotAsked("readBytes"),
+    kindOfEntry: treeNotAsked("kindOfEntry"), kindFollowingLinks: treeNotAsked("kindFollowingLinks"),
   };
   return { io, reads, tree: files, seen };
 }

@@ -36,6 +36,17 @@ export function fakeTree(nodes: Record<string, FakeNode>, realpaths: Record<stri
     hasEntry: (path) => { asked.push(`hasEntry ${path}`); return nodes[path] !== undefined; },
     pathExists: (path) => { asked.push(`pathExists ${path}`); return follow(path) !== undefined; },
     lstat: (path) => { asked.push(`lstat ${path}`); return statOf(nodeAt(path)); },
+    // workspaces-ca02.1: the two looks in the rule's words; the fake has no name it cannot look at.
+    kindOfEntry: (path) => {
+      asked.push(`kindOfEntry ${path}`);
+      const node = nodes[path];
+      return node === undefined ? { kind: "absent" } : node.kind === "link" ? { kind: "link" } : node.kind === "dir" ? { kind: "directory" } : { kind: "other" };
+    },
+    kindFollowingLinks: (path) => {
+      asked.push(`kindFollowingLinks ${path}`);
+      const node = follow(realpaths[path] ?? path);
+      return node === undefined ? { kind: "absent" } : node.kind === "dir" ? { kind: "directory" } : { kind: "other" };
+    },
     readEntries: (path) => {
       asked.push(`readEntries ${path}`);
       if (nodeAt(path).kind !== "dir") throw Object.assign(new Error(`ENOTDIR: not a directory, scandir '${path}'`), { code: "ENOTDIR" });

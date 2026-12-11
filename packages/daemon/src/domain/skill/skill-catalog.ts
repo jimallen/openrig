@@ -4,7 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps } from "../credential-file.js";
 import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
-import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
+import type { CatalogTreeReads, TreeDirent } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 import { type NativeRuntime, type PluginType, vendorOf } from "../runtime.js";
@@ -915,7 +915,7 @@ function planGitIgnoreFile(input: {
 }): GitIgnorePlan | null {
   // workspaces-727: a managed Git ignore file is rewritten only as a plain file. A symbolic link there (a dotfiles layout) is refused
   // before anything changes, like an unmanaged or a tracked one: OpenRig never replaces the link or writes its block into the far file.
-  if (lstatIfPresent(input.tree, input.path)?.isSymbolicLink()) {
+  if (isLinkWhenPresent(input.tree, input.path)) {
     throw new Error(`refusing to modify a Git ignore file that is a symbolic link at ${input.path}; replace the link with the file itself`);
   }
   const originalExists = input.tree.pathExists(input.path);
@@ -994,16 +994,12 @@ export function planGitIgnores(input: {
   return plans.filter((plan): plan is GitIgnorePlan => plan !== null);
 }
 
-/** lstat, or undefined when nothing is there: a missing name (ENOENT) or a parent that is not a directory (ENOTDIR), the two answers
- *  existsSync also reads as absent. */
-function lstatIfPresent(tree: CatalogTreeReads, path: string): TreeStat | undefined {
-  try {
-    return tree.lstat(path);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
-    throw err;
-  }
+/** Whether the name at `path` is a symbolic link. Nothing there (a missing name, or a parent that is not a directory: the two answers
+ *  existsSync also reads as absent) is not a link; a name that cannot be looked at refuses, never taken for absent (workspaces-ca02.1). */
+function isLinkWhenPresent(tree: CatalogTreeReads, path: string): boolean {
+  const entry = tree.kindOfEntry(path);
+  if (entry.kind === "unreadable") throw new Error(`cannot inspect ${path}: ${entry.reason}`);
+  return entry.kind === "link";
 }
 
 /** workspaces-727: a managed Git ignore file is held to the credential rule's write half (o9o.182) as user configuration: a plain file of

@@ -4,7 +4,11 @@
 // skill folder is refused, a catalog root must be a real directory, a skill is a folder with a SKILL.md.
 //
 // Each answers as the node:fs call it replaced did, errors included: `lstat`, `readEntries` and the two file reads throw what node throws
-// (its `code` kept), `pathExists` and `hasEntry` are false for anything they cannot reach.
+// (its `code` kept), `pathExists` and `hasEntry` are false for anything they cannot reach. The domain reads no error code: where a reader
+// must tell a missing name from one it cannot look at, it asks the two looks (PathKinds, workspaces-ca02.1), which answer in the
+// seat-folder rule's words and never throw; the adapter is the one place the platform's errors are read.
+
+import type { PathKinds } from "../cwd-resolution.js";
 
 /** What lstat says about an entry (never following a link). */
 export interface TreeStat {
@@ -21,7 +25,9 @@ export interface TreeDirent {
   isDirectory(): boolean;
 }
 
-export interface CatalogTreeReads {
+/** The looks `kindOfEntry` (the name itself) and `kindFollowingLinks` (the entry at its real path, so never "link"; a dangling link is
+ *  "absent") answer what is there in the rule's words: a failure the adapter does not recognise is "unreadable", never "absent". */
+export interface CatalogTreeReads extends PathKinds {
   /** The real path of `path`, as the file system resolves it. Throws when it cannot. */
   realpath(path: string): string;
   /** Whether an entry of any kind (a link, a dangling one included) is at `path`. Never throws. */
