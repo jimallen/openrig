@@ -581,6 +581,61 @@ export async function fetchProtectedDoctorHostRows(
   return fetchDaemonHostRows(client.homeFetch(), base, {}, input);
 }
 
+/** What a test may replace in the production doctor deps: only the parts it cannot reach without a live daemon (workspaces-0xcq R1). */
+export interface DoctorProductionSeams {
+  /** The home daemon's base URL (default: the one resolver, homeDaemonBase). */
+  homeDaemonBase?: () => string | null;
+  /** This home's daemon addresses, for the owner check's gate (default: homeDaemonAddresses()). */
+  homeAddresses?: HomeDaemonAddresses;
+  /** The owner check's own probe (default: verifyDaemonOwner). */
+  ownerProbe?: (base: string) => Promise<void>;
+}
+
+/** The host-rows transport a doctor run uses; it is handed the owner probe that must run before its request. */
+export type DoctorHostRowsTransport = (base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownerProbe: () => Promise<void>) => ReturnType<typeof fetchProtectedDoctorHostRows>;
+
+/**
+ * The deps a real `rig doctor` runs with (workspaces-0xcq review R1: a function, so the owner-check wiring is tested as composed).
+ * One owner verdict per run (doctorOwnerVerdict, memoised) is shared by every row read from the home daemon: the host rows run it
+ * before their request, and the port and spec_live_conformance rows read it through `daemonOwner`.
+ */
+export function productionDoctorDeps(
+  opts: { spec?: string }, fetchLiveLogicalIds: DoctorDeps["fetchLiveLogicalIds"], hostRows: DoctorHostRowsTransport,
+  seams: DoctorProductionSeams = {},
+): DoctorDeps {
+  const baseOf = seams.homeDaemonBase ?? homeDaemonBase;
+  let ownerVerdict: Promise<PeerUidUnverifiedError | null> | undefined;
+  const daemonOwner = (): Promise<PeerUidUnverifiedError | null> => (ownerVerdict ??= doctorOwnerVerdict(baseOf(), {
+    ...(seams.homeAddresses ? { addresses: seams.homeAddresses } : {}),
+    ...(seams.ownerProbe ? { probe: seams.ownerProbe } : {}),
+  }));
+  return {
+    exists: existsSync,
+    baseDir: import.meta.dirname,
+    readFile: (p: string) => { try { return readFileSync(p, "utf-8"); } catch { return null; } },
+    readCodexConfig: (p: string) => readCredentialFile(p, CODEX_CONFIG_POLICY), // o9o.160: Codex config under the credential rule
+    exec: (c: string) => execSync(c, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }),
+    checkPort: defaultCheckPort,
+    recordedDaemonUrl: localDaemonUrl,
+    configStore: new ConfigStore(),
+    mkdirp: (dirPath: string) => mkdirSync(dirPath, { recursive: true }),
+    checkWritable: (dirPath: string) => accessSync(dirPath, constants.W_OK),
+    specPath: opts.spec ? path.resolve(opts.spec) : undefined,
+    slackSecretsEnvFile: () => configuredSlackSecretsEnvFile(getOpenRigHome()),
+    readSeatProcesses: () => readSeatProcesses(),
+    // Returns null on ANY failure to read the live side. The conformance check treats null as
+    // "unknown" and skips — an unreachable daemon must never read as a matching topology.
+    fetchHostRows: async (input) => {
+      const base = baseOf(); // workspaces-o9o.181: the one resolver; no daemon for this home: unknown, never the default
+      if (base === null) return null;
+      // workspaces-0xcq: the owner check a seat's send meets runs first, gated as that send is (doctorOwnerVerdict); no token since 06u5.
+      return hostRows(base, input, async () => { const refusal = await daemonOwner(); if (refusal) throw refusal; });
+    },
+    fetchLiveLogicalIds,
+    daemonOwner,
+  };
+}
+
 export function doctorCommand(depsOverride?: DoctorDeps): Command {
   const cmd = new Command("doctor")
     .description("Check installation, provider authentication, writable paths, port/daemon, the hc core, and this host before a first launch")
@@ -625,33 +680,9 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           });
         } catch { return null; }
       } };
-      let ownerVerdict: Promise<PeerUidUnverifiedError | null> | undefined;
-      const daemonOwner = (): Promise<PeerUidUnverifiedError | null> => (ownerVerdict ??= doctorOwnerVerdict(homeDaemonBase()));
-      const deps: DoctorDeps = depsOverride ?? {
-        exists: existsSync,
-        baseDir: import.meta.dirname,
-        readFile: (p: string) => { try { return readFileSync(p, "utf-8"); } catch { return null; } },
-        readCodexConfig: (p: string) => readCredentialFile(p, CODEX_CONFIG_POLICY), // o9o.160: Codex config under the credential rule
-        exec: (c: string) => execSync(c, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }),
-        checkPort: defaultCheckPort,
-        recordedDaemonUrl: localDaemonUrl,
-        configStore: new ConfigStore(),
-        mkdirp: (dirPath: string) => mkdirSync(dirPath, { recursive: true }),
-        checkWritable: (dirPath: string) => accessSync(dirPath, constants.W_OK),
-        specPath: opts.spec ? path.resolve(opts.spec) : undefined,
-        slackSecretsEnvFile: () => configuredSlackSecretsEnvFile(getOpenRigHome()),
-        readSeatProcesses: () => readSeatProcesses(),
-        // Returns null on ANY failure to read the live side. The conformance check treats null as
-        // "unknown" and skips — an unreachable daemon must never read as a matching topology.
-        fetchHostRows: async (input) => {
-          const base = homeDaemonBase(); // workspaces-o9o.181: the one resolver; no daemon for this home: unknown, never the default
-          if (base === null) return null;
-          // workspaces-glpc: protected only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another); no token since 06u5.
-          return fetchProtectedDoctorHostRows(base, input, undefined, async () => { const refusal = await daemonOwner(); if (refusal) throw refusal; });
-        },
-        fetchLiveLogicalIds: topology.fetchLiveLogicalIds,
-        daemonOwner,
-      };
+      // The daemon call stays here, in the command (refusal-hint-verbs census); its owner probe is composed by productionDoctorDeps.
+      const deps: DoctorDeps = depsOverride ?? productionDoctorDeps(opts, topology.fetchLiveLogicalIds,
+        (base, input, ownerProbe) => fetchProtectedDoctorHostRows(base, input, undefined, ownerProbe));
       if (depsOverride?.topologyBase) deps.fetchLiveLogicalIds = topology.fetchLiveLogicalIds;
 
       // Only the newly added provider probes inherit setup's timeout.

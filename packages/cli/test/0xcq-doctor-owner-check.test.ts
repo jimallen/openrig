@@ -8,7 +8,7 @@ import { Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { Command } from "commander";
 import { verifyDaemonOwner } from "@openrig/daemon/credential-transport";
-import { doctorCommand, doctorOwnerVerdict, fetchProtectedDoctorHostRows, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
+import { doctorCommand, doctorOwnerVerdict, fetchProtectedDoctorHostRows, productionDoctorDeps, runDoctorChecks, type DoctorDeps, type DoctorHostRowsTransport } from "../src/commands/doctor.js";
 import type { ConnectionOwnership } from "../src/connection-ownership.js";
 import type { LocalHostFacts } from "../src/host-readiness.js";
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
@@ -199,5 +199,58 @@ describe("workspaces-0xcq review: doctor checks exactly where rig send checks", 
     expect(refused.port?.message).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
     expect(refused.conformance?.status).toBe("fail");
     expect(refused.conformance?.message).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
+  });
+});
+
+// Review round 2 (verify-qa R1): the production composition. The real doctor deps (productionDoctorDeps) with only the parts a test
+// cannot reach without a live daemon replaced: the home base, its addresses, the owner probe and the host-rows transport. Rows that
+// have nothing to do with ownership are stubbed so the run stays on this test's fixtures. The owner verdict, its memo, `daemonOwner`
+// and the host rows' probe are production code here.
+describe("workspaces-0xcq review R1: rig doctor's own wiring runs the owner check for every daemon row", () => {
+  const spec = "name: r\npods:\n  - id: dev\n    members:\n      - id: impl\n        runtime: claude-code\n";
+  const run = async (probe: () => Promise<void>) => {
+    let probes = 0; let hostRequests = 0;
+    const hostRows: DoctorHostRowsTransport = async (_base, _input, ownerProbe) => {
+      await ownerProbe();
+      hostRequests++;
+      return { status: 200, rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] };
+    };
+    const production = productionDoctorDeps({ spec: "/s/rig.yaml" }, () => Promise.resolve(["dev.impl"]), hostRows, {
+      homeDaemonBase: () => "http://127.0.0.1:7433",
+      homeAddresses: NO_RECORDED_DAEMON,
+      ownerProbe: () => { probes++; return probe(); },
+    });
+    const d: DoctorDeps = {
+      ...production,
+      // not ownership: kept off this host
+      exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""), readSeatProcesses: () => [], exists: () => true, baseDir: "/install/cli/dist",
+      readFile: (f: string) => (f === "/s/rig.yaml" ? spec : null), checkPort: () => Promise.resolve(false),
+      recordedDaemonUrl: () => "http://127.0.0.1:7433",
+      fetch: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: "ok" }) }),
+      readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
+      localHostFacts: deps(() => Promise.resolve(null)).localHostFacts, mkdirp: () => {}, checkWritable: () => {},
+    };
+    const checks = await runDoctor(d);
+    return { checks, probes, hostRequests, row: (n: string) => checks.find((c) => c.name === n) };
+  };
+
+  it("CONTROL: an owner check that passes leaves the daemon's rows healthy, and the check runs once for the whole run", async () => {
+    const r = await run(() => Promise.resolve());
+    expect(r.row("port")?.status, JSON.stringify(r.row("port"))).toBe("pass");
+    expect(r.row("spec_live_conformance")?.status, JSON.stringify(r.row("spec_live_conformance"))).toBe("pass");
+    expect(r.row("seat_shell")?.status).toBe("pass");
+    expect(r.probes).toBe(1);
+  });
+
+  it("a refused daemon fails the host rows, the port row and spec-vs-live, with the check run once and the host request never made", async () => {
+    const refusal = new PeerUidUnverifiedError("http://127.0.0.1:7433", false, "uid-mismatch");
+    const r = await run(() => Promise.reject(refusal));
+    expect(r.row("host_daemon_checks")?.status, JSON.stringify(r.checks)).toBe("fail");
+    expect(r.row("host_daemon_checks")?.message).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
+    expect(r.row("port")?.status).toBe("fail");
+    expect(r.row("spec_live_conformance")?.status).toBe("fail");
+    expect(r.row("seat_shell")).toBeUndefined();
+    expect(r.hostRequests).toBe(0);
+    expect(r.probes).toBe(1);
   });
 });

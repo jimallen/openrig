@@ -606,9 +606,9 @@ function dominantReason(counts, finalReason) {
   if (most === 0) return finalReason;
   if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
   if ((counts[finalReason] ?? 0) === most) return finalReason;
-  const leader = Object.keys(counts).find((reason) => (counts[reason] ?? 0) === most);
-  return leader ?? finalReason;
+  return TRANSIENT_REASONS.find((reason) => (counts[reason] ?? 0) === most) ?? finalReason;
 }
+var TRANSIENT_REASONS = ["no-matching-socket", "inspection-timeout", "ambiguous-socket"];
 var PROBE_CONNECT_TIMEOUT_MS = 1e4;
 var LISTENER_LOOKUP_TIMEOUT_MS = 1e3;
 function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, hooks) {

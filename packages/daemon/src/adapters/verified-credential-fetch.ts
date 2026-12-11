@@ -400,9 +400,10 @@ export function dominantReason(counts: Readonly<Partial<Record<WithheldReason, n
   if (most === 0) return finalReason;
   if ((counts["no-matching-socket"] ?? 0) === most) return "no-matching-socket";
   if ((counts[finalReason] ?? 0) === most) return finalReason;
-  const leader = (Object.keys(counts) as WithheldReason[]).find((reason) => (counts[reason] ?? 0) === most);
-  return leader ?? finalReason;
+  return TRANSIENT_REASONS.find((reason) => (counts[reason] ?? 0) === most) ?? finalReason;
 }
+/** The reasons a bounded run retries on (isTransientOwnershipReason), the only ones a transient expiry can count. */
+const TRANSIENT_REASONS: readonly WithheldReason[] = ["no-matching-socket", "inspection-timeout", "ambiguous-socket"];
 
 /** How long the credential-free probe waits for its TCP connect, as long as fetch's own connect timeout (workspaces-0xcq review F2). */
 export const PROBE_CONNECT_TIMEOUT_MS = 10_000;
