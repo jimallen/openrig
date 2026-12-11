@@ -1660,7 +1660,7 @@ describe("SeatHandoverService", () => {
       const { node } = seedSeat();
       rigRepo.setNodeClaudeConfigDir(node.id, "/nonexistent/claude-home");
       const before = durableRows();
-      const fault = (dir: string) => (dir === "/project" ? null : getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat));
+      const fault = (dir: string) => (dir === "/project" ? null : getSeatCwdFault(dir, nodeCwdFs));
       const dry = await plan(newService(tmux(), boundInvalidator(), fault), "fresh");
       expect(dry).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
       expect(durableRows()).toBe(before);

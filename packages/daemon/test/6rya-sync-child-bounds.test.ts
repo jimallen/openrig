@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeCatalogGitReads } from "../src/adapters/skill-catalog-git-reads.js";
 import { createOsLeaseProcessProbe, SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { nodeKindFollowingLinks, nodeKindOfEntry } from "../src/adapters/node-cwd-fs.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { fireCompaction } from "../src/adapters/stub-compaction.js";
 import { fireRestore } from "../src/adapters/stub-restore.js";
@@ -211,8 +212,8 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
       realpath: (p) => fs.realpathSync(p),
       readText: (p) => fs.readFileSync(p, "utf8"),
       appendText: (p, text) => fs.appendFileSync(p, text, "utf8"),
-      stat: (p) => fs.statSync(p),
-      lstat: (p) => fs.lstatSync(p),
+      kindFollowingLinks: nodeKindFollowingLinks,
+      kindOfEntry: nodeKindOfEntry,
     };
 
     expectBoundedTimeout(

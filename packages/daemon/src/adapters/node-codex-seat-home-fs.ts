@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import fsSync, { promises as fs } from "node:fs";
-import { guardedFileOpsFrom } from "../domain/credential-file.js";
+import { guardedFileOpsFrom } from "./node-credential-file-ops.js";
 import type { CodexSeatHomeFs } from "../domain/provider/codex/codex-seat-home.js";
 
 export const nodeCodexSeatHomeFs: CodexSeatHomeFs = {

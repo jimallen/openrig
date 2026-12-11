@@ -125,7 +125,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         checkReady() { return Promise.resolve({ ready: true }); },
       };
-      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: stubOf<RuntimeAdapter>(marker) },
         readinessTimeoutMs: 3000, sleep,
@@ -184,7 +184,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         checkReady() { return Promise.resolve({ ready: true }); },
       };
-      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: stubOf<RuntimeAdapter>(marker) },
         // Production-shaped resolver: DECLARES addresses; the service existence-
@@ -256,7 +256,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       },
       checkReady() { return Promise.resolve(ready); },
     };
-    const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: stubOf<RuntimeAdapter>(marker) },
       readinessTimeoutMs: 1500, sleep,

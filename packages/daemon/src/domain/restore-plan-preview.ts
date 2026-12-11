@@ -279,7 +279,7 @@ export function buildRestorePlanPreview(
     // OF-69: a seat restore would launch, whose folder the launcher would refuse. Restore reports it failed and starts
     // nothing for it, so the plan says so rather than forecasting a start.
     // A project rig's own missing workspace is recreated by the launch, so the plan still forecasts a start.
-    const cwdFault = !retired && input.cwd && cwdFs && outcome!.kind !== "stop" && outcome!.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd, cwdFs) ? getSeatCwdFault(input.cwd, cwdFs.stat, cwdFs.lstat) : null;
+    const cwdFault = !retired && input.cwd && cwdFs && outcome!.kind !== "stop" && outcome!.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd, cwdFs) ? getSeatCwdFault(input.cwd, cwdFs) : null;
     if (input.cwd && cwdFault) {
       intendedAction = "awaiting-decision";
       reason = seatCwdUnusableMessage(logicalId, input.cwd, cwdFault);

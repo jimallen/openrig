@@ -3,9 +3,10 @@
 // One open, one fstat, one read, all on the same descriptor, so the file judged is the file read.
 import fs from "node:fs";
 import {
-  credentialFileOpsFrom, inspectCredentialFileWith, narrowOwnFileWith, readCredentialFileWith, readOwnFileWith,
+  inspectCredentialFileWith, narrowOwnFileWith, readCredentialFileWith, readOwnFileWith,
   type CredentialFileOps, type CredentialFilePolicy, type CredentialFileRead, type CredentialFileReader,
 } from "../domain/credential-file.js";
+import { credentialFileOpsFrom } from "./node-credential-file-ops.js";
 
 export interface CredentialFileReadOptions {
   /** The uid the file must belong to; the process's own by default (a test seam for a foreign owner). */

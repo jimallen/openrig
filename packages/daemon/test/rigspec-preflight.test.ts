@@ -15,6 +15,7 @@ import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import type { CwdFs, PathKind } from "../src/domain/cwd-resolution.js";
 import type { LegacyRigSpec as RigSpec } from "../src/domain/legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
@@ -68,15 +69,28 @@ describe("RigSpecPreflight", () => {
     db.close();
   });
 
-  function createPreflight(opts?: { tmux?: TmuxAdapter; hostKind?: "tmux" | "hc"; exec?: ExecFn }) {
+  function createPreflight(opts?: { tmux?: TmuxAdapter; hostKind?: "tmux" | "hc"; exec?: ExecFn; cwdFs?: CwdFs }) {
     return new RigSpecPreflight({
       rigRepo,
       tmuxAdapter: opts?.tmux ?? mockTmux(),
       host: fixedHostEnvironment({ hostKind: opts?.hostKind ?? "tmux" }),
-      cwdFs: nodeCwdFs,
+      cwdFs: opts?.cwdFs ?? nodeCwdFs,
       exec: opts?.exec ?? (() => Promise.resolve("")),
     });
   }
+
+  // workspaces-iqdj: the seat cwd look answers in the rule's words; a cwd that is there but is not a folder, or cannot be looked at, is refused.
+  it.each<[string, PathKind, string | null]>([
+    ["a folder", { kind: "directory" }, null],
+    ["a file", { kind: "other" }, "cwd '/seat' is not a directory for node 'worker'"],
+    ["unreadable", { kind: "unreadable", reason: "EACCES" }, "cwd '/seat' is not accessible for node 'worker'"],
+    ["gone between the two looks", { kind: "absent" }, "cwd '/seat' is not accessible for node 'worker'"],
+    ["under a file", { kind: "parent_not_directory" }, "cwd '/seat' is not accessible for node 'worker'"],
+  ])("seat cwd that is %s", async (_what, found, error) => {
+    const cwdFs: CwdFs = { exists: () => true, kindFollowingLinks: () => found, kindOfEntry: () => found };
+    const result = await createPreflight({ cwdFs }).check(validSpec({ nodes: [{ id: "worker", runtime: "claude-code", cwd: "/seat" }] }));
+    expect(result.errors.filter((e) => e.startsWith("cwd "))).toEqual(error ? [error] : []);
+  });
 
   it("all checks pass -> { ready: true, warnings: [], errors: [] }", async () => {
     const pf = createPreflight();

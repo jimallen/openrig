@@ -7,8 +7,11 @@ import os from "node:os";
 import nodePath from "node:path";
 import { rigPreflight, preflightValidatedSpec } from "../src/domain/rigspec-preflight.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { getSeatCwdFault, getSeatCwdPresenceError, seatCwdFixAdvice } from "../src/domain/cwd-resolution.js";
+import { getSeatCwdFault, getSeatCwdPresenceError, seatCwdFixAdvice, type PathKind, type PathKinds } from "../src/domain/cwd-resolution.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+
+/** A seat folder the stat look sees as `found`; the lstat look sees no link. */
+const seeing = (found: PathKind): PathKinds => ({ kindFollowingLinks: () => found, kindOfEntry: () => ({ kind: "absent" }) });
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
@@ -131,13 +134,12 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
       expect(e).toContain(`does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);
       expect(e).not.toContain("change the seat");
     }
-    expect(getSeatCwdPresenceError(missing, nodeCwdFs.stat, false, nodeCwdFs.lstat)).toBe(`cwd '${missing}' does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);
-    expect(getSeatCwdPresenceError(missing, nodeCwdFs.stat, true, nodeCwdFs.lstat)).toContain("Create the directory or change the seat's cwd");
+    expect(getSeatCwdPresenceError(missing, nodeCwdFs, false)).toBe(`cwd '${missing}' does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);
+    expect(getSeatCwdPresenceError(missing, nodeCwdFs, true)).toContain("Create the directory or change the seat's cwd");
   });
 
   it("names a cwd it cannot stat as 'not accessible' (with the errno), not as missing and not as fine", () => {
-    const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
-    const refusal = getSeatCwdPresenceError("/some/seat", () => { throw denied; });
+    const refusal = getSeatCwdPresenceError("/some/seat", seeing({ kind: "unreadable", reason: "EACCES" }));
     expect(refusal).toContain("/some/seat");
     expect(refusal).toContain("not accessible");
     expect(refusal).toContain("EACCES");
@@ -162,15 +164,13 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
   });
 
   it("OF-63 fresh guidance: says to create the folder only when it is absent; otherwise names what is wrong", () => {
-    const gone = Object.assign(new Error("gone"), { code: "ENOENT" });
-    const denied = Object.assign(new Error("denied"), { code: "EACCES" });
-    const missing = getSeatCwdFault("/s/x", () => { throw gone; }, nodeCwdFs.lstat)!;
-    const locked = getSeatCwdFault("/s/x", () => { throw denied; }, nodeCwdFs.lstat)!;
-    const file = getSeatCwdFault("/s/x", () => ({ isDirectory: () => false }), nodeCwdFs.lstat)!;
+    const missing = getSeatCwdFault("/s/x", seeing({ kind: "absent" }))!;
+    const locked = getSeatCwdFault("/s/x", seeing({ kind: "unreadable", reason: "EACCES" }))!;
+    const file = getSeatCwdFault("/s/x", seeing({ kind: "other" }))!;
     expect(seatCwdFixAdvice("/s/x", missing)).toBe("Create the folder /s/x");
     expect(seatCwdFixAdvice("/s/x", file)).toBe("Fix /s/x: it is not a directory");
     expect(seatCwdFixAdvice("/s/x", locked)).toBe("Fix /s/x: it is not accessible (EACCES)");
-    expect(getSeatCwdFault("/s/x", () => ({ isDirectory: () => true }), nodeCwdFs.lstat)).toBeNull();
+    expect(getSeatCwdFault("/s/x", seeing({ kind: "directory" }))).toBeNull();
   });
 
   // OF-79 N2-1: "Create the folder" only when creating it would work. A path under a file (ENOTDIR) or a dangling symbolic
@@ -183,17 +183,29 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
     fs.symlinkSync(nodePath.join(tmp, "no-such-target"), link);
     const absent = nodePath.join(tmp, "absent");
 
-    const underFileFault = getSeatCwdFault(underFile, nodeCwdFs.stat, nodeCwdFs.lstat)!;
-    const linkFault = getSeatCwdFault(link, nodeCwdFs.stat, nodeCwdFs.lstat)!;
+    const underFileFault = getSeatCwdFault(underFile, nodeCwdFs)!;
+    const linkFault = getSeatCwdFault(link, nodeCwdFs)!;
     expect(seatCwdFixAdvice(underFile, underFileFault)).toBe(`Fix ${underFile}: it has a parent that is not a directory`);
     expect(seatCwdFixAdvice(link, linkFault)).toBe(`Fix ${link}: it is a symbolic link whose target does not exist`);
-    expect(getSeatCwdPresenceError(underFile, nodeCwdFs.stat, true, nodeCwdFs.lstat)).toBe(`cwd '${underFile}' has a parent that is not a directory`);
-    expect(getSeatCwdPresenceError(link, nodeCwdFs.stat, true, nodeCwdFs.lstat)).toBe(`cwd '${link}' is a symbolic link whose target does not exist`);
+    expect(getSeatCwdPresenceError(underFile, nodeCwdFs, true)).toBe(`cwd '${underFile}' has a parent that is not a directory`);
+    expect(getSeatCwdPresenceError(link, nodeCwdFs, true)).toBe(`cwd '${link}' is a symbolic link whose target does not exist`);
     // Control: a path with nothing at it is still missing, and creating it is still the advice.
-    expect(seatCwdFixAdvice(absent, getSeatCwdFault(absent, nodeCwdFs.stat, nodeCwdFs.lstat)!)).toBe(`Create the folder ${absent}`);
+    expect(seatCwdFixAdvice(absent, getSeatCwdFault(absent, nodeCwdFs)!)).toBe(`Create the folder ${absent}`);
     // And mkdir really fails on both, which is why "Create" would be wrong.
     expect(() => fs.mkdirSync(underFile, { recursive: true })).toThrow();
     expect(() => fs.mkdirSync(link)).toThrow();
+  });
+
+  // workspaces-iqdj: the preflight's own look (through the catalog's tree reads) tells these apart too, not only getSeatCwdFault.
+  it("rig up preflight names a seat cwd under a file, a dangling link, and a file for what they are", async () => {
+    const file = nodePath.join(tmp, "a-file");
+    fs.writeFileSync(file, "x");
+    const link = nodePath.join(tmp, "dangling");
+    fs.symlinkSync(nodePath.join(tmp, "no-such-target"), link);
+    for (const [cwd, what] of [[nodePath.join(file, "seat"), "has a parent that is not a directory"], [link, "is a symbolic link whose target does not exist"], [file, "is not a directory"]] as const) {
+      const result = await run(rigYaml([agentSeat(cwd)]));
+      expect(result.errors, cwd).toEqual([expect.stringContaining(`cwd '${cwd}' ${what}`)]);
+    }
   });
 
   it("never creates the missing directory", async () => {

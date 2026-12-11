@@ -3147,7 +3147,7 @@ export class PodRigInstantiator {
       if (refused.kind === "refused") refused.previewMessage = `This rig's spec source ${specSource} does not pass the launch preflight.`;
       // A missing seat folder is not a spec problem: restoring the spec cannot fix it, and the stored-files route skips
       // this check, so it would start the seat in $HOME. Say what does fix it.
-      const fault = node.cwd ? getSeatCwdFault(node.cwd, this.deps.cwdFs.stat, this.deps.cwdFs.lstat) : null;
+      const fault = node.cwd ? getSeatCwdFault(node.cwd, this.deps.cwdFs) : null;
       if (refused.kind === "refused" && node.cwd && fault) {
         // The fresh preflight judges the seat's recorded folder, not the spec's cwd, and no command changes that record:
         // the only fix is on disk.

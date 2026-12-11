@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { credentialFileOpsFrom, guardedFileOpsFrom, readOwnFileWith, rewriteGuardedFileWith, SLACK_CONNECTOR_POLICY } from "../domain/credential-file.js";
+import { readOwnFileWith, rewriteGuardedFileWith, SLACK_CONNECTOR_POLICY } from "../domain/credential-file.js";
+import { credentialFileOpsFrom, guardedFileOpsFrom } from "./node-credential-file-ops.js";
 import { loadConfig as loadWith, saveConfig as saveWith, configFileExists as existsWith, type SlackConnectorConfig, type SlackConnectorFiles } from "../domain/gateway/slack/config.js";
 
 const connectorFileOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));

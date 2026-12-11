@@ -208,7 +208,7 @@ describe("SuccessorSessionLauncher", () => {
     respawnPane.mockClear(); signalPaneProcess.mockClear();
     const refused = await launcher(undefined, "/daemon-codex", {
       runtimeAdapters: claude,
-      seatCwdFault: (dir) => (dir === "/w" ? null : getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat)),
+      seatCwdFault: (dir) => (dir === "/w" ? null : getSeatCwdFault(dir, nodeCwdFs)),
     }).createSuccessor({ beforeReplacement: () => {},
       node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: path.join(seatHomes, "gone") },
       departingSessionName: mintSessionName("dev-impl@rig"),
@@ -1112,7 +1112,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("with the node cwd port the real disk decides: an existing directory hands over, a deleted one is refused", async () => {
       const here = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-seat-cwd-"));
-      const realDiskFault = (dir: string) => getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat);
+      const realDiskFault = (dir: string) => getSeatCwdFault(dir, nodeCwdFs);
       try {
         expect((await launcherWith(realDiskFault).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: mintSessionName("a@r") })).ok).toBe(true);
         respawnPane.mockClear(); listPanes.mockClear();

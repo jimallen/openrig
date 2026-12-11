@@ -599,7 +599,7 @@ export class RestoreCheckService {
         const seatCwd = node.cwd ?? launch?.snapshotCwd.get(node.logicalId) ?? null;
         // OF-124: a project rig's own missing workspace is recreated by the launch, so it is not a fault to report.
         const cwdFault = readinessCheck.status !== "green" && restoreStartsSeat && seatCwd && this.deps.cwdFs
-          && !projectRigWorkspaceRecreatable(rig.name, node.logicalId, seatCwd, this.deps.cwdFs) ? getSeatCwdFault(seatCwd, this.deps.cwdFs.stat, this.deps.cwdFs.lstat) : null;
+          && !projectRigWorkspaceRecreatable(rig.name, node.logicalId, seatCwd, this.deps.cwdFs) ? getSeatCwdFault(seatCwd, this.deps.cwdFs) : null;
         if (seatCwd && cwdFault) {
           const cwdCheck: CheckEntry = {
             check: `seat.${node.canonicalSessionName ?? node.logicalId}.cwd`,

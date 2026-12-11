@@ -61,7 +61,7 @@ export const nodeClaudeManagedLaunchFiles: ClaudeManagedLaunchFiles = {
     return [realpathSync(filePath), s.dev, s.ino, s.mode, s.size, s.mtimeMs, s.ctimeMs];
   },
   seatCwdFault(dir) {
-    return getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat);
+    return getSeatCwdFault(dir, nodeCwdFs);
   },
 };
 

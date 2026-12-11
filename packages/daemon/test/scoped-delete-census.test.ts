@@ -290,7 +290,7 @@ const LISTED_SRC: Record<string, { count: number; why: string }> = {
   "daemon/src/adapters/node-bundle-files.ts|NodeBundleFileWriter.removeTree|path": { count: 1, why: "the bundle context's one recursive delete, which decides nothing (port invariant): its two callers in bundle-source-resolver.ts prove the target first. cleanup calls it only after refuseUnlessMade proves the path is an extraction directory that resolver made with mkdtemp, still the same directory (device and inode); materialize removes an explicitly requested stopped-team replacement, each rel from walking the extracted bundle (directory entries, no '..'), after every original is copied to a fresh mkdtemp backup" },
   "daemon/src/adapters/node-context-pack-shelf.ts|NodeContextPackShelf.placePack|dir": { count: 1, why: "the pack directory is created by an exclusive mkdirSync in this call (`created`) and removed only when that placement failed" },
   "daemon/src/adapters/node-context-pack-shelf.ts|NodeContextPackShelf.removePack|dir": { count: 1, why: JIM_WORKSPACE },
-  "daemon/src/domain/skill/skill-catalog.ts|removeTree|path": { count: 1, why: "the projection file port's removeTree (workspaces-je62; the reconcile used to delete here directly): the reconcile hands it only paths this call made: the mkdtemp staging root, and in the rollback each action.target that this call wrote (its original moved to the staging root first and is restored from that backup)" },
+  "daemon/src/adapters/skill-catalog-tree-reads.ts|removeTree|path": { count: 1, why: "the projection file port's removeTree (workspaces-je62; moved from domain/skill/skill-catalog.ts with projectionFileOpsFrom, workspaces-iqdj; the reconcile used to delete here directly): the reconcile hands it only paths this call made: the mkdtemp staging root, and in the rollback each action.target that this call wrote (its original moved to the staging root first and is restored from that backup)" },
   // child_process sites whose command word is not a literal, or child_process functions used as values (CoS rulings 1-2, 2026-11-19)
   "cli/src/ask-wake.ts|<anonymous>|cmd": { count: 1, why: "runs the wake command buildWakeCommand makes (`codex exec resume ...` or `claude -p --resume ...`); its command word is not a literal, so it is listed (CoS ruling 2)" },
   "cli/src/bin-wrapper.ts|canLoadInstalledNative|node": { count: 1, why: "re-runs or probes the CLI under a node binary it found; its command word is not a literal, so it is listed (CoS ruling 2)" },
@@ -584,7 +584,7 @@ const SINGLE_SRC: Record<string, number> = {
   "cli/src/lib/scope/mission-composition.ts": 1, "cli/src/lib/scope/slice-claims.ts": 1, "cli/src/node-runtime-gate.ts": 1,
   "daemon/src/adapters/activity-endpoint-file.ts": 1, "daemon/src/adapters/boot-instant-file-store.ts": 1, "daemon/src/adapters/hook-seen-store.ts": 3,
   "daemon/src/adapters/node-shim-files.ts": 1, "daemon/src/adapters/seat-lease-store.ts": 1, "daemon/src/adapters/stub-runner.ts": 1,
-  "daemon/src/domain/credential-file.ts": 1, // skill-catalog.ts left this list at workspaces-je62: its two forced deletes are the projection file port's removeQuiet (was 3 until workspaces-727 removed one)
+  "daemon/src/adapters/node-credential-file-ops.ts": 1, // the write half's removeQuiet, moved out of domain/credential-file.ts (workspaces-iqdj). skill-catalog.ts left this list at workspaces-je62: its two forced deletes are the projection file port's removeQuiet (was 3 until workspaces-727 removed one)
 };
 
 /**

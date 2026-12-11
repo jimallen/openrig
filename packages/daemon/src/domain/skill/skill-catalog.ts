@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
-import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "../credential-file.js";
+import { readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps } from "../credential-file.js";
 import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
@@ -761,8 +761,8 @@ function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: Na
 /**
  * The projection's file port (workspaces-rbn, CoS ruling (d)): the credential rule's write half (GuardedFileOps, for the managed Git ignore
  * files of workspaces-727 and the ownership manifest) plus what the staged copy needs. reconcileSkillLoadout takes it as `fileOps`; the
- * daemon passes nothing and gets node:fs (projectionFileOpsFrom, the guardedFileOpsFrom precedent for a domain module that already imports
- * node:fs). Errors carry the errno `code`.
+ * daemon passes nothing and gets node:fs (adapters/skill-catalog-tree-reads.ts projectionFileOpsFrom). Absence is answered as null;
+ * other failures throw.
  *
  * The threat model (CoS ruling, the write half's, as on workspaces-42t): entries planted by anyone before OpenRig opens a name, and swaps in
  * any folder another user can write, are defended; a swap by this same user inside a folder only this user can write (the 0700 staging
@@ -789,40 +789,6 @@ export interface ProjectionEntry {
   ino: number;
   uid: number;
   mode: number;
-}
-
-/** The node:fs surface projectionFileOpsFrom uses beyond the write half's, typed structurally. */
-export interface NodeFsProjectionLike extends NodeFsWriteLike {
-  mkdirSync(path: string, options: { mode: number } | { recursive: true }): unknown;
-  mkdtempSync(prefix: string): string;
-  rmSync(path: string, options: { force: true; recursive?: boolean }): void;
-  readdirSync(path: string): string[];
-  lstatSync(path: string): { isSymbolicLink(): boolean; isFile(): boolean; isDirectory(): boolean; mode: number; dev: number; ino: number; uid: number };
-  writeSync(fd: number, buffer: Uint8Array, offset: number, length: number): number;
-}
-
-export function projectionFileOpsFrom(fs: NodeFsProjectionLike): ProjectionFileOps {
-  return {
-    ...guardedFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1), () => randomBytes(6).toString("hex"), () => process.pid),
-    makeDirectory: (path, mode) => { fs.mkdirSync(path, { mode }); },
-    makeDirectories: (path) => { fs.mkdirSync(path, { recursive: true }); },
-    makeTemporaryDirectory: (prefix) => fs.mkdtempSync(prefix),
-    removeTree: (path) => { fs.rmSync(path, { recursive: true, force: true }); },
-    listDirectory: (path) => fs.readdirSync(path),
-    entryAt: (path) => {
-      try {
-        const st = fs.lstatSync(path);
-        const kind = st.isSymbolicLink() ? "link" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other";
-        return { kind, dev: st.dev, ino: st.ino, uid: st.uid, mode: st.mode };
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw err;
-      }
-    },
-    writeBytes: (fd, bytes) => {
-      for (let done = 0; done < bytes.length;) done += fs.writeSync(fd, bytes, done, bytes.length - done);
-    },
-  };
 }
 
 
@@ -853,10 +819,9 @@ function makeStagedDirectory(ops: ProjectionFileOps, parent: string, parentMade:
  * between the judgement and the read is refused, never staged.
  */
 function readSourceFile(ops: ProjectionFileOps, src: string, judged: EntryIdentity): { bytes: Uint8Array; mode: number } {
-  let fd: number;
-  try { fd = ops.openNoFollow(src); } catch (err) {
-    throw new Error(`refusing to read the managed skill file ${src}: it changed after it was checked (${(err as NodeJS.ErrnoException).code ?? "unreadable"})`, { cause: err });
-  }
+  const open = ops.openNoFollow(src);
+  if (!open.opened) throw new Error(`refusing to read the managed skill file ${src}: it changed after it was checked (${open.reason})`);
+  const { fd } = open;
   try {
     if (!sameEntry(ops.fdIdentity(fd), judged)) throw new Error(`refusing to read the managed skill file ${src}: another file was swapped in after it was checked`);
     const facts = ops.fstat(fd);

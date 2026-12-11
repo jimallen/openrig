@@ -225,7 +225,7 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     codexSeatHomeFs: nodeCodexSeatHomeFs,
-    seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),
+    seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),
     seatHandoverPersistence: c.get("seatHandoverPersistence") as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean },
     sessionRegistry: c.get("sessionRegistry") as SessionRegistry,
     sessionRecords: c.get("sessionRecords") as SessionRecords,

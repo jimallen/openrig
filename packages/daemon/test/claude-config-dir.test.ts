@@ -102,7 +102,7 @@ describe("normalizeClaudeConfigDir: one canonical spelling", () => {
 
   it("refuses a launch when the stored home is not a directory", () => {
     const root = scratch("ccd-refuse-");
-    const fault = (dir: string) => getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat);
+    const fault = (dir: string) => getSeatCwdFault(dir, nodeCwdFs);
     expect(claudeConfigDirLaunchRefusal(root, fault)).toBeNull();
     expect(claudeConfigDirLaunchRefusal(undefined, fault)).toBeNull();
     expect(claudeConfigDirLaunchRefusal(path.join(root, "gone"), fault)).toMatch(/^claude_config_dir_missing:/);

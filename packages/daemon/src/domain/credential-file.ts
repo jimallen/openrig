@@ -208,43 +208,50 @@ export function seatCredentialLinkPolicy(link: SeatCredentialLink, sharedFile: s
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The procedure (o9o.160, CoS 11-18 13:38Z option B): the rule's open/judge/narrow/read steps, as pure functions over an injected
-// CredentialFileOps, so every reader runs ONE procedure; the node:fs adapters supply the ops (SettingsStore's config.json since
-// workspaces-6ul, crash-cart's readDaemonJson since workspaces-o9o.161; no domain module does its own file I/O). This module imports
-// nothing.
+// CredentialFileOps, so every reader runs ONE procedure; the node:fs adapter (adapters/node-credential-file-ops.ts) supplies the ops
+// (SettingsStore's config.json since workspaces-6ul, crash-cart's readDaemonJson since workspaces-o9o.161; no domain module does its own
+// file I/O). This module imports nothing.
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-/** The file operations the procedure needs. Errors carry the errno `code` (ENOENT, ELOOP, EMLINK, ...). */
+/** Why a name could not be opened, resolved or looked at, in the rule's words (workspaces-iqdj). The adapter maps the platform's errors
+ *  to it; for node:fs, ENOENT is "absent", and ELOOP (Linux) or EMLINK (macOS) is a no-follow open meeting a link, "symlink". A failure
+ *  the adapter does not recognise is "unreadable", never "absent": an unknown error refuses the file instead of passing for a missing one. */
+export type NameUnavailable = "absent" | "symlink" | "unreadable";
+
+/** A no-follow open: the descriptor, or why there is none. */
+export type NoFollowOpen = { opened: true; fd: number } | { opened: false; reason: NameUnavailable };
+
+/** What is at a name, never following a link: a link, something else, nothing, or a name that could not be looked at. */
+export type NameAt = "link" | "not_link" | "absent" | "unreadable";
+
+/** A real path (every link followed), or why the path does not resolve: "absent" for a dangling link or a missing name. */
+export type RealPath = { resolved: true; path: string } | { resolved: false; reason: "absent" | "unreadable" };
+
+/** The file operations the procedure needs. Opening, looking at a name and resolving it answer in the rule's words and never throw; the
+ *  descriptor operations throw on failure, and the procedure never reads why (any such failure refuses the file as unreadable). */
 export interface CredentialFileOps {
   /** Open read-only, never following a symlink at the name and never blocking (a FIFO cannot hang): O_RDONLY|O_NOFOLLOW|O_NONBLOCK. */
-  openNoFollow(path: string): number;
+  openNoFollow(path: string): NoFollowOpen;
   fstat(fd: number): OpenedFileFacts;
   /** Read into `buf` at `offset`, up to `length` bytes, from the current position; 0 at end of file. */
   read(fd: number, buf: Uint8Array, offset: number, length: number): number;
   fchmod(fd: number, mode: number): void;
   close(fd: number): void;
-  /** lstat(path).isSymbolicLink(); throws (ENOENT) when absent. */
-  isSymbolicLink(path: string): boolean;
-  realpath(path: string): string;
+  /** lstat(path): whether the name itself is a link. */
+  nameAt(path: string): NameAt;
+  realpath(path: string): RealPath;
   /** The uid a file must belong to (the process's own). */
   currentUid(): number;
 }
 
 type Refusal = CredentialFileRead & { ok: false };
 
-function errnoCode(err: unknown): string | undefined {
-  const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === "string" ? code : undefined;
-}
-
 function refusal(path: string, policy: CredentialFilePolicy, problem: CredentialFileProblem): Refusal {
   return { ok: false, problem, message: credentialFileRefusal(path, policy, problem) };
 }
 
-function openProblem(err: unknown): CredentialFileProblem {
-  const code = errnoCode(err);
-  // ELOOP (Linux) / EMLINK (macOS) is O_NOFOLLOW meeting a symlink.
-  return code === "ENOENT" ? "missing" : code === "ELOOP" || code === "EMLINK" ? "symlink" : "unreadable";
-}
+/** The refusal for a name the no-follow open could not open. */
+const OPEN_PROBLEM: Readonly<Record<NameUnavailable, CredentialFileProblem>> = { absent: "missing", symlink: "symlink", unreadable: "unreadable" };
 
 /**
  * Where to open, per the policy's link mode (the open itself never follows, so the file opened is held to the whole rule):
@@ -254,16 +261,16 @@ function openProblem(err: unknown): CredentialFileProblem {
  */
 function resolveLinkedTarget(ops: CredentialFileOps, path: string, policy: CredentialFilePolicy): { target: string } | { problem: CredentialFileProblem } {
   if (policy.linkTarget === undefined && !policy.followLinks) return { target: path };
-  try {
-    if (!ops.isSymbolicLink(path)) return { target: path };
-    const real = ops.realpath(path);
-    if (policy.linkTarget === undefined) return { target: real };
-    let expected: string;
-    try { expected = ops.realpath(policy.linkTarget); } catch { return { problem: "unexpected_link_target" }; }
-    return real === expected ? { target: real } : { problem: "unexpected_link_target" };
-  } catch (err) {
-    return { problem: errnoCode(err) === "ENOENT" ? "missing" : "unreadable" };
-  }
+  const at = ops.nameAt(path);
+  if (at === "absent") return { problem: "missing" };
+  if (at === "unreadable") return { problem: "unreadable" };
+  if (at === "not_link") return { target: path };
+  const real = ops.realpath(path);
+  if (!real.resolved) return { problem: real.reason === "absent" ? "missing" : "unreadable" };
+  if (policy.linkTarget === undefined) return { target: real.path };
+  const expected = ops.realpath(policy.linkTarget);
+  if (!expected.resolved) return { problem: "unexpected_link_target" };
+  return real.path === expected.path ? { target: real.path } : { problem: "unexpected_link_target" };
 }
 
 /** Read `path` under `policy` with `ops`. Never throws for a file problem: a refusal names the file and the fix. */
@@ -277,8 +284,9 @@ export function readCredentialFileWith(ops: CredentialFileOps, path: string, pol
 function readJudgedWith(ops: CredentialFileOps, path: string, policy: CredentialFilePolicy): { ok: true; content: string; mode: number } | Refusal {
   const resolved = resolveLinkedTarget(ops, path, policy);
   if ("problem" in resolved) return refusal(path, policy, resolved.problem);
-  let fd: number;
-  try { fd = ops.openNoFollow(resolved.target); } catch (err) { return refusal(path, policy, openProblem(err)); }
+  const open = ops.openNoFollow(resolved.target);
+  if (!open.opened) return refusal(path, policy, OPEN_PROBLEM[open.reason]);
+  const { fd } = open;
   try {
     const facts = ops.fstat(fd);
     const problem = judgeOpenedCredentialFile(facts, policy, ops.currentUid());
@@ -308,8 +316,9 @@ function readJudgedWith(ops: CredentialFileOps, path: string, policy: Credential
 export function narrowOwnFileWith(ops: CredentialFileOps, path: string, policy: CredentialFilePolicy): Refusal | null {
   const resolved = resolveLinkedTarget(ops, path, policy);
   if ("problem" in resolved) return refusal(path, policy, resolved.problem);
-  let fd: number;
-  try { fd = ops.openNoFollow(resolved.target); } catch (err) { return refusal(path, policy, openProblem(err)); }
+  const open = ops.openNoFollow(resolved.target);
+  if (!open.opened) return refusal(path, policy, OPEN_PROBLEM[open.reason]);
+  const { fd } = open;
   try {
     const st = ops.fstat(fd);
     // Before any chmod (o9o.151 ruling (c)): a hard-linked name would let the fchmod change another name's file.
@@ -332,45 +341,15 @@ export function readOwnFileWith(ops: CredentialFileOps, path: string, policy: Cr
 export function inspectCredentialFileWith(ops: CredentialFileOps, path: string, policy: CredentialFilePolicy): { ok: true } | Refusal {
   const resolved = resolveLinkedTarget(ops, path, policy);
   if ("problem" in resolved) return refusal(path, policy, resolved.problem);
-  let fd: number;
-  try { fd = ops.openNoFollow(resolved.target); } catch (err) { return refusal(path, policy, openProblem(err)); }
+  const open = ops.openNoFollow(resolved.target);
+  if (!open.opened) return refusal(path, policy, OPEN_PROBLEM[open.reason]);
+  const { fd } = open;
   try {
     const problem = judgeOpenedCredentialFile(ops.fstat(fd), policy, ops.currentUid());
     return problem ? refusal(path, policy, problem) : { ok: true };
   } finally {
     ops.close(fd);
   }
-}
-
-/** The node:fs surface credentialFileOpsFrom uses, typed structurally so this module imports nothing. */
-export interface NodeFsLike {
-  constants: { O_RDONLY: number; O_NOFOLLOW: number; O_NONBLOCK: number };
-  openSync(path: string, flags: number): number;
-  fstatSync(fd: number): { isFile(): boolean; nlink: number; uid: number; mode: number; size: number };
-  readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: null): number;
-  fchmodSync(fd: number, mode: number): void;
-  closeSync(fd: number): void;
-  lstatSync(path: string): { isSymbolicLink(): boolean };
-  realpathSync(path: string): string;
-}
-
-/** CredentialFileOps over a node:fs-shaped module: the adapter passes node:fs; a domain module that already imports node:fs (under
- *  the hexagonal baseline) passes that, so every reader runs this one procedure. */
-export function credentialFileOpsFrom(fs: NodeFsLike, currentUid: () => number): CredentialFileOps {
-  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
-  return {
-    openNoFollow: (path) => fs.openSync(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK),
-    fstat: (fd) => {
-      const st = fs.fstatSync(fd);
-      return { isFile: st.isFile(), nlink: st.nlink, uid: st.uid, mode: st.mode, size: st.size };
-    },
-    read: (fd, buf, offset, length) => fs.readSync(fd, buf, offset, length, null),
-    fchmod: (fd, mode) => fs.fchmodSync(fd, mode),
-    close: (fd) => fs.closeSync(fd),
-    isSymbolicLink: (path) => fs.lstatSync(path).isSymbolicLink(),
-    realpath: (path) => fs.realpathSync(path),
-    currentUid,
-  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -444,9 +423,10 @@ export function guardedReadOpsFrom(fs: NodeFsReadLike): GuardedReadOps {
 //    target. A link swapped in at the target after the check is replaced, never written through; a reader never sees a torn file.
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-/** The file operations the write half needs, beyond the read half's. Errors carry the errno `code`. */
+/** The file operations the write half needs, beyond the read half's. Absence is answered as null; other failures throw, and the procedure
+ *  never reads why. */
 export interface GuardedFileOps extends CredentialFileOps {
-  /** lstat(path): its permission bits, or null when absent (ENOENT); other errors throw. Never follows a link. */
+  /** lstat(path): its permission bits, or null when absent; other failures throw. Never follows a link. */
   lstatMode(path: string): { mode: number; isSymbolicLink: boolean } | null;
   /** Create a NEW file for writing: O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW at `mode`. */
   createExclusive(path: string, mode: number): number;
@@ -461,7 +441,7 @@ export interface GuardedFileOps extends CredentialFileOps {
   pid(): number;
   /** fstat(fd): the open file's device, inode and hard-link count (workspaces-ct2). */
   fdIdentity(fd: number): FileIdentity & { nlink: number };
-  /** lstat(path), never following a link: its device and inode and whether it is a link, or null when absent (ENOENT). */
+  /** lstat(path), never following a link: its device and inode and whether it is a link, or null when absent; other failures throw. */
   pathEntry(path: string): (FileIdentity & { isSymbolicLink: boolean }) | null;
 }
 
@@ -575,59 +555,7 @@ function rewriteTarget(ops: GuardedFileOps, path: string, policy: CredentialFile
   let at: { mode: number; isSymbolicLink: boolean } | null;
   try { at = ops.lstatMode(path); } catch { return refusal(path, policy, "unreadable"); }
   if (at === null || !at.isSymbolicLink) return path;
-  try {
-    return ops.realpath(path);
-  } catch {
-    // A dangling link: OpenRig does not create a file at the far end of someone's link.
-    return refusal(path, policy, "missing");
-  }
-}
-
-/** The node:fs surface guardedFileOpsFrom uses, typed structurally so this module imports nothing. */
-export interface NodeFsWriteLike extends NodeFsLike {
-  constants: NodeFsLike["constants"] & { O_WRONLY: number; O_CREAT: number; O_EXCL: number };
-  openSync(path: string, flags: number, mode?: number): number;
-  lstatSync(path: string): { isSymbolicLink(): boolean; mode: number; dev: number; ino: number };
-  fstatSync(fd: number): { isFile(): boolean; nlink: number; uid: number; mode: number; size: number; dev: number; ino: number };
-  writeFileSync(fd: number, data: string, encoding: "utf-8"): void;
-  fsyncSync(fd: number): void;
-  renameSync(from: string, to: string): void;
-  rmSync(path: string, options: { force: true }): void;
-}
-
-/** GuardedFileOps over a node:fs-shaped module (see credentialFileOpsFrom). */
-export function guardedFileOpsFrom(fs: NodeFsWriteLike, currentUid: () => number, randomSuffix: () => string, pid: () => number): GuardedFileOps {
-  const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = fs.constants;
-  return {
-    ...credentialFileOpsFrom(fs, currentUid),
-    lstatMode: (path) => {
-      try {
-        const st = fs.lstatSync(path);
-        return { mode: st.mode, isSymbolicLink: st.isSymbolicLink() };
-      } catch (err) {
-        if (errnoCode(err) === "ENOENT") return null;
-        throw err;
-      }
-    },
-    createExclusive: (path, mode) => fs.openSync(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode),
-    writeAll: (fd, content) => fs.writeFileSync(fd, content, "utf-8"),
-    fsync: (fd) => fs.fsyncSync(fd),
-    rename: (from, to) => fs.renameSync(from, to),
-    removeQuiet: (path) => fs.rmSync(path, { force: true }),
-    randomSuffix,
-    pid,
-    fdIdentity: (fd) => {
-      const st = fs.fstatSync(fd);
-      return { dev: st.dev, ino: st.ino, nlink: st.nlink };
-    },
-    pathEntry: (path) => {
-      try {
-        const st = fs.lstatSync(path);
-        return { dev: st.dev, ino: st.ino, isSymbolicLink: st.isSymbolicLink() };
-      } catch (err) {
-        if (errnoCode(err) === "ENOENT") return null;
-        throw err;
-      }
-    },
-  };
+  const real = ops.realpath(path);
+  // A link that does not resolve (dangling, or unresolvable): OpenRig does not create a file at the far end of someone's link.
+  return real.resolved ? real.path : refusal(path, policy, "missing");
 }

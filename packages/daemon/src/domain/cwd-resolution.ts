@@ -1,10 +1,27 @@
 import nodePath from "node:path";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 
-export interface CwdFs {
+/** What is at a path, in the seat-folder rule's words (workspaces-iqdj). The adapter maps the platform's errors to it; for node:fs,
+ *  ENOENT is "absent" and ENOTDIR is "parent_not_directory". A failure it does not recognise is "unreadable", with the platform's
+ *  own reason for the message, never "absent": a folder that cannot be looked at is refused, not taken for a missing one. */
+export type PathKind =
+  | { kind: "directory" }
+  | { kind: "link" }
+  | { kind: "other" }
+  | { kind: "absent" }
+  | { kind: "parent_not_directory" }
+  | { kind: "unreadable"; reason: string };
+
+/** The two looks the seat-folder rule takes at a path. Neither throws. */
+export interface PathKinds {
+  /** stat: every link followed, so never "link"; a dangling link is "absent". */
+  kindFollowingLinks(path: string): PathKind;
+  /** lstat: the name itself, never following a link. */
+  kindOfEntry(path: string): PathKind;
+}
+
+export interface CwdFs extends PathKinds {
   exists: (path: string) => boolean;
-  stat: (path: string) => { isDirectory(): boolean };
-  lstat: (path: string) => { isSymbolicLink(): boolean };
 }
 
 const ENV_REF = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
@@ -87,13 +104,12 @@ export function getOpenRigInstallCwdError(
  *  with no error. Preflight refuses instead. Nothing here creates the directory. */
 export function getSeatCwdPresenceError(
   resolvedCwd: string,
-  stat: (path: string) => { isDirectory(): boolean },
+  fs: PathKinds,
   /** True for a first launch (`rig up`), where the spec's cwd decides the folder, so editing the spec's cwd is a fix.
    *  False for a launch that judges a seat's recorded folder, which no command changes (OF-81: a flag, not text surgery). */
   specDecidesCwd = true,
-  lstat: (path: string) => { isSymbolicLink(): boolean } = () => ({ isSymbolicLink: () => false }),
 ): string | null {
-  const fault = getSeatCwdFault(resolvedCwd, stat, lstat);
+  const fault = getSeatCwdFault(resolvedCwd, fs);
   if (!fault) return null;
   return fault.kind === "missing"
     ? `cwd '${resolvedCwd}' does not exist; a seat launched there would silently start in $HOME. Create the directory${specDecidesCwd ? CHANGE_SPEC_CWD_HINT : ""} (preflight does not create it)`
@@ -108,27 +124,21 @@ const CHANGE_SPEC_CWD_HINT = " or change the seat's cwd";
  *  is (a parent that is a file, a symbolic link whose target is gone) is `not_directory`, with what is wrong. */
 export type SeatCwdFault = { kind: "missing" } | { kind: "not_directory" | "not_accessible"; what: string };
 
-export function getSeatCwdFault(
-  resolvedCwd: string,
-  stat: (path: string) => { isDirectory(): boolean },
-  lstat: (path: string) => { isSymbolicLink(): boolean },
-): SeatCwdFault | null {
-  let found: { isDirectory(): boolean };
-  try {
-    found = stat(resolvedCwd);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
+export function getSeatCwdFault(resolvedCwd: string, fs: PathKinds): SeatCwdFault | null {
+  const found = fs.kindFollowingLinks(resolvedCwd);
+  switch (found.kind) {
+    case "directory": return null;
     // A parent component is a file: mkdir of this path fails too, so "create it" would be wrong advice.
-    if (code === "ENOTDIR") return { kind: "not_directory", what: "has a parent that is not a directory" };
-    if (code === "ENOENT") {
-      // stat follows links: a dangling symbolic link reads as ENOENT, and mkdir over it fails as well.
-      let link = false;
-      try { link = lstat(resolvedCwd).isSymbolicLink(); } catch { /* nothing at the path: missing */ }
-      return link ? { kind: "not_directory", what: "is a symbolic link whose target does not exist" } : { kind: "missing" };
-    }
-    return { kind: "not_accessible", what: `is not accessible (${code ?? (err as Error).message})` };
+    case "parent_not_directory": return { kind: "not_directory", what: "has a parent that is not a directory" };
+    case "unreadable": return { kind: "not_accessible", what: `is not accessible (${found.reason})` };
+    case "absent":
+      // stat follows links: a dangling symbolic link reads as absent, and mkdir over it fails as well.
+      return fs.kindOfEntry(resolvedCwd).kind === "link"
+        ? { kind: "not_directory", what: "is a symbolic link whose target does not exist" }
+        : { kind: "missing" };
+    case "link":
+    case "other": return { kind: "not_directory", what: "is not a directory" };
   }
-  return found.isDirectory() ? null : { kind: "not_directory", what: "is not a directory" };
 }
 
 /** What the person does about a fault in a seat's recorded folder: create it only when it is absent, otherwise fix what is wrong. */

@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
-import { CLAUDE_SETTINGS_POLICY, CODEX_CONFIG_POLICY, HOST_BINDINGS_POLICY, guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith } from "../src/domain/credential-file.js";
+import { CLAUDE_SETTINGS_POLICY, CODEX_CONFIG_POLICY, HOST_BINDINGS_POLICY, rewriteGuardedFileWith, writeReplacingWith } from "../src/domain/credential-file.js";
+import { guardedFileOpsFrom } from "../src/adapters/node-credential-file-ops.js";
 import { RegistryHostDirectory } from "../src/adapters/registry-host-directory.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 
@@ -31,7 +32,8 @@ describe("rewriteGuardedFile (workspaces-o9o.182)", () => {
     const link = path.join(tmp, "config.toml");
     const far = path.join(tmp, "nowhere", "config.toml");
     fs.symlinkSync(far, link);
-    expect(rewriteGuardedFile(link, CODEX_CONFIG_POLICY, append("x"))).toMatchObject({ ok: false });
+    // workspaces-iqdj: refused as missing (the link does not resolve), not as a link the policy follows.
+    expect(rewriteGuardedFile(link, CODEX_CONFIG_POLICY, append("x"))).toMatchObject({ ok: false, problem: "missing" });
     expect(fs.existsSync(far)).toBe(false);
   });
 

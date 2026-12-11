@@ -1463,7 +1463,7 @@ export class SeatLifecycleService {
    */
   /** OF-69: the refusal for a seat whose recorded folder cannot be a launch directory; null when it can, or when none is recorded. */
   private seatCwdRefusal(logicalId: LogicalId, cwd: string | null | undefined) {
-    const fault = cwd && this.cwdFs ? getSeatCwdFault(cwd, this.cwdFs.stat, this.cwdFs.lstat) : null;
+    const fault = cwd && this.cwdFs ? getSeatCwdFault(cwd, this.cwdFs) : null;
     if (!cwd || !fault) return null;
     return {
       ok: false as const,
@@ -1475,7 +1475,7 @@ export class SeatLifecycleService {
 
   /** The refusal for a seat whose own Claude home is gone; judged, like the folder, before anything is stopped. */
   private claudeHomeRefusal(logicalId: LogicalId, dir: string | null | undefined) {
-    const refusal = this.cwdFs ? claudeConfigDirLaunchRefusal(dir, (p) => getSeatCwdFault(p, this.cwdFs!.stat, this.cwdFs!.lstat)) : null;
+    const refusal = this.cwdFs ? claudeConfigDirLaunchRefusal(dir, (p) => getSeatCwdFault(p, this.cwdFs!)) : null;
     if (!refusal) return null;
     return {
       ok: false as const,

@@ -279,7 +279,7 @@ export class NodeLauncher {
     // launch makes it again as `rig up` did, then judges it like any other. No other folder is ever created here.
     const cwdFaultOf = (dir: string) => {
       if (!this.cwdFs) throw new Error("NodeLauncher: cwdFs is required to validate seat directories");
-      return getSeatCwdFault(dir, this.cwdFs.stat, this.cwdFs.lstat);
+      return getSeatCwdFault(dir, this.cwdFs);
     };
     if (seatCwd && cwdFaultOf(seatCwd)?.kind === "missing" && this.projectRigFiles) {
       recreateProjectRigWorkspace(this.workspaceRepository, rig.rig.name, logicalId, seatCwd, this.projectRigFiles);

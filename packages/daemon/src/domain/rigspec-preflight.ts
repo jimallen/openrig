@@ -1,5 +1,5 @@
 import type { RigRepository } from "./rig-repository.js";
-import type { CwdFs } from "./cwd-resolution.js";
+import type { CwdFs, PathKind, PathKinds } from "./cwd-resolution.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
@@ -101,11 +101,10 @@ export class RigSpecPreflight {
         if (!this.cwdFs.exists(cwd)) {
           errors.push(`cwd '${cwd}' does not exist for node '${node.id}'`);
         } else {
-          try {
-            if (!this.cwdFs.stat(cwd).isDirectory()) {
-              errors.push(`cwd '${cwd}' is not a directory for node '${node.id}'`);
-            }
-          } catch {
+          const found = this.cwdFs.kindFollowingLinks(cwd).kind;
+          if (found === "other" || found === "link") {
+            errors.push(`cwd '${cwd}' is not a directory for node '${node.id}'`);
+          } else if (found !== "directory") {
             errors.push(`cwd '${cwd}' is not accessible for node '${node.id}'`);
           }
         }
@@ -155,7 +154,7 @@ import nodePath from "node:path";
 import { checkCultureFileWith, checkGuardedFileWith, resolveCultureFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import type { CatalogRepositoryReads } from "./skill/skill-catalog-repository-reads.js";
-import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
+import type { CatalogTreeReads, TreeStat } from "./skill/skill-catalog-tree-reads.js";
 import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./provider/claude/claude-activity-hooks.js";
 import {
   resolvePermissionPolicyAttachment,
@@ -334,9 +333,27 @@ export function operatorModelsLinkDiscoveryWarnings(rigSpec: PodRigSpec): string
 function seatCwdPresenceError(resolvedCwd: string, ctx: PreflightSpecContext): string | null {
   const willBeCreated = (ctx.cwdsCreatedByLaunch ?? []).some((dir) => nodePath.resolve(dir) === nodePath.resolve(resolvedCwd));
   if (willBeCreated) return null;
-  const stat = (p: string) => ctx.catalogTreeReads.lstat(ctx.catalogTreeReads.realpath(p));
-  const lstat = (p: string) => ctx.catalogTreeReads.lstat(p);
-  return getSeatCwdPresenceError(resolvedCwd, stat, ctx.specDecidesSeatCwd !== false, lstat);
+  return getSeatCwdPresenceError(resolvedCwd, treePathKinds(ctx.catalogTreeReads), ctx.specDecidesSeatCwd !== false);
+}
+
+/** The seat-folder looks through the catalog's tree reads, which throw node's errors (code kept). Translating them here is the one
+ *  errno read left on this path: it goes when CatalogTreeReads answers in its own words (workspaces-iqdj split, follow-up). */
+function treePathKinds(tree: CatalogTreeReads): PathKinds {
+  const look = (entry: () => TreeStat): PathKind => {
+    try {
+      const st = entry();
+      return st.isSymbolicLink() ? { kind: "link" } : st.isDirectory() ? { kind: "directory" } : { kind: "other" };
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") return { kind: "absent" };
+      if (code === "ENOTDIR") return { kind: "parent_not_directory" };
+      return { kind: "unreadable", reason: code ?? (err as Error).message };
+    }
+  };
+  return {
+    kindFollowingLinks: (path) => look(() => tree.lstat(tree.realpath(path))),
+    kindOfEntry: (path) => look(() => tree.lstat(path)),
+  };
 }
 
 /**

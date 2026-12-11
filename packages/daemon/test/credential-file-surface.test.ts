@@ -44,7 +44,7 @@ describe("the credential-file surface", () => {
     expect(text.match(/^\s*import\b|\bimport\(|\brequire\(/gm) ?? []).toEqual([]);
   });
 
-  it("reaches four files and only node:fs and node:crypto (the rule itself imports nothing)", () => {
+  it("reaches five files and only node:fs and node:crypto (the rule itself imports nothing)", () => {
     const seen = new Set<string>();
     const external = new Set<string>();
     const walk = (file: string): void => {
@@ -59,8 +59,9 @@ describe("the credential-file surface", () => {
     };
     walk(join(SRC, "credential-file-surface.ts"));
     expect([...seen].map((f) => relative(SRC, f)).sort()).toEqual([
-      // workspaces-o9o.182: and the write half's node:fs binding (node:crypto names its temp files).
-      "adapters/guarded-rewrite.ts", "adapters/node-credential-file-reader.ts", "credential-file-surface.ts", "domain/credential-file.ts",
+      // workspaces-o9o.182: and the write half's node:fs binding (node:crypto names its temp files). workspaces-iqdj: and the
+      // node:fs ports (node-credential-file-ops.ts, moved out of the domain; it imports only the rule's types).
+      "adapters/guarded-rewrite.ts", "adapters/node-credential-file-ops.ts", "adapters/node-credential-file-reader.ts", "credential-file-surface.ts", "domain/credential-file.ts",
     ]);
     expect([...external].sort()).toEqual(["node:crypto", "node:fs"]);
   });

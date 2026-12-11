@@ -4,7 +4,8 @@ import Database from "better-sqlite3";
 import type BetterSqlite3 from "better-sqlite3";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { CodexThreadIdResolver, resolveCodexDbPaths, type ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
-import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy } from "../domain/credential-file.js";
+import { readCredentialFileWith, seatCredentialLinkPolicy } from "../domain/credential-file.js";
+import { credentialFileOpsFrom } from "./node-credential-file-ops.js";
 import { getSeatCwdFault } from "../domain/cwd-resolution.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
@@ -118,7 +119,7 @@ export function defaultInPlaceRestartIo(
       }
       return null;
     },
-    seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),
+    seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),
     // kox5 F1 re-review: the cause record is a socket seat's file, read and cleared by the socket-files adapter
     // (codexSocketRestartCauseIo), which the seat route wires in. Here, without it, there is no record.
     clearRestartCause: () => ({ cleared: true }),

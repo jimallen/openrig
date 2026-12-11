@@ -3,9 +3,10 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import {
-  guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith,
+  rewriteGuardedFileWith, writeReplacingWith,
   type CredentialFilePolicy, type GuardedFileOps, type GuardedRewriteOptions, type GuardedRewriteResult,
 } from "../domain/credential-file.js";
+import { guardedFileOpsFrom } from "./node-credential-file-ops.js";
 import type { CredentialFileReadOptions } from "./node-credential-file-reader.js";
 
 export type { GuardedRewriteOptions, GuardedRewriteResult } from "../domain/credential-file.js";

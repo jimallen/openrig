@@ -1,13 +1,11 @@
 import nodePath from "node:path";
 import type { WorkspaceRepository } from "./workspace-repository.js";
+import type { PathKinds } from "./cwd-resolution.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import { SyncChildTimeoutError } from "./sync-child-timeout-error.js";
 
-export interface ProjectRigProbeFiles {
-  stat(path: string): { isDirectory(): boolean };
-  lstat(path: string): { isSymbolicLink(): boolean };
-}
+export type ProjectRigProbeFiles = PathKinds;
 
 export interface ProjectRigFiles extends ProjectRigProbeFiles {
   mkdirRecursive(path: string): void;
@@ -178,12 +176,12 @@ export function projectRigWorkspaceOwner(rigName: string, logicalId: LogicalId, 
 export function projectRigWorkspaceRecreatable(rigName: string, logicalId: LogicalId, cwd: string, files: ProjectRigProbeFiles): string | null {
   const projectRoot = projectRigWorkspaceOwner(rigName, logicalId, cwd);
   if (!projectRoot) return null;
-  try {
-    if (!files.stat(projectRoot).isDirectory()) return null;
-    const workspaces = nodePath.join(projectRoot, PROJECT_RIG_WORKSPACES);
-    try { if (files.lstat(workspaces).isSymbolicLink()) return null; } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") return null; }
-    try { files.lstat(cwd); return null; } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") return null; }
-  } catch { return null; }
+  if (files.kindFollowingLinks(projectRoot).kind !== "directory") return null;
+  // `.workspaces` may be a folder or not there yet; a link, or anything that cannot be looked at, is not recreated through.
+  const workspaces = files.kindOfEntry(nodePath.join(projectRoot, PROJECT_RIG_WORKSPACES)).kind;
+  if (workspaces !== "absent" && workspaces !== "directory" && workspaces !== "other") return null;
+  // Only a seat path where nothing is: anything there, or a path that cannot be looked at, is the person's.
+  if (files.kindOfEntry(cwd).kind !== "absent") return null;
   return projectRoot;
 }
 

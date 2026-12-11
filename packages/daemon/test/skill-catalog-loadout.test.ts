@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import * as nodeFs from "node:fs";
-import { guardedFileOpsFrom } from "../src/domain/credential-file.js";
+import { guardedFileOpsFrom } from "../src/adapters/node-credential-file-ops.js";
 import { listPluginSkillNames, reconcileSkillLoadout, resolvePluginSkills, resolveSkillLoadout, writeGitIgnoreWith, type SkillLoadout } from "../src/domain/skill/skill-catalog.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
