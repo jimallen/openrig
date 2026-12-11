@@ -11,62 +11,168 @@ hardcoded equal auto-grid.
 
 Usage: rig-herdr [rig-name]   (default: jims-team)
 """
+
+from __future__ import annotations
+
 import json
 import os
 import re
+import shlex
+import shutil
 import socket
 import subprocess
 import sys
+from pathlib import Path
+from typing import cast
 
-SOCK = os.path.expanduser("~/.config/herdr/herdr.sock")
+SOCK = Path("~/.config/herdr/herdr.sock").expanduser()
 
 
-def rpc(method, params, timeout=15):
+def say(message: str, *, flush: bool = False) -> None:
+    """Write one user-facing line."""
+    sys.stdout.write(message + "\n")
+    if flush:
+        sys.stdout.flush()
+
+
+def valid_name(value: str) -> bool:
+    """Accept only the daemon's session-name character set and a non-option name.
+
+    Returns:
+        Whether the name uses the allowed character set and is not an option.
+
+    """
+    return (
+        bool(value)
+        and not value.startswith("-")
+        and re.fullmatch(r"[a-zA-Z0-9_.@-]+", value) is not None
+    )
+
+
+def executable(name: str) -> str:
+    """Resolve an expected executable to an absolute path or stop.
+
+    Returns:
+        An absolute path to the executable.
+
+    """
+    if name not in {"rig", "tmux", "sh"}:
+        sys.exit(f"invalid executable: {name}")
+    found = shutil.which(name)
+    if found is None:
+        sys.exit(f"required executable not found: {name}")
+    return str(Path.cwd() / found)
+
+
+def string_map(value: object) -> dict[str, object]:
+    """Return the string-keyed members of a JSON object.
+
+    Returns:
+        The string-keyed members, or an empty mapping.
+
+    """
+    if not isinstance(value, dict):
+        return {}
+    entries = cast("dict[object, object]", value)
+    return {key: item for key, item in entries.items() if isinstance(key, str)}
+
+
+def rpc(method: str, params: dict[str, object], timeout: int = 15) -> dict[str, object]:
+    """Send one request and return its matching response.
+
+    Returns:
+        The response with the matching request ID.
+
+    Raises:
+        RuntimeError: When the socket closes before the response arrives.
+
+    """
     req = {"id": f"rig-herdr:{method}", "method": method, "params": params}
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
         c.settimeout(timeout)
-        c.connect(SOCK)
+        c.connect(str(SOCK))
         c.sendall(json.dumps(req).encode() + b"\n")
-        buf = b""
+        buf: bytes = b""
         while True:
-            chunk = c.recv(65536)
+            chunk: bytes = c.recv(65536)
             if not chunk:
                 break
             buf += chunk
             while b"\n" in buf:
-                line, buf = buf.split(b"\n", 1)
+                parts = buf.split(b"\n", 1)
+                line: bytes = parts[0]
+                buf = parts[1]
                 if not line.strip():
                     continue
-                msg = json.loads(line)
-                if msg.get("id") == req["id"]:
-                    return msg
-    raise RuntimeError(f"herdr socket closed without answering {method}")
+                parsed: object = json.loads(line)
+                entries = string_map(parsed)
+                if entries.get("id") == req["id"]:
+                    return entries
+    message = f"herdr socket closed without answering {method}"
+    raise RuntimeError(message)
 
 
-def pane(label, session):
-    return {"type": "pane", "label": label,
-            "command": ["sh", "-c", f"tmux attach -t '{session}'"]}
+def pane(label: str, session: str) -> dict[str, object]:
+    """Describe a terminal pane for a validated tmux session.
+
+    Returns:
+        A herdr pane description.
+
+    """
+    if not valid_name(session):
+        sys.exit(f"invalid tmux session: {session}")
+    return {
+        "type": "pane",
+        "label": label,
+        "command": [
+            executable("sh"),
+            "-c",
+            f"{shlex.quote(executable('tmux'))} attach -t {shlex.quote(session)}",
+        ],
+    }
 
 
-def split(direction, ratio, first, second):
-    return {"type": "split", "direction": direction, "ratio": ratio,
-            "first": first, "second": second}
+def split(
+    direction: str, ratio: float, first: dict[str, object], second: dict[str, object]
+) -> dict[str, object]:
+    """Describe a split containing two layout nodes.
+
+    Returns:
+        A herdr split description.
+
+    """
+    return {
+        "type": "split",
+        "direction": direction,
+        "ratio": ratio,
+        "first": first,
+        "second": second,
+    }
 
 
-def hrow(panes):
-    """Split N panes horizontally with equal shares via first-vs-rest chain."""
+def hrow(panes: list[dict[str, object]]) -> dict[str, object]:
+    """Split N panes horizontally with equal shares via first-vs-rest chain.
+
+    Returns:
+        The root node for a horizontal row.
+
+    """
     n = len(panes)
     node = panes[-1]
     for i in range(n - 2, -1, -1):
-        share = 1.0 / (i + 1 + (1 if i == n - 2 else 0))
         # ratio = first pane's share of the remaining segment
         share = 1.0 / (n - i)
         node = split("right", share, panes[i], node)
     return node
 
 
-def vrows(rows):
-    """Stack row trees vertically with equal shares."""
+def vrows(rows: list[dict[str, object]]) -> dict[str, object]:
+    """Stack row trees vertically with equal shares.
+
+    Returns:
+        The root node for vertically stacked rows.
+
+    """
     k = len(rows)
     node = rows[-1]
     for i in range(k - 2, -1, -1):
@@ -74,71 +180,119 @@ def vrows(rows):
     return node
 
 
-def weighted(root_lead, rest):
+def weighted(root_lead: dict[str, object], rest: list[dict[str, object]]) -> dict[str, object]:
+    """Give the lead half the width and distribute other panes evenly.
+
+    Returns:
+        The root node for the weighted layout.
+
+    """
     if not rest:
         return root_lead
-    rows = [rest[i:i + 3] for i in range(0, len(rest), 3)]
+    rows = [rest[i : i + 3] for i in range(0, len(rest), 3)]
     right = vrows([hrow(r) for r in rows])
     return split("right", 0.5, root_lead, right)
 
 
-def main():
-    rig = sys.argv[1] if len(sys.argv) > 1 else "jims-team"
+def live_sessions(rig: str) -> tuple[list[str], list[str]]:
+    """Read rig nodes and partition their sessions by tmux liveness.
 
-    out = subprocess.run(["rig", "ps", "--nodes", "--rig", rig, "--json"],
-                         capture_output=True, text=True)
+    Returns:
+        The live and absent session lists.
+
+    """
+    out = subprocess.run(
+        [executable("rig"), "ps", "--nodes", "--rig", rig, "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     try:
-        nodes = json.loads(out.stdout or "[]")
+        decoded: object = json.loads(out.stdout or "[]")
     except json.JSONDecodeError:
         sys.exit(f"rig-herdr: no rig named '{rig}' (or daemon down): {out.stderr.strip()[:200]}")
-    if not nodes:
+    if not isinstance(decoded, list) or not decoded:
         sys.exit(f"rig-herdr: rig '{rig}' has no seats")
-
-    alive, absent = [], []
-    for n in nodes:
-        session = n["canonicalSessionName"]
-        ok = subprocess.run(["tmux", "has-session", "-t", session],
-                            capture_output=True).returncode == 0
-        (alive if ok else absent).append(n)
+    nodes = cast("list[object]", decoded)
+    alive: list[str] = []
+    absent: list[str] = []
+    for node in nodes:
+        session = string_map(node).get("canonicalSessionName")
+        if not isinstance(session, str) or not valid_name(session):
+            sys.exit("rig-herdr: invalid canonical session name")
+        ok = (
+            subprocess.run(
+                [executable("tmux"), "has-session", "-t", session], capture_output=True, check=False
+            ).returncode
+            == 0
+        )
+        (alive if ok else absent).append(session)
 
     if not alive:
         sys.exit(f"rig-herdr: no live tmux sessions for '{rig}' ({len(absent)} absent)")
 
-    # lead = executive seat if present, else first alive
-    lead = next((n for n in alive
-                 if re.search(r"(^|[.-])(exec|cos|lead|orch)[.-]", n["canonicalSessionName"])),
-                alive[0])
-    rest = [n for n in alive if n is not lead]
+    return alive, absent
 
-    lead_session = lead["canonicalSessionName"]
+
+def main() -> None:
+    """Open a layout of live rig seats in herdr."""
+    rig = sys.argv[1] if len(sys.argv) > 1 else "jims-team"
+    if not valid_name(rig):
+        sys.exit(f"invalid rig name: {rig}")
+
+    alive, absent = live_sessions(rig)
+
+    # lead = executive seat if present, else first alive
+    lead_index = next(
+        (
+            i
+            for i, session in enumerate(alive)
+            if re.search(r"(^|[.-])(exec|cos|lead|orch)[.-]", session)
+        ),
+        0,
+    )
+    lead = alive[lead_index]
+    rest = alive[:lead_index] + alive[lead_index + 1 :]
+
+    lead_session = lead
     repo_path = subprocess.run(
-        ["tmux", "display-message", "-p", "-t", lead_session, "#{pane_current_path}"],
-        capture_output=True, text=True).stdout.strip()
-    repo = os.path.basename(repo_path) if repo_path else ""
+        [executable("tmux"), "display-message", "-p", "-t", lead_session, "#{pane_current_path}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    repo = Path(repo_path).name if repo_path and not repo_path.endswith(os.sep) else ""
 
     # fresh workspace per open (same fresh-on-relaunch discipline as openrig)
     created = rpc("workspace.create", {"focus": False, "label": f"rig:{rig}"})
-    result = created.get("result") or {}
-    ws = (result.get("workspace") or {}).get("workspace_id") or result.get("workspace_id")
-    if not ws:
+    result = string_map(created.get("result"))
+    ws = string_map(result.get("workspace")).get("workspace_id") or result.get("workspace_id")
+    if not isinstance(ws, str) or not ws:
         sys.exit(f"rig-herdr: workspace.create failed: {json.dumps(created)[:300]}")
 
-    label_of = lambda n: re.sub(r"^.*?@", "", "").replace("@", "") or n["canonicalSessionName"]
-    label_of = lambda n: n["canonicalSessionName"].split("@")[0]
-    tree = weighted(pane(label_of(lead), lead_session),
-                    [pane(label_of(n), n["canonicalSessionName"]) for n in rest])
+    def label_of(session: str) -> str:
+        return session.split("@", maxsplit=1)[0]
+
+    tree = weighted(
+        pane(label_of(lead), lead_session),
+        [pane(label_of(session), session) for session in rest],
+    )
 
     tab = f"{rig} · {repo}" if repo else rig
-    applied = rpc("layout.apply", {"workspace_id": ws, "tab_label": tab,
-                                   "focus": True, "root": tree})
+    applied = rpc(
+        "layout.apply", {"workspace_id": ws, "tab_label": tab, "focus": True, "root": tree}
+    )
     if applied.get("error"):
         sys.exit(f"rig-herdr: layout.apply failed: {json.dumps(applied)[:300]}")
 
-    print(f"Opened {len(alive)} tile(s) in herdr — tab '{tab}' (lead tile: {label_of(lead)}, 50% width).")
-    for n in alive:
-        print(f"  ● {n['canonicalSessionName']}")
-    for n in absent:
-        print(f"  ○ {n['canonicalSessionName']} — absent: tmux session not alive")
+    say(
+        f"Opened {len(alive)} tile(s) in herdr — tab '{tab}' "
+        f"(lead tile: {label_of(lead)}, 50% width)."
+    )
+    for session in alive:
+        say(f"  ● {session}")
+    for session in absent:
+        say(f"  ○ {session} — absent: tmux session not alive")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 #
 # Requirements (workspaces-bnxp):
 #   1. Run each lint/typecheck once (`npm run lint` already executes typecheck:prep, all 4
-#      package tsc --noEmit checks, all 4 test typechecks, and lint:eslint — no duplicate
+#      package tsc --noEmit checks, all 4 test typechecks, ESLint, and Python checks — no duplicate
 #      post-lint re-runs).
 #   2. Fail fast ONLY on setup stages (build, lint). Test stages (test-repo, suite-daemon,
 #      suite-cli, suite-tui) ALWAYS run to completion so the CoS sees the full failure list.
@@ -107,7 +107,7 @@ BUILD_CMD="$(resolve_cmd MERGE_GATE_BUILD_CMD "npm run build")" || exit $?
 if [[ "${WORKERS}" -ge 4 ]] && [[ -z "${LINT_ESLINT_MEMORY_GB:-}" ]]; then
   export LINT_ESLINT_MEMORY_GB=24
 fi
-LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "node scripts/run-typechecks.mjs --concurrency ${WORKERS} && npm run lint:eslint && npm run lint:shell")" || exit $?
+LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "node scripts/run-typechecks.mjs --concurrency ${WORKERS} && npm run lint:eslint && npm run lint:shell && npm run lint:python")" || exit $?
 TEST_REPO_CMD="$(resolve_cmd MERGE_GATE_TEST_REPO_CMD "node scripts/run-test-repo.mjs --skip-daemon-build --concurrency ${WORKERS}")" || exit $?
 DAEMON_CMD="$(resolve_cmd MERGE_GATE_DAEMON_CMD "npx vitest run --maxWorkers=${WORKERS}")" || exit $?
 CLI_CMD="$(resolve_cmd MERGE_GATE_CLI_CMD "npx vitest run --maxWorkers=${CLI_WORKERS}")" || exit $?
@@ -255,7 +255,7 @@ if [[ "${rc_build}" -ne 0 ]]; then
   exit "${rc_build}"
 fi
 
-# Setup stage 2: lint (fail-fast; already covers all 4 tsc --noEmit, all 4 test typechecks, and lint:eslint)
+# Setup stage 2: lint (fail-fast; covers all package/test typechecks, ESLint, ShellCheck, and Python checks)
 run_scrubbed "${LINT_CMD}" > "${D}/lint.log" 2>&1
 rc_lint=$?
 timestamp=$(date -u +%TZ)

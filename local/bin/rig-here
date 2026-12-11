@@ -12,6 +12,9 @@ instances would collide at spawn), then tiles it.
 Usage: rig-here [herdr]                         (herdr is the only provider)
        rig-here <provider> --rig <name>        disambiguate when several rigs share this dir
 """
+
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -21,57 +24,159 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, cast
 
-SPEC_SRC = os.path.expanduser("~/.openrig/specs/jims-team")
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+SPEC_SRC = Path("~/.openrig/specs/jims-team").expanduser()
 
 
 TRUST_MENU = "Trust all and continue"
 
 
-def rig_has_live_seats(name):
-    out = subprocess.run(["tmux", "list-sessions", "-F", "#{session_name}"],
-                         capture_output=True, text=True).stdout
+def say(message: str, *, flush: bool = False) -> None:
+    """Write one user-facing line."""
+    sys.stdout.write(message + "\n")
+    if flush:
+        sys.stdout.flush()
+
+
+def valid_name(value: str) -> bool:
+    """Accept only the daemon's session-name character set and a non-option name.
+
+    Returns:
+        Whether the name uses the allowed character set and is not an option.
+
+    """
+    return (
+        bool(value)
+        and not value.startswith("-")
+        and re.fullmatch(r"[a-zA-Z0-9_.@-]+", value) is not None
+    )
+
+
+def executable(name: str) -> str:
+    """Resolve an expected executable to an absolute path or stop.
+
+    Returns:
+        An absolute path to the executable.
+
+    """
+    if name not in {"rig", "tmux", "rig-herdr"}:
+        sys.exit(f"invalid executable: {name}")
+    found = shutil.which(name)
+    if found is None:
+        sys.exit(f"required executable not found: {name}")
+    return str(Path.cwd() / found)
+
+
+def rig_has_live_seats(name: str) -> bool:
+    """Return whether the rig has a live tmux session.
+
+    Returns:
+        Whether a matching live session exists.
+
+    """
+    if not valid_name(name):
+        sys.exit(f"invalid rig name: {name}")
+    out = subprocess.run(
+        [executable("tmux"), "list-sessions", "-F", "#{session_name}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
     return any(s.endswith(f"@{name}") for s in out.splitlines())
 
 
-def clear_codex_trust_gates(name, wait=12):
+def clear_codex_trust_gates(name: str, wait: int = 12) -> int:
     """Answer '2 <Enter>' on any seat pane showing the codex hook-trust menu.
 
     Scoped to the exact daemon-authored trust menu openrig itself intends to
     auto-clear (hook-trust-autoclear, OPR.0.4.3.33); nothing else is touched.
+
+    Returns:
+        The wait time after clearing gates, or zero when none was cleared.
+
     """
-    sessions = subprocess.run(["tmux", "list-sessions", "-F", "#{session_name}"],
-                              capture_output=True, text=True).stdout.splitlines()
-    cleared = []
+    if not valid_name(name):
+        sys.exit(f"invalid rig name: {name}")
+    sessions = subprocess.run(
+        [executable("tmux"), "list-sessions", "-F", "#{session_name}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.splitlines()
+    cleared: list[str] = []
     for s in sessions:
-        if not s.endswith(f"@{name}"):
+        if not valid_name(s) or not s.endswith(f"@{name}"):
             continue
-        pane = subprocess.run(["tmux", "capture-pane", "-t", s, "-p"],
-                              capture_output=True, text=True).stdout
+        pane = subprocess.run(
+            [executable("tmux"), "capture-pane", "-t", s, "-p"],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
         if TRUST_MENU in pane:
-            subprocess.run(["tmux", "send-keys", "-t", s, "2", "Enter"])
+            subprocess.run([executable("tmux"), "send-keys", "-t", s, "2", "Enter"], check=False)
             cleared.append(s)
     if cleared:
         time.sleep(wait)
-        print(f"rig-here: trust cleared on {len(cleared)} seat(s): "
-              + ", ".join(cleared), flush=True)
+        say(f"rig-here: trust cleared on {len(cleared)} seat(s): " + ", ".join(cleared), flush=True)
         return wait
     return 0
 
 
-def launch_rig_instance(name, cwd, provider):
+class ReadinessRecord(Protocol):
+    """The daemon record operation used during readiness polling."""
+
+    def get(self, key: str) -> object:
+        """Return a record value.
+
+        Returns:
+            The requested value.
+
+        """
+        ...
+
+
+def has_ready_seat(nodes: object) -> bool:
+    """Check whether a decoded daemon response contains a ready seat.
+
+    Returns:
+        Whether the response contains a ready seat.
+
+    """
+    if not nodes:
+        return False
+    for node in cast("Iterable[object]", nodes):
+        if cast("ReadinessRecord", node).get("startupStatus") == "ready":
+            return True
+    return False
+
+
+def launch_rig_instance(name: str, cwd: str, _provider: str) -> None:
     """Start a fresh per-directory instance of the jims-team spec."""
+    if not valid_name(name):
+        sys.exit(f"invalid rig name: {name}")
     tmp = tempfile.mkdtemp(prefix="rig-here-")
     shutil.copytree(SPEC_SRC, tmp, dirs_exist_ok=True)
-    spec_path = os.path.join(tmp, "rig.yaml")
-    src = open(spec_path).read()
-    if not re.search(r"^name:", src, re.M):
+    spec_path = Path(tmp) / "rig.yaml"
+    src = spec_path.read_text(encoding="utf-8")
+    if not re.search(r"^name:", src, re.MULTILINE):
         sys.exit("rig-here: spec has no top-level name field — cannot derive instance name")
-    open(spec_path, "w").write(
-        re.sub(r"^name:.*$", f"name: {name}", src, count=1, flags=re.M))
-    print(f"rig-here: launching '{name}' ({SPEC_SRC}) in {cwd} — this takes a minute…", flush=True)
-    r = subprocess.run(["rig", "up", spec_path, "--cwd", cwd],
-                       capture_output=True, text=True)
+    spec_path.write_text(
+        re.sub(r"^name:.*$", f"name: {name}", src, count=1, flags=re.MULTILINE),
+        encoding="utf-8",
+    )
+    say(f"rig-here: launching '{name}' ({SPEC_SRC}) in {cwd} — this takes a minute…", flush=True)
+    r = subprocess.run(
+        [executable("rig"), "up", str(spec_path), "--cwd", cwd],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     sys.stdout.write(r.stdout)
     if r.returncode != 0:
         sys.stderr.write(r.stderr)
@@ -80,41 +185,71 @@ def launch_rig_instance(name, cwd, provider):
         blocked = "blocked" in r.stdout or "409" in r.stderr + r.stdout
         if not blocked or not rig_has_live_seats(name):
             sys.exit(f"rig-here: rig up failed for instance '{name}'")
-        print("rig-here: up returned blocked — clearing codex hook-trust gates "
-              "(the daemon's autoclear is broken on codex ≥0.15x, openrig #17)…", flush=True)
+        say(
+            "rig-here: up returned blocked — clearing codex hook-trust gates "
+            "(the daemon's autoclear is broken on codex ≥0.15x, openrig #17)…",
+            flush=True,
+        )
         clear_codex_trust_gates(name)
-    subprocess.run(["rig", "ps", "--nodes", "--rig", name, "--json"],
-                   capture_output=True, text=True)
+    subprocess.run(
+        [executable("rig"), "ps", "--nodes", "--rig", name, "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     for _ in range(30):
-        out = subprocess.run(["rig", "ps", "--nodes", "--rig", name, "--json"],
-                             capture_output=True, text=True)
+        out = subprocess.run(
+            [executable("rig"), "ps", "--nodes", "--rig", name, "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         try:
-            nodes = json.loads(out.stdout or "[]")
-        except Exception:
+            nodes: object = json.loads(out.stdout or "[]")
+        except json.JSONDecodeError:
             nodes = []
-        if nodes and any(n.get("startupStatus") == "ready" for n in nodes):
+        if has_ready_seat(nodes):
             break
         time.sleep(4)
-    print(f"rig-here: instance '{name}' launched in {cwd}", flush=True)
+    say(f"rig-here: instance '{name}' launched in {cwd}", flush=True)
 
 
-def tmux(*args):
-    r = subprocess.run(["tmux", *args], capture_output=True, text=True)
+def tmux(*args: str) -> str:
+    """Run tmux and return its trimmed output.
+
+    Returns:
+        The trimmed command output.
+
+    """
+    r = subprocess.run([executable("tmux"), *args], capture_output=True, text=True, check=False)
     return r.stdout.strip()
 
 
-def seat_cwd(session):
+def seat_cwd(session: str) -> str:
+    """Read the current directory of a tmux session.
+
+    Returns:
+        The session pane working directory.
+
+    """
+    if not valid_name(session):
+        sys.exit(f"invalid tmux session: {session}")
     return tmux("display-message", "-p", "-t", session, "#{pane_current_path}")
 
 
-def main():
+def parse_arguments(args: list[str]) -> tuple[str, str | None]:
+    """Resolve the requested provider and optional rig name.
+
+    Returns:
+        The provider and optional rig name.
+
+    """
     provider = "herdr"
     hint = None
-    args = [a for a in sys.argv[1:]]
     if "--rig" in args:
         i = args.index("--rig")
         hint = args[i + 1]
-        args = args[:i] + args[i + 2:]
+        args = args[:i] + args[i + 2 :]
         if args:
             provider = args[0]
     elif args:
@@ -122,17 +257,39 @@ def main():
     if provider != "herdr":
         sys.exit(f"rig-here: unknown provider '{provider}' (herdr)")
 
-    cwd = os.path.realpath(os.environ.get("PWD") or os.getcwd())
+    return provider, hint
 
-    sessions = [s for s in tmux("list-sessions", "-F", "#{session_name}").splitlines() if "@" in s]
-    by_rig = defaultdict(list)
-    for s in sessions:
-        by_rig[s.split("@", 1)[1]].append(s)
 
-    rig_dirs = {rig: seat_cwd(seats[0]) for rig, seats in sorted(by_rig.items())}
+def rig_directories() -> dict[str, str]:
+    """Find the working directory for each rig with a live tmux session.
+
+    Returns:
+        A mapping from validated rig names to pane working directories.
+
+    """
+    sessions = tmux("list-sessions", "-F", "#{session_name}").splitlines()
+    by_rig: dict[str, list[str]] = defaultdict(list)
+    for session in sessions:
+        if "@" not in session:
+            continue
+        rig_name = session.split("@", 1)[1]
+        if not valid_name(session) or not valid_name(rig_name):
+            sys.exit(f"invalid tmux session: {session}")
+        by_rig[rig_name].append(session)
+
+    return {rig: seat_cwd(seats[0]) for rig, seats in sorted(by_rig.items())}
+
+
+def main() -> None:
+    """Locate or start a rig and open its seats."""
+    provider, hint = parse_arguments(list(sys.argv[1:]))
+
+    cwd = os.path.realpath(os.environ.get("PWD") or str(Path.cwd()))
+
+    rig_dirs = rig_directories()
 
     # match: exact, else longest-prefix (subdir of the rig's root)
-    def match(path):
+    def match(path: str) -> int:
         if not path:
             return 0
         p = os.path.realpath(path)
@@ -147,22 +304,30 @@ def main():
         hits = [(r, d) for r, d in hits if r == hint] or hits
 
     if not hits:
-        known = "\n".join(f"  {rig} → {d}" for rig, d in rig_dirs.items()) or "  (no live rig seats)"
-        print(f"rig-here: no rig is working in {cwd} — starting one.", flush=True)
+        known = (
+            "\n".join(f"  {rig} → {d}" for rig, d in rig_dirs.items()) or "  (no live rig seats)"
+        )
+        say(f"rig-here: no rig is working in {cwd} — starting one.", flush=True)
         if rig_dirs:
-            print(f"Live rigs (elsewhere):\n{known}", flush=True)
-        slug = re.sub(r"[^a-z0-9-]+", "-", os.path.basename(cwd).lower()).strip("-") or "rig"
+            say(f"Live rigs (elsewhere):\n{known}", flush=True)
+        slug = re.sub(r"[^a-z0-9-]+", "-", Path(cwd).name.lower()).strip("-") or "rig"
         rig = f"jims-team-{slug}"
         launch_rig_instance(rig, cwd, provider)
     else:
         if len(hits) > 1 and not hint:
             others = ", ".join(r for r, _ in hits[1:])
-            print(f"rig-here: {len(hits)} rigs share this dir ({others}); tiling '{hits[0][0]}' (override: rig-here {provider} --rig <name>)", flush=True)
+            say(
+                f"rig-here: {len(hits)} rigs share this dir ({others}); tiling '{hits[0][0]}' "
+                f"(override: rig-here {provider} --rig <name>)",
+                flush=True,
+            )
         rig = hits[0][0]
-        print(f"rig-here: {cwd} → rig '{rig}' ({hits[0][1]}), provider {provider}", flush=True)
+        say(f"rig-here: {cwd} → rig '{rig}' ({hits[0][1]}), provider {provider}", flush=True)
     sys.stdout.flush()
-    opener = "rig-herdr"
-    os.execvp(opener, [opener, rig])
+    if not valid_name(rig):
+        sys.exit(f"invalid rig name: {rig}")
+    opener = executable("rig-herdr")
+    os.execv(opener, [opener, rig])
 
 
 if __name__ == "__main__":

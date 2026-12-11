@@ -10,3 +10,8 @@ dev = [
   "types-PyYAML==6.0.12.20250915",
   "typing-extensions==4.16.0",
 ]
+lint = [
+  "ruff==0.17.1",
+  "pyright==1.1.414",
+  "mypy==2.4.1",
+]
