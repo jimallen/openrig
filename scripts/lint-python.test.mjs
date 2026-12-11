@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { pythonLintEnvironment } from "./python-lint-env.mjs";
 
@@ -168,7 +170,7 @@ test("hash-locked setup repairs a modified executable and refuses altered hashes
   const pathBin = join(root, "path-bin");
   mkdirSync(pathBin);
   symlinkSync(python, join(pathBin, "python3"));
-  const run = () => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), "--setup"], { cwd: root, env: { ...process.env, PATH: `${pathBin}:/usr/bin:/bin` }, encoding: "utf8", timeout: 180_000 });
+  const run = (args = ["--setup"]) => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), ...args], { cwd: root, env: { ...process.env, PATH: `${pathBin}:/usr/bin:/bin` }, encoding: "utf8", timeout: 180_000 });
   let result = run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const ruff = join(root, ".cache/python-lint/bin/ruff");
@@ -206,9 +208,9 @@ with record_path.open("w", newline="", encoding="utf-8") as output:
   const altered = config.replace(/"[a-f0-9]{64}"/g, '"' + "0".repeat(64) + '"');
   assert.notEqual(altered, config);
   writeFileSync(join(root, "pyproject.toml"), altered);
-  result = run();
+  result = run([]);
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /do not match the hashes/i);
+  assert.match(result.stdout + result.stderr, /lock changed/i);
 });
 
 test("a primed checkout supplies hash-locked wheels to a fresh offline setup", (t) => {
@@ -239,4 +241,64 @@ test("a primed checkout supplies hash-locked wheels to a fresh offline setup", (
   const empty = run();
   assert.notEqual(empty.status, 0);
   assert.match(empty.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+});
+
+test("a changed wheel lock requires explicit setup and failed refresh preserves the cache", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-wheel-refresh-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, ".cache"));
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  const config = readFileSync(resolve("pyproject.toml"), "utf8");
+  const configFile = join(root, "pyproject.toml");
+  writeFileSync(configFile, config);
+  cpSync(resolve(".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
+  const env = { ...process.env, HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9", ALL_PROXY: "http://127.0.0.1:9", NO_PROXY: "", no_proxy: "" };
+  const run = (args = []) => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), ...args], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  let result = run(["--setup"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const changed = config.replace(/("[a-f0-9]{64}")/, "$1, $1");
+  assert.notEqual(changed, config);
+  writeFileSync(configFile, changed);
+  result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /lock changed/i);
+  assert.match(result.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+
+  const cache = join(root, ".cache/python-lint-wheels");
+  const fingerprint = () => readdirSync(cache).sort().map((name) => [name, createHash("sha256").update(readFileSync(join(cache, name))).digest("hex")]);
+  const before = fingerprint();
+  const index = join(root, "index");
+  mkdirSync(index);
+  for (const wheel of readdirSync(cache).filter((name) => name.endsWith(".whl"))) {
+    const project = wheel.split("-")[0].replace(/[-_.]+/g, "-").toLowerCase();
+    const directory = join(index, project);
+    mkdirSync(directory, { recursive: true });
+    const link = pathToFileURL(join(cache, wheel)).href;
+    appendFileSync(join(directory, "index.html"), `<a href="${link}">${wheel}</a>\n`);
+  }
+  const provider = join(root, "scripts/python-lint-env.mjs");
+  const original = readFileSync(provider, "utf8");
+  const endpoint = pathToFileURL(index + "/").href;
+  const local = original.replace("https://pypi.org/simple", endpoint);
+  assert.notEqual(local, original);
+  const injection = '            if not check_wheels(fresh):';
+  assert.ok(local.includes(injection));
+  writeFileSync(provider, local.replace(injection, '            raise RuntimeError("injected refresh failure after download")\n' + injection));
+  result = run(["--setup"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /injected refresh failure after download/);
+  assert.deepEqual(fingerprint(), before, "failed refresh must preserve every cached byte");
+  result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /lock changed/i);
+
+  writeFileSync(provider, local);
+  result = run(["--setup"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.notDeepEqual(fingerprint(), before, "successful refresh must record the new lock");
+  // A matching cache must never reach even an unreachable package index.
+  writeFileSync(provider, original.replace("https://pypi.org/simple", "http://127.0.0.1:9/simple"));
+  result = run(["--setup"]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });

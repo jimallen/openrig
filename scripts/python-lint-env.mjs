@@ -26,7 +26,7 @@ export function pythonLintEnvironment(source = process.env) {
 }
 
 const setup = String.raw`
-import hashlib, json, pathlib, re, subprocess, sys, tempfile, tomllib, venv
+import hashlib, json, os, pathlib, re, subprocess, sys, tempfile, tomllib, venv
 root = pathlib.Path(sys.argv[1])
 config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
 groups = config["dependency-groups"]
@@ -70,39 +70,65 @@ stamp = env / ".openrig-lock-sha256"
 lock_digest = hashlib.sha256(json.dumps(lock, sort_keys=True).encode("utf-8")).hexdigest()
 installed_lock = stamp.read_text(encoding="utf-8") if stamp.is_file() else ""
 # Retain a checkout-local wheelhouse separately from the replaceable virtualenv.
-# Verify the lock on each use; an incomplete or poisoned cache is never trusted.
+# A changed lock is refreshed only by the explicit setup command.
 wheelhouse = root / ".cache" / "python-lint-wheels"
-wheelhouse.mkdir(parents=True, exist_ok=True)
+wheel_stamp = wheelhouse / ".openrig-lock-sha256"
+cached_lock = wheel_stamp.read_text(encoding="utf-8") if wheel_stamp.is_file() else None
+explicit_setup = sys.argv[2] == "setup"
+lock_changed = cached_lock is not None and cached_lock != lock_digest
+if lock_changed and not explicit_setup:
+    raise SystemExit("Python lint lock changed; run node scripts/run-python-lint.mjs --setup")
 requirements = "\n".join(requirement + " " + " ".join("--hash=sha256:" + digest for digest in hashes) for requirement, hashes in lock.items()) + "\n"
 with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=env) as locked:
     locked.write(requirements)
     locked.flush()
-    # pip itself resolves platform compatibility and validates every wheel hash.
-    # An offline dry run checks the cache even when the current venv is intact.
     common = [str(python), "-I", "-B", "-m", "pip", "--isolated"]
-    offline = ["--no-index", "--find-links", str(wheelhouse), "--only-binary=:all:", "--require-hashes", "-r", locked.name]
-    probe = subprocess.run(common + ["install", "--dry-run", "--ignore-installed", "--disable-pip-version-check", *offline], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    wheel_stamp = wheelhouse / ".openrig-lock-sha256"
-    if probe.returncode != 0:
-        if wheel_stamp.is_file():
+    def offline_args(directory):
+        return ["--no-index", "--find-links", str(directory), "--only-binary=:all:", "--require-hashes", "-r", locked.name]
+    def check_wheels(directory):
+        return subprocess.run(common + ["install", "--dry-run", "--ignore-installed", "--disable-pip-version-check", *offline_args(directory)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    def install_if_needed(directory):
+        if installed_lock != lock_digest or not verified() or not all(path.is_file() for path in executables):
+            subprocess.run(common + ["install", "--no-compile", "--disable-pip-version-check", "--force-reinstall", *offline_args(directory)], check=True)
+            subprocess.run(common + ["check"], check=True)
+            if not verified() or not all(path.is_file() for path in executables):
+                raise SystemExit("Python lint environment failed integrity verification")
+    if lock_changed or cached_lock is None:
+        # Download and verify in a sibling directory. The old cache stays in
+        # place until the new wheels and installation have both succeeded.
+        with tempfile.TemporaryDirectory(prefix="python-lint-wheel-refresh-", dir=wheelhouse.parent) as temp:
+            fresh = pathlib.Path(temp) / "wheels"
+            fresh.mkdir()
+            subprocess.run(common + ["download", "--disable-pip-version-check", "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--require-hashes", "--dest", str(fresh), "-r", locked.name], check=True)
+            if not check_wheels(fresh):
+                raise SystemExit("Python lint downloaded wheels do not match the hashes in the lock")
+            install_if_needed(fresh)
+            (fresh / ".openrig-lock-sha256").write_text(lock_digest, encoding="utf-8")
+            stamp.write_text(lock_digest, encoding="utf-8")
+            backup = pathlib.Path(temp) / "old-wheels"
+            had_old = wheelhouse.exists()
+            if had_old:
+                os.replace(wheelhouse, backup)
+            try:
+                os.replace(fresh, wheelhouse)
+            except BaseException:
+                if had_old:
+                    os.replace(backup, wheelhouse)
+                raise
+    else:
+        if not check_wheels(wheelhouse):
             raise SystemExit("Python lint wheel cache is incomplete or wheels do not match the hashes in the lock")
-        subprocess.run(common + ["download", "--disable-pip-version-check", "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--require-hashes", "--dest", str(wheelhouse), "-r", locked.name], check=True)
-    wheel_stamp.write_text(lock_digest, encoding="utf-8")
-    if installed_lock != lock_digest or not verified() or not all(path.is_file() for path in executables):
-        subprocess.run(common + ["install", "--no-compile", "--disable-pip-version-check", "--force-reinstall", *offline], check=True)
-        subprocess.run(common + ["check"], check=True)
-        if not verified() or not all(path.is_file() for path in executables):
-            raise SystemExit("Python lint environment failed integrity verification")
+        install_if_needed(wheelhouse)
         stamp.write_text(lock_digest, encoding="utf-8")
 `;
 
-export function preparePythonLint() {
+export function preparePythonLint({ explicitSetup = false } = {}) {
   const env = pythonLintEnvironment();
   mkdirSync(env.HOME, { recursive: true });
   mkdirSync(env.XDG_CONFIG_HOME, { recursive: true });
   mkdirSync(env.XDG_CACHE_HOME, { recursive: true });
   // Use the caller's Python discovery for setup, but none of its Python-specific configuration.
-  const prepared = spawnSync("python3", ["-I", "-B", "-c", setup, root], { stdio: "inherit", env: { ...env, PATH: process.env.PATH ?? env.PATH } });
+  const prepared = spawnSync("python3", ["-I", "-B", "-c", setup, root, explicitSetup ? "setup" : "check"], { stdio: "inherit", env: { ...env, PATH: process.env.PATH ?? env.PATH } });
   if (prepared.status !== 0) {
     console.error("lint:python: setup failed; install Python 3.11+ with venv and pip, then run node scripts/run-python-lint.mjs --setup");
     process.exit(prepared.status ?? 1);
