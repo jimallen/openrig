@@ -13,9 +13,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { TestProject } from "vitest/node";
 import {
   createHcScratchRegistry, describeLeak, findLeakedHcScratch, HC_SCRATCH_REGISTRY_ENV, HC_SCRATCH_REGISTRY_OWNER_ENV, ownsHcScratchRegistry,
 } from "./hc-scratch-tripwire.js";
+
+declare module "vitest" {
+  export interface ProvidedContext { openrigWorkerIsolated: boolean }
+}
 
 export const FIXTURE_REGISTRY_ENV = "OPENRIG_TEST_FIXTURE_REGISTRY";
 // The pid of the main process that created the registry. A vitest started from inside a test
@@ -32,7 +37,8 @@ const ownsRegistry = () => process.env[OWNER_ENV] === String(process.pid);
 // Only the process that made the registry reads it: a worker that calls `teardown()` in process (fixture-home-cleanup.test.ts)
 // inherits the variables with the main process's pid as owner, so it neither scans nor removes the run's live roots.
 
-export function setup(): void {
+export function setup(project?: TestProject): void {
+  project?.provide("openrigWorkerIsolated", project.config.isolate);
   if (!(ownsRegistry() && process.env[FIXTURE_REGISTRY_ENV] && fs.existsSync(process.env[FIXTURE_REGISTRY_ENV]!))) {
     process.env[FIXTURE_REGISTRY_ENV] = fs.mkdtempSync(path.join(os.tmpdir(), ".openrig-test-fixture-registry-"));
     process.env[OWNER_ENV] = String(process.pid);

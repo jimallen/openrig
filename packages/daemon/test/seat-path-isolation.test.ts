@@ -13,6 +13,7 @@ import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-en
 // <repo>/.rig-worktrees (83 worktree-sweep tests and 2 daemon tests failed). The test setup and the helpers drop both folders.
 
 const SETUP = path.resolve(import.meta.dirname, "../../../test/hermetic-env.setup.ts");
+const RELAUNCH = path.resolve(import.meta.dirname, "../../../test/hermetic-relaunch.ts");
 const VITEST_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve("vitest/package.json")), "vitest.mjs");
 const temps: string[] = [];
 const scaffolds: HermeticScaffold[] = [];
@@ -42,7 +43,7 @@ describe("o9o.77: no test process sees a seat's PATH head", () => {
     const seat = seatPath();
     const nested = fs.mkdtempSync(path.join(os.tmpdir(), "o9o77-nested-"));
     temps.push(nested);
-    fs.writeFileSync(path.join(nested, "vitest.config.mjs"), `export default { test: { setupFiles: [${JSON.stringify(SETUP)}], include: ["*.test.mjs"] } };\n`);
+    fs.writeFileSync(path.join(nested, "vitest.config.mjs"), `import ${JSON.stringify(RELAUNCH)};\nexport default { test: { setupFiles: [${JSON.stringify(SETUP)}], include: ["*.test.mjs"] } };\n`);
     fs.writeFileSync(path.join(nested, "probe.test.mjs"),
       `import fs from "node:fs"; import { test } from "vitest";\ntest("probe", () => { fs.writeFileSync(${JSON.stringify(path.join(nested, "path-seen"))}, process.env.PATH ?? ""); });\n`);
     const r = spawnSync(process.execPath, [VITEST_BIN, "run", "--root", nested, "--config", path.join(nested, "vitest.config.mjs")], {

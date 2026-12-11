@@ -29,9 +29,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll } from "vitest";
+import { afterAll, inject } from "vitest";
 import { withoutSeatPath } from "../scripts/seat-path.mjs";
 import { isInheritedTestSelector } from "./hermetic-env-policy.js";
+
+declare module "vitest" {
+  export interface ProvidedContext { openrigWorkerIsolated: boolean }
+}
+
+// Without a registry, this file owns its temporary paths. A registered reused worker
+// keeps them until global teardown; isolated workers release them after each file.
+const cleanupAfterFile = !process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] || inject("openrigWorkerIsolated") === true;
 
 // workspaces-o9o.77: a suite run from a seat finds the seat's git worktree shim and its own `rig` first on PATH; drop both, so a
 // run from a seat equals one from a plain shell (scripts/seat-path.mjs).
@@ -90,7 +98,8 @@ const fixtureHome =
             fs.rmSync(h, { recursive: true, force: true });
             throw new Error("Cannot register the test fixture home for global cleanup", { cause: error });
           }
-        } else {
+        }
+        if (cleanupAfterFile) {
           afterAll(() => {
             for (const dir of [h, `${h}-user-home`]) {
               try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
@@ -134,7 +143,8 @@ if (Buffer.byteLength(fixtureHcSocket) > HC_SOCKET_PATH_LIMIT) {
       fs.rmSync(shortState, { recursive: true, force: true });
       throw new Error("Cannot register the test fixture state directory for global cleanup", { cause: error });
     }
-  } else {
+  }
+  if (cleanupAfterFile) {
     afterAll(() => { try { fs.rmSync(shortState, { recursive: true, force: true }); } catch { /* best effort */ } });
   }
   process.env["XDG_STATE_HOME"] = shortState;
