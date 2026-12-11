@@ -51,6 +51,7 @@ const CLASSIFIED: Record<string, Classified> = {
   "adapters/node-connector-socket.ts:dialConnectorSocket": { why: "not the hc core: the Slack connector's socket; its path comes from its caller (the gateway domain reaches it through the DialConnector port)", propagates: true },
   "routes/hosts.ts:probeHost": { why: "not the hc core: a TCP reachability probe to a registered remote host's host and port", propagates: false },
   "adapters/verified-credential-fetch.ts:connectedFetch": { why: "not the hc core: a TCP connection to an HTTP credential destination, verified before local credentials are sent", propagates: false },
+  "adapters/verified-credential-fetch.ts:verifyDaemonOwner": { why: "not the hc core: a TCP connection to an HTTP daemon origin that only runs the owner check and closes; nothing is sent on it (workspaces-0xcq)", propagates: false },
   "adapters/verified-credential-fetch.ts:finish": { why: "not the hc core: connectedFetch's own step that speaks HTTP (and TLS) over the socket connectedFetch opened, once its ownership check (verify) has run", propagates: false },
 };
 

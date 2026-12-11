@@ -350,47 +350,110 @@ function connectedFetch(
           secure.once("secureConnect", () => send(secure));
         } else send(socket);
       };
-      // On macOS under heavy load, `lsof` walks PIDs low-to-high and can scan a low-PID daemon before
-      // its starved event loop calls `accept()` (`no-matching-socket`) or exceed one scan timeout
-      // (`inspection-timeout`); a socket table read while it changes can list one socket twice
-      // (`ambiguous-socket`, workspaces-d1og). Retry only those transient scan misses within a bounded
-      // wall-clock backoff budget (workspaces-fz4r, workspaces-ng4h); every other refusal (including
-      // `uid-mismatch`) fails closed immediately on attempt 0.
-      const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
-      const startedAt = Date.now();
-      let attempts = 0;
-      let lastReason: WithheldReason = "no-matching-socket";
-      const finishUnverified = (reason: WithheldReason): void => {
-        const elapsedMs = Math.max(0, Date.now() - startedAt);
-        finish(false, reason, { attempts, elapsedMs, budgetMs });
-      };
-      const verify = (attempt: number): void => {
-        retryTimer = undefined;
-        if (signal?.aborted) return abort();
-        if (socket.destroyed) return reject(new TypeError("fetch failed"));
-        const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt, budgetMs);
-        if (attempt > 0 && remainingMs <= 0) {
-          finishUnverified(lastReason);
-          return;
-        }
-        attempts++;
-        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
-        if (verified) {
-          finish(true, reason);
-          return;
-        }
-        lastReason = reason;
-        if (isTransientOwnershipReason(reason)) {
-          const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
-          if (delayMs !== null) {
-            retryTimer = setTimeout(() => verify(attempt + 1), delayMs);
-            retryTimer.unref?.();
-            return;
-          }
-        }
-        finishUnverified(reason);
-      };
-      verify(0);
+      verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, {
+        aborted: () => signal?.aborted === true,
+        onAbort: abort,
+        onSocketGone: () => reject(new TypeError("fetch failed")),
+        setRetryTimer: (timer) => { retryTimer = timer; },
+        done: finish,
+      });
+    });
+  });
+}
+
+/** What the bounded ownership verification reports back to the connection it runs on. */
+interface OwnershipVerificationHooks {
+  aborted(): boolean;
+  onAbort(): void;
+  onSocketGone(): void;
+  setRetryTimer(timer: ReturnType<typeof setTimeout> | undefined): void;
+  done(verified: boolean, reason: WithheldReason, timing?: OwnershipRetryTiming): void;
+}
+
+/**
+ * The owner check of one connected socket, with its bounded retry: the one rule for a credentialed request (connectedFetch) and for
+ * the credential-free probe (verifyDaemonOwner), so `rig doctor` judges the daemon exactly as `rig send` does (workspaces-0xcq).
+ * On macOS under heavy load, `lsof` walks PIDs low-to-high and can scan a low-PID daemon before its starved event loop calls
+ * `accept()` (`no-matching-socket`) or exceed one scan timeout (`inspection-timeout`); a socket table read while it changes can list
+ * one socket twice (`ambiguous-socket`, workspaces-d1og). Retry only those transient scan misses within a bounded wall-clock backoff
+ * budget (workspaces-fz4r, workspaces-ng4h); every other refusal (including `uid-mismatch`) fails closed immediately on attempt 0.
+ */
+function verifyOwnershipWithinBudget(
+  socket: Socket, host: string, ownership: ConnectionOwnership, locality: ConnectionLocality | undefined, trustLoopback: boolean,
+  retryBudgetMs: number | undefined, hooks: OwnershipVerificationHooks,
+): void {
+  const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
+  const startedAt = Date.now();
+  let attempts = 0;
+  let lastReason: WithheldReason = "no-matching-socket";
+  const finishUnverified = (reason: WithheldReason): void => {
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    hooks.done(false, reason, { attempts, elapsedMs, budgetMs });
+  };
+  const verify = (attempt: number): void => {
+    hooks.setRetryTimer(undefined);
+    if (hooks.aborted()) return hooks.onAbort();
+    if (socket.destroyed) return hooks.onSocketGone();
+    const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt, budgetMs);
+    if (attempt > 0 && remainingMs <= 0) {
+      finishUnverified(lastReason);
+      return;
+    }
+    attempts++;
+    const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
+    if (verified) {
+      hooks.done(true, reason);
+      return;
+    }
+    lastReason = reason;
+    if (isTransientOwnershipReason(reason)) {
+      const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
+      if (delayMs !== null) {
+        const timer = setTimeout(() => verify(attempt + 1), delayMs);
+        timer.unref?.();
+        hooks.setRetryTimer(timer);
+        return;
+      }
+    }
+    finishUnverified(reason);
+  };
+  verify(0);
+}
+
+/**
+ * workspaces-0xcq: the owner check `rig send` runs, without a credential and without a request. Connects to `target`, judges the
+ * server end of that connection exactly as a credentialed request would (same ownership port, same loopback trust as
+ * DaemonClient.homeFetch, same bounded retry), closes it, and resolves when it is ours. An unverified daemon rejects with the same
+ * PeerUidUnverifiedError a credentialed request gets, reason and timing included; a failed connection rejects as fetch does.
+ * For a caller whose own request carries no credential (rig doctor), so it can report the refusal a seat's send would meet.
+ */
+export function verifyDaemonOwner(
+  target: string | URL, ownership: ConnectionOwnership = localConnectionOwnership, retryBudgetMs?: number, trustLoopback = true,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(target);
+    if (url.protocol !== "http:" && url.protocol !== "https:") { reject(new TypeError("Unsupported protocol")); return; }
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+    const socket = connect({ host, port });
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const close = (): void => {
+      if (retryTimer !== undefined) { clearTimeout(retryTimer); retryTimer = undefined; }
+      socket.destroy();
+    };
+    socket.once("error", (cause) => { close(); reject(new TypeError("fetch failed", { cause })); });
+    socket.once("connect", () => {
+      verifyOwnershipWithinBudget(socket, host, ownership, undefined, trustLoopback, retryBudgetMs, {
+        aborted: () => false,
+        onAbort: () => {},
+        onSocketGone: () => { close(); reject(new TypeError("fetch failed")); },
+        setRetryTimer: (timer) => { retryTimer = timer; },
+        done: (verified, reason, timing) => {
+          close();
+          if (verified) resolve();
+          else reject(new PeerUidUnverifiedError(url.origin, false, reason, undefined, timing));
+        },
+      });
     });
   });
 }

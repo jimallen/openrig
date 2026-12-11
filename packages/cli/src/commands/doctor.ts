@@ -1,6 +1,6 @@
 import { PeerUidUnverifiedError } from "../peer-uid-unverified.js";
 import { CODEX_CONFIG_POLICY, readCredentialFile, type CredentialFileRead } from "@openrig/daemon/credential-file";
-import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
+import { guidedRedirectPolicy, redirectPolicyFetch, verifyDaemonOwner } from "@openrig/daemon/credential-transport";
 import { Command } from "commander";
 import { setOff } from "@openrig/daemon/command-text";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
@@ -533,7 +533,18 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
 }
 
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
-export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership): Promise<DaemonHostRows | null> {
+export async function fetchProtectedDoctorHostRows(
+  base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership,
+  ownerProbe: (base: string, ownership?: ConnectionOwnership) => Promise<void> = verifyDaemonOwner,
+): Promise<DaemonHostRows | null> {
+  // workspaces-0xcq: the host request below carries no credential, so the verified transport never inspects its socket. Run the owner
+  // check a seat's credentialed `rig send` meets first, on its own connection: a daemon that check refuses fails this row with the same
+  // ERR_CREDENTIAL_OWNER_UNVERIFIED and reason (runDoctorHostChecks turns it into host_daemon_checks), and its rows are not shown.
+  // A daemon that cannot be reached at all reads as before (null: its rows are skipped, never passed).
+  try { await ownerProbe(base, ownership); } catch (error) {
+    if (error instanceof PeerUidUnverifiedError) throw error;
+    return null;
+  }
   // workspaces-8m9u: through DaemonClient's homeFetch (its origin check and verified transport); workspaces-06u5: no token is sent.
   const client = new DaemonClient(base, ownership ? { connectionOwnership: ownership } : undefined);
   return fetchDaemonHostRows(client.homeFetch(), base, {}, input);

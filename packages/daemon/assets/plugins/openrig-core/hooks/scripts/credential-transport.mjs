@@ -513,41 +513,96 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
           secure.once("secureConnect", () => send(secure));
         } else send(socket);
       };
-      const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
-      const startedAt = Date.now();
-      let attempts = 0;
-      let lastReason = "no-matching-socket";
-      const finishUnverified = (reason) => {
-        const elapsedMs = Math.max(0, Date.now() - startedAt);
-        finish(false, reason, { attempts, elapsedMs, budgetMs });
-      };
-      const verify = (attempt) => {
+      verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, {
+        aborted: () => signal?.aborted === true,
+        onAbort: abort,
+        onSocketGone: () => reject(new TypeError("fetch failed")),
+        setRetryTimer: (timer) => {
+          retryTimer = timer;
+        },
+        done: finish
+      });
+    });
+  });
+}
+function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, hooks) {
+  const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
+  const startedAt = Date.now();
+  let attempts = 0;
+  let lastReason = "no-matching-socket";
+  const finishUnverified = (reason) => {
+    const elapsedMs = Math.max(0, Date.now() - startedAt);
+    hooks.done(false, reason, { attempts, elapsedMs, budgetMs });
+  };
+  const verify = (attempt) => {
+    hooks.setRetryTimer(void 0);
+    if (hooks.aborted()) return hooks.onAbort();
+    if (socket.destroyed) return hooks.onSocketGone();
+    const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt, budgetMs);
+    if (attempt > 0 && remainingMs <= 0) {
+      finishUnverified(lastReason);
+      return;
+    }
+    attempts++;
+    const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
+    if (verified) {
+      hooks.done(true, reason);
+      return;
+    }
+    lastReason = reason;
+    if (isTransientOwnershipReason(reason)) {
+      const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
+      if (delayMs !== null) {
+        const timer = setTimeout(() => verify(attempt + 1), delayMs);
+        timer.unref?.();
+        hooks.setRetryTimer(timer);
+        return;
+      }
+    }
+    finishUnverified(reason);
+  };
+  verify(0);
+}
+function verifyDaemonOwner(target, ownership = localConnectionOwnership, retryBudgetMs, trustLoopback = true) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(target);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      reject(new TypeError("Unsupported protocol"));
+      return;
+    }
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+    const socket = connect({ host, port });
+    let retryTimer;
+    const close = () => {
+      if (retryTimer !== void 0) {
+        clearTimeout(retryTimer);
         retryTimer = void 0;
-        if (signal?.aborted) return abort();
-        if (socket.destroyed) return reject(new TypeError("fetch failed"));
-        const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt, budgetMs);
-        if (attempt > 0 && remainingMs <= 0) {
-          finishUnverified(lastReason);
-          return;
+      }
+      socket.destroy();
+    };
+    socket.once("error", (cause) => {
+      close();
+      reject(new TypeError("fetch failed", { cause }));
+    });
+    socket.once("connect", () => {
+      verifyOwnershipWithinBudget(socket, host, ownership, void 0, trustLoopback, retryBudgetMs, {
+        aborted: () => false,
+        onAbort: () => {
+        },
+        onSocketGone: () => {
+          close();
+          reject(new TypeError("fetch failed"));
+        },
+        setRetryTimer: (timer) => {
+          retryTimer = timer;
+        },
+        done: (verified, reason, timing) => {
+          close();
+          if (verified) resolve();
+          else reject(new PeerUidUnverifiedError(url.origin, false, reason, void 0, timing));
         }
-        attempts++;
-        const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
-        if (verified) {
-          finish(true, reason);
-          return;
-        }
-        lastReason = reason;
-        if (isTransientOwnershipReason(reason)) {
-          const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
-          if (delayMs !== null) {
-            retryTimer = setTimeout(() => verify(attempt + 1), delayMs);
-            retryTimer.unref?.();
-            return;
-          }
-        }
-        finishUnverified(reason);
-      };
-      verify(0);
+      });
     });
   });
 }
@@ -581,5 +636,6 @@ export {
   safeCredentialFetch,
   serverOwnedByUser,
   verifiedHomeFetch,
-  verifiedLocalFetch
+  verifiedLocalFetch,
+  verifyDaemonOwner
 };
