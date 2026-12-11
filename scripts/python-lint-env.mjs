@@ -69,16 +69,31 @@ executables = [python.parent / (name + (".exe" if sys.platform == "win32" else "
 stamp = env / ".openrig-lock-sha256"
 lock_digest = hashlib.sha256(json.dumps(lock, sort_keys=True).encode("utf-8")).hexdigest()
 installed_lock = stamp.read_text(encoding="utf-8") if stamp.is_file() else ""
-if installed_lock != lock_digest or not verified() or not all(path.is_file() for path in executables):
-    requirements = "\n".join(requirement + " " + " ".join("--hash=sha256:" + digest for digest in hashes) for requirement, hashes in lock.items()) + "\n"
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=env) as locked:
-        locked.write(requirements)
-        locked.flush()
-        subprocess.run([str(python), "-I", "-B", "-m", "pip", "--isolated", "install", "--no-compile", "--disable-pip-version-check", "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--require-hashes", "--force-reinstall", "-r", locked.name], check=True)
-    subprocess.run([str(python), "-I", "-B", "-m", "pip", "--isolated", "check"], check=True)
-    if not verified() or not all(path.is_file() for path in executables):
-        raise SystemExit("Python lint environment failed integrity verification")
-    stamp.write_text(lock_digest, encoding="utf-8")
+# Retain a checkout-local wheelhouse separately from the replaceable virtualenv.
+# Verify the lock on each use; an incomplete or poisoned cache is never trusted.
+wheelhouse = root / ".cache" / "python-lint-wheels"
+wheelhouse.mkdir(parents=True, exist_ok=True)
+requirements = "\n".join(requirement + " " + " ".join("--hash=sha256:" + digest for digest in hashes) for requirement, hashes in lock.items()) + "\n"
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=env) as locked:
+    locked.write(requirements)
+    locked.flush()
+    # pip itself resolves platform compatibility and validates every wheel hash.
+    # An offline dry run checks the cache even when the current venv is intact.
+    common = [str(python), "-I", "-B", "-m", "pip", "--isolated"]
+    offline = ["--no-index", "--find-links", str(wheelhouse), "--only-binary=:all:", "--require-hashes", "-r", locked.name]
+    probe = subprocess.run(common + ["install", "--dry-run", "--ignore-installed", "--disable-pip-version-check", *offline], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    wheel_stamp = wheelhouse / ".openrig-lock-sha256"
+    if probe.returncode != 0:
+        if wheel_stamp.is_file():
+            raise SystemExit("Python lint wheel cache is incomplete or wheels do not match the hashes in the lock")
+        subprocess.run(common + ["download", "--disable-pip-version-check", "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--require-hashes", "--dest", str(wheelhouse), "-r", locked.name], check=True)
+    wheel_stamp.write_text(lock_digest, encoding="utf-8")
+    if installed_lock != lock_digest or not verified() or not all(path.is_file() for path in executables):
+        subprocess.run(common + ["install", "--no-compile", "--disable-pip-version-check", "--force-reinstall", *offline], check=True)
+        subprocess.run(common + ["check"], check=True)
+        if not verified() or not all(path.is_file() for path in executables):
+            raise SystemExit("Python lint environment failed integrity verification")
+        stamp.write_text(lock_digest, encoding="utf-8")
 `;
 
 export function preparePythonLint() {

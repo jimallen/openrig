@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -161,6 +161,8 @@ test("hash-locked setup repairs a modified executable and refuses altered hashes
   for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
   const config = readFileSync(resolve("pyproject.toml"), "utf8");
   writeFileSync(join(root, "pyproject.toml"), config);
+  mkdirSync(join(root, ".cache"));
+  cpSync(resolve(".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
   const python = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
   assert.ok(python, "Python 3.11+ is required for the setup fixture");
   const pathBin = join(root, "path-bin");
@@ -207,4 +209,34 @@ with record_path.open("w", newline="", encoding="utf-8") as output:
   result = run();
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /do not match the hashes/i);
+});
+
+test("a primed checkout supplies hash-locked wheels to a fresh offline setup", (t) => {
+  const prime = spawnSync(process.execPath, [resolve("scripts/run-python-lint.mjs"), "--setup"], { encoding: "utf8", timeout: 180_000 });
+  assert.equal(prime.status, 0, prime.stdout + prime.stderr);
+  const wheelhouse = resolve(".cache/python-lint-wheels");
+  assert.ok(existsSync(wheelhouse), "setup must retain the verified wheel cache for offline reuse");
+  const root = mkdtempSync(join(tmpdir(), "python-offline-setup-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, ".cache"));
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  copyFileSync(resolve("pyproject.toml"), join(root, "pyproject.toml"));
+  cpSync(wheelhouse, join(root, ".cache/python-lint-wheels"), { recursive: true });
+  const env = { ...process.env, HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9", ALL_PROXY: "http://127.0.0.1:9", NO_PROXY: "", no_proxy: "" };
+  const run = () => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  const offline = run();
+  assert.equal(offline.status, 0, offline.stdout + offline.stderr);
+  const cachedWheels = join(root, ".cache/python-lint-wheels");
+  const wheel = readdirSync(cachedWheels).find((name) => name.endsWith(".whl"));
+  assert.ok(wheel, "expected a cached wheel");
+  appendFileSync(join(cachedWheels, wheel), "corrupt");
+  const corrupted = run();
+  assert.notEqual(corrupted.status, 0);
+  assert.match(corrupted.stdout + corrupted.stderr, /do not match the hashes/);
+  rmSync(join(root, ".cache/python-lint"), { recursive: true, force: true });
+  rmSync(join(root, ".cache/python-lint-wheels"), { recursive: true, force: true });
+  const empty = run();
+  assert.notEqual(empty.status, 0);
+  assert.match(empty.stderr, /node scripts\/run-python-lint\.mjs --setup/);
 });
