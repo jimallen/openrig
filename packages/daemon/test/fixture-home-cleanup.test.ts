@@ -98,6 +98,16 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
     expect(r.status).not.toBe(0);
     expect(r.leftovers).toEqual([]);
   });
+  it("fails closed and removes its new home when registry registration cannot succeed", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "of82-missing-registry-"));
+    try {
+      const r = nestedRun("pass", { outerRegistry: path.join(root, "missing") });
+      expect(r.status).not.toBe(0);
+      expect(r.leftovers).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
   // A vitest started from inside a test inherits the outer run's registry variables. Its teardown must
   // clean only what it registered itself, never the outer run's live fixture home.
   it("a nested run's teardown leaves the outer run's registered fixture home alone", () => {

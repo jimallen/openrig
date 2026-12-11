@@ -80,19 +80,17 @@ const fixtureHome =
     : (() => {
         const h = fs.mkdtempSync(path.join(os.tmpdir(), ".openrig-test-fixture-home-"));
         fs.writeFileSync(path.join(h, ".openrig-fixture"), "");
-        // OF-80: this process created the fixture home (and, below, its `-user-home`
-        // sibling), so it removes both. afterAll runs after failed tests too. vitest's
-        // forks pool (isolate on, no config override) gives each test file its own
-        // process, so one file's afterAll is the end of that home's life. The process
-        // 'exit' hook was measured not to fire in a vitest fork (workers are torn down
-        // without running it), so it is not relied on. Only the creator registers.
-        // OF-82: a file whose tests are all skipped never runs the afterAll below, so also record this
-        // home with the run's globalSetup (test/hermetic-env.global.ts), whose teardown removes it.
+        // A registered home belongs to the whole run: reused workers can need it in later files.
+        // A run without global setup removes its own home at the end of the file instead.
         const registry = process.env["OPENRIG_TEST_FIXTURE_REGISTRY"];
         if (registry) {
-          try { fs.writeFileSync(path.join(registry, path.basename(h)), h); } catch { /* best effort */ }
-        }
-        if (!(registry && process.env["OPENRIG_TEST_VITEST_NO_ISOLATE"] === "1")) {
+          try {
+            fs.writeFileSync(path.join(registry, path.basename(h)), h);
+          } catch (error) {
+            fs.rmSync(h, { recursive: true, force: true });
+            throw new Error("Cannot register the test fixture home for global cleanup", { cause: error });
+          }
+        } else {
           afterAll(() => {
             for (const dir of [h, `${h}-user-home`]) {
               try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
@@ -130,9 +128,15 @@ if (Buffer.byteLength(fixtureHcSocket) > HC_SOCKET_PATH_LIMIT) {
   const shortState = fs.mkdtempSync(path.join(path.dirname(fixtureHome), ".oh-"));
   const registry = process.env["OPENRIG_TEST_FIXTURE_REGISTRY"];
   if (registry) {
-    try { fs.writeFileSync(path.join(registry, path.basename(shortState)), shortState); } catch { /* best effort */ }
+    try {
+      fs.writeFileSync(path.join(registry, path.basename(shortState)), shortState);
+    } catch (error) {
+      fs.rmSync(shortState, { recursive: true, force: true });
+      throw new Error("Cannot register the test fixture state directory for global cleanup", { cause: error });
+    }
+  } else {
+    afterAll(() => { try { fs.rmSync(shortState, { recursive: true, force: true }); } catch { /* best effort */ } });
   }
-  afterAll(() => { try { fs.rmSync(shortState, { recursive: true, force: true }); } catch { /* best effort */ } });
   process.env["XDG_STATE_HOME"] = shortState;
 }
 if (process.env["OPENRIG_E2E_REAL_CODEX"] !== "1") {
