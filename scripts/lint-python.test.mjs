@@ -96,3 +96,11 @@ test("Python gate fails closed when there are no tracked Python files", (t) => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /no tracked Python scripts found/);
 });
+
+test("Python lint bootstrap fails closed with its setup command when Python is missing", (t) => {
+  const f = fixture(t);
+  const wrapper = resolve("scripts/run-python-lint.mjs");
+  const result = spawnSync(process.execPath, [wrapper], { cwd: f.root, env: { ...process.env, PATH: f.root }, encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+});

@@ -40,19 +40,18 @@ repository, and we're happy to link to it.
 
 ## Setting up
 
-Node `^22 || ^24 || ^26`, a working `tmux`, Python 3.10 or later, and `uv` are required. Then:
+Node `^22 || ^24 || ^26`, a working `tmux`, and Python 3.11 or later with `venv` and `pip` are required for lint. Then:
 
 ```bash
 git clone https://github.com/mvschwarz/openrig.git
 cd openrig
 npm ci                 # exactly what package-lock.json records
-uv venv --python 3.10  # mypy's minimum supported interpreter
-uv pip install --group dev --group lint
-source .venv/bin/activate
 npm run build          # all workspaces
 npm test               # repo checks + daemon, cli, tui, ui test suites
 npm run lint           # typechecks, ESLint, ShellCheck, and strict Python checks
 ```
+
+The Python lint gate provisions the pinned `dev` and `lint` dependency groups in `.cache/python-lint` on its first run; it needs network access then. To set it up separately, run `node scripts/run-python-lint.mjs --setup`.
 
 The shell gate downloads the official pinned ShellCheck 0.11.0 binary on its first run,
 checks its release archive and executable hashes, and caches it under `node_modules/.cache`.

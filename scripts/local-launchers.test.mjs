@@ -38,12 +38,13 @@ test("rig-here selects a live rig and preserves fallback for an unmatched hint",
   assert.match(bad.stdout, /opened:demo/);
 });
 
-test("rig-here refuses an unsafe tmux session before passing it on", (t) => {
+test("rig-here ignores unrelated invalid tmux sessions", (t) => {
   const { root, command, env } = fixture(t);
-  command("tmux", "printf '%s\\n' 'seat;bad@demo'");
-  const unsafe = spawnSync("python3", [here], { cwd: root, env, encoding: "utf8" });
-  assert.notEqual(unsafe.status, 0);
-  assert.match(unsafe.stderr, /invalid tmux session/);
+  command("tmux", `case "$1" in list-sessions) printf '%s\\n' 'me@my laptop' 'build-impl@demo' ;; display-message) if [ "$4" = 'build-impl@demo' ]; then printf '%s\\n' '${root}'; else printf '%s\\n' '/unrelated'; fi ;; esac`);
+  command("rig-herdr", 'printf "opened:%s\\n" "$1"');
+  const result = spawnSync("python3", [here], { cwd: root, env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /opened:demo/);
 });
 
 test("rig-here preserves the executable names of PATH symlinks", (t) => {
@@ -130,8 +131,8 @@ for (const symlinks of [false, true]) test(`rig-herdr layout with symlink comman
   assert.match(stdout, /Opened 2 tile/);
   assert.deepEqual(seen.map((m) => m.method), ["workspace.create", "layout.apply"]);
   assert.equal(seen[1].params.root.ratio, 0.5);
-  assert.match(seen[1].params.root.first.command[2], /exec-cos@demo/);
-  if (symlinks) assert.match(seen[1].params.root.first.command[0], /(?:^|\/)sh$/);
+  assert.deepEqual(seen[1].params.root.first.command, ["sh", "-c", "tmux attach -t 'exec-cos@demo'"]);
+
 });
 
 test("rig-herdr rejects an unsafe canonical session name", (t) => {
@@ -140,4 +141,30 @@ test("rig-herdr rejects an unsafe canonical session name", (t) => {
   const bad = spawnSync("python3", [herdr, "demo"], { cwd: root, env, encoding: "utf8", timeout: 5000 });
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /invalid canonical session name/);
+});
+
+test("launchers handle a removed working directory", (t) => {
+  const { root, command, env } = fixture(t);
+  command("tmux", `case "$1" in list-sessions) echo 'build-impl@demo' ;; display-message) printf '%s\\n' '${root}' ;; esac`);
+  command("rig-herdr", 'printf "opened:%s\\n" "$1"');
+  command("rig", "printf '[]\\n'");
+  const invoke = (script, ...args) => {
+    const removed = mkdtempSync(join(root, "removed-"));
+    return spawnSync("/bin/sh", ["-c", 'cd "$1" && rmdir "$1" && exec "$2" "$3" "$4"', "fixture", removed, python, script, ...args], { env, encoding: "utf8", timeout: 5000 });
+  };
+  const hereResult = invoke(here, "herdr");
+  assert.equal(hereResult.status, 0, hereResult.stderr);
+  assert.match(hereResult.stdout, /opened:demo/);
+  const herdrResult = invoke(herdr, "demo");
+  assert.equal(herdrResult.status, 1, herdrResult.stderr);
+  assert.match(herdrResult.stderr, /rig 'demo' has no seats/);
+  assert.doesNotMatch(herdrResult.stderr, /Traceback/);
+});
+
+test("rig-herdr preserves the no-seats message for an invalid rig name", (t) => {
+  const { root, command, env } = fixture(t);
+  command("rig", "printf '[]\\n'");
+  const result = spawnSync("python3", [herdr, "my rig"], { cwd: root, env, encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /rig 'my rig' has no seats/);
 });

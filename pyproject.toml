@@ -3,7 +3,7 @@ strict = true
 # Mypy 2.4.1 does not support a Python 3.9 target; Ruff and Pyright do.
 python_version = "3.10"
 
-# Install with: uv pip install --group dev
+# Installed by: node scripts/run-python-lint.mjs --setup
 [dependency-groups]
 dev = [
   "PyYAML==6.0.3",

@@ -24,11 +24,12 @@ import sys
 import tempfile
 import time
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from typing_extensions import TypeGuard
 
 SPEC_SRC = Path("~/.openrig/specs/jims-team").expanduser()
 
@@ -69,7 +70,7 @@ def executable(name: str) -> str:
     found = shutil.which(name)
     if found is None:
         sys.exit(f"required executable not found: {name}")
-    return str(Path.cwd() / found)
+    return found if Path(found).is_absolute() else str(Path.cwd() / found)
 
 
 def rig_has_live_seats(name: str) -> bool:
@@ -128,17 +129,24 @@ def clear_codex_trust_gates(name: str, wait: int = 12) -> int:
     return 0
 
 
-class ReadinessRecord(Protocol):
-    """The daemon record operation used during readiness polling."""
+def is_iterable(value: object) -> TypeGuard[Iterable[object]]:
+    """Recognize iterable readiness responses.
 
-    def get(self, key: str) -> object:
-        """Return a record value.
+    Returns:
+        Whether the value is iterable.
 
-        Returns:
-            The requested value.
+    """
+    return isinstance(value, Iterable)
 
-        """
-        ...
+
+def is_object_map(value: object) -> TypeGuard[dict[object, object]]:
+    """Return whether the value is a dictionary.
+
+    Returns:
+        Whether the value is a dictionary.
+
+    """
+    return isinstance(value, dict)
 
 
 def has_ready_seat(nodes: object) -> bool:
@@ -150,8 +158,16 @@ def has_ready_seat(nodes: object) -> bool:
     """
     if not nodes:
         return False
-    for node in cast("Iterable[object]", nodes):
-        if cast("ReadinessRecord", node).get("startupStatus") == "ready":
+    if not is_iterable(nodes):
+        error = TypeError(f"'{type(nodes).__name__}' object is not iterable")
+        raise error
+    for node in nodes:
+        if not is_object_map(node):
+            attribute_error = AttributeError(
+                f"'{type(node).__name__}' object has no attribute 'get'"
+            )
+            raise attribute_error
+        if node.get("startupStatus") == "ready":
             return True
     return False
 
@@ -274,7 +290,7 @@ def rig_directories() -> dict[str, str]:
             continue
         rig_name = session.split("@", 1)[1]
         if not valid_name(session) or not valid_name(rig_name):
-            sys.exit(f"invalid tmux session: {session}")
+            continue
         by_rig[rig_name].append(session)
 
     return {rig: seat_cwd(seats[0]) for rig, seats in sorted(by_rig.items())}

@@ -17,13 +17,15 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import shutil
 import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing_extensions import TypeGuard
 
 SOCK = Path("~/.config/herdr/herdr.sock").expanduser()
 
@@ -61,7 +63,27 @@ def executable(name: str) -> str:
     found = shutil.which(name)
     if found is None:
         sys.exit(f"required executable not found: {name}")
-    return str(Path.cwd() / found)
+    return found if Path(found).is_absolute() else str(Path.cwd() / found)
+
+
+def is_object_map(value: object) -> TypeGuard[dict[object, object]]:
+    """Return whether the value is a dictionary.
+
+    Returns:
+        Whether the value is a dictionary.
+
+    """
+    return isinstance(value, dict)
+
+
+def is_object_list(value: object) -> TypeGuard[list[object]]:
+    """Return whether the value is a list.
+
+    Returns:
+        Whether the value is a list.
+
+    """
+    return isinstance(value, list)
 
 
 def string_map(value: object) -> dict[str, object]:
@@ -71,10 +93,9 @@ def string_map(value: object) -> dict[str, object]:
         The string-keyed members, or an empty mapping.
 
     """
-    if not isinstance(value, dict):
+    if not is_object_map(value):
         return {}
-    entries = cast("dict[object, object]", value)
-    return {key: item for key, item in entries.items() if isinstance(key, str)}
+    return {key: item for key, item in value.items() if isinstance(key, str)}
 
 
 def rpc(method: str, params: dict[str, object], timeout: int = 15) -> dict[str, object]:
@@ -124,11 +145,7 @@ def pane(label: str, session: str) -> dict[str, object]:
     return {
         "type": "pane",
         "label": label,
-        "command": [
-            executable("sh"),
-            "-c",
-            f"{shlex.quote(executable('tmux'))} attach -t {shlex.quote(session)}",
-        ],
+        "command": ["sh", "-c", f"tmux attach -t '{session}'"],
     }
 
 
@@ -211,12 +228,11 @@ def live_sessions(rig: str) -> tuple[list[str], list[str]]:
         decoded: object = json.loads(out.stdout or "[]")
     except json.JSONDecodeError:
         sys.exit(f"rig-herdr: no rig named '{rig}' (or daemon down): {out.stderr.strip()[:200]}")
-    if not isinstance(decoded, list) or not decoded:
+    if not is_object_list(decoded) or not decoded:
         sys.exit(f"rig-herdr: rig '{rig}' has no seats")
-    nodes = cast("list[object]", decoded)
     alive: list[str] = []
     absent: list[str] = []
-    for node in nodes:
+    for node in decoded:
         session = string_map(node).get("canonicalSessionName")
         if not isinstance(session, str) or not valid_name(session):
             sys.exit("rig-herdr: invalid canonical session name")
@@ -238,7 +254,7 @@ def main() -> None:
     """Open a layout of live rig seats in herdr."""
     rig = sys.argv[1] if len(sys.argv) > 1 else "jims-team"
     if not valid_name(rig):
-        sys.exit(f"invalid rig name: {rig}")
+        sys.exit(f"rig-herdr: rig '{rig}' has no seats")
 
     alive, absent = live_sessions(rig)
 
