@@ -247,7 +247,7 @@ export function planSessionRowWrite(seat: Seat, sessionId: string): SeatRowPlan 
 
 /** SEAT-INV-1, and SEAT-INV-3 unless parked rows are kept: a new occupant row is registered only on a seat with no live row, and (keepParked
  *  false) no parked (detached) row: those are superseded first, in the same transaction. Node launch keeps parked rows (`keepParked`): it has
- *  never superseded them, and whether it should is workspaces-3lrr's open question to the CoS, not a change made here. */
+ *  never superseded them. That is the one SEAT-INV-3 exception (CoS ruling A on workspaces-3lrr); whether it should is workspaces-5rq6. */
 export function planOccupantRegistration(seat: Seat, opts: { readonly keepParked: boolean }): { readonly kind: "register" } | { readonly kind: "refused"; readonly reason: string } {
   const live = liveSessions(seat);
   if (live.length > 0) return { kind: "refused", reason: `seat ${seat.id.logicalId} already has a live session (${live.map((s) => s.sessionId).join(", ")})` };
