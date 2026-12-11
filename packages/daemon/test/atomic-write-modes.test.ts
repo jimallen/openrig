@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import ts from "typescript";
 import { NodeFileReader, NodeFileWriter } from "../src/adapters/node-file-io.js";
 import { NodeSettingsFile } from "../src/adapters/node-settings-file.js";
 
@@ -104,12 +105,72 @@ it.skipIf(aclProbe === null).each([["file writer"], ["settings writer"]] as cons
     expect(aclOf(plain)).toMatch(/^other::---$/m);
   });
 
-it("no atomic writer reads the umask (d)", () => {
-  const repo = resolve(import.meta.dirname, "../../..");
-  const writers = ["packages/cli/src/atomic-text-write.ts", "packages/daemon/src/adapters/node-settings-file.ts", "packages/daemon/src/adapters/node-file-io.ts"];
-  for (const file of writers) {
-    const source = fs.readFileSync(join(repo, file), "utf8");
-    expect(source, `${file} is the writer this census means`).toMatch(/fchmodSync/);
-    expect(source, file).not.toMatch(/\bumask\s*\(/);
+const repo = resolve(import.meta.dirname, "../../..");
+const SOURCE_FILE = /\.(?:[cm]?[jt]s|tsx)$/;
+
+/** Every source file under packages/<pkg>/src (no dist, no node_modules), repo-relative. */
+function packageSourceFiles(): string[] {
+  const found: string[] = [];
+  const walk = (rel: string): void => {
+    for (const entry of fs.readdirSync(join(repo, rel), { withFileTypes: true })) {
+      const child = `${rel}/${entry.name}`;
+      if (entry.isDirectory() && entry.name !== "node_modules" && entry.name !== "dist") walk(child);
+      else if (entry.isFile() && SOURCE_FILE.test(entry.name) && !entry.name.endsWith(".d.ts")) found.push(child);
+    }
+  };
+  for (const pkg of fs.readdirSync(join(repo, "packages"), { withFileTypes: true })) {
+    if (pkg.isDirectory() && fs.existsSync(join(repo, "packages", pkg.name, "src"))) walk(`packages/${pkg.name}/src`);
+  }
+  return found;
+}
+
+/** The umask calls in one source text, by argument count: `umask(...)`, `x.umask(...)` and `x["umask"](...)`. A call with no
+ *  argument only reads the umask; one with an argument sets it (and returns the old value). Comments and strings are not calls. */
+function umaskCalls(fileName: string, text: string): { reads: number[]; sets: number[] } {
+  const reads: number[] = [];
+  const sets: number[] = [];
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      const named = (ts.isIdentifier(callee) && callee.text === "umask")
+        || (ts.isPropertyAccessExpression(callee) && callee.name.text === "umask")
+        || (ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) && callee.argumentExpression.text === "umask");
+      if (named) (node.arguments.length === 0 ? reads : sets).push(source.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { reads, sets };
+}
+
+it("the umask census sees every form of an argument-less umask() call, and nothing else (positive control for (d))", () => {
+  const planted = [
+    "fs.writeFileSync(p, d, { mode: 0o666 & ~process.umask() });",
+    "const { umask } = process; const m = umask();",
+    'const n = process["umask"]();',
+    "process.umask(0o077); // umask() in a comment",
+    'const s = "process.umask()";',
+  ].join("\n");
+  expect(umaskCalls("planted.ts", planted)).toEqual({ reads: [1, 2, 3], sets: [4] });
+});
+
+it("no packages/*/src file reads the umask; the atomic writers pin modes on the descriptor instead (d)", () => {
+  const files = packageSourceFiles();
+  const reads: string[] = [];
+  const sets: string[] = [];
+  for (const file of files) {
+    const calls = umaskCalls(file, fs.readFileSync(join(repo, file), "utf8"));
+    reads.push(...calls.reads.map((line) => `${file}:${line}`));
+    sets.push(...calls.sets.map((line) => `${file}:${line}`));
+  }
+  console.info(`umask census: ${files.length} packages/*/src files, ${reads.length} argument-less calls, ${sets.length} setting calls`);
+  expect(files.length, "the census population").toBeGreaterThan(1000);
+  expect(reads, "an argument-less umask() reads a process-wide value another thread may have set").toEqual([]);
+  // The one known setting call: set-and-restore around the synchronous VACUUM. Seen here, so the census reads that file.
+  expect(sets.every((at) => at.startsWith("packages/daemon/src/adapters/sqlite-migration-backup.ts:")), sets.join(", ")).toBe(true);
+  expect(sets.length, sets.join(", ")).toBe(2);
+  for (const file of ["packages/cli/src/atomic-text-write.ts", "packages/daemon/src/adapters/node-settings-file.ts", "packages/daemon/src/adapters/node-file-io.ts"]) {
+    expect(fs.readFileSync(join(repo, file), "utf8"), `${file} pins its modes with fchmodSync`).toMatch(/fchmodSync/);
   }
 });
