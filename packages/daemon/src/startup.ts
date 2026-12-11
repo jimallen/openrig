@@ -3497,7 +3497,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
     reconcileParkedOwner();
     eventBus.subscribe((event) => {
-      if (event.type === "rig.stopped" || event.type === "rig.archived" || event.type === "rig.deleted" || event.type === "node.launched") {
+      if (event.type === "rig.stopped" || event.type === "rig.stop_partial" || event.type === "rig.archived" || event.type === "rig.deleted" || event.type === "node.launched") {
         reconcileParkedOwner();
       }
     });

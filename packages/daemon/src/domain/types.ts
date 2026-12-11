@@ -302,6 +302,9 @@ export type RigEvent =
   | { type: "bundle.created"; bundleName: string; bundleVersion: string; archiveHash: string }
   // Teardown events
   | { type: "rig.stopped"; rigId: RigId }
+  /** workspaces-ac3z: a stop (not delete) that could not kill `killFailures` of the rig's sessions. The rig is still running;
+   *  rig.stopped is recorded only when every session was ended. */
+  | { type: "rig.stop_partial"; rigId: RigId; killFailures: number }
   // OPR.0.3.3.19 - rig archive affordance (soft, reversible; NOT a delete)
   | { type: "rig.archived"; rigId: RigId }
   | { type: "rig.unarchived"; rigId: RigId }

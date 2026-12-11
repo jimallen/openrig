@@ -438,6 +438,14 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
       daemon.deps.eventBus.emit({ type: "rig.stopped", rigId: mintRigId("r-stop") });
       expect(activeAnchors()).toEqual([]);
 
+      // workspaces-ac3z: a partial stop (some sessions could not be killed) reconciles immediately too: the ones it ended are gone.
+      daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-stop-3', 'n-stop', 'dev-a@pda-qual', 'running')").run();
+      await daemon.deps.watchdogScheduler!.runTickNow();
+      expect(activeAnchors()).toEqual([makeRigAnchor("pda-qual")]);
+      daemon.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-stop-3'").run();
+      daemon.deps.eventBus.emit({ type: "rig.stop_partial", rigId: mintRigId("r-stop"), killFailures: 1 });
+      expect(activeAnchors()).toEqual([]);
+
       // Archived namesake rig with stale status='running' does not keep a rig running or visible to diagnoseRig.
       const policy = daemon.deps.watchdogPolicyEngine!.resolvePolicy(PARKED_OWNER_POLICY_NAME)!;
       const archEval = await policy.evaluate(stubOf<PolicyJob>({ jobId: "probe-arch", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("old-rig") } }));

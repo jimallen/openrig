@@ -383,5 +383,20 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     expect(rAlreadyDel.alreadyStopped).toBe(true);
     expect(rAlreadyDel.deleted).toBe(true);
     expect(subAlready).toEqual(["rig.deleted"]);
+
+    // 5. Live teardown (stop only) with a kill failure (workspaces-ac3z): the rig is still running, so the log records
+    // rig.stop_partial with the count and never rig.stopped.
+    const { rig: rigPartial } = seedRunningSeat("s24-ev-partial", "build-impl@s24-ev-partial");
+    const subPartial: PersistedEvent[] = [];
+    const unsub5 = eventBus.subscribe((ev: PersistedEvent) => { subPartial.push(ev); });
+    const rPartial = await tdFail.teardown(rigPartial.id);
+    unsub5();
+    expect(rPartial.deleted).toBe(false);
+    expect(subPartial.map((ev) => ev.type)).toEqual(["snapshot.created", "rig.stop_partial"]);
+    expect(subPartial[1]).toMatchObject({ type: "rig.stop_partial", rigId: rigPartial.id, killFailures: 1 });
+    expect(eventTypesInDb().slice(-2)).toEqual(["snapshot.created", "rig.stop_partial"]);
+    const stored = db.prepare<[string], { payload: string }>("SELECT payload FROM events WHERE type = 'rig.stop_partial' AND rig_id = ?").get(rigPartial.id);
+    expect(JSON.parse(stored!.payload)).toMatchObject({ rigId: rigPartial.id, killFailures: 1 });
+    expect(db.prepare<[string], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE type = 'rig.stopped' AND rig_id = ?").get(rigPartial.id)!.n).toBe(0);
   });
 });

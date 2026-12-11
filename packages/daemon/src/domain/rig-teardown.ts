@@ -306,8 +306,10 @@ export class RigTeardownOrchestrator {
           result.deleted = false;
         }
       }
+    } else if (killFailures > 0) {
+      // workspaces-ac3z: some sessions are still live, so the rig did not stop; the log says so with the count, never rig.stopped.
+      this.deps.eventBus.emit({ type: "rig.stop_partial", rigId, killFailures });
     } else {
-      // Emit stopped event
       this.deps.eventBus.emit({ type: "rig.stopped", rigId });
     }
 

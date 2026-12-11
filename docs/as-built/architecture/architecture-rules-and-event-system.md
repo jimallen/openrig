@@ -191,7 +191,7 @@ Each count below is the number of `type` literals per prefix in the union body
 | `node.*` | 15 | `node.added` (`types.ts:126`) … `node.startup_proof_rejected` (`:229`) — lifecycle/startup |
 | `workflow.*` | 8 | workflow runtime (detail in `workflow-runtime.md`) |
 | `session.*` | 8 | session discovery / status / detach / vanish / stop / clean / resume-token audit |
-| `rig.*` | 7 | `rig.created` / `rig.deleted` / `rig.imported` / `rig.stopped` / `rig.archived` / `rig.unarchived` / `rig.expanded` (`:241`) |
+| `rig.*` | 10 | `rig.created` / `rig.deleted` / `rig.imported` / `rig.stopped` / `rig.stop_partial` (a stop that could not kill every session; never `rig.stopped`) / `rig.archived` / `rig.unarchived` / `rig.expanded` / `rig.edge_added` / `rig.spec_source_changed` (`:241`) |
 | `watchdog.*` | 5 | `watchdog.evaluation_fired` (`:280`) … `watchdog.job_stopped` (`:284`) |
 | `seat.*` | 5 | `seat.model_divergence` (`:115`) … `seat.handover_completed` (`:200`) — model divergence, fresh launch, attention clear, handover |
 | `queue.*` | 5 | queue lifecycle (`:249`–`:252`, `:262`; detail in `coordination-primitive.md`) |

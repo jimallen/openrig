@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A stop that leaves sessions running records `rig.stop_partial`, not `rig.stopped` (workspaces-ac3z)
+
+- **Behaviour change (event log).** `rig down` (stop, not delete) used to record `rig.stopped` even when some of the rig's sessions could not be killed, so the log, replay and the activity feed said the rig had stopped while it was still running.
+- Such a stop now records `rig.stop_partial` with `killFailures` (the number of sessions still live). `rig.stopped` is recorded only when every session was ended. A delete blocked by a kill failure still records neither, as before.
+- The TUI re-reads on it like any `rig.*` event, and the parked-owner reconcile runs on it as it does on `rig.stopped`.
+
 ### `POST /api/rigs` no longer creates a rig (workspaces-oz5y)
 
 - **Behaviour change (HTTP API).** `POST /api/rigs` created a bare rig from a name alone, around the rigspec instantiator: it did not refuse a name already used by a running rig, and it wrote no `rig.created` event. No `rig` command, TUI or UI called it.
