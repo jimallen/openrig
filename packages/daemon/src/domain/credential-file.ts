@@ -167,16 +167,26 @@ export const CLAUDE_STATE_POLICY: CredentialFilePolicy = { label: "the Claude st
  *  hard links, non-regular files, another user's file, and oversized files while accepting Pi's own default umask (0644/0664). */
 export const PI_SETTINGS_POLICY: CredentialFilePolicy = { label: "the Pi settings file", kind: "user-config", maxBytes: 1024 * 1024 };
 
+/** One seat credential link: the runtime, the seat's file, the shared file it may link to, and the file's policy. */
+export interface SeatCredentialLinkDeclaration<RuntimeName extends string = string, SeatFile extends string = string, SharedFile extends string = string> {
+  readonly runtime: RuntimeName;
+  readonly seatFile: SeatFile;
+  readonly sharedFile: SharedFile;
+  readonly policy: CredentialFilePolicy;
+}
+
 /**
  * The seat credential links OpenRig itself makes, and the only links the credential rule follows (o9o.151; CoS 11-18 11:34Z, from
  * verify-ops' census of the live hosts, where every one of these resolved to a regular 0600 file of the operator's). A seat's file
  * may be a link to its runtime's shared file and nothing else; every other link, anywhere, is refused. The shared file is passed in
  * by the adapter that knows it (the domain cannot read the home directory).
  */
-/** One seat credential link: the runtime, the seat's file, the shared file it may link to, and the file's policy. */
-export interface SeatCredentialLinkDeclaration { readonly runtime: "pi" | "codex"; readonly seatFile: string; readonly sharedFile: string; readonly policy: CredentialFilePolicy }
-
-export const SEAT_CREDENTIAL_LINKS: Readonly<Record<"pi-auth" | "pi-models" | "codex-auth" | "codex-config", SeatCredentialLinkDeclaration>> = {
+export const SEAT_CREDENTIAL_LINKS: {
+  readonly "pi-auth": SeatCredentialLinkDeclaration<"pi", "auth.json", "<pi.operator_login_dir>/auth.json">;
+  readonly "pi-models": SeatCredentialLinkDeclaration<"pi", "models.json", "<pi.operator_login_dir>/models.json">;
+  readonly "codex-auth": SeatCredentialLinkDeclaration<"codex", "auth.json", "<CODEX_HOME>/auth.json">;
+  readonly "codex-config": SeatCredentialLinkDeclaration<"codex", "config.toml", "<CODEX_HOME>/config.toml">;
+} = {
   /** A Pi seat's auth.json -> <pi.operator_login_dir>/auth.json (OF-279, linkPiOperatorLogin). */
   "pi-auth": { runtime: "pi", seatFile: "auth.json", sharedFile: "<pi.operator_login_dir>/auth.json", policy: PI_AUTH_POLICY },
   /** A Pi seat's models.json -> <pi.operator_login_dir>/models.json, for members with pi.link_operator_models (OF-279). */

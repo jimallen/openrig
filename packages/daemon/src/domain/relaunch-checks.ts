@@ -34,19 +34,22 @@ export function handoverFileBeyondReach(writtenAt: string, launchBeganAt: string
 export type RelaunchCheckName = "lease" | "children";
 export const RELAUNCH_CHECK_NAMES: readonly RelaunchCheckName[] = ["lease", "children"];
 
-/**
- * The defaults. A seat's spec may name its own handover file and add expected processes (`relaunch_checks`, RelaunchCheckSettings,
- * workspaces-o9o.64); these stay the floor.
- */
+/** A process an agent keeps running for its whole life, of one kind, matched on its identity. */
+export interface ExpectedChild<Kind extends string> { readonly kind: Kind; readonly identity: RegExp }
+
 /** What the checks know without a spec: the handover file, the children an agent keeps running, interpreters, shells, and each runtime's agent. */
 export interface RelaunchCheckDefaults {
-  readonly handoverFile: { readonly prefix: string; readonly suffix: string };
-  readonly expectedChildren: ReadonlyArray<{ readonly kind: string; readonly identity: RegExp }>;
+  readonly handoverFile: { readonly prefix: "HANDOVER"; readonly suffix: ".md" };
+  readonly expectedChildren: readonly [ExpectedChild<"caffeinate">, ExpectedChild<"mcp_server">, ExpectedChild<"language_server">];
   readonly interpreters: RegExp;
   readonly shells: RegExp;
   readonly agentProcesses: Record<string, RegExp>;
 }
 
+/**
+ * The defaults. A seat's spec may name its own handover file and add expected processes (`relaunch_checks`, RelaunchCheckSettings,
+ * workspaces-o9o.64); these stay the floor.
+ */
 export const RELAUNCH_CHECK_DEFAULTS: RelaunchCheckDefaults = {
   /** A seat writes its handover into its own folder, often in dated variants (HANDOVER.md, HANDOVER-2026-11-15-1910.md); the newest wins. */
   handoverFile: { prefix: "HANDOVER", suffix: ".md" },

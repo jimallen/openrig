@@ -48,8 +48,20 @@ export const MIN_WATCHDOG_QUIET_SKIP_KEEP_PER_JOB = 50;
  * (workspaces-vxhz Phase 2 / workspaces-e3hh). */
 export const DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200;
 
-export const STORAGE_RETENTION_DEFAULTS: Readonly<Required<Pick<RetentionPolicyInput, "transitionsRetentionDays" | "watchdogRetentionDays" | "watchdogKeepPerJob"
-  | "watchdogQuietSkipHours" | "usageSamplesRetentionDays" | "ephemeralEventsHours" | "agentActivityKeepPerNode" | "batchSize" | "maxBatchesPerTable">>> = {
+/** The storage retention defaults, each value exactly as written below. */
+export interface StorageRetentionDefaults {
+  readonly transitionsRetentionDays: 30;
+  readonly watchdogRetentionDays: 14;
+  readonly watchdogKeepPerJob: 50;
+  readonly watchdogQuietSkipHours: typeof DEFAULT_WATCHDOG_QUIET_SKIP_RETENTION_HOURS;
+  readonly usageSamplesRetentionDays: 14;
+  readonly ephemeralEventsHours: typeof DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS;
+  readonly agentActivityKeepPerNode: typeof DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE;
+  readonly batchSize: 500;
+  readonly maxBatchesPerTable: 10_000;
+}
+
+export const STORAGE_RETENTION_DEFAULTS: StorageRetentionDefaults = {
   transitionsRetentionDays: 30,
   watchdogRetentionDays: 14,
   watchdogKeepPerJob: 50,
