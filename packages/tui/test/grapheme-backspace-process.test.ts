@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
-it("backspace removes the complete last grapheme from the command line", async () => {
+/** Starts the demo TUI in its own root, types `keys` once the command line is drawn, and returns the last match of `line` after them. */
+async function lineAfterKeys(keys: string, line: RegExp): Promise<string | undefined> {
   const root = await mkdtemp(join(tmpdir(), "openrig-grapheme-"));
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(OPENRIG_|RIGGED_|HC_|AWS_)/.test(key)));
   Object.assign(env, { HOME: root, TMPDIR: root, OPENRIG_HOME: root, OPENRIG_TUI_SOCKET: join(root, "tui.sock"), TSX_DISABLE_CACHE: "1" });
@@ -25,14 +26,23 @@ it("backspace removes the complete last grapheme from the command line", async (
   try {
     await until(() => output.includes("cmd ▸"));
     output = "";
-    child.stdin.write("ae\u0301\x7f");
-    await until(() => /cmd ▸ a(?:e)?▊/.test(output));
-    const command = output.match(/cmd ▸ a(?:e)?▊/g)?.at(-1);
-    expect(command).toBe("cmd ▸ a▊");
+    child.stdin.write(keys);
+    await until(() => line.test(output));
+    const last = output.match(new RegExp(line.source, "g"))?.at(-1);
     expect((await readdir(root)).filter((name) => name.startsWith("tsx-"))).toEqual([]);
+    return last;
   } finally {
     child.kill("SIGKILL");
     await exited;
     await rm(root, { recursive: true, force: true });
   }
+}
+
+it("backspace removes the complete last grapheme from the command line", async () => {
+  expect(await lineAfterKeys("ae\u0301\x7f", /cmd ▸ a(?:e)?▊/)).toBe("cmd ▸ a▊");
+}, 30_000 * MAX_LOAD_SCALE);
+
+// verify-qa2 N1: the palette's search query has its own backspace (main.ts, palette-query), so it gets its own row.
+it("backspace removes the complete last grapheme from the palette search", async () => {
+  expect(await lineAfterKeys("?ae\u0301\x7f", /help ▸ a(?:e)?▊/)).toBe("help ▸ a▊");
 }, 30_000 * MAX_LOAD_SCALE);
