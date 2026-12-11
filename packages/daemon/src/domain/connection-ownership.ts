@@ -17,6 +17,19 @@ export interface ConnectionOwnership {
   /** Read-only lookup of the exact InspectionResult recorded by the preceding `ownedByCurrentUser(connection)` call,
    *  so callers do not run the OS socket inspection twice for one verification attempt (workspaces-fz4r). */
   lastInspection?(connection: ConnectedSocket): InspectionResult | undefined;
+  /** DIAGNOSTIC ONLY, never a verdict (workspaces-0xcq, build-arch ruling): who holds a listening socket the peer's port could reach.
+   *  Read once when a no-matching-socket check gives up, so the refusal can name the listener's owner. A LISTEN row has no unique key
+   *  and does not show which process accepts a given connection, so nothing here may ever let a credential through. */
+  listeners?(peer: SocketEndpoint, timeoutMs?: number): ListenerObservation;
+}
+/** A listening socket on the peer's port, as the OS reports it (pid only where the inspection names one). */
+export interface ListeningSocket { address: string; port: number; uid: number; pid?: number }
+/** What a listener lookup saw: the listening sockets on the peer's address (or a wildcard) and port, or why it could not look. */
+export type ListenerObservation = { kind: "observed"; listeners: readonly ListeningSocket[] } | { kind: "unavailable"; reason: string };
+const WILDCARD_ADDRESSES = new Set(["0.0.0.0", "::", "*"]);
+/** The listening sockets a connection to `peer` could reach: same port, and the peer's own address or a wildcard. */
+export function listenersFor(rows: readonly ListeningSocket[], peer: SocketEndpoint): ListeningSocket[] {
+  return rows.filter((row) => row.port === peer.port && (row.address === peer.address || WILDCARD_ADDRESSES.has(row.address)));
 }
 /** Whether the connected peer belongs to this host; failure must not be treated as remote. */
 export interface ConnectionLocality { isLocal(connection: ConnectedSocket): boolean }

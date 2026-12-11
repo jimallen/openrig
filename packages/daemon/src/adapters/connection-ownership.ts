@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { endianness, networkInterfaces } from "node:os";
-import { DARWIN_LSOF_DEFAULT_TIMEOUT_MS, ownershipVerdict, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type InspectionReason, type InspectionResult, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
+import { DARWIN_LSOF_DEFAULT_TIMEOUT_MS, listenersFor, ownershipVerdict, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type InspectionReason, type InspectionResult, type ListenerObservation, type ListeningSocket, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
 import { isLoopbackAddress } from "../domain/network/loopback-address.js";
 
 /** Normalize IP spellings, including IPv4-mapped IPv6, before comparing connection tuples. */
@@ -43,6 +43,39 @@ export function procEstablished(tables: readonly string[], byteOrder: "LE" | "BE
       if (fields.length < 10 || !/^\d+$/.test(fields[7] ?? "")) throw new Error("Missing socket uid");
       rows.push({ local: procEndpoint(fields[1]!, byteOrder), remote: procEndpoint(fields[2]!, byteOrder), uid: Number(fields[7]) });
     }
+  }
+  return rows;
+}
+
+/** The LISTEN rows (state 0A) of /proc/net/tcp and tcp6, with each socket's uid (workspaces-0xcq diagnostic). */
+export function procListening(tables: readonly string[], byteOrder: "LE" | "BE" = endianness()): ListeningSocket[] {
+  const rows: ListeningSocket[] = [];
+  for (const table of tables) {
+    const lines = table.trim().split("\n");
+    if (!lines.shift()?.includes("local_address")) throw new Error("Unrecognized socket table");
+    for (const line of lines) {
+      const fields = line.trim().split(/\s+/);
+      if (fields.length < 10 || fields[3] !== "0A" || !/^\d+$/.test(fields[7] ?? "")) continue;
+      const local = procEndpoint(fields[1]!, byteOrder);
+      rows.push({ address: local.address, port: local.port, uid: Number(fields[7]) });
+    }
+  }
+  return rows;
+}
+
+/** The listening sockets in `lsof -Fpun -sTCP:LISTEN` output, with the process and uid lsof names for each (workspaces-0xcq). */
+export function lsofListening(output: string): ListeningSocket[] {
+  const rows: ListeningSocket[] = [];
+  let pid: number | undefined; let uid: number | undefined;
+  for (const line of output.split("\n")) {
+    if (/^p\d+$/.test(line)) { pid = Number(line.slice(1)); uid = undefined; continue; }
+    if (/^u\d+$/.test(line)) { uid = Number(line.slice(1)); continue; }
+    if (!line.startsWith("n") || uid === undefined || line.includes("->")) continue;
+    const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(line.slice(1));
+    if (!match) continue;
+    const raw = match[1] ?? match[2]!;
+    const address = raw === "*" ? "*" : canonicalAddress(raw);
+    rows.push({ address, port: Number(match[3]), uid, ...(pid === undefined ? {} : { pid }) });
   }
   return rows;
 }
@@ -90,6 +123,8 @@ export interface ConnectionInspection {
   uid(): number | undefined;
   readTable(path: string): string;
   inspectDarwin(peer: SocketEndpoint, timeoutMs?: number): string;
+  /** `lsof -Fpun -iTCP:<port> -sTCP:LISTEN` output (workspaces-0xcq diagnostic). */
+  listDarwinListeners?(port: number, timeoutMs?: number): string;
 }
 
 export function connectionOwnership(inspection: ConnectionInspection): ConnectionOwnership {
@@ -114,8 +149,21 @@ export function connectionOwnership(inspection: ConnectionInspection): Connectio
       return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
     }
   };
+  const listeners = (peer: SocketEndpoint, timeoutMs?: number): ListenerObservation => {
+    try {
+      const target: SocketEndpoint = { address: canonicalAddress(peer.address), port: peer.port };
+      let rows: ListeningSocket[];
+      if (inspection.platform === "linux") rows = procListening([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
+      else if (inspection.platform === "darwin" && inspection.listDarwinListeners) rows = lsofListening(inspection.listDarwinListeners(target.port, timeoutMs));
+      else return { kind: "unavailable", reason: "inspection-unavailable" };
+      return { kind: "observed", listeners: listenersFor(rows, target) };
+    } catch (error) {
+      return { kind: "unavailable", reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
+    }
+  };
   return {
     inspect,
+    listeners,
     lastInspection: (connection) => recorded.get(connection),
     ownedByCurrentUser: (connection, timeoutMs) => {
       const result = inspect(connection, timeoutMs);
@@ -155,6 +203,11 @@ export const localConnectionOwnership: ConnectionOwnership = connectionOwnership
       ? DARWIN_LSOF_DEFAULT_TIMEOUT_MS
       : Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs)));
     const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
+    return checkedLsofOutput(result);
+  },
+  listDarwinListeners: (port, timeoutMs) => {
+    const effectiveTimeout = Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs ?? DARWIN_LSOF_DEFAULT_TIMEOUT_MS)));
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   },
 });

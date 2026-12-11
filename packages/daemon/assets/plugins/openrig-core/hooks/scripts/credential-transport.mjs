@@ -1,4 +1,8 @@
 // packages/daemon/src/domain/connection-ownership.ts
+var WILDCARD_ADDRESSES = /* @__PURE__ */ new Set(["0.0.0.0", "::", "*"]);
+function listenersFor(rows, peer) {
+  return rows.filter((row) => row.port === peer.port && (row.address === peer.address || WILDCARD_ADDRESSES.has(row.address)));
+}
 function ownershipVerdict(connection, rows, uid) {
   const matches = rows.filter((row) => row.local.address === connection.peer.address && row.local.port === connection.peer.port && row.remote.address === connection.local.address && row.remote.port === connection.local.port);
   if (matches.length === 1 && matches[0]?.uid === uid) return { ok: true };
@@ -102,6 +106,43 @@ function procEstablished(tables, byteOrder = endianness()) {
   }
   return rows;
 }
+function procListening(tables, byteOrder = endianness()) {
+  const rows = [];
+  for (const table of tables) {
+    const lines = table.trim().split("\n");
+    if (!lines.shift()?.includes("local_address")) throw new Error("Unrecognized socket table");
+    for (const line of lines) {
+      const fields = line.trim().split(/\s+/);
+      if (fields.length < 10 || fields[3] !== "0A" || !/^\d+$/.test(fields[7] ?? "")) continue;
+      const local = procEndpoint(fields[1], byteOrder);
+      rows.push({ address: local.address, port: local.port, uid: Number(fields[7]) });
+    }
+  }
+  return rows;
+}
+function lsofListening(output) {
+  const rows = [];
+  let pid;
+  let uid;
+  for (const line of output.split("\n")) {
+    if (/^p\d+$/.test(line)) {
+      pid = Number(line.slice(1));
+      uid = void 0;
+      continue;
+    }
+    if (/^u\d+$/.test(line)) {
+      uid = Number(line.slice(1));
+      continue;
+    }
+    if (!line.startsWith("n") || uid === void 0 || line.includes("->")) continue;
+    const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(line.slice(1));
+    if (!match) continue;
+    const raw = match[1] ?? match[2];
+    const address = raw === "*" ? "*" : canonicalAddress(raw);
+    rows.push({ address, port: Number(match[3]), uid, ...pid === void 0 ? {} : { pid } });
+  }
+  return rows;
+}
 function lsofEndpoint(value) {
   const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(value);
   if (!match) throw new Error("Invalid lsof endpoint");
@@ -171,8 +212,21 @@ function connectionOwnership(inspection) {
       return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
     }
   };
+  const listeners = (peer, timeoutMs) => {
+    try {
+      const target = { address: canonicalAddress(peer.address), port: peer.port };
+      let rows;
+      if (inspection.platform === "linux") rows = procListening([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
+      else if (inspection.platform === "darwin" && inspection.listDarwinListeners) rows = lsofListening(inspection.listDarwinListeners(target.port, timeoutMs));
+      else return { kind: "unavailable", reason: "inspection-unavailable" };
+      return { kind: "observed", listeners: listenersFor(rows, target) };
+    } catch (error) {
+      return { kind: "unavailable", reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
+    }
+  };
   return {
     inspect,
+    listeners,
     lastInspection: (connection) => recorded.get(connection),
     ownedByCurrentUser: (connection, timeoutMs) => {
       const result = inspect(connection, timeoutMs);
@@ -203,6 +257,11 @@ var localConnectionOwnership = connectionOwnership({
     const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
     const effectiveTimeout = timeoutMs === void 0 ? DARWIN_LSOF_DEFAULT_TIMEOUT_MS : Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs)));
     const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
+    return checkedLsofOutput(result);
+  },
+  listDarwinListeners: (port, timeoutMs) => {
+    const effectiveTimeout = Math.max(1, Math.min(DARWIN_LSOF_DEFAULT_TIMEOUT_MS, Math.trunc(timeoutMs ?? DARWIN_LSOF_DEFAULT_TIMEOUT_MS)));
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-Fpun"], { encoding: "utf8", timeout: effectiveTimeout, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   }
 });
@@ -257,9 +316,18 @@ function safeCredentialFetch(transport = globalThis.fetch, protection, options) 
     return options?.redirectPolicy ? redirectPolicyFetch(transport, options.redirectPolicy)(input, init) : transport(input, init);
   };
 }
+function attemptsDetail(timing) {
+  if (!timing) return "";
+  const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${n}`).join(", ") : "";
+  const listener = timing.listener === void 0 ? "" : timing.listener.kind === "unavailable" ? `; listening socket owner unavailable (${timing.listener.reason})` : timing.listener.listeners.length === 0 ? "; no listening socket found on that port" : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${l.port} uid ${l.uid}${l.pid === void 0 ? "" : ` pid ${l.pid}`}`).join(", ")}`;
+  return `${counts ? `; attempts by reason: ${counts}` : ""}${listener}`;
+}
 function withheldNextStep(reason) {
   if (reason === "ambiguous-socket") {
     return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process holding the same connection, then repeat the command.";
+  }
+  if (reason === "no-matching-socket" || reason === "inspection-timeout") {
+    return "Repeat the command; if it fails again, check that the daemon is responsive (rig daemon status) and look in its log for a stall at that time.";
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }
@@ -270,10 +338,16 @@ var PeerUidUnverifiedError = class extends Error {
   attempts;
   elapsedMs;
   budgetMs;
+  /** workspaces-0xcq: the attempts by reason, and on a no-matching-socket expiry the listening socket's owner (diagnostic only). */
+  reasonCounts;
+  listener;
   /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
   constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source, timing) {
     const tried = timing ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)` : "";
-    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} ${withheldNextStep(reason)}`);
+    const detail = `${reason}${source ? `; source: ${source}` : ""}${tried}${attemptsDetail(timing)}`;
+    const redirect = afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : "";
+    const message = reason === "no-matching-socket" && timing ? `The daemon at ${origin} did not accept this connection within ${Math.round(timing.elapsedMs / 100) / 10} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}` : reason === "inspection-timeout" && timing ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}` : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
+    super(message);
     this.reason = reason;
     this.source = source;
     this.name = "PeerUidUnverifiedError";
@@ -281,6 +355,8 @@ var PeerUidUnverifiedError = class extends Error {
       this.attempts = timing.attempts;
       this.elapsedMs = timing.elapsedMs;
       this.budgetMs = timing.budgetMs;
+      if (timing.reasonCounts) this.reasonCounts = timing.reasonCounts;
+      if (timing.listener) this.listener = timing.listener;
     }
   }
 };
@@ -525,14 +601,24 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
     });
   });
 }
+var LISTENER_LOOKUP_TIMEOUT_MS = 1e3;
 function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoopback, retryBudgetMs, hooks) {
   const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
   const startedAt = Date.now();
   let attempts = 0;
   let lastReason = "no-matching-socket";
+  const reasonCounts = {};
   const finishUnverified = (reason) => {
     const elapsedMs = Math.max(0, Date.now() - startedAt);
-    hooks.done(false, reason, { attempts, elapsedMs, budgetMs });
+    let listener;
+    if (reason === "no-matching-socket" && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
+      try {
+        listener = ownership.listeners({ address: socket.remoteAddress, port: socket.remotePort }, LISTENER_LOOKUP_TIMEOUT_MS);
+      } catch {
+        listener = { kind: "unavailable", reason: "listener-lookup-failed" };
+      }
+    }
+    hooks.done(false, reason, { attempts, elapsedMs, budgetMs, reasonCounts: { ...reasonCounts }, ...listener ? { listener } : {} });
   };
   const verify = (attempt) => {
     hooks.setRetryTimer(void 0);
@@ -550,6 +636,7 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
       return;
     }
     lastReason = reason;
+    reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
     if (isTransientOwnershipReason(reason)) {
       const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
       if (delayMs !== null) {
@@ -621,14 +708,17 @@ export {
   connectionOwnership,
   guidedRedirectPolicy,
   isTransientOwnershipReason,
+  listenersFor,
   localConnectionLocality,
   localConnectionOwnership,
   lsofEstablished,
+  lsofListening,
   nextNoMatchingSocketRetryDelayMs,
   normalizeOwnershipRetryBudgetMs,
   ownerVerificationBudgetForClientTimeout,
   ownershipVerdict,
   procEstablished,
+  procListening,
   redirectPolicyFetch,
   remainingInspectionTimeoutMs,
   requiresCredentialProtection,

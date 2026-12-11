@@ -12,6 +12,7 @@ import {
   remainingInspectionTimeoutMs,
   type ConnectionLocality,
   type ConnectionOwnership,
+  type ListenerObservation,
   type WithheldReason,
 } from "../domain/connection-ownership.js";
 import { isLoopbackAddress } from "../domain/network/loopback-address.js";
@@ -69,6 +70,21 @@ export interface OwnershipRetryTiming {
   readonly attempts: number;
   readonly elapsedMs: number;
   readonly budgetMs: number;
+  /** workspaces-0xcq: how many attempts ended with each reason. */
+  readonly reasonCounts?: Readonly<Partial<Record<WithheldReason, number>>>;
+  /** workspaces-0xcq: on a no-matching-socket expiry, who held a listening socket on the peer's port. A diagnostic, never a verdict. */
+  readonly listener?: ListenerObservation;
+}
+
+/** The refusal's account of the attempts and the listener, for its message (workspaces-0xcq). */
+function attemptsDetail(timing: OwnershipRetryTiming | undefined): string {
+  if (!timing) return "";
+  const counts = timing.reasonCounts ? Object.entries(timing.reasonCounts).map(([reason, n]) => `${reason} ${n}`).join(", ") : "";
+  const listener = timing.listener === undefined ? ""
+    : timing.listener.kind === "unavailable" ? `; listening socket owner unavailable (${timing.listener.reason})`
+    : timing.listener.listeners.length === 0 ? "; no listening socket found on that port"
+    : `; listening socket: ${timing.listener.listeners.map((l) => `${l.address}:${l.port} uid ${l.uid}${l.pid === undefined ? "" : ` pid ${l.pid}`}`).join(", ")}`;
+  return `${counts ? `; attempts by reason: ${counts}` : ""}${listener}`;
 }
 
 /** What to do next, by why the credential was withheld (workspaces-d1og: an ambiguity that outlasted every retry says so). */
@@ -77,6 +93,9 @@ function withheldNextStep(reason: WithheldReason): string {
     return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established "
       + "sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process "
       + "holding the same connection, then repeat the command.";
+  }
+  if (reason === "no-matching-socket" || reason === "inspection-timeout") {
+    return "Repeat the command; if it fails again, check that the daemon is responsive (rig daemon status) and look in its log for a stall at that time.";
   }
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }
@@ -89,6 +108,9 @@ export class PeerUidUnverifiedError extends Error {
   readonly attempts?: number;
   readonly elapsedMs?: number;
   readonly budgetMs?: number;
+  /** workspaces-0xcq: the attempts by reason, and on a no-matching-socket expiry the listening socket's owner (diagnostic only). */
+  readonly reasonCounts?: Readonly<Partial<Record<WithheldReason, number>>>;
+  readonly listener?: ListenerObservation;
   /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
   constructor(
     origin: string,
@@ -100,7 +122,16 @@ export class PeerUidUnverifiedError extends Error {
     const tried = timing
       ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)`
       : "";
-    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} ${withheldNextStep(reason)}`);
+    const detail = `${reason}${source ? `; source: ${source}` : ""}${tried}${attemptsDetail(timing)}`;
+    const redirect = afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : "";
+    // workspaces-0xcq: a bounded run that ended because the daemon's end of the connection never appeared, or because the socket
+    // inspection kept timing out, says so. Every other refusal keeps its wording.
+    const message = reason === "no-matching-socket" && timing
+      ? `The daemon at ${origin} did not accept this connection within ${Math.round(timing.elapsedMs / 100) / 10} s (it may be busy); nothing was sent (${detail}).${redirect} ${withheldNextStep(reason)}`
+      : reason === "inspection-timeout" && timing
+        ? `The socket inspection timed out, so it could not be verified that the daemon at ${origin} runs as this user (${detail}); the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`
+        : `Could not verify that the daemon at ${origin} runs as this user (${detail}), so the credential and request were not sent on this connection.${redirect} ${withheldNextStep(reason)}`;
+    super(message);
     this.reason = reason;
     this.source = source;
     this.name = "PeerUidUnverifiedError";
@@ -108,6 +139,8 @@ export class PeerUidUnverifiedError extends Error {
       this.attempts = timing.attempts;
       this.elapsedMs = timing.elapsedMs;
       this.budgetMs = timing.budgetMs;
+      if (timing.reasonCounts) this.reasonCounts = timing.reasonCounts;
+      if (timing.listener) this.listener = timing.listener;
     }
   }
 }
@@ -361,6 +394,9 @@ function connectedFetch(
   });
 }
 
+/** The diagnostic listener lookup's own bound, so a stalled inspection cannot lengthen a refusal much (workspaces-0xcq). */
+const LISTENER_LOOKUP_TIMEOUT_MS = 1_000;
+
 /** What the bounded ownership verification reports back to the connection it runs on. */
 interface OwnershipVerificationHooks {
   aborted(): boolean;
@@ -386,9 +422,16 @@ function verifyOwnershipWithinBudget(
   const startedAt = Date.now();
   let attempts = 0;
   let lastReason: WithheldReason = "no-matching-socket";
+  const reasonCounts: Partial<Record<WithheldReason, number>> = {};
   const finishUnverified = (reason: WithheldReason): void => {
     const elapsedMs = Math.max(0, Date.now() - startedAt);
-    hooks.done(false, reason, { attempts, elapsedMs, budgetMs });
+    // workspaces-0xcq: a diagnostic read once, after the verdict is already "not verified"; its result never changes that verdict.
+    let listener: ListenerObservation | undefined;
+    if (reason === "no-matching-socket" && typeof ownership.listeners === "function" && socket.remoteAddress && socket.remotePort) {
+      try { listener = ownership.listeners({ address: socket.remoteAddress, port: socket.remotePort }, LISTENER_LOOKUP_TIMEOUT_MS); }
+      catch { listener = { kind: "unavailable", reason: "listener-lookup-failed" }; }
+    }
+    hooks.done(false, reason, { attempts, elapsedMs, budgetMs, reasonCounts: { ...reasonCounts }, ...(listener ? { listener } : {}) });
   };
   const verify = (attempt: number): void => {
     hooks.setRetryTimer(undefined);
@@ -406,6 +449,7 @@ function verifyOwnershipWithinBudget(
       return;
     }
     lastReason = reason;
+    reasonCounts[reason] = (reasonCounts[reason] ?? 0) + 1;
     if (isTransientOwnershipReason(reason)) {
       const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
       if (delayMs !== null) {
