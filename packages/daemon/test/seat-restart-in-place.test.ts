@@ -92,7 +92,7 @@ interface WorldOptions {
   /** The pane disappears when its process is signalled, and tmux doesn't report it dead (review-r2's case). */
   paneVanishes?: boolean;
   /** workspaces-91qk: once the pane is gone, listing it throws `listThrows`, and the typed pane read answers `read`. */
-  paneLookupAfterStop?: { listThrows: string; read: "absent" | "unknown" };
+  paneLookupAfterStop?: { listThrows: string; read: "absent" | "unknown" | "rejects" };
   /** workspaces-jx8: after the resume is sent, the replacement Codex shows in the process table only from this read of it on
    *  (`Infinity`: it never does). The default, 0: it is there at once. */
   replacementOnRead?: number;
@@ -236,7 +236,8 @@ function world(options: WorldOptions = {}) {
     probeSession: () => Promise.resolve({ state: "present" as const }),
     listPanes: () => paneGone && options.paneLookupAfterStop ? Promise.reject(new Error(options.paneLookupAfterStop.listThrows))
       : Promise.resolve(paneGone ? [] : [{ id: livePane, index: 0, cwd: "/work", width: 80, height: 24, active: true }]),
-    readPanes: () => Promise.resolve(paneGone && options.paneLookupAfterStop
+    readPanes: () => paneGone && options.paneLookupAfterStop?.read === "rejects" ? Promise.reject(new Error(options.paneLookupAfterStop.listThrows))
+      : Promise.resolve(paneGone && options.paneLookupAfterStop
       ? (options.paneLookupAfterStop.read === "absent" ? { state: "absent" as const } : { state: "unknown" as const, cause: options.paneLookupAfterStop.listThrows })
       : { state: "listed" as const, panes: paneGone ? [] : [{ id: livePane, index: 0, cwd: "/work", width: 80, height: 24, active: true }] }),
     getPanePid: (pane: string) => Promise.resolve().then(() => {
@@ -1389,6 +1390,13 @@ describe("#1196 round 2: the pane hold comes first and the report says what is o
   it("tmux's not-found wording without the typed absence leaves the pane unknown", async () => {
     const w = world({ shape: "direct_native", remainOnExit: null, paneVanishes: true,
       paneLookupAfterStop: { listThrows: "can't find session: dev-impl@test-rig", read: "unknown" } });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).toMatchObject({ ok: true, observedAfterStop: { pane: "unknown", process: "exited" } });
+  });
+
+  it("a pane read that fails outright leaves the pane unknown, never gone", async () => {
+    const w = world({ shape: "direct_native", remainOnExit: null, paneVanishes: true,
+      paneLookupAfterStop: { listThrows: "can't find session: dev-impl@test-rig", read: "rejects" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, observedAfterStop: { pane: "unknown", process: "exited" } });
   });
