@@ -2432,7 +2432,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       },
     }),
     teardownOrchestrator: composeRigTeardownOrchestrator(composedRigRepo, {
-      db, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath, seatHomeFs: nodeSeatHomeAgentsFsOps,
+      db, sessionRecords, tmuxAdapter, snapshotCapture, eventBus, rigRecords, resumeMetadataRefresher, serviceOrchestrator, simulatorLifecycle, seatHomeAgentsPath, seatHomeFs: nodeSeatHomeAgentsFsOps, platform: process.platform,
     }),
     podInstantiator,
     podBundleSourceResolver,

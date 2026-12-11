@@ -9,7 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { RigTeardownOrchestrator, type RigTeardownFiles } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
@@ -669,6 +669,38 @@ describe("RigTeardownOrchestrator", () => {
     expect(rigRepo.getRig(mintRigId(rigId))).not.toBeNull();
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("r01-dev");
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((session) => session.id === sessionId)?.status).toBe("running");
+  });
+
+  // workspaces-kjrp: a case-insensitive volume that reports no inode numbers (ino 0), as Windows volumes can. Paths
+  // under tmpDir are case-folded before they reach the disk; the identity echoes the caller's spelling. Which of two
+  // differently cased paths name one live guidance file is then decided by the injected platform, not the host's.
+  it.each([
+    ["win32", "Operator notes\n<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nlive guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n"],
+    ["linux", "Operator notes\n"],
+  ] as const)("on a case-insensitive volume without inode numbers, platform %s decides whether differently cased paths are one live guidance file", async (platform, expected) => {
+    const fold = (p: string): string => (p.startsWith(tmpDir) ? tmpDir + p.slice(tmpDir.length).toLowerCase() : p);
+    const volume: RigTeardownFiles = {
+      exists: (p) => nodeRigTeardownFiles.exists(fold(p)),
+      readFile: (p) => nodeRigTeardownFiles.readFile(fold(p)),
+      writeFile: (p, content) => nodeRigTeardownFiles.writeFile(fold(p), content),
+      deleteFile: (p) => nodeRigTeardownFiles.deleteFile(fold(p)),
+      fileIdentity: (p) => (nodeRigTeardownFiles.exists(fold(p)) ? { realPath: p, dev: 0, ino: 0 } : null),
+    };
+    fs.mkdirSync(path.join(tmpDir, "proj"));
+    const stale = seedRigWithNode({ runtime: "claude-code", cwd: path.join(tmpDir, "Proj"), sessionStatus: "exited" });
+    rigRepo.archiveRig(mintRigId(stale.rigId));
+    const live = rigRepo.createRig("live-name");
+    rigRepo.addNode(live.id, mintLogicalId("dev"), { runtime: "claude-code", cwd: path.join(tmpDir, "PROJ") });
+    const guidance = path.join(tmpDir, "proj", "claude.md"); // the volume's folded spelling of <cwd>/CLAUDE.md
+    fs.writeFileSync(guidance, "Operator notes\n<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nlive guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n");
+
+    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db),
+      storage: new SqliteRigTeardownStorage(db), files: volume, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo),
+      tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus, platform,
+    }).teardown(mintRigId(stale.rigId), { delete: true });
+
+    expect(result.deleted).toBe(true);
+    expect(fs.readFileSync(guidance, "utf-8")).toBe(expected);
   });
 
   it("preserves guidance shared with a live rig under a different name", async () => {

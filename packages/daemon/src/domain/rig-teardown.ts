@@ -99,6 +99,9 @@ interface TeardownDeps {
   seatHomeAgentsPath?: (runtime: string, sessionName: SessionName) => string | null;
   /** #64 / U6: symlink-safe atomic file operations port for seat_home cleanup (wired at startup.ts). */
   seatHomeFs?: SeatHomeAgentsFsOps;
+  /** workspaces-kjrp: the host platform, which decides whether guidance paths without a file identity compare case-folded
+   *  (win32). Injected so the rule is testable on any host; defaults to the running process's platform. */
+  platform?: string;
 }
 
 interface LatestNodeSession {
@@ -140,10 +143,12 @@ interface TeardownRun {
 export class RigTeardownOrchestrator {
   private readonly sessionRecords: SessionRecords;
   private deps: TeardownDeps;
+  private readonly platform: string;
 
   constructor(deps: TeardownDeps) {
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.deps = deps;
+    this.platform = deps.platform ?? process.platform;
   }
 
   /** The persistence storage port backing this teardown orchestrator. */
@@ -484,10 +489,10 @@ export class RigTeardownOrchestrator {
       // File identity covers symlinks, hard links, and case aliases on a
       // case-insensitive volume without assuming all volumes behave alike.
       if (identity.ino !== 0) return `file:${identity.dev}:${identity.ino}`;
-      return `path:${process.platform === "win32" ? identity.realPath.toLowerCase() : identity.realPath}`;
+      return `path:${this.platform === "win32" ? identity.realPath.toLowerCase() : identity.realPath}`;
     }
     // Cleanup is a no-op for a missing file; keep a stable path key for it.
-    return `path:${process.platform === "win32" ? resolved.toLowerCase() : resolved}`;
+    return `path:${this.platform === "win32" ? resolved.toLowerCase() : resolved}`;
   }
 
   private cleanupManagedGuidanceFileForNode(rigId: RigId, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>, sessionName?: SessionName | null): void {
