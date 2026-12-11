@@ -60,6 +60,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue/queue-states.js";
 import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
+import type { PolicyEvaluation } from "./policies/types.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -4113,7 +4114,7 @@ export class QueueRepository {
   private workflowGuidance?: (packetId: QitemId) => string[];
   attachWorkflowGuidance(reader: (packetId: QitemId) => string[]): void { this.workflowGuidance = reader; }
 
-  evaluateWaitReminder(input: { jobId: string }) {
+  evaluateWaitReminder(input: { jobId: string }): PolicyEvaluation | null {
     const binding = this.wakeRepo.findCurrentQitemsByGeneratedTimer(input.jobId)[0];
     if (!binding && this.wakeRepo.findLiveQitemsByAttachedWatchdog(input.jobId).length > 0) return null;
     const result = evaluateQueueWait(this.requireWatchdogJobs(), input.jobId, binding ? this.waitingView(binding.qitemId) : null);

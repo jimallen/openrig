@@ -25,8 +25,9 @@ import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat/seat-start-consent.js";
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import type { Hono } from "hono";
 
-export const startupRoutes = createRouteApp();
+export const startupRoutes: Hono = createRouteApp();
 function dep<K extends keyof import("hono").ContextVariableMap>(c: Context, key: K): import("hono").ContextVariableMap[K] { return c.get(key); }
 function repo(c: Context) { return dep(c, "rigRepo"); }
 function records(c: Context) { return dep(c, "sessionRecords"); }

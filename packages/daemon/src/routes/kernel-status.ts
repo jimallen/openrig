@@ -16,8 +16,9 @@
 //       or custom daemon compositions). Clear hint instead of a 500.
 
 import { createRouteApp } from "../middleware/json-body-error.js";
+import type { Hono } from "hono";
 
-export const kernelStatusRoutes = createRouteApp();
+export const kernelStatusRoutes: Hono = createRouteApp();
 
 kernelStatusRoutes.get("/status", (c) => {
   const tracker = c.get("kernelBootTracker");

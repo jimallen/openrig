@@ -31,6 +31,7 @@ import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 import { registerStoredInstantMs } from "../db/connection.js";
 import type { SqliteConnectionHolder } from "./sqlite-connection.js";
 import { bindSqliteConnection, sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import type { NodeBinding } from "../domain/runtime-adapter.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
@@ -224,7 +225,7 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
     return this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
   }
 
-  permissionLaunchOverride(id: SeatId, runtime: string) {
+  permissionLaunchOverride(id: SeatId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> {
     const node = nodeOfSeat(this.db, id);
     if (!node) throw new Error(`sqlite-seat-reader: no seat ${id.logicalId} in rig ${id.rig} to read a permission selection for`);
     return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(node, runtime);

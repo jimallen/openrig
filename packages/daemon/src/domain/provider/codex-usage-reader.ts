@@ -40,7 +40,7 @@ export interface CodexUsageReaderOptions {
 }
 
 /** The app-server, with plugins and apps switched off for this read only (as `codex-network-default.ts`). */
-export const CODEX_USAGE_READER_ARGS = ["-c", "features.plugins=false", "-c", "features.apps=false", "app-server"];
+export const CODEX_USAGE_READER_ARGS: string[] = ["-c", "features.plugins=false", "-c", "features.apps=false", "app-server"];
 
 /** Native reads take 25–35 s (Ops' readers); the refresh is bounded by the upper end. */
 export const CODEX_USAGE_READ_DEADLINE_MS = 35_000;

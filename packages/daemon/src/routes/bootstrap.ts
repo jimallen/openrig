@@ -2,8 +2,9 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
+import type { Hono } from "hono";
 
-export const bootstrapRoutes = createRouteApp();
+export const bootstrapRoutes: Hono = createRouteApp();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {

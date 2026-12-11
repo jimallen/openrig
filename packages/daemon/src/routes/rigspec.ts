@@ -17,8 +17,9 @@ import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import { admitSeats } from "../domain/seat-tasks/seat-admission.js";
 import "./path-judge-context.js";
+import type { Hono } from "hono";
 
-export const rigspecImportRoutes = createRouteApp();
+export const rigspecImportRoutes: Hono = createRouteApp();
 
 function getDeps(c: Context) {
   return {

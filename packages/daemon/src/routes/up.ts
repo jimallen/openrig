@@ -28,8 +28,9 @@ import { type LogicalId, logicalId as mintLogicalId } from "../domain/logical-id
 import type { RigId } from "../domain/rig-id.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import type { DeclaredConfigurationChoice } from "../domain/declared-configuration.js";
+import type { Hono } from "hono";
 
-export const upRoutes = createRouteApp();
+export const upRoutes: Hono = createRouteApp();
 
 /**
  * OPR.0.3.2.CT — assemble the 3-part error response body

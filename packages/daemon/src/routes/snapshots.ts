@@ -5,9 +5,10 @@ import { UnreadableSnapshotError, snapshotListingEntryView } from "../domain/sna
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { Hono } from "hono";
 
-export const snapshotsRoutes = createRouteApp();
-export const restoreRoutes = createRouteApp();
+export const snapshotsRoutes: Hono = createRouteApp();
+export const restoreRoutes: Hono = createRouteApp();
 
 function getDeps(c: Context) {
   return {

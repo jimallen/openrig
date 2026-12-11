@@ -29,8 +29,9 @@ import {
 import type { LogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import type { Hono } from "hono";
 
-export const crashCartRoutes = createRouteApp();
+export const crashCartRoutes: Hono = createRouteApp();
 
 /** A live fleet-restore attempt — the pollable progress/rollup state, updated by the
  *  background conductor as each rig completes. In-memory per daemon process (v1).

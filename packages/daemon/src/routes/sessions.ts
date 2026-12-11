@@ -24,11 +24,12 @@ import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import type { Hono } from "hono";
 
 
-export const sessionsRoutes = createRouteApp();
-export const nodesRoutes = createRouteApp();
-export const sessionAdminRoutes = createRouteApp();
+export const sessionsRoutes: Hono = createRouteApp();
+export const nodesRoutes: Hono = createRouteApp();
+export const sessionAdminRoutes: Hono = createRouteApp();
 
 function getDeps(c: Context) {
   const rawComposedRigRepo: unknown = c.get("composedRigRepo");

@@ -11,6 +11,8 @@ import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
 import { SqliteAppliedLaunchObservations } from "./sqlite-applied-launch-observations.js";
 import type { DiscoveryOutcome } from "../domain/agent-images/resume-token-discovery.js";
+import type { NodeBinding } from "../domain/runtime-adapter.js";
+import type { EffortResolution } from "../domain/seat-effort.js";
 interface NodeRow {
   id: NodeId;
   runtime: string | null;
@@ -68,8 +70,8 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
       askInModal: row.ask_in_modal === 1, codeMode: row.code_mode === 1, claudeConfigDir: row.claude_config_dir };
   }
 
-  launchOverride(nodeId: NodeId, runtime: string) { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }
-  effort(nodeId: NodeId) { return new SqliteSeatReader(this.db).savedEffortOf(nodeId); }
+  launchOverride(nodeId: NodeId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }
+  effort(nodeId: NodeId): EffortResolution | null { return new SqliteSeatReader(this.db).savedEffortOf(nodeId); }
   discoverResumeToken(source: string): DiscoveryOutcome { return discoverResumeToken(this.resumeFacts, source); }
   invalidateLaunchObservation(generation: string): void { new SqliteAppliedLaunchObservations(this.db).invalidateGeneration(generation); }
 }

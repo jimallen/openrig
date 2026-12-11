@@ -12,8 +12,9 @@
 import type { ReviewFiles } from "./review-files.js";
 import * as path from "node:path";
 import { parseC1Header } from "./compose.js";
+import type { ProofArtifact } from "./types.js";
 
-export function readProofArtifacts(files: ReviewFiles, sliceDir: string) {
+export function readProofArtifacts(files: ReviewFiles, sliceDir: string): ProofArtifact[] {
   const proofDir = path.join(sliceDir, "proof");
   let entries: string[];
   try {

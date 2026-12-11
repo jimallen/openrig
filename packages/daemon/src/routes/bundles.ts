@@ -149,8 +149,9 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { Hono } from "hono";
 
-export const bundleRoutes = createRouteApp();
+export const bundleRoutes: Hono = createRouteApp();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {

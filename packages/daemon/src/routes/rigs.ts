@@ -41,8 +41,9 @@ import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { type LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import type { Hono } from "hono";
 
-export const rigsRoutes = createRouteApp();
+export const rigsRoutes: Hono = createRouteApp();
 
 // PL-019 item 5: read-side join helper. Returns map of
 // destination_session → in-progress qitems (capped at MAX_QITEMS_PER_NODE

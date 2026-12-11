@@ -1,7 +1,8 @@
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { Hono } from "hono";
 
-export const adaptersRoutes = createRouteApp();
+export const adaptersRoutes: Hono = createRouteApp();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {

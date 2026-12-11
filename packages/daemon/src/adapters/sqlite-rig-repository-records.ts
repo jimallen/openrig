@@ -16,6 +16,7 @@ import type { TaskRef } from "../domain/seat-tasks/seat-tasks.js";
 import type { PiModelOverrides } from "../domain/runner-vocabulary.js";
 import type { PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import type { SessionSourceSpec } from "../domain/session-source-types.js";
+import type { RigRefLookup } from "../domain/rig-ref.js";
 
 interface SnapshotRow { id: string; rig_id: RigId; kind: string; status: string; data: string; created_at: string }
 
@@ -82,7 +83,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
          WHERE id = ?`,
     ).run(spec.restorePolicy, spec.resolvedSpecName, spec.resolvedSpecVersion, spec.resolvedSpecHash, node);
   }
-  readonly rigRefs;
+  readonly rigRefs: RigRefLookup;
   constructor(db: Database.Database) {
     this.db = db;
     this.rigRefs = dbRigLookup(db);

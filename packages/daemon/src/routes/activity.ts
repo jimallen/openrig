@@ -21,6 +21,7 @@ import type { SessionName } from "../domain/session-name.js";
 import "./seat-structural-activity-context.js";
 import { confirmResumeProvenByPrompt } from "../domain/resume-proof.js";
 import { instantOf } from "../domain/time-values.js";
+import type { Hono } from "hono";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
@@ -66,7 +67,7 @@ function nextHookSeq(key: string): number {
   return next;
 }
 
-export const activityRoutes = createRouteApp();
+export const activityRoutes: Hono = createRouteApp();
 
 /** The JSON value of a request body, read with a byte ceiling: the stream is cut off at the ceiling, so an oversize
  *  or chunked body is never buffered whole. Only a trusted peer reaches it (the peer-trust gate, workspaces-06u5). */

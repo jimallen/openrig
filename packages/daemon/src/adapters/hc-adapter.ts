@@ -14,6 +14,7 @@ import { TmuxAdapter, type SessionWindowSnapshot, type TmuxResult } from "./tmux
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { ViewOpen } from "./hc-viewer.js";
 import type { TmuxCursorPosition } from "./tmux.js";
+import type { TerminalClient, TerminalResult } from "../domain/seat-terminal.js";
 
 function refuseTmux(what: string): Error {
   return new Error(`hc seat host: a tmux path was reached (${what}); this method has no hc replacement`);
@@ -81,14 +82,14 @@ export class HcAdapter extends TmuxAdapter {
   // Viewers. `view` makes this a stream host: without it a broker built from the adapter falls back to pipe-pane, which hc refuses.
   view(...a: Parameters<HcViewer["view"]>): Promise<ViewOpen> { return this.parts().viewer.view(...a); }
   readHistory(...a: Parameters<HcViewer["readHistory"]>): Promise<string | null> { return this.parts().viewer.readHistory(...a); }
-  pressKeys(...a: Parameters<HcViewer["pressKeys"]>) { return this.parts().viewer.pressKeys(...a); }
-  pasteText(...a: Parameters<HcViewer["pasteText"]>) { return this.parts().viewer.pasteText(...a); }
+  pressKeys(...a: Parameters<HcViewer["pressKeys"]>): Promise<TerminalResult> { return this.parts().viewer.pressKeys(...a); }
+  pasteText(...a: Parameters<HcViewer["pasteText"]>): Promise<TerminalResult> { return this.parts().viewer.pasteText(...a); }
   override getPaneCursorPosition(...a: Parameters<HcViewer["getPaneCursorPosition"]>): Promise<TmuxCursorPosition | null> { return this.parts().viewer.getPaneCursorPosition(...a); }
-  override startPipePane(...a: Parameters<HcViewer["startPipePane"]>) { return this.parts().viewer.startPipePane(...a); }
-  override stopPipePane(...a: Parameters<HcViewer["stopPipePane"]>) { return this.parts().viewer.stopPipePane(...a); }
-  override resizeWindow(...a: Parameters<HcViewer["resizeWindow"]>) { return this.parts().viewer.resizeWindow(...a); }
-  override listClients() { return this.parts().viewer.listClients(); }
-  override switchClient(...a: Parameters<HcViewer["switchClient"]>) { return this.parts().viewer.switchClient(...a); }
+  override startPipePane(...a: Parameters<HcViewer["startPipePane"]>): Promise<TerminalResult> { return this.parts().viewer.startPipePane(...a); }
+  override stopPipePane(...a: Parameters<HcViewer["stopPipePane"]>): Promise<TerminalResult> { return this.parts().viewer.stopPipePane(...a); }
+  override resizeWindow(...a: Parameters<HcViewer["resizeWindow"]>): Promise<TerminalResult> { return this.parts().viewer.resizeWindow(...a); }
+  override listClients(): Promise<TerminalClient[]> { return this.parts().viewer.listClients(); }
+  override switchClient(...a: Parameters<HcViewer["switchClient"]>): Promise<TerminalResult> { return this.parts().viewer.switchClient(...a); }
 
   // Launch and presence
   override probeSession(...a: Parameters<HcHost["probeSession"]>): ReturnType<HcHost["probeSession"]> { return this.parts().host.probeSession(...a); }

@@ -8,6 +8,7 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import type { SnapshotRepository } from "../domain/snapshot-repository.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { createRestoreCheckService } from "../adapters/restore-check-composition.js";
+import type { Hono } from "hono";
 export { createRestoreCheckService, RESTORE_CHECK_PROBE_TIMEOUT_MS } from "../adapters/restore-check-composition.js";
 
 function getDeps(c: Context): {
@@ -24,7 +25,7 @@ function getDeps(c: Context): {
   };
 }
 
-export const restoreCheckRoutes = createRouteApp();
+export const restoreCheckRoutes: Hono = createRouteApp();
 
 // GET /api/restore-check?rig=<name>&noQueue=true&noHooks=true&compact=1
 restoreCheckRoutes.get("/", async (c) => {

@@ -3,8 +3,9 @@ import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { RigNotFoundError } from "../domain/errors.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import type { Hono } from "hono";
 
-export const downRoutes = createRouteApp();
+export const downRoutes: Hono = createRouteApp();
 
 function getDeps(c: Context) {
   return {

@@ -3,8 +3,9 @@ import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { PersistedEvent } from "../domain/types.js";
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import type { Hono } from "hono";
 
-export const eventsRoute = createRouteApp();
+export const eventsRoute: Hono = createRouteApp();
 
 function getEventBus(c: { get: (key: string) => unknown }): EventBus {
   return c.get("eventBus") as EventBus;

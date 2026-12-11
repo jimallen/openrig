@@ -12,8 +12,9 @@ import type { FsOps } from "../domain/bundle/package-resolver.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { isNativeRuntime } from "../domain/runtime.js";
+import type { Hono } from "hono";
 
-export const packagesRoutes = createRouteApp();
+export const packagesRoutes: Hono = createRouteApp();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {

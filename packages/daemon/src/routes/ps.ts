@@ -3,8 +3,9 @@ import { projectionLane } from "../domain/projection-lane.js";
 
 import { availableParallelism, loadavg, platform } from "node:os";
 import { getTranscriptCaptureStats } from "../domain/transcript-rotation.js";
+import type { Hono } from "hono";
 
-export const psRoutes = createRouteApp();
+export const psRoutes: Hono = createRouteApp();
 
 // Separate opt-in payload: the ordinary /api/ps bare-array contract is unchanged.
 psRoutes.get("/resources", (c) => {

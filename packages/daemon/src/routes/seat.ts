@@ -53,13 +53,14 @@ import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
 const listProcessesOf = (c: { get(key: "listProcesses"): unknown }): NativeProcessLister => c.get("listProcesses") as NativeProcessLister;
 import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch-checks.js";
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
+import type { Hono } from "hono";
 
 // Known request names are still unknown until each route validates its values.
 type SeatRequestBody = Record<string, unknown> & Partial<Record<
   "enabled" | "reason" | "operator" | "mode", unknown
 >>;
 
-export const seatRoutes = createRouteApp();
+export const seatRoutes: Hono = createRouteApp();
 
 seatRoutes.post("/:seatRef/credential/revoke", (c) => {
   const credentials = c.get("seatCredentials") as SeatCredentials | null | undefined;

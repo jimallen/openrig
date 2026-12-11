@@ -16,6 +16,7 @@ import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/seat-writer.js";
 import type { TaskRef } from "./seat-tasks/seat-tasks.js";
+import type { RigRefLookup } from "./rig-ref.js";
 
 /** OPR.0.5.7.1: a snapshot is usable iff at least one node RESOLVES to an active occupant carrying a token (the same
  *  four-way ladder execution consumes). A present-null/missing-key/dangling relation never counts: a historical token on a
@@ -137,7 +138,7 @@ export class RigRepository {
   }
 
   /** Advice lookup carried by the records adapter on its guarded connection. */
-  get rigRefs() { return this.records.rigRefs; }
+  get rigRefs(): RigRefLookup { return this.records.rigRefs; }
 
   createRig(name: string, installRoot?: string): Rig {
     const id = mintRigId(ulid());

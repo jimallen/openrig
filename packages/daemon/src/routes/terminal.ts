@@ -94,7 +94,7 @@ export function terminalRoutes(): Hono {
  * to the same canonical `TerminalService.openView` — no composition logic here
  * (arch R1 / guard b1). A `provider` may still ride in the body.
  */
-export const rigTerminalRoutes = createRouteApp();
+export const rigTerminalRoutes: Hono = createRouteApp();
 
 rigTerminalRoutes.post("/open", async (c) => {
   const svc = getService(c);
