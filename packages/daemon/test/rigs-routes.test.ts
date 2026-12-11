@@ -107,17 +107,15 @@ describe("Rig CRUD routes", () => {
     db.close();
   });
 
-  it("POST /api/rigs -> 201 + created rig with id and name", async () => {
+  it("POST /api/rigs -> 405: a rig is created only from its spec, so nothing is created (workspaces-oz5y)", async () => {
     const res = await app.request("/api/rigs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "test-rig" }),
     });
 
-    expect(res.status).toBe(201);
-    const body = await jsonOf<RigResponse>(res);
-    expect(body.id).toBeDefined();
-    expect(body.name).toBe("test-rig");
+    expect(res.status).toBe(405);
+    expect(repo.listRigs()).toEqual([]);
   });
 
   it("GET /api/rigs -> list of rigs", async () => {
@@ -236,13 +234,14 @@ describe("Rig CRUD routes", () => {
     expect(events).toHaveLength(0);
   });
 
-  it("POST /api/rigs with invalid body -> 400", async () => {
+  it("POST /api/rigs with invalid body -> the same 405, nothing created (workspaces-oz5y)", async () => {
     const res = await app.request("/api/rigs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(405);
+    expect(repo.listRigs()).toEqual([]);
   });
 
   it("archives a mixed healthy-plus-missing rig without force, as on main", async () => {

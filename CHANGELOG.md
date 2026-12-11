@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `POST /api/rigs` no longer creates a rig (workspaces-oz5y)
+
+- **Behaviour change (HTTP API).** `POST /api/rigs` created a bare rig from a name alone, around the rigspec instantiator: it did not refuse a name already used by a running rig, and it wrote no `rig.created` event. No `rig` command, TUI or UI called it.
+- It now answers `405` with `Allow: GET`, code `rig_create_needs_spec` and nothing written, naming the supported path: `'rig up <spec.yaml>'`. `GET /api/rigs` is unchanged.
+
 ### The seats' `git` shim takes `<repo>` as the main working tree, so a linked worktree can add seat worktrees (workspaces-g6bt)
 
 - Symptom: `git worktree add <main>/.rig-worktrees/<name>` run from inside a linked worktree (eztrack's `<main>/.rig-worktrees/ui-baseline`) was refused with `seat worktrees go in <linked>/.rig-worktrees/<name>`: the shim took the linked tree as `<repo>` and asked for a nested tree. Measured at release-7 `195a231c9`.
