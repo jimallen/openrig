@@ -372,6 +372,8 @@ export interface OutboxCustody {
    * Refused, with the row untouched: a row that is not an unsettled hc send (already delivered, failed, retired by another
    * verb, or another transport's), a row that names another seat than the one given, and a row not yet past the escalation
    * age (the sweep may still settle it, and the health notice has not named it yet). Closing a row twice is the same answer.
+   * The policy is decideHcRetirement (domain/terminal/hc-unsettled-retirement.ts); an implementation applies its verdict and
+   * retires only by a compare-and-set on the same unsettled label set (workspaces-xvp1).
    */
   retireHcUnsettled(outboxId: string, seat: string, actor: string, reason: string, nowMs?: number): OutboxEntry;
   /** Settles one of those rows once the evidence is in: delivered, or failed because the send is proved gone (the only

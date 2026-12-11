@@ -6,7 +6,7 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
-import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/terminal/hc-unsettled-health.js";
+import { decideHcRetirement, HC_SWEEPABLE_EVIDENCE, HC_UNSETTLED_EVIDENCE } from "../domain/terminal/hc-unsettled-retirement.js";
 import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
 import { senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
@@ -25,10 +25,9 @@ import type { ReplaceKey } from "../domain/seat-messaging/replace-key.js";
 import { type HopPause, MESSAGE_LANES, defaultLane, type StoredMessage, type MessageAcceptInput, type AcceptedMessage, type MessageOutcome, type OpenSeatSummary, OPEN, type RetiringOccupantHandOver, carryIdOf, redeliveryLabel, type SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { deriveMessageWaitReason, parseMessagePauseReason, type OpenHeadSnapshot } from "../domain/seat-messaging/message-wait-reason.js";
 
-/** The labels of an hc send nobody has settled: the core may hold it, its reply was lost, or a crash left the claim. */
-const HC_UNSETTLED_EVIDENCE = ["waiting_on_person", "outcome_unknown", "crash_reconciled", "send_gone"] as const;
-
+// The two hc label sets are the domain's (domain/terminal/hc-unsettled-retirement.ts), written here as SQL lists.
 const HC_UNSETTLED_EVIDENCE_SQL = HC_UNSETTLED_EVIDENCE.map((e) => `'${e}'`).join(", ");
+const HC_SWEEPABLE_EVIDENCE_SQL = HC_SWEEPABLE_EVIDENCE.map((e) => `'${e}'`).join(", ");
 
 interface OutboxEntryRow {
   outbox_id: string;
@@ -596,7 +595,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   listHcSweepable(limit = 200, offset = 0): OutboxEntry[] {
     if (!this.hasOutcomeLabelColumns) return [];
     const rows = this.db.prepare(`SELECT * FROM outbox_entries WHERE delivery_state = 'indeterminate' AND delivery_path = 'hc'
-      AND ack_evidence IN ('waiting_on_person', 'outcome_unknown') ORDER BY ts_dispatched, rowid LIMIT ? OFFSET ?`).all(limit, offset) as OutboxEntryRow[];
+      AND ack_evidence IN (${HC_SWEEPABLE_EVIDENCE_SQL}) ORDER BY ts_dispatched, rowid LIMIT ? OFFSET ?`).all(limit, offset) as OutboxEntryRow[];
     return rows.map((r) => this.rowToEntry(r, "mark"));
   }
 
@@ -611,19 +610,15 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    * age (the sweep may still settle it, and the health notice has not named it yet). Closing a row twice is the same answer.
    */
   retireHcUnsettled(outboxId: string, seat: string, actor: string, reason: string, nowMs: number = Date.now()): OutboxEntry {
-    if (!actor.trim() || !reason.trim()) throw new OutboxHandlerError("retirement_reason_required", "Actor and reason are required.");
+    // workspaces-xvp1: the policy is the domain's (decideHcRetirement); this reads the row, applies the verdict and keeps the
+    // compare-and-set, whose condition is the same unsettled set, so a row settled while this ran is not retired.
     const raw = this.hasOutcomeLabelColumns ? this.getByIdRaw(outboxId) : undefined;
-    if (!raw) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
-    if (raw.destination_session !== seat) throw new OutboxHandlerError("wrong_seat", `outbox ${outboxId} is for ${raw.destination_session}, not ${seat}`);
-    const unsettledLabel = raw.delivery_path === "hc" && (HC_UNSETTLED_EVIDENCE as readonly string[]).includes(raw.ack_evidence ?? "");
-    if (raw.delivery_state === "retired" && unsettledLabel) return this.rowToEntry(raw, "mark");
-    if (raw.delivery_state !== "indeterminate" || !unsettledLabel) {
-      throw new OutboxHandlerError("not_unsettled", `outbox ${outboxId} is ${raw.delivery_state}${raw.ack_evidence ? ` (${raw.ack_evidence})` : ""}, not an unsettled send to an hc seat; nothing was changed.`);
-    }
-    const sinceMs = parseSqliteUtcMs(raw.ts_dispatched);
-    if (!Number.isFinite(sinceMs) || nowMs - sinceMs <= HC_UNSETTLED_ESCALATE_AFTER_MS) {
-      throw new OutboxHandlerError("not_escalated", `outbox ${outboxId} has not waited past ${Math.floor(HC_UNSETTLED_ESCALATE_AFTER_MS / 60_000)} min; the sweep may still settle it. Nothing was changed.`);
-    }
+    const decision = decideHcRetirement(outboxId, raw && {
+      outboxId: raw.outbox_id, destinationSession: raw.destination_session, deliveryState: raw.delivery_state,
+      deliveryPath: raw.delivery_path ?? null, ackEvidence: raw.ack_evidence ?? null, dispatchedAtMs: parseSqliteUtcMs(raw.ts_dispatched),
+    }, seat, actor, reason, nowMs);
+    if (decision.kind === "refused") throw new OutboxHandlerError(decision.code, decision.message);
+    if (decision.kind === "already_retired") return this.rowToEntry(raw!, "mark");
     const changed = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'retired', retired_at = ?, retired_by = ?, retirement_reason = ?
       WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN (${HC_UNSETTLED_EVIDENCE_SQL})`)
       .run(new Date(nowMs).toISOString(), actor, reason, outboxId).changes;
@@ -637,7 +632,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     if (!this.hasOutcomeLabelColumns) return false;
     const path = this.deliveryPathSql(state === "delivered");
     const settled = this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?
-      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN (${HC_SWEEPABLE_EVIDENCE_SQL})`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
     return settled;
   }
@@ -665,7 +660,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   markHcSendGone(outboxId: string): boolean {
     if (!this.hasOutcomeLabelColumns) return false;
     return this.db.prepare(`UPDATE outbox_entries SET ack_evidence = 'send_gone'
-      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN (${HC_SWEEPABLE_EVIDENCE_SQL})`)
       .run(outboxId).changes === 1;
   }
 
