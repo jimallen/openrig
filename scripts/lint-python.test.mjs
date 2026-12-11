@@ -1,9 +1,10 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { pythonLintEnvironment } from "./python-lint-env.mjs";
 
 const gate = resolve("scripts/lint-python.mjs");
 function fixture(t) {
@@ -61,17 +62,15 @@ test("Python gate discovers new tracked extensionless scripts and fails on a fin
   result = f.run();
   assert.notEqual(result.status, 0);
   assert.match(result.stdout + result.stderr, /error:.*(?:assign|type)/i);
-  const bin = join(f.root, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "mypy"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  result = f.run({ ...process.env, PATH: `${bin}:${process.env.PATH}` });
+  // These independent defects make each type checker necessary, with no executable shims.
+  f.write("new launcher", "#!/usr/bin/env python3\ndef check(value: str) -> bool:\n    return isinstance(value, str)\n");
+  result = f.run();
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /reportAssignmentType/);
-  unlinkSync(join(bin, "mypy"));
-  writeFileSync(join(bin, "pyright"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  result = f.run({ ...process.env, PATH: `${bin}:${process.env.PATH}` });
+  assert.match(result.stdout + result.stderr, /reportUnnecessaryIsInstance/);
+  f.write("new launcher", "#!/usr/bin/env python3\nimport json\n\n\ndef parse() -> str:\n    return json.loads('\"ok\"')\n");
+  result = f.run();
   assert.notEqual(result.status, 0);
-  assert.match(result.stdout + result.stderr, /error:.*incompatible types/i);
+  assert.match(result.stdout + result.stderr, /no-any-return/);
   f.write("new launcher", '#!/usr/bin/env -S python3 -I\nvalue: int = "wrong"  # type: ignore[assignment]\n');
   result = f.run();
   assert.notEqual(result.status, 0);
@@ -103,4 +102,100 @@ test("Python lint bootstrap fails closed with its setup command when Python is m
   const result = spawnSync(process.execPath, [wrapper], { cwd: f.root, env: { ...process.env, PATH: f.root }, encoding: "utf8" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+});
+
+const forbiddenVariables = [
+  "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "PYTHONSTARTUP", "PYTHONSAFEPATH",
+  "PYRIGHT_PYTHON_CACHE_DIR", "PYRIGHT_PYTHON_DEBUG", "PYRIGHT_PYTHON_ENV_DIR",
+  "PYRIGHT_PYTHON_FORCE_VERSION", "PYRIGHT_PYTHON_GLOBAL_NODE", "PYRIGHT_PYTHON_IGNORE_WARNINGS",
+  "PYRIGHT_PYTHON_NODEJS_WHEEL", "PYRIGHT_PYTHON_NODE_VERSION", "PYRIGHT_PYTHON_PYLANCE_VERSION",
+  "PYRIGHT_PYTHON_USE_BUNDLED_PYRIGHT", "PYRIGHT_PYTHON_VERBOSE", "PYRIGHT_TMPDIR",
+  "MYPYPATH", "MYPY_ALT_LIB_PATH", "MYPY_CACHE_DIR", "MYPY_CONFIG_FILE_DIR",
+  "MYPY_FORCE_COLOR", "MYPY_FORCE_TERMINAL_WIDTH", "MYPY_NUM_WORKERS", "MYPY_TEST_PREFIX", "MYPYC_NATIVE_INT_NAMES",
+  "RUFF_CACHE_DIR", "RUFF_NO_CACHE", "RUFF_OUTPUT_FORMAT", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL",
+  "NODE_OPTIONS", "NODE_PATH", "NPM_CONFIG_REGISTRY", "npm_config_registry", "GIT_INDEX_FILE",
+];
+for (const name of forbiddenVariables) test(`Python lint strips ${name}`, () => {
+  const env = pythonLintEnvironment({ [name]: "untrusted" });
+  assert.equal(env[name], undefined);
+});
+
+test("Python lint ignores a foreign mypy module and a forced Pyright version", (t) => {
+  const f = fixture(t);
+  const poison = join(f.root, "poison");
+  mkdirSync(join(poison, "mypy"), { recursive: true });
+  const marker = join(poison, "ran");
+  writeFileSync(join(poison, "mypy", "__init__.py"), "");
+  writeFileSync(join(poison, "mypy", "__main__.py"), `from pathlib import Path\nPath(${JSON.stringify(marker)}).touch()\n`);
+  f.write("plain.py", "import json\n\n\ndef parse() -> str:\n    return json.loads('\"ok\"')\n");
+  f.track("plain.py");
+  let result = f.run({ ...process.env, PYTHONPATH: poison });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /no-any-return/);
+  assert.equal(existsSync(marker), false);
+  f.write("plain.py", "value: int = 1\n");
+  result = f.run({ ...process.env, PYRIGHT_PYTHON_FORCE_VERSION: "0.0.0" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+for (const name of ["HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "PIP_CONFIG_FILE", "VIRTUAL_ENV", "PATH", "PYTHONNOUSERSITE", "PYTHONDONTWRITEBYTECODE"]) test(`Python lint controls ${name}`, () => {
+  const env = pythonLintEnvironment({ [name]: "untrusted" });
+  assert.notEqual(env[name], "untrusted");
+  assert.ok(env[name]);
+});
+
+
+test("hash-locked setup repairs a modified executable and refuses altered hashes", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-locked-setup-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  const config = readFileSync(resolve("pyproject.toml"), "utf8");
+  writeFileSync(join(root, "pyproject.toml"), config);
+  const python = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
+  assert.ok(python, "Python 3.11+ is required for the setup fixture");
+  const pathBin = join(root, "path-bin");
+  mkdirSync(pathBin);
+  symlinkSync(python, join(pathBin, "python3"));
+  const run = () => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), "--setup"], { cwd: root, env: { ...process.env, PATH: `${pathBin}:/usr/bin:/bin` }, encoding: "utf8", timeout: 180_000 });
+  let result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const ruff = join(root, ".cache/python-lint/bin/ruff");
+  const interpreter = join(root, ".cache/python-lint/bin/python");
+  const stale = String.raw`
+import base64, csv, hashlib, importlib.metadata as metadata
+package = metadata.distribution("ruff")
+files = list(package.files or [])
+meta = next(item for item in files if str(item).endswith(".dist-info/METADATA"))
+record = next(item for item in files if str(item).endswith(".dist-info/RECORD"))
+meta_path = package.locate_file(meta)
+changed = meta_path.read_bytes().replace(b"Version: 0.17.1\n", b"Version: 0.17.0\n")
+meta_path.write_bytes(changed)
+record_path = package.locate_file(record)
+with record_path.open(newline="", encoding="utf-8") as source:
+    rows = list(csv.reader(source))
+for row in rows:
+    if row[0] == str(meta):
+        row[1] = "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(changed).digest()).decode().rstrip("=")
+        row[2] = str(len(changed))
+with record_path.open("w", newline="", encoding="utf-8") as output:
+    csv.writer(output).writerows(rows)
+`;
+  const mutate = spawnSync(interpreter, ["-I", "-c", stale], { encoding: "utf8" });
+  assert.equal(mutate.status, 0, mutate.stdout + mutate.stderr);
+  result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /ruff-0\.17\.1/);
+  writeFileSync(ruff, "#!/bin/sh\necho poisoned\n", { mode: 0o755 });
+  result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const version = spawnSync(ruff, ["--version"], { encoding: "utf8" });
+  assert.equal(version.status, 0);
+  assert.match(version.stdout, /ruff 0\.17\.1/);
+  const altered = config.replace(/"[a-f0-9]{64}"/g, '"' + "0".repeat(64) + '"');
+  assert.notEqual(altered, config);
+  writeFileSync(join(root, "pyproject.toml"), altered);
+  result = run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /do not match the hashes/i);
 });

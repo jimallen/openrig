@@ -51,7 +51,7 @@ npm test               # repo checks + daemon, cli, tui, ui test suites
 npm run lint           # typechecks, ESLint, ShellCheck, and strict Python checks
 ```
 
-The Python lint gate provisions the pinned `dev` and `lint` dependency groups in `.cache/python-lint` on its first run; it needs network access then. To set it up separately, run `node scripts/run-python-lint.mjs --setup`.
+The Python lint gate provisions the hash-locked `dev` and `lint` dependency groups in `.cache/python-lint` on its first run, downloading wheels from PyPI. The first run needs network access. To set it up separately, run `node scripts/run-python-lint.mjs --setup`.
 
 The shell gate downloads the official pinned ShellCheck 0.11.0 binary on its first run,
 checks its release archive and executable hashes, and caches it under `node_modules/.cache`.

@@ -1,5 +1,9 @@
 import { closeSync, openSync, readSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { preparePythonLint } from "./python-lint-env.mjs";
+
+const { env, bin } = preparePythonLint();
 
 function pythonShebang(line) {
   if (!line.startsWith("#!")) return false;
@@ -30,7 +34,7 @@ function pythonShebang(line) {
   return isPython(words.shift());
 }
 
-const tracked = spawnSync("git", ["ls-files", "--cached", "-z"], { encoding: "utf8" });
+const tracked = spawnSync("git", ["ls-files", "--cached", "-z"], { encoding: "utf8", env });
 if (tracked.error || tracked.status !== 0) {
   console.error("lint:python: cannot enumerate tracked files", tracked.error ?? tracked.stderr);
   process.exit(tracked.status || 1);
@@ -69,10 +73,10 @@ for path in sys.argv[1:]:
         failed = True
 sys.exit(1 if failed else 0)
 `;
-check(spawnSync("python3", ["-c", directiveScan, ...scripts], { stdio: "inherit" }), "python3");
-check(spawnSync("ruff", ["format", "--check", "--no-cache", ...scripts], { stdio: "inherit" }), "ruff");
-check(spawnSync("ruff", ["check", "--no-cache", "--ignore-noqa", ...scripts], { stdio: "inherit" }), "ruff");
-check(spawnSync("pyright", ["--project", ".", "--warnings", ...scripts], { stdio: "inherit" }), "pyright");
+check(spawnSync(join(bin, "python"), ["-I", "-c", directiveScan, ...scripts], { stdio: "inherit", env }), "python3");
+check(spawnSync(join(bin, "ruff"), ["format", "--check", "--no-cache", ...scripts], { stdio: "inherit", env }), "ruff");
+check(spawnSync(join(bin, "ruff"), ["check", "--no-cache", "--ignore-noqa", ...scripts], { stdio: "inherit", env }), "ruff");
+check(spawnSync(join(bin, "pyright"), ["--project", ".", "--warnings", ...scripts], { stdio: "inherit", env }), "pyright");
 for (const script of scripts) {
-  check(spawnSync("mypy", ["--strict", "--cache-dir", "/dev/null", script], { stdio: "inherit" }), "mypy");
+  check(spawnSync(join(bin, "mypy"), ["--strict", "--cache-dir", "/dev/null", script], { stdio: "inherit", env }), "mypy");
 }
