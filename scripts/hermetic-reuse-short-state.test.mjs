@@ -9,6 +9,25 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const vitest = join(root, "node_modules/vitest/vitest.mjs");
 
+test("projects receive their own resolved isolation setting", { timeout: 120000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "openrig-isolation-projects-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const config = join(dir, "vitest.config.mjs");
+  writeFileSync(config, `import ${JSON.stringify(join(root, "test/hermetic-relaunch.ts"))};\nexport default { test: { projects: ["isolated/vitest.config.mjs", "reused/vitest.config.mjs"] } };\n`);
+  for (const [name, isolated] of [["isolated", true], ["reused", false]]) {
+    const project = join(dir, name);
+    mkdirSync(project);
+    writeFileSync(join(project, "vitest.config.mjs"), `export default { test: { name: ${JSON.stringify(name)}, isolate: ${isolated}, globals: true, globalSetup: [${JSON.stringify(join(root, "test/hermetic-env.global.ts"))}], setupFiles: [${JSON.stringify(join(root, "test/hermetic-env.setup.ts"))}], include: ["*.test.mjs"] } };\n`);
+    writeFileSync(join(project, "probe.test.mjs"), `test('project isolation', () => expect(process.env.OPENRIG_TEST_WORKER_ISOLATED).toBe(${JSON.stringify(String(isolated))}));\n`);
+  }
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_") && !key.startsWith("HC_") && key !== "FORCE_COLOR" && key !== "NODE_OPTIONS"));
+  env.NO_COLOR = "1";
+  const result = spawnSync(process.execPath, [vitest, "run", "--maxWorkers=1", "--root", dir, "--config", config], { cwd: root, env, encoding: "utf8", timeout: 60000 });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /Test Files\s+2 passed/);
+  assert.match(result.stdout, /Tests\s+2 passed/);
+});
+
 test("isolated files clean registered fixture homes and short state before the next file", { timeout: 120000 }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "openrig-isolated-cleanup-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

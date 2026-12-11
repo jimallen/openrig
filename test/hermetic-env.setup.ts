@@ -29,17 +29,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, inject } from "vitest";
+import { afterAll } from "vitest";
 import { withoutSeatPath } from "../scripts/seat-path.mjs";
 import { isInheritedTestSelector } from "./hermetic-env-policy.js";
 
-declare module "vitest" {
-  export interface ProvidedContext { openrigWorkerIsolated: boolean }
-}
-
 // Without a registry, this file owns its temporary paths. A registered reused worker
 // keeps them until global teardown; isolated workers release them after each file.
-const cleanupAfterFile = !process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] || inject("openrigWorkerIsolated") === true;
+const isolatedWorker = process.env["OPENRIG_TEST_WORKER_ISOLATED"] === "true";
+const cleanupAfterFile = !process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] || isolatedWorker;
 
 // workspaces-o9o.77: a suite run from a seat finds the seat's git worktree shim and its own `rig` first on PATH; drop both, so a
 // run from a seat equals one from a plain shell (scripts/seat-path.mjs).
