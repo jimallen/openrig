@@ -107,6 +107,48 @@ describe("SnapshotRepository", () => {
     expect(outcome.ok && outcome.selection.newerUsableAlternative?.snapshotId).toBe("snap-a-second");
   });
 
+  it.each(["not-a-moment", "", "2026-02-31 00:00:00", "2026-02-31T12:00:00+01:00", 123])("ranks an unreadable restore timestamp (%s) after a readable source", (unreadableTime) => {
+    const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', ?, ?, ?)");
+    insert.run("good-manual", "manual", JSON.stringify(sampleData()), "2026-09-30 01:00:00");
+    insert.run("bad-auto", "auto-pre-down", JSON.stringify(sampleData()), unreadableTime);
+
+    expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe("good-manual");
+    const explicit = repo.selectRestoreUsable(mintRigId("rig-1"), "bad-auto");
+    expect(explicit.ok && explicit.snapshot.id).toBe("bad-auto");
+    const automatic = repo.selectRestoreUsable(mintRigId("rig-1"));
+    expect(automatic.ok && automatic.snapshot.id).toBe("good-manual");
+    expect(automatic.ok && automatic.selection.newerUsableAlternative).toBeNull();
+  });
+
+  it("keeps an unreadable-time snapshot as an automatic last resort", () => {
+    db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES ('only-bad-time', 'rig-1', 'auto-pre-down', ?, 'not-a-moment')")
+      .run(JSON.stringify(sampleData()));
+    expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe("only-bad-time");
+    const selected = repo.selectRestoreUsable(mintRigId("rig-1"));
+    expect(selected.ok && selected.snapshot.id).toBe("only-bad-time");
+    expect(selected.ok && selected.selection.ageMs).toBeNaN();
+  });
+
+  it("keeps stored-text ordering when valid SQLite and ISO capture times are mixed", () => {
+    const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', 'auto-periodic', ?, ?)");
+    insert.run("sqlite-noon", JSON.stringify(sampleData()), "2026-07-02 12:00:00");
+    insert.run("iso-eleven", JSON.stringify(sampleData()), "2026-07-02T11:00:00Z");
+
+    expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe("iso-eleven");
+    const explicit = repo.selectRestoreUsable(mintRigId("rig-1"), "sqlite-noon");
+    expect(explicit.ok && explicit.selection.newerUsableAlternative?.snapshotId).toBe("iso-eleven");
+  });
+
+  it.each([
+    ["offset", "2026-03-01T12:00:00.1234+01:00"],
+    ["UTC", "2026-03-01T11:00:00.1234Z"],
+  ])("keeps an ISO %s spelling with extended fractional seconds readable for ranking", (_label, createdAt) => {
+    const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', ?, ?, ?)");
+    insert.run("offset-manual", "manual", JSON.stringify(sampleData()), createdAt);
+    insert.run("bad-auto", "auto-pre-down", JSON.stringify(sampleData()), "not-a-moment");
+    expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe("offset-manual");
+  });
+
   it("same-second unscoped pruning also preserves the newest capture", () => {
     const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', 'manual', ?, '2026-09-30 01:00:00')");
     insert.run("snap-z-first", JSON.stringify(sampleData()));
@@ -193,6 +235,23 @@ describe("SnapshotRepository", () => {
       reader.close();
       fs.rmSync(directory, { recursive: true, force: true });
     }
+  });
+
+  it("a pruned last-resort unreadable source yields to a newly readable source", () => {
+    const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, 'rig-1', ?, ?, ?)");
+    insert.run("bad-last-resort", "auto-pre-down", JSON.stringify(sampleData()), "2026-02-31T12:00:00+01:00");
+    const rank = repo.findLatestRestoreUsable.bind(repo);
+    vi.spyOn(repo, "findLatestRestoreUsable").mockImplementation((rigId) => {
+      const selected = rank(rigId);
+      expect(selected?.id).toBe("bad-last-resort");
+      db.prepare("DELETE FROM snapshots WHERE id = 'bad-last-resort'").run();
+      insert.run("readable-now", "manual", JSON.stringify(sampleData()), "2026-03-01 00:00:00");
+      return selected;
+    });
+
+    const outcome = repo.selectRestoreUsable(mintRigId("rig-1"));
+    expect(outcome.ok && outcome.snapshot.id).toBe("bad-last-resort");
+    expect(outcome.ok && outcome.selection.newerUsableAlternative?.snapshotId).toBe("readable-now");
   });
 
   it("getLatestSnapshot with no snapshots -> null", () => {

@@ -97,7 +97,7 @@ describe("Snapshot.createdAt keeps the stored text (workspaces-pocg.15)", () => 
   // count, compared with parseSqliteUtcMs on both texts. A comparison against a text with no reading is false, so no alternative is offered.
   it.each([
     ["both texts read: the newer row is offered, its text verbatim", "2026-07-02 12:00:00", "2026-07-02 13:00:00", "newer"],
-    ["the selected text has no reading: no alternative", "not a time", "2026-07-02 13:00:00", null],
+    ["a readable row outranks a row whose text has no reading: no alternative", "not a time", "2026-07-02 13:00:00", null],
     ["the candidate's text has no reading: no alternative", "2026-07-02 12:00:00", "not a time", null],
   ])("restore's strictly-newer fallback with the selected row pruned, %s", (_label, selectedText, candidateText, expected) => {
     const db = seeded();
@@ -108,14 +108,14 @@ describe("Snapshot.createdAt keeps the stored text (workspaces-pocg.15)", () => 
       const rank = repo.findLatestRestoreUsable.bind(repo);
       vi.spyOn(repo, "findLatestRestoreUsable").mockImplementation((rigId) => {
         const chosen = rank(rigId);
-        expect(chosen?.id).toBe("selected");
+        expect(chosen?.id).toBe(selectedText === "not a time" ? "newer" : "selected");
         db.prepare("DELETE FROM snapshots WHERE id = 'selected'").run();
         return chosen;
       });
       const outcome = repo.selectRestoreUsable(RIG, undefined, Date.parse("2026-07-03T00:00:00Z"));
       expect(outcome.ok).toBe(true);
       if (!outcome.ok) return;
-      expect(outcome.selection.createdAt).toBe(selectedText);
+      expect(outcome.selection.createdAt).toBe(selectedText === "not a time" ? candidateText : selectedText);
       expect(outcome.selection.newerUsableAlternative?.snapshotId ?? null).toBe(expected);
       if (expected) expect(outcome.selection.newerUsableAlternative?.createdAt).toBe(candidateText);
     } finally { db.close(); }

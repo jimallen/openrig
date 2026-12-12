@@ -2,17 +2,18 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
 import {
-  isRestoreUsableSnapshotData, summarizeSnapshot, UnreadableSnapshotError,
+  UnreadableSnapshotError,
   type RestoreSnapshotSelectionOutcome, type SnapshotListOptions, type SnapshotRepository, type UnreadableSnapshot,
 } from "../domain/snapshot-repository.js";
+import { latestRestoreSource, selectRestoreSource, type RestoreSourceCandidate } from "../domain/restore-source-policy.js";
 import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import type { RigId } from "../domain/rig-id.js";
 import { readStoredJson } from "../domain/stored-json.js";
-import { storedTimeOf, timeTextOf } from "../domain/time-values.js";
+import { storedInstantMs, storedTimeOf, timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 // workspaces-pocg.9 U4a: the SQLite side of the snapshot port (domain/snapshot-repository.ts), the snapshots table. What a usable snapshot IS
-// (isRestoreUsableSnapshotData) and how one is summarised stay in the domain; the orderings, scans and prunes below are the adapter's.
+// Restore ranking and refusals live in the domain; this adapter supplies stored capture facts.
 
 export class SqliteSnapshotRepository implements SnapshotRepository {
   /** The handle this repository was built on: the composition root and the createApp guard compare it; no domain code reads it. */
@@ -68,10 +69,7 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
    * fresher auto-pre-down still wins (graceful-cycle preserved). Manual,
    * pre_restore, and auto-rehydrate remain below the tier (unchanged).
    *
-   * The SQL query orders by `(kind IN ('auto-pre-down','auto-periodic')) DESC,
-   * created_at DESC, rowid DESC`. The in-memory loop validates each candidate and
-   * skips snapshots with corrupted JSON or missing topology metadata, returning
-   * the first usable row. Returns null when no usable snapshot exists.
+   * The domain ranks validated stored capture facts and skips damaged rows.
    *
    * Distinct from `findLatestUsableSnapshot` (rig-repository.ts, L2): that
    * helper requires at least one persisted resume token and is consumed by
@@ -80,68 +78,27 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
    * resume-tokenless rigs still resolve.
    */
   findLatestRestoreUsable(rigId: RigId): Snapshot | null {
-    const rows = this.db
-      .prepare(
-        "SELECT * FROM snapshots WHERE rig_id = ? ORDER BY (kind IN ('auto-pre-down', 'auto-periodic')) DESC, created_at DESC, rowid DESC"
-      )
-      .all(rigId) as SnapshotRow[];
-
-    for (const row of rows) {
-      const snapshot = this.rowToSnapshot(row);
-      if (!snapshot || !isRestoreUsableSnapshotData(snapshot.data)) continue;
-      return snapshot;
-    }
-    return null;
+    return latestRestoreSource(this.restoreCandidates(rigId));
   }
 
   /** Resolve an exact or policy-ranked restore source and return the evidence
    * needed to make that decision legible before any restore mutation. */
   selectRestoreUsable(rigId: RigId, snapshotId?: string, nowMs: number = Date.now()): RestoreSnapshotSelectionOutcome {
-    let snapshot: Snapshot | null;
-    if (snapshotId) {
-      const row = this.db.prepare("SELECT * FROM snapshots WHERE id = ?").get(snapshotId) as SnapshotRow | undefined;
-      if (!row) return { ok: false, code: "snapshot_not_found", message: `Snapshot ${snapshotId} not found` };
-      if (row.rig_id !== rigId) {
-        return { ok: false, code: "snapshot_wrong_rig", message: `Snapshot ${snapshotId} belongs to rig ${row.rig_id}, not ${rigId}` };
-      }
-      snapshot = this.restoreUsableRow(row);
-      if (!snapshot) {
-        return { ok: false, code: "snapshot_unusable", message: `Snapshot ${snapshotId} is not structurally restore-usable` };
-      }
-    } else {
-      snapshot = this.findLatestRestoreUsable(rigId);
-      if (!snapshot) return { ok: false, code: "no_usable_snapshot", message: `No usable snapshot for rig ${rigId}` };
-    }
-
-    const chosen: Snapshot = snapshot; // narrowed above; a const keeps that inside the callbacks below
-    // Equal second-resolution timestamps still have an insertion order. Scan
-    // only newer rows, retaining restore's tolerant parse for damaged captures.
-    const candidates = this.db.prepare("SELECT * FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC")
-      .all(rigId) as SnapshotRow[];
-    const selectedIndex = candidates.findIndex((candidate) => candidate.id === chosen.id);
-    // A concurrent pruner can remove the selected row after it was read. Its
-    // insertion position is then unknown, so only strictly newer timestamps count.
-    const newerRows = selectedIndex < 0
-      ? candidates.filter((row) => parseSqliteUtcMs(row.created_at) > parseSqliteUtcMs(chosen.createdAt))
-      : candidates.slice(0, selectedIndex);
-    const newer = newerRows.flatMap((row) => {
-      const candidate = this.restoreUsableRow(row);
-      return candidate ? [candidate] : [];
-    })
-      .find((candidate) => isRestoreUsableSnapshotData(candidate.data));
-    const mode = snapshotId ? "explicit" as const : "automatic" as const;
-    return {
-      ok: true,
-      snapshot,
-      selection: {
-        ...summarizeSnapshot(snapshot, nowMs),
-        mode,
-        rationale: mode === "explicit"
-          ? "operator selected this exact restore-usable snapshot"
-          : "automatic crash-insurance ranking prefers auto-pre-down/auto-periodic, then newest usable",
-        newerUsableAlternative: newer ? summarizeSnapshot(newer, nowMs) : null,
-      },
-    };
+    const requestedRow = snapshotId
+      ? this.db.prepare("SELECT rowid AS insertion_order, * FROM snapshots WHERE id = ?").get(snapshotId) as RestoreSnapshotRow | undefined
+      : undefined;
+    const automaticSnapshot = snapshotId ? null : this.findLatestRestoreUsable(rigId);
+    const automaticSource = automaticSnapshot
+      ? { snapshot: automaticSnapshot, createdAtMs: restoreCreatedAtMs(automaticSnapshot.createdAt) }
+      : null;
+    return selectRestoreSource(
+      rigId,
+      this.restoreCandidates(rigId),
+      snapshotId,
+      requestedRow ? this.restoreCandidate(requestedRow) : undefined,
+      automaticSource,
+      nowMs,
+    );
   }
 
   /** The newest readable snapshot of the rig; a damaged row is skipped, never a 500 for the rows beside it. */
@@ -201,9 +158,21 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
       )`).run(rigId, kind, rigId, kind, effectiveKeep).changes;
   }
 
-  private restoreUsableRow(row: SnapshotRow): Snapshot | null {
-    const snapshot = this.rowToSnapshot(row);
-    return snapshot && isRestoreUsableSnapshotData(snapshot.data) ? snapshot : null;
+  private restoreCandidates(rigId: RigId): RestoreSourceCandidate[] {
+    const rows = this.db.prepare("SELECT rowid AS insertion_order, * FROM snapshots WHERE rig_id = ?")
+      .all(rigId) as RestoreSnapshotRow[];
+    return rows.map((row) => this.restoreCandidate(row));
+  }
+
+  private restoreCandidate(row: RestoreSnapshotRow): RestoreSourceCandidate {
+    const createdAtMs = restoreCreatedAtMs(row.created_at);
+    return {
+      id: row.id,
+      rigId: row.rig_id,
+      snapshot: this.rowToSnapshot(row),
+      createdAtMs,
+      insertionOrder: row.insertion_order,
+    };
   }
 
   /** Null when the row's saved data is not JSON (OF-51). */
@@ -243,5 +212,33 @@ interface SnapshotRow {
   status: string;
   data: string;
   created_at: string;
+}
+
+interface RestoreSnapshotRow extends SnapshotRow {
+  insertion_order: number;
+}
+
+/** Restore has historically accepted an explicit ISO offset as well as the
+ * store's UTC spellings. Validate the calendar date before translating it to
+ * a domain moment: Date.parse alone normalises impossible dates. */
+function restoreCreatedAtMs(raw: unknown): number | null {
+  if (typeof raw !== "string") return null;
+  const stored = storedInstantMs(raw);
+  if (stored !== null) return stored;
+  const zoned = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(raw);
+  if (!zoned) return null;
+  const [, year, month, day, hour, minute, second, , zone] = zoned;
+  const [y, m, d, h, min, s] = [year, month, day, hour, minute, second].map(Number);
+  if (y === undefined || m === undefined || d === undefined || h === undefined || min === undefined || s === undefined || zone === undefined) return null;
+  const zoneHour = zone === "Z" ? 0 : Number(zone.slice(1, 3));
+  const zoneMinute = zone === "Z" ? 0 : Number(zone.slice(4, 6));
+  if (zoneHour > 23 || zoneMinute > 59) return null;
+  const calendar = new Date(0);
+  calendar.setUTCFullYear(y, m - 1, d);
+  calendar.setUTCHours(h, min, s, 0);
+  if (calendar.getUTCFullYear() !== y || calendar.getUTCMonth() !== m - 1 || calendar.getUTCDate() !== d
+    || calendar.getUTCHours() !== h || calendar.getUTCMinutes() !== min || calendar.getUTCSeconds() !== s) return null;
+  const parsed = parseSqliteUtcMs(raw);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
