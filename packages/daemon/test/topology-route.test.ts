@@ -17,6 +17,7 @@ import os from "node:os";
 import { Hono } from "hono";
 import { upRoutes } from "../src/routes/up.js";
 import { UpCommandRouter } from "../src/domain/up-command-router.js";
+import type { RigEvent } from "../src/domain/types.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -50,7 +51,7 @@ interface BootstrapCall {
 
 const databases: Database.Database[] = [];
 
-function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: string; errors: string[] } } = {}) {
+function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: string; errors: string[]; stages?: Array<{ status: string }> } } = {}) {
   const db = createFullTestDb();
   databases.push(db);
   const startupPorts = testSeatStartupPorts(db).startupStore;
@@ -58,6 +59,7 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
   const observedStartupPorts = { ...startupPorts, get startupRecords() { startupPortReads++; return startupPorts.startupRecords; } };
   const calls: BootstrapCall[] = [];
   const locks: string[] = [];
+  const events: RigEvent[] = [];
   const orchestrator = {
     tryAcquire: (ref: string) => {
       locks.push(`acquire:${ref}`);
@@ -79,13 +81,13 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
     set("seatInventory", refusingSeatInventory());
     set("startupReadPorts", observedStartupPorts);
     set("bootstrapRepo", {});
-    set("eventBus", { emit: () => {} });
+    set("eventBus", { emit: (event: RigEvent) => events.push(event) });
     set("upRouter", new UpCommandRouter({ fsOps: realFsOps() }));
     set("rigRepo", {});
     await next();
   });
   app.route("/api/up", upRoutes);
-  return { app, calls, locks, startupPortReads: () => startupPortReads };
+  return { app, calls, locks, events, startupPortReads: () => startupPortReads };
 }
 
 describe("POST /api/up — topology branch", () => {
@@ -181,7 +183,7 @@ describe("POST /api/up — topology branch", () => {
     fs.writeFileSync(path.join(tmpDir, "bad.yaml"), VALID_SPEC);
     fs.writeFileSync(path.join(tmpDir, "c.yaml"), VALID_SPEC);
     const manifest = writeManifest("rigs:\n  - source: ./a.yaml\n  - source: ./bad.yaml\n  - source: ./c.yaml\n");
-    const { app } = makeApp({
+    const { app, events } = makeApp({
       bootstrapResult: (call) =>
         call.sourceRef.endsWith("bad.yaml") ? { status: "failed", errors: ["Stage IMPORT_RIG failed: boom"] } : { status: "completed", errors: [] },
     });
@@ -196,6 +198,22 @@ describe("POST /api/up — topology branch", () => {
     expect(data.entries[0]).toMatchObject({ status: "ok" });
     expect(data.entries[1]).toMatchObject({ status: "failed", error: "Stage IMPORT_RIG failed: boom" });
     expect(data.entries[2]).toMatchObject({ status: "skipped" }); // explicit, never absent
+    expect(events.map((event) => event.type)).toEqual(["bootstrap.completed", "bootstrap.failed"]);
+  });
+
+  it("records a partial topology leaf as bootstrap.partial while keeping the aggregate failed", async () => {
+    fs.writeFileSync(path.join(tmpDir, "a.yaml"), VALID_SPEC);
+    const manifest = writeManifest("rigs:\n  - source: ./a.yaml\n");
+    const { app, events } = makeApp({ bootstrapResult: () => ({
+      status: "partial", errors: ["seat unavailable"],
+      stages: [{ status: "ok" }, { status: "failed" }, { status: "blocked" }],
+    }) });
+    const res = await app.request("/api/up", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: manifest }),
+    });
+    expect(res.status).toBe(500);
+    expect(events).toEqual([{ type: "bootstrap.partial", runId: "run-1", sourceRef: path.join(tmpDir, "a.yaml"), rigId: "rig-1", completed: 1, failed: 2 }]);
   });
 
   it("plan + topology → 400 topology_plan_unsupported (no silent half-support)", async () => {

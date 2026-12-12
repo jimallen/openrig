@@ -443,7 +443,13 @@ upRoutes.post("/", async (c) => {
           eventBus.emit({ type: "bootstrap.completed", runId: result.runId, rigId: result.rigId!, sourceRef: entryRef });
           return { ok: true };
         }
-        eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef: entryRef, error: result.errors[0] ?? result.status });
+        if (result.status === "partial") {
+          const completed = result.stages.filter((stage) => stage.status === "ok").length;
+          const failed = result.stages.filter((stage) => stage.status === "failed" || stage.status === "blocked").length;
+          eventBus.emit({ type: "bootstrap.partial", runId: result.runId, sourceRef: entryRef, rigId: result.rigId, completed, failed });
+        } else {
+          eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef: entryRef, error: result.errors[0] ?? result.status });
+        }
         return { ok: false, error: result.errors[0] ?? `bootstrap ${result.status}` };
       },
       // The SHIPPED remote single-rig leaf (POST {host}/api/up). Path-form
