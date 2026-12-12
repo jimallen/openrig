@@ -15,6 +15,7 @@ import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, c
  *  (workspaces-c2w). */
 export type SpecRootsTrust = Pick<SpecSourceTrust, "roots" | "exactDepthRoot" | "runningInstall">;
 import type { SeatRuntimeProbe } from "./rigspec-preflight.js";
+import type { ProbeFailureDescriber } from "./runtime-probe-failure.js";
 import { programOf, RUNTIMES } from "./runtime.js";
 
 /** One row, in `rig doctor`'s shape. */
@@ -208,17 +209,17 @@ function firstLine(text: string): string {
 /**
  * Where each runtime resolves through one SeatRuntimeProbe (the port spec preflight uses too). A program the probe cannot find
  * is still a sighting when the seat's shell runs that name as an alias or function (`shell`'s `command -v`), since a typed
- * launch reaches it; any other failure is unknown, never "not installed".
+ * launch reaches it; any other failure is unknown, never "not installed". Whether the program was missing is the describer's
+ * answer (`noSuchProgram`), never a platform code read here (workspaces-ca02.8).
  */
-export async function sightRuntimes(probe: SeatRuntimeProbe, shell: RuntimeSighting[] = []): Promise<RuntimeSighting[]> {
+export async function sightRuntimes(probe: SeatRuntimeProbe, describe: ProbeFailureDescriber, shell: RuntimeSighting[] = []): Promise<RuntimeSighting[]> {
   const out: RuntimeSighting[] = [];
   for (const [runtime, binary] of Object.entries(RUNTIME_BINARIES)) {
     try {
       const { path, output } = await probe(binary);
       out.push({ runtime, found: path, version: firstLine(output) });
     } catch (err) {
-      const code = (err as { code?: unknown }).code;
-      if (code === "ENOENT") {
+      if (describe(err).noSuchProgram) {
         const viaShell = shell.find((r) => r.runtime === runtime)?.found ?? "";
         out.push({ runtime, found: viaShell.startsWith("/") ? "" : viaShell, version: "" });
       } else {
@@ -369,6 +370,8 @@ export class HostReadinessService {
       /** The one runtime probe (adapters/seat-runtime-probe.ts) on a given seat PATH, and on the daemon's own PATH. */
       seatRuntimeProbeOn: (path: string) => SeatRuntimeProbe;
       daemonRuntimeProbe: SeatRuntimeProbe;
+      /** How either probe failed (workspaces-ca02.8); startup passes the node describer. */
+      describeProbeFailure: ProbeFailureDescriber;
       startMs?: number;
       finishMs?: number;
     };
@@ -391,6 +394,8 @@ export class HostReadinessService {
       /** The one runtime probe (adapters/seat-runtime-probe.ts) on a given seat PATH, and on the daemon's own PATH. */
       seatRuntimeProbeOn: (path: string) => SeatRuntimeProbe;
       daemonRuntimeProbe: SeatRuntimeProbe;
+      /** How either probe failed (workspaces-ca02.8); startup passes the node describer. */
+      describeProbeFailure: ProbeFailureDescriber;
       startMs?: number;
       finishMs?: number;
     },
@@ -405,8 +410,8 @@ export class HostReadinessService {
       const outcome = await this.probeSeatShell();
       rows.push(judgeSeatShell(outcome));
       if (outcome.kind === "ran") {
-        const seat = await sightRuntimes(this.deps.seatRuntimeProbeOn(outcome.facts.path), outcome.facts.runtimes);
-        const daemon = await sightRuntimes(this.deps.daemonRuntimeProbe);
+        const seat = await sightRuntimes(this.deps.seatRuntimeProbeOn(outcome.facts.path), this.deps.describeProbeFailure, outcome.facts.runtimes);
+        const daemon = await sightRuntimes(this.deps.daemonRuntimeProbe, this.deps.describeProbeFailure);
         rows.push(...judgeRuntimePaths(seat, daemon, used, outcome.facts.path));
       } else {
         rows.push({ name: "seat_runtimes", status: "skipped", message: "Runtime paths were not checked: the seat-shell probe did not run." });

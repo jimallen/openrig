@@ -48,6 +48,7 @@ import type { RigSpecPodMember } from "../src/domain/types.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 /**
  * workspaces-ilu0, group C (HEX-005): the domain's cwd resolution asks the host for the environment its `$VAR` references name. It reads no
@@ -130,7 +131,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
         killSession: ok, respawnPane: ok, finishLaunchBinding: () => undefined, startServer: ok, listSessions: () => Promise.resolve([]),
         setRemainOnExit: ok, signalPaneProcess: ok, signalPid: ok,
       };
-      const pf = new RigSpecPreflight({ host: h, cwdFs: nodeCwdFs, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, exec: () => Promise.resolve("") });
+      const pf = new RigSpecPreflight({ host: h, cwdFs: nodeCwdFs, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, probeExec: nodeRuntimeProbeExec(() => Promise.resolve("")) });
       const result = await pf.check({ schemaVersion: 1, name: "r98", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
       return result.errors.filter((e) => e.includes("cwd"));
     } finally { db.close(); }

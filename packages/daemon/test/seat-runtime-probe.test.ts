@@ -6,6 +6,7 @@ import { verifyPiRuntimeAvailable } from "../src/domain/rigspec-preflight.js";
 import { execPreflightCommand } from "../src/adapters/preflight-exec.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "../src/adapters/seat-runtime-probe.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 // workspaces-o9o.65, reconciled in o9o.11. The relaunch preview said "Pi version 1.5.0 answered on the daemon's PATH"
 // (~/.local/bin/pi) while every seat ran ~/.pi/agent/bin/pi 1.4.0: a seat's terminal is a login shell whose startup files put
@@ -59,7 +60,7 @@ describe("o9o.65: the preview names the Pi a seat will launch", () => {
     const { seatPi, seatPath, daemonEnv } = host();
     vi.stubEnv("PATH", daemonEnv["PATH"]);
     const warnings: string[] = [];
-    const errors = await verifyPiRuntimeAvailable(piSpec, execPreflightCommand, warnings, seatRuntimeProbe({ seatPath: () => Promise.resolve(seatPath), daemonEnv }));
+    const errors = await verifyPiRuntimeAvailable(piSpec, nodeRuntimeProbeExec(execPreflightCommand), warnings, seatRuntimeProbe({ seatPath: () => Promise.resolve(seatPath), daemonEnv }));
     expect(errors).toEqual([]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(`Pi 1.4.0 at ${seatPi}, as a login shell started the way a seat's is resolves it`);
@@ -70,7 +71,7 @@ describe("o9o.65: the preview names the Pi a seat will launch", () => {
     const { seatPi, seatPath, daemonEnv } = host(false);
     vi.stubEnv("PATH", daemonEnv["PATH"]);
     const warnings: string[] = [];
-    const errors = await verifyPiRuntimeAvailable(piSpec, execPreflightCommand, warnings, seatRuntimeProbe({ seatPath: () => Promise.resolve(seatPath), daemonEnv }));
+    const errors = await verifyPiRuntimeAvailable(piSpec, nodeRuntimeProbeExec(execPreflightCommand), warnings, seatRuntimeProbe({ seatPath: () => Promise.resolve(seatPath), daemonEnv }));
     expect(errors).toEqual([]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/not found on the PATH of a login shell started the way a seat's is/);
@@ -85,7 +86,7 @@ describe("o9o.65: the preview names the Pi a seat will launch", () => {
     expect((rejected as Error).message).toContain("could not be read (the probe shell did not run)");
     const warnings: string[] = [];
     vi.stubEnv("PATH", daemonEnv["PATH"]);
-    await verifyPiRuntimeAvailable(piSpec, execPreflightCommand, warnings, probe);
+    await verifyPiRuntimeAvailable(piSpec, nodeRuntimeProbeExec(execPreflightCommand), warnings, probe);
     expect(warnings[0]).toMatch(/^Pi version unknown/);
     expect(warnings[0]).not.toContain("1.5.0");
   });

@@ -21,6 +21,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 describe("expandCwd", () => {
   const env = { WORK: "/srv/work", NAME: "proj" };
@@ -163,7 +164,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
       migrate(db, [coreSchema, bindingsSessionsSchema, nodeSpecFieldsSchema, rigArchiveSchema]);
       try {
         const tmuxAdapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(false) });
-        const pf = new RigSpecPreflight({ host: fixedHostEnvironment({ environment: process.env }), cwdFs: nodeCwdFs, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, exec: () => Promise.resolve("") });
+        const pf = new RigSpecPreflight({ host: fixedHostEnvironment({ environment: process.env }), cwdFs: nodeCwdFs, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, probeExec: nodeRuntimeProbeExec(() => Promise.resolve("")) });
         const result = await pf.check({ schemaVersion: 1, name: "r99", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
         return result.errors.filter((e) => e.includes("cwd"));
       } finally { db.close(); }

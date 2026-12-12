@@ -43,7 +43,7 @@ export function runtimeProbeOnPath(pathSource: SeatPathSource, opts: { env: Reco
     const env = { ...opts.env, PATH: path };
     const resolved = resolveRuntimeExecutable(name, env);
     if (!resolved.ok) {
-      // Bounded: the PATH is not echoed (runtimeProbeFailure's rule for a probe's output).
+      // Bounded: the PATH is not echoed (node-runtime-probe-failure's rule for a probe's output); code ENOENT is read there as noSuchProgram.
       throw Object.assign(new Error(`'${name}' is not on the PATH of ${opts.where}`), { code: "ENOENT" });
     }
     return { path: resolved.path, output: await exec(resolved.path, ["--version"], env, timeoutMs) };

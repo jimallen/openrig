@@ -16,6 +16,7 @@ import { redactPaneText } from "../src/domain/launch-failure-report.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { describeRuntimeProbeFailure } from "../src/adapters/node-runtime-probe-failure.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -65,6 +66,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
       terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path), daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
+      describeProbeFailure: describeRuntimeProbeFailure,
     });
   }
 
@@ -163,6 +165,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
       terminal: adapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: root, startMs: 5000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path), daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
+      describeProbeFailure: describeRuntimeProbeFailure,
     });
     const probe = seatRuntimeProbe({ seatPath: () => service.seatPath(), daemonEnv });
     expect(await probe("pi")).toEqual({ path: join(bin, "pi"), output: "pi 1.4.0\n" });

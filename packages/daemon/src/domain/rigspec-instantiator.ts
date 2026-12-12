@@ -411,7 +411,8 @@ interface PodInstantiatorDeps {
    *  image's resume token. Optional — when absent, agent_image session
    *  source surfaces a structured error at instantiation time. */
   agentImageLibrary?: import("./agent-images/agent-image-library-service.js").AgentImageLibraryService;
-  exec?: (cmd: string) => Promise<string>;
+  /** The preflight's runtime probe exec, paired with the describer of its failures (workspaces-ca02.8). */
+  probeExec?: import("./runtime-probe-failure.js").RuntimeProbeExec | undefined;
   /** workspaces-o9o.65: the Pi a seat would launch, probed on a seat's PATH for the preflight's version notice. */
   probeSeatRuntime?: import("./rigspec-preflight.js").SeatRuntimeProbe | undefined;
   /** OPR.0.5.3.6 — resolves the typed topology.root so a spec's shipped
@@ -684,7 +685,7 @@ export class PodRigInstantiator {
       externalQualifiedIds: targetRig?.nodes.map((node) => node.logicalId),
       inheritedPermissionPolicy: this.inheritedPermissionPolicy(opts?.targetRigId),
       hostSelector: this.resolveSpecHostSelector(),
-      exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime,
+      probeExec: this.deps.probeExec, probeSeatRuntime: this.deps.probeSeatRuntime,
       claudeActivityAssets: this.deps.claudeActivityAssets, // §6: restore main's activity-hook asset threading
     });
     if (!preflight.ready) {
@@ -749,7 +750,7 @@ export class PodRigInstantiator {
       ...this.systemWorldResolutionContext(),
       rigNameOverride: targetRig?.rig.name,
       inheritedPermissionPolicy: this.inheritedPermissionPolicy(opts?.targetRigId),
-      exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime,
+      probeExec: this.deps.probeExec, probeSeatRuntime: this.deps.probeSeatRuntime,
       claudeActivityAssets: this.deps.claudeActivityAssets, // §6: restore main's activity-hook asset threading
     });
     if (!preflight.ready) {
@@ -1190,7 +1191,7 @@ export class PodRigInstantiator {
       ...this.systemWorldResolutionContext(),
       rigNameOverride: rig.rig.name,
       inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId),
-      exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime,
+      probeExec: this.deps.probeExec, probeSeatRuntime: this.deps.probeSeatRuntime,
     });
     if (!preflight.ready) {
       return { ok: false, code: "preflight_failed", errors: preflight.errors, warnings: preflight.warnings };
@@ -1389,7 +1390,7 @@ export class PodRigInstantiator {
       return refuse("Resolved model, effort, cwd or restore policy differs from the failed first start.");
     }
     const preflight = await preflightValidatedSpec(rigSpec, { host: this.deps.host, rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
-      ...this.systemWorldResolutionContext(), rigNameOverride: rig.rig.name, inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime });
+      ...this.systemWorldResolutionContext(), rigNameOverride: rig.rig.name, inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId), probeExec: this.deps.probeExec, probeSeatRuntime: this.deps.probeSeatRuntime });
     if (!preflight.ready) return refuse(preflight.errors.join("; "));
     const names = new Set([deriveCanonicalSessionName(pod.id, member.id, rig.rig.name),
       ...this.deps.sessionRecords.sessionsOfRig(rigId).filter(s => s.nodeId === nodeId).map(s => s.sessionName)]);
@@ -1460,7 +1461,7 @@ export class PodRigInstantiator {
     if (!nameGuard.ok) return nameGuard;
 
     // 2. Preflight
-    const preflight = await rigPreflight({ host: this.deps.host, rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), hostSelector: this.resolveSpecHostSelector(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
+    const preflight = await rigPreflight({ host: this.deps.host, rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), hostSelector: this.resolveSpecHostSelector(), probeExec: this.deps.probeExec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
     if (!preflight.ready) {
       return { ok: false, code: "preflight_failed", errors: preflight.errors, warnings: preflight.warnings };
     }
@@ -3147,7 +3148,7 @@ export class PodRigInstantiator {
         cwdOverride: node.cwd ?? undefined, rigNameOverride: rig.rig.name, specDecidesSeatCwd: false,
         // A project rig's own missing workspace is made again by the launch (launchNode, same strict rule), so it is not a refusal here.
         ...(node.cwd && projectRigWorkspaceRecreatable(rig.rig.name, node.logicalId, node.cwd, this.deps.cwdFs) ? { cwdsCreatedByLaunch: [node.cwd] } : {}),
-        inheritedPermissionPolicy: this.inheritedPermissionPolicy(input.rigId), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime,
+        inheritedPermissionPolicy: this.inheritedPermissionPolicy(input.rigId), probeExec: this.deps.probeExec, probeSeatRuntime: this.deps.probeSeatRuntime,
       },
     );
     if (!preflight.ready) {

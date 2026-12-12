@@ -22,6 +22,7 @@ import { refusingSeatInventory } from "../helpers/seat-inventory.js";
 import { setContextValue } from "../helpers/context.js";
 import { stubOf } from "../helpers/tmux-stub.js";
 import type { LegacyRigSpec } from "../../src/domain/legacy-rigspec-types.js";
+import { nodeRuntimeProbeExec } from "../../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../../src/adapters/node-bootstrap-spec-file.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
@@ -48,7 +49,7 @@ edges: []
 `;
 const fsOps = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
 // The production startup executor, through the same core used by rig up.
-const core = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
+const core = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), probeExec: nodeRuntimeProbeExec(execPreflightCommand) });
 // The production synchronous executor, through the real route.
 const app = new Hono<{ Variables: { hostEnvironment: HostEnvironment } }>();
 app.use("*", async (c, next) => {
@@ -64,7 +65,7 @@ const response = await app.request("/api/rigs/import/preflight", {
 type PreflightDeps = ConstructorParameters<typeof RigSpecPreflight>[0];
 const legacy = new RigSpecPreflight({ host: fixedHostEnvironment(), cwdFs: nodeCwdFs,
   rigRepo: stubOf<PreflightDeps["rigRepo"]>({ listRigs: () => [] }), tmuxAdapter: stubOf<PreflightDeps["tmuxAdapter"]>({ hasSession: () => Promise.resolve(false), probeSession: () => Promise.resolve({ state: "absent" as const }) }),
-  exec: execPreflightCommand,
+  probeExec: nodeRuntimeProbeExec(execPreflightCommand),
 });
 const legacyResult = await legacy.check(stubOf<LegacyRigSpec>({
   name: "probe", schemaVersion: 1,
@@ -75,7 +76,7 @@ const legacyResult = await legacy.check(stubOf<LegacyRigSpec>({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
-const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
   host: fixedHostEnvironment(),
   inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRepo: stubOf<BootstrapDeps["bootstrapRepo"]>({ createRun: () => stubOf<ReturnType<BootstrapDeps["bootstrapRepo"]["createRun"]>>({ id: "probe" }), updateRunStatus: () => {} }),
   runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),

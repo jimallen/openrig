@@ -214,6 +214,7 @@ import { InstallVerifier } from "./domain/install-verifier.js";
 import { BootstrapRepository } from "./domain/bootstrap-repository.js";
 import { RuntimeVerifier } from "./domain/runtime-verifier.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "./adapters/seat-runtime-probe.js";
+import { describeRuntimeProbeFailure, nodeRuntimeProbeExec } from "./adapters/node-runtime-probe-failure.js";
 import { RequirementsProbeRegistry } from "./domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "./domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
@@ -1272,7 +1273,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (the daemon-PATH notice, which says so).
   const probeSeatRuntime = opts?.tmuxExec ? undefined : seatRuntimeProbe({ seatPath: () => hostReadiness.seatPath() });
   const rigSpecPreflight = composeRigSpecPreflight(composedRigRepo, {
-    tmuxAdapter, host: hostEnvironment, cwdFs: nodeCwdFs, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
+    tmuxAdapter, host: hostEnvironment, cwdFs: nodeCwdFs, probeExec: nodeRuntimeProbeExec(opts?.tmuxExec ?? execPreflightCommand), probeSeatRuntime,
   });
   const rigInstantiator = composeRigInstantiator({
     db, inventory: seatInventory, composedRigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
@@ -1574,7 +1575,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     tmuxAdapter,
     agentImageLibrary,
     continuityPolicyMaterializer,
-    exec: opts?.tmuxExec ?? execPreflightCommand,
+    probeExec: nodeRuntimeProbeExec(opts?.tmuxExec ?? execPreflightCommand),
     probeSeatRuntime,
     // OPR.0.5.3.6 — shipped topology chain-file defaults install under the
     // typed topology.root at materialization (copy-if-absent).
@@ -1606,7 +1607,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const podBundleSourceResolver = new PodBundleSourceResolver({ host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
 
   const bootstrapOrchestrator = composeBootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
-    preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+    preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
     settings: daemonSettings,
     host: hostEnvironment,
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
@@ -2258,6 +2259,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     homeDir: daemonHome,
     seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path) }),
     daemonRuntimeProbe: daemonRuntimeProbe(),
+    describeProbeFailure: describeRuntimeProbeFailure,
     io: {
       makeResultDir: () => makeOwnedTemp(nodePath.join(os.tmpdir(), "openrig-doctor-")),  // workspaces-42t: removeDir takes only this
       nonce: () => randomBytes(16).toString("hex"),

@@ -6,6 +6,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 describe("rig spec composition keeps the repository instance paired with its connection", () => {
   it("exports through the paired repository, even when another instance shares its database", () => {
@@ -35,7 +36,7 @@ describe("rig spec composition keeps the repository instance paired with its con
       const sameDbOtherRepository = composeRigRepository(db);
       const reads = vi.spyOn(rig.repository, "listRigs");
       const otherReads = vi.spyOn(sameDbOtherRepository.repository, "listRigs");
-      const composed = composeRigSpecPreflight(rig, { tmuxAdapter: mockTmuxAdapter(), host: fixedHostEnvironment(), cwdFs: nodeCwdFs, exec: () => Promise.resolve("") });
+      const composed = composeRigSpecPreflight(rig, { tmuxAdapter: mockTmuxAdapter(), host: fixedHostEnvironment(), cwdFs: nodeCwdFs, probeExec: nodeRuntimeProbeExec(() => Promise.resolve("")) });
       expect(composed.sharesConnectionWith(db)).toBe(true);
       expect(composed.sharesConnectionWith(other)).toBe(false);
       await composed.service.check({ schemaVersion: 1, name: "paired-preflight", version: "1", nodes: [], edges: [] });

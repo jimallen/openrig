@@ -28,7 +28,7 @@ import { normalizeCompatibilityBlock, parsePodBundleManifest } from "./bundle/bu
 import { checkBundleCompatibility, type CompatibilityFailure } from "./bundle/bundle-compatibility.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
-import type { ShellExec } from "./shell-exec.js";
+import type { RuntimeProbeExec } from "./runtime-probe-failure.js";
 import { routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
 import { bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
@@ -128,8 +128,8 @@ interface BootstrapOrchestratorDeps {
   daemonVersion: () => string;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
   host: Pick<HostEnvironment, "tempDir" | "homeDir" | "openrigHome" | "environment">;
-  /** Runs the preflight's runtime probes (`<runtime> --version`); the node adapter in production. */
-  preflightExec: ShellExec;
+  /** Runs the preflight's runtime probes (`<runtime> --version`), paired with the describer of their failures; the node adapter in production. */
+  preflightExec: RuntimeProbeExec;
   bootstrapRepo: BootstrapRepository;
   runtimeVerifier: RuntimeVerifier;
   probeRegistry: RequirementsProbeRegistry;
@@ -933,7 +933,7 @@ export class BootstrapOrchestrator {
           skillsRoot: podInstantiator.resolveSkillsRoot?.(),
           ...podInstantiator.catalogJudge?.(),
           hostSelector,
-          exec: this.deps.preflightExec,
+          probeExec: this.deps.preflightExec,
           probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
         });
 

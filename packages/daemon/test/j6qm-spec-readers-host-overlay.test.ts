@@ -30,6 +30,7 @@ import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import { createDaemon } from "../src/startup.js";
 import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -470,7 +471,7 @@ ${extraHostsYaml}`,
       catalogGitReads: NODE_CATALOG_GIT_READS,
       catalogTreeReads: NODE_CATALOG_TREE_READS,
       hostSelector: { hostName: "stu", selfHostId: "host-abc12345" },
-      exec: () => Promise.resolve("0.1.0"),
+      probeExec: nodeRuntimeProbeExec(() => Promise.resolve("0.1.0")),
       probeSeatRuntime: (runtime) => {
         probedStu.push(runtime);
         return Promise.resolve({ path: `/usr/bin/${runtime}`, output: "0.1.0" });
@@ -489,7 +490,7 @@ ${extraHostsYaml}`,
       catalogGitReads: NODE_CATALOG_GIT_READS,
       catalogTreeReads: NODE_CATALOG_TREE_READS,
       hostSelector: { hostName: "localhost", selfHostId: "host-e7df0828" },
-      exec: () => Promise.resolve("0.1.0"),
+      probeExec: nodeRuntimeProbeExec(() => Promise.resolve("0.1.0")),
       probeSeatRuntime: (runtime) => {
         probedSparky.push(runtime);
         return Promise.resolve({ path: `/usr/bin/${runtime}`, output: "0.1.0" });

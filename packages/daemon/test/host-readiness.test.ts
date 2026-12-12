@@ -23,6 +23,7 @@ import { hostReadinessRoutes } from "../src/routes/host-readiness.js";
 import { peerTrustGateMiddleware } from "../src/middleware/peer-trust-gate.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { describeRuntimeProbeFailure } from "../src/adapters/node-runtime-probe-failure.js";
 const noGuardedRead = (): never => { throw new Error("this judgement reads no guarded file"); };
 const NO_GUARDED_READ: GuardedReadOps = { realpath: noGuardedRead, openNoFollow: noGuardedRead, fstat: noGuardedRead, read: noGuardedRead, close: noGuardedRead, pathIdentity: noGuardedRead };
 
@@ -89,11 +90,11 @@ describe("runtime paths: the program a seat's shell finds against the daemon's",
 describe("sightings through the one runtime probe", () => {
   const enoent = (name: string) => Object.assign(new Error(`'${name}' is not on the PATH of a seat's login shell`), { code: "ENOENT" });
   it("takes the probe's path and the first line of --version", async () => {
-    const out = await sightRuntimes((name) => Promise.resolve({ path: `/bin/${name}`, output: `\n${name} 1.2.3\nmore\n` }));
+    const out = await sightRuntimes((name) => Promise.resolve({ path: `/bin/${name}`, output: `\n${name} 1.2.3\nmore\n` }), describeRuntimeProbeFailure);
     expect(out.find((r) => r.runtime === "pi")).toEqual({ runtime: "pi", found: "/bin/pi", version: "pi 1.2.3" });
   });
   it("a program not on PATH is still a sighting when the seat's shell runs that name as an alias", async () => {
-    const out = await sightRuntimes((name) => { return Promise.reject(enoent(name)); }, [
+    const out = await sightRuntimes((name) => { return Promise.reject(enoent(name)); }, describeRuntimeProbeFailure, [
       { runtime: "claude-code", found: "alias claude='claude --x'", version: "" },
       { runtime: "pi", found: "/stale/pi", version: "" },
     ]);
@@ -101,7 +102,7 @@ describe("sightings through the one runtime probe", () => {
     expect(out.find((r) => r.runtime === "pi")).toEqual({ runtime: "pi", found: "", version: "" });
   });
   it("any other failure is unknown", async () => {
-    const out = await sightRuntimes(() => { return Promise.reject(Object.assign(new Error("timed out"), { code: "ETIMEDOUT" })); });
+    const out = await sightRuntimes(() => { return Promise.reject(Object.assign(new Error("timed out"), { code: "ETIMEDOUT" })); }, describeRuntimeProbeFailure);
     expect(out.every((r) => r.unknown === "timed out" && r.found === "")).toBe(true);
   });
 });
@@ -315,6 +316,7 @@ function probes() {
       if (name !== "pi") return Promise.reject(Object.assign(new Error("no"), { code: "ENOENT" }));
       return Promise.resolve({ path: "/daemon/pi", output: "pi 1.0\n" });
     },
+    describeProbeFailure: describeRuntimeProbeFailure,
   };
 }
 

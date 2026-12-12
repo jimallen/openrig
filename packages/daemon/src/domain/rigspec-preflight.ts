@@ -3,7 +3,7 @@ import type { CwdFs } from "./cwd-resolution.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
-import { runtimeProbeFailure } from "./runtime-probe-failure.js";
+import type { ProbeFailureDescriber, RuntimeProbeExec } from "./runtime-probe-failure.js";
 import { piVersionNotice } from "./provider/pi/pi-version-notice.js";
 import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js";
 import type { PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -17,7 +17,8 @@ const RUNTIME_COMMANDS: Record<string, string> = Object.fromEntries(
 );
 
 /** workspaces-o9o.65: the executable a seat would launch for a runtime name (its real path) and its --version output, found on
- *  the PATH of the seat's own terminal (adapters/seat-runtime-probe.ts). Throws as exec does; `code: "ENOENT"` when not found. */
+ *  the PATH of the seat's own terminal (adapters/seat-runtime-probe.ts). It rejects as the probe exec does: the describer paired with
+ *  that exec (RuntimeProbeExec.describeFailure, or the describer passed beside it) says whether the program was missing. */
 export type SeatRuntimeProbe = (name: string) => Promise<{ path: string; output: string }>;
 
 interface RigSpecPreflightDeps {
@@ -25,7 +26,8 @@ interface RigSpecPreflightDeps {
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
   rigRepo: RigRepository;
   tmuxAdapter: SessionLifecycle;
-  exec: ShellExec;
+  /** The runtime --version runs, with the describer of their failures (and of probeSeatRuntime's). */
+  probeExec: RuntimeProbeExec;
   /** When given, the Pi version is the one a seat would run; without it, the daemon's own `pi --version` (and the notice says so). */
   probeSeatRuntime?: SeatRuntimeProbe | undefined;
   cwdFs?: CwdFs;
@@ -35,7 +37,7 @@ interface RigSpecPreflightDeps {
 export class RigSpecPreflight {
   private rigRepo: RigRepository;
   private tmuxAdapter: SessionLifecycle;
-  private exec: ShellExec;
+  private probeExec: RuntimeProbeExec;
   private probeSeatRuntime: SeatRuntimeProbe | undefined;
   private readonly cwdFs: CwdFs | undefined;
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
@@ -44,7 +46,7 @@ export class RigSpecPreflight {
     this.host = deps.host;
     this.rigRepo = deps.rigRepo;
     this.tmuxAdapter = deps.tmuxAdapter;
-    this.exec = deps.exec;
+    this.probeExec = deps.probeExec;
     this.probeSeatRuntime = deps.probeSeatRuntime;
     this.cwdFs = deps.cwdFs;
   }
@@ -125,11 +127,11 @@ export class RigSpecPreflight {
       const cmd = RUNTIME_COMMANDS[node.runtime];
       if (cmd) {
         try {
-          if (node.runtime === "pi") warnings.push(await piVersionWarning(this.exec, this.probeSeatRuntime));
-          else await this.exec(cmd);
+          if (node.runtime === "pi") warnings.push(await piVersionWarning(this.probeExec.run, this.probeSeatRuntime));
+          else await this.probeExec.run(cmd);
         } catch (err) {
-          if (node.runtime === "pi") errors.push(...piAvailabilityFailure(err, warnings, !!this.probeSeatRuntime));
-          else errors.push(`Runtime '${node.runtime}' not available (${cmd} failed: ${runtimeProbeFailure(err)})`);
+          if (node.runtime === "pi") errors.push(...piAvailabilityFailure(err, this.probeExec.describeFailure, warnings, !!this.probeSeatRuntime));
+          else errors.push(`Runtime '${node.runtime}' not available (${cmd} failed: ${this.probeExec.describeFailure(err).detail})`);
         }
       }
     }
@@ -242,10 +244,10 @@ export interface PreflightSpecContext {
     ResolvedPolicyAttachment,
     "ref" | "origin" | "resolvedTarget" | "declaringDir" | "launchPosture"
   > | undefined;
-  /** OPR.0.3.4.7 — exec for async probes (Codex profile-LOAD). When omitted,
-   *  the Codex profile probe is skipped (backwards-compatible for callers that
-   *  cannot provide exec, e.g. legacy sync-only test paths). */
-  exec?: ((cmd: string) => Promise<string>) | undefined;
+  /** OPR.0.3.4.7 — exec for async probes (Codex profile-LOAD, Pi version), paired with the describer of their failures
+   *  (workspaces-ca02.8: present or absent together). When omitted, those probes are skipped (backwards-compatible for
+   *  callers that cannot provide exec, e.g. legacy sync-only test paths). */
+  probeExec?: RuntimeProbeExec | undefined;
   /** workspaces-o9o.65: the Pi a seat would launch, probed on the seat's PATH (see RigSpecPreflightDeps.probeSeatRuntime). */
   probeSeatRuntime?: SeatRuntimeProbe | undefined;
   /** Managed Claude activity-hook delivery asset paths (relay + canonical manifest). Defaults to
@@ -344,7 +346,7 @@ function seatCwdPresenceError(resolvedCwd: string, ctx: PreflightSpecContext): s
  * @param input - rig spec YAML, rig root, and filesystem ops
  * @returns PreflightResult
  */
-export async function rigPreflight(input: RigPreflightInput & { exec?: ((cmd: string) => Promise<string>) | undefined; probeSeatRuntime?: SeatRuntimeProbe | undefined }): Promise<PreflightResult> {
+export async function rigPreflight(input: RigPreflightInput & { probeExec?: RuntimeProbeExec | undefined; probeSeatRuntime?: SeatRuntimeProbe | undefined }): Promise<PreflightResult> {
   // FRONT-END (OPR.0.3.3.24): YAML is only the input adapter. Parse + validate +
   // normalize, then delegate every actual check to the structured core so
   // callers holding an already-parsed+validated spec (expand / add_member)
@@ -379,7 +381,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: ((cmd: st
     ...(input.openrigHome !== undefined ? { openrigHome: input.openrigHome } : {}),
     rigNameOverride: input.rigNameOverride,
     inheritedPermissionPolicy: input.inheritedPermissionPolicy,
-    exec: input.exec,
+    probeExec: input.probeExec,
     probeSeatRuntime: input.probeSeatRuntime,
     claudeActivityAssets: input.claudeActivityAssets,
     ...(input.includeFootprints ? { includeFootprints: true } : {}),
@@ -585,11 +587,11 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
 
   // OPR.0.3.4.7 — Codex profile-LOAD probe, integrated into preflight.
   // Runs only when exec is provided and the sync checks passed.
-  if (errors.length === 0 && preflightCtx.exec) {
-    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.exec, () => preflightCtx.host.environment()["CODEX_HOME"] || "~/.codex");
+  if (errors.length === 0 && preflightCtx.probeExec) {
+    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.probeExec.run, () => preflightCtx.host.environment()["CODEX_HOME"] || "~/.codex");
     errors.push(...profileErrors);
     // The daemon's PATH may differ from the pane's login-shell PATH.
-    const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.exec, warnings, preflightCtx.probeSeatRuntime);
+    const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.probeExec, warnings, preflightCtx.probeSeatRuntime);
     errors.push(...piErrors);
   }
 
@@ -623,7 +625,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
  */
 export async function verifyPiRuntimeAvailable(
   rigSpec: PodRigSpec,
-  exec: ShellExec,
+  probeExec: RuntimeProbeExec,
   warnings: string[] = [],
   probeSeatRuntime?: SeatRuntimeProbe,
 ): Promise<string[]> {
@@ -632,10 +634,10 @@ export async function verifyPiRuntimeAvailable(
   );
   if (!hasPiMember) return [];
   try {
-    warnings.push(await piVersionWarning(exec, probeSeatRuntime));
+    warnings.push(await piVersionWarning(probeExec.run, probeSeatRuntime));
     return [];
   } catch (err) {
-    return piAvailabilityFailure(err, warnings, !!probeSeatRuntime);
+    return piAvailabilityFailure(err, probeExec.describeFailure, warnings, !!probeSeatRuntime);
   }
 }
 
@@ -646,9 +648,9 @@ async function piVersionWarning(exec: ShellExec, probeSeatRuntime?: SeatRuntimeP
   return piVersionNotice(output, { seatExecutable: path });
 }
 
-function piAvailabilityFailure(err: unknown, warnings: string[], onSeatPath = false): string[] {
-  const detail = runtimeProbeFailure(err);
-  if (detail === "ENOENT" || detail.includes("executable not found on PATH")) {
+function piAvailabilityFailure(err: unknown, describe: ProbeFailureDescriber, warnings: string[], onSeatPath = false): string[] {
+  const { detail, executableMissing } = describe(err);
+  if (executableMissing) {
     warnings.push(onSeatPath
       ? `Pi was not found on the PATH of a login shell started the way a seat's is (${detail}); launch checks Pi again in the pane. Install @earendil-works/pi-coding-agent and check 'command -v pi' in a new login shell, or run 'rig doctor'.`
       : `Pi was not found on the daemon's PATH ('pi --version': ${detail}). The pane's shell may have a different PATH; launch will check Pi there. If it also cannot find Pi, install @earendil-works/pi-coding-agent and check 'command -v pi' in that shell.`);

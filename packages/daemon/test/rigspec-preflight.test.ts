@@ -21,6 +21,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -75,7 +76,7 @@ describe("RigSpecPreflight", () => {
       tmuxAdapter: opts?.tmux ?? mockTmux(),
       host: fixedHostEnvironment({ hostKind: opts?.hostKind ?? "tmux" }),
       cwdFs: opts?.cwdFs ?? nodeCwdFs,
-      exec: opts?.exec ?? (() => Promise.resolve("")),
+      probeExec: nodeRuntimeProbeExec(opts?.exec ?? (() => Promise.resolve(""))),
     });
   }
 
@@ -191,6 +192,29 @@ describe("RigSpecPreflight", () => {
     const result = await pf.check(validSpec());
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("claude-code"))).toBe(true);
+  });
+
+  // workspaces-ca02.8: the availability error and the Pi notice are the describer's answers, never a code read in the domain.
+  function describedPreflight(described: { detail: string; executableMissing: boolean }) {
+    return new RigSpecPreflight({
+      rigRepo, tmuxAdapter: mockTmux(), host: fixedHostEnvironment({ hostKind: "tmux" }), cwdFs: nodeCwdFs,
+      probeExec: { run: () => Promise.reject(Object.assign(new Error("private-output"), { code: "ENOENT" })), describeFailure: () => ({ ...described, noSuchProgram: false }) },
+    });
+  }
+
+  it("a runtime that is not available is reported in the describer's words (workspaces-ca02.8)", async () => {
+    const result = await describedPreflight({ detail: "described-detail", executableMissing: false }).check(validSpec());
+    expect(result.ready).toBe(false);
+    expect(result.errors.find((e) => e.includes("claude-code"))).toContain("--version failed: described-detail)");
+    expect(result.errors.join("\n")).not.toContain("private-output");
+  });
+
+  it("the Pi notice says not found only when the describer says the executable is missing (workspaces-ca02.8)", async () => {
+    const pi = validSpec({ nodes: [{ id: "worker", runtime: "pi", cwd: "/" }] });
+    const missing = await describedPreflight({ detail: "described-detail", executableMissing: true }).check(pi);
+    expect(missing.warnings.join("\n")).toContain("Pi was not found on the daemon's PATH ('pi --version': described-detail)");
+    const present = await describedPreflight({ detail: "ENOENT", executableMissing: false }).check(pi);
+    expect(present.warnings.join("\n")).toContain("Pi version unknown ('pi --version' failed: ENOENT)");
   });
 
   it("reports old Pi versions in legacy preflight without blocking", async () => {
@@ -313,7 +337,7 @@ describe("Rebooted rig preflight", () => {
   it("uses the host's Codex home in profile failure guidance", async () => {
     const files: Record<string, string> = { [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl") };
     const rigSpecYaml = makeRigYaml({ pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "codex", cwd: ".", codexConfigProfile: "private-profile" }], edges: [] }] });
-    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment({ environment: { CODEX_HOME: "/host-selected-codex" } }), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files), exec: () => Promise.reject(new Error("invalid")) });
+    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment({ environment: { CODEX_HOME: "/host-selected-codex" } }), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files), probeExec: nodeRuntimeProbeExec(() => Promise.reject(new Error("invalid"))) });
     expect(result.ready).toBe(false);
     expect(result.errors.join("\n")).toContain("/host-selected-codex/private-profile.config.toml");
   });

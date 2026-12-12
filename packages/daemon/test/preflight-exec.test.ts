@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { runtimeProbeFailure, runtimeVersionProbeCwd } from "../src/adapters/preflight-exec.js";
 import { verifyPiRuntimeAvailable } from "../src/domain/rigspec-preflight.js";
 import type { RigSpec } from "../src/domain/types.js";
+import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 interface PreflightCheckResult {
   ready: boolean;
@@ -60,7 +61,7 @@ describe("runtime version preflight cwd", () => {
     const warnings: string[] = [];
     const exec = vi.fn().mockResolvedValue(output);
     const spec = { pods: [{ members: [{ runtime: "pi" }] }] } as RigSpec;
-    expect(await verifyPiRuntimeAvailable(spec, exec, warnings)).toEqual([]);
+    expect(await verifyPiRuntimeAvailable(spec, nodeRuntimeProbeExec(exec), warnings)).toEqual([]);
     expect(warnings.join("\n")).toContain("older than OpenRig's tested baseline");
     expect(warnings.join("\n")).toContain("npm install -g @earendil-works/pi-coding-agent");
     expect(exec.mock.calls).toEqual([["pi --version"]]);
@@ -70,11 +71,11 @@ describe("runtime version preflight cwd", () => {
     const warnings: string[] = [];
     const exec = vi.fn().mockRejectedValue(Object.assign(new Error("private-output"), { code: "ETIMEDOUT" }));
     const spec = { pods: [{ members: [{ runtime: "pi" }] }] } as RigSpec;
-    expect(await verifyPiRuntimeAvailable(spec, exec, warnings)).toEqual([]);
+    expect(await verifyPiRuntimeAvailable(spec, nodeRuntimeProbeExec(exec), warnings)).toEqual([]);
     expect(warnings.join("\n")).toContain("version unknown");
     expect(warnings.join("\n")).not.toContain("private-output");
     exec.mockClear();
-    expect(await verifyPiRuntimeAvailable({ pods: [{ members: [{ runtime: "omp" }] }] } as RigSpec, exec, [])).toEqual([]);
+    expect(await verifyPiRuntimeAvailable({ pods: [{ members: [{ runtime: "omp" }] }] } as RigSpec, nodeRuntimeProbeExec(exec), [])).toEqual([]);
     expect(exec).not.toHaveBeenCalled();
   });
 
@@ -89,7 +90,7 @@ describe("runtime version preflight cwd", () => {
     expect(runtimeVersionProbeCwd("codex -p fixture mcp list")).toBeUndefined();
     const exec = vi.fn().mockResolvedValue("synthetic");
     const spec = { pods: [{ members: [{ runtime: "pi" }] }] } as RigSpec;
-    expect(await verifyPiRuntimeAvailable(spec, exec)).toEqual([]);
+    expect(await verifyPiRuntimeAvailable(spec, nodeRuntimeProbeExec(exec))).toEqual([]);
     expect(exec.mock.calls).toEqual([["pi --version"]]);
   });
 
@@ -156,7 +157,7 @@ describe("runtime version preflight cwd", () => {
     expect(detail).toBe("exit status 1; working-directory lookup failed");
     const spec = { pods: [{ members: [{ runtime: "pi" }] }] } as RigSpec;
     const warnings: string[] = [];
-    const errors = await verifyPiRuntimeAvailable(spec, () => Promise.reject(failure), warnings);
+    const errors = await verifyPiRuntimeAvailable(spec, nodeRuntimeProbeExec(() => Promise.reject(failure)), warnings);
     expect(errors).toEqual([]);
     expect(warnings[0]).toContain(detail);
     expect(warnings[0]).toContain("launch continues");

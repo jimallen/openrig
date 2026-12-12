@@ -198,6 +198,7 @@ import { lexicalAgentFs } from "./lexical-agent-fs.js";
 import { openSettingsStore } from "../../src/adapters/node-settings-file.js";
 import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
+import { nodeRuntimeProbeExec } from "../../src/adapters/node-runtime-probe-failure.js";
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
@@ -468,7 +469,7 @@ export function createTestApp(
   const composedRigSpecExporter = composeRigSpecExporter(composedRigRepo, { sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, podRepo });
   const rigSpecExporter = composedRigSpecExporter.service;
   const exec: ExecFn = () => Promise.resolve("");
-  const composedRigSpecPreflight = composeRigSpecPreflight(composedRigRepo, { tmuxAdapter: tmux, host: hostOfAdapter(tmux), cwdFs: nodeCwdFs, exec: exec });
+  const composedRigSpecPreflight = composeRigSpecPreflight(composedRigRepo, { tmuxAdapter: tmux, host: hostOfAdapter(tmux), cwdFs: nodeCwdFs, probeExec: nodeRuntimeProbeExec(exec) });
   const rigSpecPreflight = composedRigSpecPreflight.service;
   const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), composedRigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, preflight: composedRigSpecPreflight });
 
@@ -520,7 +521,7 @@ export function createTestApp(
 
   // Resolve the OpenRig home at each call so tests can point bundle routing at a scratch folder.
   const bootstrapHost = { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() };
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), projectRigFiles: nodeProjectRigFiles, preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), projectRigFiles: nodeProjectRigFiles, preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: bootstrapHost, settings: openSettingsStore(),
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, { ...bundleIo, settings: openSettingsStore(), host: bootstrapHost, fileIo: createNodeFileIo() }),
     inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,

@@ -28,4 +28,4 @@ export const execPreflightCommand: ExecFn = async (cmd) => {
   return stdout;
 };
 
-export { runtimeProbeFailure } from "../domain/runtime-probe-failure.js";
+export { runtimeProbeFailure } from "./node-runtime-probe-failure.js";

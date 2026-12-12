@@ -12,6 +12,7 @@ import { flatSpecProjectRigError, unprojectedProjectRigError } from "../domain/p
 import { RigNotFoundError } from "../domain/errors.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
+import { nodeRuntimeProbeExec } from "../adapters/node-runtime-probe-failure.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
 import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
@@ -291,7 +292,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       skillsRoot: podInstantiator.resolveSkillsRoot?.(),
       ...podInstantiator.catalogJudge?.(),
       hostSelector: podInstantiator.resolveSpecHostSelector?.(),
-      exec,
+      probeExec: nodeRuntimeProbeExec(exec),
       ...(includeFootprints ? { includeFootprints: true } : {}),
       probeSeatRuntime: podInstantiator["deps"]?.probeSeatRuntime,
     });
