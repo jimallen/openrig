@@ -1,5 +1,6 @@
 // workspaces-dsco: the macOS reader of a running Codex's cwd, Codex home and executable, on fixture lsof and ps output (the shapes named in
-// darwin-process-facts.ts). Every unread or ambiguous value refuses (null); a home holding a space is refused, never cut short.
+// darwin-process-facts.ts). Every unread or ambiguous value refuses (null); a home holding a space refuses within the
+// bound the adapter's header names (its residuals are named there).
 import { describe, expect, it } from "vitest";
 import { parseDarwinEnvironment, readDarwinProcessFacts, type DarwinProcessFactsIo } from "../src/adapters/darwin-process-facts.js";
 import { defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
@@ -42,6 +43,13 @@ describe("workspaces-dsco: a running Codex's facts on macOS", () => {
     expect(await readDarwinProcessFacts(PID, io({ exe: null }))).toMatchObject({ cwd: "/Users/jim/work", exe: null });
   });
 
+  it("reads CODEX_HOME and HOME followed by upper-case names, underscores and digits included, and by the end", async () => {
+    const environment = ok(`${COMMAND} HOME=/Users/jim __CF_USER_TEXT_ENCODING=0x1F5 CODEX_HOME=/Users/jim/.codex\n`);
+    expect(await readDarwinProcessFacts(PID, io({ environment }))).toMatchObject({ env: { HOME: "/Users/jim", CODEX_HOME: "/Users/jim/.codex" } });
+    const keyed = ok(`${COMMAND} HOME=/Users/jim OPENAI_API_KEY=sk X9_Y=1 CODEX_HOME=/Users/jim/.codex\n`);
+    expect(await readDarwinProcessFacts(PID, io({ environment: keyed }))).toMatchObject({ apiKeyEnvNames: ["OPENAI_API_KEY"] });
+  });
+
   it("reads a value of another variable that holds a space without touching CODEX_HOME or HOME", async () => {
     const environment = ok(`${COMMAND} PS1=a b c HOME=/Users/jim CODEX_HOME=/Users/jim/.codex\n`);
     expect(await readDarwinProcessFacts(PID, io({ environment }))).toMatchObject({ env: { HOME: "/Users/jim", CODEX_HOME: "/Users/jim/.codex" } });
@@ -51,6 +59,11 @@ describe("workspaces-dsco: a running Codex's facts on macOS", () => {
     ["HOME holds a space (a macOS home folder can)", { environment: ok(`${COMMAND} HOME=/Users/Jim Allen CODEX_HOME=/Users/x/.codex\n`) }],
     ["CODEX_HOME holds a space", { environment: ok(`${COMMAND} HOME=/Users/jim CODEX_HOME=/Users/jim/My Seats/codex\n`) }],
     ["CODEX_HOME holds a space and ends the environment", { environment: ok(`${COMMAND} HOME=/Users/jim CODEX_HOME=/Volumes/Seat Disk/codex\n`) }],
+    // verify-sec F1: a space followed by an entry-shaped word of another case; each read cut short before the bound.
+    ["CODEX_HOME holds a space followed by a lower-case entry-shaped word", { environment: ok(`${COMMAND} HOME=/Users/jim CODEX_HOME=/Users/jim/codex home=2\n`) }],
+    ["HOME holds a space followed by a lower-case entry-shaped word", { environment: ok(`${COMMAND} HOME=/Users/jim/My a=b CODEX_HOME=/Users/x/.codex\n`) }],
+    ["CODEX_HOME holds a space followed by an entry-shaped word with more after it, ending the environment", { environment: ok(`${COMMAND} HOME=/Users/jim CODEX_HOME=/Volumes/Seat x=1/codex\n`) }],
+    ["an API-key value holds a space followed by a mixed-case entry-shaped word", { environment: ok(`${COMMAND} HOME=/Users/jim OPENAI_API_KEY=sk Xy=1\n`) }],
     ["an API-key value holds a space", { environment: ok(`${COMMAND} HOME=/Users/jim OPENAI_API_KEY=sk x\n`) }],
     ["a name appears twice", { environment: ok(`${COMMAND} HOME=/Users/jim HOME=/Users/other\n`) }],
     ["the command line is not an exact prefix (a pid reused between the two reads)", { command: ok("codex resume aaa\n"), environment: ok("codex resume bbb HOME=/Users/jim\n") }],
