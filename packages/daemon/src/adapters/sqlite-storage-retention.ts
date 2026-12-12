@@ -12,6 +12,10 @@ import {
   NON_ACTIVITY_EPHEMERAL_EVENT_TYPES,
   type RetentionCutoffPlan,
 } from "../domain/retention/retention-policy.js";
+import {
+  shouldPruneWatchdogHistoryGeneral,
+  shouldPruneWatchdogQuietSkip,
+} from "../domain/retention/watchdog-history-retention.js";
 import type {
   LanePrunableCount,
   RetentionArchiveBatchResult,
@@ -279,8 +283,8 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       .prepare(
         "SELECT evaluated_at FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at DESC LIMIT 1 OFFSET ?",
       )
-      .get(jobId, keepPerJob - 1) as { evaluated_at: string } | undefined;
-    if (!kth) return null;
+      .get(jobId, keepPerJob - 1) as { evaluated_at: unknown } | undefined;
+    if (!kth || typeof kth.evaluated_at !== "string") return null;
     return kth.evaluated_at < cutoffIso ? kth.evaluated_at : cutoffIso;
   }
 
@@ -432,43 +436,57 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     let firstSeen: string | null = null;
     let lastSeen: string | null = null;
     const hasAuditedCols = this.hasWatchdogQuietSkipColumns();
-    const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
-    const stmt = hasAuditedCols
-      ? this.db.prepare(
-        `SELECT count(*) AS c, min(rowid) AS first_id, max(rowid) AS last_id,
-                min(evaluated_at) AS first_seen, max(evaluated_at) AS last_seen
-           FROM watchdog_history
-          WHERE job_id = ?
-            AND evaluated_at < ?
-            AND (
-              evaluated_at < ?
-              OR (
-                (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-                AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0
-              )
-            )`,
-      )
-      : this.db.prepare(
+    if (!hasAuditedCols) {
+      const legacyStmt = this.db.prepare(
         `SELECT count(*) AS c, min(rowid) AS first_id, max(rowid) AS last_id,
                 min(evaluated_at) AS first_seen, max(evaluated_at) AS last_seen
            FROM watchdog_history
           WHERE job_id = ? AND evaluated_at < ?`,
       );
+      for (const jobId of this.distinctWatchdogJobIds()) {
+        const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
+        if (bound === null) continue;
+        const row = legacyStmt.get(jobId, bound) as {
+          c: number; first_id: number | null; last_id: number | null; first_seen: string | null; last_seen: string | null;
+        };
+        if (row.c === 0) continue;
+        prunable += row.c;
+        firstId = minNum(firstId, row.first_id);
+        lastId = maxNum(lastId, row.last_id);
+        firstSeen = minStr(firstSeen, row.first_seen);
+        lastSeen = maxStr(lastSeen, row.last_seen);
+      }
+      return { total, prunable, firstId, lastId, firstSeen, lastSeen };
+    }
+
+    // Stream aged candidates per job via idx_watchdog_history_job_recent (zero TEMP B-TREE, no full-table load);
+    // the domain decides which rows are prunable vs audited/unreadable evidence (workspaces-43k2.4.9).
+    const candidateStmt = this.db.prepare(
+      `SELECT rowid AS rid, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE job_id = ? AND evaluated_at < ?`,
+    );
     for (const jobId of this.distinctWatchdogJobIds()) {
       const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
       if (bound === null) continue;
-      const auditedBound = hasAuditedCols
-        ? (this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob) ?? "")
-        : "";
-      const row = (hasAuditedCols ? stmt.get(jobId, bound, auditedBound, auditedJson) : stmt.get(jobId, bound)) as {
-        c: number; first_id: number | null; last_id: number | null; first_seen: string | null; last_seen: string | null;
-      };
-      if (row.c === 0) continue;
-      prunable += row.c;
-      firstId = minNum(firstId, row.first_id);
-      lastId = maxNum(lastId, row.last_id);
-      firstSeen = minStr(firstSeen, row.first_seen);
-      lastSeen = maxStr(lastSeen, row.last_seen);
+      const auditedBound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob);
+      for (const row of candidateStmt.iterate(jobId, bound) as Iterable<{
+        rid: number; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
+      }>) {
+        if (!shouldPruneWatchdogHistoryGeneral({
+          row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
+          generalBoundIso: bound,
+          auditedBoundIso: auditedBound,
+          policy: plan.policy,
+        })) continue;
+        prunable += 1;
+        firstId = minNum(firstId, row.rid);
+        lastId = maxNum(lastId, row.rid);
+        if (typeof row.evaluated_at === "string") {
+          firstSeen = minStr(firstSeen, row.evaluated_at);
+          lastSeen = maxStr(lastSeen, row.evaluated_at);
+        }
+      }
     }
     return { total, prunable, firstId, lastId, firstSeen, lastSeen };
   }
@@ -478,31 +496,38 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     const { total } = this.db
       .prepare("SELECT count(*) AS total FROM watchdog_history WHERE outcome = 'skipped'")
       .get() as { total: number };
-    const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
     const jobBounds = new Map<string, string | null>();
     for (const jobId of this.distinctWatchdogJobIds()) {
       jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
+    // Stream aged skipped candidates via idx_watchdog_history_outcome_recent; domain decides keep/prune.
     const stmt = this.db.prepare(
-      `SELECT rowid AS rid, job_id, evaluated_at FROM watchdog_history
-        WHERE outcome = 'skipped'
-          AND evaluated_at < ?
-          AND (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-          AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0`,
+      `SELECT rowid AS rid, job_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE outcome = 'skipped' AND evaluated_at < ?`,
     );
     let prunable = 0;
     let firstId: number | null = null;
     let lastId: number | null = null;
     let firstSeen: string | null = null;
     let lastSeen: string | null = null;
-    for (const row of stmt.iterate(plan.watchdogQuietSkipCutoffIso, auditedJson) as Iterable<{ rid: number; job_id: string; evaluated_at: string }>) {
+    for (const row of stmt.iterate(plan.watchdogQuietSkipCutoffIso) as Iterable<{
+      rid: number; job_id: string; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
+    }>) {
       const bound = jobBounds.get(row.job_id) ?? null;
-      if (bound === null || !(row.evaluated_at < bound)) continue;
+      if (bound === null) continue;
+      if (!shouldPruneWatchdogQuietSkip({
+        row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
+        quietSkipBoundIso: bound,
+        policy: plan.policy,
+      })) continue;
       prunable += 1;
       firstId = minNum(firstId, row.rid);
       lastId = maxNum(lastId, row.rid);
-      firstSeen = minStr(firstSeen, row.evaluated_at);
-      lastSeen = maxStr(lastSeen, row.evaluated_at);
+      if (typeof row.evaluated_at === "string") {
+        firstSeen = minStr(firstSeen, row.evaluated_at);
+        lastSeen = maxStr(lastSeen, row.evaluated_at);
+      }
     }
     return { total, prunable, firstId, lastId, firstSeen, lastSeen };
   }
@@ -629,28 +654,11 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
 
   pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     if (!this.hasTable("watchdog_history")) return { deletedRows: 0 };
-    let remaining = plan.policy.batchSize;
-    let deletedRows = 0;
     const hasAuditedCols = this.hasWatchdogQuietSkipColumns();
-    const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
-    const delStmt = hasAuditedCols
-      ? this.db.prepare(
-        `DELETE FROM watchdog_history
-          WHERE history_id IN (
-            SELECT history_id FROM watchdog_history
-             WHERE job_id = ?
-               AND evaluated_at < ?
-               AND (
-                 evaluated_at < ?
-                 OR (
-                   (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-                   AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0
-                 )
-               )
-             LIMIT ?
-          )`,
-      )
-      : this.db.prepare(
+    if (!hasAuditedCols) {
+      let remaining = plan.policy.batchSize;
+      let deletedRows = 0;
+      const legacyDel = this.db.prepare(
         `DELETE FROM watchdog_history
           WHERE history_id IN (
             SELECT history_id FROM watchdog_history
@@ -658,42 +666,75 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
              LIMIT ?
           )`,
       );
+      for (const jobId of this.distinctWatchdogJobIds()) {
+        if (remaining <= 0) break;
+        const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
+        if (bound === null) continue;
+        const changes = legacyDel.run(jobId, bound, remaining).changes;
+        deletedRows += changes;
+        remaining -= changes;
+      }
+      return { deletedRows };
+    }
+
+    const selectStmt = this.db.prepare(
+      `SELECT history_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE job_id = ? AND evaluated_at < ?`,
+    );
+    const ids: string[] = [];
     for (const jobId of this.distinctWatchdogJobIds()) {
-      if (remaining <= 0) break;
+      if (ids.length >= plan.policy.batchSize) break;
       const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
       if (bound === null) continue;
-      const auditedBound = hasAuditedCols
-        ? (this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob) ?? "")
-        : "";
-      const changes = (hasAuditedCols
-        ? delStmt.run(jobId, bound, auditedBound, auditedJson, remaining)
-        : delStmt.run(jobId, bound, remaining)).changes;
-      deletedRows += changes;
-      remaining -= changes;
+      const auditedBound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob);
+      for (const row of selectStmt.iterate(jobId, bound) as Iterable<{
+        history_id: string; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
+      }>) {
+        if (!shouldPruneWatchdogHistoryGeneral({
+          row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
+          generalBoundIso: bound,
+          auditedBoundIso: auditedBound,
+          policy: plan.policy,
+        })) continue;
+        ids.push(row.history_id);
+        if (ids.length >= plan.policy.batchSize) break;
+      }
     }
-    return { deletedRows };
+    if (ids.length === 0) return { deletedRows: 0 };
+    const delStmt = this.db.prepare("DELETE FROM watchdog_history WHERE history_id = ?");
+    const runTx = this.db.transaction((batch: readonly string[]): number => {
+      let n = 0;
+      for (const id of batch) n += delStmt.run(id).changes;
+      return n;
+    });
+    return { deletedRows: runTx(ids) };
   }
 
   pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
     if (!this.hasWatchdogQuietSkipColumns()) {
       return { deletedRows: 0 };
     }
-    const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
     const jobBounds = new Map<string, string | null>();
     for (const jobId of this.distinctWatchdogJobIds()) {
       jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
     const selectStmt = this.db.prepare(
-      `SELECT history_id, job_id, evaluated_at FROM watchdog_history
-        WHERE outcome = 'skipped'
-          AND evaluated_at < ?
-          AND (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-          AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0`,
+      `SELECT history_id, job_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE outcome = 'skipped' AND evaluated_at < ?`,
     );
     const ids: string[] = [];
-    for (const row of selectStmt.iterate(plan.watchdogQuietSkipCutoffIso, auditedJson) as Iterable<{ history_id: string; job_id: string; evaluated_at: string }>) {
+    for (const row of selectStmt.iterate(plan.watchdogQuietSkipCutoffIso) as Iterable<{
+      history_id: string; job_id: string; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
+    }>) {
       const bound = jobBounds.get(row.job_id) ?? null;
-      if (bound === null || !(row.evaluated_at < bound)) continue;
+      if (bound === null) continue;
+      if (!shouldPruneWatchdogQuietSkip({
+        row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
+        quietSkipBoundIso: bound,
+        policy: plan.policy,
+      })) continue;
       ids.push(row.history_id);
       if (ids.length >= plan.policy.batchSize) break;
     }

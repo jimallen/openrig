@@ -297,7 +297,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
-  it("guards json_extract(evaluation_notes) with json_valid so damaged notes never abort dry-run or sweep (workspaces-oxsk)", async () => {
+  it("fails closed on unreadable evaluation_notes (corrupt JSON, non-object JSON, non-array newlyBlind) and unreadable skip_reason/evaluated_at without aborting dry-run or sweep (workspaces-oxsk / workspaces-43k2.4.9)", async () => {
     const db = migratedDb();
     try {
       db.prepare(
@@ -307,13 +307,28 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
       );
       const age3d = "2031-03-01T22:00:00.000Z"; // >1d general cutoff, <8d audited floor
-      const fresh = "2031-03-04T21:00:00.000Z"; // <24h old: fills the 50/job quiet-skip floor so quiet-skip dryRun exercises the damaged 3d row too
+      const age15d = "2031-02-17T22:00:00.000Z"; // >14d general cutoff AND >8d audited floor
+      const fresh = "2031-03-04T21:00:00.000Z"; // <24h old: fills the 50/job quiet-skip floor so quiet-skip dryRun exercises every aged row too
       db.transaction(() => {
         for (let i = 0; i < 50; i++) {
           ins.run(`h-fresh-${String(i).padStart(2, "0")}`, fresh, "all-parked-owners-deferred", null);
         }
+        // Valid ordinary rows (null notes & empty newlyBlind): MUST still be pruned.
+        ins.run("h-valid-ordinary-null-3d", age3d, "all-parked-owners-deferred", null);
+        ins.run("h-valid-ordinary-empty-3d", age3d, "all-parked-owners-deferred", JSON.stringify({ newlyBlind: [] }));
+        // Unreadable evaluation_notes (corrupt JSON at 3d & 15d, non-object JSON, non-array newlyBlind): MUST be kept (fail closed).
         ins.run("h-damaged-ordinary-3d", age3d, "all-parked-owners-deferred", "{not valid json");
+        ins.run("h-damaged-ordinary-15d", age15d, "all-parked-owners-deferred", "{not valid json");
         ins.run("h-damaged-audited-3d", age3d, "rsi_budget_brake", "{not valid json");
+        ins.run("h-non-object-notes-3d", age3d, "all-parked-owners-deferred", "[]");
+        ins.run("h-malformed-newly-blind-3d", age3d, "all-parked-owners-deferred", JSON.stringify({ newlyBlind: "corrupt" }));
+        // Unreadable skip_reason (blank string, non-text BLOB stored in TEXT column): MUST be kept (fail closed).
+        ins.run("h-blank-skip-reason-3d", age3d, "   ", null);
+        ins.run("h-blob-skip-reason-3d", age3d, Buffer.from("corrupt-skip"), null);
+        ins.run("h-blob-notes-3d", age3d, "all-parked-owners-deferred", Buffer.from("raw-bytes"));
+        // Unreadable evaluated_at (empty string compares < cutoff in raw SQL): MUST be kept (fail closed, agents-qwj3v).
+        ins.run("h-empty-evaluated-at", "", "all-parked-owners-deferred", null);
+        // Valid audited newlyBlind row: MUST be kept until audited cutoff.
         ins.run("h-valid-newly-blind-3d", age3d, "other_reason", JSON.stringify({ newlyBlind: [{ source: "s1", reason: "err" }] }));
       })();
 
@@ -321,20 +336,53 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const policy = RetentionPolicy.create({
         watchdogRetentionDays: 1,
         watchdogKeepPerJob: 0,
-        watchdogQuietSkipLaneEnabled: false,
+        watchdogQuietSkipLaneEnabled: true,
       });
 
-      // Neither dryRun (which also evaluates quiet-skips) nor runSweep may throw on malformed JSON notes.
+      // Neither dryRun nor runSweep may throw on malformed JSON/types, and ONLY the 2 valid ordinary rows are prunable.
       const dry = service.dryRun(policy, NOW);
-      expect(dry.counts.watchdogHistory.prunable).toBe(1);
-      expect(dry.counts.watchdogQuietSkips.prunable).toBe(1);
+      expect(dry.counts.watchdogHistory.prunable).toBe(2);
+      expect(dry.counts.watchdogQuietSkips.prunable).toBe(2);
 
       const summary = await service.runSweep(policy, NOW);
-      expect(summary.watchdogDeleted).toBe(1);
+      expect(summary.watchdogDeleted).toBe(2);
+      expect(summary.watchdogQuietSkipsDeleted).toBe(0);
 
-      // Damaged ordinary row was deleted at the 1d cutoff; audited skip reason (by reason alone) and valid newlyBlind survived.
-      const remainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(age3d) as Array<{ history_id: string }>).map((r) => r.history_id);
-      expect(remainingOld).toEqual(["h-damaged-audited-3d", "h-valid-newly-blind-3d"]);
+      // Every unreadable row (at 3d, 15d, and empty evaluated_at) plus valid newlyBlind survived; only the 2 valid ordinary rows were deleted.
+      const remainingNonFresh = (
+        db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at <> ? ORDER BY history_id").all(fresh) as Array<{ history_id: string }>
+      ).map((r) => r.history_id);
+      expect(remainingNonFresh).toEqual([
+        "h-blank-skip-reason-3d",
+        "h-blob-notes-3d",
+        "h-blob-skip-reason-3d",
+        "h-damaged-audited-3d",
+        "h-damaged-ordinary-15d",
+        "h-damaged-ordinary-3d",
+        "h-empty-evaluated-at",
+        "h-malformed-newly-blind-3d",
+        "h-non-object-notes-3d",
+        "h-valid-newly-blind-3d",
+      ]);
+
+      // Quiet-skip lane alone (14d general cutoff so 3d rows are ONLY eligible in the 24h quiet-skip lane):
+      // add one valid 3d ordinary quiet-skip and verify quiet-skip prunes ONLY that row while keeping every unreadable row.
+      ins.run("h-valid-qskip-only-3d", age3d, "all-parked-owners-deferred", null);
+      const quietOnlyPolicy = RetentionPolicy.create({
+        watchdogRetentionDays: 14,
+        watchdogKeepPerJob: 0,
+        watchdogQuietSkipLaneEnabled: true,
+      });
+      const dryQuiet = service.dryRun(quietOnlyPolicy, NOW);
+      expect(dryQuiet.counts.watchdogHistory.prunable).toBe(0);
+      expect(dryQuiet.counts.watchdogQuietSkips.prunable).toBe(1);
+      const quietSummary = await service.runSweep(quietOnlyPolicy, NOW);
+      expect(quietSummary.watchdogDeleted).toBe(0);
+      expect(quietSummary.watchdogQuietSkipsDeleted).toBe(1);
+      const remainingAfterQuiet = (
+        db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at <> ? ORDER BY history_id").all(fresh) as Array<{ history_id: string }>
+      ).map((r) => r.history_id);
+      expect(remainingAfterQuiet).toEqual(remainingNonFresh);
     } finally {
       db.close();
     }
@@ -699,6 +747,79 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       // Confirm only-seat@r1 survived keep-latest protection.
       const remainingSeats = (db.prepare("SELECT seat_session FROM usage_samples ORDER BY seat_session").all() as Array<{ seat_session: string }>).map((r) => r.seat_session);
       expect(remainingSeats).toEqual(["only-seat@r1", "two-rows@r1"]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("bounded pruning cost: streaming watchdog candidates over indexes never loads fresh rows (workspaces-43k2.4.9)", () => {
+    const db = migratedDb();
+    try {
+      db.prepare(
+        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')",
+      ).run();
+      const ins = db.prepare(
+        "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
+      );
+      const fresh = "2031-03-04T21:00:00.000Z";
+      const stale = "2031-01-01T00:00:00.000Z";
+      db.transaction(() => {
+        for (let i = 0; i < 5_000; i++) ins.run(`fresh-${i}`, fresh, "all-parked-owners-deferred", null);
+        for (let i = 0; i < 120; i++) ins.run(`stale-${i}`, stale, "all-parked-owners-deferred", null);
+        ins.run("corrupt-old", stale, "all-parked-owners-deferred", "{corrupt");
+      })();
+
+      // Count exact rows yielded from sqlite stmt.iterate() on watchdog_history candidate scans.
+      let iteratedRows = 0;
+      const origPrepare = db.prepare.bind(db);
+      const wrapCounting = <T extends object>(sql: string, stmt: T): T => {
+        if (/FROM watchdog_history/i.test(sql)) {
+          const origIterate = Reflect.get(stmt, "iterate") as ((...args: unknown[]) => IterableIterator<unknown>) | undefined;
+          if (typeof origIterate === "function") {
+            Reflect.set(stmt, "iterate", (...args: unknown[]) => {
+              const inner = origIterate.apply(stmt, args);
+              return (function* counting(): IterableIterator<unknown> {
+                try {
+                  for (const row of inner) {
+                    iteratedRows += 1;
+                    yield row;
+                  }
+                } finally {
+                  inner.return?.();
+                }
+              })();
+            });
+          }
+        }
+        return stmt;
+      };
+      db.prepare = (sql: string) => wrapCounting(sql, origPrepare(sql));
+
+      const adapter = new SqliteStorageRetentionAdapter(db);
+      const plan = planRetentionCutoffs(
+        RetentionPolicy.create({ watchdogRetentionDays: 14, watchdogKeepPerJob: 50, batchSize: 50, watchdogQuietSkipLaneEnabled: true }),
+        NOW,
+      );
+
+      // General batch of 50 out of 5,121 total rows: streams ONLY <= 51 stale rows (50 prunable + at most 1 corrupt), NEVER the 5,000 fresh rows.
+      iteratedRows = 0;
+      const generalBatch = adapter.pruneWatchdogHistoryBatch(plan);
+      expect(generalBatch.deletedRows).toBe(50);
+      expect(iteratedRows).toBeLessThanOrEqual(51);
+
+      // Quiet-skip batch of 50 out of remaining 5,071 rows: streams ONLY <= 51 stale rows, NEVER the 5,000 fresh rows.
+      iteratedRows = 0;
+      const quietBatch = adapter.pruneWatchdogQuietSkipsBatch(plan);
+      expect(quietBatch.deletedRows).toBe(50);
+      expect(iteratedRows).toBeLessThanOrEqual(51);
+
+      // Remaining prunable: 20 stale ordinary rows (corrupt-old survives).
+      iteratedRows = 0;
+      const counts = adapter.countPrunable(plan);
+      expect(counts.watchdogHistory.total).toBe(5_021);
+      expect(counts.watchdogHistory.prunable).toBe(20);
+      expect(counts.watchdogQuietSkips.prunable).toBe(20);
+      expect(iteratedRows).toBe(42); // 21 stale rows scanned in general + 21 in quiet-skip; 0 of 5,000 fresh rows scanned.
     } finally {
       db.close();
     }

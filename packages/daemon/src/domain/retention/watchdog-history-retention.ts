@@ -1,0 +1,113 @@
+import { storedInstantOf } from "../time-values.js";
+import type { RetentionPolicy } from "./retention-policy.js";
+
+/**
+ * Raw persisted evidence fields of one `watchdog_history` row as read by a retention adapter.
+ * Typed as `unknown` so SQLite's dynamic typing (blobs, numbers, corrupt JSON, malformed
+ * `newlyBlind` values, or malformed timestamps) reaches the domain rule unprojected and fails
+ * closed rather than being coerced into a prunable default (workspaces-43k2.4.9, agents-qwj3v).
+ */
+export interface WatchdogHistoryEvidenceRow {
+  readonly evaluatedAt: unknown;
+  readonly skipReason: unknown;
+  readonly evaluationNotes: unknown;
+}
+
+/**
+ * Domain retention classification of one `watchdog_history` row:
+ * - `"ordinary"`: readable row with neither an audited skip reason nor `newlyBlind` evidence.
+ * - `"audited"`: readable row carrying an audited skip reason or non-empty `newlyBlind` evidence;
+ *   protected from the 24h quiet-skip lane and retained in the general lane until `auditedBoundIso`.
+ * - `"unreadable"`: `skip_reason` or `evaluation_notes` (or its `newlyBlind` field) cannot be read;
+ *   fails closed and is never deleted by retention.
+ */
+export type WatchdogHistoryEvidenceClass = "ordinary" | "audited" | "unreadable";
+
+function classifySkipReason(
+  raw: unknown,
+  auditedSkipReasons: readonly string[],
+): WatchdogHistoryEvidenceClass {
+  if (raw === null || raw === undefined) return "ordinary";
+  if (typeof raw !== "string" || raw.trim().length === 0) return "unreadable";
+  return auditedSkipReasons.includes(raw) ? "audited" : "ordinary";
+}
+
+function classifyEvaluationNotes(raw: unknown): WatchdogHistoryEvidenceClass {
+  if (raw === null || raw === undefined) return "ordinary";
+  if (typeof raw !== "string") return "unreadable";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return "unreadable";
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return "unreadable";
+  }
+  const newlyBlind = (parsed as Record<string, unknown>)["newlyBlind"];
+  if (newlyBlind === undefined || newlyBlind === null) return "ordinary";
+  if (!Array.isArray(newlyBlind)) return "unreadable";
+  return newlyBlind.length > 0 ? "audited" : "ordinary";
+}
+
+/** Pure domain classification of whether a `watchdog_history` row carries audited or unreadable evidence. */
+export function classifyWatchdogHistoryEvidence(
+  row: Pick<WatchdogHistoryEvidenceRow, "skipReason" | "evaluationNotes">,
+  auditedSkipReasons: readonly string[],
+): WatchdogHistoryEvidenceClass {
+  const skipClass = classifySkipReason(row.skipReason, auditedSkipReasons);
+  if (skipClass === "unreadable") return "unreadable";
+  const notesClass = classifyEvaluationNotes(row.evaluationNotes);
+  if (notesClass === "unreadable") return "unreadable";
+  if (skipClass === "audited" || notesClass === "audited") return "audited";
+  return "ordinary";
+}
+
+export interface WatchdogGeneralRetentionDecisionInput {
+  readonly row: WatchdogHistoryEvidenceRow;
+  readonly generalBoundIso: string;
+  readonly auditedBoundIso: string | null;
+  readonly policy: Pick<RetentionPolicy, "watchdogAuditedSkipReasons">;
+}
+
+/**
+ * Pure domain decision for the general `watchdog_history` retention lane.
+ * - Unreadable `evaluatedAt`, `skipReason`, or `evaluationNotes` ALWAYS keeps the row (fail closed).
+ * - Audited rows survive until strictly older than `auditedBoundIso`.
+ * - Ordinary rows are prunable when strictly older than `generalBoundIso`.
+ */
+export function shouldPruneWatchdogHistoryGeneral(input: WatchdogGeneralRetentionDecisionInput): boolean {
+  const { row, generalBoundIso, auditedBoundIso, policy } = input;
+  const evaluatedAt = typeof row.evaluatedAt === "string" ? storedInstantOf(row.evaluatedAt) : null;
+  const generalBound = storedInstantOf(generalBoundIso);
+  if (evaluatedAt === null || generalBound === null) return false;
+  if (!(evaluatedAt < generalBound)) return false;
+
+  const evidence = classifyWatchdogHistoryEvidence(row, policy.watchdogAuditedSkipReasons);
+  if (evidence === "unreadable") return false;
+  if (evidence === "audited") {
+    const auditedBound = auditedBoundIso !== null ? storedInstantOf(auditedBoundIso) : null;
+    return auditedBound !== null && evaluatedAt < auditedBound;
+  }
+  return true;
+}
+
+export interface WatchdogQuietSkipRetentionDecisionInput {
+  readonly row: WatchdogHistoryEvidenceRow;
+  readonly quietSkipBoundIso: string;
+  readonly policy: Pick<RetentionPolicy, "watchdogAuditedSkipReasons">;
+}
+
+/**
+ * Pure domain decision for the 24h `watchdog_history` quiet-skip retention lane.
+ * - Only readable `"ordinary"` rows strictly older than `quietSkipBoundIso` are prunable.
+ * - Audited and unreadable rows ALWAYS stay out of the quiet-skip lane (fail closed).
+ */
+export function shouldPruneWatchdogQuietSkip(input: WatchdogQuietSkipRetentionDecisionInput): boolean {
+  const { row, quietSkipBoundIso, policy } = input;
+  const evaluatedAt = typeof row.evaluatedAt === "string" ? storedInstantOf(row.evaluatedAt) : null;
+  const quietSkipBound = storedInstantOf(quietSkipBoundIso);
+  if (evaluatedAt === null || quietSkipBound === null) return false;
+  if (!(evaluatedAt < quietSkipBound)) return false;
+  return classifyWatchdogHistoryEvidence(row, policy.watchdogAuditedSkipReasons) === "ordinary";
+}
