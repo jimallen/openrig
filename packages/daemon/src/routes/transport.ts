@@ -1,7 +1,7 @@
 import os from "node:os";
 import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
+import { interactionWaitRefusal, type SessionTransport, type TargetSpec } from "../domain/session-transport.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
@@ -143,14 +143,9 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
     const keyRead = replaceKeyFromBody(body.replaceKey);
     if ("refusal" in keyRead) return c.json(keyRead.refusal, 400);
-    // OPR.0.4.1.10 — the danger override and wait mode are contradictory; reject before transport.
-    if (body.dangerouslyInteract && body.waitForIdleMs !== undefined) {
-      return c.json({
-        ok: false,
-        reason: "invalid_dangerously_interact",
-        error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent.",
-      }, 400);
-    }
+    // Keep the existing refusal precedence; the domain enforces the same rule for every caller.
+    const optionRefusal = interactionWaitRefusal(body);
+    if (optionRefusal) return c.json(optionRefusal, 400);
     // The override must carry a reason for the audit record.
     if (body.dangerouslyInteract && (!body.reason || body.reason.trim().length === 0)) {
       return c.json({
@@ -508,6 +503,10 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       nonSeatEnvelope,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
+
+    const optionRefusal = result.total === 0 && result.results.length === 1 && result.results[0]?.reason === "invalid_dangerously_interact"
+      ? result.results[0] : undefined;
+    if (optionRefusal) return c.json({ ok: false, reason: optionRefusal.reason, error: optionRefusal.error }, 400);
 
     // A3b (P22): one row per RESOLVED recipient, committed and settled inside transport.send, so a partial fan-out records the truth per
     // recipient.

@@ -61,6 +61,38 @@ describe("SessionTransport.broadcast", () => {
   const ok = (sessionName: string): SendResult => ({ ok: true, sessionName });
   const sessions = (n: number) => Array.from({ length: n }, (_, i) => seat(i + 1));
 
+  it("refuses contradictory interaction and wait options before resolving a broadcast", async () => {
+    const resolve = vi.spyOn(transport, "resolveSessions");
+    const send = vi.spyOn(transport, "send");
+    const result = await transport.broadcast({ sessions: sessions(2) }, "hello", { dangerouslyInteract: true, reason: "test", waitForIdleMs: 1000 });
+    expect(result).toMatchObject({ total: 0, sent: 0, failed: 1, results: [{ ok: false, reason: "invalid_dangerously_interact", error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent." }] });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("refuses the same options even for an empty target list or zero wait", async () => {
+    const resolve = vi.spyOn(transport, "resolveSessions");
+    const result = await transport.broadcast({ sessions: [] }, "hello", { dangerouslyInteract: true, waitForIdleMs: 0 });
+    expect(result).toMatchObject({ total: 0, sent: 0, failed: 1, results: [{ ok: false, reason: "invalid_dangerously_interact" }] });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("refuses contradictory interaction and wait options on a direct send", async () => {
+    const result = await transport.send(seat(1), "hello", { dangerouslyInteract: true, reason: "test", waitForIdleMs: 1000 });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "invalid_dangerously_interact", error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent." });
+  });
+
+  it.each([
+    { dangerouslyInteract: true, reason: "test" },
+    { waitForIdleMs: 1000 },
+    { dangerouslyInteract: false, waitForIdleMs: 1000 },
+  ])("still fans out when only one option is active: %o", async (opts) => {
+    const send = vi.spyOn(transport, "send").mockImplementation((name) => Promise.resolve(ok(name)));
+    const result = await transport.broadcast({ sessions: sessions(2) }, "hello", opts);
+    expect(result).toMatchObject({ total: 2, sent: 2, failed: 0 });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it("runs at most eight sends at once, and really overlaps them (20 seats: a ceiling of exactly 8)", async () => {
     let inFlight = 0; let peak = 0;
     vi.spyOn(transport, "send").mockImplementation(async (name) => {

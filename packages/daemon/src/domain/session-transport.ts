@@ -1223,6 +1223,13 @@ export interface SendOpts {
   expectedStagedLineCount?: number | undefined;
 }
 
+/** Prompt interaction cannot simultaneously wait for an idle prompt. */
+export function interactionWaitRefusal(opts?: Pick<SendOpts, "dangerouslyInteract" | "waitForIdleMs">): { ok: false; reason: "invalid_dangerously_interact"; error: string } | null {
+  return opts?.dangerouslyInteract && opts.waitForIdleMs !== undefined
+    ? { ok: false, reason: "invalid_dangerously_interact", error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent." }
+    : null;
+}
+
 /** The reason this attempt may reach a transport. The fallback's authority
  * is the native sweeper's failed/native_unconfirmed transition. */
 type AttemptAuthority =
@@ -1835,6 +1842,8 @@ export class SessionTransport {
    * with its pending record, which the sweep settles and `rig health` lists. A row that cannot be committed refuses the send.
    */
   async send(sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
+    const optionRefusal = interactionWaitRefusal(opts);
+    if (optionRefusal) return { ...optionRefusal, sessionName, sent: false };
     // OF-148: before any wait, hold or retention. `--dangerously-interact` is exempt here only because it may turn out to
     // send unbracketed key input; sendUnguarded refuses again at the bracketed delivery if it did not.
     if (!opts?.dangerouslyInteract && containsPasteTerminator(text)) return pasteTerminatorRefusal(sessionName);
@@ -3623,6 +3632,8 @@ export class SessionTransport {
   }
 
   async broadcast(target: TargetSpec, text: string, opts?: BroadcastOpts): Promise<BroadcastResult> {
+    const optionRefusal = interactionWaitRefusal(opts);
+    if (optionRefusal) return { total: 0, sent: 0, failed: 1, results: [{ ...optionRefusal, sessionName: "", sent: false }] };
     // Explicit lists remain all-or-nothing at resolution. Report every unavailable
     // name, including one after another resolution failure, before sending anything.
     if ("sessions" in target) {

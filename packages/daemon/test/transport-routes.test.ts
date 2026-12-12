@@ -707,7 +707,35 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "x", dangerouslyInteract: true, reason: "y", waitForIdleMs: 1000 }),
     });
     expect(res.status).toBe(400);
-    expect(((await res.json()) as TransportJson).reason).toBe("invalid_dangerously_interact");
+    expect(await res.json()).toMatchObject({ ok: false, reason: "invalid_dangerously_interact", error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent." });
+  });
+
+  it("keeps the interaction/wait refusal ahead of missing reason and invalid wait", async () => {
+    seedRig();
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() });
+    const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session: "dev-impl@my-rig", text: "x", dangerouslyInteract: true, force: true, waitForIdleMs: 0 }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ ok: false, reason: "invalid_dangerously_interact", error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent." });
+  });
+
+  it("POST /broadcast refuses contradictory interaction and wait options before delivery", async () => {
+    seedRig();
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux({ sendText, sendKeys }) });
+    const app = createApp({ sessionTransport: transport });
+    const res = await app.request("/api/transport/broadcast", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessions: ["dev-impl@my-rig", "dev-qa@my-rig"], text: "x", dangerouslyInteract: true, reason: "y", waitForIdleMs: 1000 }),
+    });
+    const body = await res.json() as TransportJson;
+    expect(res.status).toBe(400);
+    expect(body).toMatchObject({ ok: false, reason: "invalid_dangerously_interact", error: "--dangerously-interact cannot be combined with --wait-for-idle. No text was sent." });
+    expect(sendText).not.toHaveBeenCalled();
+    expect(sendKeys).not.toHaveBeenCalled();
   });
 
   it("POST /send rejects --dangerously-interact without a reason with 400", async () => {

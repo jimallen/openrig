@@ -19,6 +19,10 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - An agy seat can finish launch or continue when its loaded model footer includes `· AI Credits: <number>`. Draft detection and the checks for an unfinished startup remain in place.
 
+### Broadcast refuses contradictory interaction and wait options (workspaces-43k2.9)
+
+- A broadcast request that combines the interactive override and idle wait options is now refused before resolving recipients or sending input, just as a single send is. The same rule applies to direct transport callers.
+
 ### A stop that leaves sessions running records `rig.stop_partial`, not `rig.stopped` (workspaces-ac3z)
 
 - **Behaviour change (event log).** `rig down` (stop, not delete) used to record `rig.stopped` even when some of the rig's sessions could not be killed, so the log, replay and the activity feed said the rig had stopped while it was still running.
