@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import type { StatusDeps } from "../src/commands/status.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../../daemon/src/domain/pod-bundle-assembler.js";
 
-// The production wiring adds the guarded readers (readVendoredFile, readPersonaFile); this suite deliberately runs the
+// The production wiring adds the guarded readers (readVendoredFile with its resolveVendoredPath, readPersonaFile); this suite deliberately runs the
 // assembler on a plain filesystem, where it falls back to readFileBuffer / readFile (the type documents the fallback).
-const unguardedFsOps = (ops: Omit<PodAssemblerFsOps, "readVendoredFile" | "readPersonaFile">): PodAssemblerFsOps => ops as PodAssemblerFsOps;
+const unguardedFsOps = (ops: Omit<PodAssemblerFsOps, "readVendoredFile" | "resolveVendoredPath" | "readPersonaFile">): PodAssemblerFsOps => ops as PodAssemblerFsOps;
 import { parseGitHubBundleLink, selectGitHubBundleSource, prepareGitHubBundle, importGitHubBundle, bundleIdentityLines, bundleGit, authoredCompatibility } from "../src/lib/bundle-source.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
