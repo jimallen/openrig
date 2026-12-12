@@ -46,6 +46,23 @@ function makeMonitor(overrides?: Partial<ConstructorParameters<typeof ModelDiver
 }
 
 describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-census, row 20260825035200)", () => {
+  it("uses one population snapshot for all seats and orchestrator lookups in each poll", async () => {
+    const snapshot = vi.fn(() => ({
+      pinnedSeats: () => [SEAT, { ...SEAT, nodeId: mintNodeId("n2"), sessionName: mintSessionName("other@r"), generation: "g2" }],
+      orchestratorSeats: () => ["orch-lead@r"],
+    }));
+    const { monitor, sent } = makeMonitor({
+      populationSnapshot: snapshot,
+      listPinnedSeats: () => { throw new Error("must use the poll snapshot"); },
+      resolveOrchSeats: () => { throw new Error("must use the poll snapshot"); },
+    });
+    await monitor.checkOnce();
+    expect(snapshot).toHaveBeenCalledTimes(1);
+    expect(sent.filter((entry) => entry.target === "orch-lead@r")).toHaveLength(2);
+    await monitor.checkOnce();
+    expect(snapshot).toHaveBeenCalledTimes(2);
+  });
+
   it("N unresolved seats trigger EXACTLY ONE process enumeration for the whole checkOnce pass, not one per seat", async () => {
     const seats: PinnedSeat[] = Array.from({ length: 5 }, (_, i) => ({
       ...SEAT, nodeId: mintNodeId(`n${i}`), sessionName: mintSessionName(`seat${i}@r`), generation: `g${i}`,

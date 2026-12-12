@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
@@ -9,10 +9,19 @@ const seat: DivergenceSeatFact = { nodeId: nodeId("n"), rigId: rigId("r"), rigNa
 const session = (id: string, status: string, createdAt = "2026-01-01"): DivergenceSessionFact => ({ nodeId: nodeId("n"), id, sessionName: sessionName(`seat-${id}`), status, createdAt: storedTimeOf(createdAt) });
 
 function population(declaration: DivergenceSeatFact, sessions: DivergenceSessionFact[]): ModelDivergencePopulation {
-  return new ModelDivergencePopulation({ read: () => ({ seats: [declaration], sessions }), generationOf: () => "generation" });
+  return new ModelDivergencePopulation({ readRunningSessions: () => ({ seats: [declaration], sessions }), generationOf: () => "generation" });
 }
 
 describe("model divergence population — the established SQL rule", () => {
+  it("reads running facts once for a snapshot shared by both decisions", () => {
+    const readRunningSessions = vi.fn(() => ({ seats: [seat], sessions: [session("001", "running")] }));
+    const p = new ModelDivergencePopulation({ readRunningSessions, generationOf: () => "generation" });
+    const snapshot = p.snapshot();
+    expect(snapshot.pinnedSeats()).toHaveLength(1);
+    expect(snapshot.orchestratorSeats("demo")).toEqual(["seat-001"]);
+    expect(snapshot.orchestratorSeats("demo")).toEqual(["seat-001"]);
+    expect(readRunningSessions).toHaveBeenCalledTimes(1);
+  });
   it.each([
     ["running", true], ["idle", false], ["unknown", false], ["detached", false], ["exited", false], ["superseded", false],
   ])("%s is selected for pinned detection and orch only when running", (status, included) => {
@@ -30,7 +39,7 @@ describe("model divergence population — the established SQL rule", () => {
     expect(p.pinnedSeats().length).toBe(included ? 1 : 0);
     expect(p.orchestratorSeats("demo")).toEqual(["seat-001"]);
   });
-  it.each([["orch.lead", true], ["Orch.lead", true], ["ORCH.lead", true], ["orchxlead", false], ["build.impl", false]])("orch LIKE matches %s: %s", (logicalId, included) => {
+  it.each([["orch.lead", true], ["Orch.lead", true], ["ORCH.lead", true], ["orchxlead", false], ["xorch.a", false], ["build.impl", false]])("orch LIKE matches %s: %s", (logicalId, included) => {
     const p = population({ ...seat, logicalId }, [session("001", "running")]);
     expect(p.pinnedSeats()).toHaveLength(1);
     expect(p.orchestratorSeats("demo")).toEqual(included ? ["seat-001"] : []);
@@ -44,6 +53,10 @@ describe("model divergence population — the established SQL rule", () => {
   it("orders running rows by creation time before id", () => {
     const p = population(seat, [session("001", "running", "2026-01-02"), session("002", "running", "2026-01-01")]);
     expect(p.pinnedSeats().map((entry) => entry.sessionName)).toEqual(["seat-001"]);
+  });
+  it("orders non-ASCII times by SQLite's UTF-8 bytes, not locale collation", () => {
+    const p = population(seat, [session("001", "running", "z"), session("002", "running", "é")]);
+    expect(p.pinnedSeats().map((entry) => entry.sessionName)).toEqual(["seat-002"]);
   });
   it("keeps an older running row over a newer idle row", () => {
     const p = population(seat, [session("001", "running"), session("002", "idle", "2026-01-02")]);

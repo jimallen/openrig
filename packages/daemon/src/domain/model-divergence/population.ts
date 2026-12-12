@@ -20,8 +20,12 @@ export interface DivergenceSessionFact {
   createdAt: StoredTime;
 }
 export interface ModelDivergencePopulationReader {
-  read(): { seats: readonly DivergenceSeatFact[]; sessions: readonly DivergenceSessionFact[] };
+  readRunningSessions(): { seats: readonly DivergenceSeatFact[]; sessions: readonly DivergenceSessionFact[] };
   generationOf(sessionName: SessionName): string | null;
+}
+export interface ModelDivergencePopulationSnapshot {
+  pinnedSeats(): PinnedSeat[];
+  orchestratorSeats(rigName: string): SessionName[];
 }
 /** Facts are read at the boundary; all eligibility and selection belongs to this policy. */
 export class ModelDivergencePopulation {
@@ -29,8 +33,18 @@ export class ModelDivergencePopulation {
 
   constructor(reader: ModelDivergencePopulationReader) { this.reader = reader; }
 
-  pinnedSeats(): PinnedSeat[] {
-    const facts = this.reader.read();
+  snapshot(): ModelDivergencePopulationSnapshot {
+    const facts = this.reader.readRunningSessions();
+    return {
+      pinnedSeats: () => this.pinnedFrom(facts),
+      orchestratorSeats: (rigName) => this.orchestratorsFrom(facts, rigName),
+    };
+  }
+
+  pinnedSeats(): PinnedSeat[] { return this.snapshot().pinnedSeats(); }
+  orchestratorSeats(rigName: string): SessionName[] { return this.snapshot().orchestratorSeats(rigName); }
+
+  private pinnedFrom(facts: ReturnType<ModelDivergencePopulationReader["readRunningSessions"]>): PinnedSeat[] {
     const newest = new Map<NodeId, DivergenceSessionFact>();
     for (const session of facts.sessions) {
       if (session.status !== "running") continue;
@@ -50,8 +64,7 @@ export class ModelDivergencePopulation {
     return result;
   }
 
-  orchestratorSeats(rigName: string): SessionName[] {
-    const facts = this.reader.read();
+  private orchestratorsFrom(facts: ReturnType<ModelDivergencePopulationReader["readRunningSessions"]>, rigName: string): SessionName[] {
     const seats = new Map(facts.seats.map((seat) => [seat.nodeId, seat]));
     const targets: SessionName[] = [];
     for (const session of facts.sessions) {

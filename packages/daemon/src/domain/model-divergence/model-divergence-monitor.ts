@@ -66,6 +66,8 @@ export type EffectiveModelRead = { ok: true; model: string } | { ok: false; reas
 export interface ModelDivergenceMonitorDeps {
   /** Every running canonical seat carrying a model pin (the detector's whole population). */
   listPinnedSeats: () => PinnedSeat[];
+  /** One population snapshot per poll, shared with every proclamation in that poll. */
+  populationSnapshot?: () => { pinnedSeats(): PinnedSeat[]; orchestratorSeats(rigName: string): string[] };
   /** Per-runtime effective read via the CURRENT GENERATION's own record (D-a: never a name/token
    *  lookup that can silently cross a generation boundary). No-answer = named reason = pending.
    *  OPR.0.5.3.10 mini-req 1: `cycle`, when passed, carries the POLL-SCOPED process lister — one
@@ -150,9 +152,13 @@ export class ModelDivergenceMonitor {
     // OPR.0.5.3.10 mini-req 1 — at most ONE process census for the whole pass.
     const cycleList = this.deps.processCensus?.cycleLister();
     const cycle = cycleList ? { listProcesses: cycleList } : undefined;
-    for (const seat of this.deps.listPinnedSeats()) {
+    const population = this.deps.populationSnapshot?.() ?? {
+      pinnedSeats: this.deps.listPinnedSeats,
+      orchestratorSeats: this.deps.resolveOrchSeats,
+    };
+    for (const seat of population.pinnedSeats()) {
       try {
-        await this.checkSeat(seat, cycle, fired);
+        await this.checkSeat(seat, cycle, fired, (rigName) => population.orchestratorSeats(rigName));
       } catch (err) {
         // Defense-in-depth (row 3f66664a): a per-seat throw must NEVER truncate the pass. At the
         // blocked sha a single comparison throw ended the whole detector silently. Report THIS seat
@@ -175,6 +181,7 @@ export class ModelDivergenceMonitor {
     seat: PinnedSeat,
     cycle: Parameters<ModelDivergenceMonitorDeps["readEffectiveModel"]>[1],
     fired: ModelDivergenceProclamation[],
+    resolveOrchSeats: (rigName: string) => string[],
   ): Promise<void> {
     const key = `${seat.nodeId}:${seat.generation ?? seat.sessionName}`;
     if (this.settled.has(key)) return;
@@ -202,12 +209,12 @@ export class ModelDivergenceMonitor {
       this.settled.add(key);
       return;
     }
-    const proclamation = await this.proclaim(seat, read.model);
+    const proclamation = await this.proclaim(seat, read.model, resolveOrchSeats);
     this.settled.add(key);
     fired.push(proclamation);
   }
 
-  private async proclaim(seat: PinnedSeat, effectiveModel: string): Promise<ModelDivergenceProclamation> {
+  private async proclaim(seat: PinnedSeat, effectiveModel: string, resolveOrchSeats: (rigName: string) => string[]): Promise<ModelDivergenceProclamation> {
     const detectedAt = (this.deps.now?.() ?? new Date()).toISOString();
     const base = {
       nodeId: seat.nodeId,
@@ -224,7 +231,7 @@ export class ModelDivergenceMonitor {
     const occurrenceId = createHash("sha256").update(JSON.stringify([seat.nodeId, seat.generation ?? seat.sessionName, seat.pinnedModel, effectiveModel])).digest("hex");
     const channels: ChannelOutcome[] = [];
 
-    const orchSeats = this.deps.resolveOrchSeats(seat.rigName);
+    const orchSeats = resolveOrchSeats(seat.rigName);
     if (orchSeats.length === 0) {
       channels.push({ channel: "orchestrator", target: null, status: "failed", detail: `no orch seats found in rig ${seat.rigName}` });
     } else {

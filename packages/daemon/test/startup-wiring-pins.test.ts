@@ -314,8 +314,14 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "codex", model: "gpt" });
     const record = registry.registerSession(node.id, mintSessionName("orch-lead@divergence-wire"));
     db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("running", record.id);
-    const monitorDeps = priv<{ listPinnedSeats: () => Array<{ nodeId: string; sessionName: string }>; resolveOrchSeats: (name: string) => string[] }>(deps.modelDivergenceMonitor, "deps");
-    expect(monitorDeps.listPinnedSeats()).toContainEqual(expect.objectContaining({ nodeId: node.id, sessionName: "orch-lead@divergence-wire" }));
+    const monitorDeps = priv<{ listPinnedSeats: () => Array<{ nodeId: string; sessionName: string }>; resolveOrchSeats: (name: string) => string[]; populationSnapshot: () => { pinnedSeats(): Array<{ nodeId: string; sessionName: string }>; orchestratorSeats(name: string): string[] } }>(deps.modelDivergenceMonitor, "deps");
+    const generation = vi.spyOn(SqliteSessionRecords.prototype, "currentGenerationOfSessionName").mockReturnValue("wired-generation");
+    try {
+      const snapshot = monitorDeps.populationSnapshot();
+      expect(snapshot.pinnedSeats()).toContainEqual(expect.objectContaining({ nodeId: node.id, sessionName: "orch-lead@divergence-wire", generation: "wired-generation" }));
+      expect(snapshot.orchestratorSeats("divergence-wire")).toEqual(["orch-lead@divergence-wire"]);
+      expect(generation).toHaveBeenCalledWith("orch-lead@divergence-wire");
+    } finally { generation.mockRestore(); }
     expect(monitorDeps.resolveOrchSeats("divergence-wire")).toEqual(["orch-lead@divergence-wire"]);
     db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("idle", record.id);
     expect(monitorDeps.listPinnedSeats().some((entry) => entry.nodeId === node.id)).toBe(false);

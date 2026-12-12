@@ -51,9 +51,9 @@ describe("model-divergence population reader parity with the original SQL", () =
         return row.sessionName;
       });
       const reader = new SqliteModelDivergencePopulationReader(db, () => "gen");
-      const facts = reader.read();
+      const facts = reader.readRunningSessions();
       expect(facts.seats).toHaveLength(6);
-      expect(facts.sessions.map((entry) => entry.status)).toEqual(["running", "running", "idle", "running", "running", "unknown", "running", "exited"]);
+      expect(facts.sessions.map((entry) => entry.status)).toEqual(["running", "running", "running", "running", "running"]);
       const actual = new ModelDivergencePopulation(reader);
       expect(actual.pinnedSeats()).toEqual(legacy.map((row) => ({ ...row, generation: "gen" })));
       expect(actual.orchestratorSeats("demo")).toEqual(oldOrch);
@@ -81,7 +81,7 @@ describe("model-divergence population reader parity with the original SQL", () =
         return prepare(sql);
       });
       try {
-        const facts = new SqliteModelDivergencePopulationReader(db, () => null).read();
+        const facts = new SqliteModelDivergencePopulationReader(db, () => null).readRunningSessions();
         expect(changed).toBe(true);
         expect(facts.sessions.map((session) => session.status)).toEqual(["running"]);
       } finally { spy.mockRestore(); }

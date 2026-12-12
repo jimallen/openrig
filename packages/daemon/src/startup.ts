@@ -3560,6 +3560,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const modelDivergenceMonitor = new ModelDivergenceMonitor({
         processCensus: divergenceCensus,
         listPinnedSeats: () => population.pinnedSeats(),
+        populationSnapshot: () => population.snapshot(),
         // D-a / OPR.0.5.9.13 — the CURRENT GENERATION's record through the canonical binding and
         // verified pane identity, never a name, registry token, or transcript recency lookup. A
         // retained predecessor may keep writing under the canonical launch-time name forever.

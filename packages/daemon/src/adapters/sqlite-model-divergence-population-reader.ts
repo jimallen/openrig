@@ -5,7 +5,7 @@ import { rigId } from "../domain/rig-id.js";
 import { sessionName, type SessionName } from "../domain/session-name.js";
 import type { DivergenceSeatFact, DivergenceSessionFact, ModelDivergencePopulationReader } from "../domain/model-divergence/population.js";
 
-/** Reads unfiltered seat and session facts; the domain owns population decisions. */
+/** Reads seat facts and running session facts; the domain owns population decisions. */
 export class SqliteModelDivergencePopulationReader implements ModelDivergencePopulationReader {
   private readonly db: Database.Database;
   private readonly generation: (name: SessionName) => string | null;
@@ -15,7 +15,7 @@ export class SqliteModelDivergencePopulationReader implements ModelDivergencePop
     this.generation = generation;
   }
 
-  read(): { seats: DivergenceSeatFact[]; sessions: DivergenceSessionFact[] } {
+  readRunningSessions(): { seats: DivergenceSeatFact[]; sessions: DivergenceSessionFact[] } {
     return this.db.transaction(() => ({ seats: this.readSeats(), sessions: this.readSessions() }))();
   }
 
@@ -33,6 +33,7 @@ export class SqliteModelDivergencePopulationReader implements ModelDivergencePop
       SELECT s.node_id AS nodeId, s.id AS id, s.session_name AS sessionName,
              s.status AS status, s.created_at AS createdAt
         FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
+       WHERE s.status = 'running'
     `).all() as Array<{ nodeId: string; id: string; sessionName: string; status: string; createdAt: string }>;
     return rows.map((row) => ({ ...row, nodeId: nodeId(row.nodeId), sessionName: sessionName(row.sessionName), createdAt: storedTimeOf(row.createdAt) }));
   }
