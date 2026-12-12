@@ -1374,6 +1374,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const stubRunnerEntryPath = nodePath.resolve(import.meta.dirname, "./adapters/stub-runner.js");
   // workspaces-o9o.136: the stub preseeds under the same daemonHome every seat is given as HOME (launchSessionEnv).
   const stubAdapter = new StubRuntimeAdapter({ workspaceRepository, daemonHome, tmux: tmuxAdapter, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; } }, runnerEntryPath: stubRunnerEntryPath });
+  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
 
   // plugin-primitive Phase 3a slice 3.5 — ensure Codex feature flag
   // codex_hooks = true is set in ~/.codex/config.toml so plugin-shipped
@@ -1978,13 +1979,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (!e?.canonicalSessionName) return null;
     let jobs: number | null = null;
     let backgroundEvidence: "observed" | "unsupported" | "failed" = "failed";
-    if (e.runtime === "codex" || e.runtime === "pi") backgroundEvidence = "unsupported";
-    else if (e.runtime === "claude-code") {
+    // Claude is the only measured job reader. Other registered adapters require two idle sweeps;
+    // an unknown runtime stays failed rather than claiming that its evidence is unsupported.
+    const adapter = e.runtime && Object.hasOwn(runtimeAdapterMap, e.runtime) ? runtimeAdapterMap[e.runtime] : undefined;
+    if (adapter === claudeAdapter) {
       try {
         jobs = await claudeSeatBackgroundJobs({ target: e.canonicalSessionName, tmux: tmuxAdapter, rows: await nativeListProcesses() });
         backgroundEvidence = jobs === null ? "failed" : "observed";
       } catch { backgroundEvidence = "failed"; }
-    }
+    } else if (adapter) backgroundEvidence = "unsupported";
     const chief = renewalChiefOfStaff(rigTopologyFacts, e.rigId);
     return { facts: {
       seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
@@ -2278,7 +2281,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The runtime adapter map the routes see, and the one map used for runner send readiness.
   // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness, so a
   // mis-wired source can never touch another runtime's send.
-  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
   const paneComposerParsers = paneComposerParsersFromAdapters(runtimeAdapterMap);
   seatStructuralActivityService.attachPaneComposerParsers(paneComposerParsers);
   startupOrchestrator.attachPaneComposerParsers(paneComposerParsers);

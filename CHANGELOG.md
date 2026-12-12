@@ -23,6 +23,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - A broadcast request that combines the interactive override and idle wait options is now refused before resolving recipients or sending input, just as a single send is. The same rule applies to direct transport callers.
 
+### Deferred handovers work for agy seats (workspaces-43k2.12)
+
+- An agy seat's `--when-idle` handover now proceeds after two idle sweeps and the final idle recheck. Previously it remained pending because its background jobs were classified as a failed read.
+- Registered runtimes without a background-job reader use the same two-sweep path; an unknown runtime still waits for evidence.
+
 ### A stop that leaves sessions running records `rig.stop_partial`, not `rig.stopped` (workspaces-ac3z)
 
 - **Behaviour change (event log).** `rig down` (stop, not delete) used to record `rig.stopped` even when some of the rig's sessions could not be killed, so the log, replay and the activity feed said the rig had stopped while it was still running.
