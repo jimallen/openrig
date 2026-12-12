@@ -140,7 +140,7 @@ describe("Node Inventory Projection", () => {
 
     const entries = inventoryOver(db).ofRig(mintRigId("rig-1"));
     const entry = entries.find((e) => e.logicalId === "dev.impl");
-    expect(entry?.tmuxAttachCommand).toBe("tmux attach -t dev-impl@test-rig");
+    expect(entry?.tmuxAttachCommand).toBe("tmux attach -t \\=dev-impl@test-rig");
   });
 
   it("tmuxAttachCommand names the daemon's tmux server when it isn't the default one", () => {
@@ -149,7 +149,7 @@ describe("Node Inventory Projection", () => {
     setDaemonTmuxServer(["-L", "person"]);
     try {
       const entry = inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.impl");
-      expect(entry?.tmuxAttachCommand).toBe("tmux -L person attach -t dev-impl@test-rig");
+      expect(entry?.tmuxAttachCommand).toBe("tmux -L person attach -t \\=dev-impl@test-rig");
     } finally {
       setDaemonTmuxServer([]);
     }

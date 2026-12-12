@@ -1207,8 +1207,18 @@ describe("TmuxAdapter", () => {
       expect(result).toEqual({ ok: true });
       expect(exec).toHaveBeenCalledOnce();
       expect(exec.mock.calls[0]![0]).toBe(
-        "tmux switch-client -c '/dev/ttys003' -t 'dev-impl@my-rig:0'"
+        "tmux switch-client -c '/dev/ttys003' -t '=dev-impl@my-rig:0'"
       );
+    });
+
+    it.each([
+      ["seat@rig:1", "=seat@rig:1"], ["=seat@rig:1", "=seat@rig:1"], ["$3:1", "$3:1"],
+      ["@4.1", "@4.1"], ["%5", "%5"], [":0", ":0"],
+    ])("targets %s as %s without changing explicit identities", async (target, expected) => {
+      const exec = vi.fn<(argv: string[]) => Promise<string>>().mockResolvedValue("");
+      const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, exec);
+      expect(await adapter.switchClient("client", target)).toEqual({ ok: true });
+      expect(exec.mock.calls[0]?.[0].slice(0, 6)).toEqual(["tmux", "switch-client", "-c", "client", "-t", expected]);
     });
 
     it("shell-quotes a client and target with sensitive characters", async () => {
@@ -1218,7 +1228,7 @@ describe("TmuxAdapter", () => {
       await adapter.switchClient("client's tty", "dev's-rig:1");
 
       expect(exec.mock.calls[0]![0]).toBe(
-        "tmux switch-client -c 'client'\"'\"'s tty' -t 'dev'\"'\"'s-rig:1'"
+        "tmux switch-client -c 'client'\"'\"'s tty' -t '=dev'\"'\"'s-rig:1'"
       );
     });
 

@@ -200,7 +200,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   describe("tmux attach line (a widget-safe line for a canonical session name)", () => {
     it("holds no widget character for a canonical session name on the default tmux server", () => {
       const line = tmuxAttachCommand("dev-impl@rig-1");
-      expect(line).toBe("tmux attach -t dev-impl@rig-1");
+      expect(line).toBe("tmux attach -t \\=dev-impl@rig-1");
       for (const c of WIDGET_CHARS) expect(line).not.toContain(c);
     });
   });

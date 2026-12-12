@@ -145,7 +145,7 @@ def pane(label: str, session: str) -> dict[str, object]:
     return {
         "type": "pane",
         "label": label,
-        "command": ["sh", "-c", f"tmux attach -t '{session}'"],
+        "command": ["sh", "-c", f"tmux attach -t '={session}'"],
     }
 
 
@@ -238,7 +238,9 @@ def live_sessions(rig: str) -> tuple[list[str], list[str]]:
             sys.exit("rig-herdr: invalid canonical session name")
         ok = (
             subprocess.run(
-                [executable("tmux"), "has-session", "-t", session], capture_output=True, check=False
+                [executable("tmux"), "has-session", "-t", f"={session}"],
+                capture_output=True,
+                check=False,
             ).returncode
             == 0
         )
@@ -272,7 +274,14 @@ def main() -> None:
 
     lead_session = lead
     repo_path = subprocess.run(
-        [executable("tmux"), "display-message", "-p", "-t", lead_session, "#{pane_current_path}"],
+        [
+            executable("tmux"),
+            "display-message",
+            "-p",
+            "-t",
+            f"={lead_session}:",
+            "#{pane_current_path}",
+        ],
         capture_output=True,
         text=True,
         check=False,

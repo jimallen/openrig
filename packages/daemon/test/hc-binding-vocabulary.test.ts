@@ -59,7 +59,7 @@ describe("hcAttachCommand", () => {
   it("names no tmux server: the core is the default one, whatever server the daemon sits on", () => {
     setDaemonTmuxServer(["-L", "person"]);
     expect(hcAttachCommand("a@r")).toBe(`hc attach -- ${hcName("a@r")}`);
-    expect(tmuxAttachCommand("a@r")).toBe("tmux -L person attach -t a@r"); // control: the tmux string still carries it
+    expect(tmuxAttachCommand("a@r")).toBe("tmux -L person attach -t \\=a@r"); // control: the tmux string still carries it
   });
 });
 
@@ -195,7 +195,7 @@ describe("node inventory for an hc seat", () => {
 
   it("keeps the tmux command for a tmux row, and none for an external_cli row", () => {
     bind("tmux", null, "%1");
-    expect(entry().tmuxAttachCommand).toBe("tmux attach -t dev-a@r");
+    expect(entry().tmuxAttachCommand).toBe("tmux attach -t \\=dev-a@r");
     db.prepare("DELETE FROM bindings").run();
     bind("external_cli", null, null);
     expect(entry().tmuxAttachCommand).toBeNull();
@@ -234,7 +234,7 @@ describe("node inventory on a database that stops before migration 121", () => {
     db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_pane) VALUES ('b1', 'n1', 'dev-a@r', '%1')").run();
     const entry = inventoryOver(db).ofRig(mintRigId("rig-1")).find((e) => e.logicalId === "dev.a");
     expect(entry?.attachmentType).toBe("tmux");
-    expect(entry?.tmuxAttachCommand).toBe("tmux attach -t dev-a@r");
+    expect(entry?.tmuxAttachCommand).toBe("tmux attach -t \\=dev-a@r");
     db.close();
   });
 });

@@ -1198,7 +1198,7 @@ edges: []
       expect(r!.error.consequence).toMatch(/rig-conveyor-1/);
       expect(r!.error.consequence).toMatch(/rig ps/);
       expect(r!.error.consequence).toMatch(/attention_required/);
-      expect(r!.error.action).toMatch(/tmux attach -t dev-impl@conveyor/);
+      expect(r!.error.action).toContain("tmux attach -t \\=dev-impl@conveyor");
       expect(r!.error.action).not.toMatch(/rig setup --cwd/);
       // Singular phrasing for a 1-node case
       expect(r!.error.action).toMatch(/^Inspect the affected session/);
@@ -1230,9 +1230,9 @@ edges: []
       // Plural phrasing
       expect(r!.error.action).toMatch(/^Inspect each affected session/);
       // First 3 hints listed
-      expect(r!.error.action).toContain("tmux attach -t dev-impl@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t dev-qa@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t dev-review@conveyor");
+      expect(r!.error.action).toContain("tmux attach -t \\=dev-impl@conveyor");
+      expect(r!.error.action).toContain("tmux attach -t \\=dev-qa@conveyor");
+      expect(r!.error.action).toContain("tmux attach -t \\=dev-review@conveyor");
       expect(r!.attentionNodes).toHaveLength(3);
     });
 
@@ -1284,9 +1284,9 @@ edges: []
       const r = buildAttentionResponse(result);
       expect(r).not.toBeNull();
       expect(r!.error.action).toMatch(/^Inspect each affected session listed in attentionNodes/);
-      expect(r!.error.action).toContain("tmux attach -t intake-lead@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t plan-planner@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t build-builder@conveyor");
+      expect(r!.error.action).toContain("tmux attach -t \\=intake-lead@conveyor");
+      expect(r!.error.action).toContain("tmux attach -t \\=plan-planner@conveyor");
+      expect(r!.error.action).toContain("tmux attach -t \\=build-builder@conveyor");
       expect(r!.error.action).toContain("plus 1 more listed in attentionNodes");
       expect(r!.error.action).not.toContain("review-reviewer@conveyor");
       expect(r!.attentionNodes).toHaveLength(4);
@@ -1387,7 +1387,7 @@ edges: []
 
   describe("OPR.0.3.2.CT BLOCKER-2 (route-level): POST /api/up surfaces 409 with 3-part body on attention_required partial", () => {
     it.each([
-      { host: "tmux" as const, attach: /tmux attach -t dev-impl@conveyor-attention-route-test/ },
+      { host: "tmux" as const, attach: /tmux attach -t \\=dev-impl@conveyor-attention-route-test/ },
       { host: "hc" as const, attach: /hc attach -- s-[0-9a-f]{24}/ },
     ])("attention_required partial on a $host host → 409 with error.fact / error.consequence / error.action / attentionNodes", async ({ host, attach }) => {
       // Build a fresh app instance so we can monkey-patch the

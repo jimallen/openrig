@@ -275,14 +275,16 @@ function shellQuote(s: string): string {
 /**
  * An exact tmux target for a session name. tmux resolves a bare name by prefix when no session has that exact name,
  * so a read or pipe for a session that just ended would act on another (`dev-impl@my-rig` on `dev-impl@my-rig2`).
- * Pane, window and session ids (`%3`, `@1`, `$2`) and `session:window.pane` targets pass through unchanged (tmux
- * turns `:` in a session name into `_`, so a `:` always means an explicit target). A pane or window command gets
- * `=name:` (as the batched capture uses); a session command gets `=name`.
+ * Immutable pane, window and session ids and already-exact qualified targets pass through unchanged. A named
+ * `session:window.pane` target needs the same exact session selector as a bare session name. A pane or window
+ * command gets `=name:` for a bare name; a session command gets `=name`.
  */
 function exactTarget(target: string, kind: "pane" | "window" | "session" | "session-name"): string {
   // On the SessionName port, @N is a valid name, not a window id, and ':' is not name syntax.
-  if (/^[%$]\d+$/.test(target) || (kind !== "session-name" && (/^@\d+$/.test(target) || target.includes(":")))) return target;
-  return kind === "session" || kind === "session-name" ? `=${target}` : `=${target}:`;
+  if (kind === "session-name") return /^[%$]\d+$/.test(target) ? target : `=${target}`;
+  if (/^[%@$]\d+(?:[:.].*)?$/.test(target) || target.startsWith(":") || (target.startsWith("=") && target.includes(":"))) return target;
+  if (target.includes(":")) return `=${target}`;
+  return kind === "session" ? `=${target}` : `=${target}:`;
 }
 
 /** Elements safe to leave bare in a POSIX shell word list. */

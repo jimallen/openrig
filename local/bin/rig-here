@@ -114,13 +114,15 @@ def clear_codex_trust_gates(name: str, wait: int = 12) -> int:
         if not valid_name(s) or not s.endswith(f"@{name}"):
             continue
         pane = subprocess.run(
-            [executable("tmux"), "capture-pane", "-t", s, "-p"],
+            [executable("tmux"), "capture-pane", "-t", f"={s}:", "-p"],
             capture_output=True,
             text=True,
             check=False,
         ).stdout
         if TRUST_MENU in pane:
-            subprocess.run([executable("tmux"), "send-keys", "-t", s, "2", "Enter"], check=False)
+            subprocess.run(
+                [executable("tmux"), "send-keys", "-t", f"={s}:", "2", "Enter"], check=False
+            )
             cleared.append(s)
     if cleared:
         time.sleep(wait)
@@ -250,7 +252,7 @@ def seat_cwd(session: str) -> str:
     """
     if not valid_name(session):
         sys.exit(f"invalid tmux session: {session}")
-    return tmux("display-message", "-p", "-t", session, "#{pane_current_path}")
+    return tmux("display-message", "-p", "-t", f"={session}:", "#{pane_current_path}")
 
 
 def parse_arguments(args: list[str]) -> tuple[str, str | None]:

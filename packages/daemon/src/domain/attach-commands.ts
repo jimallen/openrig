@@ -30,7 +30,9 @@ export function shellWord(value: string): string {
 /** `tmux attach -t <session>`, with the daemon's server flags when it isn't on the default server. */
 export function tmuxAttachCommand(session: string): string {
   const server = daemonServerArgs.map((arg, i) => (i % 2 === 0 ? arg : shellWord(arg))).join(" ");
-  return `tmux${server ? ` ${server}` : ""} attach -t ${shellWord(session)}`;
+  // Escaping the leading equals prevents zsh expansion without introducing quote widgets for ordinary seat names.
+  const target = shellWord(session) === session ? `\\=${session}` : shellWord(`=${session}`);
+  return `tmux${server ? ` ${server}` : ""} attach -t ${target}`;
 }
 
 /**

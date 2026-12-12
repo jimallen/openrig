@@ -52,11 +52,12 @@ describe("the daemon's tmux server", () => {
   });
 
   it("keeps the attach command unchanged on the default server, and adds the server otherwise", () => {
-    expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux attach -t dev-build@starter");
+    expect(tmuxAttachCommand("dev-build@starter")).toContain("\\=dev-build@starter");
+    expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux attach -t \\=dev-build@starter");
     setDaemonTmuxServer(["-L", "person"]);
-    expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux -L person attach -t dev-build@starter");
+    expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux -L person attach -t \\=dev-build@starter");
     setDaemonTmuxServer(["-S", "/tmp/my sockets/team"]);
-    expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux -S '/tmp/my sockets/team' attach -t dev-build@starter");
+    expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux -S '/tmp/my sockets/team' attach -t \\=dev-build@starter");
   });
 
   it("composes no tmux server into any pane: hc picks its core from the environment, and a machine tile goes through its link", () => {

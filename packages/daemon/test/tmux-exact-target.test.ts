@@ -7,6 +7,7 @@
 // sibling. The fake tmux below resolves targets the same way, in both exec modes.
 import { describe, it, expect } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { tmuxAttachCommand } from "../src/domain/attach-commands.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface Session {
@@ -58,7 +59,8 @@ function runTmux(argv: string[], sessions: Sessions): string {
     case "set-option": { session.options = { ...session.options, [argv[argv.length - 2]!]: argv[argv.length - 1]! }; return ""; }
     case "show-option": return `${session.options?.[argv[argv.length - 1]!] ?? ""}\n`;
     case "respawn-pane": session.respawned = true; return "";
-    case "switch-client": session.viewed = true; return "";
+    case "switch-client":
+    case "attach": session.viewed = true; return "";
     case "resize-window": { session.size = `${argv[argv.indexOf("-x") + 1]}x${argv[argv.indexOf("-y") + 1]}`; return ""; }
     case "detach-client": throw new Error("no current client");
     case "kill-session": { sessions.delete(name); return ""; }
@@ -80,6 +82,17 @@ function shellToArgv(cmd: string): string[] {
 
 const SIBLING = "dev-impl@my-rig2";
 const GONE = "dev-impl@my-rig";
+
+describe("generated attach command targets the exact session", () => {
+  it("refuses the prefix sibling after the intended session disappears", () => {
+    const sessions: Sessions = new Map([[GONE, { screen: "intended", env: {} }], [SIBLING, { screen: "sibling", env: {} }]]);
+    const args = shellToArgv(tmuxAttachCommand(GONE)).map((arg) => arg.startsWith("\\=") ? arg.slice(1) : arg);
+    expect(runTmux(args, sessions)).toBe("");
+    sessions.delete(GONE);
+    expect(() => runTmux(args, sessions)).toThrow("can't find session");
+    expect(sessions.get(SIBLING)?.viewed).toBeUndefined();
+  });
+});
 
 describe("exact session targets for capture, session environment and pipe-pane", () => {
   for (const mode of ["shell", "argv"] as const) {
@@ -119,6 +132,14 @@ describe("exact session targets for capture, session environment and pipe-pane",
       const { a } = adapter(sessions);
       expect(await a.respawnPane(GONE, "cat")).toMatchObject({ ok: false });
       expect(sessions.get(SIBLING)!.respawned).toBeUndefined();
+    });
+
+    it(`${mode}: a qualified missing session cannot switch to its prefix sibling`, async () => {
+      const sessions = onlySibling();
+      const { a, calls } = adapter(sessions);
+      expect(await a.switchClient("client", `${GONE}:0`)).toMatchObject({ ok: false });
+      expect(sessions.get(SIBLING)?.viewed).toBeUndefined();
+      expect(calls[0]?.[calls[0].indexOf("-t") + 1]).toBe(`=${GONE}:0`);
     });
 
     it(`${mode}: remaining: switching to an ended session leaves the client alone`, async () => {
@@ -270,7 +291,7 @@ describe("exact session targets for capture, session environment and pipe-pane",
       expect(await a.capturePaneContent(`${GONE}:0.0`)).toBe("OWN-SCREEN\n");
       expect(await a.capturePaneContent("%dev")).toBeNull(); // a name that only starts like an id is still exact
       const targets = calls.map((c) => c[c.indexOf("-t") + 1]);
-      expect(targets).toEqual([`=${GONE}:`, `=${GONE}:`, `=${GONE}`, `=${GONE}:`, "%0", `${GONE}:0.0`, "=%dev:"]);
+      expect(targets).toEqual([`=${GONE}:`, `=${GONE}:`, `=${GONE}`, `=${GONE}:`, "%0", `=${GONE}:0.0`, "=%dev:"]);
     });
   }
 });

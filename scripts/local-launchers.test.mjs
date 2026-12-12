@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -26,6 +26,67 @@ function fixture(t) {
   return { root, command, env };
 }
 
+test("rig-here never answers a vanished session's prefix sibling", (t) => {
+  const { root, command, env } = fixture(t);
+  command("tmux", `case "$1" in
+    list-sessions) printf '%s\\n' 'seat@demo' 'seat@demo-extra' ;;
+    capture-pane) if [ "$3" = 'seat@demo' ]; then echo 'Trust all and continue'; else exit 1; fi ;;
+    send-keys) printf '%s' "$3" > '${root}/wrong-target' ;;
+  esac`);
+  const source = `import runpy, sys
+fn = runpy.run_path(sys.argv[1])["clear_codex_trust_gates"]
+print(fn("demo", 0))
+`;
+  const result = spawnSync("python3", ["-c", source, here], { cwd: root, env, encoding: "utf8", timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(join(root, "wrong-target")), false);
+});
+
+test("rig-here sends trust confirmation to the exact session after an exact capture", (t) => {
+  const { root, command, env } = fixture(t);
+  command("tmux", `case "$1" in
+    list-sessions) echo 'seat@demo' ;;
+    capture-pane) if [ "$3" = '=seat@demo:' ]; then echo 'Trust all and continue'; else exit 1; fi ;;
+    send-keys) printf '%s' "$3" > '${root}/sent-target' ;;
+  esac`);
+  const source = `import runpy, sys
+runpy.run_path(sys.argv[1])["clear_codex_trust_gates"]("demo", 0)
+`;
+  const result = spawnSync("python3", ["-c", source, here], { cwd: root, env, encoding: "utf8", timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(root, "sent-target"), "utf8"), "=seat@demo:");
+});
+
+test("rig-here cannot read a vanished session's prefix sibling cwd", (t) => {
+  const { root, command, env } = fixture(t);
+  command("tmux", `case 'seat@demo-extra' in "$4"*) echo '/sibling/path' ;; *) exit 1 ;; esac`);
+  const source = `import runpy, sys
+print(runpy.run_path(sys.argv[1])["seat_cwd"]("seat@demo"))
+`;
+  const result = spawnSync("python3", ["-c", source, here], { cwd: root, env, encoding: "utf8", timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "");
+});
+
+test("rig-herdr does not report a vanished seat alive because its prefix sibling exists", (t) => {
+  const { root, command, env } = fixture(t);
+  command("rig", `printf '%s\\n' '[{"canonicalSessionName":"seat@demo"}]'`);
+  command("tmux", `if [ "$1" != 'has-session' ]; then exit 1; fi; case 'seat@demo-extra' in "$3"*) exit 0 ;; *) exit 1 ;; esac`);
+  const result = spawnSync("python3", [herdr, "demo"], { cwd: root, env, encoding: "utf8", timeout: 5000 });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no live tmux sessions/);
+});
+
+test("rig-herdr emits an exact attach target for a seat", (t) => {
+  const { root, env } = fixture(t);
+  const source = `import json, runpy, sys
+print(json.dumps(runpy.run_path(sys.argv[1])["pane"]("label", "seat@demo")["command"]))
+`;
+  const result = spawnSync("python3", ["-c", source, herdr], { cwd: root, env, encoding: "utf8", timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), ["sh", "-c", "tmux attach -t '=seat@demo'"]);
+});
+
 test("rig-here selects a live rig and preserves fallback for an unmatched hint", (t) => {
   const { root, command, env } = fixture(t);
   command("tmux", `case "$1" in list-sessions) echo 'build-impl@demo' ;; display-message) printf '%s\\n' '${root}' ;; esac`);
@@ -40,7 +101,7 @@ test("rig-here selects a live rig and preserves fallback for an unmatched hint",
 
 test("rig-here ignores unrelated invalid tmux sessions", (t) => {
   const { root, command, env } = fixture(t);
-  command("tmux", `case "$1" in list-sessions) printf '%s\\n' 'me@my laptop' 'build-impl@demo' ;; display-message) if [ "$4" = 'build-impl@demo' ]; then printf '%s\\n' '${root}'; else printf '%s\\n' '/unrelated'; fi ;; esac`);
+  command("tmux", `case "$1" in list-sessions) printf '%s\\n' 'me@my laptop' 'build-impl@demo' ;; display-message) if [ "$4" = '=build-impl@demo:' ]; then printf '%s\\n' '${root}'; else printf '%s\\n' '/unrelated'; fi ;; esac`);
   command("rig-herdr", 'printf "opened:%s\\n" "$1"');
   const result = spawnSync("python3", [here], { cwd: root, env, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
@@ -99,7 +160,7 @@ for value in cases:
 for (const symlinks of [false, true]) test(`rig-herdr layout with symlink commands: ${symlinks}`, async (t) => {
   const { root, command, env } = fixture(t);
   command("rig", `case "$0" in */rig) ;; *) exit 91;; esac; printf '%s\\n' '[{"canonicalSessionName":"exec-cos@demo"},{"canonicalSessionName":"build-impl@demo"}]'`);
-  command("tmux", `case "$0" in */tmux) ;; *) exit 91;; esac; case "$1" in has-session) exit 0 ;; display-message) printf '%s\\n' '${root}' ;; esac`);
+  command("tmux", `case "$0" in */tmux) ;; *) exit 91;; esac; case "$1" in has-session) case "$3" in =*) exit 0 ;; *) exit 91 ;; esac ;; display-message) [ "$4" = '=exec-cos@demo:' ] || exit 91; printf '%s\\n' '${root}' ;; esac`);
   if (symlinks) for (const name of ["rig", "tmux"]) {
     const path = join(root, "bin", name);
     renameSync(path, `${path}-target`);
@@ -130,8 +191,9 @@ for (const symlinks of [false, true]) test(`rig-herdr layout with symlink comman
   assert.equal(status, 0, stderr);
   assert.match(stdout, /Opened 2 tile/);
   assert.deepEqual(seen.map((m) => m.method), ["workspace.create", "layout.apply"]);
+  assert.equal(seen[1].params.tab_label, `demo · ${root.split("/").at(-1)}`);
   assert.equal(seen[1].params.root.ratio, 0.5);
-  assert.deepEqual(seen[1].params.root.first.command, ["sh", "-c", "tmux attach -t 'exec-cos@demo'"]);
+  assert.deepEqual(seen[1].params.root.first.command, ["sh", "-c", "tmux attach -t '=exec-cos@demo'"]);
 
 });
 
