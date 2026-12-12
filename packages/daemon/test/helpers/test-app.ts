@@ -246,6 +246,7 @@ export const migrationsForFullTestDb = [coreSchema, bindingsSessionsSchema, even
  * its exclusion); the guard's redundant-exclusion check then keeps the two in sync.
  */
 export const migrationsForFullTestDbExclusions: Record<string, string> = {
+  "152_replacement_returns.sql": "alters outbox_entries (027 is excluded) and adds replacement-return tables; replacement-return suites use ALL_MIGRATIONS. Revisit when this fixture includes outbox or replacement returns.",
   "140_outbox_no_socket_wait.sql": "this list has no outbox_entries (027 is not on it), and 140 alters that table",
   "122_seat_message.sql": "this list has no outbox_entries (027 is not on it), and 122 alters that table",
   "123_seat_message_state.sql": "this list has no outbox_entries (027 is not on it), and 123 alters that table",
