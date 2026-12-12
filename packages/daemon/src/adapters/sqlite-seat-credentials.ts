@@ -11,6 +11,28 @@ import type { SeatCredential } from "../domain/seat-identity/seat-credential.js"
 import type {
   SeatCredentialRevokeReason, SeatCredentialSource, SeatCredentialStore, SeatLaunchKind, StoredSeatCredential,
 } from "../domain/seat-identity/seat-credentials.js";
+import { isLiveCredential, respawnGiveBackRestores, revocationApplies } from "../domain/seat-identity/seat-credential-revocation.js";
+
+/** A record's id with its revocation as stored. */
+interface RevocationRow { id: number; revokedAt: string | null; reason: string | null }
+
+const REVOCATION_COLUMNS = "id, revoked_at AS revokedAt, revoke_reason AS reason";
+
+/**
+ * Record `reason` on every record the domain rule says the revocation applies to, among the given rows (one seat's, or one rig's seats').
+ * The caller holds the transaction that read the rows. Returns how many were recorded.
+ */
+export function recordRevocations(db: Database.Database, rows: readonly RevocationRow[], reason: SeatCredentialRevokeReason): number {
+  const stamp = db.prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = ? WHERE id = ?");
+  let count = 0;
+  for (const row of rows) if (revocationApplies(row, reason)) count += stamp.run(reason, row.id).changes;
+  return count;
+}
+
+/** The revocation rows of every seat of a rig: what archiving that rig revokes is decided over these. */
+export function rigRevocationRows(db: Database.Database, rigId: RigId): RevocationRow[] {
+  return db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)`).all(rigId) as RevocationRow[];
+}
 
 function digestOf(credential: SeatCredential): string {
   return createHash("sha256").update(credential.reveal()).digest("hex");
@@ -43,9 +65,9 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
 
   lookup(credential: SeatCredential): StoredSeatCredential | null {
     const row = this.db
-      .prepare("SELECT id, node_id AS seat, generation, revoked_at AS revokedAt FROM seat_credentials WHERE digest = ?")
-      .get(digestOf(credential)) as { id: number; seat: NodeId; generation: string; revokedAt: string | null } | undefined;
-    return row ? { id: row.id, seat: row.seat, generation: row.generation, revoked: row.revokedAt !== null } : null;
+      .prepare("SELECT id, node_id AS seat, generation, revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials WHERE digest = ?")
+      .get(digestOf(credential)) as (RevocationRow & { seat: NodeId; generation: string }) | undefined;
+    return row ? { id: row.id, seat: row.seat, generation: row.generation, revoked: !isLiveCredential(row) } : null;
   }
 
   newestId(seat: NodeId, generation: string): number | null {
@@ -56,9 +78,11 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
   }
 
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number {
-    return this.db
-      .prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = ? WHERE node_id = ? AND (revoked_at IS NULL OR (? <> 'respawn' AND revoke_reason = 'respawn'))")
-      .run(reason, seat, reason).changes;
+    return this.db.transaction(() => recordRevocations(this.db, this.seatRows(seat), reason))();
+  }
+
+  private seatRows(seat: NodeId): RevocationRow[] {
+    return this.db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id = ?`).all(seat) as RevocationRow[];
   }
 
   revokeByOperator(seat: NodeId, rigId: RigId, actor: string): { count: number; event: PersistedEvent } {
@@ -69,19 +93,25 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
   }
 
   liveIds(seat: NodeId): number[] {
-    return (this.db.prepare("SELECT id FROM seat_credentials WHERE node_id = ? AND revoked_at IS NULL").all(seat) as Array<{ id: number }>).map((row) => row.id);
+    return this.seatRows(seat).filter(isLiveCredential).map((row) => row.id);
   }
 
   restoreRespawnRevocations(ids: readonly number[]): void {
-    const restore = this.db.prepare("UPDATE seat_credentials SET revoked_at = NULL, revoke_reason = NULL WHERE id = ? AND revoke_reason = 'respawn'");
-    this.db.transaction(() => { for (const id of ids) restore.run(id); })();
+    const read = this.db.prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE id = ?`);
+    const restore = this.db.prepare("UPDATE seat_credentials SET revoked_at = NULL, revoke_reason = NULL WHERE id = ?");
+    this.db.transaction(() => {
+      for (const id of ids) {
+        const row = read.get(id) as RevocationRow | undefined;
+        if (row && respawnGiveBackRestores(row)) restore.run(id);
+      }
+    })();
   }
 
   hasLive(seat: NodeId, generation: string): boolean {
     const row = this.db
-      .prepare("SELECT revoked_at AS revokedAt FROM seat_credentials WHERE node_id = ? AND generation = ? ORDER BY id DESC LIMIT 1")
-      .get(seat, generation) as { revokedAt: string | null } | undefined;
-    return !!row && row.revokedAt === null;
+      .prepare(`SELECT ${REVOCATION_COLUMNS} FROM seat_credentials WHERE node_id = ? AND generation = ? ORDER BY id DESC LIMIT 1`)
+      .get(seat, generation) as RevocationRow | undefined;
+    return !!row && isLiveCredential(row);
   }
 }
 

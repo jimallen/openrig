@@ -19,6 +19,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - `rig workflow route` of a packet parked on a human (`human@kernel`, `human@host`, `*@external`) re-parks the successor with a summary and evidence: the packet's own summary, else the route's `--reason`, and the packet's evidence, else `rig workflow trace <instance>`. A packet parked before these fields were required has neither; with no `--reason` the re-route now refuses with `reroute_park_summary_required` (HTTP 400) and changes nothing, instead of failing inside the queue write with an HTTP 500.
 
+### Seat-credential revocation is decided by one domain rule (workspaces-43k2.4.7)
+
+- Which credential a revocation applies to, which a respawn's give-back restores, and what archiving a rig revokes are now one domain rule (`domain/seat-identity/seat-credential-revocation.ts`); the SQLite stores read each record's stored revocation and write what the rule decides.
+- Behaviour is unchanged: any stored revocation time, even one no reading parses, keeps a credential revoked, and only a reason of exactly `respawn` is re-recorded by a later operator revocation or rig archive, or restored by a give-back.
+
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.

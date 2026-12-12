@@ -1,0 +1,195 @@
+// workspaces-43k2.4.7: which seat credential a revocation applies to, and what archiving a rig revokes, decided by one domain rule
+// (domain/seat-identity/seat-credential-revocation.ts) that the SQLite stores only run. Over the real stores and migrations.
+// - A credential is live only while its record carries no revocation time at all. Any stored revoked_at, even one no reading parses,
+//   is a revocation: an unreadable value never makes a credential live.
+// - A revocation applies to a live credential, and to one revoked for a respawn when the new reason is not a respawn (so a respawn's
+//   give-back cannot undo an operator revocation or a rig archive). Nothing else is re-stamped.
+// - A respawn's give-back restores only the records it revoked: those whose stored reason is exactly "respawn".
+// - Archiving a rig applies the same rule, with reason "archived", to every seat of that rig and to no other seat.
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatCredentialStore } from "../src/adapters/sqlite-seat-credentials.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SeatCredentials, type SeatCredentialSource } from "../src/domain/seat-identity/seat-credentials.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { NodeId } from "../src/domain/node-id.js";
+import { isLiveCredential, respawnGiveBackRestores, revocationApplies } from "../src/domain/seat-identity/seat-credential-revocation.js";
+
+const open: Database.Database[] = [];
+afterEach(() => { while (open.length) open.pop()!.close(); });
+
+function countingSource(): SeatCredentialSource {
+  let n = 0;
+  return { next: () => String(++n).padStart(43, "b") };
+}
+
+function world() {
+  const db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  open.push(db);
+  const composed = composeRigRepository(db), rigRepo = composed.repository;
+  const rig = rigRepo.createRig("rig-r").id;
+  const other = rigRepo.createRig("rig-o").id;
+  const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
+  const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
+  const elsewhere = rigRepo.addNode(other, mintLogicalId("e")).id;
+  const records = new SqliteSessionRecords(db);
+  const store = new SqliteSeatCredentialStore(db);
+  const creds = new SeatCredentials({ store, source: countingSource(), records });
+  const rigRecords = new SqliteRigRecords(db, composed);
+  /** A seat with a registered launch credential, so it resolves to the seat while live. */
+  const launched = (seat: NodeId, name: string) => {
+    const minted = creds.mint(seat, `gen-${name}`, "launch")!;
+    records.registerSession(seat, mintSessionName(`${name}@rig-r`), { reservedGeneration: `gen-${name}` });
+    return minted;
+  };
+  /** A stored record written as a damaged or older daemon may have left it. */
+  const stored = (seat: NodeId, revokedAt: string | null, reason: string | null) => {
+    const id = Number(db.prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind, revoked_at, revoke_reason) VALUES (?, 'gen-x', ?, 'launch', ?, ?)")
+      .run(seat, `digest-${Math.random()}`, revokedAt, reason).lastInsertRowid);
+    return id;
+  };
+  const row = (id: number) => db.prepare("SELECT revoked_at AS revokedAt, revoke_reason AS reason FROM seat_credentials WHERE id = ?").get(id) as { revokedAt: string | null; reason: string | null };
+  return { db, rig, a, b, elsewhere, store, creds, rigRecords, launched, stored, row };
+}
+
+describe("revocation precedence (the domain rule, run by the SQLite store)", () => {
+  it("a respawn revocation never re-stamps an operator revocation, so the give-back cannot undo it", () => {
+    const w = world();
+    const old = w.launched(w.a, "a");
+    expect(w.creds.revoke(w.a, "operator")).toBe(1);
+    const prepared = w.creds.respawnIssuer().issue(w.a);
+    expect(prepared.ok).toBe(true);
+    if (prepared.ok) prepared.giveBack();
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+  });
+
+  it("an operator revocation re-stamps a respawn revocation and counts it; a second operator revocation changes nothing", () => {
+    const w = world();
+    const id = w.stored(w.a, "2026-01-01T00:00:00.000Z", "respawn");
+    expect(w.store.revokeSeat(w.a, "operator")).toBe(1);
+    expect(w.row(id).reason).toBe("operator");
+    expect(w.store.revokeSeat(w.a, "operator")).toBe(0);
+  });
+
+  it("a respawn revocation leaves a respawn revocation as it was", () => {
+    const w = world();
+    const id = w.stored(w.a, "2026-01-01T00:00:00.000Z", "respawn");
+    expect(w.store.revokeSeat(w.a, "respawn")).toBe(0);
+    expect(w.row(id)).toEqual({ revokedAt: "2026-01-01T00:00:00.000Z", reason: "respawn" });
+  });
+
+  it("revokes only the named seat's credentials", () => {
+    const w = world();
+    const mine = w.stored(w.a, null, null);
+    const theirs = w.stored(w.b, null, null);
+    expect(w.store.revokeSeat(w.a, "operator")).toBe(1);
+    expect(w.row(mine).reason).toBe("operator");
+    expect(w.row(theirs)).toEqual({ revokedAt: null, reason: null });
+  });
+});
+
+describe("a stored value the rule cannot read never leaves a credential live", () => {
+  it.each([
+    ["an empty revocation time", ""],
+    ["a revocation time no reading parses", "yesterday"],
+  ])("a record with %s and no reason reads as revoked, is not live, and no give-back restores it", (_label, revokedAt) => {
+    const w = world();
+    const id = w.stored(w.a, revokedAt, null);
+    expect(w.store.liveIds(w.a)).toEqual([]);
+    expect(w.store.hasLive(w.a, "gen-x")).toBe(false);
+    w.store.restoreRespawnRevocations([id]);
+    expect(w.row(id)).toEqual({ revokedAt, reason: null });
+  });
+
+  it.each([["Respawn"], [" respawn"], ["respawn "], ["bogus"], [""]])("a revocation whose stored reason is %j is never restored by a give-back", (reason) => {
+    const w = world();
+    const id = w.stored(w.a, "2026-01-01T00:00:00.000Z", reason);
+    w.store.restoreRespawnRevocations([id]);
+    expect(w.row(id)).toEqual({ revokedAt: "2026-01-01T00:00:00.000Z", reason });
+    expect(w.store.liveIds(w.a)).toEqual([]);
+  });
+
+  it("a record with no revocation time is live whatever reason it carries, so every revocation applies to it", () => {
+    const w = world();
+    const operator = w.stored(w.a, null, "operator");
+    const respawn = w.stored(w.a, null, "respawn");
+    expect(w.store.liveIds(w.a).sort()).toEqual([operator, respawn].sort());
+    expect(w.store.revokeSeat(w.a, "respawn")).toBe(2);
+    expect(w.store.liveIds(w.a)).toEqual([]);
+  });
+
+  it("the give-back restores only ids it is given, and only respawn revocations among them", () => {
+    const w = world();
+    const given = w.stored(w.a, null, null);
+    const notGiven = w.stored(w.a, null, null);
+    expect(w.store.revokeSeat(w.a, "respawn")).toBe(2);
+    w.store.restoreRespawnRevocations([given]);
+    expect(w.store.liveIds(w.a)).toEqual([given]);
+    expect(w.row(notGiven).reason).toBe("respawn");
+  });
+});
+
+describe("archiving a rig revokes its seats' credentials by the same rule", () => {
+  it("revokes every live credential of the rig's seats, re-stamps respawn revocations, and touches no other rig", () => {
+    const w = world();
+    const liveA = w.stored(w.a, null, null);
+    const respawnB = w.stored(w.b, "2026-01-01T00:00:00.000Z", "respawn");
+    const operatorB = w.stored(w.b, "2026-01-01T00:00:00.000Z", "operator");
+    const damagedA = w.stored(w.a, "", "bogus");
+    const elsewhere = w.stored(w.elsewhere, null, null);
+
+    expect(w.rigRecords.archiveRig(w.rig).changed).toBe(true);
+
+    expect(w.row(liveA).reason).toBe("archived");
+    expect(w.row(respawnB).reason).toBe("archived");
+    expect(w.row(operatorB)).toEqual({ revokedAt: "2026-01-01T00:00:00.000Z", reason: "operator" });
+    expect(w.row(damagedA)).toEqual({ revokedAt: "", reason: "bogus" });
+    expect(w.row(elsewhere)).toEqual({ revokedAt: null, reason: null });
+  });
+
+  it("a rig already archived revokes nothing more", () => {
+    const w = world();
+    expect(w.rigRecords.archiveRig(w.rig).changed).toBe(true);
+    const later = w.stored(w.a, null, null);
+    expect(w.rigRecords.archiveRig(w.rig).changed).toBe(false);
+    expect(w.row(later)).toEqual({ revokedAt: null, reason: null });
+  });
+
+  it("a launched seat's credential resolves as revoked once its rig is archived", () => {
+    const w = world();
+    const minted = w.launched(w.a, "a");
+    w.rigRecords.archiveRig(w.rig);
+    expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "revoked" });
+  });
+});
+
+describe("the domain rule alone", () => {
+  const T = "2026-01-01T00:00:00.000Z";
+  it.each([
+    // [revokedAt, reason, by, applies]
+    [null, null, "respawn", true], [null, null, "operator", true], [null, null, "archived", true],
+    [null, "operator", "respawn", true], [null, "bogus", "archived", true],
+    [T, "respawn", "respawn", false], [T, "respawn", "operator", true], [T, "respawn", "archived", true],
+    [T, "operator", "archived", false], [T, "archived", "operator", false], [T, "operator", "respawn", false],
+    ["", "respawn", "archived", true], ["", "bogus", "operator", false], ["yesterday", null, "operator", false],
+    [T, "Respawn", "operator", false], [T, " respawn", "archived", false],
+  ] as const)("revokedAt %j reason %j revoked for %s: applies %s", (revokedAt, reason, by, applies) => {
+    expect(revocationApplies({ revokedAt, reason }, by)).toBe(applies);
+  });
+
+  it.each([[null, true], ["", false], ["yesterday", false], [T, false]] as const)("revokedAt %j is live: %s", (revokedAt, live) => {
+    expect(isLiveCredential({ revokedAt, reason: null })).toBe(live);
+  });
+
+  it.each([["respawn", true], ["Respawn", false], ["respawn ", false], ["operator", false], ["archived", false], ["", false], [null, false]] as const)(
+    "reason %j is restored by a give-back: %s", (reason, restores) => {
+      expect(respawnGiveBackRestores({ revokedAt: T, reason })).toBe(restores);
+    });
+});
