@@ -131,6 +131,14 @@ export class HcCapture {
     this.tick = options.tick ?? Date.now;
   }
 
+  /** Fresh mode evidence for a launch boundary. The history-safety TTL cannot prove a before/after transition. */
+  async terminalModes(target: string): Promise<TerminalModes | null> {
+    const ref = hcTerminalRef(target);
+    if (ref === null) return null;
+    try { return await this.modes.modesOf(ref); }
+    catch (error) { if (isHcFailure(error)) return null; throw error; }
+  }
+
   private remember(ref: string, unsafe: boolean, ttlMs: number): void {
     const at = this.tick();
     if (this.verdicts.size >= 512) for (const [key, v] of this.verdicts) if (v.until <= at) this.verdicts.delete(key);  // terminals come and go

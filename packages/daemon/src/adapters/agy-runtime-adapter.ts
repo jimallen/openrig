@@ -18,6 +18,7 @@ import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
+import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
@@ -47,7 +48,7 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   chmod?(path: string, mode: number): void;
 }
 
-export type AgyTmuxSurface = Pick<TmuxAdapter, "sendShellCommand" | "hasSession" | "getPaneCommand" | "capturePaneContent">;
+export type AgyTmuxSurface = Pick<TmuxAdapter, "sendShellCommand" | "hasSession" | "getPaneCommand" | "capturePaneContent"> & Partial<Pick<TmuxAdapter, "launchAnchor">>;
 
 export interface AgyRuntimeAdapterDeps {
   tmux: AgyTmuxSurface;
@@ -560,7 +561,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async joinedPane(sessionName: SessionName): Promise<string> {
-    return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
+    return (await captureLaunchOutput(this.tmux, sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 
   private cleanShadowingCwdGuidance(binding: NodeBinding, warnings?: string[]): void {

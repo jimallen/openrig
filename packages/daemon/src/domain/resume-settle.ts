@@ -8,7 +8,7 @@ import { isShellForeground } from "./shell-classifier.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
 import { joinedPaneEvidence } from "./terminal/pane-evidence.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
-import { captureLaunchOutput } from "./terminal/launch-output.js";
+import { captureLaunchOutput, launchOutputObserved } from "./terminal/launch-output.js";
 
 /** How long a resumed runtime is given to exit. Unmeasured: a heuristic window, so typing also re-checks. */
 export const RESUME_SETTLE_MS = 2500;
@@ -82,7 +82,7 @@ export async function settleResume(runtime: NativeRuntime, input: {
     if (!ended && !paneCommand?.trim() && !paneContent.trim()) {
       return { outcome: "unreadable", reason: "the pane could not be read at the settle check (empty pane command and capture)" };
     }
-    const probe = assessNativeResumeProbe({ runtime, paneCommand, paneContent });
+    const probe = assessNativeResumeProbe({ runtime, paneCommand, paneContent, launchOutputObserved: launchOutputObserved(input.tmux, input.session, paneContent) });
     if (probe.status === "attention_required") {
       return { outcome: "attention", detail: probe.detail, evidence: await joinedPaneEvidence(input.tmux, input.session) };
     }

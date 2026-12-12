@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
+import { terminalLaunchMarker } from "../src/adapters/terminal-launch-marker.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SESSION = mintSessionName("verify-qa2@cel-identity");
@@ -33,7 +34,11 @@ function fakePane(afterLaunch: string[], opts: { before?: string[] } = {}) {
     if (cmd.startsWith("tmux display-message") && cmd.includes("pane_current_command")) return Promise.resolve(typed ? "codex\n" : "zsh\n");
     if (cmd.startsWith("tmux load-buffer")) buffer = [...files.entries()].find(([path]) => cmd.includes(path))?.[1] ?? "";
     if (cmd.startsWith("tmux paste-buffer")) { lines.push(`%${buffer.replace(/\n$/, "")}`); typed = true; }
-    if (cmd.startsWith("tmux send-keys") && /\bEnter\b/.test(cmd) && typed) lines.push(...afterLaunch);
+    if (cmd.startsWith("tmux send-keys") && /\bEnter\b/.test(cmd) && typed) {
+      const script = [...files.keys()].find(path => path.endsWith(".sh"));
+      if (script) lines.push(terminalLaunchMarker(script));
+      lines.push(...afterLaunch);
+    }
     return Promise.resolve("");
   };
   const fileOps: TmuxFileOps = {

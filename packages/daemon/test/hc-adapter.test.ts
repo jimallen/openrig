@@ -4,8 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcInput } from "../src/adapters/hc-input.js";
+import { HcCapture } from "../src/adapters/hc-capture.js";
 import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
-import { hcTerminalName } from "../src/adapters/hc-seat.js";
+import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-seat.js";
 import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -93,6 +94,48 @@ describe("HcAdapter", () => {
       anchor.mockRestore();
       send.mockRestore();
     }
+  });
+
+  it("a blank-shell respawn gives its first sent launch a fresh terminal without a predecessor anchor", async () => {
+    class RespawnClient extends HcClient {
+      constructor() { super("/nonexistent"); }
+      override call<T>(method: string): Promise<T> {
+        const seat: HcTerminal = { address: "t1", name: hcTerminalName("s"), labels: { [SEAT_LABEL]: "s" },
+          argv: [], cwd: "/w", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24 };
+        if (method === "terminal.get") return Promise.resolve(seat as T);
+        if (method === "terminal.kill") return Promise.resolve({ ...seat, state: "finished" } as T);
+        if (method === "terminal.run") return Promise.resolve({ address: "t2" } as T);
+        if (method === "terminal.list") return Promise.resolve({ terminals: [] } as T);
+        return Promise.resolve({} as T);
+      }
+    }
+    const anchor = vi.spyOn(HcInput.prototype, "launchAnchor").mockReturnValue("/tmp/current-launch.sh");
+    const send = vi.spyOn(HcInput.prototype, "sendShellCommand").mockResolvedValue({ ok: true });
+    try {
+      const adapter = new HcAdapter(new RespawnClient());
+      expect(await adapter.createSession("s", "/w", {})).toMatchObject({ ok: true });
+      await adapter.sendShellCommand("s", "first");
+      await adapter.sendShellCommand("s", "second");
+      expect(adapter.launchAnchor("s")).toBe("/tmp/current-launch.sh");
+      expect(await adapter.respawnPane("s", process.env["SHELL"] || "/bin/sh")).toMatchObject({ ok: true });
+      await adapter.sendShellCommand("s", "successor");
+      expect(adapter.launchAnchor("s")).toBeNull();
+    } finally { anchor.mockRestore(); send.mockRestore(); }
+  });
+
+  it("proves a new mouse mode only from a measured normal pre-launch mode", async () => {
+    const send = vi.spyOn(HcInput.prototype, "sendShellCommand").mockResolvedValue({ ok: true });
+    const modes = vi.spyOn(HcCapture.prototype, "terminalModes");
+    try {
+      modes.mockResolvedValueOnce({ altScreen: false, mouse: false }).mockResolvedValueOnce({ altScreen: false, mouse: true });
+      const normal = new HcAdapter(new FakeClient());
+      await normal.sendShellCommand("s", "codex", undefined, { asTerminalProgram: true });
+      expect(await normal.launchModeTransition("s")).toBe(true);
+      modes.mockResolvedValueOnce({ altScreen: true, mouse: false });
+      const alreadyAlt = new HcAdapter(new FakeClient());
+      await alreadyAlt.sendShellCommand("s", "claude", undefined, { asTerminalProgram: true });
+      expect(await alreadyAlt.launchModeTransition("s")).toBe(false);
+    } finally { send.mockRestore(); modes.mockRestore(); }
   });
 
   it("runs a human action through the guard when there is one", async () => {

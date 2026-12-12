@@ -661,7 +661,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    *  does. Nothing is prepared again, so the command runs exactly as it was built and checked. */
   async sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
     this.settleSeatGate(tmuxSession, resumeToken);
-    const textResult = await this.tmux.sendShellCommand(tmuxSession, command, undefined, { asTerminalProgram: true });
+    const textResult = await this.tmux.sendShellCommand(tmuxSession, command, undefined, { asTerminalProgram: true, preserveVisibleScreen: true });
     if (!textResult.ok) return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     return this.verifyResumeInPane(tmuxSession, resumeToken);
   }

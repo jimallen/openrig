@@ -16,6 +16,7 @@ import {
 } from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
+import { terminalLaunchMarker } from "./terminal-launch-marker.js";
 import type { SeatLaunchHints } from "./hc-remote-control-env.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -38,6 +39,8 @@ interface TmuxShellCommandOptions {
    *  message in flight when the agent dies meets a finished terminal, not a shell that runs it. The tmux adapter ignores it: its
    *  shell stays above the agent (the deployed shape; not changed here). */
   asTerminalProgram?: boolean;
+  /** A shell-backed in-place restart keeps the predecessor's visible rows for its account evidence check. */
+  preserveVisibleScreen?: boolean;
 }
 
 /**
@@ -93,7 +96,10 @@ export function defaultTmuxFileOps(): TmuxFileOps {
     unlink: (p) => fsUnlink(p),
     tmpName: () => pathJoin(tmpdir(), `${SEND_SCRIPT_PREFIX}${process.pid}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`),
     bufferName: () => `openrig_${process.pid}_${randomUUID().replace(/-/g, "")}`,
-    exists: (p) => fsAccess(p).then(() => true, () => false),
+    exists: (p) => fsAccess(p).then(() => true, (error: unknown) => {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+      throw error;
+    }),
   };
 }
 
@@ -384,6 +390,11 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   private readonly freshProbes = new Map<string, string>();
   /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
   private readonly stagedLaunches = new Map<string, string>();
+  private readonly stagedLaunchPanes = new Map<string, string>();
+  private readonly screenResetLaunches = new Set<string>();
+  private readonly launchMarkers = new Map<string, string>();
+  private readonly screenOnlyLaunches = new Set<string>();
+  private readonly preLaunchAlternate = new Map<string, boolean | null>();
   private readonly freshManaged = new Map<string, {nodeId: NodeId; pane: string}>();
 
   /** Only the private probes use this door: the metadata probe and `rig doctor`'s seat-shell probe. Success proves allocation,
@@ -640,6 +651,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       return { ok: false, code: "guard_lease_required", message: "Managed launch requires a lifecycle lease before terminal creation." };
     }
     const result = await this.createSessionUnchecked(name, cwd, env);
+    if (result.ok) this.forgetLaunch(name);
     if (result.ok && this.deliveryGuard && env?.["OPENRIG_NODE_ID"]) {
       try {
         const panes = await this.listPanes(name);
@@ -844,16 +856,16 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     // ID can also occur in detached bindings after a tmux restart; resolving it
     // again would lose the unambiguous session/node and its existing lease.
     // Each nested write still validates the lease and targets its observed pane.
-    return this.guardedInput(target, () => this.sendShellCommandUnchecked(target, command, beforeInput, options));
+    return this.guardedInput(target, (pane) => this.sendShellCommandUnchecked(target, pane, command, beforeInput, options));
   }
 
-  private async sendShellCommandUnchecked(target: string, command: string, beforeInput: (() => void) | undefined, options: TmuxShellCommandOptions): Promise<TmuxResult> {
+  private async sendShellCommandUnchecked(target: string, pane: string, command: string, beforeInput: (() => void) | undefined, options: TmuxShellCommandOptions): Promise<TmuxResult> {
     const commandBytes = Buffer.byteLength(command, "utf8");
     // POSIX shells retain subshell isolation; unknown/unreadable panes use sh.
     const paneShell = options.sourceInPane ? (await this.getPaneCommand(target) ?? "").replace(/^-/, "") : "";
     const sourceInPane = ["bash", "zsh", "sh", "dash", "ksh"].includes(paneShell);
     // A short Pi command is typed as it stands only when no widget rewrites a character of it.
-    let path = options.stageIfLong && commandBytes <= 512 && isTypedLineWidgetSafe(command) ? undefined : this.fileOps.tmpName();
+    let path = options.stageIfLong && !options.asTerminalProgram && commandBytes <= 512 && isTypedLineWidgetSafe(command) ? undefined : this.fileOps.tmpName();
     let invocation = path ? sourceInPane ? `. ${typedPathArg(path)}` : `/bin/sh ${typedPathArg(path)}` : command;
     if (path && paneShell === "fish") {
       const quotedPath = shellQuote(path);
@@ -871,7 +883,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     invocation = typedShellLine(invocation);
     if (Buffer.byteLength(invocation, "utf8") > 512) {
       // Pi commands below the canonical tty limit still fit when staging cannot.
-      if (options.stageIfLong && commandBytes < 1024) {
+      if (options.stageIfLong && !options.asTerminalProgram && commandBytes < 1024) {
         path = undefined;
         invocation = typedShellLine(command);
       } else {
@@ -882,6 +894,13 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     let commandFile: string | undefined;
     try {
       if (path) {
+        // A runtime launch clears the predecessor's visible screen, then prints its unique boundary. History remains available
+        // for the handover transcript; the printed boundary still separates old lines if a resize pulls history onto the screen.
+        const marker = terminalLaunchMarker(path);
+        const boundary = options.asTerminalProgram
+          ? options.preserveVisibleScreen ? `printf '%s\\n' ${shellQuote(marker)}\n`
+            : `printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1049l\\033[H\\033[2J%s\\n' ${shellQuote(marker)}\n`
+          : "";
         if (sourceInPane) {
           // Sourced in the pane shell, the command keeps its subshell isolation inside the script,
           // not in typed parentheses (an autopair widget rewrote `( . file )`). The command sits in
@@ -890,12 +909,14 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           commandFile = `${path}.cmd`;
           await this.fileOps.writeFile(commandFile, `/bin/rm -f -- ${shellQuote(commandFile)}\n${command}\n`, { mode: 0o600, flag: "wx" });
           created = true;
-          await this.fileOps.writeFile(path, `/bin/rm -f -- ${shellQuote(path)}\n( . ${shellQuote(commandFile)} )\n`, { mode: 0o600, flag: "wx" });
+          await this.fileOps.writeFile(path, `${boundary}/bin/rm -f -- ${shellQuote(path)}\n( . ${shellQuote(commandFile)} )\n`, { mode: 0o600, flag: "wx" });
         } else {
-          await this.fileOps.writeFile(path, `/bin/rm -f -- ${shellQuote(path)}\n${options.execInScript ? "exec " : ""}${command}\n`, { mode: 0o600, flag: "wx" });
+          await this.fileOps.writeFile(path, `${boundary}/bin/rm -f -- ${shellQuote(path)}\n${options.execInScript ? "exec " : ""}${command}\n`, { mode: 0o600, flag: "wx" });
         }
         created = true;
       }
+      const preLaunchAlternate = options.asTerminalProgram && !options.preserveVisibleScreen
+        ? await this.alternateScreenOf(pane) : null;
       const text = beforeInput ? await this.guardedInput(target, (pane, check) => this.sendTextUnchecked(pane, invocation, () => { check(); beforeInput(); }))
         : await this.sendText(target, invocation);
       if (!text.ok) return text;
@@ -909,6 +930,14 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       created = false;
       if (path) this.stagedLaunches.set(target, path);
       else this.stagedLaunches.delete(target);
+      if (path && options.asTerminalProgram && !options.preserveVisibleScreen) this.screenResetLaunches.add(target);
+      else this.screenResetLaunches.delete(target);
+      if (path && options.asTerminalProgram) this.launchMarkers.set(target, terminalLaunchMarker(path));
+      else this.launchMarkers.delete(target);
+      this.screenOnlyLaunches.delete(target);
+      this.screenOnlyLaunches.delete(pane);
+      this.stagedLaunchPanes.set(target, pane);
+      this.preLaunchAlternate.set(target, preLaunchAlternate);
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
@@ -928,10 +957,57 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try { return await this.fileOps.exists(path); } catch { return false; }
   }
 
+  /** Only a confirmed consumed script permits screen fallback; an unreadable file is not proof of consumption. */
+  async launchScriptConsumed(target: string): Promise<boolean> {
+    const path = this.stagedLaunches.get(target);
+    if (!path || !this.fileOps.exists) return false;
+    try { return !(await this.fileOps.exists(path)); } catch { return false; }
+  }
+
   /** workspaces-siv6.4 (LaunchOutputSource): the unique text of the last launch line typed into `target`, the path of its staged
    *  script, so a startup check reads only what that launch wrote (domain/terminal/launch-output.ts). Null when none was staged. */
   launchAnchor(target: string): string | null {
     return this.stagedLaunches.get(target) ?? null;
+  }
+
+  launchScreenReset(target: string): boolean { return this.screenResetLaunches.has(target); }
+  launchMarker(target: string): string | null { return this.launchMarkers.get(target) ?? null; }
+  launchScreenOnly(target: string): boolean { return this.screenOnlyLaunches.has(target); }
+  async launchModeTransition(target: string): Promise<boolean> {
+    if (this.preLaunchAlternate.get(target) !== false) return false;
+    const pane = this.stagedLaunchPanes.get(target);
+    return pane ? await this.alternateScreenOf(pane) === true : false;
+  }
+
+  private async alternateScreenOf(pane: string): Promise<boolean | null> {
+    try {
+      const value = (await this.run(["tmux", "display-message", "-p", "-t", pane, "#{alternate_on}"],
+        `tmux display-message -p -t ${shellQuote(pane)} '#{alternate_on}'`)).trim();
+      return value === "1" ? true : value === "0" ? false : null;
+    } catch { return null; }
+  }
+
+  private forgetLaunch(target: string): void {
+    this.stagedLaunches.delete(target);
+    this.stagedLaunchPanes.delete(target);
+    this.screenResetLaunches.delete(target);
+    this.launchMarkers.delete(target);
+    this.screenOnlyLaunches.delete(target);
+    this.preLaunchAlternate.delete(target);
+  }
+
+  private forgetLaunchesInPane(pane: string): void {
+    this.forgetLaunch(pane);
+    for (const [target, launchedPane] of this.stagedLaunchPanes) {
+      if (launchedPane === pane) this.forgetLaunch(target);
+    }
+  }
+
+  private noteDirectRespawn(pane: string): void {
+    const targets = [...this.stagedLaunchPanes].filter(([, launchedPane]) => launchedPane === pane).map(([target]) => target);
+    this.forgetLaunchesInPane(pane);
+    this.screenOnlyLaunches.add(pane);
+    for (const target of targets) this.screenOnlyLaunches.add(target);
   }
 
   /** SeatDelivery (domain/seat-terminal.ts): the domain's verb for sendText. Calls this.sendText, so a subclass's override is the one that runs. */
@@ -994,7 +1070,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         if (!/^\$\d+$/.test(sessionId)) return { ok: false, code: "guard_target_unknown", message: "Cannot establish immutable session identity; no session killed." };
         const kill = async () => {
           const result = await this.killSessionUnchecked(sessionId);
-          if (result.ok) { this.freshProbes.delete(name); this.freshProbes.delete(pane); this.freshManaged.delete(name); }
+          if (result.ok) { this.freshProbes.delete(name); this.freshProbes.delete(pane); this.freshManaged.delete(name); this.forgetLaunch(name); this.forgetLaunchesInPane(pane); }
           return result;
         };
         if (this.freshProbes.get(name) === pane && !this.deliveryGuard!.maybeTarget(name) && !this.deliveryGuard!.maybeTarget(pane)) return kill();
@@ -1022,6 +1098,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       const pane = this.freshProbes.get(name);
       this.freshProbes.delete(name);
       if (pane) this.freshProbes.delete(pane);
+      this.forgetLaunch(name);
+      if (pane) this.forgetLaunchesInPane(pane);
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
@@ -1076,6 +1154,13 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       }
       let attempted = false;
       const result = await this.respawnPaneUnchecked(pane, command, fresh?.value ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts, () => { attempted = true; });
+      if (result.ok) {
+        this.noteDirectRespawn(pane);
+        // A daemon restart loses the earlier session->pane cache; bind the new screen-only boundary to the session too.
+        const sessionName = await this.run(["tmux", "display-message", "-p", "-t", pane, "#{session_name}"],
+          `tmux display-message -p -t ${shellQuote(pane)} '#{session_name}'`).then(value => value.trim(), () => "");
+        if (sessionName) this.screenOnlyLaunches.add(sessionName);
+      }
       // tmux explicitly refuses a still-active pane; any other failure after dispatch may have started the successor.
       const predecessorKept = !result.ok && (!attempted || result.message.includes("still active"));
       if (predecessorKept) fresh?.giveBack();

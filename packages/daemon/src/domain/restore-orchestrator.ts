@@ -102,7 +102,7 @@ import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
-import { captureLaunchOutput } from "./terminal/launch-output.js";
+import { captureLaunchOutput, launchOutputObserved } from "./terminal/launch-output.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -2492,6 +2492,7 @@ export class RestoreOrchestrator {
       runtime,
       paneCommand,
       paneContent,
+      launchOutputObserved: launchOutputObserved(this.tmuxAdapter, identity.pane, paneContent, sessionName),
       // Headerless readiness requires the same stable foreground/argv proof
       // as the resume adapter; a token-bearing descendant alone is insufficient.
       ...(runtime === "claude-code" ? { claudeResumeIdentityVerified } : {}),

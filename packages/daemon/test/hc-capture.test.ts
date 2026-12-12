@@ -3,6 +3,7 @@ import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient } fro
 import { HcCapture, type ModeSource } from "../src/adapters/hc-capture.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { FakeHc, notFound } from "./helpers/hc-fake-client.js";
+import { captureLaunchOutput } from "../src/domain/terminal/launch-output.js";
 
 const reading = (text: string, extra: { complete?: boolean; how?: string } = {}) => ({ text, complete: true, how: "history", ...extra });
 const answering = (read: (params: Record<string, unknown>) => unknown) => new FakeHc({ "terminal.read": read });
@@ -12,6 +13,21 @@ const BATCH = 24;
 const SAFE: ModeSource = { modesOf: () => Promise.resolve({ altScreen: false, mouse: false }) };
 const capturing = (hc: HcClient, options: { now?: () => Date } = {}) => new HcCapture(hc, { ...options, modes: SAFE });
 const down = () => { throw new HcUnavailableError("down"); };
+
+it("keeps current launch output visible when mouse mode clamps hc history to the screen", async () => {
+  const hc = answering(() => reading("new composer", { complete: false, how: "screen" }));
+  const capture = new HcCapture(hc, { modes: { modesOf: () => Promise.resolve({ altScreen: false, mouse: true }) } });
+  const source = {
+    capturePaneContent: (target: string, lines?: number, opts?: { joinWrappedLines?: boolean }) => capture.capturePaneContent(target, lines, opts),
+    capturePaneScreen: (target: string) => capture.capturePaneScreen(target),
+    launchAnchor: () => "/tmp/current-launch.sh",
+    launchScreenReset: () => true,
+    launchScriptConsumed: () => Promise.resolve(true),
+    launchModeTransition: () => Promise.resolve(true),
+  };
+  expect(await captureLaunchOutput(source, "qa@rig", 40)).toBe("new composer\n");
+  expect(hc.calls.every(({ params }) => params.lines === 0)).toBe(true);
+});
 
 describe("HcCapture.capturePaneContent", () => {
   it("reads the seat's terminal with the lines asked for, as history above the screen", async () => {

@@ -1557,6 +1557,26 @@ describe("AgyRuntimeAdapter", () => {
     }
   });
 
+  it("ignores a prior launch's login refusal in both checkReady and launchHarness readiness", async () => {
+    const anchor = "/tmp/current-agy-launch.sh";
+    const tmux = makeTmux({
+      launchAnchor: vi.fn(() => anchor),
+      capturePaneContent: vi.fn(() => Promise.resolve(`Authentication required. Please sign in with Google.\n% /bin/sh ${anchor}\n${REAL_AGY_1525_FRESH_BOOT_PANE}`)),
+    });
+    const adapter = new AgyRuntimeAdapter({
+      tmux,
+      fsOps: makeMemFs(),
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const binding = makeBinding();
+    expect(await adapter.checkReady(binding)).toEqual({ ready: true });
+    expect(await adapter.launchHarness(binding, { name: binding.tmuxSession! })).toEqual({ ok: true });
+  });
+
   it.each([REAL_AGY_1525_FRESH_BOOT_PANE, "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
     const memFs = makeMemFs();
     const tmux = makeTmux({

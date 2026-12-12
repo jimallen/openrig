@@ -58,7 +58,7 @@ import { CLAUDE_MCP_POLICY, CLAUDE_SETTINGS_POLICY, type CredentialFilePolicy, t
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
-import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
+import { captureLaunchOutput, launchOutputObserved } from "../domain/terminal/launch-output.js";
 
 export interface ClaudeAdapterFsOps {
   readFile(path: string): string;
@@ -600,7 +600,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const paneCommand = await this.tmux.getPaneCommand(binding.tmuxSession);
     // workspaces-siv6.4: only what this launch wrote; a kept pane still holds an earlier launch's output above it.
     const paneContent = (await captureLaunchOutput(this.tmux, binding.tmuxSession, 40)) ?? "";
-    const probe = await this.assessManagedProbe(binding, paneCommand, paneContent);
+    const probe = await this.assessManagedProbe(binding, paneCommand, paneContent, launchOutputObserved(this.tmux, binding.tmuxSession, paneContent));
 
     if (probe.status === "resumed") return { ready: true };
     if (probe.code === "claude_chrome_intro") {
@@ -663,8 +663,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
   // -- Private helpers --
 
-  private async assessManagedProbe(binding: NodeBinding, paneCommand: string | null, paneContent: string) {
-    const input = { runtime: "claude-code", paneCommand, paneContent };
+  private async assessManagedProbe(binding: NodeBinding, paneCommand: string | null, paneContent: string, outputObserved = true) {
+    const input = { runtime: "claude-code", paneCommand, paneContent, launchOutputObserved: outputObserved };
     const probe = assessNativeResumeProbe(input);
     // Headerless managed launches (including bypass mode) use the same readiness
     // precedence as resume. This candidate result is returned only after the
@@ -712,7 +712,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSession);
       const paneContent = (await captureLaunchOutput(this.tmux, tmuxSession, 40)) ?? "";
-      const probe = await this.assessManagedProbe(binding, paneCommand, paneContent);
+      const probe = await this.assessManagedProbe(binding, paneCommand, paneContent, launchOutputObserved(this.tmux, tmuxSession, paneContent));
 
       if (probe.code === "no_conversation_found") {
         return {
@@ -766,7 +766,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
     const finalCommand = await this.tmux.getPaneCommand(tmuxSession);
     const finalContent = (await captureLaunchOutput(this.tmux, tmuxSession, 40)) ?? "";
-    const finalProbe = await this.assessManagedProbe(binding, finalCommand, finalContent);
+    const finalProbe = await this.assessManagedProbe(binding, finalCommand, finalContent, launchOutputObserved(this.tmux, tmuxSession, finalContent));
 
     if (finalProbe.status === "resumed") {
       return { ok: true };

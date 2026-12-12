@@ -255,6 +255,13 @@ describe("launchHarness — the resume token is one shell argument", () => {
 });
 
 describe("Claude Code runtime adapter", () => {
+  it("does not mark a Claude process ready before its staged launch produces readable output", async () => {
+    const tmux = mockTmux();
+    tmux.launchAnchor = vi.fn(() => "/tmp/current-claude-launch.sh");
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve("old scrollback\n".repeat(2000)));
+    const result = await new ClaudeCodeAdapter({ tmux, fsOps: mockFs() }).checkReady(makeBinding());
+    expect(result).toMatchObject({ ready: false, code: "awaiting_runtime" });
+  });
   // T1: implements all four methods
   it("implements all four methods", () => {
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: mockFs() });

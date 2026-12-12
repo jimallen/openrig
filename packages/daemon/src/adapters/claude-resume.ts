@@ -32,7 +32,7 @@ export type { ResumeResult };
 
 import { isClaudeResumeType } from "../domain/provider/claude/claude-resume-type.js";
 import type { SessionName } from "../domain/session-name.js";
-import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
+import { captureLaunchOutput, launchOutputObserved } from "../domain/terminal/launch-output.js";
 export { isClaudeResumeType };
 
 interface ClaudeResumeOptions {
@@ -254,6 +254,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         runtime: "claude-code",
         paneCommand,
         paneContent,
+        launchOutputObserved: launchOutputObserved(this.tmux, tmuxSessionName, paneContent),
       });
 
       if (probe.code === "no_conversation_found") {
@@ -304,6 +305,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       runtime: "claude-code",
       paneCommand: finalCommand,
       paneContent: finalContent,
+      launchOutputObserved: launchOutputObserved(this.tmux, tmuxSessionName, finalContent),
     });
 
     if (finalProbe.code === "no_conversation_found") {
@@ -335,6 +337,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
           runtime: "claude-code",
           paneCommand: finalCommand,
           paneContent: finalContent,
+          launchOutputObserved: launchOutputObserved(this.tmux, tmuxSessionName, finalContent),
           claudeResumeIdentityVerified: true,
         });
         if (verifiedProbe.status === "resumed") {

@@ -14,6 +14,8 @@ export interface NativeResumeProbeInput {
   runtime: string | null;
   paneCommand: string | null;
   paneContent: string | null;
+  /** False when a launch boundary exists but no output after it has yet been observed. */
+  launchOutputObserved?: boolean;
   /** Only the managed adapter supplies this after exact, stable native-process proof. */
   claudeAutoIdentityVerified?: boolean;
   /** Only an exact --resume process-lineage proof may use the visible composer as readiness. */
@@ -114,6 +116,10 @@ export function assessNativeResumeProbe(
   const runtime = input.runtime ?? "";
   const paneCommand = input.paneCommand ?? "";
   const paneContent = input.paneContent ?? "";
+
+  if (input.launchOutputObserved === false) {
+    return { status: "inconclusive", code: "awaiting_runtime", detail: "The current launch has not produced readable output yet." };
+  }
 
   if (runtime === "claude-code") {
     if (isClaudeChromeIntroduction(paneContent)) {

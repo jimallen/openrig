@@ -1,11 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
-import { captureLaunchOutput, captureLaunchScreen, LAUNCH_ANCHOR_WINDOW, type LaunchOutputSource } from "../src/domain/terminal/launch-output.js";
+import { captureLaunchOutput, captureLaunchScreen, launchOutputObserved, LAUNCH_ANCHOR_WINDOW, type LaunchOutputSource } from "../src/domain/terminal/launch-output.js";
+import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
+import { CLAUDE_BYPASS_CONSENT } from "./fixtures/claude-bypass-consent.js";
 
 function source(pane: string, anchor: string | null, screen = pane) {
   return {
     capturePaneContent: vi.fn<LaunchOutputSource["capturePaneContent"]>(() => Promise.resolve(pane)),
     capturePaneScreen: vi.fn(() => Promise.resolve(screen)),
     launchAnchor: vi.fn(() => anchor),
+    launchMarker: vi.fn(() => null as string | null),
+    launchScreenReset: vi.fn(() => false),
+    launchLinePending: vi.fn(() => Promise.resolve(true)),
+    launchScriptConsumed: vi.fn(() => Promise.resolve(false)),
+    launchModeTransition: vi.fn(() => Promise.resolve(false)),
   };
 }
 
@@ -25,8 +32,51 @@ describe("launch output from a reused pane", () => {
 
   it("returns empty when the launch line has not appeared, even in a full old pane", async () => {
     const host = source("old failure\n".repeat(LAUNCH_ANCHOR_WINDOW), "/tmp/new-launch");
-    expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
+    const output = await captureLaunchOutput(host, "seat", 40);
+    expect(output).toBe("");
+    expect(launchOutputObserved(host, "seat", output ?? "")).toBe(false);
+    expect(assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude", paneContent: output,
+      launchOutputObserved: launchOutputObserved(host, "seat", output ?? "") })).toMatchObject({ status: "inconclusive", code: "awaiting_runtime" });
     expect(await captureLaunchScreen(host, "seat")).toBe("");
+  });
+
+  it("uses the current screen after a reset launch consumed its script and its boundary is outside readable history", async () => {
+    const host = source("old history is unavailable\nnew composer\n", "/tmp/new-launch", "new composer\n");
+    host.launchScreenReset = vi.fn(() => true);
+    host.launchScriptConsumed = vi.fn(() => Promise.resolve(true));
+    host.launchModeTransition.mockResolvedValue(true);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("new composer\n");
+    expect(await captureLaunchScreen(host, "seat")).toBe("new composer\n");
+    host.launchScriptConsumed.mockResolvedValue(false);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
+  });
+
+  it("keeps a current Claude consent gate visible when alternate-screen capture hides the shell boundary", async () => {
+    const host = source(CLAUDE_BYPASS_CONSENT, "/tmp/current-claude-launch.sh");
+    host.launchScreenReset.mockReturnValue(true);
+    host.launchScriptConsumed.mockResolvedValue(true);
+    host.launchModeTransition.mockResolvedValue(true);
+    const output = await captureLaunchOutput(host, "seat", 40);
+    expect(assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude", paneContent: output })).toMatchObject({
+      status: "attention_required", code: "bypass_consent_gate",
+    });
+  });
+
+  it("does not read the predecessor screen while the consumed script's clear is still unrendered", async () => {
+    const host = source("OLD REFUSAL\n", "/tmp/current-launch.sh", "OLD REFUSAL\n");
+    host.launchScreenReset.mockReturnValue(true);
+    host.launchScriptConsumed.mockResolvedValue(true);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
+    expect(launchOutputObserved(host, "seat", "")).toBe(false);
+    // A terminal already in alternate mode before this launch cannot prove a new transition.
+    host.launchModeTransition.mockResolvedValue(false);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
+  });
+
+  it("uses the short marker when a narrow hc pane soft-wraps the staged path", async () => {
+    const host = source("OLD REFUSAL\n/tmp/very\nlong/path\nXyZabc1234\nnew composer\n", "/tmp/verylong/path");
+    host.launchMarker.mockReturnValue("XyZabc1234");
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("new composer");
   });
 
   it("looks up the launch by its session when the capture target is a pane id", async () => {

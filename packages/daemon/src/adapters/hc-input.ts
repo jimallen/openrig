@@ -6,6 +6,7 @@ import type { HcLifecycle } from "./hc-lifecycle.js";
 import { hcTerminalName } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import { shellQuote } from "./shell-quote.js";
+import { terminalLaunchMarker } from "./terminal-launch-marker.js";
 import { defaultTmuxFileOps, isTypedLineWidgetSafe, type TmuxFileOps, type TmuxResult } from "./tmux.js";
 import { typedShellLine } from "../domain/typed-shell-line.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -56,6 +57,8 @@ export interface HcShellCommandOptions {
    *  function needs the shell) ends the shell instead: the staged script's last line is `exit`, reached before the shell reads
    *  anything again. */
   asTerminalProgram?: boolean;
+  /** Shell-backed in-place restart keeps visible predecessor rows for its account evidence check. */
+  preserveVisibleScreen?: boolean;
 }
 
 type Failure = Extract<TmuxResult, { ok: false }>;
@@ -160,6 +163,8 @@ export class HcInput {
   private readonly fileOps: TmuxFileOps;
   /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
   private readonly stagedLaunches = new Map<string, string>();
+  private readonly screenResetLaunches = new Set<string>();
+  private readonly launchMarkers = new Map<string, string>();
   private readonly heldSends: HeldSends;
   private readonly timing: Required<Pick<HcInputOptions, "deliveryTimeoutMs" | "paintSettleMs" | "paintMaxMs" | "paintFirstMs">>;
 
@@ -229,12 +234,12 @@ export class HcInput {
       // staged line cannot be typed).
       const typedAsIs = !asProgram || !!options.execInScript;
       const typedCommand = asProgram ? `exec ${command}` : command;
-      const typedDirect = !!options.stageIfLong && typedAsIs && commandBytes <= MAX_TYPED_BYTES && isTypedLineWidgetSafe(typedCommand) && !CONTROL_CHARACTER.test(command);
+      const typedDirect = !!options.stageIfLong && !asProgram && typedAsIs && commandBytes <= MAX_TYPED_BYTES && isTypedLineWidgetSafe(typedCommand) && !CONTROL_CHARACTER.test(command);
       let path: string | undefined = typedDirect ? undefined : this.fileOps.tmpName();
       // workspaces-sgoa: typedShellLine leads with a space, which a startup still reading the terminal eats instead of the `.`.
       let invocation = typedShellLine(path ? `${sourceInPane ? "." : asProgram ? "exec /bin/sh" : "/bin/sh"} ${typedPathArg(path)}` : typedCommand);
       if (Buffer.byteLength(invocation, "utf8") > MAX_TYPED_BYTES) {
-        if (options.stageIfLong && typedAsIs && commandBytes < 1024 && !CONTROL_CHARACTER.test(command)) {
+        if (options.stageIfLong && !asProgram && typedAsIs && commandBytes < 1024 && !CONTROL_CHARACTER.test(command)) {
           path = undefined;
           invocation = typedShellLine(typedCommand);
         } else {
@@ -245,14 +250,21 @@ export class HcInput {
       let consumed = false;
       try {
         if (path) {
+          // A runtime launch clears the predecessor's visible screen, then prints its unique boundary. hc keeps the earlier
+          // terminal's history separately on respawn; on a reused shell this also stops stale visible text becoming evidence.
+          const marker = terminalLaunchMarker(path);
+          const boundary = asProgram
+            ? options.preserveVisibleScreen ? `printf '%s\\n' ${shellQuote(marker)}\n`
+              : `printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1049l\\033[H\\033[2J%s\\n' ${shellQuote(marker)}\n`
+            : "";
           if (sourceInPane) {
             // Sourced in the pane shell, the command keeps its subshell isolation inside the script.
             const commandFile = `${path}.cmd`;
             await this.fileOps.writeFile(commandFile, `/bin/rm -f -- ${shellQuote(commandFile)}\n${command}\n`, { mode: 0o600, flag: "wx" });
             staged.push(commandFile);
-            await this.fileOps.writeFile(path, `/bin/rm -f -- ${shellQuote(path)}\n( . ${shellQuote(commandFile)} )\n${asProgram ? "exit\n" : ""}`, { mode: 0o600, flag: "wx" });
+            await this.fileOps.writeFile(path, `${boundary}/bin/rm -f -- ${shellQuote(path)}\n( . ${shellQuote(commandFile)} )\n${asProgram ? "exit\n" : ""}`, { mode: 0o600, flag: "wx" });
           } else {
-            await this.fileOps.writeFile(path, `/bin/rm -f -- ${shellQuote(path)}\n${options.execInScript ? "exec " : ""}${command}\n`, { mode: 0o600, flag: "wx" });
+            await this.fileOps.writeFile(path, `${boundary}/bin/rm -f -- ${shellQuote(path)}\n${options.execInScript ? "exec " : ""}${command}\n`, { mode: 0o600, flag: "wx" });
           }
           staged.push(path);
         }
@@ -262,6 +274,10 @@ export class HcInput {
         consumed = true;  // The receiver now owns removal; unlinking here races shell startup.
         if (path) this.stagedLaunches.set(target, path);
         else this.stagedLaunches.delete(target);
+        if (path && asProgram && !options.preserveVisibleScreen) this.screenResetLaunches.add(target);
+        else this.screenResetLaunches.delete(target);
+        if (path && asProgram) this.launchMarkers.set(target, terminalLaunchMarker(path));
+        else this.launchMarkers.delete(target);
         return { ok: true };
       } finally {
         if (!consumed) for (const file of staged) { try { await this.fileOps.unlink(file); } catch { /* best effort */ } }
@@ -275,12 +291,28 @@ export class HcInput {
     return this.stagedLaunches.get(target) ?? null;
   }
 
+  launchScreenReset(target: string): boolean { return this.screenResetLaunches.has(target); }
+  launchMarker(target: string): string | null { return this.launchMarkers.get(target) ?? null; }
+
+  forgetLaunch(target: string): void {
+    this.stagedLaunches.delete(target);
+    this.screenResetLaunches.delete(target);
+    this.launchMarkers.delete(target);
+  }
+
   /** workspaces-sgoa (LaunchLineObservation, through HcAdapter): true while the last launch script staged for `target` is still
    *  there, i.e. its shell has not run the typed line yet. False when nothing was staged, the script is gone, or it cannot be told. */
   async launchLinePending(target: string): Promise<boolean> {
     const path = this.stagedLaunches.get(target);
     if (!path || !this.fileOps.exists) return false;
     try { return await this.fileOps.exists(path); } catch { return false; }
+  }
+
+  /** Only a confirmed consumed script permits screen fallback; an unreadable file is not proof of consumption. */
+  async launchScriptConsumed(target: string): Promise<boolean> {
+    const path = this.stagedLaunches.get(target);
+    if (!path || !this.fileOps.exists) return false;
+    try { return !(await this.fileOps.exists(path)); } catch { return false; }
   }
 
   /** The submit path: paste the text and press Enter as one `terminal.send`. hc waits until nobody has typed for ~3 s (and, on herdr-core

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
+import { captureLaunchOutput } from "../src/domain/terminal/launch-output.js";
+import { terminalLaunchMarker } from "../src/adapters/terminal-launch-marker.js";
 
 /** workspaces-sgoa: a typed shell line leads with exactly one space (a startup still reading the terminal eats it instead of
  *  the launch's first character); the rest is the line these rows pin. */
@@ -15,7 +17,7 @@ function typed(line: unknown): string {
 }
 
 
-function fixture(fail?: string, scriptPath = "/tmp/launch 'quoted'.sh") {
+function fixture(fail?: string, scriptPath = "/tmp/launch 'quoted'.sh", alternate?: string[]) {
   const files = new Map<string, string>();
   let names = 0;
   const writeFile = vi.fn<TmuxFileOps["writeFile"]>((path, text) => {
@@ -36,6 +38,7 @@ function fixture(fail?: string, scriptPath = "/tmp/launch 'quoted'.sh") {
   const exec = vi.fn((command: string): Promise<string> => {
     commands.push(command);
     if (fail && command.includes(fail)) return Promise.reject(new Error("transport refused"));
+    if (command.includes("#{alternate_on}")) return Promise.resolve(alternate?.shift() ?? "");
     if (command.includes("#{pane_current_command}")) return Promise.resolve("bash");
     return Promise.resolve("");
   });
@@ -280,6 +283,49 @@ describe("shell launch transport", () => {
 
 // workspaces-sgoa: a launch line a shell's startup ate leaves its staged script behind (the script removes itself when run).
 describe("TmuxAdapter.launchLinePending", () => {
+  it("proves a new alternate screen only from a measured normal pre-launch mode", async () => {
+    const changed = fixture(undefined, "/tmp/launch-one.sh", ["0", "1"]);
+    expect(await changed.adapter.sendShellCommand("pane", "claude", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
+    expect(await changed.adapter.launchModeTransition("pane")).toBe(true);
+    const alreadyAlt = fixture(undefined, "/tmp/launch-two.sh", ["1", "1"]);
+    expect(await alreadyAlt.adapter.sendShellCommand("pane", "claude", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
+    expect(await alreadyAlt.adapter.launchModeTransition("pane")).toBe(false);
+  });
+  it("preserves visible rows for a shell-backed restart while printing a short marker", async () => {
+    const f = fixture();
+    expect(await f.adapter.sendShellCommand("pane", "codex resume x", undefined,
+      { asTerminalProgram: true, preserveVisibleScreen: true })).toEqual({ ok: true });
+    expect(f.files.get(f.scriptPath)).toContain(`printf '%s\\n' ${shellQuote(terminalLaunchMarker(f.scriptPath))}\n`);
+    expect(f.adapter.launchScreenReset("pane")).toBe(false);
+  });
+  it("invalidates an old staged boundary on direct pane respawn and reads the new visible screen", async () => {
+    const f = fixture();
+    expect(await f.adapter.sendShellCommand("pane", "codex", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBe(f.scriptPath);
+    expect(await f.adapter.respawnPane("pane", "exec codex resume token")).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBeNull();
+    expect(f.adapter.launchScreenOnly("pane")).toBe(true);
+    const history = vi.spyOn(f.adapter, "capturePaneContent").mockResolvedValue("OLD REFUSAL\nnew composer\n");
+    const screen = vi.spyOn(f.adapter, "capturePaneScreen").mockResolvedValue("new composer\n");
+    expect(await captureLaunchOutput(f.adapter, "pane", 40)).toBe("new composer\n");
+    expect(history).not.toHaveBeenCalled();
+    expect(screen).toHaveBeenCalledOnce();
+  });
+  it("forgets a staged boundary when its session is killed", async () => {
+    const f = fixture();
+    expect(await f.adapter.sendShellCommand("pane", "codex", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBe(f.scriptPath);
+    expect(await f.adapter.killSession("pane")).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBeNull();
+    expect(f.adapter.launchScreenReset("pane")).toBe(false);
+  });
+  it("forgets a staged boundary when a session name is created again", async () => {
+    const f = fixture();
+    expect(await f.adapter.sendShellCommand("pane", "codex", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBe(f.scriptPath);
+    expect(await f.adapter.createSession("pane")).toMatchObject({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBeNull();
+  });
   it("replaces a staged launch anchor when a later launch is typed directly", async () => {
     const f = fixture();
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
@@ -292,8 +338,10 @@ describe("TmuxAdapter.launchLinePending", () => {
     f.fileOps.exists = (path) => Promise.resolve(f.files.has(path));
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
     expect(await f.adapter.launchLinePending("pane")).toBe(true);
+    expect(await f.adapter.launchScriptConsumed("pane")).toBe(false);
     f.files.delete(f.scriptPath);
     expect(await f.adapter.launchLinePending("pane")).toBe(false);
+    expect(await f.adapter.launchScriptConsumed("pane")).toBe(true);
   });
   it("is false for a target nothing was staged for", async () => {
     const f = fixture();
@@ -311,7 +359,9 @@ describe("TmuxAdapter.launchLinePending", () => {
     const f = fixture();
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
     expect(await f.adapter.launchLinePending("pane")).toBe(false);
+    expect(await f.adapter.launchScriptConsumed("pane")).toBe(false);
     f.fileOps.exists = () => Promise.reject(new Error("EACCES"));
     expect(await f.adapter.launchLinePending("pane")).toBe(false);
+    expect(await f.adapter.launchScriptConsumed("pane")).toBe(false);
   });
 });
