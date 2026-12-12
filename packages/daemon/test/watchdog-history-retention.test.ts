@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { AUDITED_WATCHDOG_SKIP_REASONS, RetentionPolicy } from "../src/domain/retention/retention-policy.js";
+import {
+  AUDITED_WATCHDOG_SKIP_REASONS,
+  DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER,
+  RetentionPolicy,
+} from "../src/domain/retention/retention-policy.js";
 import {
   classifyWatchdogHistoryEvidence,
+  decideWatchdogHistoryGeneral,
+  decideWatchdogQuietSkip,
   shouldPruneWatchdogHistoryGeneral,
   shouldPruneWatchdogQuietSkip,
 } from "../src/domain/retention/watchdog-history-retention.js";
@@ -143,5 +149,72 @@ describe("watchdog-history retention domain policy (workspaces-43k2.4.9)", () =>
       quietSkipBoundIso: QUIET_BOUND,
       policy: POLICY,
     })).toBe(false);
+  });
+
+  it("distinguishes prune, keep_recent, keep_audited, and keep_unreadable verdicts on both lanes (workspaces-43k2.4.9 F2)", () => {
+    expect(decideWatchdogHistoryGeneral({
+      row: { evaluatedAt: AGE_3D, skipReason: "all-parked-owners-deferred", evaluationNotes: null },
+      generalBoundIso: GENERAL_BOUND,
+      auditedBoundIso: AUDITED_BOUND,
+      policy: POLICY,
+    })).toBe("prune");
+    expect(decideWatchdogHistoryGeneral({
+      row: { evaluatedAt: FRESH, skipReason: "all-parked-owners-deferred", evaluationNotes: "{corrupt" },
+      generalBoundIso: GENERAL_BOUND,
+      auditedBoundIso: AUDITED_BOUND,
+      policy: POLICY,
+    })).toBe("keep_recent");
+    expect(decideWatchdogHistoryGeneral({
+      row: { evaluatedAt: AGE_3D, skipReason: "rsi_budget_brake", evaluationNotes: null },
+      generalBoundIso: GENERAL_BOUND,
+      auditedBoundIso: AUDITED_BOUND,
+      policy: POLICY,
+    })).toBe("keep_audited");
+    expect(decideWatchdogHistoryGeneral({
+      row: { evaluatedAt: AGE_9D, skipReason: "all-parked-owners-deferred", evaluationNotes: "{corrupt" },
+      generalBoundIso: GENERAL_BOUND,
+      auditedBoundIso: AUDITED_BOUND,
+      policy: POLICY,
+    })).toBe("keep_unreadable");
+    expect(decideWatchdogHistoryGeneral({
+      row: { evaluatedAt: "bad-ts", skipReason: "all-parked-owners-deferred", evaluationNotes: null },
+      generalBoundIso: GENERAL_BOUND,
+      auditedBoundIso: AUDITED_BOUND,
+      policy: POLICY,
+    })).toBe("keep_unreadable");
+
+    expect(decideWatchdogQuietSkip({
+      row: { evaluatedAt: AGE_3D, skipReason: "all-parked-owners-deferred", evaluationNotes: null },
+      quietSkipBoundIso: QUIET_BOUND,
+      policy: POLICY,
+    })).toBe("prune");
+    expect(decideWatchdogQuietSkip({
+      row: { evaluatedAt: FRESH, skipReason: "all-parked-owners-deferred", evaluationNotes: "{corrupt" },
+      quietSkipBoundIso: QUIET_BOUND,
+      policy: POLICY,
+    })).toBe("keep_recent");
+    expect(decideWatchdogQuietSkip({
+      row: { evaluatedAt: AGE_9D, skipReason: "rsi_budget_brake", evaluationNotes: null },
+      quietSkipBoundIso: QUIET_BOUND,
+      policy: POLICY,
+    })).toBe("keep_audited");
+    expect(decideWatchdogQuietSkip({
+      row: { evaluatedAt: AGE_9D, skipReason: "all-parked-owners-deferred", evaluationNotes: "{corrupt" },
+      quietSkipBoundIso: QUIET_BOUND,
+      policy: POLICY,
+    })).toBe("keep_unreadable");
+    expect(decideWatchdogQuietSkip({
+      row: { evaluatedAt: 123, skipReason: "all-parked-owners-deferred", evaluationNotes: null },
+      quietSkipBoundIso: QUIET_BOUND,
+      policy: POLICY,
+    })).toBe("keep_unreadable");
+  });
+
+  it("enforces watchdogScanBudgetPerBatch >= batchSize and defaults to 4 * batchSize (workspaces-43k2.4.9 F1)", () => {
+    const def = RetentionPolicy.create({ batchSize: 50 });
+    expect(def.watchdogScanBudgetPerBatch).toBe(50 * DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER);
+    const custom = RetentionPolicy.create({ batchSize: 50, watchdogScanBudgetPerBatch: 75 });
+    expect(custom.watchdogScanBudgetPerBatch).toBe(75);
+    expect(() => RetentionPolicy.create({ batchSize: 50, watchdogScanBudgetPerBatch: 49 })).toThrow(/watchdogScanBudgetPerBatch/);
   });
 });

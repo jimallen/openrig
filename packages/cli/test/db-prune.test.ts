@@ -77,4 +77,46 @@ describe("rig db prune (workspaces-vxhz)", () => {
     expect(out).toContain("operator");
     expect(out).not.toMatch(/rig daemon (stop|restart)/);
   });
+
+  it("displays kept unreadable counts separately in dry-run human and JSON output when present (workspaces-43k2.4.9 F2)", async () => {
+    const payload = {
+      ok: true,
+      dryRun: true as const,
+      evaluatedAt: "2031-03-04T22:00:00.000Z",
+      lanesEnabled: {
+        queueTransitions: true,
+        watchdogHistory: true,
+        usageSamples: true,
+        events: true,
+        watchdogQuietSkips: true,
+      },
+      cutoffs: {},
+      counts: {
+        queueTransitions: { total: 0, prunable: 0 },
+        watchdogHistory: { total: 5000, prunable: 0, unreadable: 5000 },
+        watchdogQuietSkips: { total: 5000, prunable: 0, unreadable: 4950 },
+        usageSamples: { total: 0, prunable: 0 },
+        eventsAgentActivity: { total: 0, prunable: 0 },
+        eventsOtherEphemeral: { total: 0, prunable: 0 },
+      },
+    };
+    const fakeClient = asDaemonClient({
+      get: () => Promise.resolve({ status: 200, data: payload }),
+    });
+
+    const textLines: string[] = [];
+    await dbCommand({ client: fakeClient, write: (l) => textLines.push(l) }).parseAsync(["node", "db", "prune", "--dry-run"]);
+    const out = textLines.join("\n");
+    expect(out).toContain("(unreadable kept=5000)");
+    expect(out).toContain("(unreadable kept=4950)");
+
+    const jsonLines: string[] = [];
+    await dbCommand({ client: fakeClient, write: (l) => jsonLines.push(l) }).parseAsync(["node", "db", "prune", "--dry-run", "--json"]);
+    expect(JSON.parse(jsonLines.join("\n"))).toMatchObject({
+      counts: {
+        watchdogHistory: { unreadable: 5000 },
+        watchdogQuietSkips: { unreadable: 4950 },
+      },
+    });
+  });
 });

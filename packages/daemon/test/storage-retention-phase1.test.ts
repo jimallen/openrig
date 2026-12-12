@@ -530,8 +530,16 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         RetentionPolicy.create({ watchdogKeepPerJob: 2, usageKeepLatestPerLane: false, eventsLaneEnabled: true, watchdogQuietSkipLaneEnabled: true }),
         NOW,
       );
+      const planSmallBatch = planRetentionCutoffs(
+        RetentionPolicy.create({ watchdogKeepPerJob: 0, batchSize: 1, watchdogScanBudgetPerBatch: 1, watchdogQuietSkipLaneEnabled: true }),
+        NOW,
+      );
       adapter.countPrunable(planKeepLatest);
       adapter.countPrunable(planNoKeepLatest);
+      const q1 = adapter.pruneWatchdogQuietSkipsBatch(planSmallBatch);
+      if (q1.nextCursor) adapter.pruneWatchdogQuietSkipsBatch(planSmallBatch, q1.nextCursor);
+      const g1 = adapter.pruneWatchdogHistoryBatch(planSmallBatch);
+      if (g1.nextCursor) adapter.pruneWatchdogHistoryBatch(planSmallBatch, g1.nextCursor);
       adapter.pruneWatchdogQuietSkipsBatch(planKeepLatest);
       adapter.pruneWatchdogHistoryBatch(planKeepLatest);
       adapter.pruneUsageSamplesBatch(planKeepLatest);
@@ -697,14 +705,26 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     const db = migratedDb();
     try {
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (NULL, NULL, 'view.changed', '{}', '2030-01-01 00:00:00')").run();
+      db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')").run();
+      db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES ('corrupt-1', 'j1', '2030-01-01T00:00:00.000Z', 'skipped', 'all-parked-owners-deferred', '{corrupt')").run();
       const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
-      const app = dbPruneRoutes({ retentionDryRun: () => service.dryRun(RetentionPolicy.create(), NOW) });
+      const app = dbPruneRoutes({ retentionDryRun: () => service.dryRun(RetentionPolicy.create({ watchdogKeepPerJob: 0 }), NOW) });
       const res = await app.request("/prune/dry-run");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { ok: boolean; dryRun: boolean; counts: { eventsOtherEphemeral: { prunable: number } } };
+      const body = (await res.json()) as {
+        ok: boolean;
+        dryRun: boolean;
+        counts: {
+          eventsOtherEphemeral: { prunable: number };
+          watchdogHistory: { total: number; prunable: number; unreadable: number };
+          watchdogQuietSkips: { total: number; prunable: number; unreadable: number };
+        };
+      };
       expect(body.ok).toBe(true);
       expect(body.dryRun).toBe(true);
       expect(body.counts.eventsOtherEphemeral.prunable).toBe(1);
+      expect(body.counts.watchdogHistory).toMatchObject({ total: 1, prunable: 0, unreadable: 1 });
+      expect(body.counts.watchdogQuietSkips).toMatchObject({ total: 1, prunable: 0, unreadable: 0 }); // protected by 50/job quiet-skip floor
       // Confirm strictly read-only: row still exists.
       expect((db.prepare("SELECT count(*) c FROM events").get() as { c: number }).c).toBe(1);
     } finally {
@@ -820,6 +840,202 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       expect(counts.watchdogHistory.prunable).toBe(20);
       expect(counts.watchdogQuietSkips.prunable).toBe(20);
       expect(iteratedRows).toBe(42); // 21 stale rows scanned in general + 21 in quiet-skip; 0 of 5,000 fresh rows scanned.
+    } finally {
+      db.close();
+    }
+  });
+
+  it("F1 bounded scan budget & cursor watermark across batches: 5,000 stale corrupt rows never blow up a batch or get re-scanned (workspaces-43k2.4.9)", async () => {
+    const db = migratedDb();
+    try {
+      db.prepare(
+        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z'), ('j2', 'periodic-reminder', 'y', 'b@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')",
+      ).run();
+      const ins = db.prepare(
+        "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, ?, ?, 'skipped', ?, ?)",
+      );
+      const staleCorruptTs = "2031-01-01T00:00:00.000Z";
+      const olderOrdinaryTs = "2030-12-01T00:00:00.000Z";
+      db.transaction(() => {
+        for (let i = 0; i < 5_000; i++) ins.run(`corrupt-${i}`, "j1", staleCorruptTs, "all-parked-owners-deferred", "{corrupt");
+        ins.run("older-ordinary-j1", "j1", olderOrdinaryTs, "all-parked-owners-deferred", null);
+        ins.run("older-ordinary-j2", "j2", olderOrdinaryTs, "all-parked-owners-deferred", null);
+      })();
+
+      let currentBatchScanned = 0;
+      let totalScanned = 0;
+      const origPrepare = db.prepare.bind(db);
+      const wrapCounting = <T extends object>(sql: string, stmt: T): T => {
+        if (/FROM watchdog_history/i.test(sql)) {
+          const origIterate = Reflect.get(stmt, "iterate") as ((...args: unknown[]) => IterableIterator<unknown>) | undefined;
+          if (typeof origIterate === "function") {
+            Reflect.set(stmt, "iterate", (...args: unknown[]) => {
+              const inner = origIterate.apply(stmt, args);
+              return (function* counting(): IterableIterator<unknown> {
+                try {
+                  for (const row of inner) {
+                    currentBatchScanned += 1;
+                    totalScanned += 1;
+                    yield row;
+                  }
+                } finally {
+                  inner.return?.();
+                }
+              })();
+            });
+          }
+        }
+        return stmt;
+      };
+      db.prepare = (sql: string) => wrapCounting(sql, origPrepare(sql));
+
+      const adapter = new SqliteStorageRetentionAdapter(db);
+      const policy = RetentionPolicy.create({
+        watchdogRetentionDays: 14,
+        watchdogKeepPerJob: 0,
+        batchSize: 50,
+        maxBatchesPerTable: 100,
+        watchdogQuietSkipLaneEnabled: false,
+      });
+      const plan = planRetentionCutoffs(policy, NOW);
+
+      // Single batch must be bounded independently of the 5,000 stale corrupt rows (default scan budget = 4 * batchSize = 200).
+      currentBatchScanned = 0;
+      const single = adapter.pruneWatchdogHistoryBatch(plan);
+      expect(currentBatchScanned).toBeLessThanOrEqual(200);
+      expect(single.deletedRows).toBe(0);
+
+      // Full sweep over the same 5,000 corrupt + 2 older prunable rows must:
+      //  1) keep EVERY individual batch <= 200 rows scanned,
+      //  2) NEVER re-read the 5,000 kept rows across batches (total <= 5,002),
+      //  3) still reach and delete both older ordinary rows (j1 behind 5,000 corrupt rows AND j2),
+      //  4) report all 5,000 kept unreadable rows in the sweep summary (F2).
+      totalScanned = 0;
+      const perBatchScanned: number[] = [];
+      const origPruneGeneral = adapter.pruneWatchdogHistoryBatch.bind(adapter);
+      const instrumentedPort: StorageRetentionPort = {
+        countPrunable: (p) => adapter.countPrunable(p),
+        archiveTerminalTransitionsBatch: (p) => adapter.archiveTerminalTransitionsBatch(p),
+        pruneWatchdogHistoryBatch: (p, cursor) => {
+          currentBatchScanned = 0;
+          const res = origPruneGeneral(p, cursor);
+          perBatchScanned.push(currentBatchScanned);
+          return res;
+        },
+        pruneWatchdogQuietSkipsBatch: (p, cursor) => adapter.pruneWatchdogQuietSkipsBatch(p, cursor),
+        pruneUsageSamplesBatch: (p) => adapter.pruneUsageSamplesBatch(p),
+        pruneAgentActivityEventsBatch: (p) => adapter.pruneAgentActivityEventsBatch(p),
+        pruneOtherEphemeralEventsBatch: (p) => adapter.pruneOtherEphemeralEventsBatch(p),
+      };
+
+      const summary = await new RetentionSweepService(instrumentedPort).runSweep(policy, NOW);
+      expect(Math.max(...perBatchScanned)).toBeLessThanOrEqual(200);
+      expect(totalScanned).toBe(5_002);
+      expect(summary.watchdogDeleted).toBe(2);
+      expect(summary).toMatchObject({ watchdogUnreadableKept: 5_000 });
+      expect((db.prepare("SELECT count(*) AS c FROM watchdog_history").get() as { c: number }).c).toBe(5_000);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("F1+F2 quiet-skip lane bounded scan, zero re-reads, and unreadable count in dry-run + sweep summary (workspaces-43k2.4.9)", async () => {
+    const db = migratedDb();
+    try {
+      db.prepare(
+        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')",
+      ).run();
+      const ins = db.prepare(
+        "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
+      );
+      const freshTs = "2031-03-04T21:00:00.000Z"; // inside 24h quiet-skip window
+      const age3dTs = "2031-03-01T22:00:00.000Z"; // > 24h quiet-skip, < 14d general
+      const age5dTs = "2031-02-27T22:00:00.000Z"; // > 24h quiet-skip, < 14d general
+      const age20dTs = "2031-02-12T22:00:00.000Z"; // > 14d general
+      db.transaction(() => {
+        // 50 fresh rows satisfy watchdogQuietSkipKeepPerJob=50 floor (1 of them corrupt-fresh: must NOT count as stale unreadable).
+        for (let i = 0; i < 49; i++) ins.run(`fresh-${i}`, freshTs, "all-parked-owners-deferred", null);
+        ins.run("fresh-corrupt", freshTs, "all-parked-owners-deferred", "{corrupt-fresh");
+        // 600 stale corrupt skipped rows at 3d (past 24h quiet-skip cutoff, not past 14d general cutoff).
+        for (let i = 0; i < 600; i++) ins.run(`qs-corrupt-${i}`, age3dTs, "all-parked-owners-deferred", "{corrupt");
+        // 1 audited skipped row at 3d (must NOT be counted as unreadable).
+        ins.run("qs-audited", age3dTs, "rsi_budget_brake", null);
+        // 2 older ordinary skipped rows at 5d (behind all 600 corrupt rows, eligible for quiet-skip lane).
+        ins.run("qs-ordinary-1", age5dTs, "all-parked-owners-deferred", null);
+        ins.run("qs-ordinary-2", age5dTs, "all-parked-owners-deferred", null);
+        // 3 stale corrupt rows at 20d (past both general 14d and quiet-skip 24h cutoffs).
+        for (let i = 0; i < 3; i++) ins.run(`gen-corrupt-${i}`, age20dTs, "all-parked-owners-deferred", "{corrupt");
+      })();
+
+      let currentBatchScanned = 0;
+      let totalQuietScanned = 0;
+      const origPrepare = db.prepare.bind(db);
+      const wrapCounting = <T extends object>(sql: string, stmt: T): T => {
+        if (/FROM watchdog_history/i.test(sql) && /outcome = 'skipped'/i.test(sql)) {
+          const origIterate = Reflect.get(stmt, "iterate") as ((...args: unknown[]) => IterableIterator<unknown>) | undefined;
+          if (typeof origIterate === "function") {
+            Reflect.set(stmt, "iterate", (...args: unknown[]) => {
+              const inner = origIterate.apply(stmt, args);
+              return (function* counting(): IterableIterator<unknown> {
+                try {
+                  for (const row of inner) {
+                    currentBatchScanned += 1;
+                    totalQuietScanned += 1;
+                    yield row;
+                  }
+                } finally {
+                  inner.return?.();
+                }
+              })();
+            });
+          }
+        }
+        return stmt;
+      };
+      db.prepare = (sql: string) => wrapCounting(sql, origPrepare(sql));
+
+      const adapter = new SqliteStorageRetentionAdapter(db);
+      const policy = RetentionPolicy.create({
+        watchdogRetentionDays: 14,
+        watchdogKeepPerJob: 50,
+        batchSize: 50,
+        maxBatchesPerTable: 100,
+        watchdogQuietSkipLaneEnabled: true,
+      });
+
+      // F2 dry-run report: counts unreadable separately from prunable & audited & fresh.
+      const dry = new RetentionSweepService(adapter).dryRun(policy, NOW);
+      expect(dry.counts.watchdogHistory).toMatchObject({ total: 656, prunable: 0, unreadable: 3 });
+      expect(dry.counts.watchdogQuietSkips).toMatchObject({ total: 656, prunable: 2, unreadable: 603 });
+
+      // F1+F2 quiet-skip sweep: per-batch <= 200, total scanned === 606 (600 corrupt + 1 audited + 2 ordinary + 3 gen-corrupt, ZERO re-reads),
+      // deletes both older ordinary skipped rows and reports unreadable counts on both lanes.
+      totalQuietScanned = 0;
+      const perQuietBatchScanned: number[] = [];
+      const origPruneQuiet = adapter.pruneWatchdogQuietSkipsBatch.bind(adapter);
+      const instrumentedPort: StorageRetentionPort = {
+        countPrunable: (p) => adapter.countPrunable(p),
+        archiveTerminalTransitionsBatch: (p) => adapter.archiveTerminalTransitionsBatch(p),
+        pruneWatchdogHistoryBatch: (p, cursor) => adapter.pruneWatchdogHistoryBatch(p, cursor),
+        pruneWatchdogQuietSkipsBatch: (p, cursor) => {
+          currentBatchScanned = 0;
+          const res = origPruneQuiet(p, cursor);
+          perQuietBatchScanned.push(currentBatchScanned);
+          return res;
+        },
+        pruneUsageSamplesBatch: (p) => adapter.pruneUsageSamplesBatch(p),
+        pruneAgentActivityEventsBatch: (p) => adapter.pruneAgentActivityEventsBatch(p),
+        pruneOtherEphemeralEventsBatch: (p) => adapter.pruneOtherEphemeralEventsBatch(p),
+      };
+      const summary = await new RetentionSweepService(instrumentedPort).runSweep(policy, NOW);
+      expect(Math.max(...perQuietBatchScanned)).toBeLessThanOrEqual(200);
+      expect(totalQuietScanned).toBe(606);
+      expect(summary.watchdogDeleted).toBe(0);
+      expect(summary.watchdogQuietSkipsDeleted).toBe(2);
+      expect(summary).toMatchObject({
+        watchdogUnreadableKept: 3,
+        watchdogQuietSkipsUnreadableKept: 603,
+      });
     } finally {
       db.close();
     }

@@ -15,6 +15,7 @@ export interface DbCommandDeps {
 interface LaneCount {
   total: number;
   prunable: number;
+  unreadable?: number;
 }
 
 interface DryRunResponse {
@@ -112,7 +113,8 @@ export function dbCommand(deps?: DbCommandDeps): Command {
         ["events (other ephemeral)", counts.eventsOtherEphemeral, lanesEnabled["events"] === true],
       ];
       for (const [label, c, active] of rows) {
-        write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "disabled"}]`);
+        const unreadableSuffix = typeof c.unreadable === "number" && c.unreadable > 0 ? `  (unreadable kept=${c.unreadable})` : "";
+        write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "disabled"}]${unreadableSuffix}`);
       }
       write("Note: SQLite space reclamation runs offline (never on a live tick); ask the operator to back up via VACUUM INTO and VACUUM the database while the daemon is stopped.");
     });

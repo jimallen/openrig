@@ -13,13 +13,14 @@ import {
   type RetentionCutoffPlan,
 } from "../domain/retention/retention-policy.js";
 import {
-  shouldPruneWatchdogHistoryGeneral,
-  shouldPruneWatchdogQuietSkip,
+  decideWatchdogHistoryGeneral,
+  decideWatchdogQuietSkip,
 } from "../domain/retention/watchdog-history-retention.js";
 import type {
   LanePrunableCount,
   RetentionArchiveBatchResult,
   RetentionPruneBatchResult,
+  RetentionScanCursor,
   StoragePrunableCounts,
   StorageRetentionPort,
 } from "../domain/retention/storage-retention-port.js";
@@ -230,6 +231,76 @@ function maxNum(a: number | null, b: number | null): number | null {
   return a > b ? a : b;
 }
 
+type SqliteScanAt = string | number | Uint8Array;
+interface EncodedScanAt {
+  readonly k: "s" | "n" | "b";
+  readonly v: string | number;
+}
+interface GeneralWatchdogCursor {
+  readonly jobId: string;
+  readonly at: SqliteScanAt;
+  readonly rid: number;
+}
+interface QuietSkipWatchdogCursor {
+  readonly at: SqliteScanAt;
+  readonly rid: number;
+}
+
+function toSqliteScanAt(raw: unknown): SqliteScanAt {
+  if (typeof raw === "string" || typeof raw === "number") return raw;
+  if (raw instanceof Uint8Array) return raw;
+  throw new Error(`sqlite-storage-retention: unexpected evaluated_at SQLite type (${typeof raw})`);
+}
+
+function encodeScanAt(at: SqliteScanAt): EncodedScanAt {
+  if (typeof at === "string") return { k: "s", v: at };
+  if (typeof at === "number") return { k: "n", v: at };
+  return { k: "b", v: Buffer.from(at).toString("base64") };
+}
+
+function decodeScanAt(raw: unknown): SqliteScanAt {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("sqlite-storage-retention: malformed retention cursor timestamp");
+  }
+  const rec = raw as Record<string, unknown>;
+  if (rec["k"] === "s" && typeof rec["v"] === "string") return rec["v"];
+  if (rec["k"] === "n" && typeof rec["v"] === "number" && Number.isFinite(rec["v"])) return rec["v"];
+  if (rec["k"] === "b" && typeof rec["v"] === "string") return Buffer.from(rec["v"], "base64");
+  throw new Error("sqlite-storage-retention: malformed retention cursor timestamp");
+}
+
+function encodeGeneralCursor(pos: GeneralWatchdogCursor): RetentionScanCursor {
+  return JSON.stringify({ lane: "general", jobId: pos.jobId, at: encodeScanAt(pos.at), rid: pos.rid });
+}
+
+function decodeGeneralCursor(cursor: RetentionScanCursor): GeneralWatchdogCursor {
+  const parsed: unknown = JSON.parse(cursor);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("sqlite-storage-retention: malformed general watchdog cursor");
+  }
+  const rec = parsed as Record<string, unknown>;
+  if (rec["lane"] !== "general" || typeof rec["jobId"] !== "string" || typeof rec["rid"] !== "number" || !Number.isInteger(rec["rid"])) {
+    throw new Error("sqlite-storage-retention: malformed general watchdog cursor");
+  }
+  return { jobId: rec["jobId"], at: decodeScanAt(rec["at"]), rid: rec["rid"] };
+}
+
+function encodeQuietSkipCursor(pos: QuietSkipWatchdogCursor): RetentionScanCursor {
+  return JSON.stringify({ lane: "quiet_skip", at: encodeScanAt(pos.at), rid: pos.rid });
+}
+
+function decodeQuietSkipCursor(cursor: RetentionScanCursor): QuietSkipWatchdogCursor {
+  const parsed: unknown = JSON.parse(cursor);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("sqlite-storage-retention: malformed quiet-skip watchdog cursor");
+  }
+  const rec = parsed as Record<string, unknown>;
+  if (rec["lane"] !== "quiet_skip" || typeof rec["rid"] !== "number" || !Number.isInteger(rec["rid"])) {
+    throw new Error("sqlite-storage-retention: malformed quiet-skip watchdog cursor");
+  }
+  return { at: decodeScanAt(rec["at"]), rid: rec["rid"] };
+}
+
 /**
  * SQLite adapter for StorageRetentionPort (workspaces-vxhz).
  * Every delete and count rides existing indexes (migrations 032, 047, 062, 084, 094, 114)
@@ -257,17 +328,28 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
   }
 
   /** Loose index scan of distinct job_ids in watchdog_history via idx_watchdog_history_job_recent (no TEMP B-TREE). */
-  private distinctWatchdogJobIds(): string[] {
-    const rows = this.db
-      .prepare(
-        `WITH RECURSIVE jobs(j) AS (
-           SELECT MIN(job_id) FROM watchdog_history
-           UNION ALL
-           SELECT (SELECT MIN(job_id) FROM watchdog_history WHERE job_id > j) FROM jobs WHERE j IS NOT NULL
-         )
-         SELECT j FROM jobs WHERE j IS NOT NULL`,
-      )
-      .all() as Array<{ j: string }>;
+  private distinctWatchdogJobIds(fromJobId?: string): string[] {
+    const rows = fromJobId === undefined
+      ? (this.db
+          .prepare(
+            `WITH RECURSIVE jobs(j) AS (
+               SELECT MIN(job_id) FROM watchdog_history
+               UNION ALL
+               SELECT (SELECT MIN(job_id) FROM watchdog_history WHERE job_id > j) FROM jobs WHERE j IS NOT NULL
+             )
+             SELECT j FROM jobs WHERE j IS NOT NULL`,
+          )
+          .all() as Array<{ j: string }>)
+      : (this.db
+          .prepare(
+            `WITH RECURSIVE jobs(j) AS (
+               SELECT MIN(job_id) FROM watchdog_history WHERE job_id >= ?
+               UNION ALL
+               SELECT (SELECT MIN(job_id) FROM watchdog_history WHERE job_id > j) FROM jobs WHERE j IS NOT NULL
+             )
+             SELECT j FROM jobs WHERE j IS NOT NULL`,
+          )
+          .all(fromJobId) as Array<{ j: string }>);
     return rows.map((r) => r.j);
   }
 
@@ -428,9 +510,10 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
   }
 
   private countWatchdogGeneral(plan: RetentionCutoffPlan): LanePrunableCount {
-    if (!this.hasTable("watchdog_history")) return EMPTY_COUNT;
+    if (!this.hasTable("watchdog_history")) return { ...EMPTY_COUNT, unreadable: 0 };
     const { total } = this.db.prepare("SELECT count(*) AS total FROM watchdog_history").get() as { total: number };
     let prunable = 0;
+    let unreadable = 0;
     let firstId: number | null = null;
     let lastId: number | null = null;
     let firstSeen: string | null = null;
@@ -456,11 +539,11 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
         firstSeen = minStr(firstSeen, row.first_seen);
         lastSeen = maxStr(lastSeen, row.last_seen);
       }
-      return { total, prunable, firstId, lastId, firstSeen, lastSeen };
+      return { total, prunable, unreadable: 0, firstId, lastId, firstSeen, lastSeen };
     }
 
     // Stream aged candidates per job via idx_watchdog_history_job_recent (zero TEMP B-TREE, no full-table load);
-    // the domain decides which rows are prunable vs audited/unreadable evidence (workspaces-43k2.4.9).
+    // the domain decides prunable vs audited vs unreadable evidence (workspaces-43k2.4.9).
     const candidateStmt = this.db.prepare(
       `SELECT rowid AS rid, evaluated_at, skip_reason, evaluation_notes
          FROM watchdog_history
@@ -473,12 +556,17 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       for (const row of candidateStmt.iterate(jobId, bound) as Iterable<{
         rid: number; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
       }>) {
-        if (!shouldPruneWatchdogHistoryGeneral({
+        const outcome = decideWatchdogHistoryGeneral({
           row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
           generalBoundIso: bound,
           auditedBoundIso: auditedBound,
           policy: plan.policy,
-        })) continue;
+        });
+        if (outcome === "keep_unreadable") {
+          unreadable += 1;
+          continue;
+        }
+        if (outcome !== "prune") continue;
         prunable += 1;
         firstId = minNum(firstId, row.rid);
         lastId = maxNum(lastId, row.rid);
@@ -488,11 +576,11 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
         }
       }
     }
-    return { total, prunable, firstId, lastId, firstSeen, lastSeen };
+    return { total, prunable, unreadable, firstId, lastId, firstSeen, lastSeen };
   }
 
   private countWatchdogQuietSkips(plan: RetentionCutoffPlan): LanePrunableCount {
-    if (!this.hasWatchdogQuietSkipColumns()) return EMPTY_COUNT;
+    if (!this.hasWatchdogQuietSkipColumns()) return { ...EMPTY_COUNT, unreadable: 0 };
     const { total } = this.db
       .prepare("SELECT count(*) AS total FROM watchdog_history WHERE outcome = 'skipped'")
       .get() as { total: number };
@@ -500,13 +588,14 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     for (const jobId of this.distinctWatchdogJobIds()) {
       jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
-    // Stream aged skipped candidates via idx_watchdog_history_outcome_recent; domain decides keep/prune.
+    // Stream aged skipped candidates via idx_watchdog_history_outcome_recent; domain decides prune vs audited vs unreadable.
     const stmt = this.db.prepare(
       `SELECT rowid AS rid, job_id, evaluated_at, skip_reason, evaluation_notes
          FROM watchdog_history
         WHERE outcome = 'skipped' AND evaluated_at < ?`,
     );
     let prunable = 0;
+    let unreadable = 0;
     let firstId: number | null = null;
     let lastId: number | null = null;
     let firstSeen: string | null = null;
@@ -516,11 +605,16 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     }>) {
       const bound = jobBounds.get(row.job_id) ?? null;
       if (bound === null) continue;
-      if (!shouldPruneWatchdogQuietSkip({
+      const outcome = decideWatchdogQuietSkip({
         row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
         quietSkipBoundIso: bound,
         policy: plan.policy,
-      })) continue;
+      });
+      if (outcome === "keep_unreadable") {
+        unreadable += 1;
+        continue;
+      }
+      if (outcome !== "prune") continue;
       prunable += 1;
       firstId = minNum(firstId, row.rid);
       lastId = maxNum(lastId, row.rid);
@@ -529,7 +623,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
         lastSeen = maxStr(lastSeen, row.evaluated_at);
       }
     }
-    return { total, prunable, firstId, lastId, firstSeen, lastSeen };
+    return { total, prunable, unreadable, firstId, lastId, firstSeen, lastSeen };
   }
 
   private countUsageSamples(plan: RetentionCutoffPlan): LanePrunableCount {
@@ -652,8 +746,10 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     }, new SqliteQueueTransitions(this.db));
   }
 
-  pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
-    if (!this.hasTable("watchdog_history")) return { deletedRows: 0 };
+  pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
+    if (!this.hasTable("watchdog_history")) {
+      return { deletedRows: 0, scannedRows: 0, keptUnreadableRows: 0, nextCursor: null };
+    }
     const hasAuditedCols = this.hasWatchdogQuietSkipColumns();
     if (!hasAuditedCols) {
       let remaining = plan.policy.batchSize;
@@ -677,75 +773,193 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       return { deletedRows };
     }
 
-    const selectStmt = this.db.prepare(
-      `SELECT history_id, evaluated_at, skip_reason, evaluation_notes
+    // Every query rides idx_watchdog_history_job_recent (job_id, evaluated_at DESC[, rowid ASC]) with zero TEMP B-TREE.
+    // Bounded by watchdogScanBudgetPerBatch and resumed via cursor so kept rows are never re-scanned (workspaces-43k2.4.9 F1).
+    const initialStmt = this.db.prepare(
+      `SELECT rowid AS rid, history_id, evaluated_at, skip_reason, evaluation_notes
          FROM watchdog_history
-        WHERE job_id = ? AND evaluated_at < ?`,
+        WHERE job_id = ? AND evaluated_at < ?
+        ORDER BY evaluated_at DESC, rowid ASC`,
     );
+    const sameTsStmt = this.db.prepare(
+      `SELECT rowid AS rid, history_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE job_id = ? AND evaluated_at = ? AND rowid > ?
+        ORDER BY rowid ASC`,
+    );
+    const olderTsStmt = this.db.prepare(
+      `SELECT rowid AS rid, history_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE job_id = ? AND evaluated_at < ?
+        ORDER BY evaluated_at DESC, rowid ASC`,
+    );
+
+    const parsedCursor = cursor !== undefined ? decodeGeneralCursor(cursor) : null;
+    const scanBudget = plan.policy.watchdogScanBudgetPerBatch;
     const ids: string[] = [];
-    for (const jobId of this.distinctWatchdogJobIds()) {
-      if (ids.length >= plan.policy.batchSize) break;
+    let scannedRows = 0;
+    let keptUnreadableRows = 0;
+    let lastPos: GeneralWatchdogCursor | null = null;
+    let stoppedEarly = false;
+
+    type GeneralCandidateRow = {
+      rid: number;
+      history_id: string;
+      evaluated_at: unknown;
+      skip_reason: unknown;
+      evaluation_notes: unknown;
+    };
+
+    for (const jobId of this.distinctWatchdogJobIds(parsedCursor?.jobId)) {
+      if (stoppedEarly) break;
       const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
       if (bound === null) continue;
       const auditedBound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob);
-      for (const row of selectStmt.iterate(jobId, bound) as Iterable<{
-        history_id: string; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
-      }>) {
-        if (!shouldPruneWatchdogHistoryGeneral({
-          row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
-          generalBoundIso: bound,
-          auditedBoundIso: auditedBound,
-          policy: plan.policy,
-        })) continue;
-        ids.push(row.history_id);
-        if (ids.length >= plan.policy.batchSize) break;
+
+      const openStreams: Array<() => Iterable<GeneralCandidateRow>> = [];
+      if (parsedCursor !== null && jobId === parsedCursor.jobId) {
+        const cursorAtIsPastBound = typeof parsedCursor.at === "string" && parsedCursor.at >= bound;
+        if (!cursorAtIsPastBound) {
+          openStreams.push(() => sameTsStmt.iterate(jobId, parsedCursor.at, parsedCursor.rid) as Iterable<GeneralCandidateRow>);
+        }
+        const olderUpper: SqliteScanAt = cursorAtIsPastBound ? bound : parsedCursor.at;
+        openStreams.push(() => olderTsStmt.iterate(jobId, olderUpper) as Iterable<GeneralCandidateRow>);
+      } else {
+        openStreams.push(() => initialStmt.iterate(jobId, bound) as Iterable<GeneralCandidateRow>);
+      }
+
+      for (const openStream of openStreams) {
+        if (stoppedEarly) break;
+        for (const row of openStream()) {
+          scannedRows += 1;
+          lastPos = { jobId, at: toSqliteScanAt(row.evaluated_at), rid: row.rid };
+          const outcome = decideWatchdogHistoryGeneral({
+            row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
+            generalBoundIso: bound,
+            auditedBoundIso: auditedBound,
+            policy: plan.policy,
+          });
+          if (outcome === "keep_unreadable") {
+            keptUnreadableRows += 1;
+          } else if (outcome === "prune") {
+            ids.push(row.history_id);
+          }
+          if (ids.length >= plan.policy.batchSize || scannedRows >= scanBudget) {
+            stoppedEarly = true;
+            break;
+          }
+        }
       }
     }
-    if (ids.length === 0) return { deletedRows: 0 };
+
+    const nextCursor = stoppedEarly && lastPos !== null ? encodeGeneralCursor(lastPos) : null;
+    if (ids.length === 0) {
+      return { deletedRows: 0, scannedRows, keptUnreadableRows, nextCursor };
+    }
     const delStmt = this.db.prepare("DELETE FROM watchdog_history WHERE history_id = ?");
     const runTx = this.db.transaction((batch: readonly string[]): number => {
       let n = 0;
       for (const id of batch) n += delStmt.run(id).changes;
       return n;
     });
-    return { deletedRows: runTx(ids) };
+    return { deletedRows: runTx(ids), scannedRows, keptUnreadableRows, nextCursor };
   }
 
-  pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {
+  pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult {
     if (!this.hasWatchdogQuietSkipColumns()) {
-      return { deletedRows: 0 };
+      return { deletedRows: 0, scannedRows: 0, keptUnreadableRows: 0, nextCursor: null };
     }
     const jobBounds = new Map<string, string | null>();
     for (const jobId of this.distinctWatchdogJobIds()) {
       jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
-    const selectStmt = this.db.prepare(
-      `SELECT history_id, job_id, evaluated_at, skip_reason, evaluation_notes
+
+    // Every query rides idx_watchdog_history_outcome_recent (outcome, evaluated_at DESC[, rowid ASC]) with zero TEMP B-TREE.
+    // Bounded by watchdogScanBudgetPerBatch and resumed via cursor so kept rows are never re-scanned (workspaces-43k2.4.9 F1).
+    const initialStmt = this.db.prepare(
+      `SELECT rowid AS rid, history_id, job_id, evaluated_at, skip_reason, evaluation_notes
          FROM watchdog_history
-        WHERE outcome = 'skipped' AND evaluated_at < ?`,
+        WHERE outcome = 'skipped' AND evaluated_at < ?
+        ORDER BY evaluated_at DESC, rowid ASC`,
     );
+    const sameTsStmt = this.db.prepare(
+      `SELECT rowid AS rid, history_id, job_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE outcome = 'skipped' AND evaluated_at = ? AND rowid > ?
+        ORDER BY rowid ASC`,
+    );
+    const olderTsStmt = this.db.prepare(
+      `SELECT rowid AS rid, history_id, job_id, evaluated_at, skip_reason, evaluation_notes
+         FROM watchdog_history
+        WHERE outcome = 'skipped' AND evaluated_at < ?
+        ORDER BY evaluated_at DESC, rowid ASC`,
+    );
+
+    const parsedCursor = cursor !== undefined ? decodeQuietSkipCursor(cursor) : null;
+    const scanBudget = plan.policy.watchdogScanBudgetPerBatch;
     const ids: string[] = [];
-    for (const row of selectStmt.iterate(plan.watchdogQuietSkipCutoffIso) as Iterable<{
-      history_id: string; job_id: string; evaluated_at: unknown; skip_reason: unknown; evaluation_notes: unknown;
-    }>) {
-      const bound = jobBounds.get(row.job_id) ?? null;
-      if (bound === null) continue;
-      if (!shouldPruneWatchdogQuietSkip({
-        row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
-        quietSkipBoundIso: bound,
-        policy: plan.policy,
-      })) continue;
-      ids.push(row.history_id);
-      if (ids.length >= plan.policy.batchSize) break;
+    let scannedRows = 0;
+    let keptUnreadableRows = 0;
+    let lastPos: QuietSkipWatchdogCursor | null = null;
+    let stoppedEarly = false;
+
+    type QuietCandidateRow = {
+      rid: number;
+      history_id: string;
+      job_id: string;
+      evaluated_at: unknown;
+      skip_reason: unknown;
+      evaluation_notes: unknown;
+    };
+
+    const openStreams: Array<() => Iterable<QuietCandidateRow>> = [];
+    if (parsedCursor !== null) {
+      const cursorAtIsPastCutoff = typeof parsedCursor.at === "string" && parsedCursor.at >= plan.watchdogQuietSkipCutoffIso;
+      if (!cursorAtIsPastCutoff) {
+        openStreams.push(() => sameTsStmt.iterate(parsedCursor.at, parsedCursor.rid) as Iterable<QuietCandidateRow>);
+      }
+      const olderUpper: SqliteScanAt = cursorAtIsPastCutoff ? plan.watchdogQuietSkipCutoffIso : parsedCursor.at;
+      openStreams.push(() => olderTsStmt.iterate(olderUpper) as Iterable<QuietCandidateRow>);
+    } else {
+      openStreams.push(() => initialStmt.iterate(plan.watchdogQuietSkipCutoffIso) as Iterable<QuietCandidateRow>);
     }
-    if (ids.length === 0) return { deletedRows: 0 };
+
+    for (const openStream of openStreams) {
+      if (stoppedEarly) break;
+      for (const row of openStream()) {
+        scannedRows += 1;
+        lastPos = { at: toSqliteScanAt(row.evaluated_at), rid: row.rid };
+        const bound = jobBounds.get(row.job_id) ?? null;
+        if (bound !== null) {
+          const outcome = decideWatchdogQuietSkip({
+            row: { evaluatedAt: row.evaluated_at, skipReason: row.skip_reason, evaluationNotes: row.evaluation_notes },
+            quietSkipBoundIso: bound,
+            policy: plan.policy,
+          });
+          if (outcome === "keep_unreadable") {
+            keptUnreadableRows += 1;
+          } else if (outcome === "prune") {
+            ids.push(row.history_id);
+          }
+        }
+        if (ids.length >= plan.policy.batchSize || scannedRows >= scanBudget) {
+          stoppedEarly = true;
+          break;
+        }
+      }
+    }
+
+    const nextCursor = stoppedEarly && lastPos !== null ? encodeQuietSkipCursor(lastPos) : null;
+    if (ids.length === 0) {
+      return { deletedRows: 0, scannedRows, keptUnreadableRows, nextCursor };
+    }
     const delStmt = this.db.prepare("DELETE FROM watchdog_history WHERE history_id = ?");
     const runTx = this.db.transaction((batch: readonly string[]): number => {
       let n = 0;
       for (const id of batch) n += delStmt.run(id).changes;
       return n;
     });
-    return { deletedRows: runTx(ids) };
+    return { deletedRows: runTx(ids), scannedRows, keptUnreadableRows, nextCursor };
   }
 
   pruneUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {

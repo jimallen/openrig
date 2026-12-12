@@ -47,6 +47,9 @@ export const MIN_WATCHDOG_QUIET_SKIP_KEEP_PER_JOB = 50;
 /** Per-tick batch ceiling shared per physical table by the daemon's daily retention scheduler
  * (workspaces-vxhz Phase 2 / workspaces-e3hh). */
 export const DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200;
+/** Default multiplier deriving watchdogScanBudgetPerBatch from batchSize so per-batch candidate
+ *  scanning stays strictly bounded regardless of how many rows are kept (workspaces-43k2.4.9 F1). */
+export const DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER = 4;
 
 /** The storage retention defaults, each value exactly as written below. */
 export interface StorageRetentionDefaults {
@@ -112,6 +115,9 @@ export interface RetentionPolicyInput {
   ephemeralEventsHours?: number;
   agentActivityKeepPerNode?: number;
   batchSize?: number;
+  /** Maximum watchdog_history candidate rows examined per pruning batch, independent of kept rows
+   *  (defaults to batchSize * DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER; workspaces-43k2.4.9 F1). */
+  watchdogScanBudgetPerBatch?: number;
   maxBatchesPerTable?: number;
   /** Phase 1 default: false — scheduler does NOT prune events until Phase 2 go. */
   eventsLaneEnabled?: boolean;
@@ -135,6 +141,7 @@ export class RetentionPolicy {
   readonly ephemeralEventTypes: readonly EphemeralEventType[];
   readonly agentActivityKeepPerNode: number;
   readonly batchSize: number;
+  readonly watchdogScanBudgetPerBatch: number;
   readonly maxBatchesPerTable: number;
   readonly eventsLaneEnabled: boolean;
   readonly watchdogQuietSkipLaneEnabled: boolean;
@@ -154,6 +161,7 @@ export class RetentionPolicy {
     ephemeralEventTypes: readonly EphemeralEventType[];
     agentActivityKeepPerNode: number;
     batchSize: number;
+    watchdogScanBudgetPerBatch: number;
     maxBatchesPerTable: number;
     eventsLaneEnabled: boolean;
     watchdogQuietSkipLaneEnabled: boolean;
@@ -172,6 +180,7 @@ export class RetentionPolicy {
     this.ephemeralEventTypes = fields.ephemeralEventTypes;
     this.agentActivityKeepPerNode = fields.agentActivityKeepPerNode;
     this.batchSize = fields.batchSize;
+    this.watchdogScanBudgetPerBatch = fields.watchdogScanBudgetPerBatch;
     this.maxBatchesPerTable = fields.maxBatchesPerTable;
     this.eventsLaneEnabled = fields.eventsLaneEnabled;
     this.watchdogQuietSkipLaneEnabled = fields.watchdogQuietSkipLaneEnabled;
@@ -230,6 +239,13 @@ export class RetentionPolicy {
     if (!Number.isInteger(batchSize) || batchSize < 1) {
       throw new Error(`RetentionPolicy: batchSize must be an integer >= 1, got ${String(batchSize)}`);
     }
+    const watchdogScanBudgetPerBatch =
+      input.watchdogScanBudgetPerBatch ?? batchSize * DEFAULT_WATCHDOG_SCAN_BUDGET_MULTIPLIER;
+    if (!Number.isInteger(watchdogScanBudgetPerBatch) || watchdogScanBudgetPerBatch < batchSize) {
+      throw new Error(
+        `RetentionPolicy: watchdogScanBudgetPerBatch must be an integer >= batchSize (${batchSize}), got ${String(watchdogScanBudgetPerBatch)}`,
+      );
+    }
     const maxBatchesPerTable = input.maxBatchesPerTable ?? STORAGE_RETENTION_DEFAULTS.maxBatchesPerTable;
     if (!Number.isInteger(maxBatchesPerTable) || maxBatchesPerTable < 1) {
       throw new Error(`RetentionPolicy: maxBatchesPerTable must be an integer >= 1, got ${String(maxBatchesPerTable)}`);
@@ -265,6 +281,7 @@ export class RetentionPolicy {
       ephemeralEventTypes: [...EPHEMERAL_EVENT_TYPES],
       agentActivityKeepPerNode,
       batchSize,
+      watchdogScanBudgetPerBatch,
       maxBatchesPerTable,
       eventsLaneEnabled: input.eventsLaneEnabled ?? false,
       watchdogQuietSkipLaneEnabled: input.watchdogQuietSkipLaneEnabled ?? false,

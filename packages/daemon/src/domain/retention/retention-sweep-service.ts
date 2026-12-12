@@ -1,6 +1,7 @@
 import { planRetentionCutoffs, type RetentionPolicy } from "./retention-policy.js";
 import type {
   RetentionDryRunReport,
+  RetentionScanCursor,
   StorageRetentionPort,
   StorageRetentionSweepSummary,
 } from "./storage-retention-port.js";
@@ -53,7 +54,9 @@ export class RetentionSweepService {
       archivedQitems: 0,
       archivedRows: 0,
       watchdogDeleted: 0,
+      watchdogUnreadableKept: 0,
       watchdogQuietSkipsDeleted: 0,
+      watchdogQuietSkipsUnreadableKept: 0,
       usageSamplesDeleted: 0,
       eventsAgentActivityDeleted: 0,
       eventsOtherEphemeralDeleted: 0,
@@ -75,21 +78,32 @@ export class RetentionSweepService {
     }
 
     // Physical table budget: watchdog_history shares maxBatches across general + quiet-skip lanes (workspaces-e3hh).
+    // Each lane threads an opaque scan cursor across batches of one run so kept rows are never re-read (workspaces-43k2.4.9 F1).
     let watchdogTableBatches = 0;
+    let generalCursor: RetentionScanCursor | undefined;
     for (; watchdogTableBatches < maxBatches; watchdogTableBatches++) {
-      const batch = this.port.pruneWatchdogHistoryBatch(plan);
-      if (batch.deletedRows === 0) break;
+      const batch = this.port.pruneWatchdogHistoryBatch(plan, generalCursor);
+      summary.watchdogUnreadableKept += batch.keptUnreadableRows ?? 0;
+      const hasMore = batch.nextCursor !== undefined && batch.nextCursor !== null;
+      if (batch.deletedRows === 0 && !hasMore) break;
       summary.watchdogDeleted += batch.deletedRows;
       summary.watchdogBatches += 1;
+      generalCursor = batch.nextCursor ?? undefined;
+      if (batch.nextCursor === null) break;
       await yieldToLoop();
     }
 
     if (policy.watchdogQuietSkipLaneEnabled) {
+      let quietSkipCursor: RetentionScanCursor | undefined;
       for (; watchdogTableBatches < maxBatches; watchdogTableBatches++) {
-        const batch = this.port.pruneWatchdogQuietSkipsBatch(plan);
-        if (batch.deletedRows === 0) break;
+        const batch = this.port.pruneWatchdogQuietSkipsBatch(plan, quietSkipCursor);
+        summary.watchdogQuietSkipsUnreadableKept += batch.keptUnreadableRows ?? 0;
+        const hasMore = batch.nextCursor !== undefined && batch.nextCursor !== null;
+        if (batch.deletedRows === 0 && !hasMore) break;
         summary.watchdogQuietSkipsDeleted += batch.deletedRows;
         summary.watchdogQuietSkipsBatches += 1;
+        quietSkipCursor = batch.nextCursor ?? undefined;
+        if (batch.nextCursor === null) break;
         await yieldToLoop();
       }
     }

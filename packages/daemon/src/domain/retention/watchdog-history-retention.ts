@@ -71,25 +71,47 @@ export interface WatchdogGeneralRetentionDecisionInput {
 }
 
 /**
+ * Domain retention verdict for one `watchdog_history` candidate row (workspaces-43k2.4.9 F2):
+ * - `"prune"`: eligible for deletion in this lane.
+ * - `"keep_recent"`: within the lane's retention window or per-job recency floor.
+ * - `"keep_audited"`: carries readable audited evidence protected by the longer audited window.
+ * - `"keep_unreadable"`: persisted timestamp, `skip_reason`, or `evaluation_notes` is unreadable;
+ *   kept fail-closed and counted distinctly in dry-run and sweep reports.
+ */
+export type WatchdogHistoryRetentionOutcome =
+  | "prune"
+  | "keep_recent"
+  | "keep_audited"
+  | "keep_unreadable";
+
+/**
  * Pure domain decision for the general `watchdog_history` retention lane.
- * - Unreadable `evaluatedAt`, `skipReason`, or `evaluationNotes` ALWAYS keeps the row (fail closed).
+ * - Unreadable `evaluatedAt`, `skipReason`, or `evaluationNotes` ALWAYS keeps the row (`"keep_unreadable"`).
  * - Audited rows survive until strictly older than `auditedBoundIso`.
  * - Ordinary rows are prunable when strictly older than `generalBoundIso`.
  */
-export function shouldPruneWatchdogHistoryGeneral(input: WatchdogGeneralRetentionDecisionInput): boolean {
+export function decideWatchdogHistoryGeneral(
+  input: WatchdogGeneralRetentionDecisionInput,
+): WatchdogHistoryRetentionOutcome {
   const { row, generalBoundIso, auditedBoundIso, policy } = input;
-  const evaluatedAt = typeof row.evaluatedAt === "string" ? storedInstantOf(row.evaluatedAt) : null;
   const generalBound = storedInstantOf(generalBoundIso);
-  if (evaluatedAt === null || generalBound === null) return false;
-  if (!(evaluatedAt < generalBound)) return false;
+  if (generalBound === null) return "keep_recent";
+  const evaluatedAt = typeof row.evaluatedAt === "string" ? storedInstantOf(row.evaluatedAt) : null;
+  if (evaluatedAt === null) return "keep_unreadable";
+  if (!(evaluatedAt < generalBound)) return "keep_recent";
 
   const evidence = classifyWatchdogHistoryEvidence(row, policy.watchdogAuditedSkipReasons);
-  if (evidence === "unreadable") return false;
+  if (evidence === "unreadable") return "keep_unreadable";
   if (evidence === "audited") {
     const auditedBound = auditedBoundIso !== null ? storedInstantOf(auditedBoundIso) : null;
-    return auditedBound !== null && evaluatedAt < auditedBound;
+    return auditedBound !== null && evaluatedAt < auditedBound ? "prune" : "keep_audited";
   }
-  return true;
+  return "prune";
+}
+
+/** Convenience boolean predicate for callers that only need prune vs keep on the general lane. */
+export function shouldPruneWatchdogHistoryGeneral(input: WatchdogGeneralRetentionDecisionInput): boolean {
+  return decideWatchdogHistoryGeneral(input) === "prune";
 }
 
 export interface WatchdogQuietSkipRetentionDecisionInput {
@@ -100,14 +122,26 @@ export interface WatchdogQuietSkipRetentionDecisionInput {
 
 /**
  * Pure domain decision for the 24h `watchdog_history` quiet-skip retention lane.
- * - Only readable `"ordinary"` rows strictly older than `quietSkipBoundIso` are prunable.
- * - Audited and unreadable rows ALWAYS stay out of the quiet-skip lane (fail closed).
+ * - Only readable `"ordinary"` rows strictly older than `quietSkipBoundIso` are `"prune"`.
+ * - Audited rows return `"keep_audited"`; unreadable rows return `"keep_unreadable"` (fail closed).
  */
-export function shouldPruneWatchdogQuietSkip(input: WatchdogQuietSkipRetentionDecisionInput): boolean {
+export function decideWatchdogQuietSkip(
+  input: WatchdogQuietSkipRetentionDecisionInput,
+): WatchdogHistoryRetentionOutcome {
   const { row, quietSkipBoundIso, policy } = input;
-  const evaluatedAt = typeof row.evaluatedAt === "string" ? storedInstantOf(row.evaluatedAt) : null;
   const quietSkipBound = storedInstantOf(quietSkipBoundIso);
-  if (evaluatedAt === null || quietSkipBound === null) return false;
-  if (!(evaluatedAt < quietSkipBound)) return false;
-  return classifyWatchdogHistoryEvidence(row, policy.watchdogAuditedSkipReasons) === "ordinary";
+  if (quietSkipBound === null) return "keep_recent";
+  const evaluatedAt = typeof row.evaluatedAt === "string" ? storedInstantOf(row.evaluatedAt) : null;
+  if (evaluatedAt === null) return "keep_unreadable";
+  if (!(evaluatedAt < quietSkipBound)) return "keep_recent";
+
+  const evidence = classifyWatchdogHistoryEvidence(row, policy.watchdogAuditedSkipReasons);
+  if (evidence === "unreadable") return "keep_unreadable";
+  if (evidence === "audited") return "keep_audited";
+  return "prune";
+}
+
+/** Convenience boolean predicate for callers that only need prune vs keep on the quiet-skip lane. */
+export function shouldPruneWatchdogQuietSkip(input: WatchdogQuietSkipRetentionDecisionInput): boolean {
+  return decideWatchdogQuietSkip(input) === "prune";
 }

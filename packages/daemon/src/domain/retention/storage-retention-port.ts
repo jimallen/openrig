@@ -8,6 +8,8 @@ import type { RetentionCutoffPlan } from "./retention-policy.js";
 export interface LanePrunableCount {
   readonly total: number;
   readonly prunable: number;
+  /** Aged candidates kept fail-closed because their persisted evidence was unreadable (workspaces-43k2.4.9 F2). */
+  readonly unreadable?: number;
   readonly firstId: number | null;
   readonly lastId: number | null;
   readonly firstSeen: string | null;
@@ -28,8 +30,18 @@ export interface RetentionArchiveBatchResult {
   readonly archivedRows: number;
 }
 
+/** Opaque scan-position cursor scoped to a single retention sweep run so consecutive batches resume
+ *  where the previous batch's scan budget stopped without re-reading kept rows (workspaces-43k2.4.9 F1). */
+export type RetentionScanCursor = string;
+
 export interface RetentionPruneBatchResult {
   readonly deletedRows: number;
+  /** Candidate rows examined during this batch (bounded by policy scan budget when applicable). */
+  readonly scannedRows?: number;
+  /** Aged candidate rows kept fail-closed because their persisted evidence was unreadable. */
+  readonly keptUnreadableRows?: number;
+  /** Opaque resumption cursor when the batch hit its delete or scan budget; null when the lane is exhausted. */
+  readonly nextCursor?: RetentionScanCursor | null;
 }
 
 export interface RetentionDryRunReport {
@@ -57,7 +69,9 @@ export interface StorageRetentionSweepSummary {
   archivedQitems: number;
   archivedRows: number;
   watchdogDeleted: number;
+  watchdogUnreadableKept: number;
   watchdogQuietSkipsDeleted: number;
+  watchdogQuietSkipsUnreadableKept: number;
   usageSamplesDeleted: number;
   eventsAgentActivityDeleted: number;
   eventsOtherEphemeralDeleted: number;
@@ -72,8 +86,8 @@ export interface StorageRetentionSweepSummary {
 export interface StorageRetentionPort {
   countPrunable(plan: RetentionCutoffPlan): StoragePrunableCounts;
   archiveTerminalTransitionsBatch(plan: RetentionCutoffPlan): RetentionArchiveBatchResult;
-  pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
-  pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
+  pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
+  pruneWatchdogQuietSkipsBatch(plan: RetentionCutoffPlan, cursor?: RetentionScanCursor): RetentionPruneBatchResult;
   pruneUsageSamplesBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
   pruneAgentActivityEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
   pruneOtherEphemeralEventsBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult;
