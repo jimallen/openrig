@@ -55,6 +55,8 @@ import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "./adapter
 import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
 import { SqliteRigTopologyFacts } from "./adapters/sqlite-rig-topology-facts.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
+import { SqliteModelDivergencePopulationReader } from "./adapters/sqlite-model-divergence-population-reader.js";
+import { ModelDivergencePopulation } from "./domain/model-divergence/population.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
 import { SeatInventoryService } from "./domain/node-inventory.js";
@@ -3538,6 +3540,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexThreadId } = await import("./domain/model-divergence/current-generation-record.js");
       const nodeFs = await import("node:fs");
       const seatReader = new SqliteSeatReader(db);
+      const population = new ModelDivergencePopulation(new SqliteModelDivergencePopulationReader(
+        db, (name) => sessionRecords.currentGenerationOfSessionName(name),
+      ));
       // OPR.0.5.3.10 — ONE shared census + ONE PID-home resolver for the whole
       // divergence surface: no more `ps -Ao` per seat per poll, no more `ps eww`
       // per pid (default-home-first + bounded PID cache).
@@ -3554,19 +3559,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const OVERSIGHT_SEAT = "watch-lead@oversight";
       const modelDivergenceMonitor = new ModelDivergenceMonitor({
         processCensus: divergenceCensus,
-        listPinnedSeats: () => {
-          const rows = db.prepare(`
-            SELECT n.id AS nodeId, r.id AS rigId, r.name AS rigName, n.runtime AS runtime, n.model AS pinnedModel,
-                   (SELECT s.session_name FROM sessions s
-                     WHERE s.node_id = n.id AND s.status = 'running'
-                     ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS sessionName
-              FROM nodes n JOIN rigs r ON r.id = n.rig_id
-             WHERE n.model IS NOT NULL AND n.model <> ''
-          `).all() as Array<{ nodeId: NodeId; rigId: RigId; rigName: string; runtime: string | null; pinnedModel: string; sessionName: SessionName | null }>;
-          return rows
-            .filter((row): row is typeof row & { sessionName: SessionName } => row.sessionName !== null)
-            .map((row) => ({ ...row, generation: sessionRecords.currentGenerationOfSessionName(row.sessionName) }));
-        },
+        listPinnedSeats: () => population.pinnedSeats(),
         // D-a / OPR.0.5.9.13 — the CURRENT GENERATION's record through the canonical binding and
         // verified pane identity, never a name, registry token, or transcript recency lookup. A
         // retained predecessor may keep writing under the canonical launch-time name forever.
@@ -3615,11 +3608,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             return { ok: false, error: err instanceof Error ? err.message : String(err) };
           }
         },
-        resolveOrchSeats: (rigName) => (db.prepare(`
-          SELECT s.session_name AS sessionName
-            FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
-           WHERE r.name = ? AND s.status = 'running' AND n.logical_id LIKE 'orch.%'
-        `).all(rigName) as Array<{ sessionName: SessionName }>).map((row) => row.sessionName),
+        resolveOrchSeats: (rigName) => population.orchestratorSeats(rigName),
         resolveOperatorSeat: () => {
           const value = deps.settingsStore?.resolveOne("workspace.operator_seat_name").value;
           return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;

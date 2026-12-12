@@ -307,6 +307,21 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     }
   });
 
+  it("wires the composed model-divergence population to real stored session facts", () => {
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
+    const rig = rigRepo.createRig("divergence-wire");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "codex", model: "gpt" });
+    const record = registry.registerSession(node.id, mintSessionName("orch-lead@divergence-wire"));
+    db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("running", record.id);
+    const monitorDeps = priv<{ listPinnedSeats: () => Array<{ nodeId: string; sessionName: string }>; resolveOrchSeats: (name: string) => string[] }>(deps.modelDivergenceMonitor, "deps");
+    expect(monitorDeps.listPinnedSeats()).toContainEqual(expect.objectContaining({ nodeId: node.id, sessionName: "orch-lead@divergence-wire" }));
+    expect(monitorDeps.resolveOrchSeats("divergence-wire")).toEqual(["orch-lead@divergence-wire"]);
+    db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("idle", record.id);
+    expect(monitorDeps.listPinnedSeats().some((entry) => entry.nodeId === node.id)).toBe(false);
+    expect(monitorDeps.resolveOrchSeats("divergence-wire")).toEqual([]);
+  });
+
   it("routes the oversight target through the composed running-seat lookup", () => {
     expect(deps.modelDivergenceMonitor).toBeDefined();
     const runningSeat = vi.spyOn(SqliteSessionNameLookup.prototype, "runningSeat");
