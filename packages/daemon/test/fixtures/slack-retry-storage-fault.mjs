@@ -33,6 +33,14 @@ const router = new InboundRouter({
   queue: makeQueuePorts(repo), seen, deadLetter: dead, destination: "operator-agent@kernel",
   resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
 });
+const pingSubscribers = new Set();
+const socket = {
+  open: (url) => new globalThis.WebSocket(url),
+  pings: {
+    subscribe: (listener) => pingSubscribers.add(listener),
+    unsubscribe: (listener) => pingSubscribers.delete(listener),
+  },
+};
 const event = { type: "message", user: "U-FIXTURE", channel: "C-FIXTURE", text: "durable recovery", ts: "1000.1" };
 let faults = 0;
 let requests = 0;
@@ -56,6 +64,7 @@ if (phase === "onopen") inject();
 let handle;
 try {
   handle = startSocketInbound("synthetic-app-token", router, {
+    socket,
     retryIntervalMs: 30,
     receipts: new InboundReceiptStore(join(home, "receipts.jsonl"), nodeStateFs),
     transport: (_url, init) => fetch(`http://127.0.0.1:${server.address().port}`, init),
