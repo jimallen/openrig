@@ -127,7 +127,7 @@ describe("TmuxAdapter", () => {
     });
 
     it.each([
-      ["ordinary", "=ordinary"], ["=literal", "==literal"], ["$3", "$3"], ["@4", "@4"], ["%5", "%5"],
+      ["ordinary", "=ordinary"], ["=literal", "==literal"], ["$3", "$3"], ["%5", "%5"],
       ["ordinary:1", "=ordinary:1"],
     ])("passes %s as the exact window-listing target %s", async (name, expected) => {
       const exec = vi.fn<(argv: string[]) => Promise<string>>().mockResolvedValue("");

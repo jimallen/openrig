@@ -105,6 +105,15 @@ describe("exact session targets for capture, session environment and pipe-pane",
       expect(calls.map((args) => args[args.indexOf("-t") + 1])).toEqual([`=${GONE}`, `=${GONE}`]);
     });
 
+    it(`${mode}: listWindows treats @1 as a session name, not a window id`, async () => {
+      const sessions: Sessions = new Map([
+        ["@1", { screen: "intended", env: {} }],
+        ["sibling", { screen: "other", env: {} }],
+      ]);
+      const { a } = adapter(sessions);
+      expect((await a.listWindows("@1")).map((window) => window.name)).toEqual(["@1"]);
+    });
+
     it(`${mode}: remaining: respawning an ended session does not respawn its sibling`, async () => {
       const sessions = onlySibling();
       const { a } = adapter(sessions);

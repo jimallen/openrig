@@ -279,9 +279,10 @@ function shellQuote(s: string): string {
  * turns `:` in a session name into `_`, so a `:` always means an explicit target). A pane or window command gets
  * `=name:` (as the batched capture uses); a session command gets `=name`.
  */
-function exactTarget(target: string, kind: "pane" | "window" | "session"): string {
-  if (/^[%@$]\d+$/.test(target) || target.includes(":")) return target;
-  return kind === "session" ? `=${target}` : `=${target}:`;
+function exactTarget(target: string, kind: "pane" | "window" | "session" | "session-name"): string {
+  // On the SessionName port, @N is a valid name, not a window id, and ':' is not name syntax.
+  if (/^[%$]\d+$/.test(target) || (kind !== "session-name" && (/^@\d+$/.test(target) || target.includes(":")))) return target;
+  return kind === "session" || kind === "session-name" ? `=${target}` : `=${target}:`;
 }
 
 /** Elements safe to leave bare in a POSIX shell word list. */
@@ -548,7 +549,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   async listWindows(sessionName: string): Promise<TmuxWindow[]> {
     // Session names are domain values; tmux requires its exact-match prefix here.
-    const target = /^[%@$]\d+$/.test(sessionName) ? sessionName : `=${sessionName}`;
+    const target = exactTarget(sessionName, "session-name");
     try {
       const output = await this.run(["tmux", "list-windows", "-t", target, "-F", WINDOW_FORMAT],
         `tmux list-windows -t ${shellQuote(target)} -F "${WINDOW_FORMAT}"`);
