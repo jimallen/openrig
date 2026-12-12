@@ -222,6 +222,18 @@ describe("Restore routes", () => {
   // L3: route returns 202 + attemptId immediately after restore.started emit.
   // Per-node restore work runs in the background; clients query event log /
   // node inventory for follow-up state.
+  // workspaces-43k2.5: restore refuses an archived rig, and this route maps the refusal to 409.
+  it("POST /api/rigs/:rigId/restore/:snapshotId of an archived rig -> 409 rig_archived (workspaces-43k2.5)", async () => {
+    const rig = rigRepo.createRig("r-archived");
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
+    const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
+    expect(rigRepo.archiveRig(rig.id)).toBe(true);
+
+    const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
+    expect(res.status).toBe(409);
+    expect((await jsonOf<RestoreResponse>(res)).code).toBe("rig_archived");
+  });
+
   it("POST /api/rigs/:rigId/restore/:snapshotId -> 202 + attemptId (L3)", async () => {
     const rig = rigRepo.createRig("r99");
     rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });

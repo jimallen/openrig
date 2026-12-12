@@ -216,7 +216,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
         warnings: [...captureWarnings, ...(result.result.warnings ?? [])],
       }, 409);
     }
-    return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" ? 409 : 400);
+    return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" || result.code === "rig_archived" ? 409 : 400);
   }
 
   // Compute attach command from first running node (same logic as /api/rigs/:id/up)
@@ -314,7 +314,8 @@ upRoutes.post("/", async (c) => {
       // OF-135: a rig id first (ids are unique, so two rigs sharing a name stay reachable), then a name, as `rig down` and
       // `rig add` resolve (cli/src/rig-handle.ts). An archived rig's id is refused: a restore never wakes an archived rig.
       const byId = rigRepo.findRigByIdText(sourceRef);
-      if (byId?.archived) {
+      // workspaces-43k2.5: the rule is restore's (archivedRefusal); this route only resolves the ref and renders the way back.
+      if (byId && getDeps(c).restoreOrchestrator?.archivedRefusal(byId.rig.id)) {
         return c.json({ error: `Rig ${sourceRef} ("${byId.rig.name}") is archived. Bring it back first with ${setOff(`rig unarchive ${shellWord(sourceRef)}`)}, then run ${setOff(`rig up ${shellWord(sourceRef)} --existing`)}.`, code: "rig_archived" }, 409);
       }
       if (byId) {

@@ -710,6 +710,50 @@ describe("Rig CRUD routes", () => {
     expect(body.code).toBe("no_snapshot");
   });
 
+  // workspaces-43k2.5: a restore never wakes an archived rig, through this route as through POST /api/up. The refusal
+  // comes before the auto-rehydrate capture (itself a write) and before the plan preview.
+  describe("an archived rig (workspaces-43k2.5)", () => {
+    function archivedRehydratableRig(name: string) {
+      const rig = repo.createRig(name);
+      const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`dev-impl@${name}`));
+      forceSessionStatus(sessionRegistry, session.id, "stopped");
+      forceStartupStatus(sessionRegistry, session.id, "failed");
+      insertStartupContextRow(db, node.id);
+      expect(repo.archiveRig(rig.id)).toBe(true);
+      return rig;
+    }
+    const snapshotCount = (rigId: string): number =>
+      (db.prepare("SELECT count(*) AS n FROM snapshots WHERE rig_id = ?").get(rigId) as { n: number }).n;
+
+    it("is refused with 409 rig_archived, with no snapshot captured and no restore run", async () => {
+      const rig = archivedRehydratableRig("archived-rig");
+      const restore = vi.spyOn(restoreOrchestrator, "restore");
+      const res = await app.request(`/api/rigs/${rig.id}/up`, { method: "POST" });
+      expect(res.status).toBe(409);
+      expect((await jsonOf<UpResponse>(res)).code).toBe("rig_archived");
+      expect(snapshotCount(rig.id)).toBe(0);
+      expect(restore).not.toHaveBeenCalled();
+    });
+
+    it("is refused for a plan too", async () => {
+      const rig = archivedRehydratableRig("archived-plan-rig");
+      const res = await app.request(`/api/rigs/${rig.id}/up`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: true }),
+      });
+      expect(res.status).toBe(409);
+      expect((await jsonOf<UpResponse>(res)).code).toBe("rig_archived");
+    });
+
+    it("comes up once unarchived (control)", async () => {
+      const rig = archivedRehydratableRig("unarchived-rig");
+      expect(repo.unarchiveRig(rig.id)).toBe(true);
+      const res = await app.request(`/api/rigs/${rig.id}/up`, { method: "POST" });
+      expect(res.status).toBe(200);
+      expect((await jsonOf<UpResponse>(res)).status).toBe("restored");
+    });
+  });
+
   it("POST /api/rigs/:id/up captures auto-rehydrate snapshot from durable current state", async () => {
     const rig = repo.createRig("rehydrate-rig");
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });

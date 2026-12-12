@@ -374,6 +374,8 @@ export class RestoreOrchestrator {
     if (!rig) {
       return { ok: false, code: "rig_not_found", message: `Rig ${rigId} not found` };
     }
+    const archived = this.archivedRefusal(rigId);
+    if (archived) return archived;
     const guard = this.tmuxAdapter.deliveryGuard;
     const guardedIds = rig.nodes.map(node => node.id);
     if (guard && guardedIds.some(id => !guard.ownsLifecycle(id))) {
@@ -584,6 +586,18 @@ export class RestoreOrchestrator {
     }
   }
 
+  /**
+   * workspaces-43k2.5. Invariant, owned by restore: a restore never wakes an archived rig. Every door that brings a rig or one of its seats
+   * up (restore, launchSingleNode, launchNodeSubset and its plan) refuses one, so no route can skip it; `rig unarchive` brings it back first.
+   * Routes ask this before their own writes (an auto-rehydrate capture, a plan preview) and render the guidance; null means not archived
+   * (or no such rig, which each door reports as rig_not_found).
+   */
+  archivedRefusal(rigId: RigId): { ok: false; code: "rig_archived"; message: string } | null {
+    const found = this.rigRepo.findRigById(rigId);
+    if (!found?.archived) return null;
+    return { ok: false, code: "rig_archived", message: `Rig ${rigId} ("${found.rig.name}") is archived; a restore never wakes an archived rig. Unarchive it first.` };
+  }
+
   async launchNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
@@ -600,6 +614,8 @@ export class RestoreOrchestrator {
   }): NarrowLaunchResult {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig ${rigId} not found` };
+    const archived = this.archivedRefusal(rigId);
+    if (archived) return archived;
     const selected = this.snapshotRepo.selectRestoreUsable(rigId, opts?.snapshotId);
     if (!selected.ok) return selected;
     const intendedNodes = resolveSnapshotRestoreTopology(selected.snapshot.data).intendedNodes;
@@ -653,6 +669,8 @@ export class RestoreOrchestrator {
   }): Promise<NarrowLaunchResult> {
     const rig = this.rigRepo.getRig(rigId);
     if (!rig) return { ok: false, code: "rig_not_found", message: `Rig ${rigId} not found` };
+    const archived = this.archivedRefusal(rigId);
+    if (archived) return archived;
 
     const selected = this.snapshotRepo.selectRestoreUsable(rigId, opts.snapshotId);
     if (!selected.ok) return selected;
@@ -2607,6 +2625,8 @@ export type RestoreOutcome =
   | { ok: false; code: "snapshot_unusable"; message: string }
   | { ok: false; code: "no_usable_snapshot"; message: string }
   | { ok: false; code: "rig_not_found"; message: string }
+  /** workspaces-43k2.5: a restore never wakes an archived rig (archivedRefusal). */
+  | { ok: false; code: "rig_archived"; message: string }
   | { ok: false; code: "rig_not_stopped"; message: string }
   | { ok: false; code: "restore_error"; message: string }
   /** OF-117: a seat's saved row is damaged, so the pre-restore snapshot cannot be taken. Refused before any change. */

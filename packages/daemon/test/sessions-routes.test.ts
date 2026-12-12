@@ -185,6 +185,19 @@ describe("Session routes", () => {
     expect(reconciliations.map((row) => row.attemptId)).toEqual([0, started.seq]);
   });
 
+  // workspaces-43k2.5: an unpodded seat launches through the node launcher, not restore; restore's archived rule is asked first.
+  it("POST .../launch of a seat in an archived rig -> 409 rig_archived, no session made (workspaces-43k2.5)", async () => {
+    const { app, rigRepo } = createTestApp(db);
+    const rig = rigRepo.createRig("r-archived");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker" });
+    expect(rigRepo.archiveRig(rig.id)).toBe(true);
+
+    const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, { method: "POST" });
+    expect(res.status).toBe(409);
+    expect((await readJson(res)).code).toBe("rig_archived");
+    expect((db.prepare("SELECT count(*) AS n FROM sessions WHERE node_id = ?").get(node.id) as { n: number }).n).toBe(0);
+  });
+
   it("POST .../launch -> 201 + sessionName + session + binding, binding.tmuxSession === sessionName", async () => {
     const { app, rigRepo } = createTestApp(db);
     const rig = rigRepo.createRig("r01");

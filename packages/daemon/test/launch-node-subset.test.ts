@@ -735,6 +735,37 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
   // hc cutover N4 (OF-177): on hc an unreachable core is not a seat that is gone. The holder keeps every program alive through
   // a core outage, so a row the daemon says is running must not be marked detached, nor its seat held, on that answer.
+  // workspaces-43k2.5: a restore never wakes an archived rig, through any of the orchestrator's doors, so no route can skip it.
+  describe("an archived rig (workspaces-43k2.5)", () => {
+    function archivedRigWithSnapshot(): { rigId: string; snapshotId: string } {
+      const { rigId, nodeIds } = seedPodAwareRig();
+      const snapshotId = seedSnapshot(rigId, nodeIds);
+      expect(rigRepo.archiveRig(mintRigId(rigId))).toBe(true);
+      return { rigId, snapshotId };
+    }
+
+    it("restore refuses it with rig_archived before any session is made", async () => {
+      const { snapshotId } = archivedRigWithSnapshot();
+      const result = await orchestrator.restore(snapshotId);
+      expect(result).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(tmux.createSession).not.toHaveBeenCalled();
+    });
+
+    it("launchSingleNode refuses it with rig_archived", async () => {
+      const { rigId } = archivedRigWithSnapshot();
+      const result = await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"));
+      expect(result).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(tmux.createSession).not.toHaveBeenCalled();
+    });
+
+    it("launchNodeSubset and its plan refuse it with rig_archived", async () => {
+      const { rigId } = archivedRigWithSnapshot();
+      expect(await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")])).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(orchestrator.planNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")])).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(tmux.createSession).not.toHaveBeenCalled();
+    });
+  });
+
   describe("on an hc host whose core does not answer", () => {
     const unreachable = () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" });
     const hostIsHc = (probe: () => Promise<{ state: "transport_unavailable"; cause: string } | { state: "absent" } | { state: "present" }>) => {

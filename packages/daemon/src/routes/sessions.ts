@@ -54,7 +54,7 @@ function getDeps(c: Context) {
 
 function narrowLaunchErrorStatus(code: string | undefined): 404 | 409 | 500 {
   if (code === "rig_not_found" || code === "no_matching_nodes" || code === "snapshot_not_found" || code === "snapshot_wrong_rig" || code === "no_usable_snapshot") return 404;
-  if (code === "snapshot_unusable") return 409;
+  if (code === "snapshot_unusable" || code === "rig_archived") return 409;
   return 500;
 }
 
@@ -250,6 +250,10 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
   if (!node) {
     return c.json({ ok: false, code: "node_not_found", error: `Node "${logicalId}" not found in rig "${rigId}"` }, 404);
   }
+  // workspaces-43k2.5: a seat of an archived rig is not launched either, by any branch below (the unpodded one does not pass
+  // through restore, so restore's rule is asked here first).
+  const archived = getDeps(c).restoreOrchestrator?.archivedRefusal(rigId);
+  if (archived) return c.json(archived, 409);
 
   const body = await c.req.json().catch(() => ({})) as { snapshotId?: string; retryStartupFrom?: { member?: Record<string, unknown>; rigRoot?: string } };
   if (body.retryStartupFrom !== undefined) {

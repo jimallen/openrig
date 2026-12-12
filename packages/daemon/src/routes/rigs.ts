@@ -637,6 +637,10 @@ rigsRoutes.post("/:id/up", async (c) => {
   const repo = getRepo(c);
   const rig = repo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
+  // workspaces-43k2.5: restore owns "a restore never wakes an archived rig"; asked here, before the plan preview and the
+  // auto-rehydrate capture (itself a write), as POST /api/up asks it.
+  const archived = c.get("restoreOrchestrator")?.archivedRefusal(rigId);
+  if (archived) return c.json({ error: archived.message, code: archived.code }, 409);
 
   // OPR.0.3.4.4 — this independent Explorer restore route previously parsed
   // NO body, so plan:true was silently ignored and the route always mutated.
@@ -726,7 +730,7 @@ rigsRoutes.post("/:id/up", async (c) => {
         warnings: [...captureWarnings, ...(result.result.warnings ?? [])],
       }, 409);
     }
-    return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" ? 409 : 400);
+    return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" || result.code === "rig_archived" ? 409 : 400);
   }
 
   // Compute attach command from first running/resumed node (same logic as /api/up)
