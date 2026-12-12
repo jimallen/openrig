@@ -103,6 +103,17 @@ const paths = [
   { name: "fork", opts: { name: mintSessionName("checker@test"), forkSource: { kind: "native_id" as const, value: "parent-thread" } } },
 ];
 
+it("workspaces-siv6.5: an old composer cannot make a new failed launch ready before its line appears", async () => {
+  const f = fixture({ screen: READY });
+  vi.spyOn(f.tmux, "launchAnchor").mockReturnValue("/tmp/current-launch.sh");
+  vi.spyOn(f.tmux, "capturePaneContent").mockResolvedValue(`${READY}\n`);
+  expect((await f.adapter.checkReady(binding)).ready).toBe(false);
+
+  vi.spyOn(f.tmux, "capturePaneContent").mockResolvedValue(`${READY}\n% /bin/sh /tmp/current-launch.sh\nError: Your access token could not be refreshed because your refresh token was revoked.\nPlease log out and sign in again.\n`);
+  const failed = await f.adapter.checkReady(binding);
+  expect(failed).toMatchObject({ ready: false, code: "codex_auth_refusal" });
+});
+
 it.each(paths)("current update header sends one key through real tmux serialization: $name", async ({ opts }) => {
   const f = fixture({ menu: CURRENT_MENU, delay: 4 });
   const result = await f.adapter.launchHarness(binding, opts);

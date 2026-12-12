@@ -908,6 +908,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       // The receiver now owns removal. Unlinking here races shell startup.
       created = false;
       if (path) this.stagedLaunches.set(target, path);
+      else this.stagedLaunches.delete(target);
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
@@ -925,6 +926,12 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     const path = this.stagedLaunches.get(target);
     if (!path || !this.fileOps.exists) return false;
     try { return await this.fileOps.exists(path); } catch { return false; }
+  }
+
+  /** workspaces-siv6.4 (LaunchOutputSource): the unique text of the last launch line typed into `target`, the path of its staged
+   *  script, so a startup check reads only what that launch wrote (domain/terminal/launch-output.ts). Null when none was staged. */
+  launchAnchor(target: string): string | null {
+    return this.stagedLaunches.get(target) ?? null;
   }
 
   /** SeatDelivery (domain/seat-terminal.ts): the domain's verb for sendText. Calls this.sendText, so a subclass's override is the one that runs. */

@@ -33,6 +33,8 @@ export interface HcLifecycleOptions {
   launches?: SeatLaunchRecords;
   /** OF-281: puts the old terminal's Herdr space and tab names back after the run. Absent: names are not restored (no app port). */
   placementNames?: PlacementNameRestorer;
+  /** A successful respawn creates a new terminal with no predecessor scrollback. */
+  onRespawn?: (seat: string) => void;
 }
 
 /** The metadata probe's own terminal for this name (createProbeSession). */
@@ -248,6 +250,7 @@ export class HcLifecycle {
       // The old program is already gone: say so, so the caller does not read "nothing happened".
       return result.ok ? result : { ...result, message: `${result.message} (the previous program had already ended)` };
     }
+    this.options.onRespawn?.(seat);
     const warnings = [...launch.warnings, ...await this.prunePredecessors(seat, [before.address, started.address])];
     if (fresh.credentialMissing) warnings.push("The seat respawned without a credential; acting requests may be refused while credential enforcement is enabled.");
     // OF-281: the app drops a one-pane tab when its terminal ends (8 ms after the kill is already too late) and names the tab it makes again by position.

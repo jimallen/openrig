@@ -30,6 +30,8 @@ export class HcAdapter extends TmuxAdapter {
   private readonly capture: HcCapture;
   /** What the seats' terminals were made with, shared by the host that makes them and the lifecycle that respawns them (OF-200); it outlives a rewire. */
   private readonly launches = new SeatLaunchRecords();
+  /** 0: a new shell has not had a launch sent; 1: its first launch, or a direct respawn, has no predecessor scrollback. */
+  private readonly freshTerminalLaunch = new Map<string, 0 | 1>();
   private wired?: { guard: SeatDeliveryGuard | undefined; host: HcHost; input: HcInput; lifecycle: HcLifecycle; viewer: HcViewer };
 
   /** OF-281: puts a relaunched seat's Herdr space and tab names back. Absent without an app port. */
@@ -58,7 +60,7 @@ export class HcAdapter extends TmuxAdapter {
       const client = this.client;
       // The same core as every other call: a default attach would resolve the socket from the env on its own.
       const opener = new HcAttach(client.socketPath);
-      const lifecycle = new HcLifecycle(client, { ...(guard ? { guard, isManagedSeat: (name: string) => !!guard.maybeTarget(name) } : {}), launches: this.launches, ...(this.placementNames ? { placementNames: this.placementNames } : {}) });
+      const lifecycle = new HcLifecycle(client, { ...(guard ? { guard, isManagedSeat: (name: string) => !!guard.maybeTarget(name) } : {}), launches: this.launches, ...(this.placementNames ? { placementNames: this.placementNames } : {}), onRespawn: (seat) => this.freshTerminalLaunch.set(seat, 1) });
       const input = new HcInput(client, opener, guard ? { guard, admission: lifecycle } : {});
       this.wired = {
         guard,
@@ -99,14 +101,26 @@ export class HcAdapter extends TmuxAdapter {
     const created = await host.createSession(...a);
     const nodeId = a[2]?.["OPENRIG_NODE_ID"];
     if (created.ok && guard && nodeId) lifecycle.noteLaunched(a[0], mintNodeId(nodeId));
+    if (created.ok) this.freshTerminalLaunch.set(a[0], 0);
     return created;
   }
 
   // Input
   override sendText(...a: Parameters<HcInput["sendText"]>): ReturnType<HcInput["sendText"]> { return this.parts().input.sendText(...a); }
   override sendKeys(...a: Parameters<HcInput["sendKeys"]>): ReturnType<HcInput["sendKeys"]> { return this.parts().input.sendKeys(...a); }
-  override sendShellCommand(...a: Parameters<HcInput["sendShellCommand"]>): ReturnType<HcInput["sendShellCommand"]> { return this.parts().input.sendShellCommand(...a); }
+  override async sendShellCommand(...a: Parameters<HcInput["sendShellCommand"]>): ReturnType<HcInput["sendShellCommand"]> {
+    const result = await this.parts().input.sendShellCommand(...a);
+    if (result.ok) {
+      const phase = this.freshTerminalLaunch.get(a[0]);
+      if (phase === 0) this.freshTerminalLaunch.set(a[0], 1);
+      else if (phase === 1) this.freshTerminalLaunch.delete(a[0]);
+    }
+    return result;
+  }
   override launchLinePending(...a: Parameters<HcInput["launchLinePending"]>): ReturnType<HcInput["launchLinePending"]> { return this.parts().input.launchLinePending(...a); }
+  override launchAnchor(...a: Parameters<HcInput["launchAnchor"]>): ReturnType<HcInput["launchAnchor"]> {
+    return this.freshTerminalLaunch.has(a[0]) ? null : this.parts().input.launchAnchor(...a);
+  }
   submitText(...a: Parameters<HcInput["submitText"]>): ReturnType<HcInput["submitText"]> { return this.parts().input.submitText(...a); }
 
   // Capture

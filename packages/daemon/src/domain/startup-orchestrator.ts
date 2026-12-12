@@ -50,6 +50,7 @@ import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { instantOf } from "./time-values.js";
+import { captureLaunchOutput } from "./terminal/launch-output.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;
@@ -959,7 +960,8 @@ export class StartupOrchestrator {
     if (!session) return "";
     try {
       // Soft-wrapped lines joined (workspaces-o9o.3 review): a token wider than the pane must reach redaction whole.
-      return (await this.tmuxAdapter.capturePaneContent(session, 40, { joinWrappedLines: true })) ?? "";
+      // workspaces-siv6.4: only what this launch wrote: an earlier launch's "No saved session found" above it would roll the seat back.
+      return (await captureLaunchOutput(this.tmuxAdapter, session, 40, { joinWrappedLines: true })) ?? "";
     } catch { return ""; }
   }
 

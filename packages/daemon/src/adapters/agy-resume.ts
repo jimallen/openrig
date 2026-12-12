@@ -23,6 +23,7 @@ import {
   type AgyConfinementFsOps,
 } from "./agy-protocol.js";
 import { isAgyPerSeatHomeActive } from "../domain/provider/agy/agy-seat-home.js";
+import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
@@ -213,7 +214,8 @@ export class AgyResumeAdapter implements AgySeatResume {
 
       const paneCommand = (await this.tmux.getPaneCommand(tmuxSessionName)) ?? "";
       const atShell = SHELL_COMMANDS.has(paneCommand.trim().toLowerCase());
-      const paneContent = (await this.tmux.capturePaneContent(tmuxSessionName, 40, { joinWrappedLines: true })) ?? "";
+      // workspaces-siv6.4: only what this launch wrote (when its line was staged); a kept pane holds an earlier launch's output above it.
+      const paneContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40, { joinWrappedLines: true })) ?? "";
 
       if (isAgyMissingConversationPane(paneContent)) {
         return { ok: false, code: "retry_fresh", message: "Antigravity resume failed: conversation not found" };

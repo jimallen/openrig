@@ -61,6 +61,7 @@ import type { RunningCodexLaunch } from "../domain/provider/codex/running-codex-
 import { CODEX_HC_TITLE_ARG, CODEX_HC_TITLE_KEY, codexHcTitleCommand } from "./codex-hc-title.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
+import { captureLaunchScreen } from "../domain/terminal/launch-output.js";
 export type { RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
 
 export { upsertVerifiedCodexHookTrust, codexHookTrustEditAccepted, upsertCodexHookTrust, lineStartsAtDocumentLevel, findTomlTable, computeCodexHandlerHash, codexActivityHookTrustRecords, computeCodexHookTrust, codexManagedHookGroupIndex, type CodexHookTrustInput } from "../domain/provider/codex/codex-hook-trust.js";
@@ -839,8 +840,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   private async captureProbeScreen(target: string): Promise<string> {
     // Current readiness belongs to the rendered screen. Scrollback may retain
     // dismissed prompts, loading headers, or refusals from earlier attempts.
-    if (this.tmux.capturePaneScreen) return await this.tmux.capturePaneScreen(target) ?? "";
-    return await this.tmux.capturePaneContent(target, 40) ?? "";
+    // workspaces-siv6.4: and the screen can still show an earlier launch's refusal above this launch's output (a kept pane), so
+    // with this launch anchored only its own rows are read.
+    return await captureLaunchScreen(this.tmux, target) ?? "";
   }
 
   async checkReady(binding: NodeBinding): Promise<ReadinessResult> {

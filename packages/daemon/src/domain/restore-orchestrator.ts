@@ -102,6 +102,7 @@ import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import { captureLaunchOutput } from "./terminal/launch-output.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -2474,7 +2475,8 @@ export class RestoreOrchestrator {
       return { ok: false, code: identity.processTableUnavailable ? "process_table_unavailable" : "process_lineage_mismatch", detail: identity.detail };
     }
     const paneCommand = await this.tmuxAdapter.getPaneCommand(identity.pane);
-    const paneContent = (await this.tmuxAdapter.capturePaneContent(identity.pane, 40)) ?? "";
+    // workspaces-siv6.4: only what the seat's last launch wrote (typed into its session), not an earlier launch's output above it.
+    const paneContent = (await captureLaunchOutput(this.tmuxAdapter, identity.pane, 40, { launchedAs: sessionName })) ?? "";
     const table = watchProcessTable(this.listProcesses);
     const claudeResumeIdentityVerified = runtime === "claude-code" && !!await verifyClaudePaneProcess({
       target: identity.pane,

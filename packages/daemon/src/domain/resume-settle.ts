@@ -8,6 +8,7 @@ import { isShellForeground } from "./shell-classifier.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
 import { joinedPaneEvidence } from "./terminal/pane-evidence.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
+import { captureLaunchOutput } from "./terminal/launch-output.js";
 
 /** How long a resumed runtime is given to exit. Unmeasured: a heuristic window, so typing also re-checks. */
 export const RESUME_SETTLE_MS = 2500;
@@ -74,7 +75,8 @@ export async function settleResume(runtime: NativeRuntime, input: {
   try {
     await input.sleep(input.settleMs ?? RESUME_SETTLE_MS);
     const paneCommand = await input.tmux.getPaneCommand(input.session);
-    const paneContent = (await input.tmux.capturePaneContent(input.session, 40)) ?? "";
+    // workspaces-siv6.4: only what the resume wrote; a kept pane still holds an earlier launch's messages above it.
+    const paneContent = (await captureLaunchOutput(input.tmux, input.session, 40)) ?? "";
     const ended = await runnerTerminalEnded(input.tmux, input.session);
     // Nothing came back from either read: that is an unreadable pane, not a pane that says nothing is wrong.
     if (!ended && !paneCommand?.trim() && !paneContent.trim()) {

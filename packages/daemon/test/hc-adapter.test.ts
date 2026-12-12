@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
+import { HcInput } from "../src/adapters/hc-input.js";
 import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
@@ -75,6 +76,23 @@ describe("HcAdapter", () => {
     expect(client.calls).toEqual([]);
     adapter.deliveryGuard = undefined;
     await expect(adapter.createSession("s", "/w", {})).resolves.toEqual({ ok: true });
+  });
+
+  it("a newly created terminal reads fresh output through its first launch, then anchors a reused terminal", async () => {
+    const anchor = vi.spyOn(HcInput.prototype, "launchAnchor").mockReturnValue("/tmp/previous-launch.sh");
+    const send = vi.spyOn(HcInput.prototype, "sendShellCommand").mockResolvedValue({ ok: true });
+    try {
+      const adapter = new HcAdapter(new FakeClient());
+      expect(await adapter.createSession("s", "/w", {})).toEqual({ ok: true });
+      expect(adapter.launchAnchor("s")).toBeNull();
+      expect(await adapter.sendShellCommand("s", "first")).toEqual({ ok: true });
+      expect(adapter.launchAnchor("s")).toBeNull();
+      expect(await adapter.sendShellCommand("s", "second")).toEqual({ ok: true });
+      expect(adapter.launchAnchor("s")).toBe("/tmp/previous-launch.sh");
+    } finally {
+      anchor.mockRestore();
+      send.mockRestore();
+    }
   });
 
   it("runs a human action through the guard when there is one", async () => {

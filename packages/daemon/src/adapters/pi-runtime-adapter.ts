@@ -53,6 +53,7 @@ import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/cod
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
+import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -538,7 +539,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     }
     // Runner-authored pane marker as the secondary signal (FR-2) — still the
     // runner's own output, never Pi TUI heuristics; same foreground guard.
-    const paneContent = (await this.tmux.capturePaneContent(binding.tmuxSession, 40)) ?? "";
+    // workspaces-siv6.4: only this launch's output (when its line was staged); an earlier runner's ERROR line survives in a kept pane.
+    const paneContent = (await captureLaunchOutput(this.tmux, binding.tmuxSession, 40)) ?? "";
     const marker = "[pi-runner]";
     if (paneContent.includes(`${marker} ERROR`)) {
       return { ready: false, reason: `${this.runtime}-runner reported an error in the pane`, code: "runner_error" };

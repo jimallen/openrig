@@ -84,7 +84,7 @@ type MockTmux = TmuxAdapter & {
 };
 
 type MockTmuxOverrides = Partial<Pick<FnProps<TmuxAdapter>,
-  "sendText" | "sendKeys" | "killSession" | "hasSession" | "createSession" | "listSessions" | "listWindows" | "listPanes" | "getPaneCommand" | "getPanePid" | "capturePaneContent" | "probeSession" | "sendMessage" | "sendKeystrokes" | "sendShellCommand" | "launchLinePending"
+  "sendText" | "sendKeys" | "killSession" | "hasSession" | "createSession" | "listSessions" | "listWindows" | "listPanes" | "getPaneCommand" | "getPanePid" | "capturePaneContent" | "probeSession" | "sendMessage" | "sendKeystrokes" | "sendShellCommand" | "launchLinePending" | "launchAnchor"
 >>;
 
 function mockTmux(overrides?: MockTmuxOverrides): MockTmux {
@@ -2189,6 +2189,17 @@ describe("StartupOrchestrator", () => {
       expect(result).toMatchObject({ ok: false, startupStatus: "failed", recovery: "retry_fresh", missingConversation: true });
       expect(t.spies.sendText).not.toHaveBeenCalled();
     });
+    it("hc: a terminal that ended after this launch does not treat an older missing-session line as this launch's refusal", async () => {
+      const seed = seedSession();
+      const path = "/tmp/this-launch.sh";
+      const screen = `No saved session found with ID 0199-abc\n% /bin/sh ${path}\ncodex: crashed\n`;
+      const { t, adapter, orch } = endedHcTerminal("codex", screen);
+      t.launchAnchor = vi.fn(() => path);
+      const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType: "codex_id", allowFreshFallback: false, startupActions: [makeAction()] }));
+      expect(result).toMatchObject({ ok: false, startupStatus: "failed", recovery: "retry_fresh" });
+      if (result.ok) throw new Error("unreachable");
+      expect(result.missingConversation).toBeUndefined();
+    });
     // workspaces-l6g3: Claude refuses to resume a session that a slash command moved into a Claude background session. Measured on stu 2026-11-25: the
     // terminal ended at once, and the restore said only "exited right after it launched". The pane names the session; the outcome names it and the remedy.
     const BACKGROUND_REFUSAL = "This session is running in the background (7bb58631). Run `claude attach 7bb58631` to open it, or `claude stop 7bb58631` first to resume it here.\n";
@@ -2516,6 +2527,7 @@ describe("StartupOrchestrator", () => {
       expect(readyEvents(seed.nodeId)).toEqual([]);
       expect(t.spies.sendText).not.toHaveBeenCalled();
     });
+
 
     it("a pane that fell back to its shell without a message is failed (retry_fresh), keeping the pane output, not marked missing", async () => {
       const seed = seedSession();

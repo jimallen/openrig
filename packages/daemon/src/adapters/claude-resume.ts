@@ -32,6 +32,7 @@ export type { ResumeResult };
 
 import { isClaudeResumeType } from "../domain/provider/claude/claude-resume-type.js";
 import type { SessionName } from "../domain/session-name.js";
+import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 export { isClaudeResumeType };
 
 interface ClaudeResumeOptions {
@@ -247,7 +248,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSessionName);
-      const paneContent = (await this.tmux.capturePaneContent(tmuxSessionName, 40)) ?? "";
+      // workspaces-siv6.4: only what this launch wrote; a kept pane still holds an earlier launch's output above it.
+      const paneContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40)) ?? "";
       const probe = assessNativeResumeProbe({
         runtime: "claude-code",
         paneCommand,
@@ -297,7 +299,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     }
 
     const finalCommand = await this.tmux.getPaneCommand(tmuxSessionName);
-    const finalContent = (await this.tmux.capturePaneContent(tmuxSessionName, 40)) ?? "";
+    const finalContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40)) ?? "";
     const finalProbe = assessNativeResumeProbe({
       runtime: "claude-code",
       paneCommand: finalCommand,

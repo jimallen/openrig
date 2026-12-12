@@ -485,6 +485,15 @@ describe("HcInput.sendShellCommand", () => {
     expect(await throwing.launchLinePending(SEAT)).toBe(false);
   });
 
+  it("replaces a staged launch anchor when a later launch is typed directly", async () => {
+    const f = files();
+    const input = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: f.ops });
+    expect(await input.sendShellCommand(SEAT, "claude")).toEqual({ ok: true });
+    expect(input.launchAnchor(SEAT)).toBe(PATH);
+    expect(await input.sendShellCommand(SEAT, "pi --continue", undefined, { stageIfLong: true })).toEqual({ ok: true });
+    expect(input.launchAnchor(SEAT)).toBeNull();
+  });
+
   it("replaces the staging shell with the command for execInScript", async () => {
     const f = files();
     await new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "pi run", undefined, { execInScript: true });

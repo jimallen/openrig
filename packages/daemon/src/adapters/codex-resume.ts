@@ -19,6 +19,7 @@ import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domai
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
+import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 
 const CODEX_TYPES = new Set(["codex_id", "codex_last"]);
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
@@ -191,7 +192,8 @@ export class CodexResumeAdapter implements CodexSeatResume {
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSessionName);
-      const paneContent = (await this.tmux.capturePaneContent(tmuxSessionName, 40)) ?? "";
+      // workspaces-siv6.4: only what this launch wrote; a kept pane still holds an earlier launch's refusal above it.
+      const paneContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40)) ?? "";
       const probe = assessNativeResumeProbe({
         runtime: "codex",
         paneCommand,
@@ -229,7 +231,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
     }
 
     const finalCommand = await this.tmux.getPaneCommand(tmuxSessionName);
-    const finalContent = (await this.tmux.capturePaneContent(tmuxSessionName, 40)) ?? "";
+    const finalContent = (await captureLaunchOutput(this.tmux, tmuxSessionName, 40)) ?? "";
     const finalProbe = assessNativeResumeProbe({
       runtime: "codex",
       paneCommand: finalCommand,

@@ -357,4 +357,14 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
     const result = await resume(c, tmux, () => Promise.resolve(CODEX_TREE));
     expect(result).toMatchObject({ ok: false, code: "attention_required" });
   });
+
+  it("a refusal above this launch's line does not poison the Codex settle read", async () => {
+    const c = clock();
+    const old = "Your access token could not be refreshed because your refresh token was revoked.\nPlease log out and sign in again.";
+    const pane = `${old}\n% /bin/sh /tmp/this-launch.sh\n${CODEX_TUI}`;
+    const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "node", upPane: pane, afterCommand: "node", afterPane: pane });
+    vi.spyOn(tmux, "launchAnchor").mockReturnValue("/tmp/this-launch.sh");
+    expect(await resume(c, tmux, () => Promise.resolve(CODEX_TREE))).toMatchObject({ ok: true });
+    expect(c.sleeps).toContain(2500);
+  });
 });

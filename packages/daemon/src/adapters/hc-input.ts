@@ -261,11 +261,18 @@ export class HcInput {
         await this.client.call("terminal.send", { terminal: hcTerminalName(target), text: invocation }, { timeoutMs: this.timing.deliveryTimeoutMs });
         consumed = true;  // The receiver now owns removal; unlinking here races shell startup.
         if (path) this.stagedLaunches.set(target, path);
+        else this.stagedLaunches.delete(target);
         return { ok: true };
       } finally {
         if (!consumed) for (const file of staged) { try { await this.fileOps.unlink(file); } catch { /* best effort */ } }
       }
     });
+  }
+
+  /** workspaces-siv6.4 (LaunchOutputSource, through HcAdapter): the path of the last launch script staged for `target`, which its
+   *  typed line names; null when none was staged. */
+  launchAnchor(target: string): string | null {
+    return this.stagedLaunches.get(target) ?? null;
   }
 
   /** workspaces-sgoa (LaunchLineObservation, through HcAdapter): true while the last launch script staged for `target` is still

@@ -280,6 +280,13 @@ describe("shell launch transport", () => {
 
 // workspaces-sgoa: a launch line a shell's startup ate leaves its staged script behind (the script removes itself when run).
 describe("TmuxAdapter.launchLinePending", () => {
+  it("replaces a staged launch anchor when a later launch is typed directly", async () => {
+    const f = fixture();
+    expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBe(f.scriptPath);
+    expect(await f.adapter.sendShellCommand("pane", "pi --continue", undefined, { stageIfLong: true, execInScript: true })).toEqual({ ok: true });
+    expect(f.adapter.launchAnchor("pane")).toBeNull();
+  });
   it("is true while the staged launch script is still there, and false once the shell has run it (the script removed itself)", async () => {
     const f = fixture();
     f.fileOps.exists = (path) => Promise.resolve(f.files.has(path));
