@@ -172,6 +172,19 @@ describe("the node process table scans through its gate (workspaces-dd32)", () =
     expect(ps.runs().sort()).toEqual(["-A -ww -o pgid=,tpgid=,comm=,args=", "-A -ww -o pgid=,tpgid=,comm=,args=", "-A -ww -o pid=,ppid=,args=", "-A -ww -o pid=,ppid=,args="]);
   });
 
+  it("the native inbox's formats keep the daemon's locale; the -Ao formats run in the C locale", async () => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), "dd32-ps-"));
+    const log = path.join(scratch, "locale.log");
+    fs.writeFileSync(path.join(scratch, "ps"), ["#!/bin/sh", `echo "$1 \${LC_ALL-unset}" >> '${log}'`, ""].join("\n"), { mode: 0o755 });
+    vi.stubEnv("PATH", scratch);
+    vi.stubEnv("LC_ALL", "en_GB.UTF-8");
+    const table = createNodeProcessTable();
+    await nativeInboxListerOf(table)();
+    await foregroundGroupProgramsOf(table)(1);
+    await table.snapshot("lineage");
+    expect(fs.readFileSync(log, "utf8").trim().split("\n")).toEqual(["-A en_GB.UTF-8", "-A en_GB.UTF-8", "-Ao C"]);
+  });
+
   it("five formats asked at once never run more than the cap of ps at a time", async () => {
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), "dd32-ps-"));
     const dir = scratch;
