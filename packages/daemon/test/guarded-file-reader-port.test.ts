@@ -17,6 +17,7 @@ import { collectVendoredTree, VendoredFileRefused, VendoredTreeBudget, type Vend
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { RigSpecSourceService, type SpecSourceFiles } from "../src/domain/rig-spec-source-service.js";
+import type { SpecSourceRead } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -271,26 +272,35 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
     const asked: string[] = [];
     const specFiles: SpecSourceFiles = {
       realpath: (p) => { asked.push(`realpath ${p}`); return `${p}#via-port`; },
-      readText: (p) => { asked.push(`read ${p}`); return SPEC; },
+      readText: (p) => { asked.push(`readText ${p}`); return SPEC; },
+      read: (p) => { asked.push(`read ${p}`); return { kind: "read", resolvedPath: `${p}#via-port`, text: SPEC }; },
     };
     const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
     const set = service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
     expect(set).toMatchObject({ ok: true, to: file, resolvedPath: `${file}#via-port`, changed: true });
-    expect(asked).toEqual([`realpath ${file}`, `read ${file}#via-port`]);
+    expect(asked).toEqual([`read ${file}`]);
     const shown = service.show(mintRigId(rigId));
     expect(shown).toMatchObject({ ok: true, specSource: file, resolvedPath: `${file}#via-port`, unavailable: null });
   });
 
-  it("a port error keeps today's messages: ENOENT is 'does not exist', another code is named", () => {
+  it("a port answer keeps today's messages: absent is 'does not exist', refused names the guard, unreadable names its code", () => {
     const file = nodePath.join(root, "rigs", "team", "rig.yaml");
     fs.mkdirSync(nodePath.dirname(file), { recursive: true });
     fs.writeFileSync(file, SPEC);
-    const failing = (code: string): SpecSourceFiles => ({
+    const failing = (answer: SpecSourceRead): SpecSourceFiles => ({
       realpath: (p) => p,
-      readText: () => { throw Object.assign(new Error(code), { code }); },
+      readText: () => { throw new Error("readText is not how a spec source is loaded"); },
+      read: () => answer,
     });
-    for (const [code, expected] of [["ENOENT", `${file} does not exist (or a link on its path leads nowhere).`], ["EACCES", `${file} could not be read (EACCES).`]] as const) {
-      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+    const cases: Array<[SpecSourceRead, string]> = [
+      [{ kind: "absent" }, `${file} does not exist (or a link on its path leads nowhere).`],
+      [{ kind: "refused", message: "more than one hard link" }, `${file} was refused: more than one hard link.`],
+      [{ kind: "unreadable", code: "EACCES", message: "denied" }, `${file} could not be read (EACCES).`],
+      [{ kind: "unreadable", code: "EWHATEVER", message: "odd" }, `${file} could not be read (EWHATEVER).`],
+      [{ kind: "unreadable", message: "no code at all" }, `${file} could not be read (no code at all).`],
+    ];
+    for (const [answer, expected] of cases) {
+      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))), trust: { files: failing(answer), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
       expect(service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }))
         .toEqual({ ok: false, code: "spec_unreadable", message: expected });
     }

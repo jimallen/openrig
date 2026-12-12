@@ -45,7 +45,7 @@ describe("gateway durable persistence ports", () => {
     const exists = vi.fn(() => false);
     const humans: HumanRegistryFiles = { exists, list: () => [], read: () => "", writeAtomic: () => {}, mkdir: () => {}, rename: () => {} };
     const buffer: DispatchBufferFiles = { read: () => undefined, write: () => {} };
-    const state: StateFsOps = { readFileSync: () => "", appendFileSync: () => {}, writeFileSync: () => {}, rename: () => {}, mkdirp: () => {} };
+    const state: StateFsOps = { readFileSync: () => "", readFileIfPresent: () => null, appendFileSync: () => {}, writeFileSync: () => {}, rename: () => {}, mkdirp: () => {} };
     const home = join(tmpdir(), `s4b-absent-${randomUUID()}`);
     expect(existsSync(home)).toBe(false);
     const app = gatewayRoutes({ home, persistence: { audit: { open }, humans, buffer, state } });
@@ -61,7 +61,7 @@ describe("gateway durable persistence ports", () => {
     const tail = vi.fn(() => ({ text: `${record}\n`, truncated: false }));
     const humans: HumanRegistryFiles = { exists: () => false, list: () => [], read: () => "", writeAtomic: () => {}, mkdir: () => {}, rename: () => {} };
     const buffer: DispatchBufferFiles = { read: () => undefined, write: () => {} };
-    const state: StateFsOps = { readFileSync: () => "", appendFileSync: () => {}, writeFileSync: () => {}, rename: () => {}, mkdirp: () => {} };
+    const state: StateFsOps = { readFileSync: () => "", readFileIfPresent: () => null, appendFileSync: () => {}, writeFileSync: () => {}, rename: () => {}, mkdirp: () => {} };
     const home = join(tmpdir(), `s4b-absent-${randomUUID()}`);
     expect(existsSync(home)).toBe(false);
     const app = gatewayRoutes({ home, persistence: { audit: { open: () => ({ tail, close }) }, humans, buffer, state } });
@@ -73,7 +73,7 @@ describe("gateway durable persistence ports", () => {
 
   it("writes seen records through the supplied Slack state port", () => {
     const append = vi.fn();
-    const files: StateFsOps = { readFileSync: () => "", appendFileSync: append, writeFileSync: () => {}, rename: () => {}, mkdirp: () => {} };
+    const files: StateFsOps = { readFileSync: () => "", readFileIfPresent: () => null, appendFileSync: append, writeFileSync: () => {}, rename: () => {}, mkdirp: () => {} };
     new SeenStore("/private/seen", files, () => new Date("2026-01-01T00:00:00Z")).mark("message-1", "posted");
     expect(append).toHaveBeenCalledWith("/private/seen", expect.stringContaining('"id":"message-1"'));
   });

@@ -10,7 +10,7 @@ import { RigSpecCodec } from "./rigspec-codec.js";
 import { resolveRigSpecForHost, RigSpecSchema } from "./rigspec-schema.js";
 import type { SpecHostSelector, SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
 import { declaresRig } from "./seat-mcp-servers.js";
-import { judgeSpecSource, SPEC_SOURCE_REFUSED, type SpecSourceFiles, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, readSpecSource, type SpecSourceFiles, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
 
 export type { SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { specMemberForSeat } from "./surge-seat.js";
@@ -57,19 +57,16 @@ type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<st
 /** Read a spec source: links followed, parsed and validated. `show` reads it the way a fresh launch does (re-anchored to the
  *  running install when it is a shipped spec); `set` reads exactly the file it judges and records (`reanchor: false`). */
 function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true, hostSelector: SpecHostSelector = {}): Loaded {
-  let resolvedPath: string;
-  let yaml: string;
-  try {
-    const exists = (p: string) => { try { files.realpath(p); return true; } catch { return false; } };
-    resolvedPath = files.realpath(reanchor ? reanchorShippedSpecPath(specSource, undefined, exists) : specSource);
-    yaml = files.readText(resolvedPath);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    return { ok: false, code: "spec_unreadable", message: code === "ENOENT"
-      ? `${specSource} does not exist (or a link on its path leads nowhere).`
-      : code === SPEC_SOURCE_REFUSED ? `${specSource} was refused: ${(err as Error).message}.`
-      : `${specSource} could not be read (${code ?? (err as Error).message}).` };
+  const exists = (p: string) => { try { files.realpath(p); return true; } catch { return false; } };
+  const read = readSpecSource(files, reanchor ? reanchorShippedSpecPath(specSource, undefined, exists) : specSource);
+  switch (read.kind) {
+    case "absent": return { ok: false, code: "spec_unreadable", message: `${specSource} does not exist (or a link on its path leads nowhere).` };
+    case "refused": return { ok: false, code: "spec_unreadable", message: `${specSource} was refused: ${read.message}.` };
+    case "unreadable": return { ok: false, code: "spec_unreadable", message: `${specSource} could not be read (${read.code ?? read.message}).` };
+    case "read": break;
   }
+  const resolvedPath = read.resolvedPath;
+  const yaml = read.text;
   let raw: unknown;
   try { raw = RigSpecCodec.parse(yaml); } catch (err) {
     return { ok: false, code: "spec_invalid", message: `${specSource} does not parse as a rig spec (${(err as Error).message}).` };

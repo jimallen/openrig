@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import type { ClaudeExecutableFiles, ClaudeUsageFiles, CodexAuthFiles } from "../domain/provider/provider-files.js";
+import { readResultOf } from "./node-file-io.js";
 
 export const nodeClaudeExecutableFiles: ClaudeExecutableFiles = {
   isExecutableFile: (path) => {
@@ -11,9 +12,10 @@ export const nodeClaudeExecutableFiles: ClaudeExecutableFiles = {
 export const nodeClaudeUsageFiles: ClaudeUsageFiles = {
   list: (directory) => fs.readdirSync(directory),
   read: (path) => fs.readFileSync(path, "utf8"),
+  readResult: (path) => readResultOf(() => fs.readFileSync(path, "utf8")),
 };
 
 export const nodeCodexAuthFiles: CodexAuthFiles = {
-  listProfileNames: (directory) => fs.readdirSync(directory),
-  readSeatRegistry: (path) => fs.readFileSync(path, "utf8"),
+  listProfileNames: (directory) => readResultOf(() => fs.readdirSync(directory)),
+  readSeatRegistry: (path) => readResultOf(() => fs.readFileSync(path, "utf8")),
 };

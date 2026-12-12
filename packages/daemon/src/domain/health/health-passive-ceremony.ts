@@ -254,11 +254,12 @@ export class PassiveCeremonySource implements HealthObservationSource {
         const fm = spec.content?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
         if (!fm || (parseYaml(fm) as { id?: string })?.id !== scope.sliceId) continue;
         ["SPEC.md", "slice.yaml", "PROGRESS.md", "PROOF.md"].forEach((name) => add(join(dir, name), "slice authority / selected SDLC / progress / proof"));
-        try {
-          const proofs = this.files.proofEntries(join(workspace, dir, "proof")).filter((entry) => entry.isFile && entry.name.endsWith(".md"));
+        const entries = this.files.proofEntries(join(workspace, dir, "proof"));
+        if (entries !== null) {
+          const proofs = entries.filter((entry) => entry.isFile && entry.name.endsWith(".md"));
           if (proofs.length > 100) throw new Error("health_passive_proof_directory_limit");
           proofs.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => add(join(dir, "proof", f.name), "proof artifact to inspect, not accepted-outcome count"));
-        } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
+        }
       }
     }
     return result;

@@ -21,6 +21,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
   return {
+    readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
       if (!files.has(p)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       return files.get(p)!;

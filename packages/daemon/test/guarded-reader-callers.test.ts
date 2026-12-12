@@ -66,7 +66,7 @@ describe("workspaces-c2w: the recorded-spec judge reads a spec's name through Sp
     fs.mkdirSync(nodePath.dirname(file), { recursive: true });
     fs.writeFileSync(file, SPEC("on-disk-name"));
     const asked: string[] = [];
-    const filesNaming = (name: string): SpecSourceFiles => ({ realpath: (p) => p, readText: (p) => { asked.push(p); return SPEC(name); } });
+    const filesNaming = (name: string): SpecSourceFiles => ({ realpath: (p) => p, readText: (p) => { asked.push(p); return SPEC(name); }, read: () => { throw new Error("the judge reads the spec's name through readText"); } });
     const judge = (files: SpecSourceFiles) => judgeSpecSource({ specSource: file, use: "read", rigName: "team", seatFolders: [], trust: { files, roots: () => [], exactDepthRoot: () => exact, io: PERMISSIVE_JUDGE_IO } });
     // The folder is named for the spec as the PORT reads it: accepted, though the file on disk names another spec.
     expect(judge(filesNaming("project-x"))).toEqual({ ok: true, readPath: file });

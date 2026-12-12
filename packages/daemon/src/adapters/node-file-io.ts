@@ -4,16 +4,46 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
-  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, Unreadable, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
+  AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, ReadResult, Unreadable, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../domain/files/files-ports.js";
 import { instantOf } from "../domain/time-values.js";
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** The refusal in the port's words: the platform's message, whether the path is just absent, and the platform's reason code. */
-function unreadable(err: unknown): Unreadable {
-  const code = (err as NodeJS.ErrnoException | undefined)?.code;
-  return { kind: "unreadable", message: messageOf(err), absent: code === "ENOENT", ...(typeof code === "string" ? { code } : {}) };
+/** The node codes that mean "nothing is at this path" for a read. A port binding may also count ENOTDIR (a path under a file). */
+export const ABSENT_CODES: readonly string[] = ["ENOENT"];
+
+/** The node error's code, when it is a node error that carries one. */
+function codeOf(err: unknown): string | undefined {
+  if (!(err instanceof Error) || !("code" in err)) return undefined;
+  return typeof err.code === "string" ? err.code : undefined;
+}
+
+/** The refusal in the port's words: the platform's message, whether the path is just absent, and the platform's reason code. Only a
+ *  node error whose code is one of `absentCodes` is absent; any other code, an unknown one, or none at all is a refusal. */
+export function unreadable(err: unknown, absentCodes: readonly string[] = ABSENT_CODES): Unreadable {
+  const code = codeOf(err);
+  return { kind: "unreadable", message: messageOf(err), absent: code !== undefined && absentCodes.includes(code), ...(code !== undefined ? { code } : {}) };
+}
+
+/** Run a node read and answer it as a ReadResult. */
+export function readResultOf<T>(read: () => T, absentCodes: readonly string[] = ABSENT_CODES): ReadResult<T> {
+  try {
+    return { kind: "read", value: read() };
+  } catch (err) {
+    return unreadable(err, absentCodes);
+  }
+}
+
+/** Run a node read; null when nothing is at the path. Any other failure is rethrown unchanged, so the domain refuses as it did. */
+export function presentOrNull<T>(read: () => T, absentCodes: readonly string[] = ABSENT_CODES): T | null {
+  try {
+    return read();
+  } catch (err) {
+    const code = codeOf(err);
+    if (code !== undefined && absentCodes.includes(code)) return null;
+    throw err;
+  }
 }
 
 function kindOf(stat: fs.Stats): FileKind {

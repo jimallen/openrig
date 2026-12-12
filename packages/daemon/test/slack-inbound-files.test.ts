@@ -28,6 +28,7 @@ function memFs() {
   const files = new Map<string, string>();
   return {
     files,
+    readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p: string) => { const v = files.get(p); if (v === undefined) throw new Error("ENOENT"); return v; },
     existsSync: (p: string) => files.has(p),
     writeFileSync: (p: string, d: string) => { files.set(p, d); },

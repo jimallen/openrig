@@ -78,7 +78,7 @@ describe("S03 F1 unresolved seat support refuses before effects", () => {
 });
 
 const modes = ["acceptEdits", "auto", "bypassPermissions"];
-const diagnosticFs = { readFile: () => JSON.stringify({ permissions: { defaultMode: "acceptEdits", deny: ["example"] } }),
+const diagnosticFs = { readFile: () => ({ kind: "read" as const, value: JSON.stringify({ permissions: { defaultMode: "acceptEdits", deny: ["example"] } }) }),
   cwdReadable: () => true, commandAvailable: () => true, claudePermissionModes: () => modes };
 describe("S03 F2 argument/config evidence is not native enforcement", () => {
   it.each(["codex", "claude-code"])("retains older unmarked %s observations without upgrading their evidence", runtime => {

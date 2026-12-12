@@ -181,7 +181,7 @@ it("health evidence adapter reports file kinds without following proof links", (
   writeFileSync(join(directory, "notes.txt"), "not proof");
   mkdirSync(join(directory, "folder.md"));
   symlinkSync(join(directory, "receipt.md"), join(directory, "link.md"));
-  expect(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS).proofEntries(directory).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+  expect(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS).proofEntries(directory)?.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
     { name: "folder.md", isFile: false }, { name: "link.md", isFile: false },
     { name: "notes.txt", isFile: true }, { name: "receipt.md", isFile: true },
   ]);

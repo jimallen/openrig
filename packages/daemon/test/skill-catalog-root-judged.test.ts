@@ -8,6 +8,7 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, st
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { readResultOf } from "../src/adapters/node-file-io.js";
 import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { CATALOG_ROOT_FIX, catalogRootVerdict, resolveSkillLoadout } from "../src/domain/skill/skill-catalog.js";
@@ -145,20 +146,18 @@ describe("the managed skill catalog root is judged before anything is read from 
   /** verify-sec2's race: the catalog root does not exist when it is judged, and a catalog appears there right after the judgement. */
   function racingIo(catalog: string, staged: string): { io: PathJudgeIo; raced: () => boolean } {
     let raced = false;
+    const realpath = (p: string): string => {
+      if (p === catalog && !raced) {
+        try { return NODE_PATH_JUDGE_IO.realpath(p); } catch (err) {
+          renameSync(staged, catalog); // the catalog lands at the root's path the moment after it was found absent
+          raced = true;
+          throw err;
+        }
+      }
+      return NODE_PATH_JUDGE_IO.realpath(p);
+    };
     return {
-      io: {
-        ...NODE_PATH_JUDGE_IO,
-        realpath: (p: string) => {
-          if (p === catalog && !raced) {
-            try { return NODE_PATH_JUDGE_IO.realpath(p); } catch (err) {
-              renameSync(staged, catalog); // the catalog lands at the root's path the moment after it was found absent
-              raced = true;
-              throw err;
-            }
-          }
-          return NODE_PATH_JUDGE_IO.realpath(p);
-        },
-      },
+      io: { ...NODE_PATH_JUDGE_IO, realpath, resolve: (p: string) => readResultOf(() => realpath(p)) },
       raced: () => raced,
     };
   }
@@ -176,10 +175,11 @@ describe("the managed skill catalog root is judged before anything is read from 
 
   it("a root that cannot be resolved for any reason but its absence is refused, named (never read as absent)", () => {
     const { catalog } = fixture();
-    const io: PathJudgeIo = { ...NODE_PATH_JUDGE_IO, realpath: (p: string) => {
+    const realpath = (p: string): string => {
       if (p === catalog) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
       return NODE_PATH_JUDGE_IO.realpath(p);
-    } };
+    };
+    const io: PathJudgeIo = { ...NODE_PATH_JUDGE_IO, realpath, resolve: (p: string) => readResultOf(() => realpath(p)) };
     const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: io });
     expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: catalog }] });
     expect(JSON.stringify(result)).toContain(`the managed skill catalog root ${catalog} cannot be resolved (EACCES)`);

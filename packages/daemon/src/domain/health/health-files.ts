@@ -10,8 +10,8 @@ export interface HealthEvidenceFiles {
   realPath(path: string): string;
   size(path: string): number;
   read(path: string): Uint8Array;
-  /** A missing proof folder throws an error with code ENOENT; other failures propagate. */
-  proofEntries(path: string): Array<{ name: string; isFile: boolean }>;
+  /** The proof folder's entries, or null when there is no proof folder. Any other failure throws. */
+  proofEntries(path: string): Array<{ name: string; isFile: boolean }> | null;
 }
 
 /** The current policy and its append-only history are one health persistence boundary. */

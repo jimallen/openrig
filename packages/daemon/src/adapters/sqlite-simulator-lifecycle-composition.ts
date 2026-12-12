@@ -13,6 +13,7 @@ import {
   type SimulatorRecords,
   type SimulatorSettings,
 } from "../domain/simulator-lifecycle.js";
+import { readResultOf } from "./node-file-io.js";
 
 const KERNEL_RIG_NAME = "kernel";
 
@@ -44,12 +45,12 @@ export class SqliteSimulatorRecords implements SimulatorRecords {
 }
 
 export const nodeSimulatorClaimFiles: SimulatorClaimFiles = {
-  readdir: (dir) => readdirSync(dir),
-  statFile: (filePath) => {
+  readdir: (dir) => readResultOf(() => readdirSync(dir)),
+  statFile: (filePath) => readResultOf(() => {
     const st = statSync(filePath);
     return { isFile: st.isFile(), size: st.size };
-  },
-  readText: (filePath) => readFileSync(filePath, "utf8"),
+  }),
+  readText: (filePath) => readResultOf(() => readFileSync(filePath, "utf8")),
 };
 
 export interface SimulatorLifecycleCompositionDeps extends Omit<SimulatorLifecycleDeps, "records" | "claimFiles"> {

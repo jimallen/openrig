@@ -56,6 +56,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -176,7 +177,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
     const db = createFullTestDb();
     type BootDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
     const instantiate = vi.fn<NonNullable<BootDeps["podInstantiator"]>["instantiate"]>(() => Promise.resolve().then(() => ({ ok: true as const, result: { rigId: mintRigId("rig-1"), specName: "team", specVersion: "0.2", nodes: [] } })));
-    const orch = new BootstrapOrchestrator(stubOf<BootDeps>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+    const orch = new BootstrapOrchestrator(stubOf<BootDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
       inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.

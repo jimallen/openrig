@@ -12,7 +12,8 @@ import type { CulturePathIo } from "../domain/culture-file-ref.js";
 import { runningShippedSpecsRoot } from "../domain/builtin-startup-files.js";
 import { checkVendoredFileWith, type VendoredDirEntry, type VendoredTreeDeps } from "../domain/vendored-file-guard.js";
 import { PERSONA_FILE_KIND, readPersonaFileWith } from "../domain/agent-ref-guard.js";
-import { specSourceRefused, type SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
+import { readSpecSourceWith, specSourceRefused, type SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
+import { readResultOf } from "./node-file-io.js";
 import type { GuardedRigSpecFsOps } from "../domain/agent-resolver.js";
 
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
@@ -103,6 +104,7 @@ export const nodeSpecSourceFiles: SpecSourceFiles = {
     if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
     throw specSourceRefused(checked.message);
   },
+  read: (p) => readSpecSourceWith((q) => readResultOf(() => fs.realpathSync(q)), nodeGuardedReadOps, p),
 };
 
 /** Capture the role bytes and their immutable path from the same guarded read. */

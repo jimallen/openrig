@@ -8,7 +8,8 @@ import { channelStateDigest, type ChannelOperation } from "./channel-operations.
 import type { SettingsStore } from "../user-settings/settings-store.js";
 
 export interface ConnectionAuditLog {
-  open(path: string): { tail(limit: number): { text: string; truncated: boolean }; close(): void };
+  /** The log opened for a bounded tail, or null when there is no log. Any other failure throws. */
+  open(path: string): { tail(limit: number): { text: string; truncated: boolean }; close(): void } | null;
 }
 
 /** The Slack connector's configuration as read, the state of its source, the resolved tokens and the redactor that hides them. */
@@ -178,6 +179,7 @@ function latestVerification(home: string, digest: string | null, audit: Connecti
   let reader: ReturnType<ConnectionAuditLog["open"]> | undefined;
   try {
     reader = audit.open(file);
+    if (reader === null) return empty;
     const tail = reader.tail(64 * 1024);
     const lines = tail.text.split("\n");
     if (tail.truncated) lines.shift();
@@ -193,6 +195,6 @@ function latestVerification(home: string, digest: string | null, audit: Connecti
         actor: typeof r.actor === "string" ? r.actor.replace(CONTROL_CHARS, " ").slice(0, 120) : null };
     }
     return empty;
-  } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? empty : { ...empty, state: "indeterminate" }; }
+  } catch { return { ...empty, state: "indeterminate" }; }
   finally { reader?.close(); }
 }

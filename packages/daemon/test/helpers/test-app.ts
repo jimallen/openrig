@@ -224,6 +224,7 @@ import { testLaunchGenerations } from "./launch-generations.js";
 import { bundleIo, resolverIo } from "./bundle-io.js";
 import { routeBundleContents } from "../../src/domain/bundle/bundle-content-routing.js";
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
+import { nodeBootstrapSpecFile } from "../../src/adapters/node-bootstrap-spec-file.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -519,7 +520,7 @@ export function createTestApp(
 
   // Resolve the OpenRig home at each call so tests can point bundle routing at a scratch folder.
   const bootstrapHost = { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() };
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), projectRigFiles: nodeProjectRigFiles, preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), projectRigFiles: nodeProjectRigFiles, preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, { ...bundleIo, settings: openSettingsStore(), host: bootstrapHost, fileIo: createNodeFileIo() }),
     inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,

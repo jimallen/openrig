@@ -3,6 +3,7 @@ import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps } from "../credential-file.js";
 import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
+import { readOrRefuse } from "../files/files-ports.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
@@ -349,12 +350,12 @@ export type CatalogRootVerdict =
   | { kind: "refused"; why: string };
 
 export function catalogRootVerdict(catalogRoot: string, io: PathJudgeIo, openrigHome?: string): CatalogRootVerdict {
-  let real: string;
-  try { real = io.realpath(catalogRoot); } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return { kind: "absent" };
-    return { kind: "refused", why: `the managed skill catalog root ${catalogRoot} cannot be resolved (${code ?? "unreadable"})` };
+  const resolved = readOrRefuse(() => io.resolve(catalogRoot));
+  if (resolved.kind === "unreadable") {
+    if (resolved.absent) return { kind: "absent" };
+    return { kind: "refused", why: `the managed skill catalog root ${catalogRoot} cannot be resolved (${resolved.code ?? "unreadable"})` };
   }
+  const real = resolved.value;
   // The catalog is read both through the root as given (folder listings, git -C: the OS follows a link before `..`) and through
   // paths joined onto it (catalog.yaml, skill folders: `..` collapsed first). When the two readings name different folders, no
   // single folder can be judged for both, so the root is refused with both named (workspaces-dnko).

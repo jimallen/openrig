@@ -20,6 +20,8 @@ import path from "node:path";
 
 export interface StateFsOps {
   readFileSync(p: string): string; // throws (ENOENT) when absent — callers treat as empty
+  /** The file's text, or null when nothing is at the path. Any other failure throws. */
+  readFileIfPresent(p: string): string | null;
   appendFileSync(p: string, data: string): void;
   writeFileSync(p: string, data: string): void;
   rename(from: string, to: string): void; // atomic same-dir replace
@@ -154,13 +156,13 @@ export class DeadLetterStore<T = unknown> {
    *  exists but could not be read: absent is a real empty set, any other error is
    *  a named read failure. */
   readResult(): { ok: true; entries: DeadLetterEntry<T>[] } | { ok: false; reason: string } {
-    let raw: string;
+    let raw: string | null;
     try {
-      raw = this.fsops.readFileSync(this.file);
+      raw = this.fsops.readFileIfPresent(this.file);
     } catch (error) {
-      if ((error as { code?: string }).code === "ENOENT") return { ok: true, entries: [] };
       return { ok: false, reason: (error as Error).message || "dead-letter file could not be read" };
     }
+    if (raw === null) return { ok: true, entries: [] };
     return { ok: true, entries: parseLines(raw) as DeadLetterEntry<T>[] };
   }
 
@@ -269,11 +271,8 @@ export interface ChannelCoverage {
 }
 
 function readOptional(file: string, fsops: StateFsOps): string | undefined {
-  try { return fsops.readFileSync(file); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error; // Never replace unreadable existing coverage with a new floor.
-  }
+  // Absent is undefined; any other failure throws: never replace unreadable existing coverage with a new floor.
+  return fsops.readFileIfPresent(file) ?? undefined;
 }
 
 /** A scan boundary, not an event receipt. Status uses an in-memory snapshot, never this file. */

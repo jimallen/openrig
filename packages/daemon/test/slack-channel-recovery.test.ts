@@ -21,6 +21,7 @@ const event = (ts: string, extra: Partial<SlackEvent> = {}): SlackEvent => ({ ty
 function fixture() {
   const files = new Map<string, string>();
   const fsops: StateFsOps = {
+    readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: p => { if (!files.has(p)) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return files.get(p)!; },
     writeFileSync: (p, d) => { files.set(p, d); }, appendFileSync: (p, d) => { files.set(p, (files.get(p) ?? "") + d); },
     rename: (from, to) => { files.set(to, files.get(from)!); files.delete(from); }, mkdirp: () => {},
@@ -244,7 +245,7 @@ it("fences a stopped worker during file I/O and never reseeds a corrupt or unrea
   const pass=r.run(); await started; r.stop(); release(); await pass;
   expect(f.repo.list({limit:100})).toHaveLength(0); expect(r.status().coverage?.coveredThrough).toBe("1000.000000");
   f.files.set("/s/coverage", "broken"); const bad=f.recovery(); expect(bad.status().state).toBe("unavailable"); expect(f.files.get("/s/coverage")).toBe("broken");
-  f.fsops.readFileSync=()=>{throw Object.assign(new Error("denied"),{code:"EACCES"});};
+  f.fsops.readFileIfPresent=()=>{throw Object.assign(new Error("denied"),{code:"EACCES"});};
   expect(f.recovery().status().state).toBe("unavailable");
 });
 

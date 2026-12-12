@@ -37,6 +37,7 @@ import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
 import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
 
 /** Runs `xcrun simctl <args>` and resolves with stdout; rejects on any failure (absent xcrun, non-zero exit, timeout). */
 export type SimctlExec = (args: string[]) => Promise<string>;
@@ -171,10 +172,11 @@ export interface SimulatorRecords {
   listActiveNonKernelNodes(): RemovedSeat[];
 }
 
+/** The claim folders' reads, each as read or why not: nothing there (`absent`), or a refusal with the platform's message. */
 export interface SimulatorClaimFiles {
-  readdir(dir: string): string[];
-  statFile(filePath: string): { isFile: boolean; size: number };
-  readText(filePath: string): string;
+  readdir(dir: string): ReadResult<string[]>;
+  statFile(filePath: string): ReadResult<{ isFile: boolean; size: number }>;
+  readText(filePath: string): ReadResult<string>;
 }
 
 export interface SimulatorLifecycleDeps {
@@ -356,11 +358,9 @@ export class SimulatorLifecycle {
       return { udids, unreadable: `claim dirs: ${err instanceof Error ? err.message : String(err)}` };
     }
     for (const dir of dirs) {
-      let names: string[];
-      try {
-        names = this.claimFiles.readdir(dir);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      const listed = readOrRefuse(() => this.claimFiles.readdir(dir));
+      if (listed.kind === "unreadable") {
+        if (listed.absent) {
           // A guard's dir may legitimately be absent between runs, so it claims nothing; but a typo looks the same, so say so once per run.
           if (!missingSeen.has(dir)) {
             missingSeen.add(dir);
@@ -368,22 +368,27 @@ export class SimulatorLifecycle {
           }
           continue;
         }
-        return { udids, unreadable: `${dir}: ${err instanceof Error ? err.message : String(err)}` };
+        return { udids, unreadable: `${dir}: ${listed.message}` };
       }
+      const names = listed.value;
       if (names.length > MAX_CLAIM_ENTRIES) return { udids, unreadable: `${dir}: more than ${MAX_CLAIM_ENTRIES} entries` };
       for (const name of names) {
         if (UDID_RE.test(name)) { udids.add(name.toUpperCase()); continue; }
         const path = joinPath(dir, name);
-        try {
-          const st = this.claimFiles.statFile(path);
-          if (!st.isFile || st.size === 0 || st.size > MAX_CLAIM_FILE_BYTES) continue;
-          for (const m of this.claimFiles.readText(path).matchAll(UDID_GLOBAL_RE)) udids.add(m[0].toUpperCase());
-        } catch (err) {
-          // An entry that vanished between readdir and read (a claim being released) claims nothing now; any other failure (EACCES,
-          // EIO) may be a claim we cannot see, so nothing is erased this run.
-          if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
-          return { udids, unreadable: `${path}: ${err instanceof Error ? err.message : String(err)}` };
+        // An entry that vanished between readdir and read (a claim being released) claims nothing now; any other failure (EACCES,
+        // EIO) may be a claim we cannot see, so nothing is erased this run.
+        const st = readOrRefuse(() => this.claimFiles.statFile(path));
+        if (st.kind === "unreadable") {
+          if (st.absent) continue;
+          return { udids, unreadable: `${path}: ${st.message}` };
         }
+        if (!st.value.isFile || st.value.size === 0 || st.value.size > MAX_CLAIM_FILE_BYTES) continue;
+        const text = readOrRefuse(() => this.claimFiles.readText(path));
+        if (text.kind === "unreadable") {
+          if (text.absent) continue;
+          return { udids, unreadable: `${path}: ${text.message}` };
+        }
+        for (const m of text.value.matchAll(UDID_GLOBAL_RE)) udids.add(m[0].toUpperCase());
       }
     }
     return { udids, unreadable: null };

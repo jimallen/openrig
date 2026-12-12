@@ -4,6 +4,7 @@ import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
 import type { GuardedReadOps } from "../../credential-file.js";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "../../builtin-startup-files.js";
+import type { ReadResult } from "../../files/files-ports.js";
 
 /**
  * Per-member Codex MCP servers (`mcp_servers` on a codex member of a rig spec).
@@ -172,6 +173,8 @@ export interface PathJudgeIo {
   lstat(p: string): PathStat;
   stat(p: string): PathStat;
   realpath(p: string): string;
+  /** Where a path leads (links followed), or why it leads nowhere: nothing there (`absent`), or a refusal with its code. */
+  resolve(p: string): ReadResult<string>;
   uid(): number | undefined;
   /** Directories a sandboxed Codex seat may write (its writable roots besides its cwd). */
   tempRoots(): string[];

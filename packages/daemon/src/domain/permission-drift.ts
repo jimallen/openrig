@@ -1,5 +1,6 @@
 import nodePath from "node:path";
 import { isRuntime, programOf } from "./runtime.js";
+import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
 
 export type AppliedLaunchAxis = "permission" | "sandbox" | "resource_trust" | "not_applicable";
 export type AppliedLaunchState = "observed" | "unknown";
@@ -52,7 +53,8 @@ export interface PermissionDriftDiagnostic {
 }
 
 export interface PermissionDriftFs {
-  readFile(path: string): string;
+  /** The file's text, or why there is none: nothing at the path (`absent`), or a refusal. */
+  readFile(path: string): ReadResult<string>;
   cwdReadable(path: string): boolean | null;
   commandAvailable(command: string): boolean | null;
   /** Live harness-derived Claude permission-mode vocabulary. null = unresolved. */
@@ -161,13 +163,9 @@ function inspectClaude(
   if (!applied || applied.runtime !== "claude-code" || applied.axis !== "permission" || applied.state !== "observed" || !expected) {
     return unknownEnforcement("permission", expected, sourcePath, applied?.reason ?? "applied_launch_unknown");
   }
-  let raw: string;
-  try {
-    raw = fs.readFile(sourcePath);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return unknownEnforcement("permission", expected, sourcePath, code === "ENOENT" ? "settings_missing" : "settings_unreadable");
-  }
+  const read = readOrRefuse(() => fs.readFile(sourcePath));
+  if (read.kind === "unreadable") return unknownEnforcement("permission", expected, sourcePath, read.absent ? "settings_missing" : "settings_unreadable");
+  const raw = read.value;
 
   let parsed: unknown;
   try {

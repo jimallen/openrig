@@ -21,6 +21,18 @@ export type FileKind = "file" | "directory" | "other";
  *  code for a report that publishes it (the domain passes `code` through and never compares it). */
 export interface Unreadable { kind: "unreadable"; message: string; absent: boolean; code?: string }
 
+/** A read in the domain's words: the value, or why there is none (nothing at the path, or a refusal named by the platform). */
+export type ReadResult<T> = { kind: "read"; value: T } | Unreadable;
+
+/** A port read answered as a ReadResult, with anything it throws taken as a refusal, never as absent: a port that throws fails closed. */
+export function readOrRefuse<T>(read: () => ReadResult<T>): ReadResult<T> {
+  try {
+    return read();
+  } catch (err) {
+    return { kind: "unreadable", absent: false, message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /** What a stat answers, in the domain's values: the modification time as a canonical Instant, never an fs.Stats. */
 export type PathFacts =
   | { kind: FileKind; mtime: Instant; size: number; mode: number }

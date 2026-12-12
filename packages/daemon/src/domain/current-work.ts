@@ -51,6 +51,8 @@ import { sqliteUtcOf } from "./time-values.js";
 export interface CurrentWorkFiles {
   exists(filePath: string): boolean;
   isFile(filePath: string): boolean;
+  /** What is at the path: a regular file, something else, or nothing (no entry, or a path under a file). Any other failure throws. */
+  fileAt(filePath: string): "file" | "not_file" | "absent";
   readdir(dirPath: string): string[];
   readdirDirs(dirPath: string): string[];
   readText(filePath: string): string;
@@ -75,7 +77,7 @@ export interface RoleOrientation {
 export function deriveRole(
   contexts: SavedStartupContexts | undefined,
   nodeId: NodeId | null,
-  files: Pick<CurrentWorkFiles, "isFile">,
+  files: Pick<CurrentWorkFiles, "isFile" | "fileAt">,
 ): RoleOrientation {
   const unknown = (reason: string): RoleOrientation => ({ state: "unknown", reason, files: [] });
   if (!contexts || !nodeId) return unknown("calling node unavailable");
@@ -104,10 +106,8 @@ export function deriveRole(
     const roleFiles: RoleOrientation["files"] = validMarked.map(entry => {
       const resolved = reanchorBuiltinStartupFile(entry, undefined, undefined, exists);
       let state: "present" | "missing" | "unknown";
-      try { state = files.isFile(resolved.absolutePath) ? "present" : "missing"; }
-      catch (error) {
-        state = ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "") ? "missing" : "unknown";
-      }
+      try { state = files.fileAt(resolved.absolutePath) === "file" ? "present" : "missing"; }
+      catch { state = "unknown"; }
       return { path: entry.path, absolutePath: entry.absolutePath, ownerRoot: entry.ownerRoot,
         resolvedPath: resolved.absolutePath, resolvedOwnerRoot: resolved.ownerRoot, state };
     });

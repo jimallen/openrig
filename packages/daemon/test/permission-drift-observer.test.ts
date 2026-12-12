@@ -25,7 +25,7 @@ describe("PermissionDriftObserver", () => {
       sessions.registerClaimedSession(node.id, "dev-impl@observer-rig");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
-      const readFile = vi.fn(() => JSON.stringify({ permissions: { defaultMode: "manual", allow: [], ask: [], deny: [] } }));
+      const readFile = vi.fn(() => ({ kind: "read" as const, value: JSON.stringify({ permissions: { defaultMode: "manual", allow: [], ask: [], deny: [] } }) }));
       const observer = new PermissionDriftObserver({
         facts: new SqlitePermissionDriftFacts(db),
         fs: {

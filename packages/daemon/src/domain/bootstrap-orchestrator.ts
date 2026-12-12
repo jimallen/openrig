@@ -103,6 +103,17 @@ import { rigAdviceHandle } from "./rig-ref.js";
 import type { RigId } from "./rig-id.js";
 import type { NativeRuntime } from "./runtime.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
+import type { ReadResult } from "./files/files-ports.js";
+
+/** The rig spec file a direct bootstrap reads: its text, or why there is none, in the domain's words. */
+export interface BootstrapSpecFile {
+  read(path: string): ReadResult<string>;
+}
+
+/** How a resolve_spec failure other than a missing spec file is named, from its message. */
+function resolveSpecFailureCode(message: string): "parse_error" | "read_error" {
+  return message.includes("YAML") || message.includes("parse") ? "parse_error" : "read_error";
+}
 
 interface BootstrapOrchestratorDeps {
   /** The installed teams that bear on a bundle install (a8va): startup.ts hands the SQLite adapter. */
@@ -127,6 +138,8 @@ interface BootstrapOrchestratorDeps {
   packageInstallService: PackageInstallService;
   rigInstantiator: RigInstantiator;
   fsOps: FsOps;
+  /** The rig spec a direct bootstrap reads, as read or why not (nothing there, or a refusal); the composition root hands the node adapter. */
+  specFile: BootstrapSpecFile;
   bundleSourceResolver: BundleSourceResolver | null;
   podInstantiator?: PodRigInstantiator | undefined;
   podBundleSourceResolver?: PodBundleSourceResolver;
@@ -383,7 +396,15 @@ export class BootstrapOrchestrator {
       // Direct rig_spec path — detect format BEFORE legacy validation
       try {
         specDir = nodePath.dirname(nodePath.resolve(sourceRef));
-        const rawYaml = this.deps.fsOps.readFile(nodePath.resolve(sourceRef));
+        const read = this.deps.specFile.read(nodePath.resolve(sourceRef));
+        if (read.kind === "unreadable") {
+          const msg = read.message;
+          stages.push({ stage: "resolve_spec", status: "failed", detail: { code: read.absent ? "file_not_found" : resolveSpecFailureCode(msg), error: msg } });
+          errors.push(msg);
+          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
+          return { runId: run.id, status: "failed", stages, errors, warnings };
+        }
+        const rawYaml = read.value;
         const raw = RigSpecCodec.parse(rawYaml) as Record<string, unknown> | null;
 
         // Pod-aware format detection: if has pods[], delegate to PodRigInstantiator
@@ -441,9 +462,7 @@ export class BootstrapOrchestrator {
         stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: spec.name, specVersion: spec.schemaVersion } });
       } catch (err) {
         const msg = (err as Error).message;
-        const code = (err as NodeJS.ErrnoException).code === "ENOENT" ? "file_not_found"
-          : msg.includes("YAML") || msg.includes("parse") ? "parse_error"
-          : "read_error";
+        const code = resolveSpecFailureCode(msg);
         stages.push({ stage: "resolve_spec", status: "failed", detail: { code, error: msg } });
         errors.push(msg);
         this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");

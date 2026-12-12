@@ -6,6 +6,7 @@ import { DeadLetterStore, SeenStore, type StateFsOps } from "../src/domain/gatew
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
   return {
+    readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
       const value = files.get(p);
       if (value === undefined) throw new Error("ENOENT");

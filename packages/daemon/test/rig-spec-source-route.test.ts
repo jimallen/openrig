@@ -34,6 +34,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { setContextValue } from "./helpers/context.js";
+import { readResultOf } from "../src/adapters/node-file-io.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -52,7 +53,7 @@ ${ids.map((id) => `      - id: ${id}
 
 /** The real file system, judged without owner, temp-folder and writable-bit rules (test fixtures live in the temp folder). */
 const PERMISSIVE_IO: PathJudgeIo = {
-  lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p),
+  lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p), resolve: (p) => readResultOf(() => fs.realpathSync(p)),
   uid: () => undefined, tempRoots: () => [],
   exists: (p) => fs.existsSync(p), isExecutable: (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, readBytes: (p) => fs.readFileSync(p), guardedRead: nodeGuardedReadOps,
 };

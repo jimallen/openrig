@@ -9,6 +9,7 @@
 // C4 reactive tap, C2 Codex app-server, activity-accurate precheck, D switch execution, or BR-1.
 
 import type { ClaudeUsageFiles } from "./provider-files.js";
+import { readOrRefuse } from "../files/files-ports.js";
 import nodePath from "node:path";
 import { claudeStatuslineSignals, type ClaudeStatuslineReading } from "./provider-signals.js";
 import type { ProviderSignal } from "./provider-types.js";
@@ -126,11 +127,8 @@ export function collectClaudeSignalsFromProviderUsageDirectory(
   }
 
   const readFrom = (candidateDirectory: string, seatSession: string): string | null => {
-    try {
-      return files.read(nodePath.join(candidateDirectory, telemetrySidecarFilename(seatSession)));
-    } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "";
-    }
+    const read = readOrRefuse(() => files.readResult(nodePath.join(candidateDirectory, telemetrySidecarFilename(seatSession))));
+    return read.kind === "read" ? read.value : read.absent ? null : "";
   };
 
   return collectClaudeStatuslineSignals({

@@ -177,6 +177,7 @@ function judgeIo(over: Record<string, { mode?: number; uid?: number } | "missing
     lstat: stats,
     stat: stats,
     realpath: (p) => { if (over[p] === "missing") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); return p; },
+    resolve: (p) => (over[p] === "missing" ? { kind: "unreadable", absent: true, message: "ENOENT" } : { kind: "read", value: p }),
     uid: () => ME,
     tempRoots: () => [],
     exists: () => false, // no folder holds a .git entry: the base judged that against the real disk, where these invented paths are absent

@@ -13,13 +13,9 @@ function fsFixture(files: Record<string, string | Error>, cwdReadable: boolean |
   return {
     readFile(path) {
       const value = files[path];
-      if (value === undefined) {
-        const err = new Error(`missing: ${path}`) as NodeJS.ErrnoException;
-        err.code = "ENOENT";
-        throw err;
-      }
-      if (value instanceof Error) throw value;
-      return value;
+      if (value === undefined) return { kind: "unreadable", absent: true, message: `missing: ${path}` };
+      if (value instanceof Error) return { kind: "unreadable", absent: false, message: value.message };
+      return { kind: "read", value };
     },
     cwdReadable: () => cwdReadable,
     commandAvailable: () => true,

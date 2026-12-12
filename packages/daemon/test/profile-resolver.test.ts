@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { readResultOf } from "../src/adapters/node-file-io.js";
 import { execFileSync } from "node:child_process";
 import * as nodeFs from "node:fs";
 import * as nodeOs from "node:os";
@@ -879,12 +880,13 @@ describe("managed catalog selection composition", () => {
       writeFileSync(join(staged, "s1", "SKILL.md"), "---\nname: s1\ndescription: Use when testing.\n---\n\n# s1\n");
       execFileSync("git", ["-C", root, "init", "-q"]);
       let raced = false;
-      const io = { ...UNJUDGED_CATALOG_ROOT, realpath: (p: string) => {
+      const realpath = (p: string): string => {
         if (p === catalog && !raced) {
           try { return UNJUDGED_CATALOG_ROOT.realpath(p); } catch (err) { renameSync(staged, catalog); raced = true; throw err; }
         }
         return UNJUDGED_CATALOG_ROOT.realpath(p);
-      } };
+      };
+      const io = { ...UNJUDGED_CATALOG_ROOT, realpath, resolve: (p: string) => readResultOf(() => realpath(p)) };
       const spec = makeSpec({
         resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
         profiles: { default: { uses: { skills: ["s1"], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },

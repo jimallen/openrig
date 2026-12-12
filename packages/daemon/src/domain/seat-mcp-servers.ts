@@ -7,7 +7,7 @@ import { specMemberForSeat } from "./surge-seat.js";
 import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { PROJECT_RIG_WORKSPACES, projectRigSlug } from "./project-rig.js";
-import { judgeSpecSource, specSourceRefused, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, readSpecSourceWith, specSourceRefused, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import {
   commandBinarySha256, mcpArgFilePins, mcpServerPlacementProblem, normalizeMcpServers, serializeMcpServer, specFileTrustProblem, validateMcpServersBlock,
@@ -147,6 +147,7 @@ function seatSpecSourceFiles(io: PathJudgeIo): SpecSourceFiles {
       if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
       throw specSourceRefused(checked.message);
     },
+    read: (p) => readSpecSourceWith((q) => io.resolve(q), io.guardedRead, p),
   };
 }
 

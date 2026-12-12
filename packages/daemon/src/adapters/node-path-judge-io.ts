@@ -7,6 +7,7 @@ import { nodeGuardedReadOps } from "./node-guarded-file-reader.js";
 import { osRealPath } from "./os-real-path.js";
 import type { PathJudgeIo } from "../domain/provider/codex/codex-mcp-servers.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
+import { readResultOf } from "./node-file-io.js";
 
 /** The roots a sandboxed seat may always write, as written (macOS links /tmp and /var into /private). The host's own temp directory is added to these. */
 const FIXED_TEMP_ROOTS = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"];
@@ -31,6 +32,7 @@ export function nodePathJudgeIo(host: Pick<HostEnvironment, "tempDir"> | null): 
     lstat: (p) => lstatSync(p),
     stat: (p) => statSync(p),
     realpath: (p) => osRealPath(p),
+    resolve: (p) => readResultOf(() => osRealPath(p)),
     uid: () => (typeof process.getuid === "function" ? process.getuid() : undefined),
     tempRoots: () => pathJudgeTempRoots(host),
     exists: (p) => existsSync(p),

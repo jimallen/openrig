@@ -18,6 +18,9 @@ import nodePath from "node:path";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { specFileTrustProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
+import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
+import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
 
 /**
  * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. Errors carry a `code`: ENOENT for a missing
@@ -29,6 +32,42 @@ import { RigSpecCodec } from "./rigspec-codec.js";
 export interface SpecSourceFiles {
   realpath(path: string): string;
   readText(path: string): string;
+  /** Where a spec source leads and its text, or why not, in the domain's words (no error code to compare). */
+  read(path: string): SpecSourceRead;
+}
+
+/** A spec source as read: its real path and text; nothing there (the file, or a link on its path, leads nowhere); refused by the
+ *  guarded read, with the guard's reason; or unreadable, with the platform's code (display only) and message. */
+export type SpecSourceRead =
+  | { kind: "read"; resolvedPath: string; text: string }
+  | { kind: "absent" }
+  | { kind: "refused"; message: string }
+  | { kind: "unreadable"; code?: string; message: string };
+
+/** A spec source read through a resolve port and the guarded read with SPEC_FILE_KIND: the one rule every SpecSourceFiles reads by. */
+export function readSpecSourceWith(resolve: (path: string) => ReadResult<string>, guardedRead: GuardedReadOps, path: string): SpecSourceRead {
+  const resolved = readOrRefuse(() => resolve(path));
+  if (resolved.kind === "unreadable") {
+    return resolved.absent ? { kind: "absent" } : { kind: "unreadable", ...(resolved.code !== undefined ? { code: resolved.code } : {}), message: resolved.message };
+  }
+  let checked: ReturnType<typeof checkGuardedFileWith>;
+  try {
+    checked = checkGuardedFileWith(guardedRead, SPEC_FILE_KIND, resolved.value, resolved.value);
+  } catch (err) {
+    return { kind: "unreadable", message: err instanceof Error ? err.message : String(err) };
+  }
+  if (checked.ok) return { kind: "read", resolvedPath: resolved.value, text: checked.content };
+  return checked.reason === "not_found" ? { kind: "absent" } : { kind: "refused", message: checked.message };
+}
+
+/** A spec source read through its port, with anything the port throws taken as unreadable (never as absent), so a port that throws
+ *  refuses the source as the readers did before the port answered in these words. */
+export function readSpecSource(files: Pick<SpecSourceFiles, "read">, path: string): SpecSourceRead {
+  try {
+    return files.read(path);
+  } catch (err) {
+    return { kind: "unreadable", message: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /** The `code` of a spec source the guarded read refused (workspaces-ah4); its message is the guard's reason. */

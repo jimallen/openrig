@@ -333,7 +333,7 @@ import { cutoverSpecRecipe, storedReplayRefusal, storedReplayWithheld, type Cuto
 import { resolveAgentRefDir } from "./agent-ref-guard.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
-import { judgeSpecSource, type SpecSourceTrust, SPEC_SOURCE_REFUSED } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, readSpecSource, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
 import { resolveConcreteHint } from "./runtime-adapter.js";
 import { installTopologyDefaults } from "./topology/topology-defaults-installer.js";
 import type {
@@ -2925,20 +2925,14 @@ export class PodRigInstantiator {
     // workspaces-ah4: read through the spec source port the judge reads with (the guarded reader with SPEC_FILE_KIND in production),
     // so the rule is one at every reader of the recorded spec: a FIFO, a file with more than one hard link or one over the size cap
     // is refused, never read.
-    let specPath: string;
-    let yaml: string;
     const files = this.deps.specSourceTrust.files;
-    try {
-      const exists = (p: string) => { try { files.realpath(p); return true; } catch { return false; } };
-      specPath = files.realpath(reanchorShippedSpecPath(specSource, undefined, exists));
-      yaml = files.readText(specPath);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === "ENOENT") return startupSourceUnavailable(specSource, "the file (or a link on its path) no longer exists.", "or a link on its path no longer exists");
-      return unavailable(
-        code === SPEC_SOURCE_REFUSED ? `it was refused (${(err as Error).message}).`
-        : `it could not be read (${code ?? (err as Error).message}).`);
-    }
+    const exists = (p: string) => { try { files.realpath(p); return true; } catch { return false; } };
+    const read = readSpecSource(files, reanchorShippedSpecPath(specSource, undefined, exists));
+    if (read.kind === "absent") return startupSourceUnavailable(specSource, "the file (or a link on its path) no longer exists.", "or a link on its path no longer exists");
+    if (read.kind === "refused") return unavailable(`it was refused (${read.message}).`);
+    if (read.kind === "unreadable") return unavailable(`it could not be read (${read.code ?? read.message}).`);
+    const specPath = read.resolvedPath;
+    const yaml = read.text;
     let raw: unknown;
     try {
       raw = PodRigSpecCodec.parse(yaml);

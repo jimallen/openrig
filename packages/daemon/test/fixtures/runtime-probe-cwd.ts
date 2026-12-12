@@ -22,6 +22,7 @@ import { refusingSeatInventory } from "../helpers/seat-inventory.js";
 import { setContextValue } from "../helpers/context.js";
 import { stubOf } from "../helpers/tmux-stub.js";
 import type { LegacyRigSpec } from "../../src/domain/legacy-rigspec-types.js";
+import { nodeBootstrapSpecFile } from "../../src/adapters/node-bootstrap-spec-file.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -74,7 +75,7 @@ const legacyResult = await legacy.check(stubOf<LegacyRigSpec>({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
-const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
   inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRepo: stubOf<BootstrapDeps["bootstrapRepo"]>({ createRun: () => stubOf<ReturnType<BootstrapDeps["bootstrapRepo"]["createRun"]>>({ id: "probe" }), updateRunStatus: () => {} }),
   runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),

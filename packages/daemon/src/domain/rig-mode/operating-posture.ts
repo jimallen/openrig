@@ -66,10 +66,8 @@ export interface OperatingPostureFiles {
   realpath(filePath: string): string;
 }
 
-function yamlFile(files: OperatingPostureFiles, path: string, optional = false): Record<string, unknown> | null {
-  let bytes: Buffer;
-  try { bytes = files.readBytes(path); }
-  catch (error) { if (optional && (error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
+function yamlFile(files: OperatingPostureFiles, path: string): Record<string, unknown> {
+  const bytes = files.readBytes(path);
   if (bytes.length > 65536) throw new Error("scope source exceeds 64 KiB: " + path);
   const data: unknown = parseYaml(bytes.toString());
   const record = asRecord(data);
@@ -194,7 +192,7 @@ export class OperatingPostureService {
         ctx.sources.push(catalogPath);
       }
       const projectPath = join(projectRoot, "project.yaml");
-      const project = yamlFile(this.files, projectPath)!;
+      const project = yamlFile(this.files, projectPath);
       const projectMeta = asRecord(project["metadata"]);
       const projectId = projectMeta?.["id"] ?? projectMeta?.["name"] ?? project["project"];
       merge("projectId", projectId, projectPath);
@@ -215,7 +213,7 @@ export class OperatingPostureService {
         const missionRoot = inside(this.files, projectRoot, join(missions, ctx.missionId));
         ctx.paths.mission = missionRoot;
         const missionPath = join(missionRoot, "mission.yaml");
-        const mission = yamlFile(this.files, missionPath)!;
+        const mission = yamlFile(this.files, missionPath);
         const missionMeta = asRecord(mission["metadata"]);
         const missionRelease = asRecord(mission["release"]);
         if (missionMeta?.["name"] && missionMeta["name"] !== ctx.missionId) throw new Error("mission manifest identity conflicts with directory");

@@ -1,9 +1,11 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import type { ConnectionAuditLog } from "../domain/gateway/connections-projection.js";
+import { presentOrNull } from "./node-file-io.js";
 
 export const nodeConnectionAuditLog: ConnectionAuditLog = {
   open(file) {
-    const fd = openSync(file, "r");
+    const fd = presentOrNull(() => openSync(file, "r"));
+    if (fd === null) return null;
     return {
       tail(limit) {
         const size = fstatSync(fd).size;

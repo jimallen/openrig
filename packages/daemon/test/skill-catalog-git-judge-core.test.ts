@@ -58,6 +58,7 @@ function world(tree: Record<string, FakeEntry>, git: GitDirectoryAnswer, opts: {
     lstat: (p) => { seen.push(`lstat ${p}`); return statsOf(entry(p)); },
     stat: (p) => { seen.push(`stat ${p}`); return statsOf(entry(real(p))); },
     realpath: (p) => { seen.push(`realpath ${p}`); return real(p); },
+    resolve: (p) => { seen.push(`resolve ${p}`); return { kind: "read", value: real(p) }; },
     uid: () => ME,
     tempRoots: () => [],
     exists: () => { throw new Error("this judgement reads no file existence"); },

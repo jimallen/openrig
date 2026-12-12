@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { HealthCheckpointFiles, HealthEvidenceFiles, HealthPolicyFiles } from "../domain/health/health-files.js";
 import type { ProtectedPathsInput } from "../domain/files/path-safety.js";
 import { instantOf } from "../domain/time-values.js";
+import { presentOrNull } from "./node-file-io.js";
 
 export const nodeHealthEvidenceFiles = (protectedPaths: ProtectedPathsInput): HealthEvidenceFiles => ({
   protectedPaths,
@@ -20,7 +21,7 @@ export const nodeHealthEvidenceFiles = (protectedPaths: ProtectedPathsInput): He
   realPath: realpathSync,
   size: (p) => statSync(p).size,
   read: (p) => readFileSync(p),
-  proofEntries: (p) => readdirSync(p, { withFileTypes: true }).map((f) => ({ name: f.name, isFile: f.isFile() })),
+  proofEntries: (p) => presentOrNull(() => readdirSync(p, { withFileTypes: true }).map((f) => ({ name: f.name, isFile: f.isFile() }))),
 });
 
 export function nodeHealthPolicyFiles(home: string): HealthPolicyFiles {

@@ -6,6 +6,7 @@ function memFs(): StateFsOps & { files: Map<string, string> } {
   const files = new Map<string, string>();
   return {
     files,
+    readFileIfPresent(p: string) { return files.get(p) ?? null; },
     readFileSync(p: string) {
       if (!files.has(p)) {
         const e = new Error(`ENOENT: ${p}`) as NodeJS.ErrnoException;

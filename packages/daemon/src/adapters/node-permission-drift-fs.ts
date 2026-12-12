@@ -3,6 +3,7 @@ import nodePath from "node:path";
 import type { HostEnvVars } from "../domain/host-environment.js";
 import type { PermissionDriftFs } from "../domain/permission-drift.js";
 import { ClaudePermissionModeCache } from "../domain/permission-drift-observer.js";
+import { readResultOf } from "./node-file-io.js";
 
 export type AccessSync = (path: string, mode?: number) => void;
 
@@ -32,7 +33,7 @@ export function createNodePermissionDriftFs(input: {
     fs.accessSync(path, mode);
   });
   return {
-    readFile: (path) => fs.readFileSync(path, "utf8"),
+    readFile: (path) => readResultOf(() => fs.readFileSync(path, "utf8")),
     cwdReadable: (path) => {
       try {
         accessSync(path, fs.constants.R_OK);

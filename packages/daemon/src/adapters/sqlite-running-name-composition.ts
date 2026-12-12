@@ -4,7 +4,8 @@ import type { ComposedNodeLauncher } from "./sqlite-lifecycle-a-composition.js";
 import type { ComposedPackageInstallService } from "./sqlite-install-repository.js";
 import type { ComposedRigSpecPreflight } from "./sqlite-rigspec-composition.js";
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
-import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
+import { BootstrapOrchestrator, type BootstrapSpecFile } from "../domain/bootstrap-orchestrator.js";
+import { nodeBootstrapSpecFile } from "./node-bootstrap-spec-file.js";
 import { SqliteRunningNameFacts } from "./sqlite-running-name-facts.js";
 import { nodeProjectRigFiles } from "./node-project-rig-files.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
@@ -128,7 +129,7 @@ export function composePodRigInstantiator(
 }
 
 export function composeBootstrapOrchestrator(
-  deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo" | "packageInstallService"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; packageInstallService: ComposedPackageInstallService },
+  deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo" | "packageInstallService" | "specFile"> & { specFile?: BootstrapSpecFile; db: Database.Database; composedRigRepo: ComposedRigRepository; packageInstallService: ComposedPackageInstallService },
 ): BootstrapOrchestrator {
   if (!sqliteConnectionOf(deps.bootstrapRepo.bootstrapRecords).sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
   if (!sqliteConnectionOf(deps.runtimeVerifier.verificationStore).sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
@@ -136,5 +137,5 @@ export function composeBootstrapOrchestrator(
   if (!deps.packageInstallService.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
   const { db, composedRigRepo, ...domainDeps } = deps;
-  return new BootstrapOrchestrator({ ...domainDeps, rigRepo: composedRigRepo.repository, host: deps.host, workspaceRepository: deps.workspaceRepository, projectRigFiles: deps.projectRigFiles ?? nodeProjectRigFiles, runningNameFacts: new SqliteRunningNameFacts(db, db) });
+  return new BootstrapOrchestrator({ ...domainDeps, rigRepo: composedRigRepo.repository, host: deps.host, workspaceRepository: deps.workspaceRepository, projectRigFiles: deps.projectRigFiles ?? nodeProjectRigFiles, specFile: deps.specFile ?? nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db) });
 }

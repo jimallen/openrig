@@ -7,6 +7,7 @@
 
 import { resolveSharedCodexHome } from "../shared-codex-home.js";
 import type { CodexAuthFiles } from "./provider-files.js";
+import { readOrRefuse } from "../files/files-ports.js";
 import path from "node:path";
 import { CODEX_SAVED_LOGINS_FOLDER } from "../credential-file.js";
 
@@ -51,31 +52,27 @@ function resolveCodexHome(env: NodeJS.ProcessEnv, homeDir: string, sharedCodexHo
 // Profile NAMES only — the *.json file contents (token-class) are never opened. Mirrors readSeats: a missing
 // folder means none saved; any other error is unreadable (the code only), with `profiles` still [].
 function listProfiles(files: CodexAuthFiles, profileDir: string): { profiles: string[]; profilesRead: NonNullable<CodexAuthMetadata["profilesRead"]> } {
-  try {
-    const profiles = files
-      .listProfileNames(profileDir)
-      .filter((n) => n.endsWith(".json"))
-      .map((n) => n.slice(0, -".json".length))
-      .sort();
-    return { profiles, profilesRead: { status: "read" } };
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return code === "ENOENT"
+  const listed = readOrRefuse(() => files.listProfileNames(profileDir));
+  if (listed.kind === "unreadable") {
+    return listed.absent
       ? { profiles: [], profilesRead: { status: "absent" } }
-      : { profiles: [], profilesRead: { status: "unreadable", code: code ?? "unknown" } };
+      : { profiles: [], profilesRead: { status: "unreadable", code: listed.code ?? "unknown" } };
   }
+  const profiles = listed.value
+    .filter((n) => n.endsWith(".json"))
+    .map((n) => n.slice(0, -".json".length))
+    .sort();
+  return { profiles, profilesRead: { status: "read" } };
 }
 
 function readSeats(files: CodexAuthFiles, registryPath: string): { seats: CodexSeatRow[]; registry: CodexSeatRegistryRead } {
-  let raw: string;
-  try {
-    raw = files.readSeatRegistry(registryPath);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return code === "ENOENT"
+  const read = readOrRefuse(() => files.readSeatRegistry(registryPath));
+  if (read.kind === "unreadable") {
+    return read.absent
       ? { seats: [], registry: { status: "absent", malformedRows: 0 } }
-      : { seats: [], registry: { status: "unreadable", code: code ?? "unknown", malformedRows: 0 } };
+      : { seats: [], registry: { status: "unreadable", code: read.code ?? "unknown", malformedRows: 0 } };
   }
+  const raw = read.value;
   const rows: CodexSeatRow[] = [];
   let malformedRows = 0;
   for (const line of raw.split("\n")) {

@@ -4,13 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import type { PathJudgeIo } from "../../src/domain/provider/codex/codex-mcp-servers.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
+import { readResultOf } from "../../src/adapters/node-file-io.js";
 
 /**
  * The real file system, judged without owner, temp-folder and writable-bit rules. Test fixtures live in the temp folder,
  * which the production judge refuses on purpose; rows that exist to pin a refusal pass their own io.
  */
 export const PERMISSIVE_JUDGE_IO: PathJudgeIo = {
-  lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p),
+  lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p), resolve: (p) => readResultOf(() => fs.realpathSync(p)),
   uid: () => undefined, tempRoots: () => [],
   exists: (p) => fs.existsSync(p), isExecutable: (p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } }, readBytes: (p) => fs.readFileSync(p), guardedRead: nodeGuardedReadOps,
 };
