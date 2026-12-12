@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { lstatSync, mkdirSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,7 +37,7 @@ export function pythonLintEnvironment(source = process.env) {
 }
 
 const setup = String.raw`
-import hashlib, json, os, pathlib, re, subprocess, sys, tempfile, tomllib, venv
+import hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, tomllib, venv
 root = pathlib.Path(sys.argv[1])
 config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
 groups = config["dependency-groups"]
@@ -63,7 +63,25 @@ if lock_changed and not explicit_setup:
     raise SystemExit("Python lint lock changed; run node scripts/run-python-lint.mjs --setup")
 env = root / ".cache" / "python-lint"
 python = env / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-if not python.exists():
+supported_minors = {int(minor) for minor in sys.argv[3].split(",")}
+if python.exists():
+    try:
+        probe = subprocess.run([str(python), "-I", "-B", "-c", 'import sys; print(f"{sys.implementation.name} {sys.version_info.major}.{sys.version_info.minor}")'], capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise SystemExit("Cannot inspect .cache/python-lint; remove it and run node scripts/run-python-lint.mjs --setup")
+    observed = re.fullmatch(r"([A-Za-z0-9_]+) (\d+)\.(\d+)\s*", probe.stdout)
+    if probe.returncode != 0 or observed is None:
+        raise SystemExit("Cannot inspect .cache/python-lint; remove it and run node scripts/run-python-lint.mjs --setup")
+    if observed.group(1) != "cpython" or int(observed.group(2)) != 3 or int(observed.group(3)) not in supported_minors:
+        if not explicit_setup:
+            raise SystemExit("Python lint environment uses unsupported Python; run node scripts/run-python-lint.mjs --setup")
+        if env.is_symlink() or env.parent.is_symlink():
+            raise SystemExit("Refusing to rebuild a symlinked .cache/python-lint environment")
+        shutil.rmtree(env)
+        venv.create(env, with_pip=True)
+        for directory in ("home", "config", "cache"):
+            (env / directory).mkdir(exist_ok=True)
+else:
     venv.create(env, with_pip=True)
 check = """
 import base64, hashlib, importlib.metadata as metadata, pathlib, sys
@@ -136,6 +154,12 @@ with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".txt", dir=
 
 export function preparePythonLint({ explicitSetup = false } = {}) {
   const env = pythonLintEnvironment();
+  for (const directory of [join(root, ".cache"), envPath]) {
+    if (lstatSync(directory, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      console.error("lint:python: refusing symlinked .cache or .cache/python-lint; use a real directory before setup");
+      process.exit(1);
+    }
+  }
   mkdirSync(env.HOME, { recursive: true });
   mkdirSync(env.XDG_CONFIG_HOME, { recursive: true });
   mkdirSync(env.XDG_CACHE_HOME, { recursive: true });
@@ -153,7 +177,7 @@ export function preparePythonLint({ explicitSetup = false } = {}) {
     console.error(`lint:python: install ${supportedRange} with venv and pip and put its python3.X command on PATH, then run node scripts/run-python-lint.mjs --setup`);
     process.exit(1);
   }
-  const prepared = python(["-I", "-B", "-c", setup, root, explicitSetup ? "setup" : "check"], { stdio: "inherit", env: discoveryEnv });
+  const prepared = python(["-I", "-B", "-c", setup, root, explicitSetup ? "setup" : "check", versionedPythons.map(({ minor }) => minor).join(",")], { stdio: "inherit", env: discoveryEnv });
   if (prepared.status !== 0) {
     console.error(`lint:python: setup failed; use ${supportedRange} with venv and pip, then run node scripts/run-python-lint.mjs --setup`);
     process.exit(prepared.status ?? 1);

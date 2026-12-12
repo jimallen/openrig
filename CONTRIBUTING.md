@@ -54,6 +54,8 @@ npm run lint           # typechecks, ESLint, ShellCheck, and strict Python check
 
 The explicit setup command downloads hash-locked Python wheels from PyPI into the worktree cache and provisions the `dev` and `lint` dependency groups. Run it once per fresh worktree and again after the Python lock changes. Ordinary lint and repository checks use the cached wheels offline and fail with the setup command if the cache is missing or stale.
 
+If the managed `.cache/python-lint` environment uses an unsupported Python, explicit setup replaces it with a supported one. Setup refuses symlinked cache paths; an environment whose interpreter cannot be inspected must be removed manually as the error directs.
+
 The shell gate downloads the official pinned ShellCheck 0.11.0 binary on its first run,
 checks its release archive and executable hashes, and caches it under `node_modules/.cache`.
 The pinned binaries support Linux and macOS on x64 and arm64. The first run needs network access;

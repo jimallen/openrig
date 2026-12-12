@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -137,10 +137,13 @@ test("Python lint selects a supported version when unsupported python3 is first"
   for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
   copyFileSync(resolve("pyproject.toml"), join(root, "pyproject.toml"));
   cpSync(join(toolsRoot, ".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
+  const wheelhouse = join(root, ".cache/python-lint-wheels");
+  const wheelFingerprint = () => readdirSync(wheelhouse).sort().map((name) => [name, createHash("sha256").update(readFileSync(join(wheelhouse, name))).digest("hex")]);
+  const wheelsBefore = wheelFingerprint();
   const fake = join(root, "path-bin/python3");
   writeFileSync(fake, '#!/bin/sh\ncase "$*" in *sys.version_info*) printf "cpython 3.15\\n"; exit 0;; esac\nexit 71\n', { mode: 0o755 });
   const wrapper = join(root, "scripts/run-python-lint.mjs");
-  const env = { ...process.env, PATH: join(root, "path-bin") };
+  const env = { ...process.env, PATH: join(root, "path-bin"), HTTPS_PROXY: "http://127.0.0.1:9", HTTP_PROXY: "http://127.0.0.1:9", ALL_PROXY: "http://127.0.0.1:9", NO_PROXY: "", no_proxy: "" };
   const python = realpathSync(join(toolsRoot, ".cache/python-lint/bin/python"));
   const versionMatch = /^version\s*=\s*(3\.\d+)\./m.exec(readFileSync(join(toolsRoot, ".cache/python-lint/pyvenv.cfg"), "utf8"));
   assert.ok(versionMatch, "expected the prepared environment to record its Python version");
@@ -148,7 +151,37 @@ test("Python lint selects a supported version when unsupported python3 is first"
   symlinkSync(python, join(root, `path-bin/python${version}`));
   const supported = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
   assert.equal(supported.status, 0, supported.stdout + supported.stderr);
+  const venvPython = join(root, ".cache/python-lint/bin/python");
+  rmSync(venvPython);
+  copyFileSync(fake, venvPython);
+  writeFileSync(join(root, ".cache/python-lint/stale-marker"), "unsupported venv");
+  const ordinary = spawnSync(process.execPath, [wrapper], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  assert.notEqual(ordinary.status, 0);
+  assert.ok(existsSync(join(root, ".cache/python-lint/stale-marker")), "ordinary lint must not rebuild the venv");
+  assert.match(ordinary.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+  const repaired = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  assert.equal(repaired.status, 0, repaired.stdout + repaired.stderr);
+  assert.deepEqual(wheelFingerprint(), wheelsBefore, "venv recovery must preserve every cached wheel byte");
+  assert.equal(existsSync(join(root, ".cache/python-lint/stale-marker")), false);
+  assert.match(readFileSync(join(root, ".cache/python-lint/pyvenv.cfg"), "utf8"), new RegExp(`^version\\s*=\\s*${version.replaceAll(".", "\\.")}\\.`, "m"));
+  const savedPython = join(root, ".cache/python-lint/bin/python.saved");
+  renameSync(venvPython, savedPython);
+  writeFileSync(venvPython, "#!/bin/sh\nexit 71\n", { mode: 0o755 });
+  writeFileSync(join(root, ".cache/python-lint/uninspectable-marker"), "keep");
+  const broken = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stderr, /Cannot inspect \.cache\/python-lint; remove it and run node scripts\/run-python-lint\.mjs --setup/);
+  assert.ok(existsSync(join(root, ".cache/python-lint/uninspectable-marker")));
+  rmSync(venvPython);
+  renameSync(savedPython, venvPython);
+  rmSync(join(root, ".cache/python-lint/uninspectable-marker"));
+  rmSync(fake);
   rmSync(join(root, `path-bin/python${version}`));
+  symlinkSync(python, fake);
+  const plain = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+  rmSync(fake);
+  writeFileSync(fake, '#!/bin/sh\ncase "$*" in *sys.version_info*) printf "cpython 3.15\\n"; exit 0;; esac\nexit 71\n', { mode: 0o755 });
   symlinkSync(fake, join(root, `path-bin/python${version}`));
   for (const reported of ["cpython 3.10", "cpython 3.15", "pypy 3.12"]) {
     writeFileSync(fake, `#!/bin/sh\ncase "$*" in *sys.version_info*) printf '${reported}\\n'; exit 0;; esac\nexit 71\n`);
@@ -156,6 +189,24 @@ test("Python lint selects a supported version when unsupported python3 is first"
     assert.notEqual(unsupported.status, 0, reported);
     assert.match(unsupported.stderr, /Python 3\.11.*3\.14/);
     assert.match(unsupported.stderr, /PATH/);
+  }
+});
+
+test("Python lint refuses symlinked cache paths without touching their targets", (t) => {
+  for (const link of [".cache", ".cache/python-lint"]) {
+    const root = mkdtempSync(join(tmpdir(), "python-env-symlink-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, "scripts"));
+    if (link !== ".cache") mkdirSync(join(root, ".cache"));
+    mkdirSync(join(root, "external"));
+    for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+    writeFileSync(join(root, "external/sentinel"), "keep");
+    symlinkSync(join(root, "external"), join(root, link));
+    const result = spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), "--setup"], { cwd: root, encoding: "utf8" });
+    assert.notEqual(result.status, 0, link);
+    assert.deepEqual(readdirSync(join(root, "external")), ["sentinel"]);
+    assert.equal(readFileSync(join(root, "external/sentinel"), "utf8"), "keep");
+    assert.match(result.stderr, /refusing symlinked/);
   }
 });
 
