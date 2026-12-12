@@ -23,6 +23,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Which credential a revocation applies to, which a respawn's give-back restores, and what archiving a rig revokes are now one domain rule (`domain/seat-identity/seat-credential-revocation.ts`); the SQLite stores read each record's stored revocation and write what the rule decides.
 - Behaviour is unchanged: any stored revocation time, even one no reading parses, keeps a credential revoked, and only a reason of exactly `respawn` is re-recorded by a later operator revocation or rig archive, or restored by a give-back.
+- A record carrying a revocation reason but no revocation time (a damaged pair) is now revoked under that reason: it no longer resolves as the seat, `liveIds` and `hasLive` leave it out, and a give-back never restores it (verify-sec review). Before, only the missing time was read, so such a record stayed live.
 
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 

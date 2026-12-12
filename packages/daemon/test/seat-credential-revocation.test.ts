@@ -1,7 +1,7 @@
 // workspaces-43k2.4.7: which seat credential a revocation applies to, and what archiving a rig revokes, decided by one domain rule
 // (domain/seat-identity/seat-credential-revocation.ts) that the SQLite stores only run. Over the real stores and migrations.
-// - A credential is live only while its record carries no revocation time at all. Any stored revoked_at, even one no reading parses,
-//   is a revocation: an unreadable value never makes a credential live.
+// - A credential is live only while its record carries neither a revocation time nor a reason. Any stored revoked_at, even one no
+//   reading parses, is a revocation; so is a reason stored without a time (verify-sec R1 F1). A malformed value never makes it live.
 // - A revocation applies to a live credential, and to one revoked for a respawn when the new reason is not a respawn (so a respawn's
 //   give-back cannot undo an operator revocation or a rig archive). Nothing else is re-stamped.
 // - A respawn's give-back restores only the records it revoked: those whose stored reason is exactly "respawn".
@@ -116,12 +116,38 @@ describe("a stored value the rule cannot read never leaves a credential live", (
     expect(w.store.liveIds(w.a)).toEqual([]);
   });
 
-  it("a record with no revocation time is live whatever reason it carries, so every revocation applies to it", () => {
+  // verify-sec R1 F1: a reason with no time is a malformed pair. It records a revocation, so it never acts as the seat.
+  it.each([["operator"], ["archived"], ["respawn"], ["bogus"], [""]])(
+    "a launched seat whose record carries reason %j but no revocation time is revoked: lookup, liveIds, hasLive and resolve agree", (reason) => {
+      const w = world();
+      const minted = w.launched(w.a, "a");
+      expect(w.creds.resolve(minted.credential.reveal())).toMatchObject({ kind: "seat" });
+      w.db.prepare("UPDATE seat_credentials SET revoke_reason = ? WHERE id = ?").run(reason, minted.id);
+      expect(w.row(minted.id)).toEqual({ revokedAt: null, reason });
+      expect(w.store.lookup(minted.credential)).toMatchObject({ id: minted.id, revoked: true });
+      expect(w.store.liveIds(w.a)).toEqual([]);
+      expect(w.store.hasLive(w.a, "gen-a")).toBe(false);
+      expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "revoked" });
+    });
+
+  it("a record with a reason but no time is revoked under that reason: a respawn leaves an operator one alone, an operator re-records a respawn one", () => {
     const w = world();
     const operator = w.stored(w.a, null, "operator");
     const respawn = w.stored(w.a, null, "respawn");
-    expect(w.store.liveIds(w.a).sort()).toEqual([operator, respawn].sort());
-    expect(w.store.revokeSeat(w.a, "respawn")).toBe(2);
+    expect(w.store.liveIds(w.a)).toEqual([]);
+    expect(w.store.revokeSeat(w.a, "respawn")).toBe(0);
+    expect(w.row(operator)).toEqual({ revokedAt: null, reason: "operator" });
+    expect(w.store.revokeSeat(w.a, "operator")).toBe(1);
+    expect(w.row(respawn)).toMatchObject({ reason: "operator" });
+    expect(w.row(respawn).revokedAt).not.toBeNull();
+    expect(w.row(operator)).toEqual({ revokedAt: null, reason: "operator" });
+  });
+
+  it("a give-back never restores a respawn reason that carries no revocation time", () => {
+    const w = world();
+    const id = w.stored(w.a, null, "respawn");
+    w.store.restoreRespawnRevocations([id]);
+    expect(w.row(id)).toEqual({ revokedAt: null, reason: "respawn" });
     expect(w.store.liveIds(w.a)).toEqual([]);
   });
 
@@ -175,7 +201,8 @@ describe("the domain rule alone", () => {
   it.each([
     // [revokedAt, reason, by, applies]
     [null, null, "respawn", true], [null, null, "operator", true], [null, null, "archived", true],
-    [null, "operator", "respawn", true], [null, "bogus", "archived", true],
+    [null, "operator", "respawn", false], [null, "bogus", "archived", false], [null, "", "operator", false],
+    [null, "respawn", "operator", true], [null, "respawn", "respawn", false],
     [T, "respawn", "respawn", false], [T, "respawn", "operator", true], [T, "respawn", "archived", true],
     [T, "operator", "archived", false], [T, "archived", "operator", false], [T, "operator", "respawn", false],
     ["", "respawn", "archived", true], ["", "bogus", "operator", false], ["yesterday", null, "operator", false],
@@ -184,12 +211,19 @@ describe("the domain rule alone", () => {
     expect(revocationApplies({ revokedAt, reason }, by)).toBe(applies);
   });
 
-  it.each([[null, true], ["", false], ["yesterday", false], [T, false]] as const)("revokedAt %j is live: %s", (revokedAt, live) => {
-    expect(isLiveCredential({ revokedAt, reason: null })).toBe(live);
+  it.each([
+    [null, null, true], ["", null, false], ["yesterday", null, false], [T, null, false],
+    [null, "operator", false], [null, "respawn", false], [null, "archived", false], [null, "bogus", false], [null, "", false],
+  ] as const)("revokedAt %j reason %j is live: %s", (revokedAt, reason, live) => {
+    expect(isLiveCredential({ revokedAt, reason })).toBe(live);
   });
 
   it.each([["respawn", true], ["Respawn", false], ["respawn ", false], ["operator", false], ["archived", false], ["", false], [null, false]] as const)(
     "reason %j is restored by a give-back: %s", (reason, restores) => {
       expect(respawnGiveBackRestores({ revokedAt: T, reason })).toBe(restores);
     });
+
+  it.each([[null, false], ["", true], ["yesterday", true], [T, true]] as const)("a respawn reason with revokedAt %j is restored by a give-back: %s", (revokedAt, restores) => {
+    expect(respawnGiveBackRestores({ revokedAt, reason: "respawn" })).toBe(restores);
+  });
 });
