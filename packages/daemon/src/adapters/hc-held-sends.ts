@@ -1,10 +1,10 @@
 // workspaces-xquh: the sends this daemon is HOLDING a core connection open for.
 //
-// MEASURED on herdr-core 0.1.22 (2026-11-23, private cores): a send that is WAITING in the core (a person's unfinished draft holds it, or the
+// MEASURED on herdr-core 0.1.22 (2026-11-23) and 0.1.23 (2026-12-12, private cores): a send that is WAITING in the core (a person's unfinished draft holds it, or the
 // paste is in and the Enter is pending) is dropped when the client that made it disconnects. draft_wait = 0 and a person typing then stopping:
 // a client that timed out at 1.5 s never saw the text arrive (50 s); a client that stayed connected 90 s saw it 3.0 s after the person stopped.
 // Before this, the adapter assumed the opposite ("a queued send outlives the client", spike 1+2 on hc 0.1.15 and 0.1.18) and answered a caller's
-// timeout with "queued in the core: it will arrive". On 0.1.22 that is true ONLY while a connection holds it.
+// timeout with "queued in the core: it will arrive". On the measured versions that is true ONLY while a connection holds it.
 //
 // So when a caller's timeout elapses, HcClient does not close the connection: it keeps it open for a bounded time and reports how it ended
 // here, and HcDelivery.verify reads that record. What this bridges is a caller's timeout WITHIN a live daemon. It is not durability: if the

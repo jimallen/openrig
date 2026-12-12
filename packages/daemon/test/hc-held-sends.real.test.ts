@@ -123,7 +123,7 @@ describe.skipIf(!HC)("herdr-core's waiting sends and the daemon's held connectio
     expect(HC_HELD_SEND_MEASURED_VERSIONS, `the core is ${version}: re-measure (this file's rows 2-6) and add it to HC_HELD_SEND_MEASURED_VERSIONS in adapters/hc-held-sends.ts`).toContain(version);
   });
 
-  it("PREMISE (0.1.22): a waiting send whose client has gone is dropped by the core: the text never arrives, though the person stops", async () => {
+  it("PREMISE (measured versions): a waiting send whose client has gone is dropped by the core: the text never arrives, though the person stops", async () => {
     const stub = await launch("plain");
     const typing = await person(stub.address);
     const unheld = new HcClient(core.socketPath);   // no hold: the caller's timeout closes the connection
