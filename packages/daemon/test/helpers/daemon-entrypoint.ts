@@ -40,6 +40,8 @@ export interface EntrypointDaemon {
 export interface SpawnDaemonEntrypointOptions {
   /** The daemon's private OPENRIG_HOME. Its database is <home>/openrig.sqlite, and every other location it uses is under it. */
   home: string;
+  /** Override the parent environment used by the allow-list, for fully clean subprocess probes. */
+  parentEnv?: NodeJS.ProcessEnv;
   /** Extra child env (PATH stubs, ...). It may not name where state lives or which server to join (stateRoutingName: HOME, XDG_*,
    *  TMUX*, HC_*, OPENRIG_*, RIGGED_*, CODEX_HOME, CLAUDE_CONFIG_DIR): those are refused, and the helper's own values win anyway. */
   env?: Record<string, string | undefined>;
@@ -190,7 +192,7 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
   let lastStderr = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const port = await (opts.portSource ?? getFreeLoopbackPort)();
-    const env = testDaemonEnv(opts, port);
+    const env = testDaemonEnv(opts, port, opts.parentEnv ?? process.env);
     // The daemon changes into HOME at start, so the private one must exist. It is the helper's own (beside the caller's home, which
     // the caller removes), so it goes when the daemon exits.
     fs.mkdirSync(env["HOME"]!, { recursive: true });

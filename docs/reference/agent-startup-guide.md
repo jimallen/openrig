@@ -512,7 +512,7 @@ remain shared.
 everything your shell startup files add: `$OPENRIG_HOME/run/seat-bin/<id>`, which holds only this install's `rig`, and
 `$OPENRIG_HOME/rig-bin`, which holds the `git` shim that places `git worktree add` under `<repo>/.rig-worktrees`. OpenRig
 adds them after the pane's shell has read its rc files, so a Homebrew or linuxbrew `git` earlier on your `PATH` does not
-bypass the shim. If OpenRig cannot build this prefix, the seat still launches, and the daemon log names the reason:
+bypass the shim. If OpenRig cannot build this prefix, the seat still launches, and the daemon log names the reason after its UTC timestamp prefix:
 `[seat launch] Environment correction unavailable for <seat> (<reason>)`.
 
 **Claude Code:**

@@ -1,5 +1,6 @@
 // Must stay first: pins the daemon cwd before any module evaluates a path.
 import "./daemon-cwd-anchor.js";
+import "./daemon-logging-bootstrap.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";

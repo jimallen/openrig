@@ -389,7 +389,7 @@ function summarizeDaemonStartFailure(healthzUrl: string, logContent: string | nu
   const generic = `Daemon failed to start: healthz at ${healthzUrl} not responding`;
   const lines = (logContent ?? "")
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => line.replace(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /, "").trim())
     .filter(Boolean);
   if (lines.length === 0) return generic;
 

@@ -529,7 +529,7 @@ export function collectAllowlistedProviderAuthEnv(
 
 /** Assemble the daemon services and runtime adapters using the selected installation assets. */
 export function logStartupPhase(phase: string): void {
-  console.log(`[startup] ${new Date().toISOString()} ${phase}`);
+  console.log(`[startup] ${phase}`);
 }
 
 export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> {

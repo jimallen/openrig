@@ -550,14 +550,14 @@ describe("Daemon Lifecycle", () => {
     expect(deps.spawn).toHaveBeenCalledOnce();
   });
 
-  it("start: a child refused its database names the reason, not only the log (workspaces-s4jl review N2)", async () => {
+  it.each(["", "2026-12-12T08:00:00.000Z "])("start: a child refused its database names the reason with log prefix %j", async (prefix) => {
     vi.useFakeTimers();
     const child = Object.assign(new EventEmitter(), { pid: 12346, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
     const reason = "OpenRig daemon not started: the database /x/openrig.sqlite is not this daemon's to open, because another OpenRig process holds its ownership lock /x/openrig.sqlite.owner (waited 10 s). Stop the daemon that uses this database, or point OPENRIG_DB at another file, then start again.";
     const deps = mockDeps({
       fetch: vi.fn().mockRejectedValue(new Error("refused")),
       fileSize: vi.fn(() => 0),
-      readFileFrom: vi.fn(() => `file:///x/dist/index.js:59\n    throw new Error(...)\n          ^\n\nError: ${reason}\n    at claimDaemonDatabase (file:///x)\n`),
+      readFileFrom: vi.fn(() => `file:///x/dist/index.js:59\n    throw new Error(...)\n          ^\n\n${prefix}Error: ${reason}\n    at claimDaemonDatabase (file:///x)\n`),
       spawn: vi.fn(() => {
         setTimeout(() => { child.exitCode = 1; child.emit("exit", 1, null); }, 1);
         return stubChildProcess(child);
@@ -569,14 +569,14 @@ describe("Daemon Lifecycle", () => {
     expect(message).toBe(`Daemon child 12346 exited before startup completed (code 1, signal none). ${reason} See ${LOG_FILE} for details.`);
   });
 
-  it("start: reads only this launch's log bytes when its child exits", async () => {
+  it.each(["", "2026-12-12T08:00:00.000Z "])("start: reads this launch's log bytes with prefix %j", async (prefix) => {
     vi.useFakeTimers();
     const child = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
     const deps = mockDeps({
       fetch: vi.fn().mockRejectedValue(new Error("refused")),
       fileSize: vi.fn(() => 1_000_000),
       readFile: vi.fn((p: string) => { if (p === LOG_FILE) throw new Error("whole log read"); return null; }),
-      readFileFrom: vi.fn(() => "Error: listen EADDRINUSE\n"),
+      readFileFrom: vi.fn(() => `${prefix}Error: listen EADDRINUSE\n`),
       spawn: vi.fn(() => {
         setTimeout(() => { child.exitCode = 1; child.emit("exit", 1, null); }, 1);
         return stubChildProcess(child);
@@ -901,17 +901,29 @@ describe("Daemon Lifecycle", () => {
   });
 
   // Test 12: logs reads daemon.log content
-  it("readLogs: returns daemon.log content when file exists", () => {
+  it.each(["", "2026-12-12T08:00:00.000Z "])("readLogs: preserves daemon.log content with prefix %j", (prefix) => {
     const deps = mockDeps({
       exists: vi.fn((p: string) => p === LOG_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === LOG_FILE) return "line1\nline2\n";
+        if (p === LOG_FILE) return `${prefix}line1\n${prefix}line2\n`;
         return null;
       }),
     });
 
     const content = readLogs(deps);
-    expect(content).toBe("line1\nline2\n");
+    expect(content).toBe(`${prefix}line1\n${prefix}line2\n`);
+  });
+
+  it.each(["", "2026-12-12T08:00:00.000Z "])("daemon logs prints unchanged content with prefix %j", async (prefix) => {
+    const deps = mockDeps({ exists: vi.fn((p: string) => p === LOG_FILE), readFile: vi.fn(() => `${prefix}line\n`) });
+    const { Command } = await import("commander");
+    const program = new Command();
+    program.addCommand(daemonCommand(deps));
+    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await program.parseAsync(["node", "rig", "daemon", "logs"]);
+      expect(output).toHaveBeenCalledWith(`${prefix}line\n`);
+    } finally { output.mockRestore(); }
   });
 
   // Test 13: logs no log file -> returns null
@@ -1392,7 +1404,7 @@ describe("Daemon Lifecycle", () => {
     expect(cmd).toBe(process.execPath);
   });
 
-  it("start: surfaces native module runtime mismatch inline when healthz never comes up", async () => {
+  it.each(["", "2026-12-12T08:00:00.000Z "])("start: surfaces native module mismatch with prefix %j", async (prefix) => {
     vi.useFakeTimers();
     const deps = mockDeps({
       fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
@@ -1405,7 +1417,7 @@ describe("Daemon Lifecycle", () => {
             "NODE_MODULE_VERSION 141. Please try re-compiling or re-installing",
             "the module (for instance, using `npm rebuild` or `npm install`).",
             "code: 'ERR_DLOPEN_FAILED'",
-          ].join("\n");
+          ].map((line) => `${prefix}${line}`).join("\n");
         }
         return null;
       }),
@@ -1419,10 +1431,11 @@ describe("Daemon Lifecycle", () => {
     expect(error.message).toMatch(/better-sqlite3|native module|node/i);
     expect(error.message).toContain(process.version);
     expect(error.message).toContain(process.execPath);
+    expect(error.message).not.toContain("2026-12-12T08:00:00.000Z");
     vi.useRealTimers();
   });
 
-  it("start: surfaces the recent daemon log line when startup crashes for another reason", async () => {
+  it.each(["", "2026-12-12T08:00:00.000Z "])("start: surfaces the recent daemon log line with prefix %j", async (prefix) => {
     vi.useFakeTimers();
     const deps = mockDeps({
       fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
@@ -1431,7 +1444,7 @@ describe("Daemon Lifecycle", () => {
           return [
             "Booting daemon...",
             "Error: SQLite schema migration failed: disk full",
-          ].join("\n");
+          ].map((line) => `${prefix}${line}`).join("\n");
         }
         return null;
       }),
@@ -1443,6 +1456,8 @@ describe("Daemon Lifecycle", () => {
 
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toMatch(/disk full/i);
+    expect(error.message).toContain("Recent daemon log: Error: SQLite schema migration failed: disk full");
+    expect(error.message).not.toContain("2026-12-12T08:00:00.000Z");
     vi.useRealTimers();
   });
 
