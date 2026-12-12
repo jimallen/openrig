@@ -100,6 +100,12 @@ describe("workspaces-dsco: the platform switch", () => {
     expect(await restart.readProcess(PID)).toMatchObject({ cwd: "/Users/jim/work", env: { CODEX_HOME: "/Users/jim/.openrig/seats/impl/codex" } });
   });
 
+  it("with no platform given, the running platform's reader answers (the /proc reader on Linux)", async () => {
+    const self = await defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER).readProcess(process.pid);
+    if (process.platform === "linux" || process.platform === "darwin") expect(self?.cwd).toBe(process.cwd());
+    else expect(self).toBeNull();
+  });
+
   it("Linux keeps the /proc reader and never asks lsof or ps", async () => {
     const restart = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER, { platform: "linux", darwin: never });
     const self = await restart.readProcess(process.pid);

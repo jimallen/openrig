@@ -63,7 +63,6 @@ export function parseDarwinEnvironment(commandOnly: string, withEnvironment: str
       last.spaced = true;
     }
   }
-  if (entries.length === 0) return null;
   const names = new Set<string>();
   const env: ProcessFacts["env"] = {};
   const apiKeyEnvNames: string[] = [];
