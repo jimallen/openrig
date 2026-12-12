@@ -22,9 +22,9 @@ const detect = () => import("../src/domain/crash/crash-cart-detect.js");
 
 const MISSING = "/nonexistent-ca02-6/program";
 const errno = (code: string, message = `failed ${code}`) => Object.assign(new Error(message), { code });
-/** The error a real spawn of a missing executable emits. */
-const realSpawnError = (file: string) => new Promise<Error>((resolve) => {
-  spawn(file, [], { stdio: "ignore" }).once("error", resolve);
+/** The error a real spawn of a missing executable (MISSING, spelled as a literal so the scoped-delete census can read the command word) emits. */
+const realSpawnError = () => new Promise<Error>((resolve) => {
+  spawn("/nonexistent-ca02-6/program", [], { stdio: "ignore" }).once("error", resolve);
 });
 const domainSource = (path: string) => readFileSync(new URL(`../src/domain/${path}`, import.meta.url), "utf8");
 
@@ -45,7 +45,7 @@ describe("a failed program start, mapped once by the adapter", () => {
     expect((await programStart()).programStartFailureKindOf({ code: "ENOENT" })).toBe("could_not_start");
   });
   it("a real spawn of a missing executable is not_installed", async () => {
-    expect((await programStart()).programStartFailureKindOf(await realSpawnError(MISSING))).toBe("not_installed");
+    expect((await programStart()).programStartFailureKindOf(await realSpawnError())).toBe("not_installed");
   });
 });
 
@@ -107,7 +107,7 @@ describe("the process-table log line reads no platform code", () => {
     return String(warn.mock.calls[0]?.[0]);
   };
   it("a real spawn failure is logged by its own message, which names the errno", async () => {
-    const err = await realSpawnError(MISSING);
+    const err = await realSpawnError();
     const line = await warned("ca02-6.spawn", err);
     expect(line).toContain(`could not read the process table: ${err.message}.`);
     expect(err.message).toContain("ENOENT");
