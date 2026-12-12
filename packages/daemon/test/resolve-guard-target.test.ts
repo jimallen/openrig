@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { selectGuardTarget } from "../src/domain/seat-delivery-guard.js";
 
 /**
  * Regression harness for the 0.6.x launch-time failure observed in production:
@@ -91,5 +92,11 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
   it("unknown names still resolve to null", () => {
     seedUnboundCos("jims-team");
     expect(resolveGuardTarget(db, "nobody@elsewhere")).toBeNull();
+  });
+
+  it("refuses inconsistent targets even when both rows have the requested node id", () => {
+    const { rig, node } = seedRigWithBoundCos("jims-team", { sessionStatus: "running", pane: "%1" });
+    const candidate = { nodeId: node.id, rigId: rig.id, logicalId: "exec.cos", session: "exec-cos@jims-team", pane: "%1", occupant: null, archivedAt: null, liveSessionId: "first" };
+    expect(selectGuardTarget([candidate, { ...candidate, pane: "%2", liveSessionId: "second" }], node.id)).toBeNull();
   });
 });

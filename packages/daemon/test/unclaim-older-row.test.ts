@@ -8,6 +8,8 @@ import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-c
 // Nothing here touches a real tmux: the harness tmux is an in-memory table of live session names.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
@@ -74,6 +76,19 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     expect(record(seatRecord)).toEqual({ status: "claimed", claimed_node_id: seat.nodeId });
     expect(await h.tmux.hasSession(ADOPTED), "unclaim never ends the person's session").toBe(true);
     expect(await h.tmux.hasSession(seat.sessionName)).toBe(true);
+  });
+
+  it("unclaims an older live row through the production lifecycle guard", async () => {
+    const { olderId, seat } = await seatWithOlderAdoptedRow();
+    h.tmux.deliveryGuard = new SeatDeliveryGuard({
+      recoverActivation: () => undefined,
+      preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
+      recordPreferenceChange: () => 1,
+      activatePreferenceChange: () => undefined,
+    }, (target) => resolveGuardTarget(h.db, target));
+    const binding = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
+    expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true, sessionId: olderId });
+    expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(binding);
   });
 
   // Review F1: the same tmux session adopted twice on one node. A discovery record is keyed by tmux name, so the older row's

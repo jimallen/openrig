@@ -352,6 +352,12 @@ export function selectGuardTarget(rows: GuardTargetCandidate[], name: string, re
   const strip = (row: GuardTargetCandidate): GuardTarget => {
     return { nodeId: row.nodeId, session: row.session, occupant: row.occupant, pane: row.pane };
   };
+  // A node-key lookup can join several live session rows for the same seat. They are one target only when every
+  // candidate has the same seat identity; preserve ambiguity refusals for any differing target.
+  if (rows.length > 1 && rows.every((row) => row.nodeId === name)) {
+    const first = rows[0]!;
+    if (rows.every((row) => row.session === first.session && row.occupant === first.occupant && row.pane === first.pane)) return strip(first);
+  }
   // Node, pane and logical-id lookups retain their existing direct-key rules.
   const direct = rows.some((row) => row.nodeId === name || row.pane === name || row.logicalId === name);
   if (!direct && resolved?.kind === "ambiguous") {

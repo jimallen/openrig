@@ -215,6 +215,12 @@ export class RigLifecycleService {
     }
 
     const session = matches[0]!;
+    // The seat's attachment belongs to its latest session. Resolve the row again under the same lifecycle lease used by
+    // replacement operations so neither the ownership decision nor the terminal writes can race a new occupant.
+    const guard = this.tmuxAdapter?.deliveryGuard;
+    if (guard && !guard.ownsLifecycle(session.nodeId)) {
+      return guard.lifecycle([session.nodeId], () => this.unclaimSession(session.sessionId));
+    }
     // OF-144: the node's binding, its tmux options and its discovery claims belong to the seat's LATEST row. An older
     // adopted row (one rig down detached, or one still live behind a newer occupant) owns none of them: releasing it
     // ends that row and frees that tmux session's discovery record, and leaves the seat's current occupant alone.

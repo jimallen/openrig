@@ -23,6 +23,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
@@ -156,6 +157,9 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     latestSessionId: string | null;
     sharedLiveName: boolean;
     commitImpl?: (input: SessionDetachCommit) => PersistedEvent;
+    guard?: SeatDeliveryGuard;
+    latest?: () => string | null;
+    setOption?: () => Promise<void>;
   }) {
     // Unused collaborators are constructed on a DB that is immediately closed before unclaimSession runs,
     // mechanically proving unclaimSession touches zero SQLite state when driven through in-memory fakes.
@@ -202,15 +206,16 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
 
     const sessionRecords: SessionRecords = Object.assign({}, UNAVAILABLE_SESSION_RECORDS, {
       claimedSessions: (ref: string) => (ref === opts.claimed.sessionId ? { exact: true, matches: [opts.claimed] } : { exact: false, matches: [] }),
-      latestSessionIdByCreation: () => opts.latestSessionId,
+      latestSessionIdByCreation: () => opts.latest?.() ?? opts.latestSessionId,
       hasOtherLiveSessionNamed: () => opts.sharedLiveName,
     });
 
     const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
       setSessionOption: (session: string, key: string, value: string): Promise<void> => {
         clearedTmuxOptions.push({ session, key, value });
-        return Promise.resolve();
+        return opts.setOption?.() ?? Promise.resolve();
       },
+      deliveryGuard: opts.guard,
     });
 
     const service = new RigLifecycleService({
@@ -236,6 +241,75 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     sessionName: mintSessionName("worker-1@rig-1"),
     tmuxSession: mintSessionName("worker-1@rig-1"),
   };
+
+  it("serializes unclaim with a replacement lifecycle so a newer binding survives", async () => {
+    const guard = new SeatDeliveryGuard({
+      recoverActivation: () => undefined,
+      preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
+      recordPreferenceChange: () => 1,
+      activatePreferenceChange: () => undefined,
+    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }));
+    let unblock!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>((resolve) => { unblock = resolve; });
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    let latest = "sess-1";
+    let binding: string | null = "sess-1";
+    let first = true;
+    const { service } = buildPureService({
+      claimed: baseClaimed,
+      latestSessionId: "sess-1",
+      latest: () => latest,
+      sharedLiveName: false,
+      guard,
+      setOption: async () => { if (first) { first = false; entered(); await blocked; } },
+      commitImpl: (input) => {
+        if (input.clearBindingAndNodeClaim) binding = null;
+        return { type: "session.detached", rigId: input.rigId, nodeId: input.nodeId, sessionName: input.sessionName, seq: 42, createdAt: "2026-12-07 04:00:00" };
+      },
+    });
+    const unclaim = service.unclaimSession("sess-1");
+    await started;
+    const replacement = guard.lifecycle([baseClaimed.nodeId], () => { latest = "sess-newer"; binding = "sess-newer"; return Promise.resolve(); });
+    // Let a competing operation enter if unclaim failed to hold the lease.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    unblock();
+    await Promise.all([unclaim, replacement]);
+    expect(binding).toBe("sess-newer");
+  });
+
+  it("rechecks the latest row after waiting for a lifecycle lease", async () => {
+    const guard = new SeatDeliveryGuard({
+      recoverActivation: () => undefined,
+      preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
+      recordPreferenceChange: () => 1,
+      activatePreferenceChange: () => undefined,
+    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }));
+    let unblock!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>((resolve) => { unblock = resolve; });
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    let latest = "sess-1";
+    const replacement = guard.lifecycle([baseClaimed.nodeId], async () => {
+      entered();
+      await blocked;
+      latest = "sess-newer";
+    });
+    await started;
+    const { service, commits, clearedTmuxOptions } = buildPureService({
+      claimed: baseClaimed,
+      latestSessionId: "sess-1",
+      latest: () => latest,
+      sharedLiveName: false,
+      guard,
+    });
+    const unclaim = service.unclaimSession("sess-1");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    unblock();
+    await Promise.all([replacement, unclaim]);
+    expect(clearedTmuxOptions).toEqual([]);
+    expect(commits[0]?.clearBindingAndNodeClaim).toBe(false);
+  });
 
   it("bound session: clears @rigged_* tmux options, commits clearBindingAndNodeClaim=true, and notifies subscribers post-commit", async () => {
     const { service, callOrder, commits, notified, clearedTmuxOptions } = buildPureService({
