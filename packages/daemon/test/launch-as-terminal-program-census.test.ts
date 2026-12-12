@@ -37,7 +37,7 @@ const SITES: Array<{ file: string; flags: Flags; why: string }> = [
   { file: "adapters/stub-runtime-adapter.ts", flags: ["asTerminalProgram", "execInScript"], why: "stub launch" },
   { file: "adapters/codex-runtime-adapter.ts", flags: ["asTerminalProgram"], why: "Codex fork" },
   { file: "adapters/codex-runtime-adapter.ts", flags: ["asTerminalProgram"], why: "Codex launch / resume" },
-  { file: "adapters/codex-runtime-adapter.ts", flags: ["asTerminalProgram"], why: "Codex resume command (restart in place)" },
+  { file: "adapters/codex-runtime-adapter.ts", flags: ["asTerminalProgram", "preserveVisibleScreen"], why: "Codex resume command (restart in place, keep visible Account evidence)" },
   { file: "adapters/codex-resume.ts", flags: ["asTerminalProgram"], why: "Codex resume" },
   { file: "adapters/claude-code-adapter.ts", flags: ["asTerminalProgram"], why: "managed Claude fork" },
   { file: "adapters/claude-code-adapter.ts", flags: ["asTerminalProgram", "sourceInPane"], why: "classic Claude fork" },
