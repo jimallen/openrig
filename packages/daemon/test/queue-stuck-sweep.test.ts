@@ -35,6 +35,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 const sweepMod = () => import("../src/domain/queue/queue-stuck-sweep.js");
 
@@ -1782,7 +1783,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     const row = await ask("human-alpha@external");
     const id = row.qitemId;
     receipt(id, "posted");
-    repo.routeToFallback(id, "human-beta@external", "recipient change");
+    repo.routeToFallback(id, "human-beta@external", "recipient change", SYSTEM_FALLBACK_ACTOR);
     age(id);
     // The ledger's existing recipient association is unchanged; only the suppression is bound to the recipient.
     expect(repo.deliveryOutcomeFor(id)?.outcome).toBe("posted");

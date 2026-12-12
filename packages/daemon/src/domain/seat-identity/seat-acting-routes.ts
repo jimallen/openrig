@@ -8,7 +8,7 @@
 // no credential retains the plain-shell reading. A foreign-qualified sender is unchanged.
 
 export const SEAT_ACTING_ROUTES = [
-  "queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete",
+  "queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "queue.fallback",
   "inbox.absorb", "inbox.deny",
   "scope.approve", "proof.judge", "projects.classify",
   "transport.cancel-message", "transport.cancel-redeliveries", "seat.queued-body",

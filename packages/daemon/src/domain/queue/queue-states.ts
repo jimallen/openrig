@@ -24,3 +24,11 @@ export const TERMINAL_QUEUE_STATES: readonly ["done", "handed-off"] = ["done", "
 export function isTerminalState(state: string): boolean {
   return (TERMINAL_QUEUE_STATES as readonly string[]).includes(state);
 }
+
+/** workspaces-yet9: the states in which an item is still open work, so a reroute may move it. Every other state (done, failed, denied,
+ *  canceled, handed-off, and any state added later) is closed and never rerouted: the open set is named, so a new state is closed until it is
+ *  named here. (The closed set is wider than TERMINAL_QUEUE_STATES, the archiver's set, which leaves out failed, denied and canceled.) */
+export const OPEN_QUEUE_STATES: readonly ["pending", "in-progress", "blocked"] = ["pending", "in-progress", "blocked"] as const satisfies readonly QueueState[];
+export function isOpenState(state: string): boolean {
+  return (OPEN_QUEUE_STATES as readonly string[]).includes(state);
+}

@@ -42,6 +42,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 const RIG = "ldf4-rig";
 const WORKER_LOGICAL = "dev.impl";
@@ -274,7 +275,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     queueRepo.claim({ qitemId: inProg.qitemId, destinationSession: WORKER_SEAT });
     sentWakes.length = 0;
 
-    const movedInProg = queueRepo.routeToFallback(inProg.qitemId, FALLBACK_SEAT, "seat removed");
+    const movedInProg = queueRepo.routeToFallback(inProg.qitemId, FALLBACK_SEAT, "seat removed", SYSTEM_FALLBACK_ACTOR);
     expect(movedInProg.state).toBe("pending");
     expect(movedInProg.claimedAt).toBeNull();
     expect(readDestCols(inProg.qitemId)).toEqual({
@@ -297,7 +298,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     });
     sentWakes.length = 0;
 
-    queueRepo.routeToFallback(pend.qitemId, FALLBACK_SEAT, "manual fallback");
+    queueRepo.routeToFallback(pend.qitemId, FALLBACK_SEAT, "manual fallback", SYSTEM_FALLBACK_ACTOR);
     expect(readDestCols(pend.qitemId)).toEqual({
       destination_session: FALLBACK_SEAT,
       state: "pending",
@@ -318,7 +319,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     queueRepo.update({ qitemId: blocked.qitemId, actorSession: WORKER_SEAT, state: "blocked", blockedOn: "external:ci" });
     sentWakes.length = 0;
 
-    queueRepo.routeToFallback(blocked.qitemId, FALLBACK_SEAT, "blocked reroute");
+    queueRepo.routeToFallback(blocked.qitemId, FALLBACK_SEAT, "blocked reroute", SYSTEM_FALLBACK_ACTOR);
     expect(readDestCols(blocked.qitemId)).toEqual({
       destination_session: FALLBACK_SEAT,
       state: "blocked",
@@ -450,7 +451,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
       body: "to reroute",
       nudge: false,
     });
-    expect(() => queueRepo.routeToFallback(orig.qitemId, "dup@ambig-rig", "ambig fallback")).toThrow(TargetNodeAdmissionError);
+    expect(() => queueRepo.routeToFallback(orig.qitemId, "dup@ambig-rig", "ambig fallback", SYSTEM_FALLBACK_ACTOR)).toThrow(TargetNodeAdmissionError);
     expect(readDestCols(orig.qitemId)).toEqual({
       destination_session: ABSENT_SEAT,
       state: "pending",
@@ -476,9 +477,9 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
       body: "double reroute",
       nudge: false,
     });
-    noTransportRepo.routeToFallback(item.qitemId, "seat-b@double-fb-rig", "first fallback");
+    noTransportRepo.routeToFallback(item.qitemId, "seat-b@double-fb-rig", "first fallback", SYSTEM_FALLBACK_ACTOR);
     expect(readDestCols(item.qitemId).destination_node_id).toBe(nodeB);
-    noTransportRepo.routeToFallback(item.qitemId, "seat-c@double-fb-rig", "second fallback");
+    noTransportRepo.routeToFallback(item.qitemId, "seat-c@double-fb-rig", "second fallback", SYSTEM_FALLBACK_ACTOR);
     expect(readDestCols(item.qitemId).destination_node_id).toBe(nodeC);
 
     // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.
@@ -511,7 +512,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
       body: "initial wake before fallback",
       nudge: true,
     });
-    noTransportRepo.routeToFallback(item.qitemId, "seat-b@initial-fb-rig", "seat removed before initial wake drained");
+    noTransportRepo.routeToFallback(item.qitemId, "seat-b@initial-fb-rig", "seat removed before initial wake drained", SYSTEM_FALLBACK_ACTOR);
     expect(readDestCols(item.qitemId).destination_node_id).toBe(nodeB);
 
     // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.

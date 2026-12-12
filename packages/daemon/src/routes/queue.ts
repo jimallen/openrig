@@ -865,12 +865,19 @@ export function queueRoutes(): Hono {
   });
 
   // POST /:qitemId/fallback
+  // workspaces-yet9: a reroute moves another seat's work, so it acts as a named seat, as claim, update and handoff do: the actor is the
+  // transport-derived sender (or, with no header, a body-named actorSession recorded as claimed:v1), decided before anything is read or written.
   app.post("/:qitemId/fallback", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await jsonBody<{ fallbackDestination?: string; reason?: string }>(c);
+    const body = await jsonBody<{ fallbackDestination?: string; reason?: string; actorSession?: string }>(c);
+    const identity = requireActingIdentity(c, { verb: "queue fallback", route: "queue.fallback", bodyClaim: body.actorSession });
+    if (!identity.ok) return identity.response;
     if (!body.fallbackDestination) return c.json({ error: "fallbackDestination is required" }, 400);
     try {
-      const item = getRepo(c).routeToFallback(qitemId, body.fallbackDestination, body.reason ?? "manual");
+      const item = getRepo(c).routeToFallback(qitemId, body.fallbackDestination, body.reason ?? "manual", {
+        actorSession: identity.session,
+        identityProvenance: resolveRecordedProvenance(c, identity),
+      });
       return c.json(item);
     } catch (err) {
       return errorResponse(c, err);

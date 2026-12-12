@@ -24,6 +24,7 @@ import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 describe("QueueRepository", () => {
   let db: Database.Database;
@@ -153,10 +154,10 @@ describe("QueueRepository", () => {
     const writer = vi.spyOn(repo["items"], "recordFallbackRoute");
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     try {
-      expect(() => repo.routeToFallback(mintQitemId("missing"), "next@rig", "why")).toThrow();
+      expect(() => repo.routeToFallback(mintQitemId("missing"), "next@rig", "why", SYSTEM_FALLBACK_ACTOR)).toThrow();
       expect(writer).not.toHaveBeenCalled();
       writer.mockImplementation((...args) => { original(...args); throw new Error("fallback writer failed"); });
-      expect(() => repo.routeToFallback(item.qitemId, "next@rig", "why")).toThrow("fallback writer failed");
+      expect(() => repo.routeToFallback(item.qitemId, "next@rig", "why", SYSTEM_FALLBACK_ACTOR)).toThrow("fallback writer failed");
       expect(writer).toHaveBeenCalledWith(item.qitemId, "next@rig", "2026-01-01T00:00:00.000Z", '["fallback-from:bob@rig"]', "fallback: why", { kind: "noLocalNode" });
       expect(repo.getById(item.qitemId)?.destinationSession).toBe("bob@rig");
       expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
@@ -913,7 +914,7 @@ describe("QueueRepository", () => {
       destinationSession: "bob@rig",
       body: "x",
     });
-    const rerouted = repo.routeToFallback(item.qitemId, "pod-fallback@rig", "seat-unreachable");
+    const rerouted = repo.routeToFallback(item.qitemId, "pod-fallback@rig", "seat-unreachable", SYSTEM_FALLBACK_ACTOR);
     expect(rerouted.destinationSession).toBe("pod-fallback@rig");
     expect(rerouted.chainOfRecord).toEqual(["fallback-from:bob@rig"]);
     expect(captured.some((e) => e.type === "qitem.fallback_routed")).toBe(true);

@@ -56,6 +56,7 @@ const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; 
   "queue.update": { method: "POST", path: "/api/queue/q-none/update", body: { actorSession: "me@rig", note: "n" } },
   "queue.handoff": { method: "POST", path: "/api/queue/q-none/handoff", body: { fromSession: "me@rig", toSession: "dest@rig" } },
   "queue.handoff-and-complete": { method: "POST", path: "/api/queue/q-none/handoff-and-complete", body: { fromSession: "me@rig", toSession: "dest@rig" } },
+  "queue.fallback": { method: "POST", path: "/api/queue/q-none/fallback", body: { actorSession: "me@rig", fallbackDestination: "dest@rig" } },
   "inbox.absorb": { method: "POST", path: "/api/queue/inbox/i-none/absorb", body: { receiverSession: "me@rig" } },
   "inbox.deny": { method: "POST", path: "/api/queue/inbox/i-none/deny", body: { receiverSession: "me@rig", reason: "r" } },
   "scope.approve": { method: "POST", path: "/api/scope/approve", body: { actorSession: "me@rig", scopeTier: "slice", scopePath: "fixture" } },
@@ -162,7 +163,7 @@ it("a tailnet peer's unproved local header does not become the transport sender 
   expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
 });
 
-const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify", "workflow.project", "workflow.route", "workflow.resume", "workflow.abort", "workflow.instantiate", "workflow.instantiate-lifecycle", "workflow.revision", "mission-control.action", "files.write", "review.freeze"];
+const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "queue.fallback", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify", "workflow.project", "workflow.route", "workflow.resume", "workflow.abort", "workflow.instantiate", "workflow.instantiate-lifecycle", "workflow.revision", "mission-control.action", "files.write", "review.freeze"];
 
 it("label mode keeps the headerless body actor with bad and live credentials", async () => {
   const w = world(new Set());

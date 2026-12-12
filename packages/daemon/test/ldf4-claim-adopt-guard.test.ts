@@ -42,6 +42,7 @@ import { setContextValue } from "./helpers/context.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 const openDbs: Database.Database[] = [];
 const tempDirs: string[] = [];
@@ -304,7 +305,7 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     expect(cancelRes.status).toBe(200);
 
     // Fallback succeeds and re-stamps destination_node_id to fallback seat's node.
-    const rerouted = queue.routeToFallback(fallbackRow.qitemId, "exec-cos@openrig", "predecessor removed");
+    const rerouted = queue.routeToFallback(fallbackRow.qitemId, "exec-cos@openrig", "predecessor removed", SYSTEM_FALLBACK_ACTOR);
     expect(rerouted.destinationSession).toBe("exec-cos@openrig");
 
     // Daemon-internal callers (explicit viaDaemonInternal) and viaWorkflowVerb updates are never blocked on prior-node rows.

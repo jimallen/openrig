@@ -27,6 +27,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -143,7 +144,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
 
   it("control: a row rerouted to another seat does not keep the old seat's timer", async () => {
     const { qitemId, wakeRef } = await park();
-    queue.routeToFallback(qitemId, OTHER, "test transfer");
+    queue.routeToFallback(qitemId, OTHER, "test transfer", SYSTEM_FALLBACK_ACTOR);
 
     swap();
 
@@ -168,7 +169,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   it("park, reroute, fire: nothing reaches the old owner (no handover)", async () => {
     const { qitemId, wakeRef } = await park();
 
-    queue.routeToFallback(qitemId, OTHER, "test reroute");
+    queue.routeToFallback(qitemId, OTHER, "test reroute", SYSTEM_FALLBACK_ACTOR);
 
     expect(jobState(wakeRef)).not.toBe("active");
     expect(wakeLive(qitemId)).toBe(false);
@@ -180,7 +181,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     const { qitemId, wakeRef } = await park();
     swap();
     expect(jobState(wakeRef)).toBe("active");
-    queue.routeToFallback(qitemId, OTHER, "test reroute");
+    queue.routeToFallback(qitemId, OTHER, "test reroute", SYSTEM_FALLBACK_ACTOR);
     const firstGeneration = gen(SEAT);
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(mintNodeId(seatNodeId), mintSessionName(SEAT)).id, "running");
     expect(gen(SEAT)).not.toBe(firstGeneration);
@@ -196,7 +197,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   it.each([false, true])("a repeating wait survives the reroute and wakes only the new owner (swaps=%s)", async (withSwaps) => {
     const { qitemId, wakeRef } = await park({ repeating: true });
     if (withSwaps) swap();
-    queue.routeToFallback(qitemId, OTHER, "test reroute");
+    queue.routeToFallback(qitemId, OTHER, "test reroute", SYSTEM_FALLBACK_ACTOR);
     if (withSwaps) {
       forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(mintNodeId(seatNodeId), mintSessionName(SEAT)).id, "running");
       swap();

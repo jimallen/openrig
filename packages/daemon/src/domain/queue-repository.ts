@@ -58,7 +58,8 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
   return wrapPaneEnvelope(sender === undefined ? undefined : inertStartupText(sender), inertStartupText(recipient), body, meta);
 }
 
-import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue/queue-states.js";
+import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState } from "./queue/queue-states.js";
+import type { FallbackActor } from "./queue/fallback-actor.js";
 import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
 import type { PolicyEvaluation } from "./policies/types.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
@@ -3984,11 +3985,19 @@ export class QueueRepository {
   /**
    * Pod-fallback: redirect qitem to a fallback destination (e.g., when a seat
    * is unreachable). Emits qitem.fallback_routed; preserves chain_of_record.
+   * workspaces-yet9: the reroute is recorded as `actor`'s (the seat the route proved or was named, or SYSTEM_FALLBACK_ACTOR for the daemon's
+   * own moves), and only open work moves: a closed item (any state but pending, in-progress or blocked) is refused, never rerouted.
    */
-  routeToFallback(qitemId: QitemId, fallbackDestination: string, reason: string): QueueItem {
+  routeToFallback(qitemId: QitemId, fallbackDestination: string, reason: string, actor: FallbackActor): QueueItem {
     const qitem = this.getById(qitemId);
     if (!qitem) {
       throw new QueueRepositoryError("qitem_not_found", `qitem ${qitemId} not found`);
+    }
+    if (!isOpenState(qitem.state)) {
+      throw new QueueRepositoryError(
+        "qitem_already_terminal",
+        `qitem ${qitemId} is ${qitem.state}, a closed item; only open work (pending, in-progress or blocked) is rerouted. Nothing was changed.`,
+      );
     }
     const ts = instantOf(new Date());
     const originalDestination = qitem.destinationSession;
@@ -4014,8 +4023,9 @@ export class QueueRepository {
       const fallbackTransition = this.transitionLog.append({
         qitemId,
         state: nextState,
-        actorSession: "system:queue-fallback",
+        actorSession: actor.actorSession,
         transitionNote: `fallback-routed: ${originalDestination} → ${fallbackDestination} (${reason})`,
+        identityProvenance: actor.identityProvenance,
       });
 
       const fallbackWakeId = nextState === "pending" && this.outbox

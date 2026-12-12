@@ -708,14 +708,14 @@ function resolveCurrentSession(explicit: string | undefined, optionName: string)
  * the actor from the X-OpenRig-Session header the client stamps from the seat env). Passing the
  * option cannot help, so the refusal names what does: run from a seat / set OPENRIG_SESSION_NAME.
  */
-function requireSeatSession(deprecatedOptionName: string): string | undefined {
+function requireSeatSession(deprecatedOptionName?: string): string | undefined {
   const session = readOpenRigEnv("OPENRIG_SESSION_NAME", "RIGGED_SESSION_NAME");
   if (session) return session;
 
   console.error(
     `OPENRIG_SESSION_NAME is not set, so there is no seat identity to act as. ` +
-    `Run this from inside a seat, or set OPENRIG_SESSION_NAME=<member@rig> ` +
-    `(--${deprecatedOptionName} is deprecated and ignored; the identity comes from the seat environment).`,
+    `Run this from inside a seat, or set OPENRIG_SESSION_NAME=<member@rig>` +
+    (deprecatedOptionName ? ` (--${deprecatedOptionName} is deprecated and ignored; the identity comes from the seat environment).` : "."),
   );
   process.exitCode = 1;
   return undefined;
@@ -1498,6 +1498,9 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .option("--reason <text>", "Reason for fallback", "manual")
     .option("--json", "JSON output for agents")
     .action(async (qitemId: string, opts: { destination: string; reason: string; json?: boolean }) => {
+      // workspaces-yet9: a reroute acts as a seat; the daemon derives it from the seat env (X-OpenRig-Session, stamped by DaemonClient) and
+      // refuses a request that names none (400 actor_required). Check the env here so the person sees why before anything is sent.
+      if (!requireSeatSession()) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
         const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/fallback`, {

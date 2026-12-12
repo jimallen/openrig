@@ -36,6 +36,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 const RIG = "kxaj-rig";
 const WORKER_LOGICAL = "dev.impl";
@@ -341,7 +342,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
         const item = await repo.create({ sourceSession: FALLBACK_SEAT, destinationSession: WORKER_SEAT, body: "pre-063 work", tier: "fast", nudge: false });
         repo.claim({ qitemId: item.qitemId, destinationSession: WORKER_SEAT });
 
-        const moved = repo.routeToFallback(item.qitemId, FALLBACK_SEAT, "pre-063 fallback");
+        const moved = repo.routeToFallback(item.qitemId, FALLBACK_SEAT, "pre-063 fallback", SYSTEM_FALLBACK_ACTOR);
         expect(moved).toMatchObject({
           destinationSession: FALLBACK_SEAT,
           state: "pending",

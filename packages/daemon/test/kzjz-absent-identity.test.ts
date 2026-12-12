@@ -61,6 +61,8 @@ const A_ROWS: Array<[string, string, Record<string, unknown>, string]> = [
   ["queue update", "/api/queue/qitem-kzjz/update", { actorSession: "worker@test", note: "n" }, "actorSession"],
   ["queue handoff", "/api/queue/qitem-kzjz/handoff", { fromSession: "worker@test", toSession: "sibling@test", body: "b" }, "fromSession"],
   ["queue handoff-and-complete", "/api/queue/qitem-kzjz/handoff-and-complete", { fromSession: "worker@test", toSession: "sibling@test", body: "b" }, "fromSession"],
+  // workspaces-yet9: fallback reroutes another seat's item, so it acts as a named seat like the verbs above.
+  ["queue fallback", "/api/queue/qitem-kzjz/fallback", { actorSession: "worker@test", fallbackDestination: "sibling@test" }, "actorSession"],
   ["inbox absorb", "/api/queue/inbox/inbox-kzjz/absorb", { receiverSession: "worker@test" }, "receiverSession"],
   ["inbox deny", "/api/queue/inbox/inbox-kzjz/deny", { receiverSession: "worker@test", reason: "r" }, "receiverSession"],
   ["scope approval", "/api/scope/approve", { scopeTier: "slice", scopePath: "m/slices/s", actorSession: "worker@test" }, "actorSession"],

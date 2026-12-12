@@ -12,6 +12,7 @@ import { escalationDedupTag } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
 
 // Both SQL writers are supported by QueueRepository's generation-column detection.
 describe.each(["current", "without generation stamps"])("claim park exit (%s schema)", (schema) => {
@@ -214,7 +215,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: gate,
       ...(gateKind === "human" ? { summary: "await review", evidenceRef: "owned-evidence" } : {}) });
     await claim(row.qitemId);
-    repo.routeToFallback(row.qitemId, "fallback@rig", "owned destination reroute");
+    repo.routeToFallback(row.qitemId, "fallback@rig", "owned destination reroute", SYSTEM_FALLBACK_ACTOR);
     expect(repo.getById(row.qitemId)).toMatchObject({
       destinationSession: "fallback@rig",
       state: "pending",
