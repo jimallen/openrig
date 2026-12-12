@@ -1,5 +1,6 @@
 // A seat's requested future handover. The durable claim is the at-most-once boundary: an interrupted claim is unknown, never retried.
 import { idleSpellStart, type IdleSeatFacts } from "./idle-seat-alert.js";
+import { parseHandoverSource } from "./seat-handover-planner.js";
 
 export interface PendingRenewal {
   readonly id: string;
@@ -22,6 +23,41 @@ export interface PendingRenewalStore {
   defer(id: string, detail: string): void;
   failPending(id: string, detail: string): void;
   finish(id: string, state: "completed" | "failed", detail?: string | null): void;
+}
+
+/** Request admission is owned here; the persistence port stores only a validated request. */
+export async function requestPendingRenewal(input: {
+  seatRef: string; reason: string | null; source: string | null; operator: string | null; requestedBy: string | null;
+  dryRun: boolean; despite: readonly string[]; withinMs: unknown;
+}, ports: {
+  preflight(input: { seatRef: string; reason: string | null; source: string; operator: string | null; dryRun: true }): Promise<
+    | { ok: true; plan: { currentOccupant: string | null; currentStatus: { sessionStatus: string | null }; reason: string; operator: string | null } }
+    | { ok: true; result: unknown }
+    | { ok: false; code: string; message: string }
+  >;
+  create: ((row: PendingRenewal) => void) | null;
+  now(): Date;
+  newId(): string;
+}): Promise<{ ok: true; renewal: PendingRenewal } | { ok: false; code: string; message: string }> {
+  if (input.dryRun || input.despite.length > 0) return { ok: false, code: "invalid_deferred_options", message: "A deferred handover cannot use --dry-run or --despite." };
+  const maxWithinMs = 24 * 60 * 60 * 1000;
+  const withinMs = input.withinMs ?? maxWithinMs;
+  if (typeof withinMs !== "number" || !Number.isSafeInteger(withinMs) || withinMs <= 0 || withinMs > maxWithinMs) {
+    return { ok: false, code: "invalid_within", message: "The renewal lifetime must be positive and at most 24 hours." };
+  }
+  const parsed = parseHandoverSource(input.source, "deferred");
+  if (!parsed.ok) return parsed;
+  const plan = await ports.preflight({ seatRef: input.seatRef, reason: input.reason, source: parsed.source.raw, operator: input.operator, dryRun: true });
+  if (!plan.ok) return plan;
+  if (!("plan" in plan) || !plan.plan.currentOccupant || plan.plan.currentStatus.sessionStatus !== "running") return { ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." };
+  if (!plan.plan.reason.trim()) return { ok: false, code: "missing_reason", message: "Missing required option: --reason <reason>" };
+  if (!ports.create) return { ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." };
+  const requestedAt = ports.now();
+  const renewal: PendingRenewal = { id: ports.newId(), seat: plan.plan.currentOccupant, requestedAt: requestedAt.toISOString(),
+    expiresAt: new Date(requestedAt.getTime() + withinMs).toISOString(), source: parsed.source.raw, reason: plan.plan.reason,
+    requestedBy: input.requestedBy?.trim() || plan.plan.operator?.trim() || "operator", state: "pending" };
+  ports.create(renewal);
+  return { ok: true, renewal };
 }
 
 /** Unsupported is distinct from a failed observation: only the former can use two consecutive confirmed idle sweeps. */

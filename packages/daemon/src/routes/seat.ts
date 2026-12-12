@@ -2,7 +2,7 @@ import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-e
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
 import { randomUUID } from "node:crypto";
-import { parseHandoverSource } from "../domain/seat-handover-planner.js";
+import { requestPendingRenewal } from "../domain/seat-pending-renewal.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeCodexSeatHomeFs } from "../adapters/node-codex-seat-home-fs.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
@@ -365,22 +365,16 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   const despite = despiteOf(body);
   if (despite === null) return c.json(INVALID_DESPITE, 400);
   if (body["whenIdle"] === true) {
-    if (body["dryRun"] === true || despite.length > 0) return c.json({ ok: false, code: "invalid_deferred_options", message: "A deferred handover cannot use --dry-run or --despite." }, 400);
-    const maxWithinMs = 24 * 60 * 60 * 1000;
-    const withinMs = body["withinMs"] ?? maxWithinMs;
-    if (typeof withinMs !== "number" || !Number.isSafeInteger(withinMs) || withinMs <= 0 || withinMs > maxWithinMs) return c.json({ ok: false, code: "invalid_within", message: "The renewal lifetime must be positive and at most 24 hours." }, 400);
-    const parsed = parseHandoverSource(typeof body["source"] === "string" ? body["source"] : null, "deferred");
-    if (!parsed.ok) return c.json(parsed, 400);
-    const source = parsed.source.raw;
-    const plan = await service.handover({ seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null, source, operator: typeof body["operator"] === "string" ? body["operator"] : null, dryRun: true });
-    if (!plan.ok) return c.json(plan, plan.code === "rig_archived" ? 409 : 400);
-    if (!("plan" in plan) || !plan.plan.currentOccupant) return c.json({ ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." }, 409);
     const store = c.get("pendingRenewals");
-    if (!store) return c.json({ ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." }, 503);
-    const requestedAt = new Date();
-    const row = { id: randomUUID(), seat: plan.plan.currentOccupant, requestedAt: requestedAt.toISOString(), expiresAt: new Date(requestedAt.getTime() + withinMs).toISOString(), source, reason: plan.plan.reason, requestedBy: transportSenderSession(c) ?? plan.plan.operator ?? "operator", state: "pending" };
-    store.create(row);
-    return c.json({ ok: true, renewal: row }, 202);
+    const result = await requestPendingRenewal({
+      seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null,
+      source: typeof body["source"] === "string" ? body["source"] : null, operator: typeof body["operator"] === "string" ? body["operator"] : null,
+      requestedBy: transportSenderSession(c) ?? null, dryRun: body["dryRun"] === true, despite, withinMs: body["withinMs"],
+    }, { preflight: (input) => service.handover(input), create: store ? (row) => store.create(row) : null, now: () => new Date(), newId: randomUUID });
+    if (result.ok) return c.json(result, 202);
+    if (result.code === "renewal_unavailable") return c.json(result, 503);
+    if (result.code === "rig_archived" || result.code === "seat_not_running") return c.json(result, 409);
+    return c.json(result, 400);
   }
   const result = await service.handover({
     seatRef: c.req.param("seatRef"),

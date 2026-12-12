@@ -251,6 +251,35 @@ describe("SeatHandoverPlanner", () => {
     expect(store.list()).toEqual([]);
   });
 
+  it("refuses a stopped session even when the seat has a recorded occupant name", async () => {
+    const store = new SqlitePendingRenewal(db);
+    const setup = createTestApp(db, { pendingRenewals: store });
+    const rig = setup.rigRepo.createRig("seat-rig");
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: "dev-impl@seat-rig" });
+    const res = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "refresh" }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "seat_not_running" });
+    expect(store.list()).toEqual([]);
+  });
+
+  it("persists the full fork reference after successful preflight", async () => {
+    seedSeat();
+    const planned = planner.plan({ seatRef: "dev-impl@seat-rig", reason: "refresh", source: "fork:valid-ref", dryRun: true });
+    if (!planned.ok) throw new Error(planned.message);
+    const spy = vi.spyOn(SeatHandoverService.prototype, "handover").mockResolvedValue(planned);
+    try {
+      const store = new SqlitePendingRenewal(db);
+      const { app } = createTestApp(db, { pendingRenewals: store });
+      const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "refresh", source: "fork:valid-ref" }) });
+      expect(res.status).toBe(202);
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ source: "fork:valid-ref", dryRun: true }));
+      expect(store.list()[0]).toMatchObject({ source: "fork:valid-ref" });
+    } finally { spy.mockRestore(); }
+  });
+
   it("31qf.3 refuses deferred discovered before scheduling", async () => {
     const store = new SqlitePendingRenewal(db);
     const { app } = createTestApp(db, { pendingRenewals: store });

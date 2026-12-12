@@ -144,6 +144,7 @@ export const SEAT_HANDOVER_SOURCE_CAPABILITIES: Record<SeatHandoverSourceMode, {
 
 export function parseHandoverSource(source?: string | null, timing: "immediate" | "deferred" = "immediate"): { ok: true; source: SeatHandoverSource } | { ok: false; code: "invalid_source"; message: string; guidance: string } {
   const requested = source?.trim();
+  const defaulted = !requested || requested === "default";
   // Deferred renewal has its own documented default; immediate handovers keep fresh.
   const raw = timing === "deferred" && (!requested || requested === "default") ? "rebuild" : requested;
   if (!raw || raw === "default" || raw === "fresh") {
@@ -156,7 +157,7 @@ export function parseHandoverSource(source?: string | null, timing: "immediate" 
   if (raw === "rebuild") {
     return {
       ok: true,
-      source: { mode: "rebuild", ref: null, raw, defaulted: false },
+      source: { mode: "rebuild", ref: null, raw, defaulted: timing === "deferred" && defaulted },
     };
   }
 
