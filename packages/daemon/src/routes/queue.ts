@@ -271,6 +271,7 @@ export function queueRoutes(): Hono {
     }
     if (err instanceof InboxHandlerError) {
       const status = err.code === "inbox_not_found" ? 404
+        : err.code === "invalid_inbox_id" ? 400
         : err.code === "auth_failed" ? 401
         : err.code === "absorb_destination_mismatch" ? 403
         : err.code === "deny_destination_mismatch" ? 403
@@ -1277,6 +1278,9 @@ export function queueRoutes(): Hono {
     const senderSession = identity.session; // transport-derived, authoritative
     if (!body.destinationSession) return c.json({ error: "destinationSession is required" }, 400);
     if (!body.body) return c.json({ error: "body is required" }, 400);
+    if (body.inboxId !== undefined && typeof body.inboxId !== "string") {
+      return c.json({ error: "invalid_inbox_id", message: "inboxId must be a string" }, 400);
+    }
 
     try {
       const { entry, created } = getInbox(c).dropWithOutcome({

@@ -33,6 +33,26 @@ function newInboxId(): string {
   return `inbox-${ts}-${hex}`;
 }
 
+function hasUnsafeInboxIdCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function validateCallerInboxId(inboxId: string): string {
+  if (inboxId.length === 0 || inboxId !== inboxId.trim() || hasUnsafeInboxIdCharacter(inboxId)) {
+    throw new InboxHandlerError(
+      "invalid_inbox_id",
+      "inboxId must be a non-empty string without leading or trailing whitespace or control characters",
+    );
+  }
+  return inboxId;
+}
+
 /**
  * Inbox mailbox handler. Drop-and-go path; the receiver chooses absorb (promote to queue_item) or
  * deny (record reason).
@@ -60,8 +80,7 @@ export class InboxHandler {
    * denied), so a caller (the route) can say "already dropped" instead of "created" (workspaces-zppa round 2, verify-qa2).
    */
   dropWithOutcome(input: InboxDropInput): { entry: InboxEntry; created: boolean } {
-
-    const id = input.inboxId ?? newInboxId();
+    const id = input.inboxId !== undefined ? validateCallerInboxId(input.inboxId) : newInboxId();
     const inserted = this.entries.insertIfAbsent({ inboxId: id, destinationSession: input.destinationSession,
       senderSession: input.senderSession, body: input.body, tags: input.tags ?? null, urgency: input.urgency ?? "routine",
       tsDropped: instantOf(new Date()), auditPointer: input.auditPointer ?? null, identityProvenance: input.identityProvenance ?? null });

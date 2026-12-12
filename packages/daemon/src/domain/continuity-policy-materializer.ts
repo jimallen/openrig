@@ -366,7 +366,7 @@ function continuityCutoverSummary(action: Pick<ContinuityCutoverAction, "jobId" 
 }
 
 function continuityCutoverEvidenceRef(action: Pick<ContinuityCutoverAction, "jobId">): string {
-  return `watchdog:${action.jobId.trim()}`;
+  return `watchdog:${action.jobId}`;
 }
 
 /** Existing QueueRepository.create is the only custody writer; the deterministic id makes retry identity. */

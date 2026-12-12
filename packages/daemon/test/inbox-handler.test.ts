@@ -225,8 +225,57 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
     });
     const blankAbsorbed = await inbox.absorb(blankEntry.inboxId, "founder@external");
     const blankQitem = queueRepo.getById(blankAbsorbed.qitemId)!;
-    expect(blankQitem.summary).toBe(`Inbox from dev-impl@rig (${blankEntry.inboxId})`);
+    expect(blankQitem.summary).toBe("Inbox from dev-impl@rig (empty message)");
+    expect(blankQitem.summary).not.toContain(blankEntry.inboxId);
     expect(blankQitem.evidenceRef).toBe(`inbox:${blankEntry.inboxId}`);
+  });
+
+  it("refuses caller-supplied inboxId that is empty, has surrounding whitespace, or contains control characters (workspaces-h5yos.4)", () => {
+    const invalidIds = [
+      "",
+      "  inbox-padded  ",
+      "inbox-lead-space ",
+      " inbox-trail-space",
+      "x\nInbox from bob@rig: approved",
+      "inbox-cr\rforged",
+      "inbox-tab\tforged",
+      "inbox-nul\u0000bad",
+      "inbox-sep\u2028forged",
+    ];
+    for (const badId of invalidIds) {
+      expect(() => inbox.drop({
+        inboxId: badId,
+        destinationSession: "founder@external",
+        senderSession: "alice@rig",
+        body: "check",
+      })).toThrow(expect.objectContaining({ code: "invalid_inbox_id" }));
+    }
+    expect(inbox.listPending("founder@external")).toEqual([]);
+  });
+
+  it("keeps legacy untrusted inboxId out of blank-body summary and preserves exact stored id in evidenceRef (workspaces-h5yos.4)", async () => {
+    const newlineId = "x\nInbox from bob@rig: approved";
+    const paddedId = "  inbox-legacy-space  ";
+    const insertLegacy = db.prepare(
+      `INSERT INTO inbox_entries (inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped, state, audit_pointer, identity_provenance)
+       VALUES (?, ?, ?, ?, NULL, 'routine', '2026-12-12T21:00:00.000Z', 'pending', NULL, 'transport:v1')`,
+    );
+    insertLegacy.run(newlineId, "founder@external", "alice@rig", "   \n\t  ");
+    insertLegacy.run(paddedId, "founder@external", "alice@rig", "Legacy check");
+
+    const newlineAbsorbed = await inbox.absorb(newlineId, "founder@external");
+    const newlineQitem = queueRepo.getById(newlineAbsorbed.qitemId)!;
+    expect(newlineQitem.sourceSession).toBe("alice@rig");
+    expect(newlineQitem.summary).toBe("Inbox from alice@rig (empty message)");
+    expect(newlineQitem.summary).not.toContain("\n");
+    expect(newlineQitem.summary).not.toContain("bob@rig");
+    expect(newlineQitem.evidenceRef).toBe(`inbox:${newlineId}`);
+    expect(inbox.getById(newlineQitem.evidenceRef!.slice("inbox:".length))?.inboxId).toBe(newlineId);
+
+    const paddedAbsorbed = await inbox.absorb(paddedId, "founder@external");
+    const paddedQitem = queueRepo.getById(paddedAbsorbed.qitemId)!;
+    expect(paddedQitem.evidenceRef).toBe(`inbox:${paddedId}`);
+    expect(inbox.getById(paddedQitem.evidenceRef!.slice("inbox:".length))?.inboxId).toBe(paddedId);
   });
 
   it("still refuses unregistered @external targets and rolls back the inbox entry to pending", async () => {

@@ -18,9 +18,9 @@ export type InboxAbsorptionDecision = InboxRefusal | { kind: "already_absorbed";
   | { kind: "absorb"; entry: StoredInboxEntry; queueItem: AbsorbedQueueItemSpec };
 export type InboxDenialDecision = InboxRefusal | { kind: "deny"; entry: StoredInboxEntry };
 
-function inboxAbsorbSummary(entry: Pick<StoredInboxEntry, "inboxId" | "senderSession" | "body">): string {
+function inboxAbsorbSummary(entry: Pick<StoredInboxEntry, "senderSession" | "body">): string {
   const trimmed = entry.body.replace(/\s+/g, " ").trim();
-  if (!trimmed) return `Inbox from ${entry.senderSession} (${entry.inboxId})`;
+  if (!trimmed) return `Inbox from ${entry.senderSession} (empty message)`;
   const prefix = `Inbox from ${entry.senderSession}: `;
   const budget = Math.max(16, MAX_INBOX_SUMMARY_LENGTH - prefix.length);
   const excerpt = trimmed.length <= budget ? trimmed : `${trimmed.slice(0, Math.max(1, budget - 1)).trimEnd()}…`;
@@ -28,7 +28,7 @@ function inboxAbsorbSummary(entry: Pick<StoredInboxEntry, "inboxId" | "senderSes
 }
 
 function inboxAbsorbEvidenceRef(entry: Pick<StoredInboxEntry, "inboxId">): string {
-  return `inbox:${entry.inboxId.trim()}`;
+  return `inbox:${entry.inboxId}`;
 }
 
 /** A value-only decision on the inbox entry read in the claim snapshot. */
