@@ -14,7 +14,8 @@ import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { fireCompaction } from "../src/adapters/stub-compaction.js";
 import { fireRestore } from "../src/adapters/stub-restore.js";
 import { prepareProjectRigWorkspaces, recreateProjectRigWorkspace, type ProjectRigFiles } from "../src/domain/project-rig.js";
-import { judgeLeases } from "../src/domain/relaunch-checks.js";
+import { judgeLeases, readLeasesOnce } from "../src/domain/relaunch-checks.js";
+import { ChildProcessTimeoutError } from "../src/domain/child-process-timeout-error.js";
 import { SyncChildTimeoutError } from "../src/domain/sync-child-timeout-error.js";
 import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -64,6 +65,20 @@ function expectBoundedTimeout(fn: () => unknown, commandFragment: string): void 
   }
 }
 
+/** As expectBoundedTimeout, for a child run off the event loop: it rejects within the bound with ChildProcessTimeoutError. */
+async function expectBoundedAsyncTimeout(fn: () => Promise<unknown>, commandFragment: string): Promise<void> {
+  const started = Date.now();
+  const caught = await fn().then(() => undefined, (err: unknown) => err);
+  const elapsed = Date.now() - started;
+  expect(elapsed, `must terminate well under sleep(30s), elapsed=${elapsed}ms`).toBeLessThan(MAX_WALL_MS);
+  expect(caught).toBeInstanceOf(ChildProcessTimeoutError);
+  if (caught instanceof ChildProcessTimeoutError) {
+    expect(caught.code).toBe("CHILD_PROCESS_TIMEOUT");
+    expect(caught.timeoutMs).toBe(SHORT_BOUND_MS);
+    expect(caught.command).toContain(commandFragment);
+  }
+}
+
 beforeEach(() => {
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), "6rya-sync-bound-"));
 });
@@ -90,14 +105,14 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
     expectBoundedTimeout(() => reads.isTracked(scratch, "a.txt"), "git");
   });
 
-  it("seat-lease-store: osLeaseProcessProbe.startedAt bounds a hung ps child and throws SyncChildTimeoutError; judgeLeases fails closed as unknown", () => {
+  it("seat-lease-store: osLeaseProcessProbe.startedAt bounds a hung ps child off the loop and rejects with ChildProcessTimeoutError; judgeLeases fails closed as unknown (workspaces-ckoha)", async () => {
     const binDir = path.join(scratch, "bin");
     fs.mkdirSync(binDir);
     writeHangingExecutable(binDir, "ps");
     vi.stubEnv("PATH", `${binDir}:/usr/bin:/bin`);
 
     const probe = createOsLeaseProcessProbe(SHORT_BOUND_MS);
-    expectBoundedTimeout(() => probe.startedAt(process.pid), "ps");
+    await expectBoundedAsyncTimeout(() => probe.startedAt(process.pid), "ps");
 
     // Through SeatLeaseStore + judgeLeases: an existing lease whose ps probe times out fails closed as unknown.
     const leaseRoot = path.join(scratch, "leases");
@@ -108,8 +123,8 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
       JSON.stringify({ holder: "hold", pid: process.pid, registeredAt: "2026-12-08T00:00:00.000Z", holderStartedAt: "Mon Dec 8 00:00:00 2026" }),
     );
     const store = new SeatLeaseStore(leaseRoot, probe);
-    expectBoundedTimeout(() => store.leases("dev@rig"), "ps");
-    expect(judgeLeases(() => store.leases("dev@rig"), [])).toMatchObject({ verdict: "unknown" });
+    await expectBoundedAsyncTimeout(() => store.leases("dev@rig"), "ps");
+    expect(judgeLeases(await readLeasesOnce(() => store.leases("dev@rig")), [])).toMatchObject({ verdict: "unknown" });
   });
 
   it("node-workspace-repository: omitting boundMs still bounds git and reviewGit, throwing SyncChildTimeoutError", () => {

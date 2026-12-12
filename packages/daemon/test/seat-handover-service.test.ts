@@ -49,7 +49,7 @@ import { FakeHc, terminal as hcTerminal } from "./helpers/hc-fake-client.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
-import { judgeLeases, type RelaunchCheckName, type RelaunchChecks } from "../src/domain/relaunch-checks.js";
+import { judgeLeases, readLeasesOnce, type RelaunchCheckName, type RelaunchChecks } from "../src/domain/relaunch-checks.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -410,18 +410,18 @@ describe("SeatHandoverService", () => {
     const clearChildren: RelaunchChecks["children"] = { verdict: "clear", ignored: [] };
     /** The port, judging the real lease store; `children` stands for the process table's verdict. */
     const port = (children: (despite: readonly RelaunchCheckName[]) => RelaunchChecks["children"] = () => clearChildren, warnings: string[] = []) => ({
-      judgeReplacement: (input: { seatRef: string; despite: readonly RelaunchCheckName[] }) => {
+      judgeReplacement: async (input: { seatRef: string; despite: readonly RelaunchCheckName[] }) => {
         asked.push(input.despite);
-        return Promise.resolve({ checks: { lease: judgeLeases(() => leases.leases(SEAT), input.despite), children: children(input.despite) }, warnings });
+        return { checks: { lease: judgeLeases(await readLeasesOnce(() => leases.leases(SEAT)), input.despite), children: children(input.despite) }, warnings };
       },
     });
-    const heldLease = () => expect(leases.acquire(SEAT, { holder: "ui-test-host", pid: process.pid, reason: "UI tests" }).ok).toBe(true);
+    const heldLease = async () => expect((await leases.acquire(SEAT, { holder: "ui-test-host", pid: process.pid, reason: "UI tests" })).ok).toBe(true);
     const handover = (svc: SeatHandoverService, extra: Partial<Parameters<SeatHandoverService["handover"]>[0]> = {}) =>
       svc.handover({ seatRef: SEAT, reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig", ...extra });
 
     it("a held lease refuses a fresh handover before anything is captured or replaced", async () => {
       seedSeat({ runtime: "codex" });
-      heldLease();
+      await heldLease();
       const result = await handover(newService(tmux(), boundInvalidator(), () => null, { replacementChecks: port() }));
       expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect((result as { message: string }).message).toContain("ui-test-host");
@@ -433,7 +433,7 @@ describe("SeatHandoverService", () => {
 
     it("--despite lease hands over anyway, and the override reaches the judgement", async () => {
       seedSeat({ runtime: "codex" });
-      heldLease();
+      await heldLease();
       const result = await handover(newService(tmux(), boundInvalidator(), () => null, { replacementChecks: port() }), { despite: ["lease"] });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(asked).toEqual([["lease"]]);
@@ -463,7 +463,7 @@ describe("SeatHandoverService", () => {
 
     it("a rebuild handover is judged the same way", async () => {
       seedSeat({ runtime: "codex" });
-      heldLease();
+      await heldLease();
       const result = await handover(newService(tmux(), boundInvalidator(), () => null, { replacementChecks: port() }), { source: "rebuild" });
       expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect(launchHarness).not.toHaveBeenCalled();
@@ -474,7 +474,7 @@ describe("SeatHandoverService", () => {
     it("a fork handover is judged the same way", async () => {
       const { sessionId } = seedSeat({ runtime: "codex" });
       updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
-      heldLease();
+      await heldLease();
       const refused = await handover(newService(tmux(), boundInvalidator(), () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig" });
       expect(refused).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect((refused as { message: string }).message).toContain("ui-test-host");
@@ -497,7 +497,7 @@ describe("SeatHandoverService", () => {
 
     it("a discovered handover's dry run is not judged either", async () => {
       seedSeat();
-      heldLease();
+      await heldLease();
       const discovered = seedDiscovery();
       const never = { judgeReplacement: () => { return Promise.reject(new Error("a discovered dry run was judged")); } };
       const result = await newService(tmux(), boundInvalidator(), () => null, { replacementChecks: never })
@@ -508,7 +508,7 @@ describe("SeatHandoverService", () => {
 
     it("a dry run shows the held lease as a blocker and changes nothing", async () => {
       seedSeat({ runtime: "codex" });
-      heldLease();
+      await heldLease();
       const result = await handover(newService(tmux(), boundInvalidator(), () => null, { replacementChecks: port() }), { dryRun: true });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(result).toMatchObject({ blockers: [{ code: "relaunch_check_held", message: expect.stringContaining("ui-test-host") as string }] });

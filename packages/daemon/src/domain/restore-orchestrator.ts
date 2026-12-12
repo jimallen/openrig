@@ -1378,7 +1378,7 @@ export class RestoreOrchestrator {
     if (this.seatLeases && rig
       && !snapshotSeatResumes(occupantResolution.kind === "resolved" ? occupantResolution.session : null, freshRequested)) {
       const seatLeases = this.seatLeases;
-      const judged = freshSeatLeaseRefusal((seat) => seatLeases.leases(seat), rig.rig.name, node.logicalId);
+      const judged = await freshSeatLeaseRefusal((seat) => seatLeases.leases(seat), rig.rig.name, node.logicalId);
       if (judged && "refusal" in judged) {
         this.restoreNodeState(nodeId, priorState, rigId, node.logicalId);
         return { nodeId, logicalId: node.logicalId, status: "failed", errorCode: "relaunch_check_held", error: judged.refusal };

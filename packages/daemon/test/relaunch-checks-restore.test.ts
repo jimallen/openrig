@@ -56,7 +56,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
 
   it("a held lease on one of two seats: that seat is refused with relaunch_check_held, the other is launched", async () => {
     const { rig } = seed("lease-rig");
-    leases.acquire("dev-impl@lease-rig", { holder: "ui-test-host", pid: process.pid });
+    await leases.acquire("dev-impl@lease-rig", { holder: "ui-test-host", pid: process.pid });
     const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
 
     const res = await setup.app.request("/api/up", {
@@ -94,7 +94,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const { rig, impl } = seed("resume-rig");
     const session = setup.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.nodeId === impl.id)!;
     updateResumeToken(setup.sessionRegistry, session.id, "claude_id", "00000000-0000-4000-8000-0000000000aa", "hook");
-    leases.acquire("dev-impl@resume-rig", { holder: "ui-test-host", pid: process.pid });
+    await leases.acquire("dev-impl@resume-rig", { holder: "ui-test-host", pid: process.pid });
 
     // The plan does not judge it either: plan and apply agree on a resumed seat.
     const planned = JSON.stringify(await (await setup.app.request("/api/up", {
@@ -119,7 +119,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
   it.each(routes)("%s: --plan names the leased seat's refusal, and apply on the same state refuses that seat and starts the other", async (_route, up) => {
     const { rig } = seed(`plan-rig-${_route.length}`);
     const leased = `dev-impl@${rig.name}`;
-    leases.acquire(leased, { holder: "ui-test-host", pid: process.pid });
+    await leases.acquire(leased, { holder: "ui-test-host", pid: process.pid });
     const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
 
     const plan = (await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json()) as {

@@ -10,7 +10,7 @@ import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } f
 import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat/seat-spec-apply.js";
 import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
-import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
+import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, readLeasesOnce, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import { startableSeatRefusal } from "./archived-rig.js";
@@ -2162,7 +2162,7 @@ export class SeatLifecycleService {
    * workspaces-o9o.8: `rig seat lease`. The seat's own work registers what it holds that others wait on (a UI test host, say) while its
    * process runs, and releases it when done; a fresh launch that would stop the seat's occupant refuses while it is held.
    */
-  seatLease(input: { seatRef: string; holder: string; pid?: number; reason?: string; release?: boolean }): SeatLeaseResult {
+  async seatLease(input: { seatRef: string; holder: string; pid?: number; reason?: string; release?: boolean }): Promise<SeatLeaseResult> {
     const resolved = this.resolveSeat(input.seatRef);
     if ("code" in resolved) return resolved;
     if (!this.seatLeases) return { ok: false, code: "leases_unavailable", message: "This daemon has no seat lease record." };
@@ -2173,7 +2173,7 @@ export class SeatLifecycleService {
         ? { ok: true, seat, holder: input.holder, released: true }
         : { ok: false, code: "lease_not_found", message: `${seat} has no lease held by "${input.holder}".` };
     }
-    const acquired = this.seatLeases.acquire(seat, { holder: input.holder, pid: input.pid ?? Number.NaN, ...(input.reason ? { reason: input.reason } : {}) });
+    const acquired = await this.seatLeases.acquire(seat, { holder: input.holder, pid: input.pid ?? Number.NaN, ...(input.reason ? { reason: input.reason } : {}) });
     return acquired.ok ? { ok: true, seat, holder: input.holder, lease: acquired.lease } : acquired;
   }
 
@@ -2229,7 +2229,7 @@ export class SeatLifecycleService {
   /** workspaces-o9o.8: the leases and agent children of the seat whose live occupant is about to be stopped. */
   private async relaunchChecks(port: RelaunchCheckPort, sessionName: SessionName, runtime: string | null, despite: readonly RelaunchCheckName[], livePane: boolean,
     settings: RelaunchCheckSettings): Promise<RelaunchChecks> {
-    const lease = judgeLeases(() => port.leases(sessionName), despite);
+    const lease = judgeLeases(await readLeasesOnce(() => port.leases(sessionName)), despite);
     if (!livePane) return { lease, children: { verdict: "not_applicable", cause: "the seat has no live pane, so no agent is running" }, settings: settings.source };
     // The process table comes through the daemon's process-lister port, wired at the edge (o9o.8 finding 6).
     const lister = this.listProcesses;

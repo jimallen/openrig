@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 import type { RelaunchCheckPort, SeatLeaseObservation } from "../domain/relaunch-checks.js";
-import { throwIfChildTimedOut } from "./sync-child-bound.js";
+import { ChildProcessTimeoutError } from "../domain/child-process-timeout-error.js";
 
-/** Default upper bound for the synchronous `ps -o lstart=` lease probe (workspaces-6rya). */
+/** Default upper bound for the `ps -o lstart=` lease probe (workspaces-6rya); it runs off the event loop (workspaces-ckoha). */
 export const LEASE_PS_TIMEOUT_MS = 3_000;
 
 /** A lease as registered by `rig seat lease`: the seat's own work holding something others wait on (a UI test host, say). */
@@ -23,8 +23,9 @@ export type LeaseRefusal = { ok: false; code: "invalid_lease_holder" | "invalid_
 export interface LeaseProcessProbe {
   /** Whether any process has this pid: signal 0 checks without sending. EPERM means it exists under another user. */
   exists(pid: number): boolean;
-  /** When the process with this pid started, as the OS reports it; null when it cannot be read. */
-  startedAt(pid: number): string | null;
+  /** When the process with this pid started, as the OS reports it; null when it cannot be read. Rejects with ChildProcessTimeoutError
+   *  when the read does not finish within its bound (fail closed). */
+  startedAt(pid: number): Promise<string | null>;
 }
 
 export function createOsLeaseProcessProbe(timeoutMs: number = LEASE_PS_TIMEOUT_MS): LeaseProcessProbe {
@@ -39,20 +40,24 @@ export function createOsLeaseProcessProbe(timeoutMs: number = LEASE_PS_TIMEOUT_M
       }
     },
     startedAt(pid) {
-      try {
-        // lstart in the C locale, as listNativeProcesses reads it (Linux and macOS).
-        const out = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+      // lstart in the C locale, as listNativeProcesses reads it (Linux and macOS). Asynchronous: a ps that is slow (a loaded host) or hung
+      // waits off the event loop, so the daemon goes on answering (workspaces-ckoha). The bound and SIGKILL are as before.
+      return new Promise((resolve, reject) => {
+        execFile("ps", ["-o", "lstart=", "-p", String(pid)], {
           encoding: "utf8",
           env: { ...process.env, LC_ALL: "C" },
-          stdio: ["ignore", "pipe", "ignore"],
           timeout: boundMs,
           killSignal: "SIGKILL",
-        }).trim();
-        return out === "" ? null : out;
-      } catch (err) {
-        throwIfChildTimedOut(err, "ps", boundMs);
-        return null;
-      }
+        }, (error, stdout) => {
+          if (error) {
+            if (error.killed) reject(new ChildProcessTimeoutError("ps", boundMs));
+            else resolve(null);
+            return;
+          }
+          const out = stdout.trim();
+          resolve(out === "" ? null : out);
+        });
+      });
     },
   };
 }
@@ -75,14 +80,14 @@ export class SeatLeaseStore {
     return nodePath.join(this.root, encodeURIComponent(seat));
   }
 
-  acquire(seat: string, lease: { holder: string; pid: number; reason?: string }, now: Date = new Date()): { ok: true; lease: SeatLease } | LeaseRefusal {
+  async acquire(seat: string, lease: { holder: string; pid: number; reason?: string }, now: Date = new Date()): Promise<{ ok: true; lease: SeatLease } | LeaseRefusal> {
     if (!HOLDER.test(lease.holder)) {
       return { ok: false, code: "invalid_lease_holder", message: `A lease holder is 1-64 letters, digits, dots, dashes or underscores, starting with a letter or digit (got "${lease.holder}").` };
     }
     if (!Number.isInteger(lease.pid) || lease.pid <= 1) {
       return { ok: false, code: "invalid_lease_pid", message: `A lease names the pid of the process that holds it, a whole number above 1 (got ${String(lease.pid)}).` };
     }
-    const holderStartedAt = this.probe.startedAt(lease.pid);
+    const holderStartedAt = await this.probe.startedAt(lease.pid);
     const record: SeatLease = {
       holder: lease.holder, pid: lease.pid, ...(lease.reason ? { reason: lease.reason } : {}), registeredAt: now.toISOString(),
       ...(holderStartedAt ? { holderStartedAt } : {}),
@@ -110,15 +115,16 @@ export class SeatLeaseStore {
   }
 
   /** Alive only when the pid is in use by the same process that registered the lease (o9o.8 finding 3). */
-  private liveness(record: Partial<SeatLease> & { pid: number }): "alive" | "gone" | "unknown" {
+  private async liveness(record: Partial<SeatLease> & { pid: number }): Promise<"alive" | "gone" | "unknown"> {
     if (!this.probe.exists(record.pid)) return "gone";
-    const now = this.probe.startedAt(record.pid);
+    const now = await this.probe.startedAt(record.pid);
     if (!record.holderStartedAt || now === null) return "unknown";
     return now === record.holderStartedAt ? "alive" : "gone";
   }
 
-  /** The seat's leases, each with whether its holder is alive. A seat with no folder has none. Throws when the folder cannot be read. */
-  leases(seat: string): SeatLeaseObservation[] {
+  /** The seat's leases, each with whether its holder is alive. A seat with no folder has none. Rejects when the folder cannot be read, or
+   *  when a holder's start time cannot be read within the probe's bound. */
+  async leases(seat: string): Promise<SeatLeaseObservation[]> {
     const dir = this.seatDir(seat);
     let names: string[];
     try {
@@ -132,7 +138,7 @@ export class SeatLeaseStore {
       if (!name.endsWith(".json")) continue;
       const record = JSON.parse(readFileSync(nodePath.join(dir, name), "utf8")) as Partial<SeatLease>;
       if (typeof record.holder !== "string" || typeof record.pid !== "number") throw new Error(`lease file ${name} is not a lease`);
-      found.push({ holder: record.holder, pid: record.pid, ...(record.reason ? { reason: record.reason } : {}), liveness: this.liveness({ ...record, pid: record.pid }) });
+      found.push({ holder: record.holder, pid: record.pid, ...(record.reason ? { reason: record.reason } : {}), liveness: await this.liveness({ ...record, pid: record.pid }) });
     }
     return found;
   }

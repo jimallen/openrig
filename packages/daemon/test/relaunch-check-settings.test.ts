@@ -46,7 +46,7 @@ describe("o9o.64: the relaunch_checks member field", () => {
   });
 
   it("handover_file names which files are the seat's handover", () => {
-    const port: RelaunchCheckPort = { leases: () => [], folderFiles: () => [
+    const port: RelaunchCheckPort = { leases: () => Promise.resolve([]), folderFiles: () => [
       { name: "HANDOVER.md", modifiedAt: "2026-11-17T10:00:00.000Z" }, { name: "NOTES-tuesday.md", modifiedAt: "2026-11-17T09:00:00.000Z" }] };
     const settings = { handoverFile: { prefix: "NOTES-", suffix: ".md" }, ignoreChildren: [], source: "spec" as const };
     expect(newestHandoverFile("/seat", port, settings)).toEqual({ path: "/seat/NOTES-tuesday.md", modifiedAt: "2026-11-17T09:00:00.000Z" });

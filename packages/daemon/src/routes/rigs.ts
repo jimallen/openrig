@@ -314,7 +314,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const snapshotRepo = c.get("snapshotRepo");
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // Read-only per-seat forecast (mutated:false) — the restore-plan signal.
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs);
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs);
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
   const nodes: SeatLifecycleInput[] = seatInventoryOf(c).ofRig(rig.rig.id).map((e) => ({
@@ -377,7 +377,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
   // a2 (OF-171 sibling): a listed seat restore would refuse is named here too.
   const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot, freshLogicalIds);
   return c.json({
-    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
+    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs),
     ...(refusalPredictionError ? { refusalPredictionError } : {}),
   }, 200);
 });
@@ -685,7 +685,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     // (as POST /api/up does). This route restores with the default startup source.
     const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }

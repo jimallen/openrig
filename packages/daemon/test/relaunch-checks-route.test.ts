@@ -49,11 +49,11 @@ describe("o9o.8: POST /api/seat/lease and the launch's despite", () => {
     const res = await post("lease", "dev.impl", { holder: "ui-test-host", pid: process.pid, reason: "UI tests" });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, seat: "dev-impl@seat-rig", lease: { holder: "ui-test-host", pid: process.pid, reason: "UI tests" } });
-    expect(leases.leases("dev-impl@seat-rig")).toEqual([{ holder: "ui-test-host", pid: process.pid, reason: "UI tests", liveness: "alive" }]);
+    expect(await leases.leases("dev-impl@seat-rig")).toEqual([{ holder: "ui-test-host", pid: process.pid, reason: "UI tests", liveness: "alive" }]);
 
     const released = await post("lease", "dev-impl@seat-rig", { holder: "ui-test-host", release: true });
     expect(await released.json()).toMatchObject({ ok: true, released: true });
-    expect(leases.leases("dev-impl@seat-rig")).toEqual([]);
+    expect(await leases.leases("dev-impl@seat-rig")).toEqual([]);
     const again = await post("lease", "dev-impl@seat-rig", { holder: "ui-test-host", release: true });
     expect(again.status).toBe(404);
     expect(await again.json()).toMatchObject({ ok: false, code: "lease_not_found" });

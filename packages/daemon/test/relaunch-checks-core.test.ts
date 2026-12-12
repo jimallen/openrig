@@ -5,11 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
-import { blockingChecks, judgeChildren, judgeLeases, newestHandoverFile, type RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
+import { blockingChecks, judgeChildren, judgeLeases, newestHandoverFile, readLeasesOnce, type RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
 import { nodeRelaunchChecks, SeatLeaseStore, type LeaseProcessProbe } from "../src/adapters/seat-lease-store.js";
 
 /** A process table the store reads: pid -> the start time the OS reports, or null when it cannot be read. */
-const probeOf = (table: Map<number, string | null>): LeaseProcessProbe => ({ exists: (pid) => table.has(pid), startedAt: (pid) => table.get(pid) ?? null });
+const probeOf = (table: Map<number, string | null>): LeaseProcessProbe => ({ exists: (pid) => table.has(pid), startedAt: (pid) => Promise.resolve(table.get(pid) ?? null) });
 
 const row = (pid: number, ppid: number, executableName: string, command: string): NativeProcessRow => ({ pid, ppid, executableName, command });
 
@@ -63,7 +63,7 @@ describe("o9o.8 core: the agent's children", () => {
 });
 
 describe("o9o.8 core: the newest handover file", () => {
-  const port = (files: Array<{ name: string; modifiedAt: string }>): RelaunchCheckPort => ({ leases: () => [], folderFiles: () => files });
+  const port = (files: Array<{ name: string; modifiedAt: string }>): RelaunchCheckPort => ({ leases: () => Promise.resolve([]), folderFiles: () => files });
 
   it("the newest by modification time, not by name, among HANDOVER*.md only", () => {
     const picked = newestHandoverFile("/seat", port([
@@ -85,54 +85,54 @@ describe("o9o.8 adapter: the seat lease store", () => {
   beforeEach(() => { root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "o9o8-store-")); });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
-  it("a lease is a private file (0600 in a 0700 folder), counted while its holder is alive and reported stale once it is gone", () => {
+  it("a lease is a private file (0600 in a 0700 folder), counted while its holder is alive and reported stale once it is gone", async () => {
     const table = new Map<number, string | null>([[4242, "Mon Nov 16 09:00:00 2026"]]);
     const store = new SeatLeaseStore(root, probeOf(table));
-    expect(store.acquire("dev-impl@rig", { holder: "ui-test-host", pid: 4242 })).toMatchObject({ ok: true });
+    expect(await store.acquire("dev-impl@rig", { holder: "ui-test-host", pid: 4242 })).toMatchObject({ ok: true });
     const dir = nodePath.join(root, encodeURIComponent("dev-impl@rig"));
     expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
     expect(fs.statSync(nodePath.join(dir, "ui-test-host.json")).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(dir)).toEqual(["ui-test-host.json"]);
-    expect(store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "alive" }]);
+    expect(await store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "alive" }]);
     table.delete(4242);
-    expect(store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "gone" }]);
+    expect(await store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "gone" }]);
   });
 
-  it("finding 3: a reused pid is another process: the lease is gone; a start time that cannot be read leaves it unknown", () => {
+  it("finding 3: a reused pid is another process: the lease is gone; a start time that cannot be read leaves it unknown", async () => {
     const table = new Map<number, string | null>([[4242, "Mon Nov 16 09:00:00 2026"]]);
     const store = new SeatLeaseStore(root, probeOf(table));
-    store.acquire("dev-impl@rig", { holder: "ui-test-host", pid: 4242 });
+    await store.acquire("dev-impl@rig", { holder: "ui-test-host", pid: 4242 });
     table.set(4242, "Tue Nov 17 01:00:00 2026");
-    expect(store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "gone" }]);
+    expect(await store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "gone" }]);
     table.set(4242, null);
-    expect(store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "unknown" }]);
+    expect(await store.leases("dev-impl@rig")).toEqual([{ holder: "ui-test-host", pid: 4242, liveness: "unknown" }]);
     // A lease registered when the start time could not be read is never alive.
-    store.acquire("dev-impl@rig", { holder: "late", pid: 4242 });
+    await store.acquire("dev-impl@rig", { holder: "late", pid: 4242 });
     table.set(4242, "Tue Nov 17 01:00:00 2026");
-    expect(store.leases("dev-impl@rig").find((l) => l.holder === "late")).toMatchObject({ liveness: "unknown" });
+    expect((await store.leases("dev-impl@rig")).find((l) => l.holder === "late")).toMatchObject({ liveness: "unknown" });
   });
 
   it("finding 3: the OS probe reads this process's own start time, and the same again", async () => {
     const { osLeaseProcessProbe } = await import("../src/adapters/seat-lease-store.js");
-    const first = osLeaseProcessProbe.startedAt(process.pid);
+    const first = await osLeaseProcessProbe.startedAt(process.pid);
     expect(first).toMatch(/\d{2}:\d{2}:\d{2} \d{4}$/);
-    expect(osLeaseProcessProbe.startedAt(process.pid)).toBe(first);
+    expect(await osLeaseProcessProbe.startedAt(process.pid)).toBe(first);
     expect(osLeaseProcessProbe.exists(process.pid)).toBe(true);
   });
 
-  it("a seat with no leases has none; a folder that cannot be read, or a file that is not a lease, throws (the check then warns)", () => {
+  it("a seat with no leases has none; a folder that cannot be read, or a file that is not a lease, rejects (the check then warns)", async () => {
     const store = new SeatLeaseStore(root);
-    expect(store.leases("dev-impl@rig")).toEqual([]);
+    expect(await store.leases("dev-impl@rig")).toEqual([]);
     const dir = nodePath.join(root, encodeURIComponent("dev-impl@rig"));
     fs.mkdirSync(dir);
     fs.writeFileSync(nodePath.join(dir, "broken.json"), "{}");
-    expect(() => store.leases("dev-impl@rig")).toThrow(/not a lease/);
-    expect(judgeLeases(() => store.leases("dev-impl@rig"), [])).toMatchObject({ verdict: "unknown" });
+    await expect(store.leases("dev-impl@rig")).rejects.toThrow(/not a lease/);
+    expect(judgeLeases(await readLeasesOnce(() => store.leases("dev-impl@rig")), [])).toMatchObject({ verdict: "unknown" });
   });
 
-  it("a holder that is not a plain name never names a file outside the seat's folder", () => {
+  it("a holder that is not a plain name never names a file outside the seat's folder", async () => {
     const store = new SeatLeaseStore(root);
-    expect(store.acquire("dev-impl@rig", { holder: "../../escape", pid: 4242 })).toMatchObject({ ok: false, code: "invalid_lease_holder" });
+    expect(await store.acquire("dev-impl@rig", { holder: "../../escape", pid: 4242 })).toMatchObject({ ok: false, code: "invalid_lease_holder" });
     expect(store.release("dev-impl@rig", "../../escape")).toBe(false);
     expect(fs.readdirSync(root)).toEqual([]);
   });

@@ -140,8 +140,9 @@ export interface SeatLeaseObservation { holder: string; pid: number; reason?: st
 
 /** Outbound port: what the checks read from the world, other than the process table. */
 export interface RelaunchCheckPort {
-  /** The seat's registered leases. Throws when they cannot be read. */
-  leases(seat: string): SeatLeaseObservation[];
+  /** The seat's registered leases. Rejects when they cannot be read. Async: reading a holder's start time runs a child process, which
+   *  must not hold the daemon's event loop (workspaces-ckoha). */
+  leases(seat: string): Promise<SeatLeaseObservation[]>;
   /** The files directly in a folder, with their modification times (ISO). Throws when the folder cannot be read. */
   folderFiles(dir: string): Array<{ name: string; modifiedAt: string }>;
 }
@@ -158,9 +159,9 @@ export interface OccupantReplacementChecks {
 
 /** Outbound port: where `rig seat lease` registers and releases a seat's leases. */
 export interface SeatLeaseRegistry {
-  acquire(seat: string, lease: { holder: string; pid: number; reason?: string }):
+  acquire(seat: string, lease: { holder: string; pid: number; reason?: string }): Promise<
     | { ok: true; lease: { holder: string; pid: number; reason?: string; registeredAt: string } }
-    | { ok: false; code: "invalid_lease_holder" | "invalid_lease_pid"; message: string };
+    | { ok: false; code: "invalid_lease_holder" | "invalid_lease_pid"; message: string }>;
   /** True when the holder's lease was there and is now gone. */
   release(seat: string, holder: string): boolean;
 }
@@ -184,6 +185,16 @@ export interface RelaunchChecks {
   children: ChildrenCheck;
   /** workspaces-o9o.64: whose settings judged them, the defaults or the seat's spec. */
   settings?: RelaunchCheckSettings["source"];
+}
+
+/** Reads a seat's leases once, awaiting the port; the returned read gives them, or throws what the port rejected with, for judgeLeases. */
+export async function readLeasesOnce(read: () => Promise<SeatLeaseObservation[]>): Promise<() => SeatLeaseObservation[]> {
+  try {
+    const leases = await read();
+    return () => leases;
+  } catch (err) {
+    return () => { throw err; };
+  }
 }
 
 export function judgeLeases(read: () => SeatLeaseObservation[], despite: readonly RelaunchCheckName[]): LeaseCheck {
@@ -369,10 +380,10 @@ export function seatLeaseName(rigName: string, logicalId: LogicalId): string {
  * by its plan, so the two agree. `refusal`: the seat is not started, and this says why and how to start it anyway. `warning`: the leases
  * could not be read, so the seat is started and the restore says so. null: nothing is held.
  */
-export function freshSeatLeaseRefusal(leasesOf: (seat: string) => SeatLeaseObservation[], rigName: string, logicalId: LogicalId):
-  { refusal: string } | { warning: string } | null {
+export async function freshSeatLeaseRefusal(leasesOf: (seat: string) => Promise<SeatLeaseObservation[]>, rigName: string, logicalId: LogicalId):
+  Promise<{ refusal: string } | { warning: string } | null> {
   const seat = seatLeaseName(rigName, logicalId);
-  const lease = judgeLeases(() => leasesOf(seat), []);
+  const lease = judgeLeases(await readLeasesOnce(() => leasesOf(seat)), []);
   if (lease.verdict === "held") {
     return { refusal: `relaunch_check_held: ${logicalId} was not started: ${describeHeld({ lease, children: { verdict: "not_applicable", cause: "not judged by restore" } }, seat)} `
       + `Let the work finish, or start it anyway with rig seat launch ${seat} --fresh --despite lease --reason "<why>".` };

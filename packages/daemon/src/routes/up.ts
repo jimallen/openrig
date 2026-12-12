@@ -170,7 +170,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
       refusalPredictionError = err instanceof Error ? err.message : String(err);
     }
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name), nodeCwdFs),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), await leaseJudgeOf(deps.seatLeases, rig), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }

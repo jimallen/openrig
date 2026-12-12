@@ -141,7 +141,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
       checkReady: () => Promise.resolve({ ready: true }),
     };
     const relaunchChecks: RelaunchCheckPort = {
-      leases: () => [],
+      leases: () => Promise.resolve([]),
       folderFiles: (dir: string) => fs.readdirSync(dir).map((name) => ({ name, modifiedAt: fs.statSync(nodePath.join(dir, name)).mtime.toISOString() })),
     };
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),

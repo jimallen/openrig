@@ -35,6 +35,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - A message returned to its sender, the messages returned after a target replacement, and a blocked-seat notice now carry a one-line summary and an `evidence_ref` naming the stored message or head id, for every destination. A notice to an `@external` sender is therefore admitted once the human-route enforcer covers it. The replacement return still rolls back with its transaction.
 - A seat name shown in such a summary is collapsed to one line and cut at 120 characters, so text a sender chose cannot add a line; message bodies and ids never enter a summary.
 
+### Reading a seat lease no longer holds the daemon (workspaces-ckoha)
+
+- The `ps` read of a lease holder's start time now runs off the daemon's event loop. While it runs, which can take seconds on a loaded host, the daemon goes on answering other requests. Before, every request waited behind it.
+- The 3 s bound and the fail-closed result are unchanged: a `ps` that does not finish in time is killed, and the lease reads as unknown (a warning, never a refusal). The error it raises is now `ChildProcessTimeoutError` (code `CHILD_PROCESS_TIMEOUT`).
+- Restore plans (`rig up --plan`, the rig status and launch-plan views, startup resume) read every seat's lease before building the plan. Their output is unchanged.
+
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.

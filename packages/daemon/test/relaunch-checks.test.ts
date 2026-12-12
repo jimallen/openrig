@@ -131,7 +131,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       checkReady: () => Promise.resolve({ ready: true }),
     };
     const relaunchChecks: RelaunchCheckPort = {
-      leases: () => { if (leases instanceof Error) throw leases; return leases; },
+      leases: () => (leases instanceof Error ? Promise.reject(leases) : Promise.resolve(leases)),
       folderFiles: (dir: string) => { if (folderError) throw folderError; return fs.readdirSync(dir).map((name) => ({ name, modifiedAt: fs.statSync(nodePath.join(dir, name)).mtime.toISOString() })); },
     };
     deps = {

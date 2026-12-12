@@ -121,7 +121,7 @@ startupRoutes.get("/:rigId", async (c) => {
   const snapshot = currentSnapshot(c, rig);
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep(c, "continuityStates"), rig), rigAdviceHandle(repo(c), rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs);
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep(c, "continuityStates"), rig), rigAdviceHandle(repo(c), rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs);
   const auth = await defaultProbeRuntimes(dep(c, "hostEnvironment"), process.env, dep(c, "authStatusCommand"), nodeCredentialFileReader);
   const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
@@ -155,7 +155,7 @@ function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): Kernel
 }
 
 // A resume or first start from the restore plan: the snapshot to use, the forecast of what restore would do, and the launch.
-function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePreparation {
+async function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): Promise<ResumePreparation> {
   const selectedRig = { ...rig, nodes: [node] };
   let snapshot = currentSnapshot(c, selectedRig);
   if (!snapshot) {
@@ -165,7 +165,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
     snapshot = captured.snapshot;
   }
   const snapshotId = snapshot.id;
-  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name), nodeCwdFs).nodes[0]!;
+  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), await restoreLeaseJudge(c, selectedRig), nodeCwdFs).nodes[0]!;
   return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
     launch: async () => ({ ...await dep(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
       snapshotId, adapters: dep(c, "runtimeAdapters"), fsOps: { exists: existsSync },
@@ -177,7 +177,7 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
     continueFresh: async (sessionName) => ({ ...await seatLifecycleService(c, c.get("specHostSelector")).continueFreshStartup(sessionName) }),
     launchFresh: async (request) => ({ ...await seatLifecycleService(c, c.get("specHostSelector")).launchFresh(request) }),
     kernelSeat: () => Promise.resolve(kernelSeatOf(c, rig, node)),
-    prepareResume: () => Promise.resolve(resumeOf(c, rig, node)),
+    prepareResume: () => resumeOf(c, rig, node),
     refreshNativeMetadata: () => refreshNativeMetadata(c, rig.rig.id),
     captureRehydrate: () => { captureRehydrate(c, rig.rig.id); },
   };

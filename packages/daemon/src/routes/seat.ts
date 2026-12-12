@@ -625,7 +625,7 @@ seatRoutes.post("/lease/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   if (typeof body["holder"] !== "string") return c.json({ ok: false, code: "invalid_lease_holder", message: "holder is required." }, 400);
   if (body["release"] !== true && typeof body["pid"] !== "number") return c.json({ ok: false, code: "invalid_lease_pid", message: "pid is required, a number." }, 400);
-  const result = seatLifecycleService(c).seatLease({
+  const result = await seatLifecycleService(c).seatLease({
     seatRef: c.req.param("seatRef"), holder: body["holder"], release: body["release"] === true,
     ...(typeof body["pid"] === "number" ? { pid: body["pid"] } : {}),
     ...(typeof body["reason"] === "string" && body["reason"].trim() ? { reason: body["reason"].trim() } : {}),
