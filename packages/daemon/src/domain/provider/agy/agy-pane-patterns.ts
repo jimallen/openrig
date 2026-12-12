@@ -75,20 +75,20 @@ const AGY_MODEL_FOOTER_RE = new RegExp(
  *  include the top banner (`▀▀▀▀▀▀▀▀  Orchestrator (Neon)`). Anchoring on `? for shortcuts` or `esc to cancel`
  *  plus 2+ spaces on the same line prevents matching the banner before boot finishes. */
 const AGY_READY_ORCHESTRATOR_FOOTER_RE = new RegExp(
-  String.raw`(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}${AGY_ORCHESTRATOR_LABEL_SRC}${AGY_TASK_FOOTER_SUFFIX_SRC}$`,
+  String.raw`(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}${AGY_ORCHESTRATOR_LABEL_SRC}${AGY_TASK_FOOTER_SUFFIX_SRC}${AGY_CREDITS_FOOTER_SUFFIX_SRC}$`,
   "im",
 );
 /** Framed composer parsing inspects only the single footer line directly below the lower `─{3,}` rule
  *  (never the top banner). While a draft is typed, agy 1.5.25 hides `? for shortcuts`, leaving only the
  *  right-aligned `[<mode> · ]Orchestrator (<model>)[ · N task(s) · /tasks]` label on that footer line. */
 const AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE = new RegExp(
-  String.raw`^(?:(?:auto|accept-edits|plan|default)\s+·\s+)?${AGY_ORCHESTRATOR_LABEL_SRC}${AGY_TASK_FOOTER_SUFFIX_SRC}$`,
+  String.raw`^(?:(?:auto|accept-edits|plan|default)\s+·\s+)?${AGY_ORCHESTRATOR_LABEL_SRC}${AGY_TASK_FOOTER_SUFFIX_SRC}${AGY_CREDITS_FOOTER_SUFFIX_SRC}$`,
   "i",
 );
 const AGY_PROMPT_OR_SHORTCUT_RE = /\?\s+for shortcuts|esc\s+to\s+cancel|^>\s*/im;
 const AGY_SHORTCUTS_FOOTER_RE = /^\?\s+for shortcuts(?:\s+.*)?$/;
 const AGY_CANCEL_FOOTER_RE = /^esc\s+to\s+cancel(?:\s+.*)?$/i;
-const AGY_TASKS_FOOTER_RE = /^\d+\s+task\(s\)(?:\s+·\s+\/tasks)?$/i;
+const AGY_TASKS_FOOTER_RE = new RegExp(String.raw`^\d+\s+task\(s\)(?:\s+·\s+\/tasks)?${AGY_CREDITS_FOOTER_SUFFIX_SRC}$`, "i");
 const AGY_ACTIVE_FOOTER_RE = /\besc\s+to\s+cancel\b/i;
 const AGY_HORIZONTAL_RULE_RE = /^([ \t]*)─{3,}$/;
 const AGY_PROMPT_LINE_RE = /^>(?:\s|$)/;
@@ -201,7 +201,11 @@ export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | n
 export function isAgyPaneReady(paneContent: string): boolean {
   if (!paneContent || classifyAgyPaneAttention(paneContent)) return false;
   const footer = agyFooterWindow(paneContent);
-  const hasModelFooter = AGY_MODEL_FOOTER_RE.test(footer) || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(footer);
+  // A typed Orchestrator draft hides the shortcut text used by the readiness regex. Require a real framed draft here
+  // so the identical Orchestrator label in an early-boot banner cannot make the pane ready.
+  const draftFooter = footer.split("\n").at(-1)?.trim() ?? "";
+  const hasModelFooter = AGY_MODEL_FOOTER_RE.test(footer) || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(footer)
+    || (AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE.test(draftFooter) && parseAgyPaneComposer(paneContent)?.hasDraft === true);
   return hasModelFooter && AGY_PROMPT_OR_SHORTCUT_RE.test(paneContent);
 }
 

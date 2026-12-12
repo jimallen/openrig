@@ -10,6 +10,14 @@ describe("agy credits footer", () => {
     expect(isAgyPaneReady(frame(">", footer))).toBe(true);
   });
 
+  it.each(["", " · 1 task(s) · /tasks"])('accepts model footers with tasks "%s" and optional credits', (task) => {
+    for (const credits of ["", " · AI Credits: 16752"]) {
+      const label = `Gemini 4 Neon · high${task}${credits}`;
+      expect(isAgyPaneReady(frame(">", `? for shortcuts   ${label}`))).toBe(true);
+      expect(parseAgyPaneComposer(frame("> draft", label))).toEqual({ text: "> draft", hasDraft: true });
+    }
+  });
+
   it("classifies a loaded empty credits pane as idle", () => {
     expect(classifyAgyPaneActivity(frame(">", reportedFooter))).toMatchObject({ state: "agent_idle", reason: "idle_status_bar" });
   });
@@ -20,6 +28,15 @@ describe("agy credits footer", () => {
     expect(classifyAgyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
+  it.each(["1 task(s) · /tasks", "1 task(s) · /tasks · AI Credits: 16752"])(
+    "preserves a draft above a standalone task footer: %s", (footer) => {
+      expect(parseAgyPaneComposer(frame("> keep this draft", footer))).toEqual({ text: "> keep this draft", hasDraft: true });
+    },
+  );
+  it("rejects malformed credits on a standalone task footer", () => {
+    expect(parseAgyPaneComposer(frame("> keep this draft", "1 task(s) · /tasks · AI Credits: pending"))).toBeNull();
+  });
+
   it.each([
     "? for shortcuts",
     "? for shortcuts   Gemini 4 Neon · high · AI Credits: pending",
@@ -28,4 +45,36 @@ describe("agy credits footer", () => {
   ])("does not treat a booting or malformed footer as ready: %s", (footer) => {
     expect(isAgyPaneReady(frame(">", footer))).toBe(false);
   });
+});
+
+describe("Orchestrator footers with tasks and credits", () => {
+  const taskSuffixes = ["", " · 1 task(s) · /tasks"];
+  const creditSuffixes = ["", " · AI Credits: 16752"];
+  for (const task of taskSuffixes) {
+    for (const credits of creditSuffixes) {
+      const label = `Orchestrator (Neon)${task}${credits}`;
+      it(`recognises idle and active readiness for ${label}`, () => {
+        expect(isAgyPaneReady(frame(">", `? for shortcuts   ${label}`))).toBe(true);
+        expect(classifyAgyPaneActivity(frame(">", `? for shortcuts   ${label}`))).toMatchObject({ state: "agent_idle" });
+        expect(isAgyPaneReady(frame(">", `esc to cancel   ${label}`))).toBe(true);
+        expect(classifyAgyPaneActivity(frame(">", `esc to cancel   ${label}`))).toMatchObject({ state: "agent_active" });
+      });
+      it(`keeps a framed draft for ${label}`, () => {
+        const pane = frame("> unsent draft", label);
+        expect(parseAgyPaneComposer(pane)).toEqual({ text: "> unsent draft", hasDraft: true });
+        expect(classifyAgyPaneActivity(pane)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+      });
+    }
+  }
+  it("keeps the composer draft above a task tray and credits footer", () => {
+    const pane = ["Antigravity CLI 1.5.30", "────────────────────", "> unsent draft", "────────────────────",
+      "  ● [00:01:23] background task running", "────────────────────", "Orchestrator (Neon) · 1 task(s) · /tasks · AI Credits: 16752"].join("\n");
+    expect(parseAgyPaneComposer(pane)).toEqual({ text: "> unsent draft", hasDraft: true });
+  });
+  it.each(["Orchestrator (Neon) · AI Credits: pending", "Orchestrator (Neon) · AI Credits:"])(
+    "rejects malformed Orchestrator credits in readiness and draft: %s", (label) => {
+      expect(isAgyPaneReady(frame(">", `? for shortcuts   ${label}`))).toBe(false);
+      expect(parseAgyPaneComposer(frame("> unsent draft", label))).toBeNull();
+    },
+  );
 });
