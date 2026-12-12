@@ -44,8 +44,13 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
     await new Promise((done) => setTimeout(done, 100));
     expect(spawned?.child.exitCode).toBeNull();
     expect(spawned?.child.signalCode).toBeNull();
-    expect(spawned?.stdout()).toMatch(/\[startup\] \S+ start begin/);
-    expect(spawned?.stdout()).toMatch(/\[startup\] \S+ database ownership claim begin/);
+    const phasePositions = (text: string): string[] => [...text.matchAll(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) \[startup\] (.+)$/gm)].map((match) => {
+      expect(Number.isFinite(Date.parse(match[1] ?? ""))).toBe(true);
+      return match[2] ?? "";
+    });
+    const before = phasePositions(spawned?.stdout() ?? "");
+    expect(before.indexOf("start begin")).toBeGreaterThanOrEqual(0);
+    expect(before.indexOf("database ownership claim begin")).toBeGreaterThan(before.indexOf("start begin"));
     expect(spawned?.stdout()).not.toContain("database ownership claim complete");
     ownership.release();
     const result = await settled;
@@ -53,7 +58,9 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
       if (result.error instanceof Error) throw result.error;
       throw new Error("Daemon startup rejected with a non-Error value", { cause: result.error });
     }
-    expect(result.daemon?.stdout()).toMatch(/\[startup\] \S+ database ownership claim complete/);
+    const after = phasePositions(result.daemon?.stdout() ?? "");
+    expect(after.indexOf("database ownership claim begin")).toBeGreaterThanOrEqual(0);
+    expect(after.indexOf("database ownership claim complete")).toBeGreaterThan(after.indexOf("database ownership claim begin"));
   } finally {
     ownership.release();
     const child = spawned?.child;

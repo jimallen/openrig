@@ -5,6 +5,8 @@ import type { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
+import { Writable } from "node:stream";
+import { timestampDaemonOutput } from "../src/adapters/daemon-log-timestamps.js";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
@@ -1081,13 +1083,18 @@ describe("createDaemon startup composition", () => {
   });
 
   it("logs timestamped startup phase boundaries in order", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let output = "";
+    const stdout = new Writable({ write(chunk: Buffer, _encoding, done) { output += chunk.toString(); done(); } });
+    const stderr = new Writable({ write(_chunk: Buffer, _encoding, done) { done(); } });
+    timestampDaemonOutput(stdout, stderr);
+    const log = vi.spyOn(console, "log").mockImplementation((line: unknown) => { if (typeof line === "string" && line.startsWith("[startup] ")) stdout.write(`${line}\n`); });
     try {
       const { db } = await createDaemon({ tmuxExec: () => Promise.resolve("") });
-      const lines = log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith("[startup] "));
+      const lines = output.trimEnd().split("\n");
       const phases = lines.map((line) => {
-        const match = /^\[startup\] (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) (.+)$/.exec(line);
+        const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) \[startup\] (.+)$/.exec(line);
         expect(match).not.toBeNull();
+        expect(Number.isFinite(Date.parse(match?.[1] ?? ""))).toBe(true);
         return match![2];
       });
       expect(phases).toEqual(expect.arrayContaining(["create begin", "reconcile begin", "reconcile end", "transcript resume complete", "context pack assembly", "files context assembly", "spec roots assembly", "runtime map assembly", "watchdog assembly", "context monitor assembly", "app creation begin", "create complete"]));

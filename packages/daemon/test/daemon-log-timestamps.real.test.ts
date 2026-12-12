@@ -113,4 +113,55 @@ throw new Error("fatal-probe");`;
     } finally { rmSync(root, { recursive: true, force: true }); }
   }, 15_000);
 
+  it("finishes a partial line and keeps a multiline fatal error on one line", async () => {
+    const root = mkdtempSync(join(tmpdir(), "openrig-log-partial-"));
+    const log = join(root, "fatal.log");
+    const fd = openSync(log, "a");
+    const moduleUrl = pathToFileURL(resolve(daemonDist, "adapters/daemon-log-timestamps.js")).href;
+    const code = `import { timestampDaemonOutput, monitorDaemonUncaughtExceptions } from ${JSON.stringify(moduleUrl)};
+const finish = timestampDaemonOutput(process.stdout, process.stderr);
+monitorDaemonUncaughtExceptions(finish);
+process.stderr.write("partial"); throw new Error("first\\nsecond\\rthird");`;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
+      cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root }, stdio: ["ignore", fd, fd], timeout: 10_000, killSignal: "SIGKILL",
+    });
+    closeSync(fd);
+    try {
+      const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done, fail) => {
+        child.once("error", fail);
+        child.once("close", (code, signal) => done({ code, signal }));
+      });
+      expect(result).toEqual({ code: 1, signal: null });
+      expect(readFileSync(log, "utf8")).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z partial\n\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[uncaught\] Error: first second third\n/);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("leaves an importer's streams untouched", async () => {
+    const root = mkdtempSync(join(tmpdir(), "openrig-log-importer-"));
+    const moduleUrl = pathToFileURL(resolve(daemonDist, "daemon-logging-bootstrap.js")).href;
+    const code = `import ${JSON.stringify(moduleUrl)}; process.stdout.write("plain-out\\n"); process.stderr.write("plain-err\\n");`;
+    const child = spawn(process.execPath, ["--input-type=module", "-e", code], {
+      cwd: root, env: { PATH: "/usr/bin:/bin", HOME: root }, stdio: ["ignore", "pipe", "pipe"], timeout: 10_000, killSignal: "SIGKILL",
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString(); });
+    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+    try {
+      const result = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done, fail) => {
+        child.once("error", fail);
+        child.once("close", (code, signal) => done({ code, signal }));
+      });
+      expect(result).toEqual({ code: 0, signal: null });
+      expect(stdout).toBe("plain-out\n");
+      expect(stderr).toBe("plain-err\n");
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 15_000);
+
 });
