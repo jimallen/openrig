@@ -247,7 +247,7 @@ describe("own-startup-replay: a newer snapshot whose data is not JSON is named, 
   });
 });
 
-describe("outbox retention quota: a retained row whose binding is not JSON counts toward every seat's quota, and a refusal names it", () => {
+describe("outbox retention quota: a held row without a readable node counts toward every seat's quota, and a refusal names it", () => {
   // assertRetentionCapacity admits or refuses a NEW held message. A retained row whose guard_binding is not JSON names no node, so
   // it may be this node's: reading it as absent admits messages past a quota it may already fill (Jim, 2026-10-28: "Count them,
   // name the row"). Deployed entrypoint: startup.ts constructs OutboxHandler; retain() (the typing-guard hold path) calls it.
@@ -262,7 +262,7 @@ describe("outbox retention quota: a retained row whose binding is not JSON count
   });
   afterEach(() => db.close());
 
-  const hold = (id: string, guardBinding: string, opts?: { state?: string; body?: string }) => {
+  const hold = (id: string, guardBinding: string | null, opts?: { state?: string; body?: string }) => {
     outbox.record({ messageClass: "content", outboxId: id, senderSession: "a@rig", destinationSession: "b@rig", body: opts?.body ?? id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "b@rig"));
     db.prepare("UPDATE outbox_entries SET delivery_state = ?, guard_binding = ? WHERE outbox_id = ?").run(opts?.state ?? "retained", guardBinding, id);
   };
@@ -284,6 +284,41 @@ describe("outbox retention quota: a retained row whose binding is not JSON count
 
     expect(refused?.code).toBe("retained_quota_full");
     expect(refused?.message).toContain("1 held message with an unreadable binding (held-bad) counts toward every seat's quota");
+  });
+
+  it("a retained row with a NULL binding still consumes quota for every node", () => {
+    fill("n1", 99);
+    fill("n2", 99);
+    hold("held-null", null);
+
+    expect(refusal("n1")?.code).toBe("retained_quota_full");
+    expect(refusal("n2")?.message).toContain("held-null");
+    expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toContain("held-null");
+    outbox.retire("held-null", "ops@rig", "clear null binding");
+    expect(refusal("n1")).toBeNull();
+  });
+
+  it("a JSON held binding without a text node id also consumes every node's quota", () => {
+    fill("n1", 99);
+    fill("n2", 99);
+    hold("held-missing-node", JSON.stringify({ session: "b@rig" }));
+
+    expect(refusal("n1")?.code).toBe("retained_quota_full");
+    expect(refusal("n2")?.message).toContain("held-missing-node");
+    expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toContain("held-missing-node");
+    expect(outbox.retire("held-missing-node", "ops@rig", "clear missing node").retirementReason)
+      .toBe("clear missing node [guard_binding did not name a node when retired]");
+    expect(refusal("n1")).toBeNull();
+  });
+
+  it("retain refuses atomically when an unassigned held row fills the node's quota", () => {
+    fill("n1", 99);
+    hold("held-null", null);
+
+    expect(() => outbox.retain({ messageClass: "content", outboxId: "new-held", senderSession: "a@rig", destinationSession: "b@rig", body: "new body" },
+      { nodeId: mintNodeId("n1"), session: "b@rig", occupant: null, pane: null }))
+      .toThrow(expect.objectContaining({ code: "retained_quota_full" }));
+    expect(db.prepare("SELECT outbox_id FROM outbox_entries WHERE outbox_id='new-held'").get()).toBeUndefined();
   });
 
   it("the damaged row counts toward ANOTHER seat's quota too (it names no node)", () => {

@@ -320,7 +320,7 @@ export interface OutboxCustody {
    * even if guard activation happened after staging and quota is now exhausted. */
   retain(input: OutboxRecordInput & { outboxId: string }, binding: NonNullable<OutboxEntry["guardBinding"]>, precommitted?: boolean): OutboxEntry;
   assertRetentionCapacity(nodeId: string, body: string): void;
-  /** OF-168: a retained message whose guard binding is not JSON (it names no seat; it counts toward every seat's quota). */
+  /** A retained message whose guard binding names no node counts toward every node's quota. */
   isUnreadableHeld(outboxId: string): boolean;
   /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
    *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */

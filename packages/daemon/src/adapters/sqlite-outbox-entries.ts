@@ -5,6 +5,7 @@ import { composeMessageLedger } from "./sqlite-message-ledger-composition.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
+import { heldMessageQuotaAllows } from "../domain/seat-messaging/held-message-quota.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { decideHcRetirement, HC_SWEEPABLE_EVIDENCE, HC_UNSETTLED_EVIDENCE } from "../domain/terminal/hc-unsettled-retirement.js";
 import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
@@ -28,6 +29,11 @@ import { deriveMessageWaitReason, parseMessagePauseReason, type OpenHeadSnapshot
 // The two hc label sets are the domain's (domain/terminal/hc-unsettled-retirement.ts), written here as SQL lists.
 const HC_UNSETTLED_EVIDENCE_SQL = HC_UNSETTLED_EVIDENCE.map((e) => `'${e}'`).join(", ");
 const HC_SWEEPABLE_EVIDENCE_SQL = HC_SWEEPABLE_EVIDENCE.map((e) => `'${e}'`).join(", ");
+
+// Only a JSON text nodeId assigns a held row to one node. Every other held binding
+// may belong to any node, so quota reads count it against all nodes.
+const HELD_BINDING_NODE_SQL = `CASE WHEN json_valid(guard_binding) THEN
+  CASE WHEN json_type(guard_binding, '$.nodeId') = 'text' THEN json_extract(guard_binding, '$.nodeId') END END`;
 
 interface OutboxEntryRow {
   outbox_id: string;
@@ -313,50 +319,52 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   assertRetentionCapacity(nodeId: NodeId, body: string): void {
-    // Provisional bounded defaults. Historical/retired rows and already committed
-    // overflow are deliberately not evicted to make these active quotas fit.
+    // Historical/retired rows and already committed overflow are not evicted.
     const usage = this.db.prepare(`SELECT count(*) AS count, coalesce(sum(length(CAST(body AS BLOB))),0) AS bytes
-      FROM outbox_entries WHERE delivery_state='retained' AND json_valid(guard_binding) AND json_extract(guard_binding,'$.nodeId')=?`)
-      .get(nodeId) as { count: number; bytes: number };
-    // OF-168: a retained row whose binding is not JSON names no node, so it may be THIS node's: it counts toward every node's quota
+      FROM outbox_entries WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL})=?`)
+      .get(nodeId) as { count: unknown; bytes: unknown };
+    // A held row whose binding names no node may be THIS node's: it counts toward every node's quota
     // (reading it as absent admitted new held messages past a quota it may already fill) and a refusal names it.
-    const damaged = this.db.prepare(`SELECT outbox_id, length(CAST(body AS BLOB)) AS bytes FROM outbox_entries
-      WHERE delivery_state='retained' AND guard_binding IS NOT NULL AND NOT json_valid(guard_binding) ORDER BY ts_dispatched,outbox_id`)
+    const unassigned = this.db.prepare(`SELECT outbox_id, length(CAST(body AS BLOB)) AS bytes FROM outbox_entries
+      WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL}) IS NULL ORDER BY ts_dispatched,outbox_id`)
       .all() as Array<{ outbox_id: string; bytes: number }>;
-    const count = usage.count + damaged.length;
-    const bytes = usage.bytes + damaged.reduce((sum, row) => sum + row.bytes, 0);
+    const unassignedBytes = unassigned.reduce((sum, row) => sum + row.bytes, 0);
     const size = Buffer.byteLength(body, "utf8");
-    if (size > 1024 * 1024 || count >= 100 || bytes + size > 8 * 1024 * 1024) {
+    if (!heldMessageQuotaAllows({ assignedCount: usage.count, assignedBytes: usage.bytes,
+      unassignedCount: unassigned.length, unassignedBytes }, size)) {
       // The way out for a row that cannot be read: retire it by id (retire() accepts it; the daemon cannot say which seat it was for).
-      const named = damaged.length > 0
-        ? ` ${damaged.length} held message${damaged.length === 1 ? "" : "s"} with an unreadable binding (${namedRows(damaged.map((row) => row.outbox_id))}) count${damaged.length === 1 ? "s" : ""} toward every seat's quota until retired or removed: rig seat retire-held-message <any seat> <id> --reason <text>.`
+      const named = unassigned.length > 0
+        ? ` ${unassigned.length} held message${unassigned.length === 1 ? "" : "s"} with an unreadable binding (${namedRows(unassigned.map((row) => row.outbox_id))}) count${unassigned.length === 1 ? "s" : ""} toward every seat's quota until retired or removed: rig seat retire-held-message <any seat> <id> --reason <text>.`
         : "";
       throw new OutboxHandlerError("retained_quota_full", `Held-message quota is full. Retire a specific held message to release active quota; no input was written.${named}`);
     }
   }
 
-  /** OF-168: a retained message whose guard binding is not JSON (it names no seat; it counts toward every seat's quota). */
+  /** A retained message whose guard binding names no node counts toward every node's quota. */
   isUnreadableHeld(outboxId: string): boolean {
-    return this.hasDamagedBinding(outboxId, "retained");
+    return this.hasUnassignedBinding(outboxId, "retained");
   }
 
-  private hasDamagedBinding(outboxId: string, state: "retained" | "retired"): boolean {
-    return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_state = ? AND guard_binding IS NOT NULL AND NOT json_valid(guard_binding)`).get(outboxId, state) !== undefined;
+  private hasUnassignedBinding(outboxId: string, state: "retained" | "retired"): boolean {
+    return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_state = ? AND (${HELD_BINDING_NODE_SQL}) IS NULL`).get(outboxId, state) !== undefined;
   }
 
   /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
    *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */
   retire(outboxId: string, actor: string, reason: string): OutboxEntry {
     if (!actor.trim() || !reason.trim()) throw new OutboxHandlerError("retirement_reason_required", "Actor and reason are required.");
-    // OF-168: a retained row whose binding is not JSON is released by this explicit act by id. It is the only way out of the quota it
-    // counts against, and the act needs nothing the binding holds; the reason records that the binding was unreadable.
+    // A held row that cannot name a node is released by this explicit act by id. It is the only way out of the quota it
+    // counts against, and the act needs nothing the binding holds; the reason records which form was unreadable.
     if (this.isUnreadableHeld(outboxId)) {
+      const binding = this.db.prepare("SELECT json_valid(guard_binding) AS valid FROM outbox_entries WHERE outbox_id=?")
+        .get(outboxId) as { valid: number };
+      const suffix = binding.valid === 1 ? "guard_binding did not name a node when retired" : "guard_binding was not readable JSON when retired";
       this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
-        WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, `${reason} [guard_binding was not readable JSON when retired]`, outboxId);
+        WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, `${reason} [${suffix}]`, outboxId);
       return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
     }
     // Retiring it again is the same answer, not a refusal of the row that was just released.
-    if (this.hasDamagedBinding(outboxId, "retired")) return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+    if (this.hasUnassignedBinding(outboxId, "retired")) return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
     const entry = this.getByIdOrThrow(outboxId);
     if (entry.deliveryState === "retired") return entry;
     if (entry.deliveryState !== "retained") throw new OutboxHandlerError("delivery_not_retained", "Only retained messages can be retired.");
@@ -373,12 +381,12 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     // held messages. A damaged binding names no node, so the row is not one of this node's; it is named in `unreadableHeld`
     // (rig-wide) so it is neither hidden nor a 500.
     const total = (this.db.prepare(`SELECT count(*) AS n FROM outbox_entries
-      WHERE delivery_state='retained' AND json_valid(guard_binding) AND json_extract(guard_binding,'$.nodeId')=?`).get(nodeId) as { n: number }).n;
+      WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL})=?`).get(nodeId) as { n: number }).n;
     const rows = this.db.prepare(`SELECT * FROM outbox_entries
-      WHERE delivery_state='retained' AND json_valid(guard_binding) AND json_extract(guard_binding,'$.nodeId')=? ORDER BY ts_dispatched,outbox_id LIMIT ? OFFSET ?`)
+      WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL})=? ORDER BY ts_dispatched,outbox_id LIMIT ? OFFSET ?`)
       .all(nodeId, limit, offset) as OutboxEntryRow[];
     const unreadableHeld = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
-      WHERE delivery_state='retained' AND guard_binding IS NOT NULL AND NOT json_valid(guard_binding) ORDER BY ts_dispatched,outbox_id`).all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+      WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL}) IS NULL ORDER BY ts_dispatched,outbox_id`).all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
     return { items: rows.map(r => this.rowToEntry(r, "mark")), total, limit, offset, truncated: offset + rows.length < total, unreadableHeld };
   }
 
