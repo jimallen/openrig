@@ -51,6 +51,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
   let db: string;
   let rigId: string;
   let codexHome: string;
+  let fixtureNow: number;
 
   beforeAll(async () => {
     core.start();
@@ -59,6 +60,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     codexHome = join(dir, "codex-home");
     mkdirSync(codexHome);
     const now = Date.now();
+    fixtureNow = now;
     const rollout = join(codexHome, "rollout-o9o31.jsonl");
     writeFileSync(rollout, [
       { timestamp: new Date(now - 90_000).toISOString(), type: "event_msg", payload: { type: "task_started" } },
@@ -106,7 +108,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const out = join(dir, `answers-${seat}.json`);
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"), OPENRIG_NO_KERNEL: "1",
-      CODEX_HOME: codexHome, SPS_DB: db, SPS_OUT: out, SPS_SEAT: seat, SPS_RIG: rigId,
+      CODEX_HOME: codexHome, SPS_DB: db, SPS_OUT: out, SPS_SEAT: seat, SPS_RIG: rigId, SPS_FIXED_NOW: String(fixtureNow),
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });

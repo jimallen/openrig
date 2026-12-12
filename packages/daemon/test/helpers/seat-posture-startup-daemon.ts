@@ -8,6 +8,20 @@ const { SPS_DB: db, SPS_OUT: out, SPS_SEAT: seat, SPS_RIG: rigId } = process.env
 if (!db || !out || !seat || !rigId) throw new Error("SPS_DB, SPS_OUT, SPS_SEAT and SPS_RIG are required");
 
 const daemon = await createDaemon({ dbPath: db });
+// Test-only clock for rendering after the real daemon has finished its startup work.
+if (process.env.SPS_FIXED_NOW !== undefined) {
+  const fixed = Number(process.env.SPS_FIXED_NOW);
+  if (!Number.isFinite(fixed)) throw new Error("invalid SPS_FIXED_NOW");
+  const RealDate = Date;
+  globalThis.Date = new Proxy(RealDate, {
+    construct: (target, args, newTarget) => {
+      const value: unknown = Reflect.construct(target, args.length === 0 ? [fixed] : args, newTarget);
+      if (!(value instanceof RealDate)) throw new Error("clock did not construct a Date");
+      return value;
+    },
+    get: (target, property, receiver): unknown => property === "now" ? () => fixed : Reflect.get(target, property, receiver),
+  });
+}
 const viaTransport = await daemon.deps.sessionTransport?.seatPostureFor(seat);
 const list = (await (await daemon.app.request(`/api/rigs/${rigId}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: unknown }>;
 const viaRoute = list.find((n) => n.canonicalSessionName === seat)?.seatPosture ?? null;
