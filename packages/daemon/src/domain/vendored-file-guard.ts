@@ -63,18 +63,35 @@ export const VENDORED_FILE_KIND: GuardedFileKind = {
 export class VendoredFileRefused extends Error {}
 
 /**
+ * Why a bundled file could not be had, in the bundle's own words (workspaces-ca02.5): `missing` (a removed file, a link that leads
+ * nowhere), `inaccessible` (permission denied, or a file the guarded read could not open), or `unresolvable` (any other failure).
+ * Only `missing` and `inaccessible` are recoverable: a declared skill that is missing or inaccessible becomes a warning.
+ */
+export type VendoredFileUnavailableReason = "missing" | "inaccessible" | "unresolvable";
+
+/** Whether bundle create may carry on past a file it could not read: missing or inaccessible, never an unresolvable failure. */
+export function isRecoverableVendoredFailure(reason: VendoredFileUnavailableReason): boolean {
+  return reason === "missing" || reason === "inaccessible";
+}
+
+/**
  * A file that is missing or unreadable (a broken symlink, a removed file, a permission error). NOT a policy
- * refusal: it keeps the errno `code` so the assembler's recovery path (a declared skill that is missing or
- * inaccessible becomes a warning) still sees ENOENT / EACCES, and, as before the guard, it is an ordinary
- * failure (route: 500) when nothing recovers it.
+ * refusal: it carries its {@link VendoredFileUnavailableReason} so the assembler's recovery path (a declared skill that is missing or
+ * inaccessible becomes a warning) can decide, and, as before the guard, it is an ordinary failure (route: 500) when nothing recovers it.
  */
 export class VendoredFileUnavailable extends Error {
-  readonly code: string | undefined;
-  constructor(message: string, code?: string) {
+  readonly reason: VendoredFileUnavailableReason;
+  constructor(message: string, reason: VendoredFileUnavailableReason) {
     super(message);
-    this.code = code;
+    this.reason = reason;
   }
 }
+
+/** Where a bundled file's path really leads, or why it does not: `detail` is the platform's short name for the failure, for the
+ *  message only (the domain never compares it). */
+export type VendoredRealPath =
+  | { kind: "real"; path: string }
+  | { kind: "unavailable"; reason: VendoredFileUnavailableReason; detail: string };
 
 /** A bundled file read through the shared guarded file reader, with the bundled-file wording and cap. The node:fs binding is
  *  adapters/node-guarded-file-reader.ts `checkVendoredFile` (workspaces-yx6). */
@@ -99,11 +116,14 @@ export interface VendoredDirEntry {
 }
 
 /**
- * The vendored file port: the two filesystem operations the contained read needs. Production passes `productionVendoredReadDeps`
+ * The vendored file port: what the contained read needs (where a path leads, in the bundle's words, and the guarded read). Production passes `productionVendoredReadDeps`
  * from adapters/node-guarded-file-reader.ts (workspaces-yx6), whose `check` is the guarded reader.
  */
 export interface VendoredReadDeps {
+  /** Where a path really leads; throws as realpath does (the tree walk's and author bundle's own checks). */
   realpath(path: string): string;
+  /** Where a bundled file's path really leads, answered in the bundle's words: what the contained read decides on. */
+  resolve(path: string): VendoredRealPath;
   check(requested: string, resolvedPath: string): GuardedFileCheck;
 }
 
@@ -120,7 +140,7 @@ export interface VendoredTreeDeps extends VendoredReadDeps {
  * stay inside (null when only the guard applies, e.g. a docs file whose rig-root containment is checked by the
  * caller). The real location is checked BEFORE the read, so an outside file is never opened, and again on the
  * path the guarded read actually opened, which covers a link retargeted between the two. Throws
- * {@link VendoredFileRefused} for a policy refusal, {@link VendoredFileUnavailable} (code ENOENT / EACCES) for a missing or unreadable file.
+ * {@link VendoredFileRefused} for a policy refusal, {@link VendoredFileUnavailable} (missing / inaccessible / unresolvable) for a file it could not read.
  */
 export function readContainedVendoredFile(deps: VendoredReadDeps, realRoot: string | null, requested: string, path: string): Uint8Array {
   return readContainedVendoredFileWithMode(deps, realRoot, requested, path).bytes;
@@ -128,18 +148,18 @@ export function readContainedVendoredFile(deps: VendoredReadDeps, realRoot: stri
 
 /** {@link readContainedVendoredFile} that also returns the permission bits of the file that was read. */
 export function readContainedVendoredFileWithMode(deps: VendoredReadDeps, realRoot: string | null, requested: string, path: string): { bytes: Uint8Array; mode: number } {
-  let real: string;
-  try { real = deps.realpath(path); } catch (error) {
-    const code = (error as { code?: string })?.code;
-    throw new VendoredFileUnavailable(`bundled file "${requested}" could not be resolved (${code ?? "unreadable"}); a broken symlink or a removed file`, code);
+  const resolved = deps.resolve(path);
+  if (resolved.kind === "unavailable") {
+    throw new VendoredFileUnavailable(`bundled file "${requested}" could not be resolved (${resolved.detail}); a broken symlink or a removed file`, resolved.reason);
   }
+  const real = resolved.path;
   if (realRoot !== null && !isInsideRoot(realRoot, real)) {
     throw new VendoredFileRefused(`bundled file "${requested}" resolves to ${real}, outside its folder ${realRoot}, through a symlink; copy the file into the folder to bundle it`);
   }
   const checked = deps.check(requested, path);
   if (!checked.ok) {
     if (checked.reason === "not_found" || checked.reason === "unreadable") {
-      throw new VendoredFileUnavailable(checked.message, checked.reason === "not_found" ? "ENOENT" : "EACCES");
+      throw new VendoredFileUnavailable(checked.message, checked.reason === "not_found" ? "missing" : "inaccessible");
     }
     throw new VendoredFileRefused(checked.message);
   }

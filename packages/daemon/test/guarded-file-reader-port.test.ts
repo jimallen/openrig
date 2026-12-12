@@ -193,6 +193,7 @@ function fakeTree(spec: { dirs: Record<string, VendoredDirEntry[]>; dirLinks?: R
     readDir: (p) => { listed.push(p); const e = spec.dirs[p]; if (!e) throw Object.assign(new Error(`ENOENT ${p}`), { code: "ENOENT" }); return [...e]; },
     isDirectory: (p) => p in (spec.dirLinks ?? {}),
     realpath: (p) => spec.dirLinks?.[p] ?? p,
+    resolve: (p) => ({ kind: "real", path: spec.dirLinks?.[p] ?? p }),
     check: (requested, resolved) => {
       checked.push(resolved);
       const content = spec.files?.[resolved];

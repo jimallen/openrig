@@ -6,6 +6,7 @@ import type { IntegrityFsOps } from "../domain/bundle/bundle-integrity.js";
 import type { BundleFsOps } from "../domain/bundle/bundle-io.js";
 import type { FsOps } from "../domain/bundle/package-resolver.js";
 import type { PodAssemblerFsOps } from "../domain/pod-bundle-assembler.js";
+import { vendoredFileModeOf, vendoredRealPathOf, vendoredUnavailableReasonOf } from "./node-vendored-read-answers.js";
 import type { PathJudgeIo } from "../domain/provider/codex/codex-mcp-servers.js";
 import { VendoredFileRefused } from "../domain/vendored-file-guard.js";
 import { deployedAgentsReleaseRoot } from "./agents-release-root.js";
@@ -70,20 +71,21 @@ export function createNodePodAssemblerFsOps(pathJudgeIo: PathJudgeIo | undefined
     readFileBuffer: (p) => fs.readFileSync(p),
     readCultureFile: (requested, resolved) => checkCultureFile(requested, resolved),
     readVendoredFile: (requested, resolved) => checkVendoredFile(requested, resolved),
-    fileMode: (p) => fs.statSync(p).mode & 0o777,
+    resolveVendoredPath: (p) => vendoredRealPathOf(() => fs.realpathSync(p)),
+    fileMode: (p) => vendoredFileModeOf(() => fs.statSync(p).mode & 0o777),
     writeFile: (p, c, mode) => {
       fs.writeFileSync(p, c);
       if (mode !== undefined) fs.chmodSync(p, mode);
     },
     exists: (p) => fs.existsSync(p),
-    listFiles: (dir, onReadError) => {
+    listFiles: (dir, onUnreadable) => {
       const files: string[] = [];
       const walk = (directory: string, prefix: string): void => {
         let entries: fs.Dirent[];
         try {
           entries = fs.readdirSync(directory, { withFileTypes: true });
         } catch (error) {
-          if (onReadError?.(directory, error)) return;
+          if (onUnreadable?.(directory, vendoredUnavailableReasonOf(error))) return;
           throw error;
         }
         for (const entry of entries) {

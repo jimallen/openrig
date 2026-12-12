@@ -6,7 +6,15 @@ import { assertShippableSubstance, resolveAgentRef, type AgentResolverFsOps } fr
 import { serializePodBundleManifest, type PodBundleManifest, type PodBundleAgentEntry, type PodBundleAgentImportEntry, type BundleProvenance, type BundleCompatibility } from "./bundle/bundle-types.js";
 import type { StartupBlock } from "./startup-block.js";
 import type { CultureFileCheck, GuardedFileCheck } from "./culture-file-guard.js";
-import { readContainedVendoredFile, VendoredTreeBudget, type VendoredReadDeps } from "./vendored-file-guard.js";
+import {
+  isRecoverableVendoredFailure, readContainedVendoredFile, VendoredFileUnavailable, VendoredTreeBudget,
+  type VendoredFileUnavailableReason, type VendoredReadDeps, type VendoredRealPath,
+} from "./vendored-file-guard.js";
+
+/** A source file's permission bits, or why they could not be read (workspaces-ca02.5): the bundle's words, mapped at the edge. */
+export type VendoredFileMode =
+  | { kind: "mode"; mode: number }
+  | { kind: "unavailable"; reason: VendoredFileUnavailableReason; message: string };
 
 /** The culture-file guard refused the spec's culture file. A caller-correctable input error (route: 400). */
 export class CultureFileRefused extends Error {}
@@ -29,15 +37,19 @@ export interface PodAssemblerFsOps extends AgentResolverFsOps {
    * filesystem may omit it; the assembler then falls back to `readFileBuffer`.)
    */
   readVendoredFile(requested: string, resolvedPath: string): GuardedFileCheck;
+  /** Where a bundled file's path really leads, in the bundle's words: the contained read's `resolve` (vendored-file-guard.ts). */
+  resolveVendoredPath(path: string): VendoredRealPath;
   realpath(path: string): string;
   /** Required: bundle create must read each persona's agent.yaml through the guard (see agent-ref-guard.ts). */
   readPersonaFile(path: string): string;
   mkdirp(path: string): void;
   /** Source permission bits, used to preserve executable bundle assets. */
-  fileMode?(path: string): number;
+  fileMode?(path: string): VendoredFileMode;
   writeFile(path: string, content: string | Uint8Array, mode?: number): void;
   copyDir(src: string, dest: string): void;
-  listFiles(dirPath: string, onReadError?: (path: string, error: unknown) => boolean): string[];
+  /** Every file under a folder (links not followed). A folder it cannot list is answered to `onUnreadable` with the reason; it
+   *  is skipped when that returns true and thrown as the platform raised it otherwise. */
+  listFiles(dirPath: string, onUnreadable?: (path: string, reason: VendoredFileUnavailableReason) => boolean): string[];
 }
 
 export interface PodAssembleOptions {
@@ -161,8 +173,8 @@ export class PodBundleAssembler {
           })),
         );
         for (const skill of declaredSkills) if (!this.fs.exists(skill.path)) unresolvedSkills.add(skill.warning);
-        const onReadError = (path: string, error: unknown): boolean => {
-          if (!["ENOENT", "EACCES", "EPERM"].includes((error as { code?: string })?.code ?? "")) return false;
+        const onUnreadable = (path: string, reason: VendoredFileUnavailableReason): boolean => {
+          if (!isRecoverableVendoredFailure(reason)) return false;
           const affected = declaredSkills.filter(skill => path === skill.path || path.startsWith(skill.path + nodePath.sep));
           for (const skill of affected) unresolvedSkills.add(skill.warning);
           return affected.length > 0;
@@ -174,7 +186,7 @@ export class PodBundleAssembler {
 
         if (resolvedAgentPaths.has(result.resolved.sourcePath)) continue;
         resolvedAgentPaths.add(result.resolved.sourcePath);
-        this.vendorDirectory(result.resolved.sourcePath, nodePath.join(opts.outputDir, agentVendorPath), collectedFiles, agentVendorPath, onReadError);
+        this.vendorDirectory(result.resolved.sourcePath, nodePath.join(opts.outputDir, agentVendorPath), collectedFiles, agentVendorPath, onUnreadable);
 
         // Collect import entries — always record provenance, only vendor once
         const importEntries: PodBundleAgentImportEntry[] = [];
@@ -184,7 +196,7 @@ export class PodBundleAssembler {
           // Vendor files only once (dedup by path), but always record importEntry
           if (!resolvedAgentPaths.has(imp.sourcePath)) {
             resolvedAgentPaths.add(imp.sourcePath);
-            this.vendorDirectory(imp.sourcePath, nodePath.join(opts.outputDir, importVendorPath), collectedFiles, importVendorPath, onReadError);
+            this.vendorDirectory(imp.sourcePath, nodePath.join(opts.outputDir, importVendorPath), collectedFiles, importVendorPath, onUnreadable);
           }
 
           importEntries.push({
@@ -289,7 +301,7 @@ export class PodBundleAssembler {
     } else {
       content = this.fs.readFileBuffer(realPath);
     }
-    const sourceMode = this.fs.fileMode?.(realPath);
+    const sourceMode = this.sourceMode(realPath);
     const mode = sourceMode === undefined ? undefined : sourceMode | 0o600;
     assertShippableSubstance([{ path: relPath, bytes: content }]);
     this.fs.mkdirp(nodePath.dirname(nodePath.join(outputDir, relPath)));
@@ -305,11 +317,22 @@ export class PodBundleAssembler {
   }
 
   private vendoredReadDeps(): VendoredReadDeps {
-    return { realpath: (p) => this.fs.realpath(p), check: (requested, resolved) => this.fs.readVendoredFile(requested, resolved) };
+    return {
+      realpath: (p) => this.fs.realpath(p),
+      resolve: (p) => this.fs.resolveVendoredPath(p),
+      check: (requested, resolved) => this.fs.readVendoredFile(requested, resolved),
+    };
   }
 
-  private vendorDirectory(srcDir: string, destDir: string, collected: string[], relPrefix: string, onReadError?: (path: string, error: unknown) => boolean): void {
-    const files = this.fs.listFiles(srcDir, onReadError);
+  /** A source file's permission bits; a file whose bits cannot be read is unavailable, with the platform's message. */
+  private sourceMode(path: string): number | undefined {
+    const answer = this.fs.fileMode?.(path);
+    if (answer === undefined || answer.kind === "mode") return answer?.mode;
+    throw new VendoredFileUnavailable(answer.message, answer.reason);
+  }
+
+  private vendorDirectory(srcDir: string, destDir: string, collected: string[], relPrefix: string, onUnreadable?: (path: string, reason: VendoredFileUnavailableReason) => boolean): void {
+    const files = this.fs.listFiles(srcDir, onUnreadable);
     const sources: Array<{ file: string; content: Uint8Array; mode: number | undefined }> = [];
     // listFiles does not follow symlinks (a link to a directory is listed as one entry and refused below), but
     // reading a listed entry does, so every read is held to the folder's REAL root and the guarded reader.
@@ -323,9 +346,10 @@ export class PodBundleAssembler {
           ? readContainedVendoredFile(deps, realRoot, nodePath.join(relPrefix, file), sourcePath)
           : this.fs.readFileBuffer(sourcePath);
         budget.take(content.byteLength);
-        sources.push({ file, content, mode: this.fs.fileMode?.(sourcePath) });
+        sources.push({ file, content, mode: this.sourceMode(sourcePath) });
       } catch (error) {
-        if (!onReadError?.(sourcePath, error)) throw error;
+        // Only a file the bundle could not have (missing, inaccessible) is recoverable; a refusal or any other failure is thrown.
+        if (!(error instanceof VendoredFileUnavailable) || !onUnreadable?.(sourcePath, error.reason)) throw error;
       }
     }
     assertShippableSubstance(sources.map(({ file, content }) => ({

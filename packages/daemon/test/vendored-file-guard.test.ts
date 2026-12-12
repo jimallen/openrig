@@ -10,6 +10,7 @@ import {
   isInsideRoot, readContainedVendoredFile, type VendoredReadDeps,
 } from "../src/domain/vendored-file-guard.js";
 import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
+import { vendoredRealPathOf } from "../src/adapters/node-vendored-read-answers.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
@@ -29,7 +30,7 @@ describe("isInsideRoot", () => {
 
 describe("readContainedVendoredFile", () => {
   const ok = (realPath: string, text = "x") => ({ ok: true as const, realPath, bytes: text.length, content: text, raw: Buffer.from(text), mode: 0o644 });
-  const deps = (over: Partial<VendoredReadDeps>): VendoredReadDeps => ({ realpath: p => p, check: (_r, p) => ok(p), ...over });
+  const deps = (over: Partial<VendoredReadDeps>): VendoredReadDeps => ({ realpath: p => p, resolve: p => ({ kind: "real", path: p }), check: (_r, p) => ok(p), ...over });
 
   it("returns the guarded bytes for a file inside the root", () => {
     expect(Buffer.from(readContainedVendoredFile(deps({}), "/root", "a", "/root/a")).toString()).toBe("x");
@@ -37,7 +38,7 @@ describe("readContainedVendoredFile", () => {
 
   it("refuses BEFORE reading when the real path is outside the root (the outside file is never opened)", () => {
     let opened = false;
-    const d = deps({ realpath: () => "/outside/f", check: () => { opened = true; return ok("/outside/f"); } });
+    const d = deps({ resolve: () => ({ kind: "real", path: "/outside/f" }), check: () => { opened = true; return ok("/outside/f"); } });
     expect(() => readContainedVendoredFile(d, "/root", "a", "/root/a")).toThrow(/outside its folder \/root/);
     expect(opened).toBe(false);
   });
@@ -48,25 +49,26 @@ describe("readContainedVendoredFile", () => {
   });
 
   it("with no root only the guard applies", () => {
-    expect(Buffer.from(readContainedVendoredFile(deps({ realpath: () => "/anywhere" }), null, "a", "/x/a")).toString()).toBe("x");
+    expect(Buffer.from(readContainedVendoredFile(deps({ resolve: () => ({ kind: "real", path: "/anywhere" }) }), null, "a", "/x/a")).toString()).toBe("x");
   });
 
-  it("maps an unresolvable path to a VendoredFileUnavailable (NOT a policy refusal) carrying the errno code", () => {
-    const d = deps({ realpath: () => { throw Object.assign(new Error("nope"), { code: "ENOENT" }); } });
+  it("maps an unresolvable path to a VendoredFileUnavailable (NOT a policy refusal) carrying the answer's reason", () => {
+    const d = deps({ resolve: () => ({ kind: "unavailable", reason: "missing", detail: "ENOENT" }) });
     try { readContainedVendoredFile(d, "/root", "a", "/root/a"); throw new Error("did not throw"); } catch (error) {
       expect(error).toBeInstanceOf(VendoredFileUnavailable);
       expect(error).not.toBeInstanceOf(VendoredFileRefused);
-      expect((error as VendoredFileUnavailable).code).toBe("ENOENT");
+      expect((error as VendoredFileUnavailable).reason).toBe("missing");
+      expect((error as VendoredFileUnavailable).message).toBe('bundled file "a" could not be resolved (ENOENT); a broken symlink or a removed file');
     }
   });
 
-  it.each([["not_found", "ENOENT"], ["unreadable", "EACCES"]] as const)("a %s result from the guard becomes VendoredFileUnavailable with code %s", (reason, code) => {
+  it.each([["not_found", "missing"], ["unreadable", "inaccessible"]] as const)("a %s result from the guard becomes VendoredFileUnavailable, %s", (reason, unavailable) => {
     const d = deps({ check: () => ({ ok: false as const, reason, message: `unavailable ${reason}` }) });
     try { readContainedVendoredFile(d, "/root", "a", "/root/a"); throw new Error("did not throw"); } catch (error) {
       expect(error).toBeInstanceOf(VendoredFileUnavailable);
       expect(error).not.toBeInstanceOf(VendoredFileRefused);
       expect((error as VendoredFileUnavailable).message).toBe(`unavailable ${reason}`);
-      expect((error as VendoredFileUnavailable).code).toBe(code);
+      expect((error as VendoredFileUnavailable).reason).toBe(unavailable);
     }
   });
 
@@ -108,7 +110,7 @@ describe("assembler seam over a real filesystem", () => {
   const fsOps = (withSeam: boolean) => stubOf<PodAssemblerFsOps>({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p: string) => fs.readFileSync(p),
-    ...(withSeam ? { readVendoredFile: (r: string, p: string) => checkVendoredFile(r, p) } : {}),
+    ...(withSeam ? { readVendoredFile: (r: string, p: string) => checkVendoredFile(r, p), resolveVendoredPath: (p: string) => vendoredRealPathOf(() => fs.realpathSync(p)) } : {}),
     realpath: (p: string) => fs.realpathSync(p),
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },

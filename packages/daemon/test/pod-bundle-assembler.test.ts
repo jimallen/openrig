@@ -29,7 +29,7 @@ function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string
       const v = read(p);
       return typeof v === "string" ? Buffer.from(v, "utf8") : v;
     },
-    fileMode: (p: string) => modes[p] ?? 0o644,
+    fileMode: (p: string) => ({ kind: "mode" as const, mode: modes[p] ?? 0o644 }),
     realpath: (p: string) => nodePath.resolve(p),
     exists: (p: string) => p in files || p in written,
     mkdirp: (p: string) => { dirs.add(p); },

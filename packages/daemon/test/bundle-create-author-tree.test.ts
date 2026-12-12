@@ -341,6 +341,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
 
     const memDeps: VendoredTreeDeps = {
       realpath: (p) => symlinks.get(p) ?? p,
+      resolve: (p) => ({ kind: "real", path: symlinks.get(p) ?? p }),
       isDirectory: (p) => dirs.has(p),
       readDir: (p) => {
         const prefix = p.endsWith("/") ? p : `${p}/`;

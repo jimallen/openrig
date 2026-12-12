@@ -15,6 +15,7 @@ import { PERSONA_FILE_KIND, readPersonaFileWith } from "../domain/agent-ref-guar
 import { readSpecSourceWith, specSourceRefused, type SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
 import { readResultOf } from "./node-file-io.js";
 import type { GuardedRigSpecFsOps } from "../domain/agent-resolver.js";
+import { vendoredRealPathOf } from "./node-vendored-read-answers.js";
 
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
 export const nodeGuardedReadOps: GuardedReadOps = guardedReadOpsFrom(fs);
@@ -70,6 +71,7 @@ function direntKind(entry: fs.Dirent): VendoredDirEntry["kind"] {
 /** The vendored file and tree ports over node:fs: what bundle create reads a persona, docs, skill or project folder through. */
 export const productionVendoredReadDeps: VendoredTreeDeps = {
   realpath: (p) => fs.realpathSync(p),
+  resolve: (p) => vendoredRealPathOf(() => fs.realpathSync(p)),
   check: (requested, resolved) => checkVendoredFile(requested, resolved),
   readDir: (p) => fs.readdirSync(p, { withFileTypes: true }).map((entry) => ({ name: entry.name, kind: direntKind(entry) })),
   isDirectory: (p) => fs.statSync(p).isDirectory(),

@@ -4,6 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
+import { vendoredFileModeOf, vendoredRealPathOf } from "../src/adapters/node-vendored-read-answers.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 
 // Root bypasses POSIX write checks; Windows does not implement these mode bits.
@@ -45,9 +46,10 @@ edges: []
     const fsOps: PodAssemblerFsOps = {
       ...guardedAgentRefFsOps,
       readVendoredFile: (requested, resolved) => checkVendoredFile(requested, resolved),
+      resolveVendoredPath: file => vendoredRealPathOf(() => fs.realpathSync(file)),
       readFile: file => fs.readFileSync(file, "utf8"),
       readFileBuffer: file => fs.readFileSync(file),
-      fileMode: file => fs.statSync(file).mode & 0o777,
+      fileMode: file => vendoredFileModeOf(() => fs.statSync(file).mode & 0o777),
       realpath: file => fs.realpathSync(file),
       exists: file => fs.existsSync(file),
       mkdirp: dir => { fs.mkdirSync(dir, { recursive: true }); },
