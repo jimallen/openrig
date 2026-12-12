@@ -23,7 +23,7 @@ import {
   stripComposerPromptGlyph,
 } from "./composer-prompts.js";
 export { inspectStartupStagedText } from "./startup-submission-evidence.js";
-import { WAKE_INTENT_PREFIX, type DeliveryCustody, type OutboxCustody, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
+import { OutboxHandlerError, WAKE_INTENT_PREFIX, type DeliveryCustody, type OutboxCustody, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
 import type { OutboxPorts } from "./outbox-ports.js";
 import { mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
@@ -48,7 +48,8 @@ import type { EventBus } from "./event-bus.js";
 import type { BindingAttachmentType } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON, type RunnerSendReadinessSource, type RuntimePaneComposerParsers } from "./runtime-adapter.js";
-import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
+import { DeliveryGuardError, type GuardTarget, type SeatDeliveryGuard } from "./seat-delivery-guard.js";
+import { UnreadableRowError } from "./unreadable-row.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, renderShortStamp, renderToLine, type EnvelopeScope } from "../lib/pane-envelope.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { formatNonSeatSender } from "./seat-messaging/non-seat-sender.js";
@@ -1341,6 +1342,10 @@ interface SessionTransportDeps {
    *  The transport asks only a runtime the source declares, and believes an answer only while the pane's
    *  foreground is observed and is not a shell. */
   runnerSendReadiness?: RunnerSendReadinessSource;
+  /** workspaces-ca02.9: the store's own code for a failure it raised (SQLITE_BUSY ...), named by the store's adapter; null for
+   *  anything else. A send refused by a throw before delivery shows it as the reason, and nothing in the domain compares it.
+   *  The SQLite composition (composeSessionTransport) wires it. Absent: a store failure is guard_unavailable. */
+  storeFailureCode?: ((error: unknown) => string | null) | undefined;
   /** Runtime-dispatched framed composer parser port wired in startup.ts via `paneComposerParsersFromAdapters(runtimeAdapterMap)`. */
   paneComposerParsers?: RuntimePaneComposerParsers;
   /** hc cutover: delivery to seats whose binding is `hc`. Absent = the tmux-shaped calls, as before the switch; tmux
@@ -1466,6 +1471,7 @@ export class SessionTransport {
   private listProcesses: NativeProcessLister | undefined;
   private readonly seatHistory: SeatHistory | undefined;
   private runnerSendReadiness?: SessionTransportDeps["runnerSendReadiness"];
+  private readonly storeFailureCode: SessionTransportDeps["storeFailureCode"];
   private paneComposerParsers: RuntimePaneComposerParsers | undefined;
   private hcDelivery: HcSeatDelivery | undefined;
   private seatTerminalStatus: SeatTerminalStatusReader | undefined;
@@ -1499,6 +1505,7 @@ export class SessionTransport {
     this.captureObserver = deps.captureObserver;
     this.listProcesses = deps.listProcesses;
     this.runnerSendReadiness = deps.runnerSendReadiness;
+    this.storeFailureCode = deps.storeFailureCode;
     this.paneComposerParsers = deps.paneComposerParsers;
     this.hcDelivery = deps.hcDelivery;
     this.seatTerminalStatus = deps.seatTerminalStatus;
@@ -2262,8 +2269,18 @@ export class SessionTransport {
       if (deliveryStarted || nativeWritePossible) {
         return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery target became unavailable after the attempt began; input may have landed." };
       }
-      return { ok: false, sessionName, sent: false, reason: (error as { code?: string }).code ?? "guard_unavailable", error: (error as Error).message };
+      return { ok: false, sessionName, sent: false, reason: this.refusalReasonOf(error), error: (error as Error).message };
     }
+  }
+
+  /** workspaces-ca02.9: the reason a send refuses with when something threw before delivery began. The domain's own refusals
+   *  keep their code (the guard's, the outbox's, a damaged saved row's); a failure the store raised shows the code its adapter
+   *  names; anything else is guard_unavailable, the refusal this path already gave an error with no code. */
+  private refusalReasonOf(error: unknown): string {
+    if (error instanceof DeliveryGuardError) return error.code;
+    if (error instanceof OutboxHandlerError) return error.code;
+    if (error instanceof UnreadableRowError) return error.code;
+    return this.storeFailureCode?.(error) ?? "guard_unavailable";
   }
 
   /**

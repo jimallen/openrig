@@ -1,8 +1,15 @@
+import Database from "better-sqlite3";
 import { SessionTransport } from "../domain/session-transport.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 type SessionTransportEdgeDeps = Omit<ConstructorParameters<typeof SessionTransport>[0], "rigRepo">;
+
+/** workspaces-ca02.9: the store's own code for a failure better-sqlite3 raised (SQLITE_BUSY ...); null for anything else. The
+ *  transport shows it as a refusal reason and never compares it. */
+export function sqliteStoreFailureCode(error: unknown): string | null {
+  return error instanceof Database.SqliteError ? error.code : null;
+}
 
 /** Guard each transport collaborator in its original refusal order at the SQLite composition edge. */
 export function composeSessionTransport(rig: ComposedRigRepository, deps: SessionTransportEdgeDeps): SessionTransport {
@@ -23,5 +30,6 @@ export function composeSessionTransport(rig: ComposedRigRepository, deps: Sessio
     listProcesses: deps.listProcesses,
     seatHistory: deps.seatHistory,
     seatInventoryFacts: deps.seatInventoryFacts,
+    storeFailureCode: sqliteStoreFailureCode,
   });
 }

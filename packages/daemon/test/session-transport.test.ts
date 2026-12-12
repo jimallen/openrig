@@ -9,7 +9,12 @@ import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspectStartupStagedText, probeSessionActivity, promptTextIsFaint, SessionTransport } from "../src/domain/session-transport.js";
-import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { DeliveryGuardError, SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import SqliteDatabase from "better-sqlite3";
+import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
+import { UnreadableRowError } from "../src/domain/unreadable-row.js";
+import { composeSessionTransport, sqliteStoreFailureCode } from "../src/adapters/sqlite-session-transport-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -549,6 +554,7 @@ describe("SessionTransport", () => {
     sleep?: (ms: number) => Promise<void>;
     waitForIdlePollMs?: number;
     now?: () => Date;
+    storeFailureCode?: (error: unknown) => string | null;
   }) {
     return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
@@ -2790,6 +2796,62 @@ describe("SessionTransport", () => {
     expect(result.ok).toBe(false);
     expect(result.reason).toBe("guard_unavailable");
     expect(sendTextSpy).not.toHaveBeenCalled();
+  });
+
+  // workspaces-ca02.9: a throw before delivery refuses with a reason in the domain's words. The domain's own refusals keep
+  // their code; a failure the store raised shows the code its adapter names; anything else is guard_unavailable.
+  describe("workspaces-ca02.9: the reason a throw before delivery refuses with", () => {
+    async function refusedBy(thrown: Error, build?: (tmux: TmuxAdapter, sleep: (ms: number) => Promise<void>) => SessionTransport) {
+      seedCanonicalRig();
+      let sleeps = 0;
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const localTmux = mockTmux({
+        capturePaneContent: () => Promise.resolve(BUSY_PANE),
+        get sendMessage() { return senderAlias(this, "sendText"); },
+        sendText: sendTextSpy,
+      });
+      attachGuard(localTmux);
+      const sleep = () => { sleeps++; if (sleeps === 2) return Promise.reject(thrown); return Promise.resolve(); };
+      const localTransport = build ? build(localTmux, sleep) : createTransport(localTmux, { sleep, waitForIdlePollMs: 1 });
+      const result = await localTransport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 1000 });
+      expect(sendTextSpy).not.toHaveBeenCalled();
+      expect({ ok: result.ok, sent: result.sent }).toEqual({ ok: false, sent: false });
+      return result;
+    }
+
+    it("an error that is neither the domain's nor the store's is guard_unavailable, whatever code it carries", async () => {
+      const result = await refusedBy(Object.assign(new Error("the platform said no"), { code: "ENOENT" }));
+      expect({ reason: result.reason, error: result.error }).toEqual({ reason: "guard_unavailable", error: "the platform said no" });
+    });
+
+    it.each([
+      ["the delivery guard's", new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written."), "guard_target_changed"],
+      ["the outbox's", new OutboxHandlerError("retained_quota_full", "The seat holds too many retained messages."), "retained_quota_full"],
+      ["a damaged saved row's", new UnreadableRowError("outbox_entries", "wake-1", ["tags"]), "saved_row_unreadable"],
+    ])("%s refusal keeps its own code", async (_owner, thrown, reason) => {
+      const result = await refusedBy(thrown);
+      expect({ reason: result.reason, error: result.error }).toEqual({ reason, error: thrown.message });
+    });
+
+    it("a store failure shows the code the store's adapter names", async () => {
+      const result = await refusedBy(new SqliteDatabase.SqliteError("database is locked", "SQLITE_BUSY"),
+        (tmux, sleep) => createTransport(tmux, { sleep, waitForIdlePollMs: 1, storeFailureCode: sqliteStoreFailureCode }));
+      expect({ reason: result.reason, error: result.error }).toEqual({ reason: "SQLITE_BUSY", error: "database is locked" });
+    });
+
+    it("a store failure with no store adapter is guard_unavailable", async () => {
+      const result = await refusedBy(new SqliteDatabase.SqliteError("database is locked", "SQLITE_BUSY"));
+      expect(result.reason).toBe("guard_unavailable");
+    });
+
+    it("the SQLite composition wires the store's adapter", async () => {
+      const result = await refusedBy(new SqliteDatabase.SqliteError("database is locked", "SQLITE_BUSY"), (tmux, sleep) => composeSessionTransport(composeRigRepository(db), {
+        seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+        host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, sleep, waitForIdlePollMs: 1,
+        seatHistory: new SqliteSeatHistoryFacts(db),
+      }));
+      expect(result.reason).toBe("SQLITE_BUSY");
+    });
   });
 
   it("#1084: idle at a dead budget still sends via one unraced observation", async () => {
