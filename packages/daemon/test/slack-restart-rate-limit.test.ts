@@ -28,7 +28,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
-const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Restart race?", body: "One decision that must post exactly once across a restart inside its rate-limit wait.", nudge: false };
+const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", evidenceRef: "packages/daemon/test/slack-restart-rate-limit.test.ts", summary: "Restart race?", body: "One decision that must post exactly once across a restart inside its rate-limit wait.", nudge: false };
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 const isPost = (url: string | URL) => String(url).endsWith("chat.postMessage");
 

@@ -109,7 +109,7 @@ describe("#192 channel map through the real Slack wire", () => {
     return posts.at(-1)!;
   }
   const ask = (sourceSession: string, extra: Record<string, unknown> = {}) =>
-    repo.create({ sourceSession, destinationSession: human, summary: "Merge it?", body: "Approve or hold?", nudge: false, ...extra });
+    repo.create({ sourceSession, destinationSession: human, summary: "Merge it?", evidenceRef: "packages/daemon/test/slack-channel-map-wire.test.ts", body: "Approve or hold?", nudge: false, ...extra });
 
   it("passes its injected local attachment reader through the real wire to upload", async () => {
     const secrets = join(home, "fake.env");

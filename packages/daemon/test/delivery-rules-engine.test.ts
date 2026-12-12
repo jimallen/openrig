@@ -811,6 +811,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
       sourceSession: "orch-lead@v-openrig-build",
       destinationSession: "human-founder@external",
       body: "escalation",
+      summary: "Review the escalation", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts",
       nudge: false,
     });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
@@ -1050,6 +1051,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
         sourceSession: "orch-lead@v-openrig-build",
         destinationSession: "human-founder@external",
         body: "deferred escalation",
+        summary: "Review the deferred escalation", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts",
         nudge: false,
       });
       const buildFire = (mod as { buildDeferralFirePayload: (row: QueueItem, notificationKey: string) => Record<string, unknown> }).buildDeferralFirePayload;
@@ -1183,7 +1185,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const mod = await deferralPolicyModule();
     expect(mod).not.toBeNull();
     const jobs = new WatchdogJobsRepository(db);
-    const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", nudge: false });
+    const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
     const armed = arm({ jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
     const fire = (mod as { fireDeliveryDeferralIfDue: (deps: unknown) => Promise<{ fired: boolean }> }).fireDeliveryDeferralIfDue;
@@ -1219,7 +1221,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const mod = await deferralPolicyModule();
     expect(mod).not.toBeNull();
     const jobs = new WatchdogJobsRepository(db);
-    const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", nudge: false });
+    const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
     const arm = (mod as { armDeliveryDeferral: (deps: unknown) => { jobId: string } }).armDeliveryDeferral;
     const armed = arm({ jobsRepo: jobs, queueRepo: repo, qitemId: row.qitemId, entityId: "human-founder", minutes: 30, notificationKey: `${row.qitemId}:ep1` });
     const fire = (mod as { fireDeliveryDeferralIfDue: (deps: unknown) => Promise<{ fired: boolean }> }).fireDeliveryDeferralIfDue;
@@ -1260,7 +1262,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const wire = realWire({ deliveryClass: "A", availability: "available" }, posts);
     try {
       wire.startServices?.();
-      const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", nudge: false });
+      const row = await repo.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "x", summary: "Review the delivery decision", evidenceRef: "packages/daemon/test/delivery-rules-engine.test.ts", nudge: false });
       const key = `${row.qitemId}:episode-1`;
       repo.update({
         qitemId: row.qitemId, actorSession: "daemon@kernel",

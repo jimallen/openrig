@@ -42,7 +42,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
   const latestKey = (id: QitemId) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(id)!.transitionId}`;
   async function askHuman() {
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "human-founder@external", body: "decide?",
-      summary: "decision", priority: "routine", humanIntent: "decision" });
+      summary: "decision", evidenceRef: "packages/daemon/test/delivery-outcome-resolved.test.ts", priority: "routine", humanIntent: "decision" });
     const id = item.qitemId;
     expect(repo.transitionLog.latestOwnerNotificationForQitem(id)?.ownerNotificationKind).toBe("human-required");
     return id;
@@ -99,7 +99,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "dev@rig", body: "build it",
       summary: "work", priority: "routine" });
     const id = item.qitemId;
-    repo.update({ qitemId: id, actorSession: "dev@rig", state: "blocked", blockedOn: "human-founder@external",
+    repo.update({ qitemId: id, actorSession: "dev@rig", state: "blocked", blockedOn: "human-founder@external", summary: "Choose how to proceed", evidenceRef: "packages/daemon/test/delivery-outcome-resolved.test.ts",
       transitionNote: "needs the owner" });
     expect(repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))?.ownerNotificationKind).toBe("human-required");
     posted(id, latestKey(id));
