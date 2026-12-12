@@ -10,6 +10,7 @@
 import type { Instant } from "../time-values.js";
 import { isTerminalState, type QueueItem, type QueueRepository } from "../queue-repository.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
+import { isHumanSeatSessionRef } from "../session-name.js";
 import type { QitemId } from "../qitem-id.js";
 import type { MissionControlActionRecordInput, MissionControlVerb } from "./mission-control-action-log.js";
 
@@ -29,6 +30,10 @@ export interface MissionControlActionInput {
   annotation?: string | undefined;
   /** Required for `hold` and `drop`; optional advisory text otherwise. */
   reason?: string | undefined;
+  /** workspaces-h5yos.3: for `route`/`handoff`/`hold` to a human-class session, what the human is asked (else the source's own;
+   *  never derived) and where the evidence is (else the source's own, else `rig queue show <source>`). */
+  summary?: string | undefined;
+  evidenceRef?: string | undefined;
   /** OPR.0.4.4.19 FR-7 — required for `resolve`: the human's non-empty
    *  decision text. Lands durably in queue_transitions.transition_note. */
   decision?: string | undefined;
@@ -126,6 +131,8 @@ export function decideClosure(facts: {
   const evaluatedAt = facts.evaluatedAt;
   const closure = verbToClosure(input);
   if (!closure.ok) return closure;
+  const fields = humanFacingFields(input, source);
+  if (!fields.ok) return fields;
   const beforeSnapshot = snapshotQitem(source);
   const successor = (input.verb === "route" || input.verb === "handoff") && input.destinationSession
     ? {
@@ -135,8 +142,8 @@ export function decideClosure(facts: {
           body: input.body ?? source.body,
           priority: source.priority,
           tier: source.tier ?? undefined,
-          summary: source.summary,
-          evidenceRef: source.evidenceRef,
+          summary: fields.summary,
+          evidenceRef: fields.evidenceRef,
           tags: source.tags ? [...source.tags, `mission-control:${input.verb}`] : [`mission-control:${input.verb}`],
           chainOfRecord: [...(source.chainOfRecord ?? []), input.qitemId],
           // Default nudge handled post-commit per Phase D pattern.
@@ -161,6 +168,7 @@ export function decideClosure(facts: {
         closureTarget: closure.closure.closureTarget ?? undefined,
         handedOffTo: closure.closure.handedOffTo,
         blockedOn: closure.closure.blockedOn,
+        ...(input.verb === "hold" ? { summary: fields.summary ?? undefined, evidenceRef: fields.evidenceRef ?? undefined } : {}),
         transitionNote: `mission-control:${input.verb}${input.reason ? ` (${input.reason})` : ""}`,
         identityProvenance: input.identityProvenance ?? null, // P21/ztzw: stamp source transition alongside audit row
       },
@@ -280,6 +288,32 @@ export function decideResolution(facts: {
 
 function executedEvent(actionId: string, actionVerb: MissionControlVerb, input: MissionControlActionInput): MissionControlExecutedEvent {
   return { type: "mission_control.action_executed", actionId, actionVerb, qitemId: input.qitemId, actorSession: input.actorSession };
+}
+
+const nonBlank = (value: string | null | undefined): string | null =>
+  typeof value === "string" && value.trim().length > 0 ? value : null;
+
+/**
+ * workspaces-h5yos.3: the summary and evidence a route, handoff or hold carries: the caller's, else the source's. When the item goes
+ * to, or parks on, a human-class session (human@kernel, human@host, *@external) the summary is required and never derived, and the
+ * evidence falls back to the source item itself (`rig queue show <source>`), a pointer that always resolves.
+ */
+function humanFacingFields(
+  input: MissionControlActionInput,
+  source: QueueItem,
+): { ok: true; summary: string | null; evidenceRef: string | null } | { ok: false; refusal: MissionControlRefusal } {
+  const summary = nonBlank(input.summary) ?? nonBlank(source.summary);
+  const evidenceRef = nonBlank(input.evidenceRef) ?? nonBlank(source.evidenceRef);
+  const target = input.verb === "route" || input.verb === "handoff" ? input.destinationSession : input.verb === "hold" ? input.reason : undefined;
+  if (!target || !isHumanSeatSessionRef(target)) return { ok: true, summary, evidenceRef };
+  if (!summary) {
+    return refuse(
+      "human_route_fields_required",
+      `verb=${input.verb} to ${target} puts qitem ${input.qitemId} in front of a human, who needs a summary of what is asked of them; pass summary`,
+      { qitemId: input.qitemId, verb: input.verb, target, missingFields: ["summary"] },
+    );
+  }
+  return { ok: true, summary, evidenceRef: evidenceRef ?? `rig queue show ${input.qitemId}` };
 }
 
 interface ClosureMapping {

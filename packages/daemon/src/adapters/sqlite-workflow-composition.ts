@@ -71,6 +71,8 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       closureTarget: plan.closePacket.closureTarget,
       handedOffTo: plan.closePacket.handedOffTo,
       blockedOn: plan.closePacket.blockedOn,
+      summary: plan.closePacket.summary,
+      evidenceRef: plan.closePacket.evidenceRef,
       transitionNote: plan.closePacket.transitionNote,
       wakeMaxSeconds: plan.closePacket.wakeMaxSeconds,
       wakeProgressEvidence: plan.closePacket.wakeProgressEvidence,

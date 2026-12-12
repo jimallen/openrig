@@ -130,6 +130,19 @@ parked `blocked_on` that human seat in the same transaction (summary and
 for a declared role, an ordinary packet goes to that handler role's seat
 (`workflow-projector.ts:1659`–`1778`).
 
+A human-class session (`human@kernel`, `human@host`, any `*@external`;
+`isHumanSeatSessionRef`) never owns an ordinary step. Instantiate, serial and
+dependency-graph projection, resume and re-route refuse such an owner with
+`step_owner_is_human` (400) before any write (`refuseHumanStepOwner`); a human
+joins a workflow through a gate or a waiting exit. A `waiting` exit parked on a
+human carries a summary (the result note, else the packet's own summary; with
+neither it refuses `waiting_on_human_summary_required`, 400) and an
+`evidence_ref` (the packet's own, else `rig workflow trace <instance>`).
+Mission Control `route`, `handoff` and `hold` to a human take an optional
+`summary`/`evidenceRef` from the caller, else the source item's; a missing
+summary is never derived and refuses `human_route_fields_required` (400), and
+evidence falls back to `rig queue show <source>` (workspaces-h5yos.3).
+
 Instantiation also emits advisories for missing members in otherwise
 registered target rigs. That member check is advisory and does not imply
 all preferred targets received a live-readiness test.

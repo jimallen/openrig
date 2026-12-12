@@ -37,6 +37,7 @@ import type { WorkflowExceptionClass } from "./workflow-exception.js";
 import {
   type WorkflowProjector,
   WorkflowProjectorError,
+  refuseHumanStepOwner,
   type WorkflowProjectorBuilder,
   compileGate,
   nodeRuntimeOf,
@@ -810,6 +811,7 @@ export class WorkflowRuntime {
         { specPath: input.specPath, entryStepId: entryStep.id, entryRole: entryStep.actor_role },
       );
     }
+    if (!entryGate) refuseHumanStepOwner(entryOwner, { specPath: input.specPath, stepId: entryStep.id });
 
     const preallocatedEntryQitemId = newQitemId();
     const preallocatedInstanceId = ulid();
@@ -1229,6 +1231,7 @@ export class WorkflowRuntime {
           { instanceId: instance.instanceId, stepId: step.id, role: step.actor_role },
         );
       }
+      refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
 
       const redrivePacketId = newQitemId();
       const nextResumeCount = (instance.resumeCount ?? 0) + 1;
@@ -1396,6 +1399,7 @@ export class WorkflowRuntime {
       if (!step) throw new WorkflowProjectorError("resume_step_missing_from_spec", `failed step "${occurrence.stepId}" no longer exists`, { instanceId: instance.instanceId, stepId: occurrence.stepId });
       const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
+      refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
       const redrivePacketId = newQitemId();
       const closeExceptionPackets = this.planFailureExceptionClosures(instance.instanceId, occurrence.failedPacketId, step.id, input);
       const nextFrontier = [...instance.currentFrontier, redrivePacketId];
@@ -1573,6 +1577,7 @@ export class WorkflowRuntime {
           nodeRuntimeOf(this.rigDirectory, session, this.sessionNames),
         );
       }
+      refuseHumanStepOwner(input.toSession, { instanceId: instance.instanceId, stepId: selectedStepId, packetId: oldPacketId });
 
       const routedPacketId = newQitemId();
       const nextFrontier = instance.currentFrontier.map((packetId) => packetId === oldPacketId ? routedPacketId : packetId);

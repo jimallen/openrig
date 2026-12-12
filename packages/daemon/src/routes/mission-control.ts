@@ -110,6 +110,7 @@ export function missionControlRoutes(): Hono {
         : err.code === "destination_required" ? 400
         : err.code === "annotation_required" ? 400
         : err.code === "decision_required" ? 400
+        : err.code === "human_route_fields_required" ? 400
         : err.code === "qitem_not_leg1_parked" ? 409
         : 500;
       return c.json(
@@ -183,6 +184,8 @@ export function missionControlRoutes(): Hono {
       annotation?: string;
       reason?: string;
       decision?: string;
+      summary?: string;
+      evidenceRef?: string;
       notify?: boolean;
       auditNotes?: Record<string, unknown>;
       hostId?: string;
@@ -300,6 +303,8 @@ export function missionControlRoutes(): Hono {
         annotation: body.annotation,
         reason: body.reason,
         decision: body.decision,
+        summary: body.summary,
+        evidenceRef: body.evidenceRef,
         notify: body.notify,
         auditNotes: body.auditNotes,
       });

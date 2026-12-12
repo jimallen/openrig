@@ -41,6 +41,7 @@ import type {
 } from "./workflow-types.js";
 import { exceedsMaxHops, MAX_HOPS_BASELINE_V1 } from "./workflow-deadline.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
+import { isHumanSeatSessionRef } from "../session-name.js";
 import { selectRoleSeat } from "./workflow-role-resolver.js";
 import {
   roleResolutionContext,
@@ -159,6 +160,20 @@ export class WorkflowProjectorError extends Error {
   }
 }
 
+/**
+ * workspaces-h5yos.3: a human-class session (human@kernel, human@host, *@external) never owns an ordinary workflow step. A human
+ * joins a workflow through a gate (`gate.target`), whose item carries the summary and evidence a human needs, or through a waiting
+ * exit parked on them. Every producer that assigns an ordinary step's owner asks this before it writes anything.
+ */
+export function refuseHumanStepOwner(owner: string, details: Record<string, unknown>): void {
+  if (!isHumanSeatSessionRef(owner)) return;
+  throw new WorkflowProjectorError(
+    "step_owner_is_human",
+    `${owner} is a human session and cannot own an ordinary workflow step; a human joins a workflow through a gate (gate.target) or a waiting exit, not as a step owner`,
+    { owner, ...details },
+  );
+}
+
 export interface ProjectStepInput {
   instanceId: string;
   /** The qitem being closed (must be in instance.currentFrontier). */
@@ -265,6 +280,9 @@ export interface ProjectedPacketClose {
   readonly closureTarget?: string | undefined;
   readonly handedOffTo?: string | undefined;
   readonly blockedOn?: string | undefined;
+  /** h5yos.3: set when a waiting exit parks the packet on a human-class session. */
+  readonly summary?: string | undefined;
+  readonly evidenceRef?: string | undefined;
   readonly transitionNote: string;
   readonly wakeMaxSeconds?: number | undefined;
   readonly wakeProgressEvidence?: Record<string, unknown> | undefined;
@@ -577,6 +595,7 @@ export class WorkflowProjector {
         currentStep,
         packetBinding,
         currentOwnerSession: currentPacket.destinationSession,
+        currentPacket,
       });
     }
 
@@ -739,12 +758,16 @@ export class WorkflowProjector {
           }
           resolvedNextOwner = owner;
         }
+        if (!gateCompile && resolvedNextOwner) {
+          refuseHumanStepOwner(resolvedNextOwner, { instanceId: instance.instanceId, stepId: nextStep.id });
+        }
       }
 
       // 2. Plan the current packet closure and optional next-step packet.
       const closure = workflowExitToQueueClosure(
         { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
         resolvedNextOwner,
+        { instanceId: instance.instanceId, packet: currentPacket },
       );
       let nextPacket: ProjectedPacketCreate | null = null;
       let planClosureEvidence = effectiveClosureEvidence;
@@ -900,6 +923,8 @@ export class WorkflowProjector {
           closureTarget: closure.closureTarget ?? undefined,
           handedOffTo: closure.handedOffTo,
           blockedOn: closure.blockedOn,
+          summary: closure.summary,
+          evidenceRef: closure.evidenceRef,
           transitionNote: closure.transitionNote,
           wakeMaxSeconds: effectiveExit === "waiting" && !routes ? currentStep.re_present_max_seconds : undefined,
           wakeProgressEvidence: input.closureEvidence,
@@ -1051,8 +1076,9 @@ export class WorkflowProjector {
     currentStep: WorkflowStepSpec;
     packetBinding: import("./workflow-types.js").WorkflowFrontierBinding;
     currentOwnerSession: string;
+    currentPacket: WaitingPacketFields;
   }): Promise<ProjectStepResult> {
-    const { input, instance, spec, currentStep, packetBinding, currentOwnerSession } = args;
+    const { input, instance, spec, currentStep, packetBinding, currentOwnerSession, currentPacket } = args;
     if (input.exit === "waiting" && instance.status === "waiting" && matchesStoredWaitingDecision(instance, input, currentStep.id, this.trailLog)) {
       return {
         instance,
@@ -1154,6 +1180,7 @@ export class WorkflowProjector {
         if (!owner) {
           throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
         }
+        if (!gate) refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
         return { step, gate, owner, packetId: newQitemId() };
       });
       resolvedOwnerPlans = ownerPlans;
@@ -1169,6 +1196,7 @@ export class WorkflowProjector {
         : workflowExitToQueueClosure(
             { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
             closureOwner,
+            { instanceId: instance.instanceId, packet: currentPacket },
           );
 
       const nextPackets: ProjectedPacketCreate[] = ownerPlans.map((plan) => ({
@@ -1238,6 +1266,8 @@ export class WorkflowProjector {
           closureTarget: closure.closureTarget ?? undefined,
           handedOffTo: closure.handedOffTo,
           blockedOn: closure.blockedOn,
+          summary: closure.summary,
+          evidenceRef: closure.evidenceRef,
           transitionNote: closure.transitionNote,
           wakeMaxSeconds: effectiveExit === "waiting" && ownerPlans.length === 0 ? currentStep.re_present_max_seconds : undefined,
           wakeProgressEvidence: input.closureEvidence,
@@ -1639,15 +1669,51 @@ export function reconcileExplicitOwnerHarness(
  *   failed  → state=done, closure_reason=denied (workflow status=failed
  *             is set separately on the instance row)
  */
+/** The current packet's own human-facing fields, read by the waiting exit. */
+interface WaitingPacketFields {
+  readonly summary: string | null;
+  readonly evidenceRef: string | null;
+}
+
+const nonBlank = (value: string | null | undefined): string | null =>
+  typeof value === "string" && value.trim().length > 0 ? value : null;
+
+/**
+ * workspaces-h5yos.3: a waiting exit parked on a human-class session carries what the human needs. The summary is the actor's
+ * result note, else the packet's own summary, and is never invented: with neither, the exit refuses before any write. The evidence
+ * is the packet's own, else the instance's trace (`rig workflow trace <instance>`), a pointer that always resolves.
+ */
+function waitingOnHumanFields(
+  input: ProjectStepInput,
+  blocker: string,
+  context: { instanceId: string; packet: WaitingPacketFields },
+): { summary: string; evidenceRef: string } {
+  const summary = nonBlank(input.resultNote) ?? nonBlank(context.packet.summary);
+  if (!summary) {
+    throw new WorkflowProjectorError(
+      "waiting_on_human_summary_required",
+      `waiting on ${blocker} parks this packet on a human, who needs a summary of what is asked of them: pass --result-note naming it`,
+      { instanceId: context.instanceId, packetId: input.currentPacketId, blockedOn: blocker, missingFields: ["summary"] },
+    );
+  }
+  return {
+    summary,
+    evidenceRef: nonBlank(context.packet.evidenceRef) ?? `rig workflow trace ${context.instanceId}`,
+  };
+}
+
 function workflowExitToQueueClosure(
   input: ProjectStepInput,
   resolvedNextOwner: string | null,
+  context: { instanceId: string; packet: WaitingPacketFields },
 ): {
   state: "handed-off" | "blocked" | "done";
   closureReason: string;
   closureTarget: string | null;
   handedOffTo?: string;
   blockedOn?: string;
+  summary?: string;
+  evidenceRef?: string;
   transitionNote: string;
 } {
   switch (input.exit) {
@@ -1675,6 +1741,7 @@ function workflowExitToQueueClosure(
         closureReason: "blocked_on",
         closureTarget: blocker,
         blockedOn: blocker,
+        ...(isHumanSeatSessionRef(blocker) ? waitingOnHumanFields(input, blocker, context) : {}),
         transitionNote: `workflow waiting on ${blocker}`,
       };
     }

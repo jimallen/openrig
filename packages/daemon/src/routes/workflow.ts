@@ -115,6 +115,7 @@ export function workflowRoutes(): Hono {
         : err.code.startsWith("acceptance_") || err.code === "abort_reason_required" ? 400
         : err.code === "spec_not_cached" || err.code === "current_step_unknown" ? 409
         : err.code === "no_next_step" || err.code === "next_owner_unresolved" ? 400
+        : err.code === "step_owner_is_human" || err.code === "waiting_on_human_summary_required" ? 400
         : err.code === "spec_invalid" || err.code === "entry_owner_unresolved" || err.code === "spec_no_steps" ? 400
         // R3 fix (guard blocker): map allowed_exits projection-time
         // rejection to 400 so the public surface (HTTP API + CLI) is
