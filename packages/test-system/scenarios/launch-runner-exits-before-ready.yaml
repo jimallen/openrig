@@ -1,13 +1,12 @@
 # Family: launch (a runner that refuses before ready).
-# Defect class: a runner that exits before ready is reported without what it said, so the operator has to read the
-#   dead pane to learn why (workspaces-o9o.3, o9o.29).
-# What this proves: STUB PLUMBING plus the shipped launch report. The stub seat's script makes its runner print
-#   `[stub-runner] ERROR o9o29-refused-3b8d no seat login` and exit 1 before ready (readiness: exit). `rig up` fails,
-#   and its reason quotes the runner's own ERROR line. After `down`, `rig ps --json` records the rig stopped.
-# What this does NOT prove: the pane tail in the response (see launch-held-short-of-ready and workspaces-o9o.89), or
-#   any real runtime's refusal.
-# Planted negative: a stub adapter that drops durableLaunchFailureSuffix from its exit error makes step 0 fail with
-#   "its output does not contain".
+# Defect class: a runner that exits before ready is reported without a bounded, safe diagnosis.
+# What this proves: STUB PLUMBING plus the shipped launch report. The stub runner prints a unique ERROR line
+#   and exits 1 before ready; rig up fails with a bounded exit classification rather than quoting that pane text.
+#   After down, rig ps records the rig stopped. The integration test additionally checks startup-failure events
+#   exclude the marker, and verifies there are no remaining private runners or terminals.
+# What this does NOT prove: the pane tail in the response or any real runtime's refusal.
+# Planted negatives: dropping the bounded exit classification fails the scenario; copying the runner line into
+#   a startup-failure event fails the integration test's marker-absence check.
 scenario: launch-runner-exits-before-ready
 topology: ./solo-stub.yaml
 env:
@@ -16,7 +15,7 @@ env:
 steps:
   - up:
       fails:
-        contains: "stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR o9o29-refused-3b8d no seat login"
+        contains: "stub launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited]"
   - down: {}
   - expect:
       surface: ps

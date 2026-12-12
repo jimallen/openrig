@@ -11,6 +11,9 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
+import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
+import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
+import { stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
@@ -1851,7 +1854,7 @@ describe("StartupOrchestrator", () => {
       expect(await pending).toMatchObject({
         ok: false,
         startupStatus: "failed",
-        errors: [expect.stringContaining(`not ready at ${timeoutMs}ms`)],
+        errors: [expect.stringContaining(`Readiness timeout after ${timeoutMs / 1000}s`)],
       });
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -1908,7 +1911,7 @@ describe("StartupOrchestrator", () => {
   // workspaces-o9o.3: on Sparky an oh-my-zsh "update? [Y/n]" prompt swallowed a seat's launch command and the person saw only
   // "Readiness timeout after 30s". Review (verify-sec FAIL): pane text must not newly reach a durable store, and a pattern
   // list cannot promise that. So the pane tail rides StartupResult.paneTail (responses only) and the error, which
-  // node.startup_failed persists, carries the runner's own ERROR line when it printed one, else a fixed marker.
+  // node.startup_failed persists, carries fixed text and bounded classifications rather than pane text.
   describe("a launch that never becomes ready says what the pane showed (workspaces-o9o.3)", () => {
     const OMZ_PANE = "Last login: Mon Nov 16 09:00:00\n[oh-my-zsh] Would you like to update? [Y/n] claude --permission-mode auto\n\n\n";
     const MARKER = " — pane tail not stored";
@@ -1921,7 +1924,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({ runtime, checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
-      expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive: harness not interactive${MARKER}`]);
+      expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive${MARKER} [check=readiness_timeout code=unknown]`]);
       expect(result.paneTail).toBe("Last login: Mon Nov 16 09:00:00 | [oh-my-zsh] Would you like to update? [Y/n] claude --permission-mode auto");
       const payloads = failedEventPayloads(seed.nodeId);
       expect(payloads).toHaveLength(1);
@@ -1982,15 +1985,76 @@ describe("StartupOrchestrator", () => {
       expect.soft(db.serialize().includes(Buffer.from(marker))).toBe(false);
     });
 
-    it("pi: a runner ERROR line in the pane is quoted as what the runner said, in the durable error", async () => {
+    it.each([
+      ["pi_exit", "pi launch failed: the runner exited", "check=runner_exited"],
+      ["pi_exit_untrusted_code", "pi launch failed: the runner exited (code unknown)", "check=runner_exited"],
+      ["pi_timeout", "pi launch: timed out waiting", "check=runner_not_ready"],
+      ["stub_exit", "stub launch failed: the runner exited", "check=runner_exited"],
+      ["stub_timeout", "stub launch: timed out waiting", "check=runner_not_ready"],
+      ["agy_exit", "agy launch failed: process exited back to shell", "check=process_at_shell"],
+      ["shared_timeout", "Readiness timeout after", "check=readiness_timeout code=awaiting_runtime"],
+      ["shared_untrusted_reason", "Readiness timeout after", "check=readiness_timeout code=unknown"],
+    ])("w4gxn %s does not persist pane text in a launch failure", async (path, expected, classification) => {
+      const marker = `W4GXN_UNTRUSTED_${path}`;
+      const pane = path === "pi_exit_untrusted_code" ? "booting" : `[fixture-runner] ERROR ${marker}\n`;
+      const files = new Map<string, string>([["/runner.js", ""]]);
+      const piStatePath = piSeatPaths("/state/pi", "r01-impl").runnerStatePath;
+      const stubStatePath = stubSeatSidecarPath(".");
+      const exitState = JSON.stringify({ ready: false, launchId: "launch-w4gxn", updatedAt: "t", exited: { code: path === "pi_exit_untrusted_code" ? marker : 1, at: "t" } });
+      const t = mockTmux({
+        sendShellCommand: vi.fn(() => {
+          if (path.startsWith("pi_exit")) files.set(piStatePath, exitState);
+          if (path === "stub_exit") files.set(stubStatePath, exitState);
+          return Promise.resolve({ ok: true as const });
+        }),
+        getPaneCommand: vi.fn(() => Promise.resolve(path === "agy_exit" ? "zsh" : path === "shared_timeout" ? "agy" : "node")),
+        capturePaneContent: vi.fn(() => Promise.resolve(pane)),
+      });
+      const fsOps: AgyAdapterFsOps = {
+        readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
+        writeFile: (name, value) => { files.set(name, value); },
+        exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
+        mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+      };
+      const runtime = path.startsWith("pi_") ? "pi" : path.startsWith("stub_") ? "stub" : "agy";
+      const actual = runtime === "pi"
+        ? new PiRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => {} })
+        : runtime === "stub"
+          ? new StubRuntimeAdapter({ tmux: t, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => "launch-w4gxn", sleep: async () => {} })
+          : new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => {}, readinessAttempts: 5 });
+      const launchHarness: RuntimeAdapter["launchHarness"] = (binding, options) => actual.launchHarness(binding, {
+        name: mintSessionName(options.name),
+        ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),
+        ...(options.forkSource === undefined ? {} : { forkSource: options.forkSource }),
+      });
+      const adapter = path === "shared_timeout"
+        ? mockAdapter({ runtime, checkReady: actual.checkReady.bind(actual) })
+        : path === "shared_untrusted_reason"
+          ? mockAdapter({ runtime, checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: marker, code: marker })) })
+          : mockAdapter({ runtime, launchHarness });
+      const seed = seedSession();
+      const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
+      if (result.ok) throw new Error("expected a launch failure");
+      expect.soft(result.errors[0]).toContain(expected);
+      expect.soft(result.errors[0]).toContain(classification);
+      expect.soft(result.errors.join(" ")).not.toContain(marker);
+      const payloads = failedEventPayloads(seed.nodeId);
+      expect(payloads).toHaveLength(1);
+      expect.soft(payloads[0]).not.toContain(marker);
+      expect.soft(db.serialize().includes(Buffer.from(marker))).toBe(false);
+    });
+
+    it("pi: a runner ERROR line stays in the transient tail, not the durable error", async () => {
       const seed = seedSession();
       const pane = "[pi-runner] starting\n[pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; set pi.operator_login_dir\n$ \n";
       const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(pane)), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
       const adapter = mockAdapter({ runtime: "pi", checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "pi-runner reported an error in the pane", code: "runner_error" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
-      expect(result.errors[0]).toContain("runner said: [pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; set pi.operator_login_dir");
-      expect(failedEventPayloads(seed.nodeId)[0]).toContain("No Pi credential for provider ollama");
+      expect(result.errors[0]).toContain("check=readiness_timeout code=runner_error");
+      expect(result.errors[0]).not.toContain("No Pi credential for provider ollama");
+      expect(result.paneTail).toContain("No Pi credential for provider ollama");
+      expect(failedEventPayloads(seed.nodeId)[0]).not.toContain("No Pi credential for provider ollama");
     });
 
     it("a secret-shaped token in the pane never reaches the persisted event, and is redacted in the response's tail", async () => {
@@ -2016,14 +2080,14 @@ describe("StartupOrchestrator", () => {
       expect(capturePaneContent).toHaveBeenCalledWith("r01-impl", 40, { joinWrappedLines: true });
     });
 
-    it("control: an empty or unreadable pane leaves the readiness-timeout error as it was, with no tail", async () => {
+    it("control: an empty or unreadable pane reports a bounded timeout with no transient tail", async () => {
       for (const capturePaneContent of [vi.fn(() => Promise.resolve("")), vi.fn(() => { return Promise.reject(new Error("tmux gone")); })]) {
         const seed = seedSession();
         const t = mockTmux({ capturePaneContent, getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
         const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
         const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
         if (result.ok) throw new Error("expected a failure");
-        expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive: harness not interactive"]);
+        expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive — pane tail not stored [check=readiness_timeout code=unknown]"]);
         expect(result.paneTail).toBeUndefined();
       }
     });
@@ -2039,7 +2103,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t, launchLines: port }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
-      expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive: harness not interactive; ${LAUNCH_LINE_PENDING}${MARKER}`]);
+      expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive; ${LAUNCH_LINE_PENDING}${MARKER} [check=readiness_timeout code=unknown]`]);
       expect(launchLinePending).toHaveBeenCalledWith("r01-impl");
       expect(failedEventPayloads(seed.nodeId)[0]).toContain("the shell had not run the launch line when readiness timed out");
     });
@@ -2064,14 +2128,14 @@ describe("StartupOrchestrator", () => {
     it.each([
       ["the line was run (no staged script left)", () => Promise.resolve(false)],
       ["the check cannot answer", () => Promise.reject(new Error("gone"))],
-    ])("workspaces-sgoa control: %s leaves both timeout errors as they were", async (_label, answer) => {
+    ])("workspaces-sgoa control: %s adds no pending-line warning to either timeout", async (_label, answer) => {
       const seed = seedSession();
       const { port } = pendingPort(answer);
       const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
       const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t, launchLines: port }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
-      expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive: harness not interactive"]);
+      expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive — pane tail not stored [check=readiness_timeout code=unknown]"]);
       const pi = seedSession();
       const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "pi launch: timed out waiting for the runner to report ready",
         recovery: "attention_required" as const }));
@@ -2087,7 +2151,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
-      expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive: harness not interactive"]);
+      expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive — pane tail not stored [check=readiness_timeout code=unknown]"]);
       expect(launchLinePending).not.toHaveBeenCalled();
     });
 

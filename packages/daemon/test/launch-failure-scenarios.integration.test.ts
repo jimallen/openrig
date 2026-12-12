@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { processTable } from "./helpers/process-table.js";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import Database from "better-sqlite3";
 import { fileURLToPath } from "node:url";
 import { defaultHostDaemon, runScenarioFile } from "./helpers/scenario-pipeline.js";
 import { findHc } from "./helpers/hc-scratch.js";
@@ -34,6 +35,7 @@ function leftovers(scaffoldRoot: string, env: Record<string, string | undefined>
 
 async function runWithLeftoverCheck(file: string) {
   let seen: { runners: string[]; terminals: unknown[] } | undefined;
+  let failureEvents: string[] | undefined;
   const result = await runScenarioFile(resolve(library, file), {
     rigBin,
     daemon: async (scaffold, opts) => {
@@ -44,6 +46,11 @@ async function runWithLeftoverCheck(file: string) {
           // The daemon is stopped whatever the check finds or throws: a check must never leave a scenario running.
           try {
             seen = leftovers(scaffold.root, daemon.readEnv);
+            if (file === "launch-runner-exits-before-ready.yaml") {
+              const db = new Database(join(scaffold.stateDir, "scenario.db"), { readonly: true, fileMustExist: true });
+              try { failureEvents = (db.prepare("SELECT payload FROM events WHERE type = 'node.startup_failed'").all() as { payload: string }[]).map((row) => row.payload); }
+              finally { db.close(); }
+            }
           } finally {
             await daemon.stop();
           }
@@ -51,7 +58,7 @@ async function runWithLeftoverCheck(file: string) {
       };
     },
   });
-  return { result, seen };
+  return { result, seen, failureEvents };
 }
 
 describe.runIf(hc !== null)("o9o.29 launch-failure scenarios (host mode, private hc core)", () => {
@@ -61,9 +68,11 @@ describe.runIf(hc !== null)("o9o.29 launch-failure scenarios (host mode, private
     expect(seen).toEqual({ runners: [], terminals: [] });
   }, 180_000);
 
-  it("a runner that exits before ready: up fails quoting its ERROR line, and down leaves nothing running", async () => {
-    const { result, seen } = await runWithLeftoverCheck("launch-runner-exits-before-ready.yaml");
+  it("a runner that exits before ready: up reports a bounded failure without persisting the ERROR line", async () => {
+    const { result, seen, failureEvents } = await runWithLeftoverCheck("launch-runner-exits-before-ready.yaml");
     expect(result).toEqual({ scenario: "launch-runner-exits-before-ready", verdict: "PASS" });
     expect(seen).toEqual({ runners: [], terminals: [] });
+    expect(failureEvents?.some((payload) => payload.includes("check=runner_exited"))).toBe(true);
+    expect(failureEvents?.join("\n")).not.toContain("o9o29-refused-3b8d");
   }, 180_000);
 });

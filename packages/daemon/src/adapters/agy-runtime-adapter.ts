@@ -16,7 +16,7 @@ import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
-import { durableLaunchFailureSuffix, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-patterns.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
@@ -543,7 +543,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         const tail = paneTailQuote(paneContent);
         return {
           ok: false,
-          error: `agy launch failed: process exited back to shell${durableLaunchFailureSuffix(paneContent)}`,
+          error: `agy launch failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]`,
           recovery: "attention_required",
           evidence: redactPaneText(await joinedPaneEvidence(this.tmux, sessionName)),
           ...(tail ? { paneTail: tail } : {}),

@@ -11,7 +11,7 @@ import { linkPiOperatorLogin, realPiOperatorLoginFs, type PiOperatorLoginFs } fr
 import { PI_CREDENTIAL_TABLE_PI_VERSIONS, PI_CREDENTIAL_TABLES, piCredentialLaunchGate, piCredentialSource, piVersionNumber } from "../src/adapters/pi-readiness.js";
 import { main, parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { buildPiRunnerCommand, PI_PROVIDER_ENV_VARS, type PiRunnerLaunchOpts } from "../src/adapters/pi-runner-protocol.js";
-import { durableLaunchFailureSuffix } from "../src/domain/launch-failure-report.js";
+import { boundedRunnerExitCode } from "../src/domain/launch-failure-report.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -576,7 +576,7 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
     expect(r.errors).toMatch(/launch: operator login: this member declares pi\.link_operator_models/);
   });
 
-  it("stale regular models.json with --link-operator-models refuses with exit 78 before Pi starts and its ERROR line is stored durably (workspaces-jevw)", async () => {
+  it("stale regular models.json with --link-operator-models refuses with exit 78 before Pi starts and its exit code is bounded (workspaces-jevw)", async () => {
     putOperator();
     fs.writeFileSync(opModels(), '{"providers":{"custom":{"models":[{"id":"m1"}]}}}', { mode: 0o600 });
     fs.writeFileSync(seatModels(), '{"providers":{"stale":{}}}', { mode: 0o600 });
@@ -597,8 +597,7 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
       expect(r.logs).not.toMatch(/starting pi --mode rpc/);
       expect(r.errors).toContain("[pi-runner] ERROR launch: operator login:");
       expect(r.errors).toContain(seatModels());
-      expect(durableLaunchFailureSuffix(r.errors)).toMatch(/^ — runner said: \[pi-runner\] ERROR launch: operator login:/);
-      expect(durableLaunchFailureSuffix(r.errors)).not.toContain("pane tail not stored");
+      expect(boundedRunnerExitCode(recorded().exited?.code ?? null)).toBe("78");
       expect(fs.readFileSync(seatModels(), "utf8")).toBe('{"providers":{"stale":{}}}');
       expect(fs.existsSync(seatAuth())).toBe(false);
     } finally {

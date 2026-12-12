@@ -35,7 +35,7 @@ import {
   stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
-import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
@@ -316,15 +316,14 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       // false-fail this launch.
       if (state && state.launchId === launchId) {
         if (state.exited) {
-          // workspaces-o9o.29, mirroring Pi (o9o.3): the runner's own ERROR line goes in the error, which is persisted
-          // (node.startup_failed), so it never carries the pane tail; the tail rides the transient paneTail.
+          // Durable errors contain no pane text; the redacted pane tail stays response-only.
           const paneContent = await this.joinedPane(binding.tmuxSession);
           const tail = paneTailQuote(paneContent);
           return {
             ok: false,
             failure: {
               ok: false,
-              error: `stub launch failed: the runner exited (code ${state.exited.code ?? "unknown"})${durableLaunchFailureSuffix(paneContent)}`,
+              error: `stub launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]`,
               recovery: "attention_required",
               evidence: redactPaneText(await joinedPaneEvidence(this.tmux, binding.tmuxSession ?? "")),
               ...(tail ? { paneTail: tail } : {}),
@@ -341,7 +340,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       ok: false,
       failure: {
         ok: false,
-        error: `stub launch: timed out waiting for the runner to report ready${durableLaunchFailureSuffix(paneContent)}`,
+        error: `stub launch: timed out waiting for the runner to report ready${PANE_TAIL_NOT_STORED} [check=runner_not_ready]`,
         recovery: "attention_required",
         ...(tail ? { paneTail: tail } : {}),
       },

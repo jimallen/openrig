@@ -42,7 +42,7 @@ import { isResumeGoneCode, paneForegroundState, RESUME_SETTLE_MS, type PaneForeg
 import { readStoredJsonObject } from "./stored-json.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
-import { durableLaunchFailureSuffix, LAUNCH_LINE_PENDING, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
+import { boundedReadinessCode, boundedReadinessDetail, LAUNCH_LINE_PENDING, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
 import type { LaunchLineObservation } from "./launch-line-observation.js";
 import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
@@ -214,7 +214,7 @@ export type StartupResult = { warnings?: string[] } & (
       /** workspaces-l6g3: the Claude background session the conversation is running in, when that is why the resume was refused. */
       backgroundSession?: string;
       /** workspaces-o9o.3: the pane's last lines (redacted), TRANSIENT: callers show it and never store it. `errors` (which
-       *  node.startup_failed persists) carries only the runner's ERROR line or the PANE_TAIL_NOT_STORED marker. */
+       *  node.startup_failed persists) carries fixed text and bounded classifications, never a pane quote. */
       paneTail?: string });
 
 /** What starting a seat's agent asks of the terminal: what the transport asks, and whether the session lives. */
@@ -644,13 +644,11 @@ export class StartupOrchestrator {
           errors.push(`Startup requires attention: ${readiness.reason ?? "unknown"}`);
           return this.fail(input, "attention_required", errors, undefined, isFreshLaunch, undefined, false, undefined, isFreshLaunch && await this.terminalGone(input.binding));
         }
-        // workspaces-o9o.3: say what the pane showed (a prompt that swallowed the launch, a runner's own ERROR line). This
-        // error is persisted (node.startup_failed), so it names only the runner's ERROR line, else says the tail is not
-        // stored; the tail itself rides the transient paneTail.
+        // The persisted error contains only fixed text and a bounded readiness code; the pane tail is response-only.
         const content = await this.paneContent(input.binding.tmuxSession);
         // workspaces-sgoa: the launch's staged script still there means its shell had not run the typed line yet.
         const pending = await this.launchLinePending(input.binding.tmuxSession);
-        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive: ${readiness.reason ?? "unknown"}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${durableLaunchFailureSuffix(content)}`);
+        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive${boundedReadinessDetail(readiness.code, readiness.reason)}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${PANE_TAIL_NOT_STORED} [check=readiness_timeout code=${boundedReadinessCode(readiness.code)}]`);
         return this.fail(input, "failed", errors, undefined, false, undefined, false, paneTailQuote(content) || undefined);
       }
     } catch (err) {
@@ -927,7 +925,7 @@ export class StartupOrchestrator {
 
       const remaining = timeoutMs - (Date.now() - startTime);
       if (remaining <= 0) {
-        return { ready: false, reason: result.reason ?? "readiness timeout" };
+        return { ready: false, reason: result.reason ?? "readiness timeout", ...(result.code === undefined ? {} : { code: result.code }) };
       }
 
       await new Promise((resolve) => setTimeout(resolve, Math.min(delay, remaining)));

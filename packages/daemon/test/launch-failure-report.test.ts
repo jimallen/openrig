@@ -1,7 +1,7 @@
 // workspaces-o9o.3: the quote a failed launch carries from its pane. Expected values are written out here, not derived
 // from the module's constants, so a change to the line count, the cap, the separator or the redaction fails a row.
 import { describe, expect, it } from "vitest";
-import { launchFailureSuffix, paneTailQuote, redactPaneText, runnerErrorQuote } from "../src/domain/launch-failure-report.js";
+import { boundedReadinessCode, boundedReadinessDetail, boundedRunnerExitCode, launchFailureSuffix, paneTailQuote, redactPaneText, runnerErrorQuote } from "../src/domain/launch-failure-report.js";
 import { redactTranscriptContent } from "../src/domain/transcript-redaction.js";
 
 /** Fakes assembled at runtime, so no credential-shaped literal sits in this file (CoS rule, 2026-11-16). */
@@ -17,6 +17,23 @@ const PHRASE = "correct" + " horse battery";
 const TWO_WORDS = "two" + " words";
 const LONG_FIRST = "hunter22x" + " more";
 const ASSIGNMENTS = `export DB_PASSWORD=${PW} MY_API_KEY=${KEY6} SESSION_TOKEN=${TOK}`;
+
+describe("bounded durable launch classifications", () => {
+  it.each([[0, "0"], [1, "1"], [255, "255"], [-1, "unknown"], [256, "unknown"], [1.5, "unknown"], [null, "unknown"], [Number.NaN, "unknown"]] as const)(
+    "bounds runner exit code %s", (code, expected) => { expect(boundedRunnerExitCode(code)).toBe(expected); },
+  );
+  it("only admits named readiness codes and a bounded narrow-terminal width", () => {
+    expect(boundedReadinessCode("runner_error")).toBe("runner_error");
+    expect(boundedReadinessCode("terminal_too_narrow")).toBe("terminal_too_narrow");
+    expect(boundedReadinessCode("untrusted-marker")).toBe("unknown");
+    expect(boundedReadinessCode(undefined)).toBe("unknown");
+    expect(boundedReadinessDetail("terminal_too_narrow", "terminal too narrow (5 columns): close or resize the viewer and retry"))
+      .toBe(": terminal too narrow (5 columns): close or resize the viewer and retry");
+    expect(boundedReadinessDetail("terminal_too_narrow", "terminal too narrow (1234 columns): close or resize the viewer and retry")).toBe("");
+    expect(boundedReadinessDetail("terminal_too_narrow", "terminal too narrow (5 columns): close or resize the viewer and retry untrusted-marker")).toBe("");
+    expect(boundedReadinessDetail("untrusted-marker", "terminal too narrow (5 columns): close or resize the viewer and retry")).toBe("");
+  });
+});
 
 describe("paneTailQuote", () => {
   it("quotes the last four non-empty lines, joined with ' | '", () => {

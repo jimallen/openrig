@@ -444,7 +444,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
   });
 
   // workspaces-o9o.3: the runner's own refusal was visible only by reading the dead pane; the error said "the runner exited (code 1)".
-  it("names the runner's ERROR line in the error when the runner exits before ready, and redacts the evidence (workspaces-o9o.3)", async () => {
+  it("keeps the runner's ERROR line out of the durable error and redacts the evidence (workspaces-o9o.3)", async () => {
     const fs = memFs();
     const token = "sk-" + "ant0123456789abcdefXYZ";
     const sendShellCommand = vi.fn((_t: string, text: string) => {
@@ -458,7 +458,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
-    expect(result.error).toBe("pi launch failed: the runner exited (code 1) — runner said: [pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; the launch is refused before Pi starts.");
+    expect(result.error).toBe("pi launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited]");
     expect(result.evidence).toContain("ANTHROPIC_API_KEY=[REDACTED]");
     expect(result.evidence).not.toContain(token);
   });
@@ -470,7 +470,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     const adapter = adapterWith(memFs(), mockTmux({ capturePaneContent }));
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
-    expect(result.error).toBe("pi launch: timed out waiting for the runner to report ready — pane tail not stored");
+    expect(result.error).toBe("pi launch: timed out waiting for the runner to report ready — pane tail not stored [check=runner_not_ready]");
     expect(result.paneTail).toBe("[oh-my-zsh] Would you like to update? [Y/n] node /daemon-dist/adapters/pi-runner.js");
     expect(result.recovery).toBe("attention_required");
     expect(capturePaneContent).toHaveBeenCalledWith(SESSION, 40, { joinWrappedLines: true });

@@ -32,7 +32,7 @@ import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-fil
 import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
-import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, piLaunchPending,
@@ -658,15 +658,13 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       if (state?.launchId === launchId) {
         if (state.exited) {
           const paneContent = await this.joinedPane(sessionName);
-          // workspaces-o9o.3: the runner's own refusal (its ERROR line) goes in the error; the error is persisted
-          // (node.startup_failed), so it never carries the pane tail, which rides the transient paneTail. The evidence was
-          // stored before this unit (restore attention evidence), so it stays and is redacted.
+          // Durable errors contain no pane text; the redacted pane tail stays response-only.
           const tail = paneTailQuote(paneContent);
           return {
             ok: false,
             failure: {
               ok: false,
-              error: `${this.runtime} launch failed: the runner exited (code ${state.exited.code ?? "unknown"})${durableLaunchFailureSuffix(paneContent)}`,
+              error: `${this.runtime} launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]`,
               recovery: "attention_required",
               evidence: redactPaneText(paneContent.split("\n").slice(-12).join("\n")),
               ...(tail ? { paneTail: tail } : {}),
@@ -683,7 +681,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       ok: false,
       failure: {
         ok: false,
-        error: `${this.runtime} launch: timed out waiting for the runner to report ready${durableLaunchFailureSuffix(paneContent)}`,
+        error: `${this.runtime} launch: timed out waiting for the runner to report ready${PANE_TAIL_NOT_STORED} [check=runner_not_ready]`,
         recovery: "attention_required",
         ...(tail ? { paneTail: tail } : {}),
       },

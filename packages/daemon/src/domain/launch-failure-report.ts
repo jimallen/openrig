@@ -7,13 +7,12 @@
 //
 // Two rules, from the security review of this unit:
 // - Deny by default for text this unit added. The pane tail is never put in a durable store: a failure's durable text
-//   (StartupResult.errors, persisted in node.startup_failed and folded into restore and bootstrap records) carries only
-//   the runner's own ERROR line, else the fixed PANE_TAIL_NOT_STORED marker. The tail itself rides a transient field
+//   (StartupResult.errors, persisted in node.startup_failed and folded into restore and bootstrap records) carries fixed
+//   text and bounded classifications, never runner text parsed from the pane. The tail itself rides a transient field
 //   (paneTail) that responses carry and persisting code strips or never reads.
-// - Redact what is stored anyway. Pane evidence that was durable before this unit (restore attention evidence, the
-//   resume-failure quote) and the runner ERROR line go through redactPaneText, which is the one transcript redaction
+// - Redact the pre-existing restore attention evidence and the response-only runner quote using the shared transcript
 //   policy (transcript-redaction.ts, twinned with the CLI's restore-packet list). A pattern list is never complete;
-//   that is why the first rule exists.
+//   that is why durable launch errors cannot include pane text.
 
 import { redactTranscriptContent } from "./transcript-redaction.js";
 
@@ -23,7 +22,7 @@ import { redactTranscriptContent } from "./transcript-redaction.js";
 export const LAUNCH_LINE_PENDING: string = "the shell had not run the launch line when readiness timed out; its startup may be slow or "
   + "waiting on the terminal (an update or [y/n] prompt). Look at the pane before launching again: a pending line can still run";
 
-/** The durable suffix when the pane showed something but no runner ERROR line: the tail is withheld from every store. */
+/** Fixed durable marker: pane content is withheld from the launch error. */
 export const PANE_TAIL_NOT_STORED = " — pane tail not stored";
 
 /** Pane text redacted by the shared transcript policy. There is one redaction list (workspaces-o9o.48): the pane-only
@@ -80,12 +79,25 @@ export function runnerErrorQuote(content: string | null | undefined): string | n
   return line ? fit(line) : null;
 }
 
-/** The suffix a failure's DURABLE text appends: the runner's own ERROR line when it printed one (OpenRig-authored, and
- *  redacted), else PANE_TAIL_NOT_STORED when the pane showed anything, else nothing. Never the tail itself. */
-export function durableLaunchFailureSuffix(content: string | null | undefined): string {
-  const said = runnerErrorQuote(content);
-  if (said) return ` — runner said: ${said}`;
-  return paneTailQuote(content) ? PANE_TAIL_NOT_STORED : "";
+/** Only numeric process exit codes in the OS exit-status range are safe to record as a bounded value. */
+export function boundedRunnerExitCode(code: number | null): string {
+  return code !== null && Number.isInteger(code) && code >= 0 && code <= 255 ? String(code) : "unknown";
+}
+
+/** A readiness result's free-form reason and code are untrusted; only known codes cross into durable errors. */
+export function boundedReadinessCode(code: string | undefined): string {
+  switch (code) {
+    case "awaiting_runtime": case "process_exited": case "runner_exited": case "runner_error":
+    case "runner_stale": case "terminal_too_narrow": return code;
+    default: return "unknown";
+  }
+}
+
+/** Preserve the actionable narrow-terminal message while admitting only a bounded numeric width. */
+export function boundedReadinessDetail(code: string | undefined, reason: string | undefined): string {
+  if (code !== "terminal_too_narrow" || !reason) return "";
+  const match = /^terminal too narrow \((\d{1,3}) columns\): close or resize the viewer and retry$/.exec(reason);
+  return match ? `: terminal too narrow (${Number(match[1])} columns): close or resize the viewer and retry` : "";
 }
 
 /** The suffix a RESPONSE-ONLY failure message appends (the handover successor's, never persisted): the runner's own ERROR

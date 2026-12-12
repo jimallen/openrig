@@ -111,7 +111,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     expect(result.errors).toHaveLength(1);
     // workspaces-o9o.3 review: the pane tail is never stored. The error (persisted in node.startup_failed) carries a fixed
     // marker; the tail rides StartupResult.paneTail, which only responses carry.
-    expect(result.errors).toEqual(["Readiness timeout after 1.5s — harness did not become interactive: harness not interactive — pane tail not stored"]);
+    expect(result.errors).toEqual(["Readiness timeout after 1.5s — harness did not become interactive — pane tail not stored [check=readiness_timeout code=unknown]"]);
     expect(result.paneTail).toContain("[oh-my-zsh] Would you like to update? [Y/n] claude --permission-mode auto");
     const persisted = (database.prepare("SELECT payload FROM events WHERE type = 'node.startup_failed' AND node_id = ?").all(node.id) as { payload: string }[]).map((r) => r.payload);
     expect(persisted).toHaveLength(1);

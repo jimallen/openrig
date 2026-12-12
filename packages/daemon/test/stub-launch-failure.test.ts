@@ -64,12 +64,12 @@ function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts
 }
 
 describe("o9o.29: a stub launch failure says what the pane showed", () => {
-  it("a runner that exits says so with its own ERROR line, and carries the pane tail apart", async () => {
+  it("a runner that exits reports a bounded failure and carries the pane tail apart", async () => {
     const exited = JSON.stringify({ ready: false, launchId: "launch-1", exited: { code: 1, at: "t" }, updatedAt: "t" });
     const result = await adapterWith(() => exited, "booting\n[stub-runner] ERROR refused: no seat login\n");
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).toBe("stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR refused: no seat login");
+    expect(result.error).toBe("stub launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited]");
     expect(result.recovery).toBe("attention_required");
     expect(result.paneTail).toBe("booting | [stub-runner] ERROR refused: no seat login");
   });
@@ -78,7 +78,7 @@ describe("o9o.29: a stub launch failure says what the pane showed", () => {
     const result = await adapterWith(() => null, "[stub] held line one\n[stub] held line two\n");
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).toBe("stub launch: timed out waiting for the runner to report ready — pane tail not stored");
+    expect(result.error).toBe("stub launch: timed out waiting for the runner to report ready — pane tail not stored [check=runner_not_ready]");
     expect(result.paneTail).toBe("[stub] held line one | [stub] held line two");
   });
 
@@ -105,7 +105,7 @@ describe("o9o.29: a stub launch failure says what the pane showed", () => {
     expect(result.paneTail ?? "").not.toContain(token);
     expect(result.evidence ?? "").not.toContain(token);
     expect(result.evidence).toContain("[stub-runner] ERROR refused with");
-    expect(result.error).toContain("[stub-runner] ERROR refused with");
+    expect(result.error).not.toContain("[stub-runner] ERROR refused with");
   });
 });
 
