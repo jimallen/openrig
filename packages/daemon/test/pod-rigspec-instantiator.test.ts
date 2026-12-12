@@ -1297,6 +1297,53 @@ profiles:
     db.close();
   });
 
+  // workspaces-43k2.15: a failed rig up removes the rig it created through the rig record lifecycle (RigRecords.deleteRig), so
+  // rig.deleted is stored for it and subscribers are told. Before, a raw RigRepository.deleteRig removed the row with no event.
+  // The created ids come from a temp trigger on rigs: the rig-up creation paths store no rig.created event to read them from.
+  type Db = { exec(sql: string): unknown; prepare(sql: string): { all(): unknown[] } };
+  const recordCreatedRigs = (db: Db): (() => string[]) => {
+    db.exec("CREATE TEMP TABLE created_rigs (id TEXT); CREATE TEMP TRIGGER capture_created_rigs AFTER INSERT ON main.rigs BEGIN INSERT INTO created_rigs VALUES (NEW.id); END;");
+    return () => (db.prepare("SELECT id FROM temp.created_rigs").all() as Array<{ id: string }>).map((r) => r.id);
+  };
+  const storedDeletes = (db: Db): string[] =>
+    (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as Array<{ rigId: string }>).map((r) => r.rigId);
+
+  it.each(["service_boot_failed", "compose_project_conflict"])("workspaces-43k2.15 %s rollback: rig.deleted is stored and broadcast for the created rig", async (code) => {
+    const { db, rigRepo, inst, eventBus } = setup();
+    try {
+      const told: string[] = [];
+      eventBus.subscribe((event) => { if (event.type === "rig.deleted") told.push(event.rigId); });
+      const createdRigs = recordCreatedRigs(db);
+      const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec({ name: "rollback-event-rig" })), RIG_ROOT, {
+        prelaunchHook: () => Promise.resolve({ ok: false, code, message: "test: service boot refused" }),
+      });
+      expect(result).toMatchObject({ ok: false, code });
+      const created = createdRigs();
+      expect(created).toHaveLength(1);
+      expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
+      expect(storedDeletes(db)).toEqual(created);
+      expect(told).toEqual(created);
+    } finally { db.close(); }
+  });
+
+  it("workspaces-43k2.15 every member failed rollback: rig.deleted is stored and broadcast for the created rig", async () => {
+    const { db, rigRepo, inst, adapter, tmux, eventBus } = setup();
+    try {
+      tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+      adapter.project = vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }] }));
+      const told: string[] = [];
+      eventBus.subscribe((event) => { if (event.type === "rig.deleted") told.push(event.rigId); });
+      const createdRigs = recordCreatedRigs(db);
+      const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec({ name: "all-failed-event-rig" })), RIG_ROOT);
+      expect(result.ok).toBe(false);
+      const created = createdRigs();
+      expect(created).toHaveLength(1);
+      expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
+      expect(storedDeletes(db)).toEqual(created);
+      expect(told).toEqual(created);
+    } finally { db.close(); }
+  });
+
   it.each(["boot-failure", "node-failure", "boot-cleanup-failure", "node-cleanup-failure", "inherited", "inherited-boot-failure"].flatMap(scenario =>
     (["leave_running", "down_and_volumes"] as const).map(policy => ({ scenario, policy })),
   ))("retains or cleans up the actual service project on failed instantiation ($scenario, $policy)", async ({ scenario, policy }) => {

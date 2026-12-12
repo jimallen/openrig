@@ -50,7 +50,7 @@ export type { ComposedRigInstantiator };
 
 /** Bind each running-name reader to the database owned by its service. */
 export function composeRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight" | "rigRepo" | "nodeLauncher"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; preflight: ComposedRigSpecPreflight; nodeLauncher: ComposedNodeLauncher },
+  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight" | "rigRepo" | "rigRecordTransitions" | "nodeLauncher"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; preflight: ComposedRigSpecPreflight; nodeLauncher: ComposedNodeLauncher },
 ): ComposedRigInstantiator {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: rigRepo must share the same db handle");
@@ -68,13 +68,16 @@ export function composeRigInstantiator(
     throw new Error("RigInstantiator: preflight must share the same db handle");
   }
   const { db, composedRigRepo, preflight, ...domainDeps } = deps;
+  // workspaces-43k2.15: one RigRecords for the materialization and the failed rig up's delete.
+  const rigRecords = new SqliteRigRecords(db, composedRigRepo);
   return new ComposedRigInstantiator(
     {
       ...domainDeps,
       rigRepo: composedRigRepo.repository,
+      rigRecordTransitions: rigRecordTransitionsOver(rigRecords),
       preflight: preflight.service,
       runningNameFacts: new SqliteRunningNameFacts(db, db),
-      materialization: new SqliteRigMaterializationStore(db, composedRigRepo, new SqliteRigRecords(db, composedRigRepo)),
+      materialization: new SqliteRigMaterializationStore(db, composedRigRepo, rigRecords),
       restorePolicyWriter: new SqliteSessionRecords(db),
     },
     db,

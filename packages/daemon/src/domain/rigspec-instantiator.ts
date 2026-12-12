@@ -20,7 +20,7 @@ import { shellWord } from "./active-occupant.js";
 import type { SessionRecords } from "./session-records.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import { afterArchiveCommitted, broadcastOver, unarchiveRigRecord, type ArchivedRigReconciler, type RigRecordTransitions } from "./rig-record-lifecycle.js";
+import { afterArchiveCommitted, broadcastOver, deleteRigRecord, unarchiveRigRecord, type ArchivedRigReconciler, type RigRecordTransitions } from "./rig-record-lifecycle.js";
 import type { Committed } from "./rig-records.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
@@ -61,6 +61,8 @@ interface RigInstantiatorDeps {
   inventory: SeatInventory;
   runningNameFacts: RunningNameFacts;
   rigRepo: RigRepository;
+  /** workspaces-43k2.15: a failed rig up removes its rig through the rig record lifecycle, so rig.deleted is stored with the delete. */
+  rigRecordTransitions: Pick<RigRecordTransitions, "delete">;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
@@ -75,6 +77,7 @@ export class RigInstantiator {
   private inventory: SeatInventory;
   private runningNameFacts: RunningNameFacts;
   private rigRepo: RigRepository;
+  private rigRecordTransitions: Pick<RigRecordTransitions, "delete">;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
@@ -87,6 +90,7 @@ export class RigInstantiator {
     this.inventory = deps.inventory;
     this.runningNameFacts = deps.runningNameFacts;
     this.rigRepo = deps.rigRepo;
+    this.rigRecordTransitions = deps.rigRecordTransitions;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.nodeLauncher = deps.nodeLauncher;
@@ -182,7 +186,7 @@ export class RigInstantiator {
             if (!stopped.ok) return; // Preserve custody when termination was refused/unverified.
           }
         }
-        this.rigRepo.deleteRig(rigId!);
+        deleteRigRecord({ transitions: this.rigRecordTransitions, broadcast: broadcastOver(this.eventBus) }, rigId!);
       };
       const guard = this.tmuxAdapter?.deliveryGuard;
       if (guard) await guard.lifecycle(Object.values(nodeIdMap), cleanup);
@@ -372,7 +376,8 @@ interface PodInstantiatorDeps {
   /** workspaces-7qaq: what follows a replaced generation's committed archive (rig-record-lifecycle), the composition root's reconciler. */
   archivedRigReconciler: ArchivedRigReconciler;
   /** workspaces-7qaq: the rig record's unarchive, so a rolled-back replacement restores its generation with rig.unarchived. */
-  rigRecordTransitions: Pick<RigRecordTransitions, "unarchive">;
+  /** The rollback's unarchive and (workspaces-43k2.15) its delete: each is one commit of the record and its event. */
+  rigRecordTransitions: Pick<RigRecordTransitions, "unarchive" | "delete">;
   importReservations: RigImportReservations;
   seatEffortReads: SeatEffortReads & SeatStartupEvidence;
   projectionManifest: ProjectionManifest;
@@ -1640,7 +1645,7 @@ export class PodRigInstantiator {
       if (!hookResult.ok) {
         let restoreNote = "";
         if (!hookResult.retainRig) {
-          this.deps.rigRepo.deleteRig(rigId);
+          deleteRigRecord({ transitions: this.deps.rigRecordTransitions, broadcast: broadcastOver(this.deps.eventBus) }, rigId);
           restoreNote = restoreArchived();
         }
         return { ok: false, code: hookResult.code === "compose_project_conflict" ? "compose_project_conflict" : "service_boot_failed", message: `${hookResult.message}${restoreNote}` };
@@ -1834,7 +1839,7 @@ export class PodRigInstantiator {
           serviceCleanupError = `Service cleanup failed; rig ${rigId} retained for recovery: ${String(error)}`;
           return;
         }
-        this.deps.rigRepo.deleteRig(rigId);
+        deleteRigRecord({ transitions: this.deps.rigRecordTransitions, broadcast: broadcastOver(this.deps.eventBus) }, rigId);
         restoreNote = restoreArchived();
       };
       const guard = this.deps.tmuxAdapter?.deliveryGuard;

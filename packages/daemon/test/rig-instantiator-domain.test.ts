@@ -1,3 +1,4 @@
+import type { RigRecordTransitions } from "../src/domain/rig-record-lifecycle.js";
 import { describe, expect, it, vi } from "vitest";
 import { RigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import type { RigMaterializationStore } from "../src/domain/rig-materialization-store.js";
@@ -29,6 +30,7 @@ describe("rig materialization through its domain port", () => {
       materialization: { createRigWithTopology },
       restorePolicyWriter: { setRestorePolicy },
       rigRepo: stubOf<RigRepository>({ findRigsByName: () => [] }),
+      rigRecordTransitions: stubOf<Pick<RigRecordTransitions, "delete">>({}),
       preflight: stubOf<RigSpecPreflight>({ check: () => Promise.resolve({ ready: true, errors: [], warnings: [] }) }),
       inventory: stubOf<SeatInventory>({}), runningNameFacts: stubOf<RunningNameFacts>({}),
       sessionRegistry: stubOf<SessionRegistry>({}),

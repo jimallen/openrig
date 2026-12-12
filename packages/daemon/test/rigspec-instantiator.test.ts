@@ -1,3 +1,4 @@
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { composeNodeLauncher, type ComposedNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -585,6 +586,38 @@ describe("RigInstantiator", () => {
     // No rig.imported event
     const events = db.prepare("SELECT * FROM events WHERE type = 'rig.imported'").all();
     expect(events).toHaveLength(0);
+  });
+
+  it("workspaces-43k2.15 all launches fail: rig.deleted is stored and broadcast for the created rig", async () => {
+    const tmux = mockTmux();
+    (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false as const, code: "err", message: "all fail" });
+    const inst = createInstantiator({ tmux });
+    const told: string[] = [];
+    eventBus.subscribe((event) => { if (event.type === "rig.deleted") told.push(event.rigId); });
+    // The created id comes from a temp trigger on rigs: this creation path stores no rig.created event to read it from.
+    db.exec("CREATE TEMP TABLE created_rigs (id TEXT); CREATE TEMP TRIGGER capture_created_rigs AFTER INSERT ON main.rigs BEGIN INSERT INTO created_rigs VALUES (NEW.id); END;");
+    const result = await inst.instantiate(validSpec());
+    expect(result).toMatchObject({ ok: false, code: "instantiate_error" });
+    const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as Array<{ id: string }>).map((r) => r.id);
+    expect(created).toHaveLength(1);
+    expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
+    const deleted = (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as Array<{ rigId: string }>).map((r) => r.rigId);
+    expect(deleted).toEqual(created);
+    expect(told).toEqual(created);
+  });
+
+  it("workspaces-43k2.15 all launches fail: the rollback's delete and its rig.deleted are one commit (no event, no delete)", async () => {
+    const tmux = mockTmux();
+    (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false as const, code: "err", message: "all fail" });
+    const inst = createInstantiator({ tmux });
+    db.exec("CREATE TEMP TABLE created_rigs (id TEXT); CREATE TEMP TRIGGER capture_created_rigs AFTER INSERT ON main.rigs BEGIN INSERT INTO created_rigs VALUES (NEW.id); END;");
+    // The event store refuses rig.deleted: a delete that is one commit with its event must then leave the rig in place.
+    db.exec("CREATE TEMP TRIGGER refuse_rig_deleted BEFORE INSERT ON main.events WHEN NEW.type = 'rig.deleted' BEGIN SELECT RAISE(ABORT, 'rig.deleted refused'); END;");
+    await inst.instantiate(validSpec()).catch((error: unknown) => error);
+    const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as Array<{ id: string }>).map((r) => r.id);
+    expect(created).toHaveLength(1);
+    expect(rigRepo.getRig(mintRigId(created[0]!))).not.toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'rig.deleted'").get()).toEqual({ n: 0 });
   });
 
   it("partial launch failure -> ok: true, rig preserved", async () => {
