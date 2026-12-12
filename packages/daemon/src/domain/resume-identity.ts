@@ -25,6 +25,7 @@ import type { NodeId } from "./node-id.js";
 import type { SessionRecords } from "./session-records.js";
 import type { ClaudeHookEvidence, HookResumeIdentity, ResumeIdentityDecision, RunnerIdentityRefusal } from "./session-registry.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
+import { isRetiredRuntime } from "./runtime.js";
 
 /** workspaces-kpp: the runtimes whose session identity comes from OpenRig's own runner (RPC get_state), which always carries the occupant generation it was launched with. Their identity
  *  is written only for the seat's registered current occupant: none is held for a launch in flight and none is written for a seat with no tenure, unlike a Claude or Codex hook. */
@@ -164,4 +165,21 @@ export function attributeResumeIdentity(records: SessionRecords, launches: Launc
 export function recordHookResumeIdentity(records: SessionRecords, launches: LaunchStanding, input: HookResumeIdentity & { sessionId: string; nodeId: NodeId; generation: string | null }): boolean {
   const decision = attributeResumeIdentity(records, launches, input);
   return decision.refused === null && decision.written;
+}
+
+/** How a posted session identity stands against the seat it resolved to (workspaces-43k2.10, nzmp F124). Admitted, the identity's runtime is
+ *  the seat's stored runtime, null when the seat stores none: never the claim, and never a default. */
+export type SessionIdentityAdmission =
+  | { admitted: true; runtime: string | null }
+  | { admitted: false; refusal: "runtime_retired"; retired: string }
+  | { admitted: false; refusal: "runtime_mismatch" };
+
+/** The admission of a posted session identity, before any token or event: the identity is the seat's. A hook may not set identity for a
+ *  retired runtime, claimed or stored, nor impersonate one. OF-91: a claim naming another runtime than the seat's is refused whole. A post
+ *  that names no runtime makes no claim and is admitted as the seat's runtime. */
+export function admitSessionIdentity(claimed: string | null, seatRuntime: string | null): SessionIdentityAdmission {
+  if (isRetiredRuntime(claimed)) return { admitted: false, refusal: "runtime_retired", retired: claimed! };
+  if (isRetiredRuntime(seatRuntime)) return { admitted: false, refusal: "runtime_retired", retired: seatRuntime! };
+  if (claimed !== null && claimed !== seatRuntime) return { admitted: false, refusal: "runtime_mismatch" };
+  return { admitted: true, runtime: seatRuntime };
 }

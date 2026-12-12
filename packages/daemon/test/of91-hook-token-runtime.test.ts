@@ -51,16 +51,16 @@ const CLAIM: Record<Runtime, { sessionId: string; sessionFile?: string; type: st
 };
 
 /** `spelling`: post this text as the runtime claim instead of the claim's own name (the OF-97 case/whitespace rows). */
-async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spelling?: string) {
+async function post(seatRuntime: string | null, claim: Runtime | "terminal" | null, spelling?: string) {
   const db = createFullTestDb();
   try {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("of91");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: seatRuntime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), seatRuntime === null ? {} : { runtime: seatRuntime });
     const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@of91"));
     forceSessionStatus(reg, sess.id, "running");
-    const seed = SEEDED[seatRuntime];
+    const seed = seatRuntime === null ? null : SEEDED[seatRuntime];
     if (seed) updateResumeToken(reg, sess.id, seed.type, seed.token, "hook");
     const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
     const adapters = {
@@ -78,7 +78,9 @@ async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spe
       headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
       body: JSON.stringify({ eventFamily: "session_identity", sessionName: "dev-worker@of91", runtime: spelling ?? claim, generation, ...c }),
     });
-    return { status: res.status, body: await res.json() as Record<string, unknown>, before, after: row(), eventsAdded: events() - eventsBefore };
+    const identityRuntimes = (db.prepare("SELECT payload FROM events WHERE type = 'agent.session_identity' ORDER BY seq").all() as Array<{ payload: string }>)
+      .map((r) => (JSON.parse(r.payload) as { runtime?: unknown }).runtime);
+    return { status: res.status, body: await res.json() as Record<string, unknown>, before, after: row(), eventsAdded: events() - eventsBefore, identityRuntimes };
   } finally {
     db.close();
   }
@@ -167,5 +169,19 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ tokenPersisted: false });
     expect(r.after).toEqual(r.before);
+  });
+
+  // workspaces-43k2.10: the identity event names the seat's stored runtime, never a default. A claim-less hook used to be
+  // published as runtime "codex" whatever the seat ran, and a seat with no stored runtime was published as codex too.
+  it.each(["claude-code", "codex", "pi", "terminal"] as const)("%s seat, hook names no runtime: the identity event names the seat's runtime", async (rt) => {
+    const r = await post(rt, null);
+    expect(r.status).toBe(200);
+    expect(r.identityRuntimes).toEqual([rt]);
+  });
+
+  it("seat with no stored runtime, hook names no runtime: the identity event's runtime stays unknown (null), not codex", async () => {
+    const r = await post(null, null);
+    expect(r.status).toBe(200);
+    expect(r.identityRuntimes).toEqual([null]);
   });
 });

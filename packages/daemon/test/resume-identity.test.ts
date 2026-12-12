@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
 import {
-  attributeResumeIdentity, decideResumeIdentity, planClaudeLaunch, recordHookResumeIdentity,
+  admitSessionIdentity, attributeResumeIdentity, decideResumeIdentity, planClaudeLaunch, recordHookResumeIdentity,
   type LaunchStanding, type ResumeIdentityFacts, type ResumeIdentityPlan, type ResumeIdentityReport, type ResumeLaunchPlan,
 } from "../src/domain/resume-identity.js";
 import type { HookResumeIdentity } from "../src/domain/session-registry.js";
@@ -204,5 +204,36 @@ describe("recordHookResumeIdentity", () => {
   });
   it("is not a refusal-as-true: a runner refusal is false", () => {
     expect(run(facts({ tenure: tenure(null, false) }), { runtime: "pi", type: "pi_session_file", token: "t", sessionId: "s1", nodeId: SEAT, generation: CURRENT })).toBe(false);
+  });
+});
+
+// workspaces-43k2.10 (nzmp F124): the admission of a posted session identity is the domain's; the route only maps the outcome.
+describe("admitSessionIdentity: a posted identity is the seat's", () => {
+  it.each(["claude-code", "codex", "pi", "terminal"])("%s seat, claim names %s: admitted as the seat's runtime", (rt) => {
+    expect(admitSessionIdentity(rt, rt)).toEqual({ admitted: true, runtime: rt });
+  });
+
+  it.each(["claude-code", "codex", "pi", "terminal"])("%s seat, no claim: admitted as the seat's runtime, not a default", (rt) => {
+    expect(admitSessionIdentity(null, rt)).toEqual({ admitted: true, runtime: rt });
+  });
+
+  it("seat with no stored runtime, no claim: admitted with the runtime unknown (null)", () => {
+    expect(admitSessionIdentity(null, null)).toEqual({ admitted: true, runtime: null });
+  });
+
+  it.each(["omp", "pda"])("a claim naming the retired %s runtime is refused, even against a seat that runs it", (rt) => {
+    expect(admitSessionIdentity(rt, rt)).toEqual({ admitted: false, refusal: "runtime_retired", retired: rt });
+    expect(admitSessionIdentity(rt, "codex")).toEqual({ admitted: false, refusal: "runtime_retired", retired: rt });
+  });
+
+  it.each(["omp", "pda"])("a %s seat is refused with no claim and with any claim, naming the stored runtime", (rt) => {
+    expect(admitSessionIdentity(null, rt)).toEqual({ admitted: false, refusal: "runtime_retired", retired: rt });
+    expect(admitSessionIdentity("codex", rt)).toEqual({ admitted: false, refusal: "runtime_retired", retired: rt });
+  });
+
+  it("a claim naming another runtime than the seat's is refused as a mismatch, also against a seat with no stored runtime", () => {
+    expect(admitSessionIdentity("codex", "claude-code")).toEqual({ admitted: false, refusal: "runtime_mismatch" });
+    expect(admitSessionIdentity("Claude-Code", "claude-code")).toEqual({ admitted: false, refusal: "runtime_mismatch" });
+    expect(admitSessionIdentity("codex", null)).toEqual({ admitted: false, refusal: "runtime_mismatch" });
   });
 });

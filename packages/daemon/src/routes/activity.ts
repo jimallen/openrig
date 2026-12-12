@@ -2,13 +2,12 @@ import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
-import { attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
+import { admitSessionIdentity, attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
 import * as parkedQuery from "../domain/parked-query.js";
 import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
-import { isRetiredRuntime } from "../domain/runtime.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -299,16 +298,13 @@ activityRoutes.post("/hooks", async (c) => {
     if (!resolved) {
       return c.json({ ok: false, code: "session_not_found", error: `No session found for ${sessionName}` }, 404);
     }
-    // A hook must not mutate identity for a retired runtime or impersonate one.
-    if (isRetiredRuntime(runtime) || isRetiredRuntime(resolved.runtime)) {
-      const retired = isRetiredRuntime(runtime) ? runtime : resolved.runtime;
-      return c.json({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false, error: `The ${retired} runtime is unsupported; a hook cannot set its identity.` }, 409);
-    }
-    // OF-91: the resume-token type a hook may write is the one of the seat's STORED runtime (nodes.runtime), never
-    // the runtime the body claims. A body that names another runtime is refused whole: no token written, no
-    // identity event. (A hook naming no runtime is not a claim; it persists nothing below.)
-    if (runtime !== null && runtime !== resolved.runtime) {
-      return c.json({ ok: false, code: "runtime_mismatch", tokenPersisted: false, error: "Session identity runtime does not match the managed seat." }, 409);
+    // workspaces-43k2.10: the domain admits the identity (resume-identity.ts admitSessionIdentity); the route maps the outcome. Refused, no token
+    // is written and no identity event is emitted. (A hook naming no runtime is not a claim; it persists nothing below.)
+    const admission = admitSessionIdentity(runtime, resolved.runtime);
+    if (!admission.admitted) {
+      return admission.refusal === "runtime_retired"
+        ? c.json({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false, error: `The ${admission.retired} runtime is unsupported; a hook cannot set its identity.` }, 409)
+        : c.json({ ok: false, code: "runtime_mismatch", tokenPersisted: false, error: "Session identity runtime does not match the managed seat." }, 409);
     }
 
     // OPR.0.4.6.PI1 FR-5 — Pi session identity arrives from the pi-runner's
@@ -392,7 +388,7 @@ activityRoutes.post("/hooks", async (c) => {
       rigId: resolved.rigId,
       nodeId: resolved.nodeId,
       sessionName: resolved.sessionName,
-      runtime: runtime ?? "codex",
+      runtime: admission.runtime,
       sessionId,
       provenance: "hook",
     });
