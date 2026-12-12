@@ -83,6 +83,14 @@ const cancelAll = (f: Fixture, session: string | null, body: unknown = { reason:
   f.send(`/api/transport/cancel-redeliveries/${encodeURIComponent("worker@test")}`, session, body);
 
 describe("workspaces-ulss: cancel-message lets the destination seat's own rig end a re-delivery, and only a re-delivery", () => {
+  it.each(["original", "re-delivery"] as const)("the sender from another rig may cancel its %s", async (kind) => {
+    const f = fixture();
+    const id = kind === "original" ? f.open("sender-original", "worker@test", "stranger@other") : f.taken("sender-carry", "worker@test", "stranger@other");
+    expect((await cancelOne(f, id, "stranger@other")).status).toBe(200);
+    expect(f.row(id)).toEqual({ state: "undeliverable", by: "stranger@other", why: "stale re-delivery" });
+    f.db.close();
+  });
+
   it("a seat of the destination's rig ends a re-delivery it did not send, and is recorded by name with its reason", async () => {
     const f = fixture(); const carry = f.taken("m1");
     expect((await cancelOne(f, carry, "sibling@test")).status).toBe(200);

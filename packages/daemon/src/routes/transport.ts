@@ -317,8 +317,8 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const seat = c.req.param("seat");
     const actor = acting ?? UNATTRIBUTED_OPERATOR;
-    if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)
-      && !(store.isRedeliveryTo(id, seat) && store.actorSharesRigWith(actor, seat))) {
+    if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, () => operatorSeatName(c),
+      () => store.isRedeliveryTo(id, seat) && store.actorSharesRigWith(actor, seat), false, () => store.senderOf(id))) {
       return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
     }
     // Through the pump when there is one: it also clears the message's text from the seat's spool.

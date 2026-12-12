@@ -14,7 +14,7 @@ export function seatsShareRig(actorRig: string | null, seatRig: string | null): 
   return !!actorRig && actorRig === seatRig;
 }
 
-/** The shared cooperative reader/canceller rule; the full-body read additionally permits the exact destination. */
-export function mayAccessSeatMessages(actor: string | undefined, seat: string, operator: string | null | undefined, sharesRig: () => boolean, allowDestination: boolean): boolean {
-  return !actor || actor === operator || (allowDestination && actor === seat) || sharesRig();
+/** The shared cooperative reader/canceller rule. Only individual cancellation supplies a message sender. */
+export function mayAccessSeatMessages(actor: string | undefined, seat: string, operator: string | null | undefined | (() => string | null | undefined), sharesRig: () => boolean, allowDestination: boolean, senderOf?: () => string | null): boolean {
+  return !actor || (senderOf !== undefined && actor === senderOf()) || actor === (typeof operator === "function" ? operator() : operator) || (allowDestination && actor === seat) || sharesRig();
 }
