@@ -89,7 +89,15 @@ async function fixture() {
   });
   expect(sessionRegistry.getBindingForNode(nodes.old!.id)).toEqual(oldBinding);
   expect(sessionRegistry.getBindingForNode(nodes.sibling!.id)).toEqual(siblingBinding);
-  for (const session of oldSessions) expect(sessionRegistry.getSessionsForRig(rig.id)).toContainEqual(session);
+  // Other seats' rows are untouched. The launched seat's own parked row is superseded by the launch (SEAT-INV-3, workspaces-5rq6), as restore's
+  // clearStaleState supersedes it before NodeLauncher in production.
+  const after = sessionRegistry.getSessionsForRig(rig.id);
+  for (const session of oldSessions) {
+    if (session.nodeId === nodes.worker!.id) expect(after.find((row) => row.id === session.id)?.status).toBe("superseded");
+    else expect(after).toContainEqual(session);
+  }
+  expect(oldSessions.filter((session) => session.nodeId === nodes.worker!.id).length).toBeGreaterThan(0);
+  expect(oldSessions.filter((session) => session.nodeId !== nodes.worker!.id).length).toBeGreaterThan(0);
   expect(guard.maybeTarget("%0")).toBeNull();
   commands.length = 0;
   return { db, nodes, sessionRegistry, guard, tmux, commands, files, panes, hooks, retained };
