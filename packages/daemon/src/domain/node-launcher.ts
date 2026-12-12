@@ -245,13 +245,24 @@ export class NodeLauncher {
       return { ok: false, code: "node_not_found", message: `Node ${logicalId} not found in rig` };
     }
 
+    return this.launchNodeById(rigId, node.id, opts);
+  }
+
+  /** Launch the resolved node identity, rechecking it after a lifecycle lease wait. */
+  async launchNodeById(rigId: RigId, id: NodeId, opts?: LaunchOpts): Promise<LaunchResult> {
+    const rig = this.rigRepo.getRig(rigId);
+    if (!rig) return { ok: false, code: "node_not_found", message: `Rig ${rigId} not found` };
+    const node = rig.nodes.find((entry) => entry.id === id);
+    if (!node) return { ok: false, code: "node_not_found", message: `Node ${id} not found in rig` };
+    const logicalId = node.logicalId;
+
     if (isRetiredRuntime(node.runtime)) {
       return { ok: false, code: "unsupported_runtime", message: `Unsupported runtime '${node.runtime}' for ${logicalId}.` };
     }
 
     const guard = this.tmuxAdapter.deliveryGuard;
     if (guard && !guard.ownsLifecycle(node.id)) {
-      return guard.lifecycle([node.id], () => this.launchNode(rigId, logicalId, opts));
+      return guard.lifecycle([node.id], () => this.launchNodeById(rigId, id, opts));
     }
 
     // SEAT-INV-1: check the Seat aggregate's binding AND live occupant(s), not bare node.binding alone.

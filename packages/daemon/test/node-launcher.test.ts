@@ -44,6 +44,7 @@ import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 
@@ -140,6 +141,37 @@ describe("NodeLauncher", () => {
     });
     return { rig, node };
   }
+
+  it("does not launch a replacement node with the same logical id after waiting for a lifecycle lease", async () => {
+    const rig = rigRepo.createRig("identity-wait");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
+    const guard = new SeatDeliveryGuard({
+      recoverActivation: () => undefined,
+      preference: (id) => ({ nodeId: id, desired: false, effective: false, pending: false }),
+      recordPreferenceChange: () => 1,
+      activatePreferenceChange: () => undefined,
+    }, () => ({ nodeId: node.id, session: "worker@identity-wait", pane: null, occupant: null }));
+    const tmux = mockTmuxAdapter();
+    tmux.deliveryGuard = guard;
+    const createSession = vi.spyOn(tmux, "createSession");
+    let release!: () => void;
+    let entered!: () => void;
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const replacement = guard.lifecycle([node.id], async () => {
+      entered();
+      await waiting;
+      rigRepo.deleteNode(node.id);
+      rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
+    });
+    await started;
+    const launch = createLauncher(tmux).launchNodeById(rig.id, node.id);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    release();
+    await replacement;
+    expect(await launch).toMatchObject({ ok: false, code: "node_not_found" });
+    expect(createSession).not.toHaveBeenCalled();
+  });
 
   it("commits a fresh persona nonce with the new occupant binding", async () => {
     const { rig, node } = seedRigWithNode();

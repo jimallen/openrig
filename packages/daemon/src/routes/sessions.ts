@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { resolveNodeReference } from "../domain/node-reference.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import { archivedRigRefusal } from "../domain/archived-rig.js";
 import type { Hono } from "hono";
@@ -239,7 +240,6 @@ nodesRoutes.get("/:logicalId", async (c) => {
 nodesRoutes.post("/:logicalId/launch", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
   const seatRef = c.req.param("logicalId");
-  const logicalId = mintLogicalId(seatRef);
   const { rigRepo, nodeLauncher } = getDeps(c);
 
   const rig = rigRepo.getRig(rigId);
@@ -247,9 +247,9 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     return c.json({ ok: false, code: "rig_not_found", error: `Rig "${rigId}" not found` }, 404);
   }
 
-  const node = rig.nodes.find((entry) => entry.logicalId === logicalId || entry.id === seatRef);
+  const node = resolveNodeReference(rig.nodes, seatRef);
   if (!node) {
-    return c.json({ ok: false, code: "node_not_found", error: `Node "${logicalId}" not found in rig "${rigId}"` }, 404);
+    return c.json({ ok: false, code: "node_not_found", error: `Node "${seatRef}" not found in rig "${rigId}"` }, 404);
   }
   // workspaces-43k2.5, 43k2.19: a seat of an archived rig is not launched, by any branch below. The rule itself is asked, not the
   // optional restore orchestrator's copy of it, so the door holds whichever deps are wired.
@@ -317,7 +317,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     return c.json(result);
   }
 
-  const result = await nodeLauncher.launchNode(rigId, logicalId);
+  const result = await nodeLauncher.launchNodeById(rigId, node.id);
 
   if (!result.ok) {
     const status = result.code === "node_not_found" ? 404

@@ -83,6 +83,16 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
 }
 
 describe("explicit first-start retry after projection failure", () => {
+  it("retries a failed first start when the route is addressed by node id", async () => {
+    const f = await failedAdd();
+    const response = await f.app.request(`/api/rigs/${f.rig.id}/nodes/${f.node.id}/launch`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ retryStartupFrom: { member: f.effectiveMember, rigRoot: root } }),
+    });
+    expect(response.status).toBe(201);
+    expect(f.sessionRegistry.getSessionsForRig(f.rig.id).some((session) => session.nodeId === f.node.id)).toBe(true);
+  });
+
   it("records the resolved restore policy on the newly launched agent session", async () => {
     const f = await failedAdd();
     const writes = vi.spyOn(SqliteSessionRecords.prototype, "setRestorePolicy");

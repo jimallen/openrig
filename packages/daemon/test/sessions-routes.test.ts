@@ -246,6 +246,61 @@ describe("Session routes", () => {
     expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(1);
   });
 
+  it("launches an unpodded terminal seat addressed by its node id", async () => {
+    const tmux = mockTmuxAdapter();
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
+    const rig = rigRepo.createRig("node-id-launch");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
+    const response = await app.request(`/api/rigs/${rig.id}/nodes/${node.id}/launch`, { method: "POST" });
+    expect(response.status).toBe(201);
+    expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(1);
+  });
+
+  it("prefers an exact node id over another seat's matching logical id", async () => {
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux: mockTmuxAdapter() });
+    const rig = rigRepo.createRig("node-ref-collision");
+    const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { runtime: "terminal" });
+    const target = rigRepo.addNode(rig.id, mintLogicalId("target"), { runtime: "terminal" });
+    db.prepare("UPDATE nodes SET logical_id = ? WHERE id = ?").run(target.id, other.id);
+    const response = await app.request(`/api/rigs/${rig.id}/nodes/${target.id}/launch`, { method: "POST" });
+    expect(response.status).toBe(201);
+    expect(sessionRegistry.getSessionsForRig(rig.id).map((session) => session.nodeId)).toEqual([target.id]);
+  });
+
+  it("does not launch a node belonging to another rig", async () => {
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux: mockTmuxAdapter() });
+    const rig = rigRepo.createRig("node-ref-rig");
+    const other = rigRepo.createRig("node-ref-other");
+    const node = rigRepo.addNode(other.id, mintLogicalId("worker"), { runtime: "terminal" });
+    const response = await app.request(`/api/rigs/${rig.id}/nodes/${node.id}/launch`, { method: "POST" });
+    expect(response.status).toBe(404);
+    expect(sessionRegistry.getSessionsForRig(other.id)).toHaveLength(0);
+  });
+
+  it("refuses an archived seat addressed by node id before launching", async () => {
+    const tmux = mockTmuxAdapter();
+    const createSession = vi.spyOn(tmux, "createSession");
+    const { app, rigRepo } = createTestApp(db, { tmux });
+    const rig = rigRepo.createRig("archived-node-ref");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
+    expect(rigRepo.archiveRig(rig.id)).toBe(true);
+    const response = await app.request(`/api/rigs/${rig.id}/nodes/${node.id}/launch`, { method: "POST" });
+    expect(response.status).toBe(409);
+    expect((await readJson(response)).code).toBe("rig_archived");
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("routes a pod seat addressed by node id through its restore eligibility check", async () => {
+    const { app, rigRepo } = createTestApp(db);
+    const podRepo = new SqlitePodRepository(db);
+    const rig = rigRepo.createRig("pod-node-ref");
+    const pod = podRepo.createPod(rig.id, "dev", "Development");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default" });
+    const response = await app.request(`/api/rigs/${rig.id}/nodes/${node.id}/launch`, { method: "POST" });
+    expect(response.status).toBe(409);
+    expect((await readJson(response)).code).toBe("startup_source_unavailable");
+  });
+
   it("POST .../launch already-bound -> 409", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");

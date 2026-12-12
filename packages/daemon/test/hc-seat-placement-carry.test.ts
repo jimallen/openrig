@@ -456,10 +456,11 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
     expect(readFileSync(join(src, "domain/node-launcher.ts"), "utf8").match(/\.createSession\(/g)).toHaveLength(1);
   });
 
-  it("the paths that reach NodeLauncher.launchNode: resume, fresh, restore, up/fork instantiation, the route", () => {
-    expect(sitesOf(/\bnodeLauncher\.launchNode\(/)).toEqual([
+  it("the paths that reach NodeLauncher: resume, fresh, restore, up/fork instantiation, the route", () => {
+    expect(sitesOf(/\bnodeLauncher\.launchNode(?:ById)?\(/)).toEqual([
       "domain/restore-orchestrator.ts", "domain/rigspec-instantiator.ts", "domain/seat-lifecycle-service.ts", "routes/sessions.ts",
     ]);
+    expect(sitesOf(/\bnodeLauncher\.launchNodeById\(/)).toEqual(["routes/sessions.ts"]);
   });
 
   it("the daemon gives the seat host the Herdr app's port, bounded to 2 s a call (OF-281)", () => {
