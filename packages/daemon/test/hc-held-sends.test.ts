@@ -1,5 +1,5 @@
 // workspaces-xquh: the connection a daemon keeps open for a send the core is still holding, past its caller's timeout (adapters/hc-held-sends.ts,
-// HcClient's `hold`). herdr-core 0.1.22 drops a WAITING send when its client disconnects (measured: hc-held-sends.real.test.ts), so a caller's
+// HcClient's `hold`). herdr-core 0.1.22 and 0.1.23 drop a WAITING send when its client disconnects (measured: hc-held-sends.real.test.ts), so a caller's
 // timeout must not close the connection. These rows drive a fake core (no hc), and the registry that remembers how each hold ended.
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmdirSync, rmSync } from "node:fs";
@@ -78,7 +78,7 @@ describe("HcClient.call with a hold", () => {
     expect(r.ends[0]).toEqual({ kind: "reply", result: { started: true, status: "working", turn: 3 } });
   });
 
-  it("without a hold, the caller's timeout closes the connection (the control: this is what drops a waiting send on 0.1.22)", async () => {
+  it("without a hold, the caller's timeout closes the connection (the control: this is what drops a waiting send on measured cores)", async () => {
     const core = await fakeCore(() => {});
     await expect(new HcClient(core.path).call("terminal.send", {}, { timeoutMs: 120 })).rejects.toBeInstanceOf(HcOutcomeUnknownError);
     await sleep(100);

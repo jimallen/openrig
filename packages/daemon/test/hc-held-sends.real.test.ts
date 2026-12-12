@@ -1,5 +1,5 @@
-// workspaces-xquh: what herdr-core 0.1.22 does with a send that is WAITING (a person's unfinished draft holds it), and what the daemon does about it.
-// MEASURED on 0.1.22 (2026-11-23, workspaces-xquh): the core drops a waiting send when its client disconnects, so a caller's timeout used to lose a
+// workspaces-xquh: what herdr-core 0.1.22 and 0.1.23 do with a send that is WAITING (a person's unfinished draft holds it), and what the daemon does about it.
+// MEASURED on 0.1.22 (2026-11-23, workspaces-xquh) and 0.1.23 (2026-12-12): the core drops a waiting send when its client disconnects, so a caller's timeout used to lose a
 // send the adapter then called "queued: it will arrive". The daemon now keeps the connection open past the caller's timeout for a bounded time
 // (adapters/hc-held-sends.ts). The rows pin: the premise (version-pinned), the hold and its reconciliation, the cap, the concurrent bound, and a
 // daemon that really dies. A herdr-core that changes this fails the PIN row until the measurements are repeated.
