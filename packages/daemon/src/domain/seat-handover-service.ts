@@ -13,6 +13,7 @@ import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { claudeConfigDirLaunchRefusal } from "./provider/claude/claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
+import { startableSeatRefusal } from "./archived-rig.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
 import { resumeTokenCaptureRefusal, type LatestNodeSession, type SessionRegistry } from "./session-registry.js";
@@ -130,6 +131,7 @@ export type SeatHandoverResult =
   | { ok: false; code: "missing_reason" | "invalid_source" | "successor_creation_not_implemented" | "source_not_supported" | "resume_token_unavailable" | "fork_source_not_found" | "handover_unsupported_runtime"; message: string; guidance: string }
   | { ok: false; code: "current_occupant_required" | "adopted_occupant" | "discovered_not_active" | "successor_tmux_absent" | "successor_already_managed" | "successor_is_current" | "runtime_mismatch"; message: string; guidance: string }
   | { ok: false; code: "discovered_not_found"; message: string; guidance: string }
+  | { ok: false; code: "rig_archived"; message: string; guidance: string }
   | { ok: false; code: "tmux_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing" | "startup_source_unavailable" | "startup_source_changed" | "startup_source_untrusted"; message: string; guidance: string }
   | Extract<SeatStatusResult, { ok: false }>;
 
@@ -361,6 +363,10 @@ export class SeatHandoverService {
     /** workspaces-o9o.93: the relaunch checks the operator overrides by name (lease, children). */
     despite?: readonly string[];
   }, beforeTermination?: () => Promise<boolean>): Promise<SeatHandoverResult> {
+    // workspaces-43k2.19: an archived rig runs nothing, and every handover source starts a successor in the seat. Asked first, the
+    // dry-run plan and a deferred handover's plan included, with the rule's one text.
+    const archived = this.archivedSeatRefusal(input.seatRef);
+    if (archived) return archived;
     // Every handover source puts a new conversation in the seat (fresh,
     // fork, rebuild, a discovered session). A runtime with no fresh start has none to give: refuse before anything,
     // the dry-run plan included, so the plan never promises what the handover refuses.
@@ -1243,6 +1249,13 @@ export class SeatHandoverService {
       message: `Seat expects runtime "${nodeRuntime}", but discovered successor is "${discoveredRuntime}".`,
       guidance: "Use a discovered successor with a matching runtime hint.",
     };
+  }
+
+  private archivedSeatRefusal(seatRef: string): SeatHandoverResult | null {
+    const status = this.statusService.getStatus(seatRef);
+    if (!status.ok && status.code !== "seat_not_found") return null; // the ordinary path reports an ambiguous seat
+    const refused = startableSeatRefusal(this.rigRepo, seatRef, status.ok ? status.status.rig_id : null);
+    return refused ? { ok: false, code: refused.code, message: refused.message, guidance: "Unarchive the rig first; an archived rig's seats are not handed over." } : null;
   }
 
   private refuseRuntimeWithoutSuccessor(seatRef: string): SeatHandoverResult | null {

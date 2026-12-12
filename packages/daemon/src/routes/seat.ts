@@ -375,7 +375,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     if (!parsed.ok) return c.json(parsed, 400);
     if (parsed.source.mode === "discovered") return c.json({ ok: false, code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover.", guidance: "Use fresh, fork or rebuild when idle; plain handover --source discovered is unchanged." }, 400);
     const plan = await service.handover({ seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null, source, operator: typeof body["operator"] === "string" ? body["operator"] : null, dryRun: true });
-    if (!plan.ok) return c.json(plan, 400);
+    if (!plan.ok) return c.json(plan, plan.code === "rig_archived" ? 409 : 400);
     if (!("plan" in plan) || !plan.plan.currentOccupant) return c.json({ ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." }, 409);
     const store = c.get("pendingRenewals");
     if (!store) return c.json({ ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." }, 503);
@@ -402,7 +402,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   if (result.code === "missing_reason" || result.code === "invalid_source" || result.code === "invalid_despite") {
     return c.json(result, 400);
   }
-  if (result.code === "seat_ambiguous") {
+  if (result.code === "seat_ambiguous" || result.code === "rig_archived") {
     return c.json(result, 409);
   }
   if (result.code === "successor_creation_not_implemented" ||

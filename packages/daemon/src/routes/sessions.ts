@@ -24,6 +24,7 @@ import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import { archivedRigRefusal } from "../domain/archived-rig.js";
 import type { Hono } from "hono";
 
 
@@ -250,10 +251,10 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
   if (!node) {
     return c.json({ ok: false, code: "node_not_found", error: `Node "${logicalId}" not found in rig "${rigId}"` }, 404);
   }
-  // workspaces-43k2.5: a seat of an archived rig is not launched either, by any branch below (the unpodded one does not pass
-  // through restore, so restore's rule is asked here first).
-  const archived = getDeps(c).restoreOrchestrator?.archivedRefusal(rigId);
-  if (archived) return c.json(archived, 409);
+  // workspaces-43k2.5, 43k2.19: a seat of an archived rig is not launched, by any branch below. The rule itself is asked, not the
+  // optional restore orchestrator's copy of it, so the door holds whichever deps are wired.
+  const archived = archivedRigRefusal(rigRepo, rigId);
+  if (archived) return c.json({ ok: false, ...archived }, 409);
 
   const body = await c.req.json().catch(() => ({})) as { snapshotId?: string; retryStartupFrom?: { member?: Record<string, unknown>; rigRoot?: string } };
   if (body.retryStartupFrom !== undefined) {
@@ -320,6 +321,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
 
   if (!result.ok) {
     const status = result.code === "node_not_found" ? 404
+      : result.code === "rig_archived" ? 409
       : result.code === "already_bound" ? 409
       : result.code === "invalid_session_name" ? 400
       : result.code === "unsupported_runtime" ? 409

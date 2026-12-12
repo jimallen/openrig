@@ -23,6 +23,9 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { Hono } from "hono";
+import { nodesRoutes } from "../src/routes/sessions.js";
+import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 
 describe("a seat of an archived rig is not started (workspaces-43k2.19)", () => {
   let db: Database.Database;
@@ -61,10 +64,72 @@ describe("a seat of an archived rig is not started (workspaces-43k2.19)", () => 
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it("the launch plan is refused the same way", async () => {
+  function ruleText(rig: { id: string }) {
+    return `Rig ${rig.id} ("selected") is archived, and an archived rig runs nothing. Bring it back first with 'rig unarchive ${rig.id}'.`;
+  }
+
+  it("the launch plan is refused the same way, with the rule's text, by id and by name", async () => {
     const rig = archivedSeat();
-    const res = await post("launch-plan", `operator.agent@${rig.id}`, { fresh: true });
-    expect(res).toMatchObject({ status: 409, body: { code: "rig_archived" } });
+    for (const ref of [`operator.agent@${rig.id}`, "operator.agent@selected"]) {
+      const res = await post("launch-plan", ref, { fresh: true });
+      expect(res).toMatchObject({ status: 409, body: { code: "rig_archived", message: ruleText(rig) } });
+    }
+  });
+
+  it("rig seat continue by id and by name: 409 rig_archived, the rule's text, no startup", async () => {
+    const rig = archivedSeat();
+    const start = vi.spyOn(StartupOrchestrator.prototype, "startNode");
+    for (const ref of [`operator.agent@${rig.id}`, "operator.agent@selected"]) {
+      const res = await post("continue", ref, {});
+      expect(res).toMatchObject({ status: 409, body: { code: "rig_archived", message: ruleText(rig) } });
+    }
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("rig seat handover by id and by name, dry run, at once and when idle: 409 rig_archived, the rule's text", async () => {
+    const rig = archivedSeat();
+    for (const ref of [`operator.agent@${rig.id}`, "operator.agent@selected"]) {
+      for (const body of [{ reason: "43k2.19", source: "fresh", dryRun: true }, { reason: "43k2.19", source: "fresh" }, { reason: "43k2.19", source: "fresh", whenIdle: true }]) {
+        const res = await post("handover", ref, body);
+        expect(res).toMatchObject({ status: 409, body: { code: "rig_archived", message: ruleText(rig) } });
+      }
+    }
+  });
+
+  it("a handover whose bare ref resolves to the archived rig's seat is refused by the rule itself", async () => {
+    const rig = archivedSeat();
+    const listRigs = setup.rigRepo.listRigs.bind(setup.rigRepo);
+    vi.spyOn(setup.rigRepo, "listRigs").mockImplementation((filter?: RigArchiveFilter) => listRigs({ ...filter, includeArchived: true }));
+    const res = await post("handover", "operator.agent", { reason: "43k2.19", source: "fresh", dryRun: true });
+    expect(res).toMatchObject({ status: 409, body: { code: "rig_archived", message: ruleText(rig) } });
+  });
+
+  describe("the node launcher, which every session launch goes through", () => {
+    function archivedUnboundSeat() {
+      const rig = setup.rigRepo.createRig("selected");
+      setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "configured-model" });
+      expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
+      return rig;
+    }
+
+    it("launchNode on an archived rig: rig_archived, the rule's text, no session", async () => {
+      const rig = archivedUnboundSeat();
+      const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
+      expect(await setup.nodeLauncher.launchNode(rig.id, mintLogicalId("operator.agent"))).toEqual({ ok: false, code: "rig_archived", message: ruleText(rig) });
+      expect(createSession).not.toHaveBeenCalled();
+    });
+
+    it("the node launch route, unpodded and with no restore orchestrator wired: 409 rig_archived, the rule's text, no session", async () => {
+      const rig = archivedUnboundSeat();
+      const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
+      const app = new Hono<{ Variables: Record<string, unknown> }>();
+      app.use("*", async (c, next) => { c.set("rigRepo", setup.rigRepo); c.set("nodeLauncher", setup.nodeLauncher); await next(); });
+      app.route("/api/rigs/:rigId/nodes", nodesRoutes);
+      const res = await app.request(`/api/rigs/${rig.id}/nodes/operator.agent/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: "rig_archived", message: ruleText(rig) });
+      expect(createSession).not.toHaveBeenCalled();
+    });
   });
 
   it("control: a name a live rig also carries names the live rig, so it is not refused as archived", async () => {
@@ -90,13 +155,15 @@ describe("a seat of an archived rig is not started (workspaces-43k2.19)", () => 
         eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: stubOf<TmuxAdapter>({}) }));
     }
 
-    it("launch --fresh, its plan and restart refuse it as rig_archived", async () => {
-      archivedSeat();
+    it("launch --fresh, its plan, continue and restart refuse it as rig_archived, with the rule's text", async () => {
+      const rig = archivedSeat();
       const launch = vi.spyOn(NodeLauncher.prototype, "launchNode");
       const svc = service();
-      expect(await svc.launchFresh({ seatRef: "operator.agent", fresh: true, reason: "43k2.19" })).toMatchObject({ ok: false, code: "rig_archived" });
-      expect(await svc.planFresh({ seatRef: "operator.agent", fresh: true })).toMatchObject({ ok: false, code: "rig_archived" });
-      expect(await svc.restartInPlace({ seatRef: "operator.agent", reason: "43k2.19" })).toMatchObject({ ok: false, code: "rig_archived" });
+      const refused = { ok: false, code: "rig_archived", message: ruleText(rig) };
+      expect(await svc.launchFresh({ seatRef: "operator.agent", fresh: true, reason: "43k2.19" })).toMatchObject(refused);
+      expect(await svc.planFresh({ seatRef: "operator.agent", fresh: true })).toMatchObject(refused);
+      expect(await svc.continueFreshStartup("operator.agent")).toMatchObject(refused);
+      expect(await svc.restartInPlace({ seatRef: "operator.agent", reason: "43k2.19" })).toMatchObject(refused);
       expect(launch).not.toHaveBeenCalled();
     });
   });

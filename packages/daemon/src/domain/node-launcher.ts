@@ -1,5 +1,6 @@
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { isRetiredRuntime } from "./runtime.js";
+import { archivedRigRefusal } from "./archived-rig.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/claude/claude-config-dir.js";
@@ -234,6 +235,10 @@ export class NodeLauncher {
     if (!rig) {
       return { ok: false, code: "node_not_found", message: `Rig ${rigId} not found` };
     }
+    // workspaces-43k2.19: an archived rig runs nothing. Every launch of a seat's session comes through here (restore, the node and
+    // seat launch routes, a pod's first start, a new member), so the rule is asked here once, not left to each door.
+    const archived = archivedRigRefusal(this.rigRepo, rigId);
+    if (archived) return { ok: false, code: archived.code, message: archived.message };
 
     const node = rig.nodes.find((n) => n.logicalId === logicalId);
     if (!node) {

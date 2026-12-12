@@ -13,7 +13,7 @@ import type { NativeProcessLister, NativeProcessRow } from "./native-process-lin
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
-import { archivedRigRefRefusal, archivedRigRefusal } from "./archived-rig.js";
+import { startableSeatRefusal } from "./archived-rig.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
@@ -1416,7 +1416,7 @@ export class SeatLifecycleService {
    * This never launches a process or replays an uncertain/finished delivery.
    */
   async continueFreshStartup(seatRef: string): Promise<ContinueFreshStartupResult> {
-    const resolved = this.resolveSeat(seatRef);
+    const resolved = this.resolveStartableSeat(seatRef);
     if ("code" in resolved) return resolved;
     const guard = this.tmuxAdapter.deliveryGuard;
     return guard
@@ -1425,7 +1425,7 @@ export class SeatLifecycleService {
   }
 
   private async continueFreshStartupUnchecked(seatRef: string) {
-    const resolved = this.resolveSeat(seatRef);
+    const resolved = this.resolveStartableSeat(seatRef);
     if ("code" in resolved) return resolved;
     const seat = this.describe(resolved);
     const node = this.rigRepo.getRig(seat.rigId)?.nodes.find((n) => n.id === seat.nodeId);
@@ -2554,19 +2554,16 @@ export class SeatLifecycleService {
    *  matches are by canonicalSessionName or logicalId; >1 match is a listed
    *  ambiguity, never a pick. */
   /**
-   * workspaces-43k2.19: a seat to START (plan or launch fresh, restart in place). An archived rig runs nothing (archived-rig.ts), so
+   * workspaces-43k2.19: a seat to START (plan or launch fresh, continue a fresh startup, restart in place): every seat verb that
+   * starts a runtime resolves through here. An archived rig runs nothing (archived-rig.ts), so
    * the rule decides on the resolved seat's rig, not only the inventory's archive filter; and a seat ref whose rig part names only
    * archived rigs is refused as rig_archived rather than seat_not_found.
    */
   private resolveStartableSeat(seatRef: string): ResolvedSeat | SeatRefusal {
     const resolved = this.resolveSeat(seatRef);
-    if ("code" in resolved) {
-      const parsed = parseSessionName(seatRef?.trim() ?? "");
-      const archived = resolved.code === "seat_not_found" && parsed.kind === "canonical" ? archivedRigRefRefusal(this.rigRepo, parsed.rig) : null;
-      return archived ? { ok: false, code: archived.code, message: archived.message } : resolved;
-    }
-    const archived = archivedRigRefusal(this.rigRepo, resolved.entry.rigId);
-    return archived ? { ok: false, code: archived.code, message: archived.message } : resolved;
+    if ("code" in resolved && resolved.code !== "seat_not_found") return resolved;
+    const archived = startableSeatRefusal(this.rigRepo, seatRef ?? "", "code" in resolved ? null : resolved.entry.rigId);
+    return archived ? { ok: false, code: archived.code, message: archived.message, previewMessage: archived.message } : resolved;
   }
 
   private resolveSeat(seatRef: string): ResolvedSeat | SeatRefusal {
