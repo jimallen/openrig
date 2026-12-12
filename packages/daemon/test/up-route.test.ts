@@ -165,7 +165,8 @@ describe("Up API route", () => {
     expect(res.status).toBe(409);
     const body = await res.json() as { code: string; error: string; archivedRigIds: string[] };
     expect(body).toMatchObject({ code: "rig_archived", archivedRigIds: [rig.id] });
-    expect(body.error).toContain(`'rig unarchive ${rig.id}', then run 'rig up ${rig.id} --existing'.`);
+    // workspaces-43k2.19 (N1/N2): a name only archived rigs carry is refused in the rule's one text, and the route adds its next step
+    expect(body.error).toBe(`Rig ${rig.id} ("archived-restore") is archived, and an archived rig runs nothing. Bring it back first with 'rig unarchive ${rig.id}'. Then run 'rig up ${rig.id} --existing'.`);
     // OF-287 nits: each command is set off, so pasted alone it is its own words, with the comma and full stop outside it
     expect(setOffCommands(body.error).map(rigWords)).toEqual([["unarchive", rig.id], ["up", rig.id, "--existing"]]);
     for (const c of setOffCommands(body.error)) expect(closesCleanly(body.error, c)).toBe(true);
@@ -192,7 +193,7 @@ describe("Up API route", () => {
     expect(body.error).toContain(`${a.id}`);
     expect(body.error).toContain(`${b.id}`);
     // placeholders are not pasteable as they are, but are still set off whole, with the full stop outside
-    expect(body.error).toContain("by id with 'rig unarchive <rig-id>', then run 'rig up <rig-id> --existing'. Archived rigs named");
+    expect(body.error).toBe(`Rigs named "archived-pair" are all archived (${body.archivedRigIds.join(", ")}), and an archived rig runs nothing. Bring back the one you want first with 'rig unarchive <rig-id>'. Then run 'rig up <rig-id> --existing'.`);
   });
 
   it("keeps two active rigs with the same name ambiguous", async () => {
@@ -292,7 +293,8 @@ describe("Up API route", () => {
       expect(res.status).toBe(409);
       const body = await jsonBody(res);
       expect(body.code).toBe("rig_archived");
-      expect(body.error).toContain(`'rig unarchive ${rig.id}', then run 'rig up ${rig.id} --existing'.`);
+      expect(body.error).toMatch(new RegExp(`^Rig ${rig.id} \\(".*"\\) is archived, and an archived rig runs nothing\\. `));
+      expect(body.error.endsWith(`Bring it back first with 'rig unarchive ${rig.id}'. Then run 'rig up ${rig.id} --existing'.`)).toBe(true);
       expect(setOffCommands(body.error).map(rigWords)).toEqual([["unarchive", rig.id], ["up", rig.id, "--existing"]]);
       expect(restoreSpy).not.toHaveBeenCalled();
     });

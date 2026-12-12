@@ -13,6 +13,7 @@ import type { NativeProcessLister, NativeProcessRow } from "./native-process-lin
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
+import { archivedRigRefRefusal, archivedRigRefusal } from "./archived-rig.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
@@ -171,6 +172,8 @@ export interface SeatRefusal {
   code:
     | "seat_ref_required"
     | "seat_not_found"
+    /** workspaces-43k2.19: a seat to start whose rig is archived (archived-rig.ts). */
+    | "rig_archived"
     | "seat_ambiguous"
     // rig seat set-mcp
     | "missing_actor" | "invalid_mcp_server" | "invalid_mcp_state" | "mcp_unsupported_runtime" | "mcp_unavailable"
@@ -1625,7 +1628,7 @@ export class SeatLifecycleService {
       message: previewMessage ?? `Fresh launch preview refused: ${error.code}.`,
     });
     if (!input.fresh) return refusal({ ok: false, code: "fresh_required", message: "--plan requires --fresh." });
-    const resolved = this.resolveSeat(input.seatRef);
+    const resolved = this.resolveStartableSeat(input.seatRef);
     if ("code" in resolved) return refusal(resolved);
     const prepared = await this.resolveFreshLaunch(resolved, input.seatRef, input.startupFrom, input.storedEscape);
     if ("code" in prepared) return refusal(prepared);
@@ -1747,7 +1750,7 @@ export class SeatLifecycleService {
       return { ok: false, code: "invalid_despite", message: `--despite takes ${RELAUNCH_CHECK_NAMES.join(" or ")} (got "${unknownDespite.join(", ")}").` };
     }
     const despite = input.despite ?? [];
-    const resolved = this.resolveSeat(input.seatRef);
+    const resolved = this.resolveStartableSeat(input.seatRef);
     if ("code" in resolved) return resolved;
     const guard = this.tmuxAdapter.deliveryGuard;
     if (guard && !guard.ownsLifecycle(resolved.nodeId)) {
@@ -2308,7 +2311,7 @@ export class SeatLifecycleService {
       const required = this.requireReason(input.reason ?? "");
       if (required) return required;
     }
-    const resolved = this.resolveSeat(input.seatRef);
+    const resolved = this.resolveStartableSeat(input.seatRef);
     if ("code" in resolved) return resolved;
     const prepared = this.inPlaceRestarter();
     if ("code" in prepared) return prepared;
@@ -2550,6 +2553,22 @@ export class SeatLifecycleService {
    *  `name@rig` ref scopes to that rig's inventory; a bare ref scans all rigs;
    *  matches are by canonicalSessionName or logicalId; >1 match is a listed
    *  ambiguity, never a pick. */
+  /**
+   * workspaces-43k2.19: a seat to START (plan or launch fresh, restart in place). An archived rig runs nothing (archived-rig.ts), so
+   * the rule decides on the resolved seat's rig, not only the inventory's archive filter; and a seat ref whose rig part names only
+   * archived rigs is refused as rig_archived rather than seat_not_found.
+   */
+  private resolveStartableSeat(seatRef: string): ResolvedSeat | SeatRefusal {
+    const resolved = this.resolveSeat(seatRef);
+    if ("code" in resolved) {
+      const parsed = parseSessionName(seatRef?.trim() ?? "");
+      const archived = resolved.code === "seat_not_found" && parsed.kind === "canonical" ? archivedRigRefRefusal(this.rigRepo, parsed.rig) : null;
+      return archived ? { ok: false, code: archived.code, message: archived.message } : resolved;
+    }
+    const archived = archivedRigRefusal(this.rigRepo, resolved.entry.rigId);
+    return archived ? { ok: false, code: archived.code, message: archived.message } : resolved;
+  }
+
   private resolveSeat(seatRef: string): ResolvedSeat | SeatRefusal {
     const ref = seatRef?.trim() ?? "";
     if (!ref) {

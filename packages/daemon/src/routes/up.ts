@@ -29,6 +29,7 @@ import type { RigId } from "../domain/rig-id.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import type { DeclaredConfigurationChoice } from "../domain/declared-configuration.js";
 import type { Hono } from "hono";
+import { archivedRigRefRefusal } from "../domain/archived-rig.js";
 
 export const upRoutes: Hono = createRouteApp();
 
@@ -313,26 +314,20 @@ upRoutes.post("/", async (c) => {
         : undefined;
       // OF-135: a rig id first (ids are unique, so two rigs sharing a name stay reachable), then a name, as `rig down` and
       // `rig add` resolve (cli/src/rig-handle.ts). An archived rig's id is refused: a restore never wakes an archived rig.
-      const byId = rigRepo.findRigByIdText(sourceRef);
-      // workspaces-43k2.5: the rule is restore's (archivedRefusal); this route only resolves the ref and renders the way back.
-      if (byId && getDeps(c).restoreOrchestrator?.archivedRefusal(byId.rig.id)) {
-        return c.json({ error: `Rig ${sourceRef} ("${byId.rig.name}") is archived. Bring it back first with ${setOff(`rig unarchive ${shellWord(sourceRef)}`)}, then run ${setOff(`rig up ${shellWord(sourceRef)} --existing`)}.`, code: "rig_archived" }, 409);
+      // workspaces-43k2.5, 43k2.19: the rule decides, by id or by a name only archived rigs carry (archived-rig.ts), in its one
+      // text; this route only adds its own next step.
+      const archived = archivedRigRefRefusal(rigRepo, sourceRef);
+      if (archived) {
+        const next = archived.rigIds.length === 1 ? shellWord(archived.rigIds[0]!) : "<rig-id>";
+        return c.json({ error: `${archived.message} Then run ${setOff(`rig up ${next} --existing`)}.`, code: archived.code, archivedRigIds: archived.rigIds }, 409);
       }
+      const byId = rigRepo.findRigByIdText(sourceRef);
       if (byId) {
         restoreTarget = { rigId: byId.rig.id, rigName: byId.rig.name, freshLogicalIds: freshLogicalIdsOf() };
       } else {
         const rigs = rigRepo.findUnarchivedRigsByName(sourceRef);
         if (rigs.length === 0) {
-          // OF-150: a name only archived rigs carry is refused, as the CLI refuses it (OPR.0.3.3.19 AC-7): a restore never wakes an
-          // archived rig, by id (above) or by name. Every client reaches this route (rig up --host, the MCP tool), not only the CLI.
-          const archived = rigRepo.findRigsByName(sourceRef);
-          if (archived.length > 0) {
-            const ids = archived.map((r) => r.id);
-            const how = ids.length === 1
-              ? `Bring it back first with ${setOff(`rig unarchive ${shellWord(ids[0]!)}`)}, then run ${setOff(`rig up ${shellWord(ids[0]!)} --existing`)}.`
-              : `Unarchive the one you want by id with ${setOff("rig unarchive <rig-id>")}, then run ${setOff("rig up <rig-id> --existing")}. Archived rigs named "${sourceRef}": ${ids.join(", ")}.`;
-            return c.json({ error: `Rig "${sourceRef}" is archived, so rig up does not restore it by name. ${how}`, code: "rig_archived", archivedRigIds: ids }, 409);
-          }
+          // OF-150: a name only archived rigs carry was refused above (the rule), as the CLI refuses it (OPR.0.3.3.19 AC-7).
           return c.json({ error: `No rig found named "${sourceRef}". Provide a .yaml spec path to create a new rig.`, code: "rig_not_found" }, 404);
         }
         if (rigs.length > 1) {

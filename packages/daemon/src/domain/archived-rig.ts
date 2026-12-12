@@ -1,23 +1,62 @@
 import type { Rig } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import { setOff, shellWord } from "./active-occupant.js";
 
 /** The read the rule needs: a rig by id, with whether it is archived (RigRepository.findRigById). */
 export interface ArchivedRigLookup {
-  findRigById(id: RigId): { rig: Pick<Rig, "name">; archived: boolean } | null;
+  findRigById(id: RigId): { rig: Pick<Rig, "id" | "name">; archived: boolean } | null;
 }
 
-/** An archived rig's refusal, in the words every door returns (workspaces-43k2.5, 43k2.19). */
+/** The reads a rig ref needs: an id as typed, then a name (RigRepository; the precedence of rig-ref.ts, OF-135). */
+export interface ArchivedRigRefLookup {
+  findRigByIdText(ref: string): { rig: Pick<Rig, "id" | "name">; archived: boolean } | null;
+  findUnarchivedRigsByName(name: string): readonly unknown[];
+  findRigsByName(name: string): ReadonlyArray<Pick<Rig, "id" | "name">>;
+}
+
+/** An archived rig's refusal, in the one text every door returns (workspaces-43k2.5, 43k2.19). */
 export interface ArchivedRigRefusal {
   code: "rig_archived";
   message: string;
 }
 
+/** A rig ref's refusal: the refusal plus the archived rigs the ref names, so a door can add its own next step. */
+export interface ArchivedRigRefRefusal extends ArchivedRigRefusal {
+  rigIds: RigId[];
+}
+
+function refusalFor(rig: Pick<Rig, "id" | "name">): ArchivedRigRefusal {
+  return {
+    code: "rig_archived",
+    message: `Rig ${rig.id} ("${rig.name}") is archived, and an archived rig runs nothing. Bring it back first with ${setOff(`rig unarchive ${shellWord(rig.id)}`)}.`,
+  };
+}
+
 /**
- * Invariant: an archived rig runs nothing. No door brings it or one of its seats up (restore, a node launch, a seat's first start,
- * a new seat or pod); `rig unarchive` brings it back first. Null means not archived, or no such rig (each door reports that itself).
+ * Invariant: an archived rig runs nothing. No door brings it or one of its seats up (restore, `rig up`, a node or seat launch,
+ * a seat's first start, a new seat or pod); `rig unarchive` brings it back first. Null means not archived, or no such rig (each
+ * door reports that itself).
  */
 export function archivedRigRefusal(rigs: ArchivedRigLookup, rigId: RigId): ArchivedRigRefusal | null {
   const found = rigs.findRigById(rigId);
-  if (!found?.archived) return null;
-  return { code: "rig_archived", message: `Rig ${rigId} ("${found.rig.name}") is archived, and an archived rig runs nothing. Unarchive it first.` };
+  return found?.archived ? refusalFor(found.rig) : null;
+}
+
+/**
+ * The same invariant for a rig as a person names it: an id, or a name that only archived rigs carry (a name a live rig carries
+ * names that rig, so it is not refused). Null when the ref names a live rig or no rig at all.
+ */
+export function archivedRigRefRefusal(rigs: ArchivedRigRefLookup, ref: string): ArchivedRigRefRefusal | null {
+  const byId = rigs.findRigByIdText(ref);
+  if (byId) return byId.archived ? { ...refusalFor(byId.rig), rigIds: [byId.rig.id] } : null;
+  if (rigs.findUnarchivedRigsByName(ref).length > 0) return null;
+  const archived = rigs.findRigsByName(ref);
+  if (archived.length === 0) return null;
+  const rigIds = archived.map((rig) => rig.id);
+  if (archived.length === 1) return { ...refusalFor(archived[0]!), rigIds };
+  return {
+    code: "rig_archived",
+    message: `Rigs named "${ref}" are all archived (${rigIds.join(", ")}), and an archived rig runs nothing. Bring back the one you want first with ${setOff("rig unarchive <rig-id>")}.`,
+    rigIds,
+  };
 }
