@@ -39,8 +39,8 @@ export type SeatSupersedeOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-seat" };
 
-/** A new occupant row (workspaces-3lrr). `launched`: a node launch's row, moved to running in the same write; it keeps parked rows (it never
- *  superseded them). `claimed`: a handover's successor, registered after the handover superseded the live and parked rows. */
+/** A new occupant row (workspaces-3lrr). `launched`: a node launch's row, moved to running in the same write, after the seat's parked rows are
+ *  superseded (workspaces-5rq6). `claimed`: a handover's successor, registered after the handover superseded the live and parked rows. */
 export type OccupantRegistration =
   | { readonly kind: "launched"; readonly sessionName: SessionName; readonly options: RegisterSessionOptions }
   | { readonly kind: "claimed"; readonly sessionName: string; readonly options: RegisterClaimedOptions };

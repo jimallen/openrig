@@ -260,7 +260,15 @@ export class SqliteSessionRecords implements SessionRecords {
 
   ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null {
     const live = opts?.ignoreArchived ? " AND r.archived_at IS NULL" : "";
-    const released = opts?.countReleased ? " OR (s.status = 'detached' AND s.origin = 'claimed')" : "";
+    // A released adopted row holds its name while parked (detached, OF-68 F9), and still after a later launch, handover or restore of its
+    // seat supersedes it (workspaces-5rq6): the tmux session is the person's, whichever OpenRig move retired the row. A superseded one holds
+    // only while no newer row carries the name: tmux names are unique, so a newer row means the person's session ended or was adopted again,
+    // and the seat holding that newer row may kill its own session.
+    const released = opts?.countReleased
+      ? ` OR (s.origin = 'claimed' AND (s.status = 'detached' OR (s.status = 'superseded' AND NOT EXISTS (
+          SELECT 1 FROM sessions newer WHERE newer.session_name = s.session_name
+            AND (newer.created_at > s.created_at OR (newer.created_at = s.created_at AND newer.id > s.id))))))`
+      : "";
     const excluded = [seat, ...(opts?.excludeNodeIds ?? [])];
     const notExcluded = `n.id NOT IN (${excluded.map(() => "?").join(", ")})`;
     const bindingOwner = this.db.prepare(`

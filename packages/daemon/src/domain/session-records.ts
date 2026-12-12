@@ -59,7 +59,8 @@ export interface FallbackSession {
 }
 
 /** How wide ownership reaches. `ignoreArchived` skips owners in archived rigs. `excludeNodeIds` skips further seats, such as the rest of a group removed
- *  together. `countReleased` (opt-in, for the callers that ask "may I KILL this name?") lets a released adopted session hold its name too (OF-68 F9). */
+ *  together. `countReleased` (opt-in, for the callers that ask "may I KILL this name?") lets a released adopted session hold its name too (OF-68 F9),
+ *  parked, or superseded by a later launch, handover or restore of its seat until a newer row carries the name (workspaces-5rq6). */
 export interface OwnerLookup {
   ignoreArchived?: boolean;
   excludeNodeIds?: readonly string[];

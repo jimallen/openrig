@@ -48,8 +48,8 @@ export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
     return this.db.transaction(() => {
       // SEAT-INV-1 (workspaces-3lrr, CoS ruling A): the launched row is registered and moved to running through the seat writer, which
-      // refuses it while the seat has a live row (a row that appeared after the launcher's early check is now refused, not doubled). The one
-      // SEAT-INV-3 exception: a node launch keeps parked (detached) rows, as it always has.
+      // refuses it while the seat has a live row (a row that appeared after the launcher's early check is now refused, not doubled), and
+      // supersedes the seat's parked (detached) rows first (SEAT-INV-3, workspaces-5rq6).
       const registered = this.deps.seatWriter.registerOccupant(seatId(input.rigId, input.logicalId), {
         kind: "launched",
         sessionName: input.sessionName,

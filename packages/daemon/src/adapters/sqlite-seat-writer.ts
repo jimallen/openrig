@@ -170,16 +170,27 @@ export class SqliteSeatWriter implements SeatWriter {
     })();
   }
 
-  /** SEAT-INV-1 (+ SEAT-INV-3 for a claimed successor), checked against the seat read inside this transaction (a savepoint inside the
+  /** SEAT-INV-1 and SEAT-INV-3, checked against the seat read inside this transaction (a savepoint inside the
    *  caller's): the row the registry registers, and for a launched occupant its move to running, exactly as the launch wrote them before. */
   registerOccupant(id: SeatId, registration: OccupantRegistration): SeatRegisterOutcome {
+    try {
+      return this.registerOccupantInTransaction(id, registration);
+    } catch (error) {
+      // A refused supersede throws, so the supersedes already made roll back with the transaction: a registration is all or nothing.
+      if (error instanceof RefusedMove) return { kind: "refused", reason: error.message };
+      throw error;
+    }
+  }
+
+  private registerOccupantInTransaction(id: SeatId, registration: OccupantRegistration): SeatRegisterOutcome {
     return this.db.transaction((): SeatRegisterOutcome => {
       const node = nodeOfSeat(this.db, id);
       const seat = this.reader.seat(id);
       if (node === null || seat === null) return { kind: "no-seat" };
-      // SEAT-INV-3 exception (workspaces-3lrr, CoS ruling A): a node launch keeps parked rows; it never superseded them.
-      const verdict = planOccupantRegistration(seat, { keepParked: registration.kind === "launched" });
+      // SEAT-INV-3: a node launch supersedes the seat's parked rows in this transaction (workspaces-5rq6); a claimed successor finds them gone.
+      const verdict = planOccupantRegistration(seat, { supersedeParked: registration.kind === "launched" });
       if (verdict.kind === "refused") return verdict;
+      for (const sessionId of verdict.supersede) this.must(this.records.transition(sessionId, "superseded"));
       if (registration.kind === "claimed") {
         return { kind: "registered", session: this.records.registerClaimedSession(asNodeId(node), registration.sessionName, registration.options) };
       }

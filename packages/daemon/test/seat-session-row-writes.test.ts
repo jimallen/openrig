@@ -1,6 +1,6 @@
 // workspaces-3lrr: the seat root's session-row commands (registerOccupant, detachSessionRow, stopSessionRow, restoreSessionRow). The plans are
 // pure (planOccupantRegistration, planSessionRowWrite) and tested on Seat values; every command row then runs against the in-memory fake and the
-// SQLite writer, so the two cannot drift unseen. SEAT-INV-1 and SEAT-INV-3 (and its one exception, node launch keeping parked rows, CoS ruling A)
+// SQLite writer, so the two cannot drift unseen. SEAT-INV-1 and SEAT-INV-3 (node launch supersedes the parked rows itself since workspaces-5rq6)
 // are enforced in the root; SEAT-INV-2 is pinned on the binding that follows a registration.
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,23 +39,25 @@ function seatWith(...sessions: SeatSession[]): Seat {
 
 describe("the root plans (pure)", () => {
   it("SEAT-INV-1: a new occupant is refused while the seat has a live row, whatever the parked rule", () => {
-    for (const keepParked of [true, false]) {
+    for (const supersedeParked of [true, false]) {
       for (const live of ["running", "idle", "unknown"] as const) {
-        expect(planOccupantRegistration(seatWith(row("S1", live)), { keepParked }).kind).toBe("refused");
+        expect(planOccupantRegistration(seatWith(row("S1", live)), { supersedeParked }).kind).toBe("refused");
       }
     }
   });
 
-  it("SEAT-INV-3: a successor (keepParked false) is refused while a parked row survives; node launch (keepParked true) keeps it", () => {
-    const parked = seatWith(row("S1", "detached"));
-    expect(refusal(planOccupantRegistration(parked, { keepParked: false }))).toContain("parked session (S1)");
-    expect(planOccupantRegistration(parked, { keepParked: true })).toEqual({ kind: "register" });
+  it("SEAT-INV-3: a successor (supersedeParked false) is refused while a parked row survives; node launch (supersedeParked true) supersedes it", () => {
+    const parked = seatWith(row("S0", "exited"), row("S1", "detached"), row("S2", "superseded"), row("S3", "detached"));
+    expect(refusal(planOccupantRegistration(parked, { supersedeParked: false }))).toContain("parked session (S1, S3)");
+    expect(planOccupantRegistration(parked, { supersedeParked: true })).toEqual({ kind: "register", supersede: ["S1", "S3"] });
   });
 
   it("closed rows never block a registration", () => {
     const closed = seatWith(row("S1", "exited", true), row("S2", "superseded"), row("S3", "exited"));
-    expect(planOccupantRegistration(closed, { keepParked: false })).toEqual({ kind: "register" });
-    expect(planOccupantRegistration(seatWith(), { keepParked: false })).toEqual({ kind: "register" });
+    for (const supersedeParked of [true, false]) {
+      expect(planOccupantRegistration(closed, { supersedeParked })).toEqual({ kind: "register", supersede: [] });
+      expect(planOccupantRegistration(seatWith(), { supersedeParked })).toEqual({ kind: "register", supersede: [] });
+    }
   });
 
   it("a named-row write is refused for a row that is not the seat's, and planned for one that is", () => {
@@ -113,10 +115,10 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
   const open = (...statuses: SessionStatus[]): World => (world = make(statuses));
   afterEach(() => world?.close());
 
-  it("SEAT-INV-3 exception (CoS ruling A): a launched occupant keeps the parked row and is running", () => {
-    const w = open("detached");
+  it("SEAT-INV-3 (workspaces-5rq6): a launched occupant supersedes the parked rows, leaves closed rows alone, and is running", () => {
+    const w = open("exited", "detached", "detached");
     expect(w.writer.registerOccupant(DEV, LAUNCHED)).toMatchObject({ kind: "registered", session: { sessionName: NEW } });
-    expect(w.rows()).toEqual(["detached", "running"]);
+    expect(w.rows()).toEqual(["exited", "superseded", "superseded", "running"]);
   });
 
   it("SEAT-INV-3: a claimed successor is refused while a parked row survives, and nothing is written", () => {
@@ -139,11 +141,11 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
     expect(w.rows()).toEqual(["exited", "superseded", "running"]);
   });
 
-  it("SEAT-INV-2 after a launch: the binding may name the new occupant, not the parked row it kept", () => {
+  it("SEAT-INV-2 after a launch: the binding may name the new occupant, not the parked row it superseded", () => {
     const w = open("detached");
     expect(w.writer.registerOccupant(DEV, LAUNCHED).kind).toBe("registered");
     const bind = (name: string) => w.writer.bindTo(DEV, { attachmentKind: "tmux", tmuxSession: name, tmuxWindow: null, tmuxPane: null });
-    expect(refusal(bind(OLD))).toContain(`names ${OLD}, which is not the current session (${NEW})`);
+    expect(refusal(bind(OLD))).toContain(`names ${OLD}, whose every session is closed`);
     expect(bind(NEW)).toEqual({ kind: "done" });
   });
 

@@ -189,8 +189,9 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     const held = this.seats.get(seatKey(id));
     const seat = this.snapshot(id);
     if (!held || !seat) return { kind: "no-seat" };
-    const verdict = planOccupantRegistration(seat, { keepParked: registration.kind === "launched" });
+    const verdict = planOccupantRegistration(seat, { supersedeParked: registration.kind === "launched" });
     if (verdict.kind === "refused") return verdict;
+    for (const s of held.sessions) if (verdict.supersede.includes(s.sessionId)) this.write(s, "superseded", false);
     const sessionId = `FAKE${String(this.nextId++).padStart(8, "0")}`;
     const name = mintSessionName(registration.sessionName);
     const startupStatus = registration.kind === "claimed" ? "ready" : "pending";

@@ -20,6 +20,11 @@ import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composit
 import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigLifecycleStorage } from "../src/adapters/sqlite-lifecycle-b-composition.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
+import { markDeliberateStops, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -474,7 +479,7 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
 
   // workspaces-3lrr (CoS ruling A, the accepted change): the launch registers through SeatWriter.registerOccupant, which checks SEAT-INV-1
   // inside the commit. A live row that appeared after the launcher's early check is refused there, and nothing of the launch is written; before,
-  // the seat was left with two live rows. A parked (detached) row is kept, the one SEAT-INV-3 exception.
+  // the seat was left with two live rows. A parked (detached) row is superseded in the same write (workspaces-5rq6).
   const launchInput = (fx: ReturnType<typeof seedLaunchDb>) => ({
     rigId: fx.rig.id, nodeId: fx.node.id, logicalId: fx.node.logicalId, sessionName: fx.sessionName, occupantKind: "initial" as const,
     occupantGeneration: null, freshStart: false, continuesConversation: false, binding: { tmuxSession: fx.sessionName, tmuxPane: "%9" },
@@ -489,13 +494,50 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
     expect(Buffer.from(fx.db.serialize()).equals(before)).toBe(true);
   });
 
-  it("workspaces-3lrr: a launch keeps the seat's parked row (the one SEAT-INV-3 exception) and is the live row", () => {
+  it("workspaces-5rq6 (was 3lrr's SEAT-INV-3 exception): a launch supersedes the seat's parked row and is the live row", () => {
     const fx = seedLaunchDb();
     const parked = fx.sessionRecords.registerSession(fx.node.id, mintSessionName("worker-old@s14-sql-rig"));
     expect(fx.sessionRecords.transition(parked.id, "detached").ok).toBe(true);
     const committed = fx.storage.commitNodeLaunch(launchInput(fx));
     const rows = fx.db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY created_at, id").all(fx.node.id);
-    expect(rows).toEqual([{ id: parked.id, status: "detached" }, { id: committed.sessionId, status: "running" }]);
+    expect(rows).toEqual([{ id: parked.id, status: "superseded" }, { id: committed.sessionId, status: "running" }]);
+  });
+
+  // workspaces-5rq6: unclaim, then a plain node launch, then a host loss. Unclaim leaves the adopted row detached and clears the binding, so the
+  // launcher's guard lets the launch through; node launch records no fresh-launch relation. Keeping the parked row beside the launched one made
+  // the auto-rehydrate capture read two candidates for the seat and name it ambiguous.
+  function unclaimThenLaunch() {
+    const fx = seedLaunchDb();
+    const seat = seatId(fx.rig.id, fx.node.logicalId);
+    const person = mintSessionName("person-shell");
+    const adopted = fx.seatWriter.registerOccupant(seat, { kind: "claimed", sessionName: person, options: { kind: "adopt", origin: "claimed" } });
+    if (adopted.kind !== "registered") throw new Error(`fixture: the adoption was not registered (${adopted.kind})`);
+    new SqliteRigLifecycleStorage(fx.db, fx.sessionRecords, new SqliteDiscoveryRepository(fx.db)).commitSessionDetach({
+      rigId: fx.rig.id, nodeId: fx.node.id, sessionId: adopted.session.id, sessionName: person, clearBindingAndNodeClaim: true, releaseSessionClaim: false,
+    });
+    const committed = fx.storage.commitNodeLaunch(launchInput(fx));
+    return { fx, person, adoptedId: adopted.session.id, launchedId: committed.sessionId };
+  }
+
+  it("workspaces-5rq6 RED: after unclaim and a node launch, a host-loss capture resolves the seat to the launched occupant", () => {
+    const { fx, launchedId } = unclaimThenLaunch();
+    // The host is lost: the startup reconcile finds the launched session dead and detaches its row before the auto-rehydrate capture
+    // (snapshot-capture.ts, OF-255). With no row left running, only the parked rows' count decides.
+    new SqliteReconcilerRecords(fx.db, fx.sessionRecords).detachSession({
+      sessionId: launchedId, rigId: fx.rig.id, nodeId: fx.node.id, sessionName: fx.sessionName,
+    });
+    const rows = markDeliberateStops(fx.sessionRecords.sessionsOfRig(fx.rig.id), fx.sessionRecords.deliberatelyStoppedIdsOfRig(fx.rig.id));
+    const recorded = readFreshOccupantRelations(fx.sessionRecords, new SqliteRigEventLog(fx.db), fx.rig.id);
+    expect(deriveRehydrateOccupantsByNode(rows, [fx.node.id], recorded)).toEqual({ [fx.node.id]: { kind: "resolved", sessionId: launchedId } });
+  });
+
+  it("workspaces-5rq6, OF-68 F9 on the same shape: the released adopted session's name stays held against another seat's kill", () => {
+    const { fx, person, adoptedId } = unclaimThenLaunch();
+    const other = fx.composedRigRepo.repository.addNode(fx.rig.id, mintLogicalId("other"), { runtime: "claude-code", cwd: "/tmp" });
+    expect(fx.db.prepare("SELECT status, origin FROM sessions WHERE id = ?").get(adoptedId)).toEqual({ status: "superseded", origin: "claimed" });
+    expect(fx.sessionRecords.ownerOtherThan(person, other.id, { countReleased: true, ignoreArchived: true })?.nodeId).toBe(fx.node.id);
+    // The seat itself is never held off its own name.
+    expect(fx.sessionRecords.ownerOtherThan(person, fx.node.id, { countReleased: true, ignoreArchived: true })).toBeNull();
   });
 
   it("atomicity/rollback: when node.launched event insert aborts, session, binding, and identity verdict all roll back", () => {

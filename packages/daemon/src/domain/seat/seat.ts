@@ -245,15 +245,21 @@ export function planSessionRowWrite(seat: Seat, sessionId: string): SeatRowPlan 
     : { kind: "refused", reason: `session ${sessionId} is not a session of seat ${seat.id.logicalId}` };
 }
 
-/** SEAT-INV-1, and SEAT-INV-3 unless parked rows are kept: a new occupant row is registered only on a seat with no live row, and (keepParked
- *  false) no parked (detached) row: those are superseded first, in the same transaction. Node launch keeps parked rows (`keepParked`): it has
- *  never superseded them. That is the one SEAT-INV-3 exception (CoS ruling A on workspaces-3lrr); whether it should is workspaces-5rq6. */
-export function planOccupantRegistration(seat: Seat, opts: { readonly keepParked: boolean }): { readonly kind: "register" } | { readonly kind: "refused"; readonly reason: string } {
+/** SEAT-INV-1 and SEAT-INV-3: a new occupant row is registered only on a seat with no live row, and with no parked (detached) row left
+ *  behind it. A node launch (`supersedeParked`) supersedes the parked rows itself, in the same write; a handover's successor arrives after the
+ *  handover superseded them, so a parked row still there refuses it. (workspaces-5rq6: node launch once kept parked rows, the one SEAT-INV-3
+ *  exception of workspaces-3lrr; a parked row kept beside the launched one made a host-loss capture of the seat ambiguous.) */
+export function planOccupantRegistration(
+  seat: Seat,
+  opts: { readonly supersedeParked: boolean },
+): { readonly kind: "register"; readonly supersede: readonly string[] } | { readonly kind: "refused"; readonly reason: string } {
   const live = liveSessions(seat);
   if (live.length > 0) return { kind: "refused", reason: `seat ${seat.id.logicalId} already has a live session (${live.map((s) => s.sessionId).join(", ")})` };
-  const parked = opts.keepParked ? [] : seat.sessions.filter((s) => s.status === "detached");
-  if (parked.length > 0) return { kind: "refused", reason: `seat ${seat.id.logicalId} still has a parked session (${parked.map((s) => s.sessionId).join(", ")}); supersede it before registering a new occupant` };
-  return { kind: "register" };
+  const parked = seat.sessions.filter((s) => s.status === "detached").map((s) => s.sessionId);
+  if (parked.length > 0 && !opts.supersedeParked) {
+    return { kind: "refused", reason: `seat ${seat.id.logicalId} still has a parked session (${parked.join(", ")}); supersede it before registering a new occupant` };
+  }
+  return { kind: "register", supersede: parked };
 }
 
 /** SEAT-INV-5: the current occupant's startup status moves only along StartupStatus's table (honoring `onlyFrom` when given). */
