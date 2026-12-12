@@ -777,6 +777,48 @@ describe("Send CLI", () => {
       return { stdout: out.stdout.join("\n"), stderr: out.stderr.join("\n"), exitCode: out.exitCode };
     };
 
+    function unsentStall(): DaemonTimeoutError {
+      const error = new DaemonTimeoutError("stalled", "ERR_CREDENTIAL_OWNER_UNVERIFIED");
+      error.provablyNotSent = true;
+      return error;
+    }
+
+    it("retries an exhausted cross-host stall without falling through to a direct send", async () => {
+      const w = wired(() => { throw unsentStall(); });
+      const out = await send(w.deps);
+      expect(w.near()).toHaveLength(3);
+      expect(w.far()).toEqual([]);
+      expect(out.exitCode).toBe(75);
+      expect(out.stderr).toContain("NOT SENT");
+      expect(out.stderr).toContain("queue");
+    });
+
+    it("delivers cross-host when the third attempted send clears the stall", async () => {
+      let attempts = 0;
+      const w = wired(() => {
+        attempts += 1;
+        if (attempts < 3) throw unsentStall();
+        return { status: 200, data: { outcome: "accepted", messageId: "m1", host: "sparky" } };
+      });
+      const out = await send(w.deps);
+      expect(w.near()).toHaveLength(3);
+      expect(w.far()).toEqual([]);
+      expect(out.stdout).toContain("Accepted for dev@rig");
+      expect(out.exitCode).toBeFalsy();
+    });
+
+    it("does not retry or report not sent for an unknown cross-host write", async () => {
+      const error = unsentStall();
+      error.writeOutcome = "unknown";
+      const w = wired(() => { throw error; });
+      const out = await send(w.deps);
+      expect(w.near()).toHaveLength(1);
+      expect(w.far()).toEqual([]);
+      expect(out.exitCode).toBe(1);
+      expect(out.stderr).toContain("may hold the message");
+      expect(out.stderr).not.toContain("was not sent");
+    });
+
     it("posts to this host's daemon, never the far one, and says held, not delivered", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
       const out = await send(w.deps);
@@ -932,6 +974,7 @@ describe("Send CLI", () => {
       const w = wired(() => { throw error(); });
       const out = await send(w.deps);
       expect(w.far()).toEqual([]);
+      expect(w.near()).toHaveLength(1);
       expect(out.exitCode).toBe(1);
       expect(out.stderr).toContain("may hold the message");
     });
@@ -1278,6 +1321,31 @@ describe("Send CLI", () => {
   });
 
   // OPR.0.4.3.30 — `rig send` fan-out targeting (--to / --pod / --rig).
+  it.each(["exhausted", "recovered", "unknown"] as const)("fan-out handles a %s stall safely", async (scenario) => {
+    const error = new DaemonTimeoutError("stalled", "ERR_CREDENTIAL_OWNER_UNVERIFIED");
+    error.provablyNotSent = true;
+    if (scenario === "unknown") error.writeOutcome = "unknown";
+    let attempts = 0;
+    const post = vi.fn((route: string) => {
+      expect(route).toBe("/api/transport/broadcast");
+      attempts += 1;
+      if (scenario !== "recovered" || attempts < 3) return Promise.reject(error);
+      return Promise.resolve({ status: 200, data: { total: 2, sent: 2, failed: 0, results: [
+        { ok: true, sessionName: "a@r" }, { ok: true, sessionName: "b@r" },
+      ] } });
+    });
+    const deps = runningDeps(port, () => asDaemonClient({ post }));
+    const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "--to", "a@r,b@r", "hello"]); });
+    expect(post).toHaveBeenCalledTimes(scenario === "unknown" ? 1 : 3);
+    if (scenario === "recovered") {
+      expect(out.exitCode).toBeFalsy();
+      expect(out.stdout.join("\n")).toContain("a@r: sent");
+    } else {
+      expect(out.exitCode).toBe(scenario === "exhausted" ? 75 : 1);
+      expect(out.stderr.join("\n")).toContain(scenario === "exhausted" ? "NOT SENT" : "UNCONFIRMED");
+    }
+  });
+
   it("send --to a,b fans out to /broadcast with a sessions list and prints per-recipient summary", async () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "send", "--to", "dev-impl@my-rig,dev-qa@my-rig", "hello team"]);
