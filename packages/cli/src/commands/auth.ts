@@ -52,7 +52,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
   );
 
   withRuntime(auth.command("status"))
-    .description("Auth-file presence + login state (no secrets).")
+    .description("Auth-file presence + local login state (no secrets; server refresh is not checked).")
     .action((opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
       const r = authStatus(paths(), { loginStatus: depsOverride?.loginStatus });
@@ -63,6 +63,8 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
       console.log(`active_auth_mode_safe: ${r.activeAuthModeSafe}`);
       console.log(`saved_profiles: ${r.profileCount}`);
       console.log(`login_status: ${r.loginStatus}`);
+      console.log(`server_refresh_verified: ${r.serverRefreshVerified}`);
+      console.log("login_status is a local Codex check. A saved profile or copied auth.json can be stale; this command cannot prove the server will accept its refresh token.");
     });
 
   withRuntime(auth.command("list"))
@@ -81,6 +83,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
       console.log(`saved_profile: ${r.name}`);
       console.log(`profile_path: ${r.path}`);
       console.log(`profile_mode: ${r.mode}`);
+      console.log("note: this is a byte snapshot. It can become stale after the active Codex login refreshes; local validation and login status do not prove the server will accept it later.");
     });
 
   withRuntime(auth.command("switch <profile>"))

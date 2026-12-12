@@ -230,7 +230,7 @@ export function assessNativeResumeProbe(
       return {
         status: "attention_required",
         code: "codex_auth_refusal",
-        detail: "Codex could not refresh the stored access token; an operator must sign in again before the session can resume.",
+        detail: "Codex could not refresh the stored access token. Ask the operator to run `codex login` in the Codex home that supplies this seat on this host, then relaunch the seat. A saved auth snapshot or copied auth.json may contain a stale refresh token; do not recover by copying or switching one.",
       };
     }
     if (looksLikeCodexModelSelectionPrompt(paneContent)) {

@@ -527,6 +527,7 @@ export async function ensureCodexSeatHome(
   }
 
   const linked: string[] = [];
+  let seatOwnAuthCopy = false;
   for (const entry of SYMLINKED_ENTRIES) {
     const source = path.join(shared, entry);
     const dest = path.join(home, entry);
@@ -539,6 +540,7 @@ export async function ensureCodexSeatHome(
     if (judged) {
       const refusal = await seatLinkRefusal(seatFs, opts.credentialFiles, judged, source, dest);
       if (refusal) throw refusal;
+      if (entry === "auth.json") seatOwnAuthCopy = (await seatFs.lstat(dest).catch(() => null))?.isFile() === true;
     }
     try {
       await seatFs.lstat(source);
@@ -558,6 +560,7 @@ export async function ensureCodexSeatHome(
   const warnings: string[] = [];
   const log = opts.log ?? ((message: string) => console.log(message));
   const say = (message: string): void => { log(message); warnings.push(message); };
+  if (seatOwnAuthCopy) say(`codex seat home ${home}: this seat has its own regular auth.json. If copied from the operator's login, it can become stale after that login refreshes; a local login-status check cannot prove the server accepts it. Ask the operator to run codex login in this seat's Codex home if refresh is refused.`);
 
   // config.toml is symlinked into every seat and is read without `-p`, so an identity variable set there reaches every
   // codex seat whatever its profile (OF-115). It is the operator's own file and carries the trust and settings every

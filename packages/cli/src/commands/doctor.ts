@@ -58,6 +58,62 @@ interface DoctorCheck {
   fix?: string | undefined;
 }
 
+interface CodexStartupNode {
+  sessionName: string;
+  runtime: string | null;
+  startupStatus: string | null;
+  latestError: string | null;
+}
+
+/** Only a current startup attention state with the known refresh refusal warrants recovery advice. */
+export function codexAuthAttentionCheck(nodes: readonly CodexStartupNode[] | null): DoctorCheck {
+  const name = "codex_startup_auth_refusal";
+  if (nodes === null) return { name, status: "skipped", message: "Live seat startup results could not be read; Codex refresh refusals were not checked." };
+  const affected = nodes.filter((n) => n.runtime === "codex" && n.startupStatus === "attention_required"
+    && n.latestError !== null && n.latestError.includes("Codex could not refresh the stored access token"));
+  if (affected.length === 0) return { name, status: "pass", message: `No recorded Codex refresh refusal among ${nodes.length} local seats.` };
+  return {
+    name, status: "fail",
+    message: `Codex refresh refusal at last startup: ${affected.map((n) => JSON.stringify(n.sessionName)).join(", ")}.`,
+    reason: "The affected seats need a fresh login for the Codex home that supplies them. A local login-status check cannot prove the server accepts a saved or copied refresh token.",
+    fix: "Ask the operator to run `codex login` in the supplying Codex home on this host, then relaunch the affected seats. Do not copy auth.json or switch to an old saved profile as recovery.",
+  };
+}
+
+/** Read only public node startup projections, after the same daemon-owner gate used by other doctor rows. */
+export async function fetchCodexStartupNodes(
+  base: string,
+  ownerAccepted: () => Promise<boolean>,
+  fetchNodeRoute: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
+): Promise<CodexStartupNode[] | null> {
+  try {
+    if (!await ownerAccepted()) return null;
+    const rigsResponse = await fetchNodeRoute(`${base}/api/rigs`);
+    const rigs: unknown = await rigsResponse.json();
+    if (!rigsResponse.ok || !Array.isArray(rigs)) return null;
+    const nodes: CodexStartupNode[] = [];
+    for (const rig of rigs) {
+      const id = asPlainRecord(rig)?.["id"];
+      if (typeof id !== "string") return null;
+      const response = await fetchNodeRoute(`${base}/api/rigs/${encodeURIComponent(id)}/nodes`);
+      const body: unknown = await response.json();
+      if (!response.ok || !Array.isArray(body)) return null;
+      for (const item of body) {
+        const row = asPlainRecord(item);
+        if (!row || typeof row["runtime"] !== "string" && row["runtime"] !== null
+          || typeof row["startupStatus"] !== "string" && row["startupStatus"] !== null
+          || typeof row["latestError"] !== "string" && row["latestError"] !== null
+          || typeof row["canonicalSessionName"] !== "string" && row["canonicalSessionName"] !== null) return null;
+        nodes.push({
+          sessionName: row["canonicalSessionName"] ?? (typeof row["logicalId"] === "string" ? row["logicalId"] : "unknown"),
+          runtime: row["runtime"], startupStatus: row["startupStatus"], latestError: row["latestError"],
+        });
+      }
+    }
+    return nodes;
+  } catch { return null; }
+}
+
 export interface DoctorDeps {
   exists: (p: string) => boolean;
   baseDir: string;
@@ -102,6 +158,8 @@ export interface DoctorDeps {
   localHostFacts?: LocalHostFacts | undefined;
   /** workspaces-o9o.11: ask the daemon for its host rows; null when it cannot be reached. */
   fetchHostRows?: ((input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null>) | undefined;
+  /** Current local node startup results from the owner-verified daemon, or null when unavailable. */
+  fetchCodexStartupNodes?: (() => Promise<CodexStartupNode[] | null>) | undefined;
   /** Internal callback capturing guided daemon refusals across doctor checks (workspaces-ob79.2). */
   onGuidedRefusal?: (refusal: Record<string, unknown>) => void;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).
@@ -318,6 +376,7 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
 
   if (hcProbe.available) asyncChecks.push(buildHcCoreCheck(deps));
   asyncChecks.push(buildSpecConformanceCheck(deps));
+  if (deps.fetchCodexStartupNodes) asyncChecks.push(deps.fetchCodexStartupNodes().then(codexAuthAttentionCheck));
   const slackSecretsEnvFile = deps.slackSecretsEnvFile;
   if (slackSecretsEnvFile) asyncChecks.push(slackSecretsEnvFile().then((f) => judgeSlackSecretsFile(f)));
 
@@ -632,6 +691,11 @@ export function productionDoctorDeps(
       return hostRows(base, input, async () => { const refusal = await daemonOwner(); if (refusal) throw refusal; });
     },
     fetchLiveLogicalIds,
+    fetchCodexStartupNodes: async () => {
+      const base = baseOf();
+      if (base === null) return null;
+      return fetchCodexStartupNodes(base, async () => (await daemonOwner()) === null, new DaemonClient(base).homeFetch());
+    },
     daemonOwner,
   };
 }

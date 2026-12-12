@@ -93,6 +93,17 @@ describe("codex-seat-home", () => {
     await expect(fs.lstat(path.join(home.path, "history.jsonl"))).rejects.toThrow();
   });
 
+  it("warns when a seat keeps its own regular auth file instead of the shared link", async () => {
+    const seat = mintSessionName("copy@r");
+    const seatHome = codexSeatHomePath(openrigHome, seat);
+    await fs.mkdir(seatHome, { recursive: true });
+    await fs.writeFile(path.join(seatHome, "auth.json"), "{}", { mode: 0o600 });
+    const home = await ensureCodexSeatHome(seat, { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared, log: () => {} });
+    expect((await fs.lstat(path.join(home.path, "auth.json"))).isFile()).toBe(true);
+    expect(home.warnings).toEqual([expect.stringContaining("can become stale")]);
+    expect(home.warnings[0]).toContain("codex login");
+  });
+
   it("is idempotent and never overwrites a working seat home", async () => {
     const first = await ensureCodexSeatHome(mintSessionName("exec-cos@jims-team"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: shared });
     // operator/scratch writes inside the seat home must survive a re-seed

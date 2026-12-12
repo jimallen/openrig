@@ -244,6 +244,8 @@ export interface AuthStatusResult {
   activeAuthModeSafe: boolean | "unknown";
   profileCount: number;
   loginStatus: "logged_in" | "not_logged_in" | "unavailable";
+  /** Codex login status loads local auth; it does not verify a refresh with the server. */
+  serverRefreshVerified: false;
 }
 
 /** Report auth-file presence/mode/safety + profile count + login-state. NEVER reads token contents. */
@@ -259,6 +261,7 @@ export function authStatus(paths: CodexAuthPaths, deps: CodexAuthDeps = {}): Aut
     activeAuthModeSafe: activeAuthMode === null ? "unknown" : activeAuthMode === "600",
     profileCount: countProfiles(paths.profileDir),
     loginStatus: (deps.loginStatus ?? defaultLoginStatus)(paths.codexHome),
+    serverRefreshVerified: false,
   };
 }
 
@@ -367,7 +370,7 @@ export function authSwitch(paths: CodexAuthPaths, name: string): AuthSwitchResul
     name,
     activePath: paths.activeAuth,
     mode: "600",
-    note: "live Codex sessions do not switch accounts in place; restart the affected seats to pick up the new profile.",
+    note: "Saved profiles are byte copies and may hold stale refresh tokens. `codex login status` checks local auth only and cannot prove this profile will refresh. If Codex refuses refresh, ask the operator to run `codex login` in this Codex home, then restart affected seats; live sessions do not switch accounts in place.",
   };
 }
 

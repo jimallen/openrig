@@ -51,12 +51,25 @@ describe("rig auth command surface (OPR.0.4.1.29)", () => {
     expect(out).toContain("active_auth_present: no");
     expect(out).toContain("saved_profiles: 0");
     expect(out).toContain("login_status: unavailable");
+    expect(out).toContain("server_refresh_verified: false");
+    expect(out).toContain("copied auth.json can be stale");
   });
 
   it("save without an active auth.json fails with a structured reason + exit 1", async () => {
     const { out, code } = await run(["save", "work"]);
     expect(out).toContain("not_configured");
     expect(code).toBe(1);
+  });
+
+  it("labels saved profiles as snapshots and switching one as an unverified refresh", async () => {
+    fs.writeFileSync(path.join(home, "auth.json"), "{}", { mode: 0o600 });
+    const saved = await run(["save", "work"]);
+    expect(saved.code).toBeUndefined();
+    expect(saved.out).toContain("can become stale");
+    const switched = await run(["switch", "work"]);
+    expect(switched.code).toBeUndefined();
+    expect(switched.out).toContain("may hold stale refresh tokens");
+    expect(switched.out).toContain("codex login");
   });
 
   it("seats output carries the labels-are-not-proof-of-live-account disclaimer", async () => {

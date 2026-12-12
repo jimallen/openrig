@@ -120,7 +120,7 @@ export function checkCodexAuth(deps: ProviderAuthDeps, installed: boolean): Prov
     } else {
       try {
         deps.exec("codex login status");
-        return { name: "codex_auth", status: "pass", message: "Codex authentication available." };
+        return { name: "codex_auth", status: "pass", message: "Codex has local login material. `codex login status` does not verify that the server will accept a refresh token; saved or copied auth may be stale." };
       } catch (err) {
         const unresolved = codexAuth.unresolved ? ` (${codexAuth.unresolved}, so the OpenAI login was checked)` : "";
         return {
