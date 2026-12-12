@@ -41,8 +41,12 @@ export class ProcessTableTooLargeError extends Error {
 
 /** The table snapshots the domain parses. `lineage`: `pid ppid pgid tpgid ucomm lstart command`. `start-times`: `pid ppid lstart command`.
  *  `memory-watch`: `pid ppid uid rss ucomm lstart` (intentionally omits `command`/argv so host-wide scans never read other users' arguments).
- *  Each has one header row first, then one row per process, `lstart` in the C locale (it is locale-formatted, and the parsers expect the English date). */
-export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch";
+ *  Each of those has one header row first, then one row per process, `lstart` in the C locale (it is locale-formatted, and the parsers expect the English date).
+ *  `argv`: `pid ppid args` and `foreground-groups`: `pgid tpgid comm args` (the native inbox's reads; workspaces-dd32 moved them behind this port) have NO
+ *  header row, never truncate argv, and keep the daemon's own locale.
+ *  Every snapshot of a host's table goes through one ProcessTableScanGate (domain/process-table-scan-gate.ts): one scan per format at a time, each
+ *  caller answered by a scan that started after it asked, and a cap on scans running at once. */
+export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch" | "argv" | "foreground-groups";
 
 export interface ProcessTable {
   /** The whole table in `format`. Rejects with ProcessTableUnavailableError (it could not be read) or ProcessTableTooLargeError (past the bound): never an empty table

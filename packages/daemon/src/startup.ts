@@ -287,7 +287,7 @@ import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting
 import { settingsFileSignature } from "./adapters/node-settings-signature.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
 import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-inbox-settlement.js";
-import { claudeOnPath, foregroundGroupPrograms, listProcesses as listProcessesForNative, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
+import { claudeOnPath, foregroundGroupProgramsOf, listProcessesOf as nativeInboxListerOf, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
 import { ProjectClassifier } from "./domain/project-classifier.js";
 import { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
 import { SqliteClassifierLeases } from "./adapters/sqlite-classifier-leases.js";
@@ -1776,7 +1776,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Seat Messaging: one setting, read at boot, default on. Off, no pump and no health source exist, and every path is as it was.
   const localSeatMessagingPorts = opts?.seatMessagingPorts ?? (hcClient && hcAdapter ? new RuntimeSeatPorts({
     db, eventLog: eventBus.eventLog, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot }, piRunner: piSeatRunner,
-    foregroundGroup: foregroundGroupPrograms, client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
+    foregroundGroup: foregroundGroupProgramsOf(processTable), client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
     rolloutOf: currentSessionCodexRollout,
@@ -2310,7 +2310,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const pane = (await tmuxAdapter.listPanes(session))[0];
       return pane ? tmuxAdapter.getPanePid(pane.id) : null;
     },
-    listProcesses: listProcessesForNative,
+    listProcesses: nativeInboxListerOf(processTable),
     socketExists,
     write: (path, lines) => writeSocketLines(path, lines),
     fileIncludes: (path, needle) => transcriptHasPrompt(path, needle) === true,

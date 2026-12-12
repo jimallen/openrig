@@ -10,7 +10,7 @@ import { NAME_ENVELOPE_PARSER_LITERAL } from "../domain/native-name-envelope.js"
 import { clockStartForPsStart, installedProcessStartClock } from "../domain/process-start-clock.js";
 import { reportProcessTableFailure, reportProcessTableRead } from "../domain/native-process-lineage.js";
 import { programOfNative } from "../domain/runtime.js";
-import { readProcessTable } from "./node-process-table.js";
+import type { ProcessTable } from "../domain/process-table.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -49,11 +49,11 @@ export function writeSocketLines(socketPath: string, lines: unknown[], timeoutMs
   });
 }
 
-/** Every process's pid, parent pid and full argv, in one `ps` call. */
-export async function listProcesses(): Promise<ProcessRow[]> {
+/** Every process's pid, parent pid and full argv, read from `table` (its `argv` snapshot; workspaces-dd32: through the host's one scan gate). */
+export const listProcessesOf = (table: ProcessTable) => async (): Promise<ProcessRow[]> => {
   let stdout: string;
   try {
-    stdout = await readProcessTable(["-A", "-ww", "-o", "pid=,ppid=,args="], { timeoutMs: 10_000 });
+    stdout = await table.snapshot("argv");
   } catch (err) {
     reportProcessTableFailure("native_inbox.list_processes", err);
     throw err;
@@ -65,21 +65,21 @@ export async function listProcesses(): Promise<ProcessRow[]> {
     if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3]! });
   }
   return out;
-}
+};
 
 /** The processes of a process group, while it is its terminal's foreground group: each one's OS name and argv[0]. Empty when it is not, which
  *  is what a bare prompt with an agent in the background looks like, and when `ps` cannot answer: nothing may be typed on doubt. */
-export async function foregroundGroupPrograms(pgid: number): Promise<Array<{ name: string; argv0: string }>> {
+export const foregroundGroupProgramsOf = (table: ProcessTable) => async (pgid: number): Promise<Array<{ name: string; argv0: string }>> => {
   let stdout: string;
   try {
-    stdout = await readProcessTable(["-A", "-ww", "-o", "pgid=,tpgid=,comm=,args="], { timeoutMs: 10_000 });
+    stdout = await table.snapshot("foreground-groups");
   } catch (err) {
     reportProcessTableFailure("native_inbox.foreground_group", err);
     return [];
   }
   reportProcessTableRead("native_inbox.foreground_group");
   return parseForegroundGroup(stdout, pgid);
-}
+};
 
 /** `comm` is one word on Linux, and may be a full path with spaces on macOS: the split that matters is to `args`, whose first word is argv[0]. */
 export function parseForegroundGroup(ps: string, pgid: number): Array<{ name: string; argv0: string }> {

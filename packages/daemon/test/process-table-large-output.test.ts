@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import * as lineage from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable, readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
-import { foregroundGroupPrograms, listProcesses } from "../src/adapters/native-inbox-os.js";
+import { foregroundGroupProgramsOf, listProcessesOf } from "../src/adapters/native-inbox-os.js";
 
 const MIB = 1024 * 1024;
 const STARTED = "Mon Nov 16 22:00:00 2026";
@@ -93,7 +93,7 @@ describe("o9o.67: a process table larger than the old buffer is read whole", () 
   it("the native inbox's listProcesses reads a table past its old 64 MiB buffer", async () => {
     const { text, rows } = table("inbox", 66 * MIB);
     installPs(text);
-    const listed = await listProcesses();
+    const listed = await listProcessesOf(createNodeProcessTable())();
     expect(listed).toHaveLength(rows);
     expect(listed.at(-1)?.pid).toBe(LAST_PID);
   });
@@ -101,7 +101,7 @@ describe("o9o.67: a process table larger than the old buffer is read whole", () 
   it("foregroundGroupPrograms finds the foreground group in the last row of a table past 64 MiB", async () => {
     const { text } = table("foreground", 66 * MIB);
     installPs(text);
-    expect(await foregroundGroupPrograms(LAST_PID)).toEqual([{ name: "codex", argv0: "codex" }]);
+    expect(await foregroundGroupProgramsOf(createNodeProcessTable())(LAST_PID)).toEqual([{ name: "codex", argv0: "codex" }]);
   });
 });
 

@@ -7,6 +7,7 @@ import { runAsyncSite } from "../domain/sync-site-wrap.js";
 import {
   PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, type ProcessTable, type ProcessTableFormat,
 } from "../domain/process-table.js";
+import { ProcessTableScanGate } from "../domain/process-table-scan-gate.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -88,16 +89,25 @@ async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
   }
 }
 
-const SNAPSHOT_COLUMNS: Record<ProcessTableFormat, string> = {
-  lineage: "pid,ppid,pgid,tpgid,ucomm,lstart,command",
-  "start-times": "pid,ppid,lstart,command",
-  "memory-watch": "pid,ppid,uid,rss,ucomm,lstart",
+/** The `ps` arguments of each format, and whether it runs in the C locale: lstart is locale-formatted, and the child-only C locale keeps the English date the
+ *  parsers expect. The native inbox's two formats never had it, and keep the daemon's locale (argv bytes print as they always did). */
+const SNAPSHOT_ARGS: Record<ProcessTableFormat, { args: readonly string[]; cLocale: boolean }> = {
+  lineage: { args: ["-Ao", "pid,ppid,pgid,tpgid,ucomm,lstart,command"], cLocale: true },
+  "start-times": { args: ["-Ao", "pid,ppid,lstart,command"], cLocale: true },
+  "memory-watch": { args: ["-Ao", "pid,ppid,uid,rss,ucomm,lstart"], cLocale: true },
+  argv: { args: ["-A", "-ww", "-o", "pid=,ppid=,args="], cLocale: false },
+  "foreground-groups": { args: ["-A", "-ww", "-o", "pgid=,tpgid=,comm=,args="], cLocale: false },
 };
 
-export function createNodeProcessTable(): ProcessTable {
+/** The host's process table. Every snapshot goes through one ProcessTableScanGate, held by this table and by nothing else (no module state): build ONE
+ *  per host, in the composition root, and hand it to every reader (workspaces-dd32: readers that each spawned their own `ps` piled up under load). */
+export function createNodeProcessTable(opts: { gate?: ProcessTableScanGate } = {}): ProcessTable {
+  const gate = opts.gate ?? new ProcessTableScanGate();
   return {
-    // lstart is locale-formatted; the child-only C locale keeps the English date the parsers expect.
-    snapshot: (format) => readProcessTable(["-Ao", SNAPSHOT_COLUMNS[format]], { env: { ...process.env, LC_ALL: "C" } }),
+    snapshot: (format) => gate.read(format, () => {
+      const { args, cLocale } = SNAPSHOT_ARGS[format];
+      return readProcessTable(args, { env: cLocale ? { ...process.env, LC_ALL: "C" } : process.env });
+    }),
     homeOf: resolveHomeDirByPid,
     executablePathsOf: (pids) => readNativeExecutablePaths([...pids]),
   };
