@@ -46,6 +46,8 @@ import { checkedInventoryCaptureOptions } from "../src/adapters/sqlite-inventory
 import { ShadowCapture } from "../src/domain/shadow-capture.js";
 import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
+import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -215,6 +217,12 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "adapters/retired-target-handler.ts", text: "Retired target settlement requires one shared database connection",
+    act: (db, other) => new ComposedRetiredTargetHandler(new MessageStore(db), { receiptOf: () => ({ kind: "unknown", cause: "test" }) }, new SqliteReplacementReturns(other), on(db).queueRepo) },
+  { site: "adapters/retired-target-handler.ts", text: "Retired target settlement requires one shared database connection",
+    act: (db, other) => new ComposedRetiredTargetHandler(new MessageStore(db), { receiptOf: () => ({ kind: "unknown", cause: "test" }) }, new SqliteReplacementReturns(db), on(other).queueRepo) },
+  { site: "adapters/sqlite-queue-ports.ts", text: "QueueRepository: replacement returns must share the queue database connection",
+    act: (db, other) => on(db).queueRepo.attachReplacementReturns(new SqliteReplacementReturns(other)) },
   { site: "adapters/sqlite-install-repository.ts", text: "PackageInstallService: installRepo must share the same db handle",
     act: (db, other) => composePackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
   { site: "adapters/sqlite-seat-attention-reconciler.ts", text: "SeatAttentionReconciler: seat reader must share the same database connection",
