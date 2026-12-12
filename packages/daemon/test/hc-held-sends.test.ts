@@ -130,7 +130,7 @@ describe("HcClient.call with a hold", () => {
 
 describe("HeldSends: the registry of holds", () => {
   it("names the version the premise was measured on and the bounds", () => {
-    expect([...HC_HELD_SEND_MEASURED_VERSIONS]).toEqual(["0.1.22"]);
+    expect([...HC_HELD_SEND_MEASURED_VERSIONS]).toEqual(["0.1.22", "0.1.23"]);
     expect(HC_HELD_SEND_CAP_MS).toBe(300_000);
     expect(HC_HELD_SENDS_MAX).toBe(32);
   });
