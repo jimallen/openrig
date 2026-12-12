@@ -63,7 +63,7 @@ declare module "hono" {
     packageRepo: CreateAppDeps["packageRepo"];
     installRepo: CreateAppDeps["installRepo"];
     installEngine: CreateAppDeps["installEngine"];
-    installVerifier: CreateAppDeps["installVerifier"];
+    packageInstallService: CreateAppDeps["packageInstallService"];
     bootstrapOrchestrator: CreateAppDeps["bootstrapOrchestrator"];
     bootstrapRepo: CreateAppDeps["bootstrapRepo"];
     discoveryRepo: CreateAppDeps["discoveryRepo"];

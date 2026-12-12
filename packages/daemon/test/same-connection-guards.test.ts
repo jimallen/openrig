@@ -224,7 +224,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-queue-ports.ts", text: "QueueRepository: replacement returns must share the queue database connection",
     act: (db, other) => on(db).queueRepo.attachReplacementReturns(new SqliteReplacementReturns(other)) },
   { site: "adapters/sqlite-install-repository.ts", text: "PackageInstallService: installRepo must share the same db handle",
-    act: (db, other) => composePackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
+    act: (db, other) => { const s = createTestApp(db); return composePackageInstallService({ installRepo: s.installRepo, installEngine: s.installEngine, installVerifier: s.installVerifier, packageRepo: createTestApp(other).packageRepo }); } },
   { site: "adapters/sqlite-seat-attention-reconciler.ts", text: "SeatAttentionReconciler: seat reader must share the same database connection",
     act: (db, other) => composeSeatAttentionReconciler(partial<Parameters<typeof composeSeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), seatReader: new SqliteSeatReader(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",

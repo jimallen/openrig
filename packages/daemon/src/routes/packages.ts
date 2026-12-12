@@ -4,7 +4,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import type { PackageRepository } from "../domain/bundle/package-repository.js";
 import type { InstallRepository } from "../domain/install-repository.js";
 import type { InstallEngine } from "../domain/install-engine.js";
-import type { InstallVerifier } from "../domain/install-verifier.js";
+import type { PackageInstallService } from "../domain/bundle/package-install-service.js";
 import { InstallPlanner } from "../domain/install-planner.js";
 import { detectConflicts } from "../domain/conflict-detector.js";
 import { applyPolicy } from "../domain/install-policy.js";
@@ -21,7 +21,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     packageRepo: c.get("packageRepo") as PackageRepository,
     installRepo: c.get("installRepo") as InstallRepository,
     installEngine: c.get("installEngine") as InstallEngine,
-    installVerifier: c.get("installVerifier") as InstallVerifier,
+    packageInstallService: c.get("packageInstallService") as PackageInstallService,
     eventBus: c.get("eventBus") as EventBus,
   };
 }
@@ -170,7 +170,7 @@ packagesRoutes.post("/plan", async (c) => {
 
 // POST /api/packages/install
 packagesRoutes.post("/install", async (c) => {
-  const { packageRepo, installEngine, installVerifier } = getDeps(c);
+  const { packageInstallService, eventBus } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : process.cwd();
@@ -198,85 +198,38 @@ packagesRoutes.post("/install", async (c) => {
   }
   const resolved = resolveResult.resolved;
 
-  // Plan + detect conflicts
-  let plan, refined;
-  try {
-    const planner = new InstallPlanner(fsOps);
-    plan = planner.plan(resolved, targetRoot, runtime, { roleName });
-    refined = detectConflicts(plan, fsOps);
-  } catch (err) {
-    return c.json({ error: (err as Error).message, code: "plan_error" }, 400);
+  // The pipeline is the domain service's (workspaces-43k2.14); this route only renders its report.
+  const report = packageInstallService.installReport({ resolved, targetRoot, runtime, allowMerge, fsOps, ...(roleName !== undefined ? { roleName } : {}) });
+  const packageName = resolved.manifest.name;
+  if (!report.ok) {
+    if (report.code !== "plan_error") {
+      eventBus.emit({ type: "package.install_failed", packageName, code: report.code, message: report.message });
+    }
+    switch (report.code) {
+      case "plan_error":
+        return c.json({ error: report.message, code: report.code }, 400);
+      case "conflict_blocked":
+        return c.json({ error: "Unresolved conflicts", code: report.code, conflicts: report.conflicts }, 409);
+      case "policy_rejected":
+        return c.json({ error: report.message, code: report.code, rejected: report.rejected }, 422);
+      case "manifest_hash_mismatch":
+        return c.json({
+          error: `Package '${packageName}' v${resolved.manifest.version} already registered with different content (manifest hash mismatch)`,
+          code: report.code,
+          existingHash: report.existingHash,
+          currentHash: report.currentHash,
+        }, 409);
+      case "apply_error":
+        return c.json({ error: report.message, code: report.code }, 500);
+      case "verification_failed":
+        return c.json({ error: report.message, code: report.code, installId: report.installId, verification: report.verification }, 500);
+    }
   }
 
-  const { eventBus } = getDeps(c);
-
-  // Check for content-level conflicts
-  if (refined.conflicts.length > 0) {
-    eventBus.emit({ type: "package.install_failed", packageName: resolved.manifest.name, code: "conflict_blocked", message: `${refined.conflicts.length} unresolved conflicts` });
-    return c.json({
-      error: "Unresolved conflicts",
-      code: "conflict_blocked",
-      conflicts: refined.conflicts.map((e) => e.conflict!),
-    }, 409);
-  }
-
-  // Apply policy
-  const policyResult = applyPolicy(refined, { allowMerge });
-
-  // If nothing approved → 422
-  if (policyResult.approved.length === 0) {
-    eventBus.emit({ type: "package.install_failed", packageName: resolved.manifest.name, code: "policy_rejected", message: "No entries approved by policy" });
-    return c.json({
-      error: "No entries approved by policy",
-      code: "policy_rejected",
-      rejected: policyResult.rejected,
-    }, 422);
-  }
-
-  // Dedup package record — verify manifest hash matches if reusing
-  const existing = packageRepo.findByNameVersion(resolved.manifest.name, resolved.manifest.version);
-  if (existing && existing.manifestHash !== resolved.manifestHash) {
-    eventBus.emit({ type: "package.install_failed", packageName: resolved.manifest.name, code: "manifest_hash_mismatch", message: "Package already registered with different content" });
-    return c.json({
-      error: `Package '${resolved.manifest.name}' v${resolved.manifest.version} already registered with different content (manifest hash mismatch)`,
-      code: "manifest_hash_mismatch",
-      existingHash: existing.manifestHash,
-      currentHash: resolved.manifestHash,
-    }, 409);
-  }
-  const pkg = existing ?? packageRepo.createPackage({
-    name: resolved.manifest.name,
-    version: resolved.manifest.version,
-    sourceKind: resolved.sourceKind,
-    sourceRef: resolved.sourceRef,
-    manifestHash: resolved.manifestHash,
-    summary: resolved.manifest.summary,
-  });
-
-  // Apply
-  let result;
-  try {
-    result = installEngine.apply(policyResult, refined, pkg.id, targetRoot);
-  } catch (err) {
-    eventBus.emit({ type: "package.install_failed", packageName: resolved.manifest.name, code: "apply_error", message: (err as Error).message });
-    return c.json({ error: (err as Error).message, code: "apply_error" }, 500);
-  }
-
-  // Verify
-  const verification = installVerifier.verify(result.installId);
-  if (!verification.passed) {
-    eventBus.emit({ type: "package.install_failed", packageName: resolved.manifest.name, code: "verification_failed", message: "Post-apply verification failed" });
-    return c.json({
-      error: "Post-apply verification failed",
-      code: "verification_failed",
-      installId: result.installId,
-      verification,
-    }, 500);
-  }
-
+  const { result, verification, policyRejected } = report;
   eventBus.emit({
     type: "package.installed",
-    packageName: resolved.manifest.name,
+    packageName,
     packageVersion: resolved.manifest.version,
     installId: result.installId,
     applied: result.applied.length,
@@ -285,13 +238,13 @@ packagesRoutes.post("/install", async (c) => {
 
   return c.json({
     installId: result.installId,
-    packageId: pkg.id,
-    packageName: resolved.manifest.name,
+    packageId: report.packageId,
+    packageName,
     applied: result.applied,
     deferred: result.deferred,
     conflicts: result.conflicts,
     verification,
-    ...(policyResult.rejected.length > 0 ? { policyRejected: policyResult.rejected } : {}),
+    ...(policyRejected.length > 0 ? { policyRejected } : {}),
   }, 201);
 });
 

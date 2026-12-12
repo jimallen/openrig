@@ -72,7 +72,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
     packageRepo: fullSetup.packageRepo,
     installRepo: fullSetup.installRepo,
     installEngine: fullSetup.installEngine,
-    installVerifier: fullSetup.installVerifier,
+    packageInstallService: fullSetup.packageInstallService,
     bootstrapOrchestrator: fullSetup.bootstrapOrchestrator,
     bootstrapRepo: fullSetup.bootstrapRepo,
     

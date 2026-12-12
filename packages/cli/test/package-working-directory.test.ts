@@ -13,7 +13,7 @@ import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { SqlitePackageRepository as PackageRepository } from "../../daemon/src/adapters/sqlite-package-repository.js";
-import { SqliteInstallRepository as InstallRepository } from "../../daemon/src/adapters/sqlite-install-repository.js";
+import { SqliteInstallRepository as InstallRepository, composePackageInstallService } from "../../daemon/src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../../daemon/src/domain/install-engine.js";
 import { InstallVerifier } from "../../daemon/src/domain/install-verifier.js";
 import { packagesRoutes } from "../../daemon/src/routes/packages.js";
@@ -61,13 +61,14 @@ exports:
     };
     const installEngine = new InstallEngine(installRepo, fsOps);
     const installVerifier = new InstallVerifier(installRepo, packageRepo, fsOps);
+    const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("packageRepo", packageRepo);
       c.set("installRepo", installRepo);
       c.set("installEngine", installEngine);
-      c.set("installVerifier", installVerifier);
+      c.set("packageInstallService", packageInstallService);
       c.set("eventBus", eventBus);
       await next();
     });

@@ -30,7 +30,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.composedRestore,
     rigEdges: s.rigEdges,
     rigSpecExporter: s.composedRigSpecExporter, rigSpecPreflight: s.composedRigSpecPreflight, rigInstantiator: s.rigInstantiator,
-    packageRepo: s.packageRepo, installRepo: s.installRepo, installEngine: s.installEngine, installVerifier: s.installVerifier,
+    packageRepo: s.packageRepo, installRepo: s.installRepo, installEngine: s.installEngine, packageInstallService: s.packageInstallService,
     bootstrapOrchestrator: s.bootstrapOrchestrator, bootstrapRepo: s.bootstrapRepo,
     discoveryRepo: s.discoveryRepo, sessionReconciler: s.sessionReconciler, psProjectionService: s.psProjectionService, upRouter: s.upRouter,
     teardownOrchestrator: s.teardownOrchestrator, podInstantiator: s.podInstantiator, podBundleSourceResolver: s.podBundleSourceResolver,

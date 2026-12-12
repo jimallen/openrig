@@ -50,8 +50,8 @@ import type { BundleIo } from "./domain/bundle/bundle-io.js";
 import type { PackageRepository } from "./domain/bundle/package-repository.js";
 import type { InstallRepository } from "./domain/install-repository.js";
 import type { InstallEngine } from "./domain/install-engine.js";
-import type { InstallVerifier } from "./domain/install-verifier.js";
 import type { BootstrapOrchestrator } from "./domain/bootstrap-orchestrator.js";
+import type { PackageInstallService } from "./domain/bundle/package-install-service.js";
 import type { BootstrapRepository } from "./domain/bootstrap-repository.js";
 import type { DiscoveryRepository } from "./domain/discovery-repository.js";
 import type { SessionReconciler } from "./domain/session-reconciler.js";
@@ -275,7 +275,7 @@ export interface AppDeps {
   packageRepo: PackageRepository;
   installRepo: InstallRepository;
   installEngine: InstallEngine;
-  installVerifier: InstallVerifier;
+  packageInstallService: PackageInstallService;
   bootstrapOrchestrator: BootstrapOrchestrator;
   bootstrapRepo: BootstrapRepository;
   discoveryRepo: DiscoveryRepository;
@@ -839,7 +839,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("packageRepo", deps.packageRepo);
     c.set("installRepo", deps.installRepo);
     c.set("installEngine", deps.installEngine);
-    c.set("installVerifier", deps.installVerifier);
+    c.set("packageInstallService", deps.packageInstallService);
     c.set("bootstrapOrchestrator", deps.bootstrapOrchestrator);
     c.set("bootstrapRepo", deps.bootstrapRepo);
     c.set("discoveryRepo", deps.discoveryRepo);

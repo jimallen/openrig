@@ -2401,7 +2401,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     packageRepo,
     installRepo,
     installEngine,
-    installVerifier,
+    packageInstallService,
     bootstrapOrchestrator,
     bootstrapRepo,
     discoveryRepo,

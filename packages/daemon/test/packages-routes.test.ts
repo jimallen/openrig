@@ -6,6 +6,9 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { composePackageInstallService } from "../src/adapters/sqlite-install-repository.js";
+import { resolvePackage } from "../src/domain/bundle/package-resolve-helper.js";
+import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -102,6 +105,7 @@ interface PackageEventPayload {
   deferred?: number;
   restored?: number;
   code?: string;
+  message?: string;
   valid?: boolean;
   actionable?: number;
   conflicts?: number;
@@ -1245,6 +1249,111 @@ requirements:
     const body = await jsonOf<PlanResponse>(res);
     expect(body.code).toBe("plan_error");
     expect(body.error).toContain("nonexistent");
+  });
+
+  // --- workspaces-43k2.14: the install route and PackageInstallService answer one failure with one code ---
+  describe("workspaces-43k2.14 install route = PackageInstallService, per failure", () => {
+    const nodeFsOps: FsOps = {
+      readFile: (p) => fs.readFileSync(p, "utf-8"),
+      exists: (p) => fs.existsSync(p),
+      listFiles: (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name))),
+    };
+    const cases: Array<{ name: string; arrange: () => void; request: Record<string, unknown> }> = [
+      { name: "plan failure (unknown role)", arrange: () => writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT }), request: { roleName: "nonexistent" } },
+      { name: "content conflict", arrange: () => {
+        writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+        const conflictPath = path.join(targetDir, ".claude", "skills", "helper", "SKILL.md");
+        fs.mkdirSync(path.dirname(conflictPath), { recursive: true });
+        fs.writeFileSync(conflictPath, "# Different content");
+      }, request: {} },
+      { name: "nothing approved by policy", arrange: () => {
+        writePkg(pkgDir, GUIDANCE_MANIFEST_YAML, { "guidance/rules.md": "Follow these rules." });
+        fs.writeFileSync(path.join(targetDir, "CLAUDE.md"), "# Existing\n");
+      }, request: {} },
+    ];
+    it("install() reduces the report to the summary bootstrap journals: counts on success, the message on failure", () => {
+      const service = composePackageInstallService({ packageRepo: setup.packageRepo, installRepo: setup.installRepo, installEngine: setup.installEngine, installVerifier: setup.installVerifier });
+      writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+      const resolved = resolvePackage(pkgDir, tmpDir, nodeFsOps);
+      if (!resolved.ok) throw new Error("fixture did not resolve");
+      const ok = service.install({ resolved: resolved.resolved, targetRoot: targetDir, runtime: "claude-code", fsOps: nodeFsOps });
+      expect(ok).toMatchObject({ ok: true, applied: 1, deferred: 0 });
+      fs.writeFileSync(path.join(targetDir, ".claude", "skills", "helper", "SKILL.md"), "# Different content");
+      expect(service.install({ resolved: resolved.resolved, targetRoot: targetDir, runtime: "claude-code", fsOps: nodeFsOps }))
+        .toEqual({ ok: false, code: "conflict_blocked", message: "1 unresolved conflicts" });
+    });
+
+    for (const tc of cases) {
+      it(`${tc.name}: the route's code is the service's code`, async () => {
+        tc.arrange();
+        const resolved = resolvePackage(pkgDir, tmpDir, nodeFsOps);
+        if (!resolved.ok) throw new Error("fixture did not resolve");
+        const service = composePackageInstallService({ packageRepo: setup.packageRepo, installRepo: setup.installRepo, installEngine: setup.installEngine, installVerifier: setup.installVerifier });
+        const outcome = service.install({ resolved: resolved.resolved, targetRoot: targetDir, runtime: "claude-code", fsOps: nodeFsOps, ...(typeof tc.request["roleName"] === "string" ? { roleName: tc.request["roleName"] } : {}) });
+        const res = await app.request("/api/packages/install", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code", ...tc.request }),
+        });
+        const body = await jsonOf<InstallResponse>(res);
+        expect(outcome.ok).toBe(false);
+        expect(body.code).toBe(outcome.ok ? "ok" : outcome.code);
+      });
+    }
+  });
+
+  // --- workspaces-43k2.14: an install engine failure is 500 apply_error with a package.install_failed event ---
+  it("POST /api/packages/install engine failure → 500 apply_error and a package.install_failed event", async () => {
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    vi.spyOn(setup.installEngine, "apply").mockImplementationOnce(() => { throw new Error("Disk full"); });
+    const res = await app.request("/api/packages/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" }),
+    });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Disk full", code: "apply_error" });
+    const failed = getEvents(db).filter((e) => e.type === "package.install_failed").map((e) => parseJson<PackageEventPayload>(e.payload));
+    expect(failed.map((p) => [p.code, p.message])).toEqual([["apply_error", "Disk full"]]);
+    vi.restoreAllMocks();
+  });
+
+  // --- workspaces-43k2.14: the HTTP contract kept when the route moved onto the service ---
+  it("POST /api/packages/install plan failure emits no package.install_failed event", async () => {
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const res = await app.request("/api/packages/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code", roleName: "nonexistent" }),
+    });
+    expect(res.status).toBe(400);
+    expect(getEvents(db).filter((e) => e.type.startsWith("package.")).map((e) => e.type)).toEqual([]);
+  });
+
+  it("POST /api/packages/install manifest_hash_mismatch names the package and both hashes", async () => {
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const first = await app.request("/api/packages/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" }),
+    });
+    expect(first.status).toBe(201);
+    const registered = setup.packageRepo.findByNameVersion("test-pkg", "1.0.0")!.manifestHash;
+    writePkg(pkgDir, VALID_MANIFEST_YAML.replace("A test package", "A DIFFERENT test package"), { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const altTargetDir = path.join(tmpDir, "target2");
+    fs.mkdirSync(altTargetDir, { recursive: true });
+    const res = await app.request("/api/packages/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: pkgDir, targetRoot: altTargetDir, runtime: "claude-code" }),
+    });
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(res.status).toBe(409);
+    expect(body["error"]).toBe("Package 'test-pkg' v1.0.0 already registered with different content (manifest hash mismatch)");
+    expect(body["existingHash"]).toBe(registered);
+    expect(typeof body["currentHash"]).toBe("string");
+    expect(body["currentHash"]).not.toBe(registered);
   });
 
   // --- Test 30: /install returns 400 on nonexistent role (R2-M2) ---
