@@ -92,6 +92,8 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       qitemId: src.qitemId,
       fromSession: "relay@r",
       toSession: dest,
+      summary: "Resolve this obligation",
+      evidenceRef: "proof.md",
       nudge: false,
     });
     return created;

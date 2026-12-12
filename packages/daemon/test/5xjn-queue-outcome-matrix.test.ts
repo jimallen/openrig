@@ -42,7 +42,7 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
       const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
         validateRig: () => true, resolveOccupantGeneration: (session) => { calls.push(session); return "generation"; },
       });
-      const common = { sourceSession: "source@rig", destinationSession: "human-founder@external", body: "work", nudge: false };
+      const common = { sourceSession: "source@rig", destinationSession: "human-founder@external", body: "work", summary: "Choose", evidenceRef: "proof.md", nudge: false };
       const errors = {
         notification: await outcome(() => repo.create({ ...common, qitemId: qitemId("notify"), humanIntent: "decision" })),
         questions: await outcome(() => repo.create({ ...common, qitemId: qitemId("questions"), humanQuestions: questions })),
@@ -78,7 +78,7 @@ it("preserves the reply-threading refusal on a partially migrated store", async 
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, humanNotificationIntentSchema]);
     const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     const result = await outcome(() => repo.create({ qitemId: qitemId("partial"), sourceSession: "source@rig", destinationSession: "human-founder@external",
-      body: "work", nudge: false, humanIntent: "update", replyTo: qitemId("absent") }));
+      body: "work", summary: "Choose", evidenceRef: "proof.md", nudge: false, humanIntent: "update", replyTo: qitemId("absent") }));
     expect(JSON.stringify(result)).toBe(baseline.partialReply);
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 0 });
   } finally { db.close(); }

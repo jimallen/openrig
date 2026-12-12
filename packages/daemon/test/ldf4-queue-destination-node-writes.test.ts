@@ -14,6 +14,8 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
+import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
+import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -533,7 +535,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
   it("3e. partial-migration DB without rigs.archived_at or occupant_tenures succeeds on create, handoff, and routeToFallback for both absent and live seats", async () => {
     const partialDb = createDb();
     try {
-      migrate(partialDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
+      migrate(partialDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, queueItemSummarySchema, queueItemEvidenceRefSchema, outboxTargetNodeSchema]);
       partialDb.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'partial-rig')").run();
       partialDb.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'dev.impl')").run();
       const partialPorts = testOutboxPorts(partialDb);
@@ -545,6 +547,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
         sourceSession: "dev-impl@partial-rig",
         destinationSession: "founder@external",
         body: "partial db external create",
+        summary: "Decide", evidenceRef: "proof.md",
         nudge: false,
       });
       expect(absent.destinationSession).toBe("founder@external");
@@ -563,6 +566,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
         fromSession: "dev-impl@partial-rig",
         toSession: "founder@external",
         body: "partial db handoff",
+        summary: "Decide", evidenceRef: "proof.md",
         nudge: false,
       });
       expect(handed.created.destinationSession).toBe("founder@external");

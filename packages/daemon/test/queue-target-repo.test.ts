@@ -69,7 +69,7 @@ describe("queue target_repo (PL-007)", () => {
       const extra = kind === "intent" ? { humanIntent: "decision" as const }
         : kind === "questions" ? { humanQuestions: [{ id: "q", question: "Choose", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }] }
           : { humanIntent: "update" as const, replyTo: qitemId("missing") };
-      await expect(isolated.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "work", nudge: false, ...extra }))
+      await expect(isolated.create({ sourceSession: "a@r", destinationSession: "human-founder@external", body: "work", summary: "Choose", evidenceRef: "proof.md", nudge: false, ...extra }))
         .rejects.toMatchObject({ code: kind === "questions" ? "invalid_human_questions" : "invalid_human_notification" });
       expect(isolatedDb.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 0 });
     } finally { isolatedDb.close(); }

@@ -611,7 +611,8 @@ export class SqliteQueueItems implements QueueItems {
     const stmt = this.db.prepare(`SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summary},
       blocked_on, closure_required_at${evidence} FROM queue_items
       WHERE state IN (${states.map(() => "?").join(",")}) ${tagged}
-        AND (tier = 'human-gate' OR destination_session LIKE 'human%' OR (state = 'blocked' AND blocked_on LIKE 'human%'))`);
+        AND (tier = 'human-gate' OR destination_session LIKE 'human%' OR destination_session LIKE '%@external'
+          OR (state = 'blocked' AND (blocked_on LIKE 'human%' OR blocked_on LIKE '%@external')))`);
     const args = tag === null ? states : [...states, `%${tag}%`];
     return this.reviewAttentionFacts(stmt.all(...args) as Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0]);
   }

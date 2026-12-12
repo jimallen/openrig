@@ -26,7 +26,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { HUMAN_SEAT_SESSION_PATTERN } from "../src/domain/human-route-enforcer.js";
+import { isHumanSeatSession } from "../src/domain/human-route-enforcer.js";
 import * as daemonCopy from "../src/domain/session-name.js";
 import * as cliCopy from "../../cli/src/session-name.js";
 import * as uiCopy from "../../ui/src/lib/session-name.js";
@@ -197,18 +197,10 @@ describe("session-name contract — three-copy parity (shared vectors)", () => {
     expect(cliSrc).toBe(uiSrc);
   });
 
-  it("the contract's human-CLASS predicate = the read-only enforcer human-seat pattern OR the A2 virtual-domain leg (intentional widening, pinned not silent)", () => {
-    // human-route-enforcer.ts is READ-ONLY this slice (PRD constraint) and keeps
-    // its narrow human-seat pattern. A2 widened the contract predicate to also
-    // admit virtual-domain refs (<local>@external) as human-CLASS. That divergence
-    // is INTENTIONAL, so we pin the exact union — enforcer-human-seat OR the
-    // contract's own external kind — so neither side can drift SILENTLY. (The
-    // enforcer's remaining consumers keep the narrow pattern this slice: a
-    // DOCUMENTED divergence routed as a follow-on, per dev-planner's ruling.)
+  it("the human-route enforcer uses the shared human-class predicate", () => {
     for (const v of SHARED_VECTORS) {
-      const enforcerHumanSeat = HUMAN_SEAT_SESSION_PATTERN.test(v.input);
-      const virtualDomainLeg = daemonCopy.parseSessionName(v.input).kind === "external";
-      expect(daemonCopy.isHumanSeatSessionRef(v.input)).toBe(enforcerHumanSeat || virtualDomainLeg);
+      expect(isHumanSeatSession(v.input)).toBe(v.human);
+      expect(isHumanSeatSession(v.input)).toBe(daemonCopy.isHumanSeatSessionRef(v.input));
     }
   });
 });

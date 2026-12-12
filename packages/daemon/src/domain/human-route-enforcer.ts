@@ -1,4 +1,5 @@
 import { setOff } from "./active-occupant.js";
+import { isHumanSeatSessionRef } from "./session-name.js";
 
 /**
  * Human-route enforcement (OPR.0.4.4.19 FR-4 + FR-5; conventions C6 + C3).
@@ -20,16 +21,9 @@ import { setOff } from "./active-occupant.js";
  * broaden the trigger by destination tag, body text, or state alone.
  */
 
-/**
- * The EXACT human-seat regex. Single TS source of truth — the same pattern
- * QueueRepository registers as the SQLite `is_human_seat_session` function
- * (queue-repository.ts constructor) so SQL-side and TS-side checks cannot
- * drift. Mirrors the UI's feed-classifier isHumanSeat.
- */
-export const HUMAN_SEAT_SESSION_PATTERN: RegExp = /^human(?:-[A-Za-z0-9._-]+)?@(kernel|host)$/;
-
+/** Use the shared human-class contract, including virtual external destinations. */
 export function isHumanSeatSession(value: unknown): boolean {
-  return typeof value === "string" && HUMAN_SEAT_SESSION_PATTERN.test(value);
+  return typeof value === "string" && isHumanSeatSessionRef(value);
 }
 
 export interface HumanRouteRequest {

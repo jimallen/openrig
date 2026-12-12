@@ -682,8 +682,8 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
   // ── FR-5: gate compile, both target kinds ──────────────────────────
 
   describe("FR-5 gate compile", () => {
-    it("HUMAN target: routing into the gated step creates the packet for the STEP OWNER parked blocked_on the human seat (summary + evidence_ref), instance waits, and the SHIPPED resolve verb continues the flow", async () => {
-      const specPath = writeSpec(tmp, "gated-human.yaml", GATED_HUMAN_SPEC);
+    it.each(["human@kernel", "slack:U012AB3CD@external"])("HUMAN target %s parks the step owner and resolve continues the flow", async (humanTarget) => {
+      const specPath = writeSpec(tmp, "gated-human.yaml", GATED_HUMAN_SPEC.replace("human@kernel", humanTarget));
       const { instance, entryQitemId } = await runtime.instantiate({
         specPath,
         rootObjective: "human gate",
@@ -703,7 +703,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       const gateItem = queueRepo.getById(result.nextQitemId!)!;
       expect(gateItem.destinationSession).toBe("prover@rig");
       expect(gateItem.state).toBe("blocked");
-      expect(gateItem.blockedOn).toBe("human@kernel");
+      expect(gateItem.blockedOn).toBe(humanTarget);
       expect(gateItem.summary).toBe("Sign off the release");
       expect(gateItem.evidenceRef).toBe("proof/PROOF.md");
       const after = runtime.instanceStore.getByIdOrThrow(instance.instanceId);
@@ -723,7 +723,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       await writeContract.act({
         verb: "resolve",
         qitemId: result.nextQitemId!,
-        actorSession: "human@kernel",
+        actorSession: humanTarget,
         decision: "signed off — ship it",
       });
       const resolved = queueRepo.getById(result.nextQitemId!)!;
@@ -815,9 +815,9 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       expect(result.issues.some((i) => i.code === "gate_target_unresolved")).toBe(true);
     });
 
-    it("a HUMAN gate missing summary/evidence_ref fails validation (fail at author time, not mid-run)", () => {
+    it.each(["human@kernel", "slack:U012AB3CD@external"])("a HUMAN gate on %s missing evidence fails validation", (humanTarget) => {
       const spec = parseWorkflowSpec(
-        GATED_HUMAN_SPEC.replace("        evidence_ref: proof/PROOF.md\n", ""),
+        GATED_HUMAN_SPEC.replace("human@kernel", humanTarget).replace("        evidence_ref: proof/PROOF.md\n", ""),
         "x.yaml",
       );
       const result = new WorkflowValidator().validate(spec);

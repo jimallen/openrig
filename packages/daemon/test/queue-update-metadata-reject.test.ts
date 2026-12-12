@@ -135,9 +135,14 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     const id = await mkItem();
     const res = people.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn, summary: "Which layout?", evidenceRef: "/proof/layout.md" });
     expect(res).toMatchObject({ state: "blocked", blockedOn, summary: "Which layout?", evidenceRef: "/proof/layout.md" });
-    // The legacy human-seat requirement isn't extended: a park on the person without them still parks.
     const bare = await mkItem();
-    expect(people.update({ qitemId: bare, actorSession: "orch@rig", state: "blocked", blockedOn })).toMatchObject({ state: "blocked", summary: null });
+    if (blockedOn === "sarah@external") {
+      expect(() => people.update({ qitemId: bare, actorSession: "orch@rig", state: "blocked", blockedOn }))
+        .toThrow(expect.objectContaining({ code: "human_route_fields_required" }));
+    } else {
+      // A person alias in the host domain is not a human-class session ref.
+      expect(people.update({ qitemId: bare, actorSession: "orch@rig", state: "blocked", blockedOn })).toMatchObject({ state: "blocked", summary: null });
+    }
   });
 
   it.each(["", "   "])("a blank summary and evidence ref (%j) on a park on a registered person aren't stored: the row keeps its own", async (blank) => {

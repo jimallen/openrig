@@ -33,6 +33,7 @@ describe("human-route-enforcer (pure validator)", () => {
   it("§5 predicate leg 2: human-seat destination is human-routed (strict regex)", () => {
     expect(isHumanSeatSession("human@kernel")).toBe(true);
     expect(isHumanSeatSession("human@host")).toBe(true);
+    expect(isHumanSeatSession("slack:U012AB3CD@external")).toBe(true);
     expect(isHumanSeatSession("human-review@kernel")).toBe(true);
     // malformed / near-miss sessions are NOT human seats (no LIKE superset):
     expect(isHumanSeatSession("human-@kernel")).toBe(false);
@@ -78,9 +79,9 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
 
   const ordinary = { sourceSession: "a@rig", destinationSession: "b@rig", body: "work", nudge: false as const };
 
-  it("create to a human seat without summary/evidence_ref is REJECTED with the structured error", async () => {
+  it.each(["human-review@kernel", "slack:U012AB3CD@external"])("create to %s without summary/evidence_ref is REJECTED with the structured error", async (destinationSession) => {
     await expect(
-      repo.create({ sourceSession: "pm@rig", destinationSession: "human-review@kernel", body: "judge", nudge: false })
+      repo.create({ sourceSession: "pm@rig", destinationSession, body: "judge", nudge: false })
     ).rejects.toMatchObject({ code: "human_route_fields_required" });
   });
 
@@ -90,10 +91,10 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
     ).rejects.toThrow(QueueRepositoryError);
   });
 
-  it("human-routed create WITH both fields is accepted and persists them", async () => {
+  it.each(["human-review@kernel", "slack:U012AB3CD@external"])("human-routed create to %s WITH both fields is accepted and persists them", async (destinationSession) => {
     const item = await repo.create({
       sourceSession: "pm@rig",
-      destinationSession: "human-review@kernel",
+      destinationSession,
       body: "judge",
       summary: "Approve the 0.4.4 cut",
       evidenceRef: "missions/x/PROOF.md",
@@ -103,7 +104,7 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
     expect(item.evidenceRef).toBe("missions/x/PROOF.md");
   });
 
-  it("handoff to a human seat requires the NEW item's own fields (never inherited)", async () => {
+  it.each(["human-review@kernel", "slack:U012AB3CD@external"])("handoff to %s requires the NEW item's own fields (never inherited)", async (destinationSession) => {
     const src = await repo.create({
       ...ordinary,
       summary: "source summary",
@@ -111,13 +112,13 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
     });
     // Source HAS both fields; the handoff omits them → still rejected.
     await expect(
-      repo.handoff({ qitemId: src.qitemId, fromSession: "b@rig", toSession: "human-review@kernel", nudge: false })
+      repo.handoff({ qitemId: src.qitemId, fromSession: "b@rig", toSession: destinationSession, nudge: false })
     ).rejects.toMatchObject({ code: "human_route_fields_required" });
     // Providing them on the handoff itself succeeds.
     const result = await repo.handoff({
       qitemId: src.qitemId,
       fromSession: "b@rig",
-      toSession: "human-review@kernel",
+      toSession: destinationSession,
       summary: "Please ratify",
       evidenceRef: "proof/final.md",
       nudge: false,
@@ -139,11 +140,14 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
     ).rejects.toMatchObject({ code: "human_route_fields_required" });
   });
 
-  it("handoffAndComplete to a human seat is enforced identically", async () => {
+  it.each(["human@kernel", "slack:U012AB3CD@external"])("handoffAndComplete to %s is enforced identically", async (destinationSession) => {
     const src = await repo.create(ordinary);
     await expect(
-      repo.handoffAndComplete({ qitemId: src.qitemId, fromSession: "b@rig", toSession: "human@kernel", nudge: false })
+      repo.handoffAndComplete({ qitemId: src.qitemId, fromSession: "b@rig", toSession: destinationSession, nudge: false })
     ).rejects.toMatchObject({ code: "human_route_fields_required" });
+    const result = await repo.handoffAndComplete({ qitemId: src.qitemId, fromSession: "b@rig", toSession: destinationSession,
+      summary: "Please decide", evidenceRef: "proof/final.md", nudge: false });
+    expect(result.created).toMatchObject({ destinationSession, summary: "Please decide", evidenceRef: "proof/final.md" });
   });
 
   // ——— BR-1 zero-friction negatives (the guard's verification targets) ———
@@ -206,13 +210,13 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
     return item;
   }
 
-  it("park on a human seat WITH park-time summary + evidence_ref succeeds, keeps ownership, requires no closure_reason, and PERSISTS both fields", async () => {
+  it.each(["human-review@kernel", "slack:U012AB3CD@external"])("park on %s WITH park-time summary + evidence_ref succeeds and persists both fields", async (blockedOn) => {
     const item = await inProgressItem();
     const parked = repo.update({
       qitemId: item.qitemId,
       actorSession: "driver@rig",
       state: "blocked",
-      blockedOn: "human-review@kernel",
+      blockedOn,
       summary: "Which hook-trust timing rule should ship?",
       evidenceRef: "missions/x/slices/y/OPTIONS.md",
     });
@@ -224,18 +228,18 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
     expect(read.evidenceRef).toBe("missions/x/slices/y/OPTIONS.md");
   });
 
-  it("park on a human seat WITHOUT summary/evidence_ref is rejected naming both fields", async () => {
+  it.each(["human-review@kernel", "slack:U012AB3CD@external"])("park on %s WITHOUT summary/evidence_ref is rejected naming both fields", async (blockedOn) => {
     const item = await inProgressItem();
     expect(() =>
       repo.update({
         qitemId: item.qitemId,
         actorSession: "driver@rig",
         state: "blocked",
-        blockedOn: "human-review@kernel",
+        blockedOn,
       })
     ).toThrow(/summary \+ evidence_ref|summary/);
     try {
-      repo.update({ qitemId: item.qitemId, actorSession: "driver@rig", state: "blocked", blockedOn: "human-review@kernel" });
+      repo.update({ qitemId: item.qitemId, actorSession: "driver@rig", state: "blocked", blockedOn });
     } catch (err) {
       expect((err as QueueRepositoryError).code).toBe("human_route_fields_required");
       expect((err as QueueRepositoryError).meta?.missingFields).toEqual(["summary", "evidence_ref"]);

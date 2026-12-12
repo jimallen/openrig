@@ -91,7 +91,7 @@ describe("QueueRepository", () => {
     const reader = vi.spyOn(ports.items, "offers");
     const subject = composeQueueRepositoryFromPorts(db, bus, ports);
     expect(reader).not.toHaveBeenCalled();
-    await expect(subject.create({ sourceSession: "alice@rig", destinationSession: "human-founder@external", body: "work", humanIntent: "decision", nudge: false })).rejects.toMatchObject({ code: "invalid_human_notification" });
+    await expect(subject.create({ sourceSession: "alice@rig", destinationSession: "human-founder@external", body: "work", humanIntent: "decision", summary: "Choose", evidenceRef: "proof.md", nudge: false })).rejects.toMatchObject({ code: "invalid_human_notification" });
     expect(reader).toHaveBeenCalledWith("notification");
     const otherDb = createDb();
     try {

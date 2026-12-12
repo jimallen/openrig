@@ -104,6 +104,11 @@ interface ReviewQueueCandidate {
   evidenceRef: string | null;
 }
 
+function isHumanAttentionCandidate(row: ReviewQueueCandidate): boolean {
+  return row.tier === "human-gate" || isHumanSeatSession(row.destinationSession)
+    || (row.state === "blocked" && isHumanSeatSession(row.blockedOn));
+}
+
 function reviewAttentionCandidate(f: ReviewAttentionCandidate): ReviewQueueCandidate {
   return {
     qitemId: f.qitemId,
@@ -510,7 +515,7 @@ export class ReviewGatherer {
       : tagIsMission
         ? tag.slice("mission:".length)
         : null;
-    const rows = this.queueItems.reviewAttentionCandidates(tag).map(reviewAttentionCandidate);
+    const rows = this.queueItems.reviewAttentionCandidates(tag).map(reviewAttentionCandidate).filter(isHumanAttentionCandidate);
     return rows
       .filter((r) => {
         // Row-level canonical confirm (authoritative over the prefilter).
@@ -696,7 +701,7 @@ export class ReviewGatherer {
 
   /** Rig-scope NEEDS YOU: ALL human-routed active items (no tag filter). */
   private attentionAll(): AttentionInput[] {
-    const rows = this.queueItems.reviewAttentionCandidates(null).map(reviewAttentionCandidate);
+    const rows = this.queueItems.reviewAttentionCandidates(null).map(reviewAttentionCandidate).filter(isHumanAttentionCandidate);
     return rows.map((r) => {
       // OPR.0.4.6.WF4 Q6 — stamp the ● workflow pointer from the item's own
       // tags; OMITTED for non-workflow rows (byte-identity-by-omission).

@@ -189,6 +189,7 @@ describe("GET /api/review/*", () => {
     const two = await readJson(await app.request("/api/review/slice/shared?mission=two"));
     expect(two.agents.rows.map((row) => row.sessionName)).toContain("bob@rig");
     expect(two.needsYou.items.map((row) => row.identity)).toContain("other-human");
+    insertQitem({ id: "external-work", dest: "slack:U012AB3CD@external", tags: ["mission:one", "slice:shared"] });
     insertQitem({ id: "one-work", dest: "alice@rig", tags: ["mission:one", "slice:shared"] });
     insertQitem({ id: "both-work", dest: "both@rig", tags: ["mission:one", "mission:two", "slice:shared"] });
     insertQitem({ id: "untagged-work", dest: "neutral@rig", tags: ["slice:shared"] });
@@ -197,7 +198,7 @@ describe("GET /api/review/*", () => {
     insertQitem({ id: "direct-work", dest: "direct@rig", tags: ["mission:one"] });
     const oneAgain = await readJson(await app.request("/api/review/slice/shared?mission=one"));
     expect(oneAgain.agents.rows.map((row) => row.sessionName).sort()).toEqual(["alice@rig", "both@rig", "neutral@rig"]);
-    expect(oneAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "untagged-human"]);
+    expect(oneAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "external-work", "untagged-human"]);
     const twoAgain = await readJson(await app.request("/api/review/slice/shared?mission=two"));
     expect(twoAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "other-human", "untagged-human"]);
     expect(twoAgain.agents.rows.map((row) => row.sessionName).sort()).toEqual(["bob@rig", "both@rig", "neutral@rig"]);
@@ -546,6 +547,23 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     const body = await readJson(await app.request("/api/review/rig"));
     expect(body.needsYou.items.some((i: { qitemId: string | null }) => i.qitemId === "q-human")).toBe(true);
     expect(body.agents.rows.some((r: { sessionName: string }) => r.sessionName === "human-review@kernel")).toBe(false);
+  });
+
+  it("classifies external human destinations and blockers consistently in rig attention and roster", async () => {
+    insert({ id: "external-active", dest: "slack:U012AB3CD@external", tags: ["slice:20-x"] });
+    insert({ id: "external-recent", dest: "recent@external", tags: ["slice:20-x"], state: "done" });
+    insert({ id: "external-park", dest: "driver@r", tags: ["slice:20-x"], state: "blocked" });
+    db.prepare("UPDATE queue_items SET blocked_on = 'slack:U012AB3CD@external' WHERE qitem_id = 'external-park'").run();
+    insert({ id: "malformed-external", dest: "bad@@external", tags: ["slice:20-x"] });
+    const body = await readJson(await app.request("/api/review/rig"));
+    const attention = body.needsYou.items.map((row) => row.identity);
+    expect(attention).toContain("external-active");
+    expect(attention).toContain("external-park");
+    expect(attention).not.toContain("malformed-external");
+    const roster = body.agents.rows.map((row) => row.sessionName);
+    expect(roster).not.toContain("slack:U012AB3CD@external");
+    expect(roster).not.toContain("recent@external");
+    expect(roster).toContain("driver@r");
   });
 
   it("recently-holding: an agent whose slice-tagged item closed TODAY appears with 'no tracked work item'", async () => {

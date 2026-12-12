@@ -1764,7 +1764,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     const row = await repo.create({ sourceSession: "asker@r", destinationSession: "worker@r", body: "work" });
     const id = row.qitemId;
     repo.claim({ qitemId: id, destinationSession: "worker@r" });
-    repo.update({ qitemId: id, actorSession: "worker@r", state: "blocked", blockedOn: "human-owner@external",
+    repo.update({ qitemId: id, actorSession: "worker@r", state: "blocked", blockedOn: "human-owner@external", summary: "Choose", evidenceRef: "proof.md",
       transitionNote: "needs a human decision" });
     repo.update({ qitemId: id, actorSession: "human-owner@external", state: "in-progress",
       ownerNotificationKind: "human-decision-resolved", transitionNote: "decision supplied" });
