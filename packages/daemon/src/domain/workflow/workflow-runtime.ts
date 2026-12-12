@@ -38,6 +38,7 @@ import {
   type WorkflowProjector,
   WorkflowProjectorError,
   refuseHumanStepOwner,
+  humanParkFields,
   type WorkflowProjectorBuilder,
   compileGate,
   nodeRuntimeOf,
@@ -71,7 +72,7 @@ import {
   tryResolveRoleByCapability,
 } from "./workflow-role-context.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
-import { parseSessionName } from "../session-name.js";
+import { isHumanSeatSessionRef, parseSessionName } from "../session-name.js";
 import type {
   WorkflowFailureOccurrence,
   WorkflowInstance,
@@ -1581,6 +1582,21 @@ export class WorkflowRuntime {
       }
       refuseHumanStepOwner(input.toSession, { instanceId: instance.instanceId, stepId: selectedStepId, packetId: oldPacketId });
 
+      // workspaces-h5yos.5: a packet parked on a human-class session re-parks on the same human, so the successor carries what
+      // the human needs (the h5yos.3 rule). A packet parked before h5yos.3 may carry neither; its own summary wins, else the
+      // actor's reason names what is asked; with neither the re-route refuses here, before any write.
+      const parkedOnHuman = oldPacket.state === "blocked" && typeof oldPacket.blockedOn === "string" && isHumanSeatSessionRef(oldPacket.blockedOn);
+      const humanPark = parkedOnHuman
+        ? humanParkFields([oldPacket.summary, input.reason], oldPacket.evidenceRef, instance.instanceId)
+        : null;
+      if (parkedOnHuman && !humanPark) {
+        throw new WorkflowProjectorError(
+          "reroute_park_summary_required",
+          `packet ${oldPacketId} is parked on ${oldPacket.blockedOn}, a human, and has no summary of what is asked of them: pass --reason naming it`,
+          { instanceId: instance.instanceId, packetId: oldPacketId, blockedOn: oldPacket.blockedOn, missingFields: ["summary"] },
+        );
+      }
+
       const routedPacketId = newQitemId();
       const nextFrontier = instance.currentFrontier.map((packetId) => packetId === oldPacketId ? routedPacketId : packetId);
       resolvedInstanceId = instance.instanceId;
@@ -1625,8 +1641,8 @@ export class WorkflowRuntime {
             ]),
           ),
           chainOfRecord: [oldPacketId],
-          summary: oldPacket.summary ?? undefined,
-          evidenceRef: oldPacket.evidenceRef ?? undefined,
+          summary: humanPark?.summary ?? oldPacket.summary ?? undefined,
+          evidenceRef: humanPark?.evidenceRef ?? oldPacket.evidenceRef ?? undefined,
           targetRepo: oldPacket.targetRepo ?? undefined,
         },
         repark: oldPacket.state === "blocked" && oldPacket.blockedOn

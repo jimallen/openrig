@@ -15,6 +15,10 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - **Behaviour change (services teardown; Jim's decision, 2026-12-12).** `rig unarchive` can bring an older generation back beside its live successor on the same Compose project. Tearing that older generation down used to run `compose down` on the shared project, removing the successor's services. It now keeps the project when a same-name, unarchived generation that supersedes it still uses it. A generation supersedes the torn-down one when the torn-down one is archived, or when it was created later (by creation time, then insertion order). The newest live generation's teardown always runs, so a project is never left running with no owner to stop it. Two different-name rigs that set the same `services.project_name` are unchanged: each teardown takes the shared project down.
 - **Fails closed.** When the rig records needed for that decision cannot be read, the services teardown now returns `services_successor_unreadable` and runs no `compose down`; `rig down` reports it as a service teardown warning. Before, an unreadable archive state was treated as "no successor" and the project was torn down.
 
+### A workflow re-route of a packet parked on a human no longer fails with a 500 (workspaces-h5yos.5)
+
+- `rig workflow route` of a packet parked on a human (`human@kernel`, `human@host`, `*@external`) re-parks the successor with a summary and evidence: the packet's own summary, else the route's `--reason`, and the packet's evidence, else `rig workflow trace <instance>`. A packet parked before these fields were required has neither; with no `--reason` the re-route now refuses with `reroute_park_summary_required` (HTTP 400) and changes nothing, instead of failing inside the queue write with an HTTP 500.
+
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.

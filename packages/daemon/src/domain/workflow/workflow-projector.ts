@@ -1680,27 +1680,39 @@ const nonBlank = (value: string | null | undefined): string | null =>
   typeof value === "string" && value.trim().length > 0 ? value : null;
 
 /**
- * workspaces-h5yos.3: a waiting exit parked on a human-class session carries what the human needs. The summary is the actor's
- * result note, else the packet's own summary, and is never invented: with neither, the exit refuses before any write. The evidence
- * is the packet's own, else the instance's trace (`rig workflow trace <instance>`), a pointer that always resolves.
+ * workspaces-h5yos.3/h5yos.5: a packet parked on a human-class session carries what the human needs. The summary is the first
+ * non-blank of the candidates the caller names in order, and is never invented: with none, the caller refuses before any write.
+ * The evidence is the packet's own, else the instance's trace (`rig workflow trace <instance>`), a pointer that always resolves.
  */
+export function humanParkFields(
+  summaryCandidates: readonly (string | null | undefined)[],
+  packetEvidenceRef: string | null | undefined,
+  instanceId: string,
+): { summary: string; evidenceRef: string } | null {
+  let summary: string | null = null;
+  for (const candidate of summaryCandidates) {
+    summary = nonBlank(candidate);
+    if (summary) break;
+  }
+  if (!summary) return null;
+  return { summary, evidenceRef: nonBlank(packetEvidenceRef) ?? `rig workflow trace ${instanceId}` };
+}
+
+/** The waiting exit: the actor's result note names what is asked, else the packet's own summary. */
 function waitingOnHumanFields(
   input: ProjectStepInput,
   blocker: string,
   context: { instanceId: string; packet: WaitingPacketFields },
 ): { summary: string; evidenceRef: string } {
-  const summary = nonBlank(input.resultNote) ?? nonBlank(context.packet.summary);
-  if (!summary) {
+  const fields = humanParkFields([input.resultNote, context.packet.summary], context.packet.evidenceRef, context.instanceId);
+  if (!fields) {
     throw new WorkflowProjectorError(
       "waiting_on_human_summary_required",
       `waiting on ${blocker} parks this packet on a human, who needs a summary of what is asked of them: pass --result-note naming it`,
       { instanceId: context.instanceId, packetId: input.currentPacketId, blockedOn: blocker, missingFields: ["summary"] },
     );
   }
-  return {
-    summary,
-    evidenceRef: nonBlank(context.packet.evidenceRef) ?? `rig workflow trace ${context.instanceId}`,
-  };
+  return fields;
 }
 
 function workflowExitToQueueClosure(

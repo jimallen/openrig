@@ -141,6 +141,11 @@ that owner is refused the same way. A human joins a workflow as a human gate's
 human carries a summary (the result note, else the packet's own summary; with
 neither it refuses `waiting_on_human_summary_required`, 400) and an
 `evidence_ref` (the packet's own, else `rig workflow trace <instance>`).
+A re-route of a packet parked on a human re-parks the successor on the same
+human with the same fields: the packet's own summary, else the route's
+`--reason`; with neither it refuses `reroute_park_summary_required` (400)
+before any write, and evidence falls back to the trace as above
+(`humanParkFields`; workspaces-h5yos.5).
 Mission Control `route`, `handoff` and `hold` to a human take an optional
 `summary`/`evidenceRef` from the caller, else the source item's; a missing
 summary is never derived and refuses `human_route_fields_required` (400), and
