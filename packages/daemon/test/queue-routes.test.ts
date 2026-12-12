@@ -1193,6 +1193,16 @@ describe("queue routes", () => {
       expect(data).toHaveLength(0);
     });
 
+    it("workspaces-43k2.13: the route applies the domain attention rule to whatever the listing port returns", async () => {
+      const agent = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "agent work", nudge: false });
+      const human = await queueRepo.create({ sourceSession: "a@r", destinationSession: "human-bob@kernel", body: "needs human", summary: "s", evidenceRef: "proof/e.md", nudge: false });
+      queueRepo.listAttention = () => [queueRepo.getById(agent.qitemId)!, queueRepo.getById(human.qitemId)!];
+      const res = await app.request("/api/queue/list?attention=1");
+      expect(res.status).toBe(200);
+      const data = (await res.json()) as Array<{ qitemId: string }>;
+      expect(data.map((q) => q.qitemId)).toEqual([human.qitemId]);
+    });
+
     it("HG-4 positive (action-required class): destination=human-foo@kernel open qitem is returned", async () => {
       await app.request("/api/queue/create", {
         method: "POST",

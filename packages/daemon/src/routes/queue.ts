@@ -10,9 +10,8 @@ import type {
   QueuePriority,
   QueueState,
 } from "../domain/queue-repository.js";
-import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
+import { QueueRepositoryError, isHumanAttention, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
-import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue/queue-target-repo.js";
 import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession, requireActingIdentity } from "./require-sender-identity.js";
 import { hostname as osHostname } from "node:os";
@@ -66,15 +65,6 @@ export function crossHostProvenanceTags(existing: string[] | undefined): string[
   const fromHost = `from-host:${osHostname()}`;
   const additions = [CROSS_HOST_TAG, fromHost].filter((t) => !base.includes(t));
   return [...base, ...additions];
-}
-
-/** Human requests: canonical human destination or human blocker, excluding
- * explicit updates. Tier labels alone never create a human obligation. The same
- * predicate runs in SQL before LIMIT in QueueRepository.listAttention. */
-export function isAttentionItem(q: { tier: string | null; destinationSession: string; state?: string; blockedOn?: string | null; humanIntent?: string | null }): boolean {
-  if (q.humanIntent === "update") return false;
-  if (isHumanSeatSessionRef(q.destinationSession)) return true;
-  return q.state === "blocked" && isHumanSeatSessionRef(q.blockedOn ?? "");
 }
 
 
@@ -1132,10 +1122,8 @@ export function queueRoutes(): Hono {
       sourceSession,
       targetRepo,
     });
-    // Defense-in-depth: refine with the JS predicate so the SQL
-    // LIKE superset cannot leak a malformed destination through.
-    const filtered = items.filter(isAttentionItem);
-    return c.json(withDestinationNodeMeta(repo, filtered));
+    // The domain rule again over what the port returned (the SQL stage runs the same function before LIMIT).
+    return c.json(withDestinationNodeMeta(repo, items.filter(isHumanAttention)));
   });
 
   // Hono query parameters are an open map; these two routes use these names.

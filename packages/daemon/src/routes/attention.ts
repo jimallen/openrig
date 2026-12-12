@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AttentionRead, AttentionItem } from "../attention-surface.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
+import { isHumanAttention } from "../domain/queue-repository.js";
 import type { HealthSourceCoverage } from "../domain/health/health-detectors.js";
 import { insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
 import { listProjectsFromContext } from "./project-read-http.js";
@@ -44,7 +45,7 @@ export function attentionRoutes(): Hono {
       if (!queue) throw new Error("Queue repository unavailable");
       const rows = queue.listAttention({ limit: 1001 });
       result.sources.push({ source: "queue", state: rows.length >= 1001 ? "partial" : "available", detail: rows.length >= 1001 ? "Attention query reached 1001 rows; showing at most 1000." : "Open human-addressed requests and explicit human blockers; a human-gate tier alone is insufficient." });
-      const current = rows.slice(0, 1000).filter(q => isHumanSeatSessionRef(q.destinationSession) || q.state === "blocked" && isHumanSeatSessionRef(q.blockedOn ?? ""));
+      const current = rows.slice(0, 1000).filter(isHumanAttention); // the domain rule, also applied by listAttention's SQL
       // Keep an opened request inspectable after its source is resolved, without
       // retaining it in the current Action required feed or inventing an inbox.
       const opened = wanted?.startsWith("queue:") ? queue.getById(mintQitemId(wanted.slice(6))) : null;

@@ -75,21 +75,34 @@ export function isBlockerLive(state: string): boolean {
   return (ACTIVE_QUEUE_STATES as readonly string[]).includes(state);
 }
 
+/** The human-attention rule, owned here and nowhere else (workspaces-43k2.13): a request addressed to a human-class seat,
+ *  or a row blocked on one, unless it is an explicit update (informational, never an obligation). A tier label alone
+ *  never makes a row human attention. The state filter is the caller's: the attention listing runs this same function
+ *  in SQL (`is_human_attention`, registered by sqliteQueuePorts) before its LIMIT, over the states it was asked for. */
+export function isHumanAttention(item: {
+  humanIntent?: string | null;
+  state?: string;
+  destinationSession: string;
+  blockedOn?: string | null;
+}): boolean {
+  if (item.humanIntent === "update") return false;
+  if (isHumanSeatSessionRef(item.destinationSession)) return true;
+  return item.state === "blocked" && isHumanSeatSessionRef(item.blockedOn ?? "");
+}
+
 /** #96 — a Slack reply routes to the item that owns the thread root, so a later update may
  *  share that thread only while no reply there could answer a human decision. Deliberately
  *  BROADER than what makeHumanReplyResolver resolves today (it errs toward posting top-level): any
  *  active human-destined decision, or a row blocked on any human-class seat right now. A
  *  resolved park returns to in-progress; blocked_on alone (which the resolve verb documents
- *  keeping as provenance) is never a live gate. */
+ *  keeping as provenance) is never a live gate. It is human attention while the row is still open. */
 export function hasLiveHumanGate(item: {
   humanIntent?: string | null;
   state: string;
   destinationSession: string;
   blockedOn: string | null;
 }): boolean {
-  if (item.humanIntent === "update") return false;
-  if (item.state === "blocked" && item.blockedOn && isHumanSeatSessionRef(item.blockedOn)) return true;
-  return isBlockerLive(item.state) && isHumanSeatSessionRef(item.destinationSession);
+  return isHumanAttention(item) && isBlockerLive(item.state);
 }
 
 const AUTO_UNPARK_WAKE_TAG = "queue:auto-unpark:blocker";
@@ -3670,17 +3683,10 @@ export class QueueRepository {
    * could still hide attention items behind ATTENTION_FETCH_BOUND
    * newer routine open qitems.)
    *
-   * Attention predicate in SQL (mirror of mission-control read
-   * layer + the route-level `isAttentionItem`):
-   *   tier = 'human-gate'                              (approval)
-   *   OR destination_session matches human-seat regex  (action-required)
-   *
-   * SQLite has no native regex; LIKE patterns are used as a
-   * SUPER-SET (every regex match also matches one of the LIKE
-   * patterns). Callers can refine in JS with isAttentionItem if
-   * they need strict regex semantics — but for the LIMIT-pushdown
-   * guarantee, the SQL superset is what matters: NO attention item
-   * is filtered out by the SQL stage.
+   * Attention predicate in SQL: the domain `isHumanAttention`
+   * itself, registered as the SQLite function `is_human_attention`
+   * (workspaces-43k2.13), so the listing and the rule cannot
+   * drift and no caller re-filters in JS.
    *
    * Default open state set: pending|in-progress|blocked. Caller may
    * override via `state`.

@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
 import type { QueueEventJournal, QueuePorts } from "../domain/queue-ports.js";
-import { QueueRepository, QueueRepositoryError, type QueueRepositoryOptions } from "../domain/queue-repository.js";
+import { QueueRepository, QueueRepositoryError, isHumanAttention, type QueueRepositoryOptions } from "../domain/queue-repository.js";
 import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
@@ -114,6 +114,15 @@ export function sqliteQueuePorts(db: Database.Database): QueuePorts {
   // so attention queries apply the strict check before LIMIT. Idempotent at construction.
   db.function("is_human_seat_session", { deterministic: true }, (value: unknown) =>
     typeof value === "string" && isHumanSeatSessionRef(value) ? 1 : 0
+  );
+  // workspaces-43k2.13: the attention listing runs the domain rule itself, so SQL and the domain cannot drift.
+  db.function("is_human_attention", { deterministic: true }, (destination: unknown, state: unknown, blockedOn: unknown, humanIntent: unknown) =>
+    typeof destination === "string" && isHumanAttention({
+      destinationSession: destination,
+      state: typeof state === "string" ? state : "",
+      blockedOn: typeof blockedOn === "string" ? blockedOn : null,
+      humanIntent: typeof humanIntent === "string" ? humanIntent : null,
+    }) ? 1 : 0
   );
   const items = new SqliteQueueItems(db);
   return {

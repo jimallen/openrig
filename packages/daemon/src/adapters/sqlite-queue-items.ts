@@ -151,8 +151,8 @@ export class SqliteQueueItems implements QueueItems {
     if (query.sourceSession) { conditions.push("source_session = ?"); params.push(query.sourceSession); }
     if (query.states) { conditions.push(`state IN (${query.states.map(() => "?").join(", ")})`); params.push(...query.states); }
     if (query.attention) {
-      conditions.push("(is_human_seat_session(destination_session) = 1 OR (state = 'blocked' AND is_human_seat_session(blocked_on) = 1))");
-      if (this.columns.has("human_intent")) conditions.push("COALESCE(human_intent, 'decision') <> 'update'");
+      // The domain rule itself (isHumanAttention, registered by sqliteQueuePorts); a store without the column has no updates.
+      conditions.push(`is_human_attention(destination_session, state, blocked_on, ${this.columns.has("human_intent") ? "human_intent" : "NULL"}) = 1`);
     }
     if (query.targetRepo && this.columns.has("target_repo")) { conditions.push("target_repo = ?"); params.push(query.targetRepo); }
     const columns = this.projectionColumns(projection);
