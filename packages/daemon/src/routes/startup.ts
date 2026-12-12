@@ -26,6 +26,7 @@ import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as obs
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat/seat-start-consent.js";
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import type { Hono } from "hono";
+import { archivedRigRefusal } from "../domain/archived-rig.js";
 
 export const startupRoutes: Hono = createRouteApp();
 function dep<K extends keyof import("hono").ContextVariableMap>(c: Context, key: K): import("hono").ContextVariableMap[K] { return c.get(key); }
@@ -234,6 +235,10 @@ startupRoutes.post("/:rigId/:logicalId", async (c) => {
   const rig = repo(c).getRig(mintRigId(c.req.param("rigId")));
   const node = rig?.nodes.find((entry) => entry.logicalId === c.req.param("logicalId"));
   if (!rig || !node) return c.json({ ok: false, message: "Selected seat is no longer available." }, 404);
+  // workspaces-43k2.19: an archived rig runs nothing. Asked before any start, resume capture or launch: the fresh action names the seat
+  // by its rig's name, which reaches only unarchived rigs, so for an archived rig it would start a live same-name rig's seat.
+  const archived = archivedRigRefusal(repo(c), rig.rig.id);
+  if (archived) return c.json({ ok: false, ...archived }, 409);
   return exclusive(c, node.id, async () => {
     const body: unknown = await c.req.json().catch(() => ({}));
     const action = fieldOf(body, "action");

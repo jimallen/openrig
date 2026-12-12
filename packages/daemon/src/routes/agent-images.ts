@@ -105,6 +105,7 @@ function addMemberStatus(outcome: AddMemberOutcome): ForkStatus {
     case "pod_not_found":
       return 404;
     case "member_conflict":
+    case "rig_archived":
     case "task_not_open":
       return 409;
     case "edge_unresolved":

@@ -95,6 +95,20 @@ describe("POST /api/rigs/:rigId/expand", () => {
   });
 
   // T2: Nonexistent rig -> 404
+  // workspaces-43k2.19: an archived rig runs nothing, so it takes no new pod.
+  it("returns 409 rig_archived for an archived rig, and adds no pod (workspaces-43k2.19)", async () => {
+    const rig = seedRig();
+    expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
+    const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
+    });
+    expect(res.status).toBe(409);
+    expect((await res.json() as { code?: string }).code).toBe("rig_archived");
+    expect(setup.rigRepo.getRig(rig.id)!.nodes).toHaveLength(0);
+  });
+
   it("returns 404 for nonexistent rig", async () => {
     const res = await setup.app.request("/api/rigs/nonexistent/expand", {
       method: "POST",

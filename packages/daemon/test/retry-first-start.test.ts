@@ -141,6 +141,28 @@ describe("explicit first-start retry after projection failure", () => {
     expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls.at(-1)![0]).toMatchObject({ effort: "low" });
   });
 
+  // workspaces-43k2.19: an archived rig runs nothing. Both member-launch doors refuse a seat of one, asked of the domain rule.
+  describe("a seat of an archived rig (workspaces-43k2.19)", () => {
+    it("retryFirstStart refuses it with rig_archived and launches nothing", async () => {
+      const f = await failedAdd();
+      expect(f.rigRepo.archiveRig(f.rig.id)).toBe(true);
+      expect(await f.podInstantiator.retryFirstStart(f.rig.id, f.node.id, f.effectiveMember, root)).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+    });
+
+    it("launchBinding (the kernel seat's first start) refuses it and launches nothing", async () => {
+      const f = await failedAdd();
+      expect(f.rigRepo.archiveRig(f.rig.id)).toBe(true);
+      type LaunchInput = Parameters<typeof f.podInstantiator.launchBinding>[0];
+      const member = stubOf<LaunchInput["member"]>({ id: "pi", agentRef: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root });
+      const pod = stubOf<LaunchInput["pod"]>({ id: "dev", label: "Dev", members: [member], edges: [] });
+      const rigSpec = stubOf<LaunchInput["rigSpec"]>({ version: "0.2", name: "first-start", pods: [pod], edges: [] });
+      const result = await f.podInstantiator.launchBinding({ rigId: f.rig.id, rigSpec, rigRoot: root, pod, member, qualifiedId: mintLogicalId("dev.pi"), nodeId: f.node.id });
+      expect(result).toMatchObject({ status: "failed", code: "rig_archived" });
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+    });
+  });
+
   it("reprojects and delivers required startup on the same node without touching its sibling or history", async () => {
     const f = await failedAdd();
     const before = f.rigRepo.getRig(f.rig.id)!;

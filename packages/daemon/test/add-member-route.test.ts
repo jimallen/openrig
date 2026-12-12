@@ -92,6 +92,16 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     expect(updatedRig.nodes.some((n) => n.logicalId === "infra.server2")).toBe(true);
   });
 
+  // workspaces-43k2.19: an archived rig runs nothing, so it takes no new seat.
+  it("returns 409 rig_archived for an archived rig, and adds no seat (workspaces-43k2.19)", async () => {
+    const rig = await seedRigWithPod();
+    expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
+    const res = await addMember(rig.id, "infra", terminalMember("server2"));
+    expect(res.status).toBe(409);
+    expect((await readBody(res)).code).toBe("rig_archived");
+    expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
+  });
+
   it("returns 404 for a nonexistent rig", async () => {
     const res = await addMember("nonexistent", "infra", terminalMember("x"));
     expect(res.status).toBe(404);

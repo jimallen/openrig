@@ -131,6 +131,21 @@ describe("startup consent and effect boundary", () => {
     await first;
     expect(launch).toHaveBeenCalledTimes(1);
   });
+
+  // workspaces-43k2.19: an archived rig runs nothing. The fresh action names the seat by its rig's NAME, and a name reaches only
+  // unarchived rigs, so with a live same-name rig it would start that rig's seat; the route asks the domain rule first.
+  it("refuses a seat of an archived rig with 409 rig_archived and launches nothing, even beside a live same-name rig", async () => {
+    const { rig, node } = seat();
+    const revision = startupRevision(db, node);
+    expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
+    const live = setup.rigRepo.createRig("selected");
+    setup.rigRepo.addNode(live.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "configured-model" });
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
+    const res = await post(rig.id, revision);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ ok: false, code: "rig_archived" });
+    expect(launch).not.toHaveBeenCalled();
+  });
 });
 
 // workspaces-egy6.9 (F011, HEX-003): one rule set for provisioning the kernel, entered by two doors.
@@ -172,13 +187,14 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
   });
   describe("starting a never-occupied kernel seat", () => {
     const agentRef = "local:agents/operator/agent";
-    async function start(runtime: string, ref: string) {
+    async function start(runtime: string, ref: string, opts: { archived?: boolean } = {}) {
       const db = createFullTestDb();
       try {
         vi.stubEnv("OPENRIG_WORKSPACE_ROOT", existingRigRoot("kernel-workspace"));
         const setup = createTestApp(db);
         const rig = setup.rigRepo.createRig("kernel");
         const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime, agentRef: ref });
+        if (opts.archived) expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
         setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
         const { PodRigInstantiator } = await import("../src/domain/rigspec-instantiator.js");
         const launch = vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue({ status: "failed", error: "fixture" });
@@ -195,6 +211,12 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
     it("refuses a seat whose agent differs from the installed definition, and launches nothing", async () => {
       const { launch, body } = await start("codex", "local:agents/operator/changed");
       expect(String(body["message"])).toContain("differs from the installed definition");
+      expect(launch).not.toHaveBeenCalled();
+    });
+    // workspaces-43k2.19: a replaced kernel generation is archived; its seats are not started.
+    it("refuses a seat of an archived kernel rig with rig_archived, and launches nothing", async () => {
+      const { launch, body } = await start("codex", agentRef, { archived: true });
+      expect(body).toMatchObject({ ok: false, code: "rig_archived" });
       expect(launch).not.toHaveBeenCalled();
     });
   });

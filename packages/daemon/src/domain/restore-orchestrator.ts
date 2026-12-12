@@ -96,6 +96,7 @@ import { redactPaneText } from "./launch-failure-report.js";
 import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { archivedRigRefusal } from "./archived-rig.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, vendorOf } from "./runtime.js";
@@ -587,15 +588,14 @@ export class RestoreOrchestrator {
   }
 
   /**
-   * workspaces-43k2.5. Invariant, owned by restore: a restore never wakes an archived rig. Every door that brings a rig or one of its seats
-   * up (restore, launchSingleNode, launchNodeSubset and its plan) refuses one, so no route can skip it; `rig unarchive` brings it back first.
+   * workspaces-43k2.5. Restore's doors keep the invariant "an archived rig runs nothing" (archived-rig.ts): every door that brings a rig or
+   * one of its seats up (restore, launchSingleNode, launchNodeSubset and its plan) refuses one, so no route can skip it.
    * Routes ask this before their own writes (an auto-rehydrate capture, a plan preview) and render the guidance; null means not archived
    * (or no such rig, which each door reports as rig_not_found).
    */
   archivedRefusal(rigId: RigId): { ok: false; code: "rig_archived"; message: string } | null {
-    const found = this.rigRepo.findRigById(rigId);
-    if (!found?.archived) return null;
-    return { ok: false, code: "rig_archived", message: `Rig ${rigId} ("${found.rig.name}") is archived; a restore never wakes an archived rig. Unarchive it first.` };
+    const refusal = archivedRigRefusal(this.rigRepo, rigId);
+    return refusal ? { ok: false, ...refusal } : null;
   }
 
   async launchNodeSubset(rigId: RigId, logicalIds: LogicalId[], opts?: {

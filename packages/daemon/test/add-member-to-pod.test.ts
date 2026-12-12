@@ -147,6 +147,29 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(result.message).toContain("infra");
   });
 
+  // workspaces-43k2.19: an archived rig runs nothing, so it takes no new seat and no new pod.
+  describe("an archived rig (workspaces-43k2.19)", () => {
+    const nodeCount = (rigId: string): number => (db.prepare("SELECT count(*) AS n FROM nodes WHERE rig_id = ?").get(rigId) as { n: number }).n;
+
+    it("addMemberToPod refuses it with rig_archived and adds no seat", async () => {
+      const rig = await seedRigWithPod();
+      expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
+      const before = nodeCount(rig.id);
+      const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask });
+      expect(result).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(nodeCount(rig.id)).toBe(before);
+    });
+
+    it("expand refuses it with rig_archived and adds no pod", async () => {
+      const rig = await seedRigWithPod();
+      expect(setup.rigRepo.archiveRig(rig.id)).toBe(true);
+      const before = podRowsForRig(rig.id).length;
+      const result = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment("web", "app") });
+      expect(result).toMatchObject({ ok: false, code: "rig_archived" });
+      expect(podRowsForRig(rig.id).length).toBe(before);
+    });
+  });
+
   it("returns rig_not_found for an unknown rig", async () => {
     const result = await setup.podInstantiator.addMemberToPod(mintRigId("nonexistent"), "infra", terminalMember("x"), ".", { admit: admitAnyTask });
 

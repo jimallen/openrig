@@ -790,6 +790,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
       case "target_rig_not_found":
         return c.json(result, 404);
       case "materialize_conflict":
+      case "rig_archived":
       case "task_not_open":
       case "spec_host_ambiguous":
         return c.json(result, 409);
@@ -870,6 +871,7 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
       case "pod_not_found":
         return c.json(outcome, 404);
       case "member_conflict":
+      case "rig_archived":
       case "task_not_open":
         return c.json(outcome, 409);
       case "edge_unresolved":

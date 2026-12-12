@@ -347,6 +347,7 @@ import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { archivedRigRefusal } from "./archived-rig.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { AgentImageError, type AgentImageEntry } from "./agent-images/agent-image-types.js";
@@ -527,6 +528,8 @@ export interface AddMemberResult {
 export type AddMemberOutcome =
   | { ok: true; result: AddMemberResult }
   | { ok: false; code: "rig_not_found"; message: string }
+  /** workspaces-43k2.19: an archived rig runs nothing, so it takes no new seat (archived-rig.ts). */
+  | { ok: false; code: "rig_archived"; message: string }
   | { ok: false; code: "pod_not_found"; message: string }
   | { ok: false; code: "member_conflict"; message: string }
   | { ok: false; code: "edge_unresolved"; message: string }
@@ -1078,6 +1081,8 @@ export class PodRigInstantiator {
     if (!rig) {
       return { ok: false, code: "rig_not_found", message: `Rig "${rigId}" not found.` };
     }
+    const archived = archivedRigRefusal(this.deps.rigRepo, rigId);
+    if (archived) return { ok: false, ...archived };
 
     // 2. Resolve the EXISTING pod's DB id via getPodByNamespace (the corrected
     // pod-id source — NOT a pre-computed namespace->podId map). Honest not-found
@@ -1309,6 +1314,8 @@ export class PodRigInstantiator {
       return guard.lifecycle([nodeId], () => this.retryFirstStart(rigId, nodeId, memberFragment, rigRoot));
     }
     const refuse = (message: string) => ({ ok: false as const, code: "first_start_retry_refused", message });
+    const archived = archivedRigRefusal(this.deps.rigRepo, rigId);
+    if (archived) return { ok: false, ...archived };
     const rig = this.deps.rigRepo.getRig(rigId);
     const node = rig?.nodes.find(n => n.id === nodeId);
     const podRow = node && this.deps.podRepo.getPodsForRig(rigId).find(p => p.id === node.podId);
@@ -2105,7 +2112,10 @@ export class PodRigInstantiator {
     qualifiedId: LogicalId;
     nodeId: NodeId;
     cwdOverride?: string | undefined;
-  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string }> {
+  }): Promise<{ status: "launched" | "failed" | "attention_required"; code?: "rig_archived"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string }> {
+    // workspaces-43k2.19: the materialized-seat launch (the kernel seat's first start, add-member and expand) starts no seat of an archived rig.
+    const archived = archivedRigRefusal(this.deps.rigRepo, input.rigId);
+    if (archived) return { status: "failed", code: archived.code, error: archived.message };
     return input.member.agentRef === "builtin:terminal"
       ? this.launchExistingTerminalMember(input)
       : this.launchExistingAgentMember(input);

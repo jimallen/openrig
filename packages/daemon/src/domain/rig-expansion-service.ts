@@ -5,6 +5,7 @@ import type { PodRigInstantiator } from "./rigspec-instantiator.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { archivedRigRefusal } from "./archived-rig.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 import { admitSeats, type SeatAdmission } from "./seat-tasks/seat-admission.js";
@@ -38,6 +39,9 @@ export class RigExpansionService {
     if (!rig) {
       return { ok: false, code: "rig_not_found", error: `Rig "${request.rigId}" not found` };
     }
+    // workspaces-43k2.19: an archived rig runs nothing, so it takes no new pod.
+    const archived = archivedRigRefusal(this.deps.rigRepo, request.rigId);
+    if (archived) return { ok: false, code: archived.code, error: archived.message };
 
     // 2. Build the one-pod spec as a structured OBJECT (OPR.0.3.3.24: no
     // synthetic-spec YAML round-trip). It flows through the materialize
