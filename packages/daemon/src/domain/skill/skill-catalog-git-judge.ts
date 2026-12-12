@@ -12,7 +12,7 @@ export const CATALOG_GIT_FIX: string = "Remove group and other write access in t
   + " keep them owned by you or root, and remove any link inside it; the same for an object store it borrows (objects/info/alternates).";
 
 /** Where the catalog's git directory is, as git itself resolves it (a linked worktree's `gitdir:` file, GIT_DIR and the like
- *  included). "none" only when git says the root is not in a repository and no folder from the root up holds a `.git` entry;
+ *  included). "none" only when the git adapter reports not_repository and no folder from the root up holds a `.git` entry;
  *  every other failure is "unresolved" (verify-sec2 F2: a malformed config another user wrote must not read as "no repository"). */
 export type CatalogGitDirs =
   | { kind: "repository"; gitDir: string; commonDir: string }
@@ -25,12 +25,11 @@ export function catalogGitDirsWith(catalogRoot: string, git: CatalogRepositoryRe
     const [gitDir, commonDir] = answer.stdout.trim().split("\n");
     return gitDir && commonDir ? { kind: "repository", gitDir, commonDir } : { kind: "unresolved", why: "git named no git directory" };
   }
-  const stderr = answer.stderr.trim();
-  if (/^fatal: not a git repository\b/m.test(stderr) && !gitEntryAtOrAbove(catalogRoot, tree)) return { kind: "none" };
-  return { kind: "unresolved", why: stderr.split("\n")[0] || answer.message };
+  if (answer.kind === "not_repository" && !gitEntryAtOrAbove(catalogRoot, tree)) return { kind: "none" };
+  return { kind: "unresolved", why: answer.reason };
 }
 
-/** Whether the root or a folder above it holds a `.git` entry: then git's "not a git repository" means a repository it cannot read. */
+/** Whether the root or a folder above it holds a `.git` entry: then git's not_repository answer means a repository it cannot read. */
 function gitEntryAtOrAbove(catalogRoot: string, tree: CatalogTreeReads): boolean {
   let dir: string;
   try { dir = tree.realpath(catalogRoot); } catch { return false; }

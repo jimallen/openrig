@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { gitDirectoryFailure, NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import type { CatalogRepositoryReads } from "../src/domain/skill/skill-catalog-repository-reads.js";
 import { catalogGitDirs } from "../src/domain/skill/skill-catalog.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
@@ -48,13 +48,29 @@ describe("the catalog git reads adapter answers as git and the file system do (w
     });
   }
 
-  it("git's failure is answered, not thrown: its stderr and the error's message", () => {
+  it("a real plain folder gets a typed no-repository answer rather than a diagnostic the domain must parse", () => {
+    const plain = join(scratch(), "plain");
+    mkdirSync(plain);
+    const answer = NODE_CATALOG_GIT_READS.gitDirectories(plain);
+    expect(answer.kind).toBe("not_repository");
+    if (answer.kind === "not_repository") expect(answer.reason).toMatch(/^fatal: /);
+  });
+
+  it("a missing folder is an unrecognised git failure, not a no-repository answer", () => {
     const answer = NODE_CATALOG_GIT_READS.gitDirectories(join(scratch(), "missing"));
     expect(answer.kind).toBe("failed");
-    if (answer.kind === "failed") {
-      expect(answer.stderr).toMatch(/^fatal: /);
-      expect(answer.message).not.toBe("");
-    }
+    if (answer.kind === "failed") expect(answer.reason).toMatch(/^fatal: /);
+  });
+
+  it("only the C-locale no-repository diagnostic with git's expected exit status is recognized; other failures stay closed", () => {
+    const notRepo = gitDirectoryFailure({ status: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git\n", message: "Command failed" });
+    expect(notRepo.kind).toBe("not_repository");
+    const changedWords = gitDirectoryFailure({ status: 128, stderr: "fatal: kein Git-Repository\n", message: "Command failed" });
+    expect(changedWords).toEqual({ kind: "failed", reason: "fatal: kein Git-Repository" });
+    const changedStatus = gitDirectoryFailure({ status: 1, stderr: "fatal: not a git repository\n", message: "Command failed" });
+    expect(changedStatus).toEqual({ kind: "failed", reason: "fatal: not a git repository" });
+    const laterPhrase = gitDirectoryFailure({ status: 128, stderr: "fatal: bad config line 7\nfatal: not a git repository\n", message: "Command failed" });
+    expect(laterPhrase).toEqual({ kind: "failed", reason: "fatal: bad config line 7" });
   });
 });
 

@@ -1,6 +1,6 @@
 // workspaces-7c2: the node implementation of the catalog's git port, CatalogRepositoryReads (domain/skill/skill-catalog-repository-reads.ts).
 // It answers as git does and judges nothing; (workspaces-je62: every file-system answer moved to the tree adapter); the anti-corruption translation is here: execFileSync's thrown error
-// becomes a "failed" answer carrying git's stderr and the error's message. The composition root (startup.ts) and the CLI (through
+// becomes a typed no-repository answer only for git's recognized C-locale failure, and a failed answer otherwise. The composition root (startup.ts) and the CLI (through
 // skill-loadout-surface.ts) hand it to every caller of the judgement.
 // workspaces-vo33: and the git questions the catalog's reader and its git-ignore planner ask (CatalogRepositoryReads): each is the
 // git command the domain used to run itself, with the same arguments. Git's exit status 1 is the natural "no" of isIgnored and
@@ -19,6 +19,17 @@ function noOrThrow(err: unknown): false {
   throw err;
 }
 
+/** Translate git's bounded C-locale failure at the adapter edge. Status 128 alone is ambiguous (bad config also uses it), so only the
+ *  observed no-repository diagnostic qualifies; a changed wording or status remains an unrecognised failure for the domain to refuse. */
+export function gitDirectoryFailure(err: unknown): GitDirectoryAnswer {
+  const failure = err as { status?: unknown; stderr?: unknown; message?: unknown };
+  const stderr = typeof failure.stderr === "string" ? failure.stderr.trim() : "";
+  const reason = stderr.split("\n")[0] || (typeof failure.message === "string" ? failure.message : "git failed without a diagnostic");
+  return failure.status === 128 && /^fatal: not a git repository\b/.test(stderr)
+    ? { kind: "not_repository", reason }
+    : { kind: "failed", reason };
+}
+
 export function createNodeCatalogGitReads(timeoutMs: number = CATALOG_GIT_TIMEOUT_MS): CatalogRepositoryReads {
   const boundMs = Math.max(1, Math.trunc(timeoutMs));
   return {
@@ -34,8 +45,7 @@ export function createNodeCatalogGitReads(timeoutMs: number = CATALOG_GIT_TIMEOU
         return { kind: "answered", stdout };
       } catch (err) {
         throwIfChildTimedOut(err, "git rev-parse", boundMs);
-        const raw = (err as { stderr?: unknown }).stderr;
-        return { kind: "failed", stderr: typeof raw === "string" ? raw : "", message: (err as Error).message };
+        return gitDirectoryFailure(err);
       }
     },
     repositoryRoot: (dir) => {

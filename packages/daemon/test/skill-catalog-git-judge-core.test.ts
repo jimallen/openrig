@@ -127,22 +127,34 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
 
     it("'not a git repository' with no .git entry from the root up is none", () => {
       const tree = Object.fromEntries(Object.entries(repoTree()).filter(([name]) => name !== GIT_DIR));
-      const w = world(tree, { kind: "failed", stderr: "fatal: not a git repository (or any of the parent directories): .git\n", message: "Command failed" });
+      const w = world(tree, { kind: "not_repository", reason: "fatal: not a git repository (or any of the parent directories): .git" });
       expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "none" });
       expect(w.seen.filter((s) => s.startsWith("reads.hasEntry"))).toEqual([
         "reads.hasEntry /fake-7c2/repo/skills/.git", "reads.hasEntry /fake-7c2/repo/.git", "reads.hasEntry /fake-7c2/.git", "reads.hasEntry /.git",
       ]);
     });
 
+    it("a plain folder stays outside git when git's no-repository diagnostic uses different words", () => {
+      const tree = Object.fromEntries(Object.entries(repoTree()).filter(([name]) => name !== GIT_DIR));
+      const w = world(tree, { kind: "not_repository", reason: "fatal: kein Git-Repository (oder eines der Elternverzeichnisse): .git" });
+      expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "none" });
+    });
+
+    it("an unrecognised git failure stays unresolved even when the folder has no .git entry", () => {
+      const tree = Object.fromEntries(Object.entries(repoTree()).filter(([name]) => name !== GIT_DIR));
+      const w = world(tree, { kind: "failed", reason: "fatal: kein Git-Repository" });
+      expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "unresolved", why: "fatal: kein Git-Repository" });
+    });
+
     it("'not a git repository' with a .git entry above the root is unresolved, naming git's first line (verify-sec2 F2)", () => {
-      const w = world(repoTree(), { kind: "failed", stderr: "fatal: not a git repository: /fake-7c2/repo/.git\nmore\n", message: "Command failed" });
+      const w = world(repoTree(), { kind: "not_repository", reason: "fatal: not a git repository: /fake-7c2/repo/.git" });
       expect(catalogGitDirs(CATALOG, w.reads, w.tree)).toEqual({ kind: "unresolved", why: "fatal: not a git repository: /fake-7c2/repo/.git" });
     });
 
     it("any other failure is unresolved, named by git's first line, or by the failure's message when git wrote nothing", () => {
-      const w1 = world(repoTree(), { kind: "failed", stderr: "fatal: bad config line 7 in file .git/config\n", message: "Command failed" });
+      const w1 = world(repoTree(), { kind: "failed", reason: "fatal: bad config line 7 in file .git/config" });
       expect(catalogGitDirs(CATALOG, w1.reads, w1.tree)).toEqual({ kind: "unresolved", why: "fatal: bad config line 7 in file .git/config" });
-      const w2 = world(repoTree(), { kind: "failed", stderr: "", message: "spawn git ENOENT" });
+      const w2 = world(repoTree(), { kind: "failed", reason: "spawn git ENOENT" });
       expect(catalogGitDirs(CATALOG, w2.reads, w2.tree)).toEqual({ kind: "unresolved", why: "spawn git ENOENT" });
     });
   });
@@ -196,11 +208,11 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
     });
 
     it("a repository git could not resolve is a problem; one git says does not exist is not", () => {
-      const unresolved = world(repoTree(), { kind: "failed", stderr: "fatal: bad config line 7\n", message: "Command failed" });
+      const unresolved = world(repoTree(), { kind: "failed", reason: "fatal: bad config line 7" });
       expect(catalogGitProblem(CATALOG, unresolved.reads, unresolved.tree, unresolved.io, undefined, undefined))
         .toBe(`the managed skill catalog root ${CATALOG} is in a git repository git could not resolve (fatal: bad config line 7), so it cannot be judged`);
       const tree = Object.fromEntries(Object.entries(repoTree()).filter(([name]) => name !== GIT_DIR));
-      const none = world(tree, { kind: "failed", stderr: "fatal: not a git repository\n", message: "Command failed" });
+      const none = world(tree, { kind: "not_repository", reason: "fatal: not a git repository" });
       expect(catalogGitProblem(CATALOG, none.reads, none.tree, none.io, undefined, undefined)).toBeNull();
     });
   });

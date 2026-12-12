@@ -7,11 +7,12 @@
 // Every question here is git's: it answers none from the file system (those are CatalogTreeReads). Each answers as git does, with no judgement. A question git cannot answer throws, except where the question has a natural "no":
 // no repository (repositoryRoot: null), no such file at that revision (committedText: null), not ignored or not tracked (false).
 
-/** What git answered when asked where the catalog's git directory is (`rev-parse --path-format=absolute --git-dir --git-common-dir`,
- *  run in the catalog root with LC_ALL=C): its standard output, or, when it failed, its standard error and the failure's message. */
+/** What the git adapter learned when asked where the catalog's git directory is. A failure's reason is for display only: the domain
+ *  judges the typed answer, never git's diagnostic words. An unrecognised failure stays failed, not not_repository. */
 export type GitDirectoryAnswer =
   | { kind: "answered"; stdout: string }
-  | { kind: "failed"; stderr: string; message: string };
+  | { kind: "not_repository"; reason: string }
+  | { kind: "failed"; reason: string };
 
 export interface CatalogRepositoryReads {
   /** Ask git where the git directory of `catalogRoot` is. `rev-parse` runs no hook and no fsmonitor. */
