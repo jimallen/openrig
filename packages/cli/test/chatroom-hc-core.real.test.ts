@@ -19,6 +19,13 @@ const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout
 const SECRETS = ["OPENRIG_AUTH_BEARER_TOKEN", "OPENRIG_TERMINAL_BEARER_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"] as const;
 const SECRET_VALUE = (name: string): string => `w31-fake-${name.toLowerCase()}`;
 
+// workspaces-pjlxm: whether a core that `hc run` starts IMPLICITLY takes the caller's environment, by herdr-core version. 0.1.22: yes (this
+// file's control proved it on every gate until 2026-12-12). 0.1.23: no, it loads the non-interactive login shell's exports (upstream c0a21b9
+// "isolate core autostart environment", docs/commands.md; measured 2026-12-12 on a private 0.1.23 core: neither the core nor its terminal held
+// a caller variable). A version not listed fails the autostart row until it is measured. An EXPLICIT `hc server start` takes the caller's
+// environment on every version (documented for 0.1.23 as "Start a stopped core using this shell's environment"; measured): the control.
+const AUTOSTART_TAKES_CALLER_ENV: Readonly<Record<string, boolean>> = { "0.1.22": true, "0.1.23": false };
+
 function restoreSecret(name: (typeof SECRETS)[number], value: string | undefined): void {
   switch (name) {
     case "OPENRIG_AUTH_BEARER_TOKEN": if (value === undefined) delete process.env["OPENRIG_AUTH_BEARER_TOKEN"]; else process.env["OPENRIG_AUTH_BEARER_TOKEN"] = value; break;
@@ -55,11 +62,13 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
   const root = mkHcTestRoot("crhc-");
   const envFile = join(root, "terminal-env.txt");
   const env = privateCoreEnv(root, "w31");
-  /** The second core of the control row, under r2. */
+  /** The second core of the control row, under r2; the third, of the autostart row, under r3. */
   const env2 = privateCoreEnv(root, "w31c", "2");
+  const env3 = privateCoreEnv(root, "w31a", "3");
   // workspaces-djh: each guard reaps its core (serve, hold, terminal programs) if the worker dies before the core is stopped.
   const guard = new PrivateCoreGuard(env, root, "chatroom-hc-core.real", HC);
   const guard2 = new PrivateCoreGuard(env2, root, "chatroom-hc-core.real:control", HC);
+  const guard3 = new PrivateCoreGuard(env3, root, "chatroom-hc-core.real:autostart", HC);
   let overlay: ReturnType<typeof overlayProcessEnv> | undefined;
   const savedSecrets = new Map<(typeof SECRETS)[number], string | undefined>();
   let armed = false;
@@ -70,12 +79,13 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
   beforeAll(async () => {
     expect(Object.keys(process.env).filter((key) => key.startsWith("HC_"))).toEqual([]);
     // Both cores' folders before arming: a guard arms only on a runtime dir that exists and resolves inside the root (workspaces-1lk).
-    for (const d of ["h", "c", "d", "s", "r", "h2", "c2", "d2", "s2", "r2"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    for (const d of ["h", "c", "d", "s", "r", "h2", "c2", "d2", "s2", "r2", "h3", "c3", "d3", "s3", "r3"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     // Before any core can start, and before process.env carries env: a watchdog inherits process.env, and one holding a core's
     // runtime dir would be selected by that core's guard.
     guard.arm();
     armed = true;
     guard2.arm();
+    guard3.arm();
     overlay = overlayProcessEnv(env);
     for (const name of SECRETS) {
       savedSecrets.set(name, process.env[name]);
@@ -97,6 +107,7 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
       spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
       guard.releaseWhenStopped();  // a core not seen stopped keeps its guard, which reaps it when the worker exits
       guard2.releaseWhenStopped();  // the control row stops its own core in its finally
+      guard3.releaseWhenStopped();  // and so does the autostart row
     }
     for (const [name, value] of savedSecrets) restoreSecret(name, value);
     overlay?.restore();
@@ -156,15 +167,17 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
     expect(ls).toContain("cr-951006fa75ef7730ec3258ce");  // the terminal is on this core: cr- + 24 hex of sha256("my-rig") (shasum -a 256)
   }, 20_000 * MAX_LOAD_SCALE);   // its wait stretches up to MAX_LOAD_SCALE under load (workspaces-0w6)
 
-  it("control: the unguarded `hc run` from a caller holding the secrets starts a core that hands them to a terminal (the hazard the guard closes)", async () => {
+  it("control: a core started by a caller holding the secrets hands them to a terminal (the hazard the guard closes)", async () => {
     const dirs = ["h2", "c2", "d2", "s2", "r2"];
     for (const d of dirs) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     const file2 = join(root, "control-env.txt");
     try {
       expect(existsSync(resolveHcSocket(env2))).toBe(false);
       const callerEnv = { ...env2, ...Object.fromEntries(SECRETS.map((n) => [n, SECRET_VALUE(n)])) };
-      expect(spawnSync(HC, ["run", "--bg", "--name", "ctl", "--", "sh", "-c", `env > ${file2}.tmp && mv ${file2}.tmp ${file2}`], { env: callerEnv, encoding: "utf8" }).status).toBe(0);
+      hcServerUntilUp(HC, callerEnv, "start");   // explicit: the caller's environment on every version (see AUTOSTART_TAKES_CALLER_ENV)
       expect(existsSync(resolveHcSocket(env2))).toBe(true);
+      // the terminal is run by a client WITHOUT the secrets: what reaches it is the core's
+      expect(spawnSync(HC, ["run", "--bg", "--name", "ctl", "--", "sh", "-c", `env > ${file2}.tmp && mv ${file2}.tmp ${file2}`], { env: env2, encoding: "utf8" }).status).toBe(0);
       const bound = waitBound(10_000);
       while (!existsSync(file2)) {
         if (bound.expired()) throw waitTimedOut(`the control terminal wrote no env file: ${file2}`, bound);
@@ -174,6 +187,29 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
       for (const name of SECRETS) expect(terminalEnv).toContain(name);
     } finally {
       spawnSync(HC, ["server", "stop"], { env: env2, stdio: "ignore" });
+    }
+  }, 20_000 * MAX_LOAD_SCALE);
+
+  it("autostart: a core that `hc run` starts implicitly takes the caller's environment exactly on the versions listed (re-measure an unlisted one)", async () => {
+    const file3 = join(root, "autostart-env.txt");
+    const version = /\b(\d+\.\d+\.\d+)\b/.exec(spawnSync(HC, ["--version"], { encoding: "utf8" }).stdout)?.[1] ?? "unknown";
+    const expected = AUTOSTART_TAKES_CALLER_ENV[version];
+    expect(expected, `herdr-core ${version}: measure whether an implicitly started core takes the caller's environment and add it to AUTOSTART_TAKES_CALLER_ENV`).toBeTypeOf("boolean");
+    try {
+      expect(existsSync(resolveHcSocket(env3))).toBe(false);
+      const callerEnv = { ...env3, ...Object.fromEntries(SECRETS.map((n) => [n, SECRET_VALUE(n)])) };
+      expect(spawnSync(HC, ["run", "--bg", "--name", "auto", "--", "sh", "-c", `env > ${file3}.tmp && mv ${file3}.tmp ${file3}`], { env: callerEnv, encoding: "utf8" }).status).toBe(0);
+      expect(existsSync(resolveHcSocket(env3))).toBe(true);   // the run started the core
+      const bound = waitBound(10_000);
+      while (!existsSync(file3)) {
+        if (bound.expired()) throw waitTimedOut(`the autostart terminal wrote no env file: ${file3}`, bound);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const terminalEnv = readFileSync(file3, "utf8");
+      expect(terminalEnv).toContain(`XDG_RUNTIME_DIR=${env3.XDG_RUNTIME_DIR ?? ""}`);   // positive control: this core's terminal
+      for (const name of SECRETS) expect(terminalEnv.includes(`${name}=${SECRET_VALUE(name)}`), `${name} on ${version}`).toBe(expected);
+    } finally {
+      spawnSync(HC, ["server", "stop"], { env: env3, stdio: "ignore" });
     }
   }, 20_000 * MAX_LOAD_SCALE);
 });

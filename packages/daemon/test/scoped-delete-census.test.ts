@@ -470,7 +470,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   // child_process sites whose command word is not readable, or child_process / fs functions reached another way (CoS rulings 1-2)
   "cli/test/b8-probe-honesty.test.ts|it(callback)|execFileSync": { count: 1, why: "execFileSync destructured from a dynamic import of node:child_process; listed (CoS ruling 1)" },
   "cli/test/chatroom-hc-core.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "cli/test/chatroom-hc-core.real.test.ts|it(callback)|HC": { count: 3, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/chatroom-hc-core.real.test.ts|it(callback)|HC": { count: 6, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "cli/test/destroy-enumeration-failure.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "cli/test/destroy-hc.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "cli/test/hc-core-probe.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },

@@ -11,6 +11,9 @@
 // daemon stops, or the cap passes without an answer, the connection closes and the core drops the send; the record then says so and a person
 // decides (never "will arrive", never a blind resend).
 //
+// RE-MEASURED on herdr-core 0.1.23 (2026-12-12, workspaces-pjlxm, private core started from the 0.1.23 binary at release-7 d91bcaf02): the
+// premise and the hold, cap, concurrent-bound and dead-daemon rows of test/hc-held-sends.real.test.ts all hold unchanged.
+//
 // RE-MEASURE when herdr-core changes: HC_HELD_SEND_MEASURED_VERSIONS names the versions the assumption was measured on, and
 // test/hc-held-sends.real.test.ts fails on any other installed version until the three measurements are repeated.
 import { randomUUID } from "node:crypto";
@@ -19,7 +22,7 @@ import { HC_HELD_SEND_CAP_MS } from "../transport-budget.js";
 export { HC_HELD_SEND_CAP_MS } from "../transport-budget.js";
 
 /** The herdr-core versions on which "a waiting send is dropped when its client disconnects" was measured. */
-export const HC_HELD_SEND_MEASURED_VERSIONS: readonly string[] = ["0.1.22"];
+export const HC_HELD_SEND_MEASURED_VERSIONS: readonly string[] = ["0.1.22", "0.1.23"];
 
 /** How many connections are held at once: a resource bound. A send that finds it reached is not held (it is dropped by the core when its caller
  *  gives up) and is recorded as such, immediately. */
