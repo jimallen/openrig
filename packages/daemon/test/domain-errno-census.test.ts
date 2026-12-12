@@ -357,4 +357,9 @@ describe("the domain errno census over the live tree", () => {
       + reads.map((r) => `  ${r.path}:${r.line} ${r.kind} ${r.text}`).join("\n"));
     expect(reads.every((r) => r.path.startsWith("domain/"))).toBe(true);
   });
+
+  it("the domain holds 0 errno reads: a platform error code is mapped by an adapter, never read in the domain", () => {
+    const reads = errnoReads(tree("domain"));
+    expect(reads.map((r) => `${r.path}:${r.line} ${r.kind} ${r.text}`)).toEqual([]);
+  });
 });
