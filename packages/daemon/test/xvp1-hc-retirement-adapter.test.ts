@@ -57,7 +57,7 @@ describe("the adapter's compare-and-set (workspaces-xvp1)", () => {
   let outbox: OutboxHandler;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db);
-    outbox.record({ outboxId: "o-1", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: "o-1", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
+    outbox.record({ messageClass: "content", outboxId: "o-1", senderSession: "planner@rig", destinationSession: "reviewer@rig", body: "x", auditPointer: "o-1", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(sqliteStamp(T0 - 16 * 60_000), "o-1");
     outbox.markIndeterminate("o-1", labelForTmuxSend({ ok: false, path: "hc", reason: "waiting_on_person", hcPending: PENDING }));
   });
