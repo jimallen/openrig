@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -126,6 +126,37 @@ test("Python lint bootstrap fails closed with its setup command when Python is m
   const result = spawnSync(process.execPath, [wrapper], { cwd: f.root, env: { ...process.env, PATH: f.root }, encoding: "utf8" });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /node scripts\/run-python-lint\.mjs --setup/);
+});
+
+test("Python lint selects a supported version when unsupported python3 is first", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-version-choice-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, ".cache"));
+  mkdirSync(join(root, "path-bin"));
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  copyFileSync(resolve("pyproject.toml"), join(root, "pyproject.toml"));
+  cpSync(join(toolsRoot, ".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
+  const fake = join(root, "path-bin/python3");
+  writeFileSync(fake, '#!/bin/sh\ncase "$*" in *sys.version_info*) printf "cpython 3.15\\n"; exit 0;; esac\nexit 71\n', { mode: 0o755 });
+  const wrapper = join(root, "scripts/run-python-lint.mjs");
+  const env = { ...process.env, PATH: join(root, "path-bin") };
+  const python = realpathSync(join(toolsRoot, ".cache/python-lint/bin/python"));
+  const versionMatch = /^version\s*=\s*(3\.\d+)\./m.exec(readFileSync(join(toolsRoot, ".cache/python-lint/pyvenv.cfg"), "utf8"));
+  assert.ok(versionMatch, "expected the prepared environment to record its Python version");
+  const version = versionMatch[1];
+  symlinkSync(python, join(root, `path-bin/python${version}`));
+  const supported = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+  assert.equal(supported.status, 0, supported.stdout + supported.stderr);
+  rmSync(join(root, `path-bin/python${version}`));
+  symlinkSync(fake, join(root, `path-bin/python${version}`));
+  for (const reported of ["cpython 3.10", "cpython 3.15", "pypy 3.12"]) {
+    writeFileSync(fake, `#!/bin/sh\ncase "$*" in *sys.version_info*) printf '${reported}\\n'; exit 0;; esac\nexit 71\n`);
+    const unsupported = spawnSync(process.execPath, [wrapper, "--setup"], { cwd: root, env, encoding: "utf8", timeout: 180_000 });
+    assert.notEqual(unsupported.status, 0, reported);
+    assert.match(unsupported.stderr, /Python 3\.11.*3\.14/);
+    assert.match(unsupported.stderr, /PATH/);
+  }
 });
 
 const forbiddenVariables = [
@@ -375,9 +406,7 @@ test("a primed checkout supplies hash-locked wheels to a fresh offline setup", (
   appendFileSync(join(cachedWheels, wheel), "corrupt");
   const corrupted = run();
   assert.notEqual(corrupted.status, 0);
-  assert.match(corrupted.stdout + corrupted.stderr, /do not match the hashes/);
-  assert.match(corrupted.stdout + corrupted.stderr, /\.cache\/python-lint-wheels/);
-  assert.match(corrupted.stdout + corrupted.stderr, /run node scripts\/run-python-lint\.mjs --setup/);
+  assert.match(corrupted.stderr, /^Python lint wheel cache .*do not match the hashes.*\.cache\/python-lint-wheels.*run node scripts\/run-python-lint\.mjs --setup$/m);
   rmSync(join(root, ".cache/python-lint"), { recursive: true, force: true });
   rmSync(join(root, ".cache/python-lint-wheels"), { recursive: true, force: true });
   const empty = run();

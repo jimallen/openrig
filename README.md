@@ -439,7 +439,8 @@ Optional:
 ## Running checks
 
 For each fresh checkout or worktree, install the Node dependencies with `npm ci`, then run
-`node scripts/run-python-lint.mjs --setup` once with Python 3.11+ and network access. The setup downloads
+`node scripts/run-python-lint.mjs --setup` once with CPython 3.11–3.14 and network access. Put a supported
+`python3` or versioned command such as `python3.12` on `PATH`; setup checks its version. The setup downloads
 and verifies the pinned Python wheels. After setup, `npm run lint` and `npm run test:repo` use the local
 cache without fetching wheels. If the Python lock changes, rerun the setup command explicitly.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development workflow.

@@ -6,6 +6,15 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const envPath = join(root, ".cache", "python-lint");
 const bin = join(envPath, process.platform === "win32" ? "Scripts" : "bin");
+// The pinned PyYAML wheel lock covers these CPython minors; 3.15 has no wheel.
+// Literal executable names also keep the subprocess inventory bounded and auditable.
+const versionedPythons = [
+  { minor: 11, run: (args, options) => spawnSync("python3.11", args, options) },
+  { minor: 12, run: (args, options) => spawnSync("python3.12", args, options) },
+  { minor: 13, run: (args, options) => spawnSync("python3.13", args, options) },
+  { minor: 14, run: (args, options) => spawnSync("python3.14", args, options) },
+];
+const unversionedPython = (args, options) => spawnSync("python3", args, options);
 
 // Tool-specific settings and user configuration cannot choose a different checker or suppress diagnostics.
 export function pythonLintEnvironment(source = process.env) {
@@ -130,10 +139,23 @@ export function preparePythonLint({ explicitSetup = false } = {}) {
   mkdirSync(env.HOME, { recursive: true });
   mkdirSync(env.XDG_CONFIG_HOME, { recursive: true });
   mkdirSync(env.XDG_CACHE_HOME, { recursive: true });
-  // Use the caller's Python discovery for setup, but none of its Python-specific configuration.
-  const prepared = spawnSync("python3", ["-I", "-B", "-c", setup, root, explicitSetup ? "setup" : "check"], { stdio: "inherit", env: { ...env, PATH: process.env.PATH ?? env.PATH } });
+  // Use the caller's PATH for discovery, but none of its Python-specific configuration.
+  const discoveryEnv = { ...env, PATH: process.env.PATH ?? env.PATH };
+  const candidates = [unversionedPython, ...versionedPythons.map(({ run }) => run)];
+  const python = candidates.find((run) => {
+    const probe = run(["-I", "-B", "-c", 'import sys; print(f"{sys.implementation.name} {sys.version_info.major}.{sys.version_info.minor}")'], { encoding: "utf8", env: discoveryEnv });
+    const match = /^cpython 3\.(\d+)\s*$/.exec(probe.stdout ?? "");
+    const minor = match ? Number(match[1]) : NaN;
+    return probe.status === 0 && versionedPythons.some((supported) => supported.minor === minor);
+  });
+  const supportedRange = `CPython 3.${versionedPythons[0].minor} through 3.${versionedPythons.at(-1).minor}`;
+  if (!python) {
+    console.error(`lint:python: install ${supportedRange} with venv and pip and put its python3.X command on PATH, then run node scripts/run-python-lint.mjs --setup`);
+    process.exit(1);
+  }
+  const prepared = python(["-I", "-B", "-c", setup, root, explicitSetup ? "setup" : "check"], { stdio: "inherit", env: discoveryEnv });
   if (prepared.status !== 0) {
-    console.error("lint:python: setup failed; install Python 3.11+ with venv and pip, then run node scripts/run-python-lint.mjs --setup");
+    console.error(`lint:python: setup failed; use ${supportedRange} with venv and pip, then run node scripts/run-python-lint.mjs --setup`);
     process.exit(prepared.status ?? 1);
   }
   return { env, bin };

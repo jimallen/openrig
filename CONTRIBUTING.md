@@ -40,7 +40,7 @@ repository, and we're happy to link to it.
 
 ## Setting up
 
-Node `^22 || ^24 || ^26`, a working `tmux`, and Python 3.11 or later with `venv` and `pip` are required for lint. Then:
+Node `^22 || ^24 || ^26`, a working `tmux`, and CPython 3.11–3.14 with `venv` and `pip` are required for lint. Put a supported `python3` or versioned command such as `python3.12` on `PATH`. Then:
 
 ```bash
 git clone https://github.com/mvschwarz/openrig.git
