@@ -287,7 +287,7 @@ import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting
 import { settingsFileSignature } from "./adapters/node-settings-signature.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
 import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-inbox-settlement.js";
-import { claudeOnPath, foregroundGroupProgramsOf, listProcessesOf as nativeInboxListerOf, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
+import { claudeOnPath, foregroundGroupProgramsOf, nativeInboxListerOf, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
 import { ProjectClassifier } from "./domain/project-classifier.js";
 import { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
 import { SqliteClassifierLeases } from "./adapters/sqlite-classifier-leases.js";

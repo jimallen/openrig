@@ -126,6 +126,22 @@ describe("the app context carries the process-table readers the routes use", () 
   });
 });
 
+describe("one process table, so one scan gate, per host (workspaces-dd32)", () => {
+  it("src builds the node process table exactly once, in startup.ts, and the gate only inside it", () => {
+    expect(sitesOf("createNodeProcessTable", "call").map((s) => `${s.rel}(${s.args})`)).toEqual(["startup.ts()"]);
+    expect(sitesOf("ProcessTableScanGate", "new").map((s) => s.rel)).toEqual(["adapters/node-process-table.ts"]);
+  });
+
+  it("the native inbox's two whole-table readers are built from that one table", () => {
+    for (const name of ["nativeInboxListerOf", "foregroundGroupProgramsOf"]) {
+      const sites = sitesOf(name, "call");
+      expect(sites.map((s) => `${s.rel}(${s.args})`), `${name}: positive control, the parse found its production call`).toEqual(["startup.ts(processTable)"]);
+    }
+    const startup = files.find((f) => f.rel === "startup.ts")!.source.getFullText();
+    expect(startup).toContain("const processTable = createNodeProcessTable();");
+  });
+});
+
 /** The lineage readers that take a lister; each production call names `listProcesses` in its argument, or is allowed below with the reason it already carries one. */
 const LINEAGE_READERS = [
   "observeClaudePaneProcess", "observeClaudePaneRuntime", "observeClaudePaneStartedAt", "observeClaudeDelivery", "observeClaudeResumeLaunch", "observeCodexPaneProcess",

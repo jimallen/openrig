@@ -89,25 +89,31 @@ async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
   }
 }
 
-/** The `ps` arguments of each format, and whether it runs in the C locale: lstart is locale-formatted, and the child-only C locale keeps the English date the
- *  parsers expect. The native inbox's two formats never had it, and keep the daemon's locale (argv bytes print as they always did). */
-const SNAPSHOT_ARGS: Record<ProcessTableFormat, { args: readonly string[]; cLocale: boolean }> = {
-  lineage: { args: ["-Ao", "pid,ppid,pgid,tpgid,ucomm,lstart,command"], cLocale: true },
-  "start-times": { args: ["-Ao", "pid,ppid,lstart,command"], cLocale: true },
-  "memory-watch": { args: ["-Ao", "pid,ppid,uid,rss,ucomm,lstart"], cLocale: true },
-  argv: { args: ["-A", "-ww", "-o", "pid=,ppid=,args="], cLocale: false },
-  "foreground-groups": { args: ["-A", "-ww", "-o", "pgid=,tpgid=,comm=,args="], cLocale: false },
+const SNAPSHOT_COLUMNS: Record<"lineage" | "start-times" | "memory-watch", string> = {
+  lineage: "pid,ppid,pgid,tpgid,ucomm,lstart,command",
+  "start-times": "pid,ppid,lstart,command",
+  "memory-watch": "pid,ppid,uid,rss,ucomm,lstart",
 };
+
+/** The native inbox's two formats (workspaces-dd32 moved them behind the port): their `ps` arguments as they always were, with no header row and argv never truncated. */
+const NATIVE_INBOX_ARGS: Record<"argv" | "foreground-groups", readonly string[]> = {
+  argv: ["-A", "-ww", "-o", "pid=,ppid=,args="],
+  "foreground-groups": ["-A", "-ww", "-o", "pgid=,tpgid=,comm=,args="],
+};
+
+/** One scan of `format`. lstart is locale-formatted, so the `-Ao` formats run in a child-only C locale (the English date the parsers expect); the native
+ *  inbox's formats never had it, and keep the daemon's locale (argv bytes print as they always did). */
+function scanOf(format: ProcessTableFormat): Promise<string> {
+  if (format === "argv" || format === "foreground-groups") return readProcessTable(NATIVE_INBOX_ARGS[format]);
+  return readProcessTable(["-Ao", SNAPSHOT_COLUMNS[format]], { env: { ...process.env, LC_ALL: "C" } });
+}
 
 /** The host's process table. Every snapshot goes through one ProcessTableScanGate, held by this table and by nothing else (no module state): build ONE
  *  per host, in the composition root, and hand it to every reader (workspaces-dd32: readers that each spawned their own `ps` piled up under load). */
-export function createNodeProcessTable(opts: { gate?: ProcessTableScanGate } = {}): ProcessTable {
-  const gate = opts.gate ?? new ProcessTableScanGate();
+export function createNodeProcessTable(): ProcessTable {
+  const gate = new ProcessTableScanGate();
   return {
-    snapshot: (format) => gate.read(format, () => {
-      const { args, cLocale } = SNAPSHOT_ARGS[format];
-      return readProcessTable(args, { env: cLocale ? { ...process.env, LC_ALL: "C" } : process.env });
-    }),
+    snapshot: (format) => gate.read(format, () => scanOf(format)),
     homeOf: resolveHomeDirByPid,
     executablePathsOf: (pids) => readNativeExecutablePaths([...pids]),
   };

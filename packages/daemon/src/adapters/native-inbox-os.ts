@@ -50,7 +50,7 @@ export function writeSocketLines(socketPath: string, lines: unknown[], timeoutMs
 }
 
 /** Every process's pid, parent pid and full argv, read from `table` (its `argv` snapshot; workspaces-dd32: through the host's one scan gate). */
-export const listProcessesOf = (table: ProcessTable) => async (): Promise<ProcessRow[]> => {
+export const nativeInboxListerOf = (table: ProcessTable) => async (): Promise<ProcessRow[]> => {
   let stdout: string;
   try {
     stdout = await table.snapshot("argv");

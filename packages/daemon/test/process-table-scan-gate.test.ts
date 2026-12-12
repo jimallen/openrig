@@ -8,7 +8,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_CONCURRENT_PROCESS_TABLE_SCANS, ProcessTableScanGate } from "../src/domain/process-table-scan-gate.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
-import { foregroundGroupProgramsOf, listProcessesOf } from "../src/adapters/native-inbox-os.js";
+import { foregroundGroupProgramsOf, nativeInboxListerOf } from "../src/adapters/native-inbox-os.js";
 
 /** A scan the test finishes by hand; `starts` counts how many times the gate started it. */
 function manualScans(): { scan: (label: string) => () => Promise<string>; starts: string[]; finish: (i: number, out: string) => void; fail: (i: number, err: Error) => void } {
@@ -165,7 +165,7 @@ describe("the node process table scans through its gate (workspaces-dd32)", () =
   it("the native inbox's two readers go through the same table's gate, with their own unchanged ps arguments", async () => {
     const ps = installCountingPs("4242 4242 codex codex --x\n");
     const table = createNodeProcessTable();
-    const list = listProcessesOf(table);
+    const list = nativeInboxListerOf(table);
     const fg = foregroundGroupProgramsOf(table);
     await Promise.all([list(), list(), list(), fg(4242), fg(4242), fg(4242)]);
     // Two runs of each (the first, then one shared by the two asked while it ran), never three; and their arguments are the ones they always used.
