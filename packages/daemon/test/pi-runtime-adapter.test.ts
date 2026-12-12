@@ -425,7 +425,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     if (!result.ok) expect(result.error).toMatch(/native_id/);
   });
 
-  it("reports attention_required with pane evidence when the runner exits before ready", async () => {
+  it("reports attention_required with a transient pane tail when the runner exits before ready", async () => {
     const fs = memFs();
     const sendShellCommand = vi.fn((_t: string, text: string) => {
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({
@@ -439,12 +439,13 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
-      expect(result.evidence).toContain("bad provider config");
+      expect(result.evidence).toBeUndefined();
+      expect(result.paneTail).toContain("bad provider config");
     }
   });
 
   // workspaces-o9o.3: the runner's own refusal was visible only by reading the dead pane; the error said "the runner exited (code 1)".
-  it("keeps the runner's ERROR line out of the durable error and redacts the evidence (workspaces-o9o.3)", async () => {
+  it("keeps the runner's ERROR line out of durable fields and redacts the transient tail (workspaces-o9o.3)", async () => {
     const fs = memFs();
     const token = "sk-" + "ant0123456789abcdefXYZ";
     const sendShellCommand = vi.fn((_t: string, text: string) => {
@@ -459,8 +460,9 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
     expect(result.error).toBe("pi launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited]");
-    expect(result.evidence).toContain("ANTHROPIC_API_KEY=[REDACTED]");
-    expect(result.evidence).not.toContain(token);
+    expect(result.evidence).toBeUndefined();
+    expect(result.paneTail).toContain("ANTHROPIC_API_KEY=[REDACTED]");
+    expect(result.paneTail).not.toContain(token);
   });
 
   // workspaces-o9o.3 review: the error is persisted (node.startup_failed), so it carries only a marker; the tail rides
@@ -476,7 +478,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     expect(capturePaneContent).toHaveBeenCalledWith(SESSION, 40, { joinWrappedLines: true });
   });
 
-  it("redacts the shapes the transcript patterns miss in a runner exit's evidence, and reads the pane joined (workspaces-o9o.3)", async () => {
+  it("redacts the shapes the transcript patterns miss in a runner exit's transient tail, and reads the pane joined (workspaces-o9o.3)", async () => {
     const fs = memFs();
     const gitlab = "gl" + "pat-AbCdEfGhIjKlMnOpQrSt";
     const sendShellCommand = vi.fn((_t: string, text: string) => {
@@ -489,7 +491,8 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
-    expect(result.evidence).toBe("git push [REDACTED]\n[pi-runner] ERROR launch: refused\n$ ");
+    expect(result.evidence).toBeUndefined();
+    expect(result.paneTail).toContain("git push [REDACTED]");
     expect(capturePaneContent).toHaveBeenCalledWith(SESSION, 40, { joinWrappedLines: true });
   });
 });

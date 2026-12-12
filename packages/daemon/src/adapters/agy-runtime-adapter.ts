@@ -545,7 +545,6 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
           ok: false,
           error: `agy launch failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]`,
           recovery: "attention_required",
-          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, sessionName)),
           ...(tail ? { paneTail: tail } : {}),
         };
       }

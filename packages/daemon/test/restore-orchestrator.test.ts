@@ -40,6 +40,11 @@ import { RestoreOrchestrator, rollupRestoreRigResult } from "../src/domain/resto
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
 
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { AgyRuntimeAdapter, type AgyAdapterFsOps } from "../src/adapters/agy-runtime-adapter.js";
+import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
+import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
+import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
+import { stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { TmuxAdapter, type SessionProbe, type TmuxResult } from "../src/adapters/tmux.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -5090,6 +5095,82 @@ describe("RestoreOrchestrator", () => {
       expect(rows[0]!.payload).not.toContain("PANE-TAIL-SENTINEL");
       expect(rows[0]!.payload).not.toContain("paneTail");
     } finally { start.mockRestore(); }
+  });
+
+  it.each([
+    ["pi", "full", "runner_exited"],
+    ["stub", "full", "runner_exited"],
+    ["agy", "full", "process_at_shell"],
+    ["pi", "subset", "runner_exited"],
+    ["stub", "subset", "runner_exited"],
+    ["agy", "subset", "process_at_shell"],
+  ] as const)("sjrf4: %s launch failure keeps its pane in the %s response but not the restore event", async (runtime, mode, check) => {
+    const marker = `SJRf4_UNTRUSTED_${runtime}`;
+    const pane = `[${runtime}-runner] ERROR ${marker}\n`;
+    const files = new Map<string, string>([["/runner.js", ""]]);
+    const launchId = "launch-sjrf4";
+    const exitState = JSON.stringify({ ready: false, launchId, updatedAt: "t", exited: { code: 1, at: "t" } });
+    let launchCwd = WORK_DIR;
+    const sent = vi.fn((sessionName: string) => {
+      files.set(piSeatPaths("/state/pi", sessionName).runnerStatePath, exitState);
+      files.set(stubSeatSidecarPath(launchCwd), exitState);
+      return Promise.resolve({ ok: true as const });
+    });
+    const tmux = Object.assign(mockTmux({
+      getPaneCommand: vi.fn(() => Promise.resolve(runtime === "agy" ? "zsh" : "node")),
+      capturePaneContent: vi.fn(() => Promise.resolve(pane)),
+    }), { sendShellCommand: sent });
+    const fsOps: AgyAdapterFsOps = {
+      readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
+      writeFile: (name, value) => { files.set(name, value); },
+      exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
+      mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+    };
+    const actual = runtime === "pi"
+      ? new PiRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/pi", runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => {} })
+      : runtime === "stub"
+        ? new StubRuntimeAdapter({ tmux, fsOps, workspaceRepository: createNodeWorkspaceRepository(), runnerEntryPath: "/runner.js", newLaunchId: () => launchId, sleep: async () => {} })
+        : new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => {}, readinessAttempts: 5 });
+    const adapter: RuntimeAdapter = {
+      runtime,
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      checkReady: () => Promise.resolve({ ready: true }),
+      launchHarness: (binding, options) => {
+        launchCwd = binding.cwd;
+        return actual.launchHarness(binding, { name: mintSessionName(options.name),
+          ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),
+          ...(options.forkSource === undefined ? {} : { forkSource: options.forkSource }) });
+      },
+    };
+    const rig = rigRepo.createRig(`sjrf4-${runtime}`);
+    const podId = `sjrf4-pod-${runtime}`;
+    db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run(podId, rig.id, "Test");
+    const nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, podId, cwd: WORK_DIR }).id;
+    const session = sessionRegistry.registerSession(nodeId, mintSessionName(`dev-impl@sjrf4-${runtime}`));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("relaunch_fresh", session.id);
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)")
+      .run(nodeId, "[]", "[]", "[]", runtime);
+    const snapshot = snapshotCapture.captureSnapshot(rig.id, "test");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
+    db.prepare("DELETE FROM bindings WHERE node_id = ?").run(nodeId);
+    const orch = createOrchestrator({ tmux });
+    const options = { adapters: { [runtime]: adapter }, freshLogicalIds: [mintLogicalId("dev.impl")] };
+    const result = mode === "full" ? await orch.restore(snapshot.id, options)
+      : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("dev.impl")], { adapters: options.adapters, snapshotId: snapshot.id });
+    if (runtime !== "agy") expect(sent, JSON.stringify(result)).toHaveBeenCalled();
+    if (!result.ok) throw new Error(`restore failed: ${result.code}`);
+    const nodes = "result" in result ? result.result.nodes : result.launched ?? [];
+    const node = nodes.find((entry) => entry.logicalId === "dev.impl");
+    expect(node?.error).toContain(`[check=${check}]`);
+    expect(node?.paneTail).toContain(marker);
+    expect(node?.attentionEvidence).toBeNull();
+    const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
+    const row = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").get(eventType) as { payload: string } | undefined;
+    expect(row).toBeDefined();
+    expect(row?.payload).not.toContain(marker);
   });
 
   it.each(["full", "subset"])("#729: persists startup warnings in the original %s restore receipt", async mode => {

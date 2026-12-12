@@ -32,7 +32,7 @@ import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-fil
 import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
-import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, piLaunchPending,
@@ -666,7 +666,6 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
               ok: false,
               error: `${this.runtime} launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]`,
               recovery: "attention_required",
-              evidence: redactPaneText(paneContent.split("\n").slice(-12).join("\n")),
               ...(tail ? { paneTail: tail } : {}),
             },
           };

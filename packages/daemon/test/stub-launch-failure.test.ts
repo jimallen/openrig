@@ -103,8 +103,8 @@ describe("o9o.29: a stub launch failure says what the pane showed", () => {
     if (result.ok) throw new Error("expected a failure");
     expect(result.error).not.toContain(token);
     expect(result.paneTail ?? "").not.toContain(token);
-    expect(result.evidence ?? "").not.toContain(token);
-    expect(result.evidence).toContain("[stub-runner] ERROR refused with");
+    expect(result.evidence).toBeUndefined();
+    expect(result.paneTail).toContain("[stub-runner] ERROR refused with");
     expect(result.error).not.toContain("[stub-runner] ERROR refused with");
   });
 });

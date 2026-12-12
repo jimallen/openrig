@@ -35,8 +35,7 @@ import {
   stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
-import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
-import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
+import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -325,7 +324,6 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
               ok: false,
               error: `stub launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]`,
               recovery: "attention_required",
-              evidence: redactPaneText(await joinedPaneEvidence(this.tmux, binding.tmuxSession ?? "")),
               ...(tail ? { paneTail: tail } : {}),
             },
           };
