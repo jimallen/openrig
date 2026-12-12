@@ -1,5 +1,5 @@
 import { dbRigLookup } from "./sqlite-rig-ref-lookup.js";
-import { storedTimeOf, timeTextOf, type StoredTime } from "../domain/time-values.js";
+import { storedInstantMs, storedTimeOf, timeTextOf, type StoredTime } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usableSnapshotOrNull, type NodeOptions, type RigArchiveFilter } from "../domain/rig-repository.js";
 import type { ResolvedSeatSpec, RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
@@ -849,19 +849,28 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     this.db.prepare("DELETE FROM nodes WHERE id = ?").run(nodeId);
   }
 
-  /** Facts only: the rig being torn down and the rigs whose services record names the project. Creation order is created_at, then
-   *  insertion (rowid), so two generations created in the same second still have an order. Any failure to read is "unreadable". */
+  /** Facts only: the rig being torn down and the rigs whose services record names the project. Creation order is the creation moment
+   *  (storedInstantMs, so differently spelled times compare by the moment), then insertion (rowid), so two generations created in the
+   *  same second still have an order. A creation time, or a present archive time, that no reading parses is not a fact: the read is
+   *  "unreadable" (workspaces-43k2.4.4 R1). Any failure to read is "unreadable". */
   readServicesProjectUsers(rigId: RigId, projectName: string): ServicesProjectUsers {
     try {
       if (!this.hasRigColumn("archived_at")) return { kind: "unreadable", reason: "the rigs table has no archived_at column" };
       const rows = this.db.prepare(`
-        WITH ordered AS (
-          SELECT id, name, archived_at, ROW_NUMBER() OVER (ORDER BY created_at, rowid) AS creation_order FROM rigs
-        )
-        SELECT o.id, o.name, o.archived_at IS NOT NULL AS archived, o.creation_order FROM ordered o
-        WHERE o.id = ? OR o.id IN (SELECT rig_id FROM rig_services WHERE project_name = ?)
-      `).all(rigId, projectName) as Array<{ id: RigId; name: string; archived: number; creation_order: number }>;
-      const generations: ServicesGeneration[] = rows.map((row) => ({ id: row.id, name: row.name, archived: row.archived === 1, creationOrder: row.creation_order }));
+        SELECT id, name, archived_at, created_at, rowid AS insertion FROM rigs
+        WHERE id = ? OR id IN (SELECT rig_id FROM rig_services WHERE project_name = ?)
+      `).all(rigId, projectName) as Array<{ id: RigId; name: string; archived_at: string | null; created_at: string | null; insertion: number }>;
+      const read: Array<{ id: RigId; name: string; archived: boolean; createdMs: number; insertion: number }> = [];
+      for (const row of rows) {
+        const createdMs = storedInstantMs(row.created_at);
+        if (createdMs === null) return { kind: "unreadable", reason: `rig ${row.id} has a created_at no reading parses: '${row.created_at ?? ""}'` };
+        if (row.archived_at !== null && storedInstantMs(row.archived_at) === null) {
+          return { kind: "unreadable", reason: `rig ${row.id} has a archived_at no reading parses: '${row.archived_at}'` };
+        }
+        read.push({ id: row.id, name: row.name, archived: row.archived_at !== null, createdMs, insertion: row.insertion });
+      }
+      read.sort((a, b) => a.createdMs - b.createdMs || a.insertion - b.insertion);
+      const generations: ServicesGeneration[] = read.map((row, index) => ({ id: row.id, name: row.name, archived: row.archived, creationOrder: index + 1 }));
       const target = generations.find((generation) => generation.id === rigId);
       if (!target) return { kind: "unreadable", reason: `no rig record for ${rigId}` };
       return { kind: "read", target, others: generations.filter((generation) => generation.id !== rigId) };

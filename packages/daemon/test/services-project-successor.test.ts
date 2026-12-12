@@ -80,6 +80,64 @@ describe("services teardown keeps a project a live successor generation still us
     expect(downs()).toEqual([]);
   });
 
+  // R1 (verify-sec F1): a stored time no reading parses is unreadable, never a fact. An empty archive time read as "archived", and an
+  // empty creation time sorted first, so a malformed successor row let the teardown run compose down.
+  it.each([
+    ["an empty archive time", "archived_at", ""],
+    ["an archive time no reading parses", "archived_at", "yesterday"],
+    ["an empty creation time", "created_at", ""],
+    ["a creation time no reading parses", "created_at", "2026-13-45 99:99:99"],
+  ])("a successor with %s is unreadable: the teardown stops and leaves the project running", async (_label, column, value) => {
+    const { orchestrator, generation, downs } = world();
+    const older = generation("demo", "2026-01-01 00:00:00");
+    const newer = generation("demo", "2026-01-02 00:00:00");
+    db.prepare(`UPDATE rigs SET ${column} = ? WHERE id = ?`).run(value, newer.id);
+
+    const result = await orchestrator.teardown(older.id, { policyOverride: "down_and_volumes" });
+
+    expect(result).toMatchObject({ ok: false, code: "services_successor_unreadable" });
+    expect(!result.ok && result.error).toContain(`rig ${newer.id} has a ${column} no reading parses`);
+    expect(downs()).toEqual([]);
+  });
+
+  it("the torn-down rig's own unreadable creation time stops the teardown", async () => {
+    const { orchestrator, generation, downs } = world();
+    const older = generation("demo", "2026-01-01 00:00:00");
+    generation("demo", "2026-01-02 00:00:00");
+    db.prepare("UPDATE rigs SET created_at = '' WHERE id = ?").run(older.id);
+
+    expect(await orchestrator.teardown(older.id)).toMatchObject({ ok: false, code: "services_successor_unreadable" });
+    expect(downs()).toEqual([]);
+  });
+
+  it("generations are ordered by the moment, not the text, when their times are spelled differently", async () => {
+    const { orchestrator, generation, downs } = world();
+    const older = generation("demo", "2026-01-02T00:00:00.000Z");
+    const newer = generation("demo", "2026-01-02 01:00:00");
+
+    expect(await orchestrator.teardown(older.id)).toEqual({ ok: true, kept: `kept project shared-project: still used by rig demo (${newer.id})` });
+    expect(downs()).toEqual([]);
+  });
+
+  it("the creation moment decides which generation is newer, not the order the rows were inserted", async () => {
+    const { orchestrator, generation, downs } = world();
+    const newer = generation("demo", "2026-01-02 00:00:00");
+    const older = generation("demo", "2026-01-01 00:00:00");
+
+    expect(await orchestrator.teardown(older.id)).toEqual({ ok: true, kept: `kept project shared-project: still used by rig demo (${newer.id})` });
+    expect(downs()).toEqual([]);
+  });
+
+  it("control: an unreadable time on a rig that does not use the project changes nothing", async () => {
+    const { orchestrator, generation, downs } = world();
+    const only = generation("demo", "2026-01-01 00:00:00");
+    const elsewhere = generation("demo", "2026-01-02 00:00:00", "other-project");
+    db.prepare("UPDATE rigs SET created_at = '', archived_at = 'yesterday' WHERE id = ?").run(elsewhere.id);
+
+    expect(await orchestrator.teardown(only.id)).toEqual({ ok: true });
+    expect(downs()).toHaveLength(1);
+  });
+
   it("control: an archived generation keeps the project its live successor uses", async () => {
     const { rigRepo, orchestrator, generation, downs } = world();
     const older = generation("demo", "2026-01-01 00:00:00");
