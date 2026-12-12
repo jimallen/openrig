@@ -926,6 +926,7 @@ describe("Send CLI", () => {
     it.each([
       ["a timeout", () => new DaemonTimeoutError("slow")],
       ["a lost connection", () => new DaemonConnectionError("reset", "ECONNRESET")],
+      ["a refusal with an unknown write outcome", () => { const err = new DaemonConnectionError("refused", "ECONNREFUSED"); err.writeOutcome = "unknown"; return err; }],
       ["a lost body", () => new DaemonResponseError(200, "")],
     ])("%s may have left a row here, so nothing goes direct", async (_name, error) => {
       const w = wired(() => { throw error(); });

@@ -134,6 +134,28 @@ export function captureRechecks(target: { session?: string; to?: readonly string
   return scope ? [`rig capture ${scope}`] : [];
 }
 
+// Only the owner-inspection/health timeout proves this stall occurred before
+// the send. Unknown write outcomes must never be retried, even if contradictory.
+function retryableUnsentStall(err: unknown): err is DaemonTimeoutError {
+  return err instanceof DaemonTimeoutError && err.provablyNotSent === true
+    && err.writeOutcome !== "unknown" && err.causeCode === "ERR_CREDENTIAL_OWNER_UNVERIFIED";
+}
+
+async function retryUnsentStall<T>(send: () => Promise<T>): Promise<T> {
+  const delays = [100, 250];
+  for (const delay of delays) {
+    try {
+      return await send();
+    } catch (err) {
+      if (!retryableUnsentStall(err)) throw err;
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return send();
+}
+
+const NOT_SENT_STALL_EXIT = 75;
+
 function printTransportFailure(err: DaemonConnectionError, opts?: { json?: boolean | undefined; rechecks?: readonly string[] }): void {
   // Remediation values are defined ONCE; the human path adds its two-space
   // indentation at render so the existing three-line output stays byte-identical,
@@ -147,16 +169,17 @@ function printTransportFailure(err: DaemonConnectionError, opts?: { json?: boole
   // hard connection failure earns the "was not sent" consequence.
   // workspaces-o9o.169: so is a connection that dropped after the request may have reached the daemon (writeOutcome
   // unknown); only a failure that proves nothing was sent (refused, unresolved) earns "was not sent".
-  const timedOut = transportErrorMayHaveArrived(err);
+  const timedOut = err.writeOutcome === "unknown" || transportErrorMayHaveArrived(err);
+  const stalled = retryableUnsentStall(err);
   const consequence = timedOut
     ? "Delivery UNCONFIRMED — the daemon may have received and delivered the message."
-    : "The message was not sent.";
+    : stalled ? "NOT SENT — The message was not sent. Bounded retries exhausted." : "The message was not sent.";
   const action = timedOut
     ? `Reconcile by EFFECT before any resend: check the pane/target for the message (${
       opts?.rechecks && opts.rechecks.length > 0 ? opts.rechecks.map((c) => setOff(c)).join(", ") : `${setOff("rig ps -A")}, then ${setOff("rig capture --rig <rig>")} for each rig`
     }). ` +
       "A resend without checking risks a duplicate. Then 'rig daemon status' for the probe picture."
-    : "Inspect the configured target with 'rig status'; a failed health probe does not prove the daemon is stopped. " +
+    : stalled ? "Retry the send, or report the failure through the queue if it persists." : "Inspect the configured target with 'rig status'; a failed health probe does not prove the daemon is stopped. " +
       "If the target is wrong, check OPENRIG_URL / RIGGED_URL or daemon.host + daemon.port. " +
       "If the daemon is confirmed stopped, run 'rig daemon start'.";
   if (opts?.json) {
@@ -632,14 +655,15 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       const relayed = senderSession || raw ? undefined : resolveRelayedShellOrigin();
       const outboundText = raw ? payload : wrapSendBody(senderSession ?? (relayed ? relayed.label : resolveOperatorLabel()), session, payload, stampMeta(opts.id));
       let res: { status: number; data: Record<string, unknown> };
+      const deliveryId = opts.id ?? randomUUID();
       try {
-        res = await client.post<Record<string, unknown>>("/api/transport/send", {
-          session, text: outboundText, deliveryId: opts.id ?? randomUUID(), verify: opts.verify, force: opts.force, waitForIdleMs,
+        res = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/transport/send", {
+          session, text: outboundText, deliveryId, verify: opts.verify, force: opts.force, waitForIdleMs,
           dangerouslyInteract: opts.dangerouslyInteract, reason: opts.reason, actorSession: senderSession ?? null,
           ...(relayed ? { origin: { host: relayed.host, sender: "unknown" } } : {}),
           ...(opts.urgent ? { urgent: true } : {}),
           ...(opts.replaceKey !== undefined ? { replaceKey: opts.replaceKey } : {}),
-        }, transportRequestOptions(waitForIdleMs));
+        }, transportRequestOptions(waitForIdleMs)));
       } catch (err) {
         if (err instanceof DaemonConnectionError) {
           // The REAL transport outcome, honestly surfaced (names the
@@ -647,7 +671,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
           // probe-derived restart line. 1b45cf21 adds the actionable next
           // step after that real failure.
           printTransportFailure(err, { json: opts.json, rechecks: captureRechecks({ session }) });
-          process.exitCode = 1;
+          process.exitCode = retryableUnsentStall(err) ? NOT_SENT_STALL_EXIT : 1;
           return;
         }
         throw err;
@@ -1233,20 +1257,25 @@ async function sendThroughLocalDaemon(
     const localTarget = await resolveLocalDaemonTarget(deps);
     if (reportLocalHealthRefusal(localTarget, opts.json)) return { kind: "done" };
     const client = deps.clientFactory(localTarget.url);
-    res = await client.post<Record<string, unknown>>("/api/messages/send-far", {
+    res = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/messages/send-far", {
       host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}), ...(opts.urgent ? { urgent: true } : {}),
-    }, transportRequestOptions(undefined));
+    }, transportRequestOptions(undefined)));
   } catch (err) {
     if (err instanceof PeerUidUnverifiedError) throw err;
     if (err instanceof DaemonResponseError && err.status === 404) return { kind: "direct" };
-    if (err instanceof DaemonTimeoutError && err.provablyNotSent) {
+    if (retryableUnsentStall(err)) {
+      printTransportFailure(err, { json: opts.json, rechecks: captureRechecks({ session }) });
+      process.exitCode = NOT_SENT_STALL_EXIT;
+      return { kind: "done" };
+    }
+    if (err instanceof DaemonTimeoutError && err.provablyNotSent && err.writeOutcome !== "unknown") {
       const fact = `This host's daemon did not respond; the message for ${session} was not sent (${err.message}).`;
       if (opts.json) console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, error: { fact } }));
       else console.error(fact);
       process.exitCode = 1;
       return { kind: "done" };
     }
-    if (err instanceof DaemonTimeoutError || err instanceof DaemonResponseError || (err instanceof DaemonConnectionError && err.causeCode !== "ECONNREFUSED")) {
+    if (err instanceof DaemonTimeoutError || err instanceof DaemonResponseError || (err instanceof DaemonConnectionError && (err.writeOutcome === "unknown" || err.causeCode !== "ECONNREFUSED"))) {
       const fact = `This host's daemon may hold the message for ${session}: its answer was lost (${err.message}).`;
       if (opts.json) console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, error: { fact } }));
       else console.error(fact);
@@ -1501,14 +1530,14 @@ async function runFanOutSend(params: {
 
   let res: { status: number; data: Record<string, unknown> };
   try {
-    res = await client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions(toList?.length));
+    res = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions(toList?.length)));
   } catch (err) {
     if (err instanceof DaemonConnectionError) {
       // 1b45cf21 — same helper as single-seat, so the remediation is
       // byte-identical across both local paths by construction (including the
       // --json envelope, threaded identically).
       printTransportFailure(err, { json: opts.json, rechecks: captureRechecks({ to: toList, rig, pod }) });
-      process.exitCode = 1;
+      process.exitCode = retryableUnsentStall(err) ? NOT_SENT_STALL_EXIT : 1;
       return;
     }
     throw err;

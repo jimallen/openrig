@@ -131,6 +131,86 @@ function makeUnverifiedClient(
 }
 
 describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refusal", () => {
+  it("retries a provably unsent stalled send twice and delivers exactly once", async () => {
+    stubSeatEnv();
+    const server = await startServer(() => {});
+    const messages: string[] = [];
+    const oldLog = console.log;
+    const oldError = console.error;
+    const oldCode = process.exitCode;
+    let ownerChecks = 0;
+    vi.stubEnv("OPENRIG_URL", server.url);
+    process.exitCode = undefined;
+    console.log = (...args: unknown[]) => messages.push(args.join(" "));
+    console.error = (...args: unknown[]) => messages.push(args.join(" "));
+    try {
+      const client = new DaemonClient(server.url, {
+        fetchImpl: (input, init) => fetch(input, init),
+        timeoutMs: 400,
+        homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+        connectionOwnership: fakeOwnership("no-matching-socket"),
+        protectFetch: (transport) => (input, init) => {
+          ownerChecks += 1;
+          if (ownerChecks <= 2) return Promise.reject(new PeerUidUnverifiedError(new URL(server.url).origin, false, "no-matching-socket"));
+          return transport(input, init);
+        },
+      });
+      const program = new Command();
+      program.addCommand(sendCommand({ lifecycleDeps: fakeLifecycleDeps(), clientFactory: () => client }));
+      await program.parseAsync(["node", "rig", "send", "exec-cos@eztrack", "hello"]);
+      expect(server.healthzHits).toBe(2);
+      expect(ownerChecks).toBe(3);
+      expect(server.sendHits).toBe(1);
+      expect(messages.join("\n")).toContain("Sent to exec-cos@eztrack");
+      expect(process.exitCode ?? 0).toBe(0);
+    } finally {
+      console.log = oldLog;
+      console.error = oldError;
+      process.exitCode = oldCode;
+      await server.close();
+    }
+  });
+
+  it.each(["exhausted", "unknown", "contradictory", "different-cause"])("handles %s send outcome safely", async (scenario) => {
+    stubSeatEnv();
+    const server = await startServer(() => {});
+    const oldLog = console.log;
+    const oldError = console.error;
+    const oldCode = process.exitCode;
+    const messages: string[] = [];
+    vi.stubEnv("OPENRIG_URL", server.url);
+    process.exitCode = undefined;
+    console.log = (...args: unknown[]) => messages.push(args.join(" "));
+    console.error = (...args: unknown[]) => messages.push(args.join(" "));
+    try {
+      const client = new DaemonClient(server.url);
+      const failure = new DaemonTimeoutError("test timeout", scenario === "different-cause" ? "OTHER_TIMEOUT" : "ERR_CREDENTIAL_OWNER_UNVERIFIED");
+      if (scenario !== "unknown") failure.provablyNotSent = true;
+      if (scenario === "unknown" || scenario === "contradictory") failure.writeOutcome = "unknown";
+      const post = vi.spyOn(client, "post").mockRejectedValue(failure);
+      const program = new Command();
+      program.addCommand(sendCommand({ lifecycleDeps: fakeLifecycleDeps(), clientFactory: () => client }));
+      await program.parseAsync(["node", "rig", "send", "exec-cos@eztrack", "hello"]);
+      expect(post).toHaveBeenCalledTimes(scenario === "exhausted" ? 3 : 1);
+      if (scenario === "exhausted") {
+        expect(post.mock.calls[0]?.[1]).toEqual(post.mock.calls[1]?.[1]);
+        expect(post.mock.calls[1]?.[1]).toEqual(post.mock.calls[2]?.[1]);
+        expect(messages.join("\n")).toContain("NOT SENT");
+        expect(messages.join("\n")).toContain("queue");
+        expect(process.exitCode).toBe(75);
+      } else {
+        expect(messages.join("\n")).toContain(scenario === "different-cause" ? "The message was not sent." : "Delivery UNCONFIRMED");
+        expect(process.exitCode).toBe(1);
+      }
+      expect(server.sendHits).toBe(0);
+    } finally {
+      console.log = oldLog;
+      console.error = oldError;
+      process.exitCode = oldCode;
+      await server.close();
+    }
+  });
+
   it("reclassifies no-matching-socket and inspection-timeout as a provably-not-sent DaemonTimeoutError when /healthz is unresponsive, while keeping ERR_CREDENTIAL_OWNER_UNVERIFIED when /healthz responds or on uid-mismatch", async () => {
     stubSeatEnv();
 
