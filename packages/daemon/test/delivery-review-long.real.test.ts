@@ -28,6 +28,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
 
     const sha = (text: string) => createHash("sha256").update(text).digest("hex");
     const context = (s: F, id: string) => s.log().filter((l) => l.startsWith(`context ${id} `));
+    /** The record lands 48-164 ms after an Enter-alone send at gate load (workspaces-1emw); this is far past that at any load scale. */
+    const ENTER_ALONE_RECORD_WAIT_MS = 10_000;
     const spoolFiles = (s: F) => (existsSync(join(s.gateDir, "spool")) ? readdirSync(join(s.gateDir, "spool")) : []);
 
     it("claude-code, decision 35: with no socket, before the inline wait it is not pasted, health names it at once, and the lane waits behind it", async () => {
@@ -198,7 +200,10 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
 
     it("staged with its Enter lost, it is finished with Enter alone", async () => {
       const s = fixture(["lose-enter"]); await s.launch();
-      daemon(s); await hopSaw(s, "booted");
+      // workspaces-1emw: the no-drop count assumes the pump makes no third attempt before the relay records the Enter-alone submit. A retry that
+      // outruns the record is by design (the gate drops the repeat) but logs a drop, so after attempt 2 the pump waits longer than any record takes.
+      daemon(s, "none", { DELIVERY_TIMING: JSON.stringify({ tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, ENTER_ALONE_RECORD_WAIT_MS, ENTER_ALONE_RECORD_WAIT_MS] }) });
+      await hopSaw(s, "booted");
       s.accept("long", "x".repeat(1500));
       await state(s, "long", "received", 30_000);
       // "received" is the relay's record, written before the relay fsyncs the directory and exits; the stub logs what its agent got only after that exit, 10 to 15 ms
