@@ -3,6 +3,7 @@ import { currentConversationOfRows, type SeatRow } from "../domain/seat-messagin
 import type { NodeId } from "../domain/node-id.js";
 import { occupantTenuresSchemaShape } from "./sqlite-session-records.js";
 import { resolveStoredSeatName, rigsHasArchivedAt } from "./sqlite-seat-name-resolver.js";
+import { storedInstantOf } from "../domain/time-values.js";
 
 const tenuresShape = new WeakMap<Database.Database, { exists: boolean; hasConversation: boolean }>();
 
@@ -28,9 +29,13 @@ function seatRowsByNodes(db: Database.Database, nodes: readonly NodeId[]): SeatR
 /** Resolve and read the selected seats in one snapshot. */
 export function seatRows(db: Database.Database, name: string): SeatRow[] {
   return db.transaction(() => {
-    const resolved = resolveStoredSeatName(db, name);
+    const resolved = resolveStoredSeatName(db, name, { includeUnreadableArchives: true });
     const nodes = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : resolved.nodeIds;
-    return seatRowsByNodes(db, nodes);
+    const rows = seatRowsByNodes(db, nodes);
+    if (rows.some(row => row.archivedAt !== null && (typeof row.archivedAt !== "string" || storedInstantOf(row.archivedAt) === null))) {
+      throw new Error("unreadable seat archive time");
+    }
+    return rows;
   })();
 }
 

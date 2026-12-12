@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { nodeId } from "../domain/node-id.js";
 import { resolveSeatName, type SeatNameCandidate, type SeatNameResolution } from "../domain/seat-name-resolution.js";
+import { storedInstantOf } from "../domain/time-values.js";
 
 const rigsArchivedAtCache = new WeakMap<Database.Database, boolean>();
 
@@ -15,7 +16,7 @@ export function rigsHasArchivedAt(db: Database.Database): boolean {
 }
 
 /** Read the candidate set in one statement on the caller's connection. */
-export function resolveStoredSeatName(db: Database.Database, name: string): SeatNameResolution {
+export function resolveStoredSeatName(db: Database.Database, name: string, options?: { includeUnreadableArchives?: boolean }): SeatNameResolution {
   const at = name.lastIndexOf("@");
   const rigName = at > 0 ? name.slice(at + 1) : null;
   const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('bindings', 'sessions')").all() as Array<{ name: string }>).map((row) => row.name));
@@ -36,5 +37,14 @@ export function resolveStoredSeatName(db: Database.Database, name: string): Seat
     nodeId: nodeId(row.nodeId), logicalId: row.logicalId, rigName: row.rigName,
     archived: row.archivedAt !== null, bound: row.bound, recordedNames: row.bound === null && row.exact ? [name] : [],
   }));
-  return resolveSeatName(name, candidates);
+  const resolved = resolveSeatName(name, candidates);
+  if (!options?.includeUnreadableArchives) return resolved;
+  const selected = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : [...resolved.nodeIds];
+  const unreadable = rows.flatMap((row, index) => {
+    if (row.archivedAt === null || (typeof row.archivedAt === "string" && storedInstantOf(row.archivedAt) !== null)) return [];
+    const candidate = candidates[index];
+    return candidate && resolveSeatName(name, [candidate]).kind !== "none" ? [candidate.nodeId] : [];
+  });
+  const combined = [...new Set([...selected, ...unreadable])];
+  return combined.length > 1 ? { kind: "ambiguous", nodeIds: combined } : resolved;
 }
