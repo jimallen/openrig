@@ -819,7 +819,7 @@ describe("rig seat status", () => {
     expect(result.exitCode).toBe(2); expect(rejected).toEqual([]);
   });
 
-  it("31qf.3 schedules handover at idle with rebuild as its source", async () => {
+  it("31qf.3 leaves the deferred source default to the daemon", async () => {
     const paths: string[] = [];
     const bodies: unknown[] = [];
     const deps = makeDeps({ status: 200, data: HANDOVER_RESULT }, paths, bodies);
@@ -827,7 +827,7 @@ describe("rig seat status", () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--when-idle", "--reason", "refresh", "--json"]);
     });
     expect(paths).toEqual(["/api/seat/handover/dev-impl%40seat-rig"]);
-    expect(bodies[0]).toMatchObject({ whenIdle: true, source: "rebuild", reason: "refresh" });
+    expect(bodies[0]).toMatchObject({ whenIdle: true, source: undefined, reason: "refresh" });
   });
 
   it("`rig seat handover` help describes the mutation and documents --dry-run for planning", () => {

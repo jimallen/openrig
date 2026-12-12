@@ -129,6 +129,22 @@ describe("SeatHandoverPlanner", () => {
     });
   });
 
+  it.each([undefined, null, "", "  ", "default", " default "])("deferred source %s defaults to rebuild", (source) => {
+    expect(parseHandoverSource(source, "deferred")).toMatchObject({ ok: true, source: { mode: "rebuild", raw: "rebuild" } });
+    expect(parseHandoverSource(source)).toMatchObject({ ok: true, source: { mode: "fresh" } });
+  });
+
+  it.each(["fresh", "rebuild", "fork:abc123"])("keeps explicit deferred source %s", (source) => {
+    expect(parseHandoverSource(source, "deferred")).toMatchObject({ ok: true, source: { raw: source } });
+  });
+
+  it("refuses discovered only for deferred handover and still rejects malformed sources", () => {
+    expect(parseHandoverSource("discovered:one", "deferred")).toMatchObject({ ok: false, code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover." });
+    expect(parseHandoverSource("discovered:one")).toMatchObject({ ok: true, source: { mode: "discovered", ref: "one" } });
+    expect(parseHandoverSource("discovered:", "deferred")).toMatchObject({ ok: false, code: "invalid_source" });
+    expect(parseHandoverSource("fork:", "deferred")).toMatchObject({ ok: false, code: "invalid_source" });
+  });
+
   it("requires a reason before planning", () => {
     seedSeat();
 
@@ -183,6 +199,8 @@ describe("SeatHandoverPlanner", () => {
     expect(response.status).toBe(202);
     const body = await response.json() as { renewal: { id: string; source: string; state: string } };
     expect(body.renewal).toMatchObject({ source: "rebuild", state: "pending" });
+    // The domain must choose the same deferred default the route records.
+    expect(parseHandoverSource(undefined, "deferred")).toMatchObject({ ok: true, source: { mode: body.renewal.source } });
     const shorter = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "shorter", withinMs: 1800000 }) });
     expect(shorter.status).toBe(202);
     const shorterBody = await shorter.json() as { renewal: { requestedAt: string; expiresAt: string } };
@@ -194,6 +212,33 @@ describe("SeatHandoverPlanner", () => {
     const cancel = await setup.app.request(`/api/seat/renewals/${body.renewal.id}/cancel`, { method: "POST" });
     expect(cancel.status).toBe(200);
     expect(store.list()[0]).toMatchObject({ state: "cancelled" });
+    expect(setup.sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
+  });
+
+  it.each([
+    [undefined, "rebuild"], ["", "rebuild"], [" default ", "rebuild"],
+    ["fresh", "fresh"], ["rebuild", "rebuild"], ["fork:example", "fork:example"],
+  ] as const)("processes deferred source %s with expected source %s without replacing the occupant", async (source, expected) => {
+    const store = new SqlitePendingRenewal(db);
+    const setup = createTestApp(db, { pendingRenewals: store });
+    const rig = setup.rigRepo.createRig("seat-rig");
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: "dev-impl@seat-rig" });
+    const response = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ whenIdle: true, reason: "refresh", source }),
+    });
+    if (source === "fork:example") {
+      // A nonexistent fork has no conversation to copy and is refused during dry-run preflight.
+      expect(response.status).toBe(400);
+      expect(store.list()).toEqual([]);
+    } else {
+      expect(response.status).toBe(202);
+      expect(await response.json()).toMatchObject({ renewal: { source: expected, state: "pending" } });
+      expect(store.list()[0]).toMatchObject({ source: expected });
+    }
     expect(setup.sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
   });
 
@@ -211,7 +256,7 @@ describe("SeatHandoverPlanner", () => {
     const { app } = createTestApp(db, { pendingRenewals: store });
     const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, source: "discovered:x", reason: "refresh" }) });
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ code: "invalid_source" });
+    expect(await res.json()).toMatchObject({ code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover.", guidance: "Use fresh, fork or rebuild when idle; plain handover --source discovered is unchanged." });
     expect(store.list()).toEqual([]);
   });
 

@@ -226,7 +226,7 @@ try {
     const started = activity.recordHookEvent({ nodeId: seeded.node.id, runtime: "codex", hookEvent: "UserPromptSubmit", generation });
     note({ kind: "renewal-started", ok: started.ok });
     const before = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
-    const request = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private renewal proof", source: "fresh", whenIdle: true, operator: "lead@lod-renewal" });
+    const request = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private renewal proof", ...(process.env.LOD_RENEWAL_DEFAULT === "1" ? {} : { source: "fresh" }), whenIdle: true, operator: "lead@lod-renewal" });
     await daemon.deps.pendingRenewalRunner!.tick();
     const working = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
     note({ kind: "renewal-working", request: request.status, unchanged: before.address === working.address, rows: daemon.deps.pendingRenewals!.list(seatName) });

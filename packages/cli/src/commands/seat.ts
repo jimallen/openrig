@@ -1800,7 +1800,7 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
   const client = deps.clientFactory(getDaemonUrl(daemon));
   const handoverRoute = `/api/seat/handover/${encodeURIComponent(seat)}`;
   const handoverBody = {
-    source: opts.whenIdle ? (!opts.source || opts.source === "default" ? "rebuild" : opts.source) : opts.source,
+    source: opts.source,
     ...(opts.whenIdle ? { whenIdle: true } : {}),
     ...(withinMs === undefined ? {} : { withinMs }),
     reason: opts.reason,

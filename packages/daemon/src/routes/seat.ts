@@ -369,11 +369,9 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     const maxWithinMs = 24 * 60 * 60 * 1000;
     const withinMs = body["withinMs"] ?? maxWithinMs;
     if (typeof withinMs !== "number" || !Number.isSafeInteger(withinMs) || withinMs <= 0 || withinMs > maxWithinMs) return c.json({ ok: false, code: "invalid_within", message: "The renewal lifetime must be positive and at most 24 hours." }, 400);
-    const requestedSource = typeof body["source"] === "string" ? body["source"].trim() : "";
-    const source = !requestedSource || requestedSource === "default" ? "rebuild" : requestedSource;
-    const parsed = parseHandoverSource(source);
+    const parsed = parseHandoverSource(typeof body["source"] === "string" ? body["source"] : null, "deferred");
     if (!parsed.ok) return c.json(parsed, 400);
-    if (parsed.source.mode === "discovered") return c.json({ ok: false, code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover.", guidance: "Use fresh, fork or rebuild when idle; plain handover --source discovered is unchanged." }, 400);
+    const source = parsed.source.raw;
     const plan = await service.handover({ seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null, source, operator: typeof body["operator"] === "string" ? body["operator"] : null, dryRun: true });
     if (!plan.ok) return c.json(plan, plan.code === "rig_archived" ? 409 : 400);
     if (!("plan" in plan) || !plan.plan.currentOccupant) return c.json({ ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." }, 409);

@@ -142,8 +142,10 @@ export const SEAT_HANDOVER_SOURCE_CAPABILITIES: Record<SeatHandoverSourceMode, {
   rebuild: { executes: true, contextCarrier: "durable artifact chain (authored recap / LEARNED / restore record) delivered as a priming packet; the executed set and its gaps are recorded" },
 };
 
-export function parseHandoverSource(source?: string | null): { ok: true; source: SeatHandoverSource } | { ok: false; code: "invalid_source"; message: string; guidance: string } {
-  const raw = source?.trim();
+export function parseHandoverSource(source?: string | null, timing: "immediate" | "deferred" = "immediate"): { ok: true; source: SeatHandoverSource } | { ok: false; code: "invalid_source"; message: string; guidance: string } {
+  const requested = source?.trim();
+  // Deferred renewal has its own documented default; immediate handovers keep fresh.
+  const raw = timing === "deferred" && (!requested || requested === "default") ? "rebuild" : requested;
   if (!raw || raw === "default" || raw === "fresh") {
     return {
       ok: true,
@@ -171,6 +173,7 @@ export function parseHandoverSource(source?: string | null): { ok: true; source:
   if (raw.startsWith("discovered:")) {
     const ref = raw.slice("discovered:".length).trim();
     if (ref) {
+      if (timing === "deferred") return { ok: false, code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover.", guidance: "Use fresh, fork or rebuild when idle; plain handover --source discovered is unchanged." };
       return {
         ok: true,
         source: { mode: "discovered", ref, raw, defaulted: false },

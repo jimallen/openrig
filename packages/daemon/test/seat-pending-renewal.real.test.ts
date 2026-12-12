@@ -16,4 +16,13 @@ describe.skipIf(!HC)("31qf.3 deferred renewal on a private daemon", () => {
     expect(eventsOf(result, "renewal-first-idle")[0]).toMatchObject({ unchanged: true, rows: [{ state: "pending" }] });
     expect(eventsOf(result, "renewal-after")[0], JSON.stringify(result.events)).toMatchObject({ replaced: true, once: true, rows: [{ state: "completed" }] });
   }, 120_000);
+
+  it("uses rebuild for an omitted source through the private daemon and completes only after idle", async () => {
+    const result = await runLifecycleOp(core, "renewal", { LOD_POLLS: "0", LOD_RENEWAL_DEFAULT: "1" });
+    expect(eventsOf(result, "child-error"), JSON.stringify(result.events)).toEqual([]);
+    expect(result.result).toMatchObject({ status: 202 });
+    expect(eventsOf(result, "renewal-working")[0]).toMatchObject({ unchanged: true, rows: [{ state: "pending", source: "rebuild" }] });
+    expect(eventsOf(result, "renewal-first-idle")[0]).toMatchObject({ unchanged: true, rows: [{ state: "pending" }] });
+    expect(eventsOf(result, "renewal-after")[0], JSON.stringify(result.events)).toMatchObject({ replaced: true, once: true, rows: [{ state: "completed", source: "rebuild" }] });
+  }, 120_000);
 });
