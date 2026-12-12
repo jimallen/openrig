@@ -11,7 +11,10 @@ import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
+import { decideInboxAbsorption } from "../src/domain/inbox-decisions.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("InboxHandler", () => {
@@ -151,5 +154,120 @@ describe("InboxHandler", () => {
     const pending = inbox.listPending("bob@rig");
     expect(pending).toHaveLength(1);
     expect(pending[0]!.body).toBe("1");
+  });
+});
+
+describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
+  const registeredFounder = {
+    ok: true as const,
+    entities: [{
+      entityId: "founder",
+      class: "human" as const,
+      displayName: "Founder",
+      address: "founder@external",
+      connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }],
+      prefs: { deliveryClass: "A" as const },
+    }],
+  };
+
+  let db: Database.Database;
+  let bus: EventBus;
+  let queueRepo: ComposedQueueRepository;
+  let inbox: InboxHandler;
+
+  beforeEach(() => {
+    db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = composeQueueRepository(db, bus, {
+      validateRig: (sessionRef) => sessionRef === "human@kernel" || sessionRef === "founder@external" || sessionRef === "slack:U012AB3CD@external",
+      loadHumanRegistry: () => registeredFounder,
+    });
+    inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
+  });
+
+  afterEach(() => db.close());
+
+  it.each(["human@kernel", "founder@external", "slack:U012AB3CD@external"])(
+    "supplies truthful summary and inbox evidence_ref when %s absorbs an inbox entry",
+    async (destination) => {
+      const entry = inbox.drop({
+        destinationSession: destination,
+        senderSession: "dev-impl@rig",
+        body: "First line of request\nsecond line with details",
+        urgency: "urgent",
+      });
+      const result = await inbox.absorb(entry.inboxId, destination);
+      const qitem = queueRepo.getById(result.qitemId)!;
+      expect(qitem.destinationSession).toBe(destination);
+      expect(qitem.summary).toBe("Inbox from dev-impl@rig: First line of request second line with details");
+      expect(qitem.evidenceRef).toBe(`inbox:${entry.inboxId}`);
+    },
+  );
+
+  it("bounds long bodies and falls back truthfully on whitespace-only bodies without fabricating a decision", async () => {
+    const longBody = `Review ${"x".repeat(200)}`;
+    const longEntry = inbox.drop({
+      destinationSession: "founder@external",
+      senderSession: "dev-impl@rig",
+      body: longBody,
+    });
+    const longAbsorbed = await inbox.absorb(longEntry.inboxId, "founder@external");
+    const longQitem = queueRepo.getById(longAbsorbed.qitemId)!;
+    expect(longQitem.summary).toMatch(/^Inbox from dev-impl@rig: Review x+…$/);
+    expect(longQitem.summary!.length).toBeLessThanOrEqual(140);
+    expect(longQitem.evidenceRef).toBe(`inbox:${longEntry.inboxId}`);
+
+    const blankEntry = inbox.drop({
+      destinationSession: "founder@external",
+      senderSession: "dev-impl@rig",
+      body: "   \n\t  ",
+    });
+    const blankAbsorbed = await inbox.absorb(blankEntry.inboxId, "founder@external");
+    const blankQitem = queueRepo.getById(blankAbsorbed.qitemId)!;
+    expect(blankQitem.summary).toBe(`Inbox from dev-impl@rig (${blankEntry.inboxId})`);
+    expect(blankQitem.evidenceRef).toBe(`inbox:${blankEntry.inboxId}`);
+  });
+
+  it("still refuses unregistered @external targets and rolls back the inbox entry to pending", async () => {
+    const entry = inbox.drop({
+      destinationSession: "unregistered@external",
+      senderSession: "dev-impl@rig",
+      body: "should refuse",
+    });
+    await expect(inbox.absorb(entry.inboxId, "unregistered@external")).rejects.toMatchObject({ code: "unknown_destination_rig" });
+    expect(inbox.getById(entry.inboxId)?.state).toBe("pending");
+    expect(inbox.getById(entry.inboxId)?.absorbedQitemId).toBeNull();
+  });
+
+  it("decideInboxAbsorption maps urgency and derives summary and evidenceRef purely in domain", () => {
+    const baseEntry = {
+      inboxId: "inbox-20261212200000-deadbeef",
+      destinationSession: "founder@external",
+      senderSession: "dev-impl@rig",
+      body: "Approve cutover",
+      tags: ["cutover"],
+      tsDropped: timeTextOf("2026-12-12T20:00:00.000Z"),
+      state: "pending" as const,
+      absorbedAt: null,
+      absorbedQitemId: null,
+      deniedAt: null,
+      deniedReason: null,
+      auditPointer: null,
+    };
+    const critical = decideInboxAbsorption({ inboxId: baseEntry.inboxId, receiverSession: "founder@external", entry: { ...baseEntry, urgency: "critical" } });
+    expect(critical).toMatchObject({
+      kind: "absorb",
+      queueItem: {
+        sourceSession: "dev-impl@rig",
+        destinationSession: "founder@external",
+        priority: "critical",
+        tags: ["cutover"],
+        summary: "Inbox from dev-impl@rig: Approve cutover",
+        evidenceRef: "inbox:inbox-20261212200000-deadbeef",
+      },
+    });
+    const routine = decideInboxAbsorption({ inboxId: baseEntry.inboxId, receiverSession: "founder@external", entry: { ...baseEntry, urgency: "low", tags: null } });
+    expect(routine).toMatchObject({ kind: "absorb", queueItem: { priority: "routine", tags: undefined } });
   });
 });

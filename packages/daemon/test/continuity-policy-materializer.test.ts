@@ -294,6 +294,74 @@ describe("continuity policy materializer (S20 P4)", () => {
     }
   });
 
+  it.each(["human@kernel", "founder@external", "slack:U012AB3CD@external"])(
+    "supplies truthful summary and watchdog job evidence_ref for %s cutover batons (workspaces-h5yos.4)",
+    async (destination) => {
+      const db = createDb();
+      try {
+        migrate(db, ALL_MIGRATIONS);
+        const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+          validateRig: () => true,
+        });
+        const action = {
+          type: "create-cutover-baton" as const,
+          jobId: "01M9WATCHDOGJOB00000000001",
+          occupantGeneration: "target-generation-9",
+          sourceSession: "target@rig",
+          destination,
+          body: "Cutover baton line 1\nline 2 details",
+        };
+
+        const first = await createContinuityCutoverBaton(action, queue);
+        const retry = await createContinuityCutoverBaton(action, queue);
+        expect(retry.qitemId).toBe(first.qitemId);
+
+        const row = queue.getById(first.qitemId)!;
+        expect(row.destinationSession).toBe(destination);
+        expect(row.summary).toBe("Continuity cutover for target@rig: Cutover baton line 1 line 2 details");
+        expect(row.evidenceRef).toBe("watchdog:01M9WATCHDOGJOB00000000001");
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  it("bounds long continuity baton summaries and falls back truthfully on whitespace-only bodies (workspaces-h5yos.4)", async () => {
+    const db = createDb();
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
+        validateRig: () => true,
+      });
+      const longBaton = await createContinuityCutoverBaton({
+        type: "create-cutover-baton",
+        jobId: "01M9WATCHDOGJOB00000000002",
+        occupantGeneration: "gen-long",
+        sourceSession: "target@rig",
+        destination: "founder@external",
+        body: `Cutover ${"y".repeat(200)}`,
+      }, queue);
+      const longRow = queue.getById(longBaton.qitemId)!;
+      expect(longRow.summary).toMatch(/^Continuity cutover for target@rig: Cutover y+…$/);
+      expect(longRow.summary!.length).toBeLessThanOrEqual(140);
+      expect(longRow.evidenceRef).toBe("watchdog:01M9WATCHDOGJOB00000000002");
+
+      const blankBaton = await createContinuityCutoverBaton({
+        type: "create-cutover-baton",
+        jobId: "01M9WATCHDOGJOB00000000003",
+        occupantGeneration: "gen-blank",
+        sourceSession: "target@rig",
+        destination: "founder@external",
+        body: "   \n\t  ",
+      }, queue);
+      const blankRow = queue.getById(blankBaton.qitemId)!;
+      expect(blankRow.summary).toBe("Continuity cutover for target@rig (watchdog 01M9WATCHDOGJOB00000000003)");
+      expect(blankRow.evidenceRef).toBe("watchdog:01M9WATCHDOGJOB00000000003");
+    } finally {
+      db.close();
+    }
+  });
+
   it("writes a saturation-honest managed width receipt on its S06 job and target generation", () => {
     const db = createDb();
     try {

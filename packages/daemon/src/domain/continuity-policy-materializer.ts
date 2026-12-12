@@ -99,6 +99,8 @@ export interface ContinuityQueueWriter {
     sourceSession: string;
     destinationSession: string;
     body: string;
+    summary?: string;
+    evidenceRef?: string;
     nudge?: boolean;
   }): Promise<{ qitemId: QitemId }>;
 }
@@ -352,6 +354,21 @@ function continuityBatonQitemId(action: ContinuityCutoverAction): QitemId {
   return mintQitemId(`qitem-continuity-${safe(action.jobId)}-${safe(action.occupantGeneration)}`);
 }
 
+const MAX_BATON_SUMMARY_LENGTH = 140;
+
+function continuityCutoverSummary(action: Pick<ContinuityCutoverAction, "jobId" | "sourceSession" | "body">): string {
+  const trimmed = action.body.replace(/\s+/g, " ").trim();
+  if (!trimmed) return `Continuity cutover for ${action.sourceSession} (watchdog ${action.jobId})`;
+  const prefix = `Continuity cutover for ${action.sourceSession}: `;
+  const budget = Math.max(16, MAX_BATON_SUMMARY_LENGTH - prefix.length);
+  const excerpt = trimmed.length <= budget ? trimmed : `${trimmed.slice(0, Math.max(1, budget - 1)).trimEnd()}…`;
+  return `${prefix}${excerpt}`;
+}
+
+function continuityCutoverEvidenceRef(action: Pick<ContinuityCutoverAction, "jobId">): string {
+  return `watchdog:${action.jobId.trim()}`;
+}
+
 /** Existing QueueRepository.create is the only custody writer; the deterministic id makes retry identity. */
 export async function createContinuityCutoverBaton(
   action: ContinuityCutoverAction,
@@ -362,6 +379,8 @@ export async function createContinuityCutoverBaton(
     sourceSession: action.sourceSession,
     destinationSession: action.destination,
     body: action.body,
+    summary: continuityCutoverSummary(action),
+    evidenceRef: continuityCutoverEvidenceRef(action),
     nudge: true,
   });
 }

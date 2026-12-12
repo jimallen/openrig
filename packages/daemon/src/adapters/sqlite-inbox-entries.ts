@@ -61,11 +61,20 @@ export class SqliteInboxEntries implements InboxEntries {
       const decision = decideInboxAbsorption({ inboxId, receiverSession, entry: this.getById(inboxId) });
       if (decision.kind === "refuse") throw new InboxHandlerError(decision.code, decision.message);
       if (decision.kind === "already_absorbed") return { entry: decision.entry, qitemId: decision.qitemId, events: [] as PersistedEvent[] };
-      const entry = decision.entry;
+      const { entry, queueItem } = decision;
       const claimed = this.db.prepare("UPDATE inbox_entries SET state = 'absorbed', absorbed_at = ? WHERE inbox_id = ? AND state = 'pending'").run(instantOf(new Date()), inboxId);
       if (claimed.changes !== 1) throw new InboxHandlerError("inbox_absorb_lost", `inbox ${inboxId} was no longer pending when absorb claimed it; nothing was created`);
-      const created = this.queueRepo.createWithinTransaction({ sourceSession: entry.senderSession, destinationSession: entry.destinationSession,
-        body: entry.body, tags: entry.tags ?? undefined, priority: entry.urgency === "critical" ? "critical" : entry.urgency === "urgent" ? "urgent" : "routine", nudge: false, identityProvenance });
+      const created = this.queueRepo.createWithinTransaction({
+        sourceSession: queueItem.sourceSession,
+        destinationSession: queueItem.destinationSession,
+        body: queueItem.body,
+        tags: queueItem.tags,
+        priority: queueItem.priority,
+        summary: queueItem.summary,
+        evidenceRef: queueItem.evidenceRef,
+        nudge: false,
+        identityProvenance,
+      });
       this.db.prepare("UPDATE inbox_entries SET absorbed_qitem_id = ? WHERE inbox_id = ?").run(created.qitemId, inboxId);
       const event = appendEventInTransaction(this.db, { type: "inbox.absorbed", inboxId, destinationSession: entry.destinationSession,
         senderSession: entry.senderSession, promotedQitemId: created.qitemId });

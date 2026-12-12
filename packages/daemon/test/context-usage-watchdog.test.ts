@@ -342,6 +342,54 @@ describe("context-usage-threshold watchdog", () => {
     expect((db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n).toBe(1);
   });
 
+  it("manual continuity_action to an admitted @external human records truthful summary and watchdog evidence_ref (workspaces-h5yos.4)", async () => {
+    migrate(db, ALL_MIGRATIONS);
+    writeFileSync(transcript, "1234567890");
+    const queue = composeQueueRepository(db, bus, {
+      validateRig: (sessionRef) => sessionRef === "founder@external",
+    });
+    const job = repo.register({
+      policy: "context-usage-threshold",
+      specYaml:
+        "target:\n  session: target@rig\n" +
+        "message: Context threshold crossed.\n" +
+        "context:\n" +
+        "  continuity_action:\n" +
+        "    type: create-cutover-baton\n" +
+        "    destination: founder@external\n" +
+        "    body: Manual continuity handoff for external operator.\n",
+      targetSession: "target@rig",
+      intervalSeconds: 60,
+      registeredBySession: "target@rig",
+      watchedFilePath: transcript,
+      thresholdBytes: 8,
+    });
+    const createdIds: Awaited<ReturnType<typeof createContinuityCutoverBaton>>["qitemId"][] = [];
+    const extEngine = new WatchdogPolicyEngine({
+      seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)),
+      policySources: nodePolicySources,
+      jobsRepo: repo,
+      historyLog: history,
+      eventBus: bus,
+      deliver: async (request) => {
+        if (request.continuityAction) {
+          const created = await createContinuityCutoverBaton(request.continuityAction, queue);
+          createdIds.push(created.qitemId);
+        }
+        return { status: "ok" as const, continuityActionCompleted: true };
+      },
+      resolveTargetGeneration: () => generation,
+    });
+
+    const evalRes = await extEngine.evaluate(job);
+    expect(evalRes.delivery).toMatchObject({ status: "ok", continuityActionCompleted: true });
+    expect(createdIds).toHaveLength(1);
+    const qitem = queue.getById(createdIds[0]!)!;
+    expect(qitem.destinationSession).toBe("founder@external");
+    expect(qitem.summary).toBe("Continuity cutover for target@rig: Manual continuity handoff for external operator.");
+    expect(qitem.evidenceRef).toBe(`watchdog:${job.jobId}`);
+  });
+
   it("rebinds a new occupant to its own transcript and preserves that receipt through restart", async () => {
     writeFileSync(transcript, "1234567890");
     const successorTranscript = join(tmp, "successor.jsonl");
