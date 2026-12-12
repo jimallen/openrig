@@ -12,7 +12,8 @@ import { type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { installTrustedScenario, prepareTrustedHermeticEnv } from "./helpers/trusted-scaffold.js";
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { identityOf } from "./helpers/orphan-reaper.js";
+import { identityOf, sameProcess, waitNotSame } from "./helpers/orphan-reaper.js";
+import { startHcSendBarrier } from "./helpers/hc-send-barrier.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -23,6 +24,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
   let core: HcScratch;
   let scaffold: HermeticScaffold;
   let daemon: ScenarioDaemon;
+  let barrier: Awaited<ReturnType<typeof startHcSendBarrier>>;
   const dbPath = () => join(scaffold.stateDir, "scenario.db");
   const rowOf = (id: string) => {
     const db = new Database(dbPath(), { readonly: true, fileMustExist: true });
@@ -34,8 +36,10 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
 
   beforeAll(async () => {
     core = startHcScratch();
+    const barrierPath = join(core.root, "barrier.sock");
+    barrier = await startHcSendBarrier(barrierPath, core.socketPath);
     scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color" } });
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: barrierPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin });
     mkdirSync(join(scaffold.root, "cwd"), { recursive: true });
     const up = await runRig(["up", installTrustedScenario(scaffold, join(library, "dev-pair-stub.yaml")), "--cwd", join(scaffold.root, "cwd"), "--json", "--yes"], daemon.readEnv, rigBin, 120_000);
@@ -46,35 +50,55 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     try {
       if (daemon) await runRig(["down", "dev-pair-stub", "--json", "--force"], daemon.readEnv, rigBin, 60_000).catch(() => undefined);
     } finally {
-      try { if (daemon) await daemon.stop(); else scaffold?.cleanup(); } finally { core?.cleanup(); }
+      try { if (daemon) await daemon.stop(); else scaffold?.cleanup(); } finally { try { await barrier?.close(); } finally { core?.cleanup(); } }
     }
   }, 90_000);
+
+  it("shows that seeing a row before a response does not hold the send open", async () => {
+    const id = `control-${randomUUID()}`;
+    barrier.arm(id);
+    let answered: string | null = null;
+    const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
+      method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
+      body: JSON.stringify({ session: TARGET, text: `control ${id}`, deliveryId: id }),
+    }).then(async (res) => { answered = `${res.status} ${await res.text()}`; });
+    await expect.poll(() => barrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
+    expect(rowOf(id)).toMatchObject({ delivery_state: "sending", message_state: "attempting" });
+    expect(answered).toBeNull();
+    barrier.release();
+    await send;
+    expect(answered).toMatch(/^200 /);
+  }, 120_000);
 
   it("keeps the in-flight row under its id and reconciles the uncertain attempt on restart", async () => {
     const id = `crash-${randomUUID()}`;
     const body = `row first ${id}`;
+    barrier.arm(id);
     const pid = (JSON.parse(readFileSync(join(scaffold.openrigHome, "daemon.json"), "utf8")) as { pid: number }).pid;
     const identity = identityOf(pid);
-    expect(identity, "the daemon's own pid").not.toBeNull();
+    if (!identity) throw new Error("the private daemon's process identity is unavailable");
 
-    // The core holds a send to a seat that starts no run for some seconds, and the stub seat reports no turn, so /send stays open.
+    // Hold the exact HC send at the private proxy; observing the row alone does not stop the send from completing before the kill.
     let answered: string | null = null;
     const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
       method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
       body: JSON.stringify({ session: TARGET, text: body, deliveryId: id }),
     }).then(async (res) => { answered = `${res.status} ${await res.text()}`; }, () => undefined);
 
-    await expect.poll(() => rowOf(id) !== undefined || answered !== null, { timeout: 30_000, interval: 5 }).toBe(true);
+    await expect.poll(() => barrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
+    const left = { outbox_id: id, destination_session: TARGET, body, delivery_state: "sending", message_state: "attempting", attempts: 1, ack_evidence: null };
+    expect(rowOf(id)).toMatchObject(left);
     expect(answered, "the send must still be in flight when the daemon dies").toBeNull();
     expect(identityOf(pid), "still the daemon we started").toEqual(identity);
     process.kill(pid, "SIGKILL");
+    await waitNotSame([identity], 10_000);
+    expect(sameProcess(identity), "the private daemon has exited").toBe(false);
     await send;
     expect(answered, "the daemon died before it answered").toBeNull();
 
-    const left = { outbox_id: id, destination_session: TARGET, body, delivery_state: "sending", message_state: "attempting", attempts: 1, ack_evidence: null };
     expect(rowOf(id)).toMatchObject(left);
 
     await daemon.restart();
-    expect(rowOf(id)).toMatchObject({ ...left, delivery_state: "indeterminate", message_state: null, ack_evidence: "crash_reconciled" });
+    await expect.poll(() => rowOf(id), { timeout: 30_000, interval: 50 }).toMatchObject({ ...left, delivery_state: "indeterminate", message_state: null, ack_evidence: "crash_reconciled" });
   }, 120_000);
 });
