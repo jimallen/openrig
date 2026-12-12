@@ -36,6 +36,7 @@ function terminal(capture?:ShadowCapture) {
       all:()=>{
         if(sql.includes("sqlite_master"))return [{name:"bindings"},{name:"sessions"}];
         if(sql.includes("table_info"))return [{name:"archived_at"},{name:"conversation_uuid"}];
+        if(sql.includes("SELECT archived_at AS archivedAt FROM rigs WHERE name = ?"))return [{archivedAt:null}];
         if(sql.includes("n.logical_id AS logicalId"))return [{nodeId:"node",logicalId:"seat",rigName:"rig",archivedAt:null,bound:"seat@rig",exact:1}];
         if(sql.includes("r.name AS rig"))return [{nodeId:"node",rig:"rig",archivedAt:null,occupant,conversation:occupant}];
         return [{pane,occupant}];
