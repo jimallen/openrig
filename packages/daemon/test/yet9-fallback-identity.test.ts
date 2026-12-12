@@ -14,6 +14,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createApp } from "../src/server.js";
 import { QUEUE_STATES } from "../src/domain/queue/queue-states.js";
+import { parseSeatCredentialEnforce } from "../src/domain/seat-identity/seat-acting-routes.js";
 import { createTestApp } from "./helpers/test-app.js";
 
 const THIS_HOST = "100.64.0.5";
@@ -88,6 +89,10 @@ describe("workspaces-yet9: fallback acts as a named seat", () => {
     expect(res.status).toBe(403);
     expect(await errorOf(res)).toBe("seat_credential_required");
     expect(w.row(qitemId)).toEqual({ dest: "worker@test", state: "in-progress" });
+  });
+
+  it("the daemon setting identity.seat_credential.enforce can name queue.fallback (it is an acting route, not an unknown id)", () => {
+    expect(parseSeatCredentialEnforce("queue.fallback")).toEqual({ routes: new Set(["queue.fallback"]), unknown: [] });
   });
 
   it("the identity is decided before the body is read: no identity and no destination is actor_required, not a destination error", async () => {
