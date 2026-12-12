@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A teardown keeps a Compose project its live successor generation still uses, and stops when it cannot tell (workspaces-43k2.4.4)
+
+- **Behaviour change (services teardown; Jim's decision, 2026-12-12).** `rig unarchive` can bring an older generation back beside its live successor on the same Compose project. Tearing that older generation down used to run `compose down` on the shared project, removing the successor's services. It now keeps the project when a same-name, unarchived generation that supersedes it still uses it. A generation supersedes the torn-down one when the torn-down one is archived, or when it was created later (by creation time, then insertion order). The newest live generation's teardown always runs, so a project is never left running with no owner to stop it. Two different-name rigs that set the same `services.project_name` are unchanged: each teardown takes the shared project down.
+- **Fails closed.** When the rig records needed for that decision cannot be read, the services teardown now returns `services_successor_unreadable` and runs no `compose down`; `rig down` reports it as a service teardown warning. Before, an unreadable archive state was treated as "no successor" and the project was torn down.
+
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.

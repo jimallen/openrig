@@ -1,3 +1,4 @@
+import { decideServicesProjectTeardown } from "../src/domain/services-project-successor.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -141,7 +142,8 @@ describe("RigRepository", () => {
     }
     expect(repo.archiveRig(predecessor.id)).toBe(true);
 
-    expect(repo.getLiveServicesSuccessor(predecessor.id, "shared-project")).toEqual({ id: live.id, name: "same-name" });
+    expect(decideServicesProjectTeardown(repo.readServicesProjectUsers(predecessor.id, "shared-project")))
+      .toEqual({ kind: "keep", successor: { id: live.id, name: "same-name" } });
   });
 
   it("deleteRig cascades — nodes and edges gone", () => {

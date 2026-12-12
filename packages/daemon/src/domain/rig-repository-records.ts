@@ -2,6 +2,7 @@ import type { RigRefLookup } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
 import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { RigServicesRecord } from "./rig-services-types.js";
+import type { ServicesProjectUsers } from "./services-project-successor.js";
 import type { Rig, Node, Edge, RigWithRelations } from "./types.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 import type { Snapshot } from "./snapshot-repository.js";
@@ -239,8 +240,10 @@ export interface RigRepositoryRecords {
   unarchiveRig(rigId: RigId): boolean;
   deleteRig(rigId: RigId): void;
   deleteNode(nodeId: NodeId): void;
-  /** A retained generation must not tear down a live generation's project. */
-  getLiveServicesSuccessor(rigId: RigId, projectName: string): { id: RigId; name: string } | null;
+  /** workspaces-43k2.4.4: the facts a services teardown decides on (services-project-successor.ts): the rig being torn down and every other
+   *  rig whose services record names `projectName`, each with its name, archive state and creation order; "unreadable" when they cannot
+   *  be read, never a guess. */
+  readServicesProjectUsers(rigId: RigId, projectName: string): ServicesProjectUsers;
   getServicesRecord(rigId: RigId): RigServicesRecord | null;
   updateServicesReceipt(rigId: RigId, latestReceiptJson: string | null): RigServicesRecord | null;
 }

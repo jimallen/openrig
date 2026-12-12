@@ -5,6 +5,7 @@ import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usabl
 import type { ResolvedSeatSpec, RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
 import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
 import type { RigServicesRecord } from "../domain/rig-services-types.js";
+import type { ServicesGeneration, ServicesProjectUsers } from "../domain/services-project-successor.js";
 import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations } from "../domain/types.js";
 import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
 import type { LogicalId } from "../domain/logical-id.js";
@@ -848,17 +849,25 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     this.db.prepare("DELETE FROM nodes WHERE id = ?").run(nodeId);
   }
 
-  /** A retained generation must not tear down a live generation's project. */
-  getLiveServicesSuccessor(rigId: RigId, projectName: string): { id: RigId; name: string } | null {
-    if (!this.hasRigColumn("archived_at")) return null;
-    return this.db.prepare(`
-      SELECT r.id, r.name FROM rig_services s JOIN rigs r ON r.id = s.rig_id
-      JOIN rigs predecessor ON predecessor.id = ?
-      WHERE s.project_name = ? AND r.id != predecessor.id
-        AND predecessor.archived_at IS NOT NULL AND r.archived_at IS NULL
-        AND r.name = predecessor.name
-      ORDER BY r.created_at DESC LIMIT 1
-    `).get(rigId, projectName) as { id: RigId; name: string } | undefined ?? null;
+  /** Facts only: the rig being torn down and the rigs whose services record names the project. Creation order is created_at, then
+   *  insertion (rowid), so two generations created in the same second still have an order. Any failure to read is "unreadable". */
+  readServicesProjectUsers(rigId: RigId, projectName: string): ServicesProjectUsers {
+    try {
+      if (!this.hasRigColumn("archived_at")) return { kind: "unreadable", reason: "the rigs table has no archived_at column" };
+      const rows = this.db.prepare(`
+        WITH ordered AS (
+          SELECT id, name, archived_at, ROW_NUMBER() OVER (ORDER BY created_at, rowid) AS creation_order FROM rigs
+        )
+        SELECT o.id, o.name, o.archived_at IS NOT NULL AS archived, o.creation_order FROM ordered o
+        WHERE o.id = ? OR o.id IN (SELECT rig_id FROM rig_services WHERE project_name = ?)
+      `).all(rigId, projectName) as Array<{ id: RigId; name: string; archived: number; creation_order: number }>;
+      const generations: ServicesGeneration[] = rows.map((row) => ({ id: row.id, name: row.name, archived: row.archived === 1, creationOrder: row.creation_order }));
+      const target = generations.find((generation) => generation.id === rigId);
+      if (!target) return { kind: "unreadable", reason: `no rig record for ${rigId}` };
+      return { kind: "read", target, others: generations.filter((generation) => generation.id !== rigId) };
+    } catch (err) {
+      return { kind: "unreadable", reason: err instanceof Error ? err.message : String(err) };
+    }
   }
 
   getServicesRecord(rigId: RigId): RigServicesRecord | null {

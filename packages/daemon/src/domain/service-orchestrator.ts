@@ -4,6 +4,7 @@ import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./rig-servi
 import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
 import type { RigId } from "./rig-id.js";
 import { instantOf } from "./time-values.js";
+import { decideServicesProjectTeardown } from "./services-project-successor.js";
 
 export type ServiceBootResult =
   | { ok: true; receipt: EnvReceipt; health: "healthy" | "degraded" }
@@ -144,9 +145,16 @@ export class ServiceOrchestrator {
     if (!record) {
       return { ok: true }; // No services — nothing to tear down
     }
-    const successor = this.rigRepo.getLiveServicesSuccessor(rigId, record.projectName);
-    if (successor) {
-      return { ok: true, kept: `kept project ${record.projectName}: still used by rig ${successor.name} (${successor.id})` };
+    const decision = decideServicesProjectTeardown(this.rigRepo.readServicesProjectUsers(rigId, record.projectName));
+    if (decision.kind === "unreadable") {
+      return {
+        ok: false,
+        code: "services_successor_unreadable",
+        error: `kept project ${record.projectName} running: could not read which rigs still use it (${decision.reason}); nothing was torn down`,
+      };
+    }
+    if (decision.kind === "keep") {
+      return { ok: true, kept: `kept project ${record.projectName}: still used by rig ${decision.successor.name} (${decision.successor.id})` };
     }
 
     const spec = this.parseSpec(record);

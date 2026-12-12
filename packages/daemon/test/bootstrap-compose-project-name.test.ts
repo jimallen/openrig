@@ -112,7 +112,10 @@ edges: []
     }
   });
 
-  it.each(["unrelated", "unarchived"])("tears down both live owners sharing an explicit project (%s)", async (scenario) => {
+  // workspaces-43k2.4.4 (Jim, 2026-12-12, option A): two different-name rigs sharing an explicit project are equal owners and each
+  // tears it down. An older generation unarchived beside its live successor is not: its teardown keeps the successor's project, and
+  // the newest generation's teardown takes it down.
+  it.each(["unrelated", "unarchived"])("a shared explicit project is torn down by each different-name owner, by the newest generation only (%s)", async (scenario) => {
     const db = createFullTestDb();
     try {
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
@@ -129,11 +132,20 @@ edges: []
           rigRoot: process.cwd(), composeFile: "compose.yaml", projectName: "shared", latestReceiptJson: "{}",
         });
       }
-      for (const rig of [first, second]) {
-        expect(await orchestrator.teardown(rig.id)).toEqual({ ok: true });
-        expect(rigRepo.getServicesRecord(rig.id)!.latestReceiptJson).toBeNull();
+      if (scenario === "unarchived") {
+        expect(await orchestrator.teardown(first.id)).toEqual({ ok: true, kept: `kept project shared: still used by rig first (${second.id})` });
+        expect(rigRepo.getServicesRecord(first.id)!.latestReceiptJson).toBe("{}");
+        expect(commands).toEqual([]);
+        expect(await orchestrator.teardown(second.id)).toEqual({ ok: true });
+        expect(rigRepo.getServicesRecord(second.id)!.latestReceiptJson).toBeNull();
+        expect(commands).toHaveLength(1);
+      } else {
+        for (const rig of [first, second]) {
+          expect(await orchestrator.teardown(rig.id)).toEqual({ ok: true });
+          expect(rigRepo.getServicesRecord(rig.id)!.latestReceiptJson).toBeNull();
+        }
+        expect(commands).toHaveLength(2);
       }
-      expect(commands).toHaveLength(2);
       expect(commands.every(cmd => cmd.includes("-p 'shared'") && cmd.includes("down"))).toBe(true);
     } finally { db.close(); }
   });

@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 import { deriveComposeProjectName } from "./compose-project-name.js";
 import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { RigServicesRecord } from "./rig-services-types.js";
+import type { ServicesProjectUsers } from "./services-project-successor.js";
 import type { Rig, Node, Edge, RigWithRelations } from "./types.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 import type { ResolvedSeatSpec, RigRepositoryRecords } from "./rig-repository-records.js";
@@ -628,9 +629,9 @@ export class RigRepository {
     return stored;
   }
 
-  /** A retained generation must not tear down a live generation's project. */
-  getLiveServicesSuccessor(rigId: RigId, projectName: string): { id: RigId; name: string } | null {
-    return this.records.getLiveServicesSuccessor(rigId, projectName);
+  /** The facts a services teardown decides on; the decision is decideServicesProjectTeardown (services-project-successor.ts). */
+  readServicesProjectUsers(rigId: RigId, projectName: string): ServicesProjectUsers {
+    return this.records.readServicesProjectUsers(rigId, projectName);
   }
 
   getServicesRecord(rigId: RigId): RigServicesRecord | null {
