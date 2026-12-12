@@ -1,14 +1,15 @@
 import { formatHeldAge } from "./seat-messaging/held-messages.js";
 import { shellWord } from "./active-occupant.js";
 import { PROVIDER_REJECTED_REASON, providerRejectedText } from "./model-error-loop-rule.js";
+import type { ModelErrorLoopFlag } from "./model-error-loop-state.js";
 
 // OF-286 — a Pi or OMP seat looping on model errors, as the rest of the daemon reads it. The runner decides (adapters/pi-model-error-loop.ts: 3
 // failed model requests within 15 minutes, or 2 turns in a row that end on a model error, kept when the runtime gives up, cleared by a turn that completes with no model error) and publishes
 // the flag in its sidecar; this is the one reading of that flag for `rig ps`, `rig health` and the notice to the Chief of Staff. It decides
 // nothing and gates nothing: a looping seat is still working through its retries, so activity, readiness and send gating are unchanged.
 
-/** The flag as the runner publishes it (PiModelErrorLoop in adapters/pi-runner-protocol.ts), restated because a domain file does not import an adapter. */
-export interface PublishedModelErrorLoop { count: number; total: number; since: string; lastAt: string; lastError: string; gaveUpAt?: string; reason?: "provider-rejected" }
+/** The flag as the runner publishes it: the domain's one definition (model-error-loop-state.ts), which the runner's sidecar type also names. */
+export type PublishedModelErrorLoop = ModelErrorLoopFlag;
 
 /** The flag as the node inventory serves it: the published fields and the one human line. */
 export interface SeatModelErrorLoop extends PublishedModelErrorLoop {

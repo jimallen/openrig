@@ -25,6 +25,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Behaviour is unchanged: any stored revocation time, even one no reading parses, keeps a credential revoked, and only a reason of exactly `respawn` is re-recorded by a later operator revocation or rig archive, or restored by a give-back.
 - A record carrying a revocation reason but no revocation time (a damaged pair) is now revoked under that reason: it no longer resolves as the seat, `liveIds` and `hasLive` leave it out, and a give-back never restores it (verify-sec review). Before, only the missing time was read, so such a record stayed live.
 
+### The Pi model-error-loop state machine is a domain object (workspaces-43k2.4.8)
+
+- The OF-286 state machine (per-turn errors and answers, the run of failed turns, the 15-minute window, giving up, the provider-rejected reason, and clearing) moved verbatim from `adapters/pi-model-error-loop.ts` into `domain/model-error-loop-state.ts` (`ModelErrorLoopState`, with a clock port). The adapter reads the runtime's events and feeds what they observed.
+- The flag's shape has one definition (`ModelErrorLoopFlag`); `PiModelErrorLoop` and `PublishedModelErrorLoop` name it. Behaviour is unchanged, including for a clock that runs backwards or gives an unreadable time.
+
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.

@@ -17,6 +17,7 @@
 //   ONLY runner-authored surfaces — never Pi TUI heuristics (BR-1).
 
 import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS } from "../domain/model-error-loop-rule.js";
+import type { ModelErrorLoopFlag } from "../domain/model-error-loop-state.js";
 import nodePath from "node:path";
 import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
 import { shellQuote } from "./shell-quote.js";
@@ -124,10 +125,10 @@ export interface PiRunnerState {
 /** OF-286: a flagged seat. `count` is the failed requests inside the window at `lastAt`; `total` the failed requests since the flag
  *  was raised (`since` = the first failure of that window); `lastError` the latest error text (one line, bounded); `gaveUpAt` is when
  *  the runtime ended a turn on a model error after the flag (its retries ran out), dropped by the next failure. */
-export interface PiModelErrorLoop { count: number; total: number; since: string; lastAt: string; lastError: string; gaveUpAt?: string;
-  /** "provider-rejected" (PROVIDER_REJECTED_REASON) when the latest turn that gave up ended on a non-retryable 4xx: the provider refuses this
-   *  conversation's history and only a fresh relaunch clears it. Absent otherwise, and from an older runner. */
-  reason?: "provider-rejected" }
+export type PiModelErrorLoop = ModelErrorLoopFlag;
+// `reason` is "provider-rejected" (PROVIDER_REJECTED_REASON) when the latest turn that gave up ended on a non-retryable 4xx: the provider
+// refuses this conversation's history and only a fresh relaunch clears it. Absent otherwise, and from an older runner. The flag's shape and
+// the state machine that sets it are the domain's (domain/model-error-loop-state.ts, workspaces-43k2.4.8).
 
 /** OF-286: N failed model requests within the window flag a seat (the numbers and their measurement: domain/model-error-loop-rule.ts). */
 export const PI_MODEL_ERROR_LOOP_THRESHOLD: typeof MODEL_ERROR_LOOP_THRESHOLD = MODEL_ERROR_LOOP_THRESHOLD;

@@ -13,10 +13,11 @@
 // agent_start; the last agent_end has no willRetry and is followed by agent_settled. OMP 18.18.6: message_end(error) (sometimes only turn_end) ->
 // auto_retry_start -> agent_end{isTerminal:false} -> continuation; its last agent_end is isTerminal:true. Counting the failed message makes the
 // rule independent of auto_retry_start, and `isFinalAgentEnd` is the one definition of "the run is over" for both runtimes.
+// workspaces-43k2.4.8: the state machine that applies the rule is the domain's (domain/model-error-loop-state.ts); this file reads the events.
 import { stripVTControlCharacters } from "node:util";
 import type { RunnerRuntime, PiModelErrorLoop } from "./pi-runner-protocol.js";
-import { PI_MODEL_ERROR_LOOP_THRESHOLD, PI_MODEL_ERROR_LOOP_WINDOW_MS } from "./pi-runner-protocol.js";
-import { MODEL_ERROR_FAILED_TURNS_THRESHOLD, PROVIDER_REJECTED_REASON, classifyPiAssistantMessage, isProviderRejection } from "../domain/model-error-loop-rule.js";
+import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
+import { ModelErrorLoopState } from "../domain/model-error-loop-state.js";
 
 /** Pi marks a non-final agent_end with willRetry:true (its retry's own agent_start/agent_end follow). */
 export function isFinalAgentEnd(event: PiModelEventRecord, runtime: RunnerRuntime = "pi"): boolean {
@@ -24,7 +25,6 @@ export function isFinalAgentEnd(event: PiModelEventRecord, runtime: RunnerRuntim
 }
 
 const MAX_ERROR_TEXT = 200;
-const MAX_REMEMBERED_FAILURES = 64;
 
 function errorText(candidates: unknown[]): string {
   const text = candidates.map((c) => typeof c === "string"
@@ -33,36 +33,25 @@ function errorText(candidates: unknown[]): string {
   return (text ?? "unknown error").slice(0, MAX_ERROR_TEXT);
 }
 
+/** Reads a Pi or OMP runtime's events and feeds what they observe to the domain's state machine (domain/model-error-loop-state.ts), with the
+ *  runner's clock; it decides nothing itself (workspaces-43k2.4.8). */
 export class ModelErrorLoopTracker {
   private readonly runtime: RunnerRuntime;
-  private readonly now: () => string;
-  private failures: number[] = [];
-  private loop: PiModelErrorLoop | null = null;
-  private turnOpen = false;
-  private turnErrors = 0;
-  /** Assistant messages of the turn that ended in an answer (not an error, not an abort). */
-  private turnAnswers = 0;
-  /** The latest assistant message of the run ended in an error (nothing answered since). */
-  private lastWasError = false;
-  /** Turns in a row that ended on a model error, the failed requests since the first of them, and the latest failure. */
-  private failedTurns = 0;
-  private runFailures = 0;
-  private runSince: string | null = null;
-  private lastFailure: { at: string; error: string } | null = null;
+  private readonly state: ModelErrorLoopState;
 
   constructor(runtime: RunnerRuntime, now: () => string) {
     this.runtime = runtime;
-    this.now = now;
+    this.state = new ModelErrorLoopState({ now });
   }
 
-  get current(): PiModelErrorLoop | null { return this.loop; }
+  get current(): PiModelErrorLoop | null { return this.state.current; }
 
   /** Feed one runtime event. Returns true when the published flag changed (the runner then rewrites its sidecar). */
   observe(event: PiModelEventRecord): boolean {
     const type = event.type;
     const message = event.message as PiModelEventRecord | undefined;
     if (type === "agent_start" || type === "turn_start") {
-      this.openTurn();
+      this.state.turnStarted();
       return false;
     }
     if (type === "message_start" && message?.role === "assistant") { return false; }
@@ -73,90 +62,11 @@ export class ModelErrorLoopTracker {
         content: message.content,
         errorText: candidateError,
       });
-      if (outcome !== "error" && outcome !== "refusal") {
-        this.lastWasError = false;
-        this.openTurn();
-        if (outcome === "answer") this.turnAnswers++;
-        return false;
-      }
-      return this.fail(candidateError);
+      return this.state.assistantMessageEnded(outcome, candidateError);
     }
-    if (isFinalAgentEnd(event, this.runtime)) return this.endTurn(true);
-    if (type === "agent_settled" && this.turnOpen) return this.endTurn(false);
+    if (isFinalAgentEnd(event, this.runtime)) return this.state.runEnded();
+    if (type === "agent_settled") return this.state.runSettled();
     return false;
-  }
-
-  private openTurn(): void {
-    if (this.turnOpen) return;
-    this.turnOpen = true;
-    this.turnErrors = 0;
-    this.turnAnswers = 0;
-  }
-
-  private fail(lastError: string): boolean {
-    this.openTurn();
-    this.turnErrors++;
-    this.lastWasError = true;
-    const nowIso = this.now();
-    const nowMs = Date.parse(nowIso);
-    this.runFailures++;
-    this.runSince ??= nowIso;
-    this.lastFailure = { at: nowIso, error: lastError };
-    this.failures =[...this.failures.filter((t) => nowMs - t < PI_MODEL_ERROR_LOOP_WINDOW_MS), nowMs].slice(-MAX_REMEMBERED_FAILURES);
-    if (this.loop) {
-      const rest = { ...this.loop };
-      delete rest.gaveUpAt;
-      this.loop = { ...rest, count: this.failures.length, total: this.loop.total + 1, lastAt: nowIso, lastError };
-      return true;
-    }
-    if (this.failures.length < PI_MODEL_ERROR_LOOP_THRESHOLD) return false;
-    this.loop = { count: this.failures.length, total: this.failures.length, since: new Date(this.failures[0]!).toISOString(), lastAt: nowIso, lastError };
-    return true;
-  }
-
-  private endTurn(final: boolean): boolean {
-    const clean = this.turnErrors === 0 && this.turnAnswers > 0;
-    const gaveUp = final && this.lastWasError;
-    const hadErrors = this.turnErrors > 0;
-    this.turnOpen = false;
-    if (gaveUp && hadErrors) this.failedTurns++;
-    else if (!this.lastWasError && this.turnAnswers > 0) this.resetRun(); // the turn ended on an answer
-    // The turn ended on the provider refusing the request (a non-retryable 4xx): the next prompt sends the same history and fails the same way.
-    const rejected = gaveUp && hadErrors && this.lastFailure !== null && isProviderRejection(this.lastFailure.error);
-    if (!this.loop) return this.raiseForFailedTurns(rejected);
-    if (clean) {
-      this.loop = null;
-      this.failures = []; // the run of failed turns was reset above: a clean turn ended on an answer
-      return true;
-    }
-    if (gaveUp) {
-      // The reason follows the turn that gave up last: a refusal sets it, a give-up on any other error drops it.
-      const rest = { ...this.loop };
-      delete rest.reason;
-      const next: PiModelErrorLoop = { ...rest, gaveUpAt: this.loop.gaveUpAt ?? this.now(), ...(rejected ? { reason: PROVIDER_REJECTED_REASON } : {}) };
-      if (next.gaveUpAt === this.loop.gaveUpAt && next.reason === this.loop.reason) return false;
-      this.loop = next;
-      return true;
-    }
-    return false;
-  }
-
-  private resetRun(): void {
-    this.failedTurns = 0;
-    this.runFailures = 0;
-    this.runSince = null;
-  }
-
-  /** T turns in a row ended on a model error, or one ended on a provider refusal (`rejected`): the flag goes up already given up (the seat is
-   *  idle with its task undone). */
-  private raiseForFailedTurns(rejected: boolean): boolean {
-    if ((!rejected && this.failedTurns < MODEL_ERROR_FAILED_TURNS_THRESHOLD) || !this.lastFailure || !this.runSince) return false;
-    const nowIso = this.now();
-    const nowMs = Date.parse(nowIso);
-    this.failures = this.failures.filter((t) => nowMs - t < PI_MODEL_ERROR_LOOP_WINDOW_MS);
-    this.loop = { count: Math.max(1, this.failures.length), total: this.runFailures, since: this.runSince, lastAt: this.lastFailure.at,
-      lastError: this.lastFailure.error, gaveUpAt: nowIso, ...(rejected ? { reason: PROVIDER_REJECTED_REASON } : {}) };
-    return true;
   }
 }
 
