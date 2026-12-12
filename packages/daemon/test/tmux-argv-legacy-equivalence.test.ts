@@ -121,6 +121,7 @@ async function driveEveryMethod(): Promise<RunCall[]> {
   await a.sendText(SESSION, "hello");
   await a.sendText(SESSION, "1", undefined, { bracketed: false });
   await a.sendShellCommand(SESSION, "echo 'hi there'", undefined, { sourceInPane: true });
+  await a.sendShellCommand(SESSION, "echo current launch", undefined, { asTerminalProgram: true });
   await a.sendKeys(SESSION, ["Enter; rm -rf /", "C-c"]);
   await a.setWindowOption(SESSION, "@openrig x", "a b'c");
   await a.resizeWindow(SESSION, 120, 40);

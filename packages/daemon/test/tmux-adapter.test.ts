@@ -1298,6 +1298,7 @@ describe("TmuxAdapter", () => {
         "tmux set-environment -t %3 -r HC_TERMINAL_SOCKET",
         "tmux set-environment -t %3 -r CLAUDE_EFFORT",
         "tmux respawn-pane -t '%3' -e 'OPENRIG_NODE_ID=n' 'codex'",
+        "tmux display-message -p -t '%3' '#{session_name}'",
       ]);
     });
 
@@ -1433,6 +1434,7 @@ describe("TmuxAdapter", () => {
       expect(exec.mock.calls.map((c) => c[0]).slice(1)).toEqual([
         "tmux set-environment -t %3 -u CLAUDE_CONFIG_DIR",
         "tmux respawn-pane -t '%3' -e 'OPENRIG_NODE_ID=n' 'sh'",
+        "tmux display-message -p -t '%3' '#{session_name}'",
       ]);
       const kept = execWithGlobal("PATH=/usr/bin\n");
       await new TmuxAdapter(kept).respawnPane("%3", "sh", { env: { CLAUDE_CONFIG_DIR: "/h/cel" }, unsetEnv: ["CLAUDE_CONFIG_DIR"] });
@@ -1446,7 +1448,8 @@ describe("TmuxAdapter", () => {
       });
       const result = await new TmuxAdapter(exec).respawnPane("%3", "codex");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("unsupported")] });
-      expect(exec.mock.calls.at(-1)![0]).toBe("tmux respawn-pane -t '%3' 'codex'");
+      expect(exec.mock.calls.at(-2)![0]).toBe("tmux respawn-pane -t '%3' 'codex'");
+      expect(exec.mock.calls.at(-1)![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     // #771 review: the cleanup fails open. A tmux error there leaves a launch that works today
@@ -1470,7 +1473,8 @@ describe("TmuxAdapter", () => {
       });
       const result = await new TmuxAdapter(exec).respawnPane("%3", "codex");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("set-environment refused")] });
-      expect(exec.mock.calls.at(-1)![0]).toBe("tmux respawn-pane -t '%3' 'codex'");
+      expect(exec.mock.calls.at(-2)![0]).toBe("tmux respawn-pane -t '%3' 'codex'");
+      expect(exec.mock.calls.at(-1)![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
   });
 
@@ -1484,9 +1488,10 @@ describe("TmuxAdapter", () => {
 
       await adapter.respawnPane("%3", "openrig-agent --resume tok");
 
-      expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(2);
+      expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(3);
       expect(exec.mock.calls[1]![0]).toBe("tmux respawn-pane -t '%3' 'openrig-agent --resume tok'");
       expect(exec.mock.calls[1]![0]).not.toContain(" -k"); // -k clears scrollback — never used
+      expect(exec.mock.calls[2]![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     it("with env + cwd injects -c and -e flags (successor self-identifies in the reused pane), command stays last", async () => {
@@ -1498,10 +1503,11 @@ describe("TmuxAdapter", () => {
         env: { OPENRIG_NODE_ID: "node123", OPENRIG_SESSION_NAME: "dev-impl@rig" },
       });
 
-      expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(2);
+      expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(3);
       expect(exec.mock.calls[1]![0]).toBe(
         "tmux respawn-pane -t '%3' -c '/w' -e 'OPENRIG_NODE_ID=node123' -e 'OPENRIG_SESSION_NAME=dev-impl@rig' 'openrig-agent --resume tok'",
       );
+      expect(exec.mock.calls[2]![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     it("with NO command re-runs the pane's default login shell (omits the trailing command arg)", async () => {
@@ -1513,10 +1519,19 @@ describe("TmuxAdapter", () => {
         env: { OPENRIG_SESSION_NAME: "dev-impl@rig" },
       });
 
-      expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(2);
+      expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(3);
       expect(exec.mock.calls[1]![0]).toBe(
         "tmux respawn-pane -t '%3' -c '/w' -e 'OPENRIG_SESSION_NAME=dev-impl@rig'",
       );
+      expect(exec.mock.calls[2]![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
+    });
+
+    it("binds a direct respawn's screen-only evidence to its recovered session name", async () => {
+      const exec = vi.fn<ExecFn>((cmd) => Promise.resolve(cmd.includes("#{session_name}") ? "dev-impl@rig\n" : ""));
+      const adapter = new TmuxAdapter(exec);
+      expect(await adapter.respawnPane("%3", "codex")).toMatchObject({ ok: true });
+      expect(adapter.launchScreenOnly("%3")).toBe(true);
+      expect(adapter.launchScreenOnly("dev-impl@rig")).toBe(true);
     });
 
     it("classifies a write error (no server) as a failure", async () => {

@@ -11,7 +11,6 @@ import { defaultTmuxFileOps } from "../src/adapters/tmux.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
-import { shellQuote } from "../src/adapters/shell-quote.js";
 import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { buildPiRunnerCommand, piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
@@ -146,14 +145,12 @@ setInterval(() => {}, 1000);
         sessionFile: string;
       };
       if (routing && longTmp) {
-        expect(send).toHaveBeenCalledTimes(2);
+        // A short private staging path keeps the routed launch intact even when TMPDIR is deep.
+        expect(send).toHaveBeenCalledTimes(1);
         expect(Buffer.byteLength(send.mock.calls[0]![1])).toBeGreaterThanOrEqual(1024);
-        expect(await send.mock.results[0]!.value).toMatchObject({ ok: false, code: "launch_path_too_long" });
-        // workspaces-f286: the retry carries the git hook override alone in front of the bare command (spelled out, not imported).
-        expect(send.mock.calls[1]![1]).toBe(`/usr/bin/env ${shellQuote("GIT_CONFIG_COUNT=1")} ${shellQuote("GIT_CONFIG_KEY_0=core.hooksPath")} ${shellQuote("GIT_CONFIG_VALUE_0=/dev/null")} ${expected}`);
-        // That fallback launches; routing correction is best-effort here.
-        expect(received.route).toMatchObject({ body: { instance: "wrong-cli" }, home: "/wrong", node: "wrong" });
-      } else if (routing) {
+        expect(await send.mock.results[0]!.value).toMatchObject({ ok: true });
+      }
+      if (routing) {
         expect(received.route).toMatchObject({ body: { instance: "intended", node: "fixture-node" },
           home: sessionEnv.OPENRIG_HOME, node: "fixture-node", runtime: "pi", HOME: temp,
           generation: launchMode === "resume" ? "existing-generation" : "reserved-generation",

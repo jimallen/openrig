@@ -56,7 +56,8 @@ describe("tmux argv exec path", () => {
     const seen: string[][] = [];
     const { adapter } = argvAdapter(seen);
     await adapter.respawnPane("%1", "codex resume 'tok en'", { cwd: "/w", env: { HOME: "b c" } });
-    expect(seen).toEqual([["tmux", "show-environment", "-g"], ["tmux", "respawn-pane", "-t", "%1", "-c", "/w", "-e", "HOME=b c", "codex resume 'tok en'"]]);
+    expect(seen).toEqual([["tmux", "show-environment", "-g"], ["tmux", "respawn-pane", "-t", "%1", "-c", "/w", "-e", "HOME=b c", "codex resume 'tok en'"],
+      ["tmux", "display-message", "-p", "-t", "%1", "#{session_name}"]]);
   });
 
   it("capture and display probes build atomic argv (no shell join artifacts)", async () => {

@@ -614,6 +614,23 @@ describe("HcInput.sendShellCommand", () => {
       }
     });
 
+    it("uses a short private script path when TMPDIR is too deep, retaining the launch boundary", async () => {
+      const short = "/tmp/openrig-short-launch.sh";
+      const f = files();
+      f.ops.tmpName = () => `/tmp/${"d".repeat(600)}`;
+      f.ops.shortTmpName = () => short;
+      const { client, calls } = fakeClient({ "terminal.send": { turn: 0 } });
+      const input = new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops });
+      expect(await input.sendShellCommand(SEAT, "node runner --x", undefined,
+        { stageIfLong: true, execInScript: true, asTerminalProgram: true })).toEqual({ ok: true });
+      expect(typed(calls.at(-1)!.params.text)).toBe(`exec /bin/sh ${short}`);
+      expect(f.written).toEqual([{ path: short,
+        content: `printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1049l\\033[H\\033[2J%s\\n' '${terminalLaunchMarker(short)}'\n/bin/rm -f -- '${short}'\nexec node runner --x\n`,
+        mode: 0o600, flag: "wx" }]);
+      expect(input.launchAnchor(SEAT)).toBe(short);
+      expect(input.launchMarker(SEAT)).toBe(terminalLaunchMarker(short));
+    });
+
     it("is the same call without the option: a launch that does not say it is the terminal's program is typed as before", async () => {
       const f = files();
       const { client, calls } = fakeClient({ "terminal.send": { turn: 0 } });

@@ -249,6 +249,19 @@ describe("shell launch transport", () => {
     expect(f.commands).toEqual([]);
   });
 
+  it("uses a short private script path when TMPDIR is too deep, retaining the launch boundary", async () => {
+    const f = fixture(undefined, "/tmp/" + "a".repeat(512));
+    const short = "/tmp/openrig-short-launch.sh";
+    f.fileOps.shortTmpName = () => short;
+    expect(await f.adapter.sendShellCommand("pane", "pi --continue", undefined,
+      { stageIfLong: true, execInScript: true, asTerminalProgram: true })).toEqual({ ok: true });
+    expect(f.files.get(short)).toContain(`'${terminalLaunchMarker(short)}'`);
+    expect(f.files.get(short)).toContain("exec pi --continue\n");
+    expect(f.adapter.launchAnchor("pane")).toBe(short);
+    expect(f.adapter.launchMarker("pane")).toBe(terminalLaunchMarker(short));
+    expect(f.writeFile.mock.calls[0]![2]).toEqual({ mode: 0o600, flag: "wx" });
+  });
+
   it.each([513, 1023])("falls back to direct Pi input for a %i-byte command under a long TMPDIR", async bytes => {
     const f = fixture(undefined, "/tmp/" + "a".repeat(512));
     const command = "é".repeat((bytes - 1) / 2) + "x";

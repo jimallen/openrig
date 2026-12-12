@@ -238,6 +238,11 @@ export class HcInput {
       let path: string | undefined = typedDirect ? undefined : this.fileOps.tmpName();
       // workspaces-sgoa: typedShellLine leads with a space, which a startup still reading the terminal eats instead of the `.`.
       let invocation = typedShellLine(path ? `${sourceInPane ? "." : asProgram ? "exec /bin/sh" : "/bin/sh"} ${typedPathArg(path)}` : typedCommand);
+      if (path && Buffer.byteLength(invocation, "utf8") > MAX_TYPED_BYTES && this.fileOps.shortTmpName) {
+        const shortPath = this.fileOps.shortTmpName();
+        const shortInvocation = typedShellLine(`${sourceInPane ? "." : asProgram ? "exec /bin/sh" : "/bin/sh"} ${typedPathArg(shortPath)}`);
+        if (Buffer.byteLength(shortInvocation, "utf8") <= MAX_TYPED_BYTES) { path = shortPath; invocation = shortInvocation; }
+      }
       if (Buffer.byteLength(invocation, "utf8") > MAX_TYPED_BYTES) {
         if (options.stageIfLong && !asProgram && typedAsIs && commandBytes < 1024 && !CONTROL_CHARACTER.test(command)) {
           path = undefined;

@@ -61,6 +61,8 @@ export interface TmuxFileOps {
   unlink(path: string): Promise<void>;
   /** Unique temp-file path per call - parallel `rig up` stands up many seats. */
   tmpName(): string;
+  /** Private fallback in a short host directory when TMPDIR makes the typed launch path too long. */
+  shortTmpName?(): string;
   /** Unique tmux buffer name per call - a fixed name would collide under concurrency. */
   bufferName(): string;
   /** Whether a path exists (workspaces-sgoa: a staged launch script still there was never run). Absent: not known. */
@@ -95,6 +97,7 @@ export function defaultTmuxFileOps(): TmuxFileOps {
     writeFile: (p, content, options) => fsWriteFile(p, content, { encoding: "utf8", ...options }),
     unlink: (p) => fsUnlink(p),
     tmpName: () => pathJoin(tmpdir(), `${SEND_SCRIPT_PREFIX}${process.pid}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`),
+    ...(process.platform !== "win32" ? { shortTmpName: () => pathJoin("/tmp", `${SEND_SCRIPT_PREFIX}${process.pid}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`) } : {}),
     bufferName: () => `openrig_${process.pid}_${randomUUID().replace(/-/g, "")}`,
     exists: (p) => fsAccess(p).then(() => true, (error: unknown) => {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
@@ -866,21 +869,29 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     const sourceInPane = ["bash", "zsh", "sh", "dash", "ksh"].includes(paneShell);
     // A short Pi command is typed as it stands only when no widget rewrites a character of it.
     let path = options.stageIfLong && !options.asTerminalProgram && commandBytes <= 512 && isTypedLineWidgetSafe(command) ? undefined : this.fileOps.tmpName();
-    let invocation = path ? sourceInPane ? `. ${typedPathArg(path)}` : `/bin/sh ${typedPathArg(path)}` : command;
-    if (path && paneShell === "fish") {
-      const quotedPath = shellQuote(path);
-      invocation = `/bin/sh ${quotedPath}`;
-      // Fish single quotes reinterpret POSIX backslashes. Keep those payloads
-      // (and paths) on sh, preserving existing executable launches byte-for-byte.
-      if (!command.includes("\\") && !path.includes("\\")) {
-        // Probe fixed syntax in the pane before sourcing, not the launch's exit
-        // status: even failed cleanup must not turn a later exit into a retry.
-        const sourced = `if eval 'OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :'; source ${quotedPath}; else; /bin/sh ${quotedPath}; end`;
-        // Repeating the path must not add a refusal for previously valid TMPDIRs.
-        if (Buffer.byteLength(typedShellLine(sourced), "utf8") <= 512) invocation = sourced;
+    const stagedInvocation = (script: string): string => {
+      let line = sourceInPane ? `. ${typedPathArg(script)}` : `/bin/sh ${typedPathArg(script)}`;
+      if (paneShell === "fish") {
+        const quotedPath = shellQuote(script);
+        line = `/bin/sh ${quotedPath}`;
+        // Fish single quotes reinterpret POSIX backslashes. Keep those payloads
+        // (and paths) on sh, preserving existing executable launches byte-for-byte.
+        if (!command.includes("\\") && !script.includes("\\")) {
+          // Probe fixed syntax in the pane before sourcing, not the launch's exit
+          // status: even failed cleanup must not turn a later exit into a retry.
+          const sourced = `if eval 'OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :'; source ${quotedPath}; else; /bin/sh ${quotedPath}; end`;
+          // Repeating the path must not add a refusal for previously valid TMPDIRs.
+          if (Buffer.byteLength(typedShellLine(sourced), "utf8") <= 512) line = sourced;
+        }
       }
+      return typedShellLine(line);
+    };
+    let invocation = path ? stagedInvocation(path) : typedShellLine(command);
+    if (path && Buffer.byteLength(invocation, "utf8") > 512 && this.fileOps.shortTmpName) {
+      const shortPath = this.fileOps.shortTmpName();
+      const shortInvocation = stagedInvocation(shortPath);
+      if (Buffer.byteLength(shortInvocation, "utf8") <= 512) { path = shortPath; invocation = shortInvocation; }
     }
-    invocation = typedShellLine(invocation);
     if (Buffer.byteLength(invocation, "utf8") > 512) {
       // Pi commands below the canonical tty limit still fit when staging cannot.
       if (options.stageIfLong && !options.asTerminalProgram && commandBytes < 1024) {
