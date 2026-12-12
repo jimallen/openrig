@@ -30,7 +30,7 @@ describe("multi-dot seat names in a private database", () => {
   });
 
   it("chooses a live derived match before an archived exact match", () => {
-    db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES ('old', 'sosy', '2026-01-01')").run();
+    db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES ('old', 'sosy', '2026-01-01 00:00:00')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('old-node', 'old', 'a-b.c', 'codex')").run();
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('old-session', 'old-node', 'a-b-c@sosy', 'exited')").run();
     expect(directory().fate("a-b-c@sosy")).toMatchObject({ kind: "live", nodeId: "n1" });
