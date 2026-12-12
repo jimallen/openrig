@@ -18,7 +18,8 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 const SORTED_MIGRATIONS = [...ALL_MIGRATIONS].sort((a, b) => a.name.localeCompare(b.name));
 const LATEST_MIGRATION = SORTED_MIGRATIONS[SORTED_MIGRATIONS.length - 1]!.name;
 const TOTAL_MIGRATIONS = SORTED_MIGRATIONS.length;
-const MIGRATION_LOG_RE = /^\[startup\] \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z migration applied: (.+)$/;
+// The console spy sees the message before the daemon entrypoint timestamps its stream.
+const MIGRATION_LOG_RE = /^\[startup\] migration applied: (.+)$/;
 
 function extractAppliedMigrationLogs(calls: ReadonlyArray<readonly unknown[]>): string[] {
   const names: string[] = [];
