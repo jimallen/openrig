@@ -106,6 +106,15 @@ describe("SeatSwitchClientService", () => {
     expect(probes.switchClient).toHaveBeenCalledWith("/dev/ttys003", "=dev-impl@seat-rig:0");
   });
 
+  it("passes the bare session name to the window-listing port", async () => {
+    seedLiveSeat();
+    const { adapter, probes } = spyTmux({ clients: [client("client", "home")], windows: [{ index: 1, name: "work", panes: 1, active: true }] });
+    const service = new SeatSwitchClientService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) });
+    const result = await service.switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
+    expect(result.ok).toBe(true);
+    expect(probes.listWindows).toHaveBeenCalledWith("dev-impl@seat-rig");
+  });
+
   describe("on hc (QA N5)", () => {
     it("is refused as not supported on this host: it probes nothing, and never reads as a tmux probe failure", async () => {
       seedLiveSeat();

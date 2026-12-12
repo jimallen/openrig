@@ -46,6 +46,7 @@ function runTmux(argv: string[], sessions: Sessions): string {
   }
   const session = sessions.get(name)!;
   switch (argv[1]) {
+    case "list-windows": return `0|${name}|1|1\n`;
     case "display-message": {
       const format = argv[argv.length - 1]!;
       const value = format === "#{pane_pid}" ? session.pid
@@ -93,6 +94,16 @@ describe("exact session targets for capture, session environment and pipe-pane",
     const onlySibling = (): Sessions => new Map([
       [SIBLING, { screen: "SIBLING-SCREEN\n", env: { OPENRIG_PROBE: "yes" }, command: "cat", pid: 4242, size: "120x40" }],
     ]);
+
+    it(`${mode}: listWindows refuses a prefix sibling after the intended session disappears`, async () => {
+      const sessions = onlySibling();
+      sessions.set(GONE, { screen: "intended", env: {} });
+      const { a, calls } = adapter(sessions);
+      expect((await a.listWindows(GONE)).map((window) => window.name)).toEqual([GONE]);
+      sessions.delete(GONE);
+      await expect(a.listWindows(GONE)).rejects.toThrow("can't find session");
+      expect(calls.map((args) => args[args.indexOf("-t") + 1])).toEqual([`=${GONE}`, `=${GONE}`]);
+    });
 
     it(`${mode}: remaining: respawning an ended session does not respawn its sibling`, async () => {
       const sessions = onlySibling();

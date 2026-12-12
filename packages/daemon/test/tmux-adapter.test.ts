@@ -110,7 +110,7 @@ describe("TmuxAdapter", () => {
 
       expect(exec).toHaveBeenCalledOnce();
       expect(exec.mock.calls[0]![0]).toBe(
-        'tmux list-windows -t \'my-session\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
+        'tmux list-windows -t \'=my-session\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
       );
     });
 
@@ -122,8 +122,19 @@ describe("TmuxAdapter", () => {
 
       expect(exec).toHaveBeenCalledOnce();
       expect(exec.mock.calls[0]![0]).toBe(
-        'tmux list-windows -t \'my session\'"\'"\'s name\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
+        'tmux list-windows -t \'=my session\'"\'"\'s name\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
       );
+    });
+
+    it.each([
+      ["ordinary", "=ordinary"], ["=literal", "==literal"], ["$3", "$3"], ["@4", "@4"], ["%5", "%5"],
+      ["ordinary:1", "=ordinary:1"],
+    ])("passes %s as the exact window-listing target %s", async (name, expected) => {
+      const exec = vi.fn<(argv: string[]) => Promise<string>>().mockResolvedValue("");
+      const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, exec);
+      await adapter.listWindows(name);
+      expect(exec.mock.calls[0]?.[0]).toContain(expected);
+      expect(exec.mock.calls[0]?.[0].slice(0, 4)).toEqual(["tmux", "list-windows", "-t", expected]);
     });
 
     it("parses output into typed TmuxWindow objects", async () => {

@@ -165,7 +165,7 @@ export class SeatSwitchClientService {
     if (req.toWindow != null) {
       let windows: TerminalWindow[];
       try {
-        windows = await this.tmuxAdapter.listWindows(mintSessionName(`=${session}`)) // `=` is tmux's exact-match target prefix on a session's name;
+        windows = await this.tmuxAdapter.listWindows(mintSessionName(session));
       } catch (err) {
         return this.probeFailed(`list-windows for "${session}"`, err);
       }

@@ -547,9 +547,11 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   async listWindows(sessionName: string): Promise<TmuxWindow[]> {
+    // Session names are domain values; tmux requires its exact-match prefix here.
+    const target = /^[%@$]\d+$/.test(sessionName) ? sessionName : `=${sessionName}`;
     try {
-      const output = await this.run(["tmux", "list-windows", "-t", sessionName, "-F", WINDOW_FORMAT],
-        `tmux list-windows -t ${shellQuote(sessionName)} -F "${WINDOW_FORMAT}"`);
+      const output = await this.run(["tmux", "list-windows", "-t", target, "-F", WINDOW_FORMAT],
+        `tmux list-windows -t ${shellQuote(target)} -F "${WINDOW_FORMAT}"`);
       return parseLines(output, parseWindowLine);
     } catch (err) {
       if (isNoServerError(err) || isTmuxTransportAbsentError(err)) return [];
