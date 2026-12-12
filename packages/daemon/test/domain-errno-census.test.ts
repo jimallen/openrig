@@ -5,7 +5,7 @@
 // domain error class has narrowed it (a domain code). Errno names are the platform's own (os.constants.errno) plus Node's ERR_
 // codes, never a hand list.
 //
-// workspaces-ca02.10: a foreign error is a caught error, an alias of one, a parameter that may hold one (an `unknown`, `any`,
+// workspaces-ca02.10: a foreign error is a caught error, an alias of one (through a conditional, `??`, `||`, or a later `let` assignment), a parameter that may hold one (an `unknown`, `any`,
 // built-in Error or `{ code?: string }` shape, or the error an untyped rejection handler or error-first callback is given), or an `error`/`err`/`cause` field. A code
 // is read by property or element access (literal, template or const key), Reflect.get, or destructuring (declaration, catch
 // clause, parameter, nested, assignment). Only a domain error class narrows: `instanceof Error` and the other built-in error
@@ -132,17 +132,39 @@ class Census {
     return this.checker.getSymbolAtLocation(id)?.declarations?.[0];
   }
 
+  /** Every value assigned (`x = value`) to the variable `decl` declares, anywhere in its file. */
+  private assignedTo(decl: ts.VariableDeclaration): ts.Expression[] {
+    if (!(decl.parent.flags & ts.NodeFlags.Let) || !ts.isIdentifier(decl.name)) return [];
+    const values: ts.Expression[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+        const target = unwrap(node.left);
+        if (ts.isIdentifier(target) && this.declarationOf(target) === decl) values.push(node.right);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(decl.getSourceFile());
+    return values;
+  }
+
   /** Whether `expr` may hold a platform error. */
   private foreign(expr: ts.Expression, depth = 0): boolean {
     if (depth > 8) return false;
     const e = unwrap(expr);
     if ((ts.isPropertyAccessExpression(e) && ERROR_FIELDS.has(e.name.text)) || (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) && ERROR_FIELDS.has(e.argumentExpression.text))) return true;
+    // A conditional, `??` or `||` holds whichever operand it picks (hc-core-watch :75, verify-sec F1).
+    if (ts.isConditionalExpression(e)) return this.foreign(e.whenTrue, depth + 1) || this.foreign(e.whenFalse, depth + 1);
+    if (ts.isBinaryExpression(e) && (e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || e.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+      return this.foreign(e.left, depth + 1) || this.foreign(e.right, depth + 1);
+    }
     if (!ts.isIdentifier(e)) return false;
     const decl = this.declarationOf(e);
     if (decl === undefined) return false;
     if (ts.isVariableDeclaration(decl)) {
       if (ts.isCatchClause(decl.parent)) return true;
-      return decl.initializer !== undefined && this.foreign(decl.initializer, depth + 1);
+      if (decl.initializer !== undefined && this.foreign(decl.initializer, depth + 1)) return true;
+      // A `let` holds whatever is later assigned to it (file-transfer :356, verify-sec F2).
+      return this.assignedTo(decl).some((value) => this.foreign(value, depth + 1));
     }
     if (ts.isParameter(decl)) return errorParameter(decl);
     if (ts.isBindingElement(decl)) return decl.dotDotDotToken === undefined && ERROR_FIELDS.has((decl.propertyName ?? decl.name).getText());
@@ -259,6 +281,17 @@ describe("the domain errno census counts real reads (fixtures)", () => {
   it.each<[string, string, string[]]>([
     ["an alias of the caught error", inCatch("const err = e as { code?: string }; return err.code;"), ["2:error-code-read"]],
     ["an alias of an alias", inCatch("const a = e; const b = a; return (b as { code?: string }).code;"), ["2:error-code-read"]],
+    // verify-sec F1/F2: an alias through a conditional (hc-core-watch :75), `??` or `||`, and a `let` a caught error is assigned to (file-transfer :356).
+    ["an alias through a conditional", `function f(err: unknown) {\n  const cause = err instanceof HcUnavailableError ? err.cause : err;\n  return (cause as { code?: string }).code;\n}`,
+      ["3:error-code-read"]],
+    ["a conditional whose true arm is the error", inCatch("const x = flag ? e : fallback; return (x as { code?: string }).code;"), ["2:error-code-read"]],
+    ["a conditional whose false arm is the error", inCatch("const x = flag ? fallback : e; return (x as { code?: string }).code;"), ["2:error-code-read"]],
+    ["an alias through ?? (right)", inCatch("const x = fallback ?? e; return (x as { code?: string }).code;"), ["2:error-code-read"]],
+    ["an alias through ?? (left)", inCatch("const x = e ?? fallback; return (x as { code?: string }).code;"), ["2:error-code-read"]],
+    ["an alias through || (right)", inCatch("const x = fallback || e; return (x as { code?: string }).code;"), ["2:error-code-read"]],
+    ["an alias through || (left)", inCatch("const x = e || fallback; return (x as { code?: string }).code;"), ["2:error-code-read"]],
+    ["a let a caught error is assigned to", `function f() {\n  let failed: unknown = null;\n  try { g(); } catch (err) { failed = err; }\n  return (failed as { code?: string }).code;\n}`,
+      ["4:error-code-read"]],
     ["a helper's unknown parameter", `export function codeOf(err: unknown) {\n  return (err as { code?: string }).code;\n}`, ["2:error-code-read"]],
     ["a helper's parameter typed as the runtime's Error", `function codeOf(err: Error) {\n  return (err as { code?: string }).code;\n}`, ["2:error-code-read"]],
     ["a helper's parameter typed as ErrnoException's { code?: string } shape", `function codeOf(err: { code?: string; message: string }) {\n  return err.code;\n}`, ["2:error-code-read"]],
@@ -302,6 +335,10 @@ describe("the domain errno census counts real reads (fixtures)", () => {
     ["a domain result shape with a required code (seat-handover-service :882)", `function f(failure: { code: string; message: string }) {\n  return failure.code;\n}`],
     ["a rest element named error (seat-lifecycle-service :1625)", `const refusal = ({ note, ...error }: SeatRefusal) => error.code;`],
     ["an untyped error-first parameter that is not the first", `run(p, (data, err) => err.code);`],
+    ["a conditional between domain values", `function f(a: Row, b: Row, pick: boolean) {\n  const r = pick ? a : b;\n  return r.code;\n}`],
+    ["a let only ever assigned domain values", `function f(a: Row, b: Row) {\n  let r = a;\n  r = b;\n  return r.code;\n}`],
+    ["another function's let of the same name as one a caught error is assigned to",
+      `function f() {\n  let failed: unknown = null;\n  try { g(); } catch (err) { failed = err; }\n}\nfunction h(r: Row) {\n  let failed: Row = r;\n  return failed.code;\n}`],
   ])("does not count %s", (_what, text) => {
     expect(at(text)).toEqual([]);
   });
