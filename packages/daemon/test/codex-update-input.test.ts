@@ -114,11 +114,11 @@ it("workspaces-siv6.5: an old composer cannot make a new failed launch ready bef
   expect(failed).toMatchObject({ ready: false, code: "codex_auth_refusal" });
 });
 
-it("keeps a long-running Codex seat ready after its launch marker leaves the 2000-line capture window", async () => {
+it.each([true, false])("keeps a long-running Codex seat ready after its launch marker leaves the 2000-line capture window (screen reset: %s)", async (screenReset) => {
   const f = fixture({ screen: READY });
   vi.spyOn(f.tmux, "launchAnchor").mockReturnValue("/tmp/current-launch.sh");
   vi.spyOn(f.tmux, "launchMarker").mockReturnValue("marker1234");
-  vi.spyOn(f.tmux, "launchScreenReset").mockReturnValue(true);
+  vi.spyOn(f.tmux, "launchScreenReset").mockReturnValue(screenReset);
   vi.spyOn(f.tmux, "launchScriptConsumed").mockResolvedValue(true);
   const capture = vi.spyOn(f.tmux, "capturePaneContent").mockResolvedValue(`marker1234\n${READY}\n`);
   expect(await f.adapter.checkReady(binding)).toEqual({ ready: true });

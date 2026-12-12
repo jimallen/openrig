@@ -981,8 +981,9 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   private async alternateScreenOf(pane: string): Promise<boolean | null> {
     try {
-      const value = (await this.run(["tmux", "display-message", "-p", "-t", pane, "#{alternate_on}"],
-        `tmux display-message -p -t ${shellQuote(pane)} '#{alternate_on}'`)).trim();
+      const target = exactTarget(pane, "pane");
+      const value = (await this.run(["tmux", "display-message", "-p", "-t", target, "#{alternate_on}"],
+        `tmux display-message -p -t ${shellQuote(target)} '#{alternate_on}'`)).trim();
       return value === "1" ? true : value === "0" ? false : null;
     } catch { return null; }
   }

@@ -81,10 +81,11 @@ export async function captureLaunchOutput(
   if (at < 0) {
     // Full-screen panes hide normal history, hc may safely expose screen only, and long-running seats can push the boundary
     // out of the capture window. Unlinking the script is NOT proof that the terminal has rendered the earlier clear: its
-    // pty reader may lag. Only an observed marker or a measured normal->alt/mouse transition proves the clear was parsed.
-    if (!source.launchScreenReset?.(launchTarget) || !source.launchScriptConsumed || !await source.launchScriptConsumed(launchTarget)) return "";
+    // pty reader may lag. An observed marker proves a preserved-screen launch too; otherwise only a measured
+    // normal->alt/mouse transition after a screen reset proves the clear was parsed.
+    if (!source.launchScriptConsumed || !await source.launchScriptConsumed(launchTarget)) return "";
     const markerSeen = !!marker && seenMarkers.get(source)?.get(launchTarget) === marker;
-    if (!markerSeen && !await source.launchModeTransition?.(launchTarget)) return "";
+    if (!markerSeen && (!source.launchScreenReset?.(launchTarget) || !await source.launchModeTransition?.(launchTarget))) return "";
     return source.capturePaneScreen ? source.capturePaneScreen(target) : source.capturePaneContent(target, lines);
   }
   return rows.slice(at + 1).slice(-lines).join("\n");

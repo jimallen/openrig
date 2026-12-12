@@ -27,7 +27,7 @@ import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as obs
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import type { Hono } from "hono";
 import { archivedRigRefusal } from "../domain/archived-rig.js";
-import { captureLaunchScreen } from "../domain/terminal/launch-output.js";
+import { captureLaunchScreen, launchOutputObserved } from "../domain/terminal/launch-output.js";
 
 export const startupRoutes: Hono = createRouteApp();
 function dep<K extends keyof import("hono").ContextVariableMap>(c: Context, key: K): import("hono").ContextVariableMap[K] { return c.get(key); }
@@ -66,6 +66,7 @@ function terminalOf(c: Context): SeatObservation {
     solePane: async (name) => { const pane = await observeSolePane(tmux(c), name); return pane.ok ? { ok: true, pane: pane.pane } : { ok: false, detail: pane.detail }; },
     paneCommand: (pane) => tmux(c).getPaneCommand(pane),
     paneContent: (pane, launchedAs) => captureLaunchScreen(tmux(c), pane, { launchedAs }),
+    launchOutputObserved: (pane, launchedAs, content) => launchOutputObserved(tmux(c), pane, content, launchedAs),
   };
 }
 

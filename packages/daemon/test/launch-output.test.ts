@@ -51,6 +51,15 @@ describe("launch output from a reused pane", () => {
     expect(await captureLaunchOutput(host, "seat", 40)).toBe("");
   });
 
+  it("keeps an observed preserved-screen restart readable after its marker leaves history", async () => {
+    const host = source("marker1234\nnew Codex composer\n", "/tmp/restart-launch.sh", "new Codex composer\n");
+    host.launchMarker.mockReturnValue("marker1234");
+    host.launchScriptConsumed.mockResolvedValue(true);
+    expect(await captureLaunchOutput(host, "seat", 40)).toBe("new Codex composer");
+    host.capturePaneContent.mockResolvedValue(`${"new output\n".repeat(2050)}new Codex composer\n`);
+    expect(await captureLaunchScreen(host, "seat")).toBe("new Codex composer\n");
+  });
+
   it("keeps a current Claude consent gate visible when alternate-screen capture hides the shell boundary", async () => {
     const host = source(CLAUDE_BYPASS_CONSENT, "/tmp/current-claude-launch.sh");
     host.launchScreenReset.mockReturnValue(true);

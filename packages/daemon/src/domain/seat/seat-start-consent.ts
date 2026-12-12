@@ -57,6 +57,8 @@ export interface SeatObservation {
   /** The pane's current text; `launchedAs` is the session its seat's launch was typed into, so only that launch's output is read
    *  (workspaces-siv6.4: a kept pane still shows an earlier launch's refusal). */
   paneContent(pane: string, launchedAs: string): Promise<string | null>;
+  /** Whether the text belongs to this launch; an empty unobserved pane cannot prove a native runtime ready. */
+  launchOutputObserved(pane: string, launchedAs: string, content: string): boolean;
 }
 
 /** The terminal session a seat is expected to live in: its recorded binding, else the name its pod and member derive. */
@@ -75,8 +77,11 @@ export async function observeSeat(terminal: SeatObservation, seat: { runtime: st
     const pane = await terminal.solePane(sessionName);
     if (!pane.ok) return { state: "unverified", detail: pane.detail, sessionName };
     if (seat.runtime === "terminal") return { state: "running", sessionName };
+    const paneCommand = await terminal.paneCommand(pane.pane);
+    const paneContent = (await terminal.paneContent(pane.pane, sessionName)) ?? "";
     const probe = assessNativeResumeProbe({ runtime: seat.runtime,
-      paneCommand: await terminal.paneCommand(pane.pane), paneContent: (await terminal.paneContent(pane.pane, sessionName)) ?? "" });
+      paneCommand, paneContent,
+      launchOutputObserved: terminal.launchOutputObserved(pane.pane, sessionName, paneContent) });
     return { state: probe.status === "resumed" ? "running" : "attention_required", detail: probe.detail, sessionName };
   } catch (error) {
     return { state: "unverified", detail: error instanceof Error ? error.message : String(error), sessionName };

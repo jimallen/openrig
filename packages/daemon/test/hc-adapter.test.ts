@@ -131,10 +131,14 @@ describe("HcAdapter", () => {
       const normal = new HcAdapter(new FakeClient());
       await normal.sendShellCommand("s", "codex", undefined, { asTerminalProgram: true });
       expect(await normal.launchModeTransition("s")).toBe(true);
-      modes.mockResolvedValueOnce({ altScreen: true, mouse: false });
+      modes.mockResolvedValueOnce({ altScreen: true, mouse: false }).mockResolvedValueOnce({ altScreen: true, mouse: false });
       const alreadyAlt = new HcAdapter(new FakeClient());
       await alreadyAlt.sendShellCommand("s", "claude", undefined, { asTerminalProgram: true });
       expect(await alreadyAlt.launchModeTransition("s")).toBe(false);
+      modes.mockResolvedValueOnce({ altScreen: false, mouse: true }).mockResolvedValueOnce({ altScreen: false, mouse: true });
+      const alreadyMouse = new HcAdapter(new FakeClient());
+      await alreadyMouse.sendShellCommand("s", "codex", undefined, { asTerminalProgram: true });
+      expect(await alreadyMouse.launchModeTransition("s")).toBe(false);
     } finally { send.mockRestore(); modes.mockRestore(); }
   });
 

@@ -20,6 +20,7 @@ function terminal(overrides: Partial<SeatObservation> = {}): SeatObservation {
     solePane: () => later({ ok: true, pane: "%1" }),
     paneCommand: () => later("bash"),
     paneContent: () => later("$ "),
+    launchOutputObserved: () => true,
     ...overrides,
   };
 }
@@ -114,12 +115,28 @@ describe("observing the seat", () => {
     expect(typeof r.detail).toBe("string");
     expect(r.detail?.length).toBeGreaterThan(0);
   });
+  it("does not report a Claude consent-blocked seat running when this launch has no readable output", async () => {
+    const unobserved = terminal({
+      probeSession: () => later({ state: "present" }),
+      paneCommand: () => later("claude"),
+      paneContent: () => later(""),
+      launchOutputObserved: () => false,
+    });
+    const observed = await observeSeat(unobserved, { runtime: "claude-code" }, SESSION);
+    expect(observed).toMatchObject({ state: "attention_required", sessionName: SESSION });
+    expect(observed.detail).toContain("has not produced readable output");
+    const f = fixture({ runtime: "claude-code", terminal: unobserved });
+    expect(await f.run("fresh")).toMatchObject({ kind: "pane_in_the_way", running: false,
+      observed: { state: "attention_required" } });
+    expect(f.effectCalls()).toEqual([]);
+  });
   it("any port that throws makes the seat unverified, with the error's message", async () => {
     for (const broken of [
       terminal({ probeSession: () => Promise.reject(new Error("probe down")) }),
       terminal({ probeSession: () => later({ state: "present" }), solePane: () => Promise.reject(new Error("probe down")) }),
       terminal({ probeSession: () => later({ state: "present" }), paneCommand: () => Promise.reject(new Error("probe down")) }),
       terminal({ probeSession: () => later({ state: "present" }), paneContent: () => Promise.reject(new Error("probe down")) }),
+      terminal({ probeSession: () => later({ state: "present" }), launchOutputObserved: () => { throw new Error("probe down"); } }),
     ]) expect(await observeSeat(broken, seat, SESSION)).toEqual({ state: "unverified", detail: "probe down", sessionName: SESSION });
   });
 });

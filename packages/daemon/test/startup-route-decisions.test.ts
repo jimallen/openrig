@@ -15,6 +15,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { CLAUDE_BYPASS_CONSENT } from "./fixtures/claude-bypass-consent.js";
 /** A stand-in result that names only the fields the route reads, typed as the real method's result so a misspelt field is a compile error. */
 function standIn<T>(fields: Partial<T>): T { return fields as T; }
 type Continued = Awaited<ReturnType<SeatLifecycleService["continueFreshStartup"]>>;
@@ -95,6 +96,23 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     expect(r.body).toMatchObject({ ok: false, code: "attention_required", sessionName: "operator-agent@selected" });
     expect(typeof r.body.message).toBe("string");
     expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("does not report an unobserved Claude launch running through GET or POST startup", async () => {
+    const { rig, node } = seat({ runtime: "claude-code" });
+    setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "present" as const }));
+    setup.tmuxAdapter.listPanes = vi.fn(() => later([paneOf("%1")]));
+    setup.tmuxAdapter.getPaneCommand = vi.fn(() => later("claude"));
+    setup.tmuxAdapter.capturePaneScreen = vi.fn(() => later(CLAUDE_BYPASS_CONSENT));
+    setup.tmuxAdapter.capturePaneContent = vi.fn(() => later(CLAUDE_BYPASS_CONSENT));
+    setup.tmuxAdapter.launchAnchor = vi.fn(() => "/tmp/current-launch.sh");
+    setup.tmuxAdapter.launchScreenReset = vi.fn(() => true);
+    setup.tmuxAdapter.launchScriptConsumed = vi.fn(() => later(true));
+    setup.tmuxAdapter.launchModeTransition = vi.fn(() => later(false));
+    const readback = await setup.app.request(`/api/startup/${rig.id}`);
+    expect(((await readback.json()) as { seats: unknown[] }).seats[0]).toMatchObject({ observed: { state: "attention_required" } });
+    const response = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
+    expect(response).toMatchObject({ status: 409, body: { ok: false, code: "attention_required" } });
   });
 
   it("a seat with two panes is unverified (409): the seat pane is ambiguous", async () => {

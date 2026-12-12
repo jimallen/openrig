@@ -287,6 +287,8 @@ describe("TmuxAdapter.launchLinePending", () => {
     const changed = fixture(undefined, "/tmp/launch-one.sh", ["0", "1"]);
     expect(await changed.adapter.sendShellCommand("pane", "claude", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
     expect(await changed.adapter.launchModeTransition("pane")).toBe(true);
+    expect(changed.commands.filter(command => command.includes("#{alternate_on}")))
+      .toEqual(["tmux display-message -p -t '=pane:' '#{alternate_on}'", "tmux display-message -p -t '=pane:' '#{alternate_on}'"]);
     const alreadyAlt = fixture(undefined, "/tmp/launch-two.sh", ["1", "1"]);
     expect(await alreadyAlt.adapter.sendShellCommand("pane", "claude", undefined, { asTerminalProgram: true })).toEqual({ ok: true });
     expect(await alreadyAlt.adapter.launchModeTransition("pane")).toBe(false);
