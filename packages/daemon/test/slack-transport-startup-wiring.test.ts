@@ -31,10 +31,20 @@ vi.mock("../src/domain/health/health-context.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/domain/health/health-context.js")>();
   return {
     ...original,
-    healthHumanReadiness: (...args: Parameters<typeof original.healthHumanReadiness>) => {
-      seen.readinessTransports.push(args[6]);
-      seen.readinessFiles.push(args[7]);
+    healthHumanReadiness: () => {
       return Promise.resolve({ ready: false, reason: "startup-wiring fixture: readiness is not computed here" });
+    },
+  };
+});
+
+vi.mock("../src/domain/gateway/human-readiness-query.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/domain/gateway/human-readiness-query.js")>();
+  return {
+    ...original,
+    makeHumanReadinessQuery: (opts: Parameters<typeof original.makeHumanReadinessQuery>[0]) => {
+      seen.readinessTransports.push(opts.slackTransport);
+      seen.readinessFiles.push(opts.configFiles);
+      return original.makeHumanReadinessQuery(opts);
     },
   };
 });

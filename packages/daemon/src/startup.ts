@@ -1833,7 +1833,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
-    humanReadiness: (address) => healthHumanReadiness(nodeHumanRegistryFiles, nodeCredentialFileReader, process.env, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", slackHttpTransport, nodeSlackConfigFiles),
+    humanReadiness: async (address) => healthHumanReadiness(nodeHumanRegistryFiles, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", (await import("./domain/gateway/human-readiness-query.js")).makeHumanReadinessQuery({ home: OPENRIG_HOME, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport })),
   });
   // OPR.0.4.3.20 FR-4 — inject contextUsageStore so refresh() can null-fill a
   // Claude token from the sidecar during periodic/manual snapshot refresh.

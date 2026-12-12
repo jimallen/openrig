@@ -354,15 +354,15 @@ describe("the composition roots read each ambient switch once and hand it in", (
     expect(wire[0]).toMatch(/\benv:\s*process\.env\b/);
     const readiness = argumentTexts("startup.ts", "healthHumanReadiness");
     expect(readiness).toHaveLength(1);
-    expect(readiness[0]).toMatch(/nodeCredentialFileReader,\s*process\.env,/);
+    expect(readiness[0]).toMatch(/credentialFiles:\s*nodeCredentialFileReader,\s*env:\s*process\.env\b/);
   });
-  it("the routes hand the process environment to the Slack secret resolution, the connections projection and the settings browser", () => {
+  it("the routes hand the process environment to the Gateway readiness query, connections projection and settings browser", () => {
     const projection = argumentTexts("routes/gateway.ts", "connectionsProjection");
     expect(projection).toHaveLength(1);
     expect(projection[0]).toMatch(/^audit,\s*humans,\s*nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
-    const secret = argumentTexts("routes/gateway.ts", "resolveSecret");
-    expect(secret).toHaveLength(1);
-    expect(secret[0]).toMatch(/env:\s*process\.env\b/);
+    const readiness = argumentTexts("routes/gateway.ts", "makeHumanReadinessQuery");
+    expect(readiness).toHaveLength(1);
+    expect(readiness[0]).toMatch(/credentialFiles:\s*nodeCredentialFileReader,\s*env:\s*process\.env\b/);
     const browser = argumentTexts("routes/config.ts", "settingsBrowser");
     expect(browser).toHaveLength(1);
     expect(browser[0]).toMatch(/^opts\.persistence\?\.audit \?\? nodeConnectionAuditLog,\s*opts\.persistence\?\.humans \?\? nodeHumanRegistryFiles,\s*nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);

@@ -10,11 +10,7 @@ import type { AuthorityReference, HumanNotificationReadiness } from "./health-di
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import { parseAddress, resolveAddress } from "../markdown-address.js";
 import { loadHumanRegistry, type HumanRegistryFiles } from "../gateway/human-registry.js";
-import { loadConfig, type SlackConnectorFiles } from "../gateway/slack/config.js";
-import { resolveSecret } from "../gateway/slack/secrets.js";
-import type { CredentialFileReader } from "../credential-file.js";
-import { resolveHumanDeliveryReadiness } from "../gateway/human-readiness.js";
-import type { SlackTransport } from "../gateway/slack/slack-api.js";
+import type { HumanReadinessQuery } from "../gateway/human-readiness-query.js";
 
 /** Local evidence files only. Unsupported addresses retain unavailable truth.
  * Reuse the file surface's realpath resolver; callers choose whether to embed bytes. */
@@ -139,19 +135,10 @@ export function healthAuthority(files: HealthEvidenceFiles, workspace: string, c
 
 /** Connector-specific readiness lives behind the transport-neutral diagnosis port.
  * No notification is posted here; the existing gateway owns posting and receipts. */
-/** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule; `slackTransport`
- *  (workspaces-o9o.183) is the HTTP the live Slack checks go through. */
-export async function healthHumanReadiness(humanFiles: HumanRegistryFiles, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, home: string, address: string, gatewayActive: boolean, slackTransport: SlackTransport, slackFiles: SlackConnectorFiles): Promise<HumanNotificationReadiness> {
+export async function healthHumanReadiness(humanFiles: HumanRegistryFiles, home: string, address: string, gatewayActive: boolean, query: HumanReadinessQuery): Promise<HumanNotificationReadiness> {
   const registry = loadHumanRegistry(home, humanFiles);
   const human = registry.ok ? registry.entities.find((h) => h.address === address) : undefined;
   if (!human) return { ready: false, reason: "registered human primary connector unavailable" };
-  const cfg = loadConfig(home, slackFiles);
-  const token = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg.secretsEnvFile ?? undefined, credentialFiles, env });
-  const readiness = await resolveHumanDeliveryReadiness({
-    human,
-    config: cfg,
-    gatewayState: gatewayActive ? "active" : "inactive",
-    botToken: token,
-  }, { slackTransport });
+  const readiness = await query.read(human, gatewayActive ? "active" : "inactive");
   return { ready: readiness.ready, reason: readiness.reason };
 }

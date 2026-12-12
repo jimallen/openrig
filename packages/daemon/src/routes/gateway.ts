@@ -25,8 +25,8 @@ import { makeQueuePorts, seedBacklogAsHistory } from "../domain/gateway/slack/qu
 import { DispatchBuffer } from "../domain/gateway/dispatch-buffer.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { loadHumanRegistry } from "../domain/gateway/human-registry.js";
-import { resolveSecret } from "../domain/gateway/slack/secrets.js";
-import { resolveHumanDeliveryReadiness, type HumanDeliveryReadiness } from "../domain/gateway/human-readiness.js";
+import type { HumanDeliveryReadiness } from "../domain/gateway/human-readiness.js";
+import { makeHumanReadinessQuery, type HumanReadinessQuery } from "../domain/gateway/human-readiness-query.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { runChannelOperation } from "../domain/gateway/channel-operations.js";
 import { buildSlackAppManifest } from "../domain/gateway/slack/manifest.js";
@@ -35,6 +35,7 @@ export function gatewayRoutes(opts: {
   home?: string;
   persistence?: import("../server.js").AppDeps["gatewayPersistence"];
   readiness?: (entityId: string, gatewayState: string) => Promise<HumanDeliveryReadiness | null>;
+  humanReadinessQuery?: HumanReadinessQuery;
 } = {}): Hono {
   const app = createRouteApp();
   const audit = opts.persistence?.audit ?? nodeConnectionAuditLog;
@@ -74,9 +75,8 @@ export function gatewayRoutes(opts: {
     if (!registry.ok) return c.json({ error: "human_registry_unavailable", message: registry.error }, 503);
     const human = registry.entities.find((candidate) => candidate.entityId === entityId);
     if (!human) return c.json({ error: "human_not_found", entityId }, 404);
-    const cfg = loadConfig(home);
-    const botToken = resolveSecret("SLACK_BOT_TOKEN", { envFile: cfg.secretsEnvFile ?? undefined, credentialFiles: nodeCredentialFileReader, env: process.env });
-    const readiness = await resolveHumanDeliveryReadiness({ human, config: cfg, gatewayState, botToken }, { slackTransport: slackHttpTransport });
+    const query = opts.humanReadinessQuery ?? makeHumanReadinessQuery({ home, configFiles: nodeSlackConfigFiles, credentialFiles: nodeCredentialFileReader, env: process.env, slackTransport: slackHttpTransport });
+    const readiness = await query.read(human, gatewayState);
     return c.json({ ok: true, readiness });
   });
 
