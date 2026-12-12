@@ -120,6 +120,61 @@ const gatedSpec = `workflow:
       - done
 `;
 
+// A gate whose target names a ROLE compiles to that role's handler seat as the packet's owner (no park): R1 F1, verify-qa.
+const handlerGateSerialSpec = (approver: string, gated: "entry" | "next") => `workflow:
+  id: h5yos3-handler-serial
+  version: '1'
+  objective: route the change through an approver
+  entry:
+    role: anyone
+  roles:
+    anyone:
+      preferred_targets:
+        - anyone@rig
+    approver:
+      preferred_targets:
+        - ${approver}
+  steps:
+    - id: act
+      actor_role: anyone
+      objective: build the change
+${gated === "entry" ? "      gate:\n        target: approver\n" : ""}      allowed_exits:
+        - handoff
+    - id: approve
+      actor_role: anyone
+      objective: approve the change
+${gated === "next" ? "      gate:\n        target: approver\n" : ""}      allowed_exits:
+        - done
+  invariants:
+    allowed_exits:
+      - handoff
+      - done
+`;
+
+const handlerGateDagSpec = (approver: string) => `workflow:
+  id: h5yos3-handler-dag
+  version: '1'
+  objective: route the change through a graph approver
+  roles:
+    worker:
+      preferred_targets: ["worker@rig"]
+    approver:
+      preferred_targets: ["${approver}"]
+  entry:
+    role: worker
+  steps:
+    - id: step-a
+      actor_role: worker
+      depends_on: []
+      allowed_exits: [handoff]
+    - id: step-b
+      actor_role: worker
+      depends_on: [step-a]
+      gate:
+        target: approver
+      allowed_exits: [done]
+`;
+
 describe("h5yos.3 workflow producers and human-class sessions", () => {
   let db: Database.Database;
   let bus: EventBus;
@@ -170,6 +225,37 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
     expect(await codeOf(() => runtime.route({ instanceId: inst.instance.instanceId, toSession: human, actorSession: "ops@rig", reason: "hand it over" }))).toBe("step_owner_is_human");
     expect(rowsTo(human)).toBe(0);
     expect(item(inst.entryQitemId).state).not.toBe("handed-off");
+  });
+
+  it.each([EXTERNAL, KERNEL_HUMAN])("a gated entry whose handler role resolves to %s: instantiate refuses step_owner_is_human and writes nothing", async (human) => {
+    expect(await codeOf(() => runtime.instantiate({ specPath: specFile("handler-entry.yaml", handlerGateSerialSpec(human, "entry")), rootObjective: "h5yos3", createdBySession: "ops@rig" }))).toBe("step_owner_is_human");
+    expect(rowsTo(human)).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM workflow_instances").get() as { n: number }).n).toBe(0);
+  });
+
+  it.each([EXTERNAL, KERNEL_HUMAN])("serial projection to a gated step whose handler role resolves to %s refuses step_owner_is_human", async (human) => {
+    const inst = await runtime.instantiate({ specPath: specFile("handler-next.yaml", handlerGateSerialSpec(human, "next")), rootObjective: "h5yos3", createdBySession: "ops@rig" });
+    expect(await codeOf(() => runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "anyone@rig", resultNote: "built" }))).toBe("step_owner_is_human");
+    expect(rowsTo(human)).toBe(0);
+    expect(item(inst.entryQitemId).state).not.toBe("handed-off");
+  });
+
+  it.each([EXTERNAL, KERNEL_HUMAN])("DAG projection to a gated successor whose handler role resolves to %s refuses step_owner_is_human", async (human) => {
+    const inst = await runtime.instantiate({ specPath: specFile("handler-dag.yaml", handlerGateDagSpec(human)), rootObjective: "h5yos3", createdBySession: "ops@rig" });
+    expect(await codeOf(() => runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "worker@rig", resultNote: "a done" }))).toBe("step_owner_is_human");
+    expect(rowsTo(human)).toBe(0);
+  });
+
+  it("control: a handler-role gate resolving to an agent seat routes the entry, serial and DAG packets to it", async () => {
+    const entry = await runtime.instantiate({ specPath: specFile("handler-entry-ok.yaml", handlerGateSerialSpec("approver@rig", "entry")), rootObjective: "h5yos3", createdBySession: "ops@rig" });
+    expect(rowsTo("approver@rig")).toBe(1);
+    expect(item(entry.entryQitemId).state).not.toBe("blocked");
+    const serial = await runtime.instantiate({ specPath: specFile("handler-next-ok.yaml", handlerGateSerialSpec("approver@rig", "next").replace("h5yos3-handler-serial", "h5yos3-handler-serial-ok")), rootObjective: "h5yos3", createdBySession: "ops@rig" });
+    await runtime.project({ instanceId: serial.instance.instanceId, currentPacketId: serial.entryQitemId, exit: "handoff", actorSession: "anyone@rig", resultNote: "built" });
+    expect(rowsTo("approver@rig")).toBe(2);
+    const dag = await runtime.instantiate({ specPath: specFile("handler-dag-ok.yaml", handlerGateDagSpec("approver@rig")), rootObjective: "h5yos3", createdBySession: "ops@rig" });
+    await runtime.project({ instanceId: dag.instance.instanceId, currentPacketId: dag.entryQitemId, exit: "handoff", actorSession: "worker@rig", resultNote: "a done" });
+    expect(rowsTo("approver@rig")).toBe(3);
   });
 
   // A failed step whose cached role now resolves to a human: the state an instance made before this change could be in.

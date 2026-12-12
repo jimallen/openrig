@@ -811,7 +811,9 @@ export class WorkflowRuntime {
         { specPath: input.specPath, entryStepId: entryStep.id, entryRole: entryStep.actor_role },
       );
     }
-    if (!entryGate) refuseHumanStepOwner(entryOwner, { specPath: input.specPath, stepId: entryStep.id });
+    // Every gate kind compiles to the packet's OWNER (a human gate: the role owner, parked on the human; a handler-role gate: the
+    // handler seat), so the owner is refused like any other (R1 F1: a handler role resolving to a human).
+    refuseHumanStepOwner(entryOwner, { specPath: input.specPath, stepId: entryStep.id });
 
     const preallocatedEntryQitemId = newQitemId();
     const preallocatedInstanceId = ulid();

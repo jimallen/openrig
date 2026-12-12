@@ -758,7 +758,8 @@ export class WorkflowProjector {
           }
           resolvedNextOwner = owner;
         }
-        if (!gateCompile && resolvedNextOwner) {
+        // A compiled gate's destination is the packet's owner too (human gate: role owner; handler-role gate: handler seat).
+        if (resolvedNextOwner) {
           refuseHumanStepOwner(resolvedNextOwner, { instanceId: instance.instanceId, stepId: nextStep.id });
         }
       }
@@ -1180,7 +1181,7 @@ export class WorkflowProjector {
         if (!owner) {
           throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
         }
-        if (!gate) refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
+        refuseHumanStepOwner(owner, { instanceId: instance.instanceId, stepId: step.id });
         return { step, gate, owner, packetId: newQitemId() };
       });
       resolvedOwnerPlans = ownerPlans;
