@@ -116,7 +116,7 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
 
 /** The harness TUI's read-only view socket reports when the first live snapshot has settled. */
 function liveSettled(h: TuiHarness): Promise<boolean> {
-  const socketPath = h.tuiEnv.OPENRIG_TUI_SOCKET ?? join(h.tuiEnv.OPENRIG_HOME!, "run", "tui-tui-1.sock");
+  const socketPath = h.tuiEnv["OPENRIG_TUI_SOCKET"] ?? join(h.tuiEnv["OPENRIG_HOME"]!, "run", "tui-tui-1.sock");
   return new Promise((resolve) => {
     const socket = createConnection(socketPath, () => socket.write("view\n"));
     let text = "";
@@ -152,7 +152,7 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: a malformed 200 for the s
 
   it("the TUI talks to the answer server, not the private daemon, and got the malformed answer", () => {
     expect(h.answers, "the harness started the answer server").not.toBeNull();
-    expect(h.tuiEnv.OPENRIG_URL).toBe(h.answers!.url);
+    expect(h.tuiEnv["OPENRIG_URL"]).toBe(h.answers!.url);
     expect(h.answers!.url).not.toBe(h.daemon.baseUrl);
     expect(h.answers!.served(RIG_LIST), "the TUI asked for the rig list and got the malformed answer").toBeGreaterThan(0);
   });

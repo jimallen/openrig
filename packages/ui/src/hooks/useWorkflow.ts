@@ -68,7 +68,7 @@ export interface WorkflowStepTrailEntry {
   stepRole: string;
   closedAt: string;
   closureReason: WorkflowExitKind;
-  closureEvidence: Record<string, unknown> | null;
+  closureEvidence: (Record<string, unknown> & { resultNote?: unknown }) | null;
   actorSession: string;
   nextQitemId: string | null;
   priorQitemId: string;

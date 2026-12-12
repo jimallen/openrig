@@ -30,7 +30,7 @@ function renderVerbActions(props: Parameters<typeof VerbActions>[0]) {
 }
 
 function stubActionFetch(opts?: { failAction?: boolean }) {
-  const actionCalls: Array<Record<string, unknown>> = [];
+  const actionCalls: Array<Record<string, unknown> & Partial<Record<"verb" | "qitemId", unknown>>> = [];
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {
@@ -41,7 +41,7 @@ function stubActionFetch(opts?: { failAction?: boolean }) {
         }));
       }
       if (url.includes("/api/mission-control/action")) {
-        const input = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        const input: Record<string, unknown> & Partial<Record<"verb" | "qitemId", unknown>> = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
         actionCalls.push(input);
         if (opts?.failAction) {
           return Promise.resolve(new Response(

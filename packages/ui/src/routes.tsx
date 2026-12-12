@@ -189,7 +189,7 @@ const workflowInstanceRoute = createRoute({
   // FR-3 `?step=<id>` deep-link anchor (the gated/failed step the attention row
   // points at). Optional; validated to a string so the typed Link is honest.
   validateSearch: (search: Record<string, unknown>): { step?: string | undefined } => ({
-    step: typeof search.step === "string" ? search.step : undefined,
+    step: typeof search["step"] === "string" ? search["step"] : undefined,
   }),
   component: () => {
     const { instanceId } = useParams({ from: "/workflow/instance/$instanceId" });

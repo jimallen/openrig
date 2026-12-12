@@ -21,20 +21,31 @@ import { wrapDetailLines, detailPage, listItem, sectionRule, type ContentLine, t
 import { scopeContractLines, scopeIdentityLines, proofProvenanceLines, type ReadinessSnap, type MissionScopesSnap, type SliceScopeSnap } from "../scopes/scopes-model.js";
 import { count, formatActorWithProvenance, isRelayedProvenance, noun, RELAYED_PROVENANCE_DETAIL } from "../words.js";
 
+/** Known fields in the daemon's lifecycle projection, kept unknown until rendered. */
+export type WorkflowInstance = Record<string, unknown> & Partial<Record<
+  "frontier_packets" | "description" | "status" | "instance_id" | "identity" | "steps" |
+  "boundary_obligations" | "dependencies" | "workflow_name" | "workflow_version" | "graph_source" |
+  "reconciliation" | "sources" | "compiled_input_digest" | "failure_occurrences" | "unknowns" | "operation_key",
+  unknown
+>>;
+type ExecutionSource = Record<string, unknown> & Partial<Record<"wave_map" | "source", unknown>>;
+type ExecutionLane = Record<string, unknown> & Partial<Record<"activity", unknown>>;
+type ExecutionSequence = Record<string, unknown> & Partial<Record<"next_up" | "work_rows" | "blocked_on_rows" | "source", unknown>>;
+
 export interface ExecutionViewSnap {
   readiness?: { historicalStatus?: string | null; revision: string; state: string; slices: Array<{ scope: string; readiness: import("../scopes/scopes-model.js").ReadinessSnap }> };
   view: "execution";
   mission: string;
   derived_at?: string | undefined;
-  sources: Record<string, unknown>;
-  q1_lanes: Array<Record<string, unknown>>;
-  q2_sequencing: Array<Record<string, unknown>>;
+  sources: ExecutionSource;
+  q1_lanes: ExecutionLane[];
+  q2_sequencing: ExecutionSequence[];
   q3_care?: Array<Record<string, unknown>> | undefined;
   q4_ladder: Array<Record<string, unknown>>;
   q5_park: Array<Record<string, unknown>>;
   q6_parallelism?: Record<string, unknown> | undefined;
   /** S06: existing workflow engine facts joined to the selected mission. */
-  lifecycle_instances?: Array<Record<string, unknown>> | undefined;
+  lifecycle_instances?: WorkflowInstance[] | undefined;
   planning_guidance?: Array<{ label: string; text: string; source: string; wave?: string }>;
 }
 

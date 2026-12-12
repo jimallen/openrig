@@ -125,11 +125,12 @@ describe("StoryGraph", () => {
     fireEvent.click(getByTestId("story-open-full"));
     expect(setSelection).toHaveBeenCalledTimes(1);
     const arg = setSelection.mock.calls[0]![0] as { type: string; data: Record<string, unknown> };
+    const data: Partial<Record<"fullDetail" | "chain" | "claimedAt" | "targetRepo", unknown>> = arg.data;
     expect(arg.type).toBe("qitem");
-    expect(arg.data.fullDetail).toBe(true);
-    expect(arg.data.chain).toContain("root-q");
-    expect(arg.data.claimedAt).toBe("2026-06-23T02:30:00.000Z");
-    expect(arg.data.targetRepo).toBe("openrig");
+    expect(data.fullDetail).toBe(true);
+    expect(data.chain).toContain("root-q");
+    expect(data.claimedAt).toBe("2026-06-23T02:30:00.000Z");
+    expect(data.targetRepo).toBe("openrig");
   });
 });
 

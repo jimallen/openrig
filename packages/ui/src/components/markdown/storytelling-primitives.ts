@@ -10,6 +10,13 @@
 
 import { parse as parseYaml } from "yaml";
 
+// YAML fields remain unknown until each parser validates or formats them.
+type TimelineInput = Partial<Record<"time" | "status" | "title" | "body", unknown>>;
+type StatsInput = Partial<Record<"trend" | "label" | "value", unknown>>;
+type RiskInput = Partial<Record<"risk" | "probability" | "impact" | "mitigation", unknown>>;
+type CompareInput = Partial<Record<"columns" | "rows", unknown>>;
+type CompareRowInput = Partial<Record<"label" | "values", unknown>>;
+
 // -----------------------------------------------------------------------------
 // Kind dispatch
 // -----------------------------------------------------------------------------
@@ -79,7 +86,7 @@ export function parseTimelineBlock(body: string): TimelineParseResult {
   const entries: TimelineEntry[] = [];
   for (const item of parsed) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const r = item as Record<string, unknown>;
+    const r: TimelineInput = item as Record<string, unknown>;
     entries.push({
       time: stringField(r.time),
       status: TIMELINE_STATUSES.has(r.status as TimelineStatus) ? (r.status as TimelineStatus) : "info",
@@ -115,7 +122,7 @@ export function parseStatsBlock(body: string): StatsParseResult {
   const entries: StatsEntry[] = [];
   for (const item of parsed) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const r = item as Record<string, unknown>;
+    const r: StatsInput = item as Record<string, unknown>;
     const trendRaw = r.trend;
     const trend = trendRaw === "up" || trendRaw === "flat" || trendRaw === "down" ? trendRaw : undefined;
     entries.push({
@@ -154,7 +161,7 @@ export function parseRiskTableBlock(body: string): RiskTableParseResult {
   const entries: RiskTableEntry[] = [];
   for (const item of parsed) {
     if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-    const r = item as Record<string, unknown>;
+    const r: RiskInput = item as Record<string, unknown>;
     entries.push({
       risk: stringField(r.risk),
       probability: RISK_LEVELS.has(r.probability as RiskLevel) ? (r.probability as RiskLevel) : "med",
@@ -184,7 +191,7 @@ export function parseCompareBlock(body: string): CompareParseResult {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { ok: false, reason: "expected a YAML mapping with columns + rows" };
   }
-  const r = parsed as Record<string, unknown>;
+  const r: CompareInput = parsed;
   if (!Array.isArray(r.columns)) {
     return { ok: false, reason: "missing columns array" };
   }
@@ -193,7 +200,7 @@ export function parseCompareBlock(body: string): CompareParseResult {
   const rows: CompareRow[] = [];
   for (const row of rowsRaw) {
     if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-    const rr = row as Record<string, unknown>;
+    const rr: CompareRowInput = row;
     rows.push({
       label: stringField(rr.label),
       values: Array.isArray(rr.values) ? (rr.values as unknown[]).map(stringField) : [],

@@ -17,9 +17,9 @@ const withSnap = { getSnapshot: () => snap };
 const DEMO_NOW = Date.parse("2026-08-06T12:00:00.000Z");
 
 it("orders finished queue rows in UTC even when the host is in another timezone", () => {
-  const previous = process.env.TZ;
+  const previous = process.env["TZ"];
   try {
-    process.env.TZ = "America/New_York";
+    process.env["TZ"] = "America/New_York";
     const snapshot = demoSnapshot();
     const template = snapshot.recentlyFinished[0]!;
     snapshot.recentlyFinished = [
@@ -28,8 +28,8 @@ it("orders finished queue rows in UTC even when the host is in another timezone"
     ];
     expect(buildPulseModel(snapshot).lanes[1].rows.map((row) => row.label)).toEqual(["later", "earlier"]);
   } finally {
-    if (previous === undefined) delete process.env.TZ;
-    else process.env.TZ = previous;
+    if (previous === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = previous;
   }
 });
 

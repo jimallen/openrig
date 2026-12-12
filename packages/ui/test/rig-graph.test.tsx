@@ -655,7 +655,7 @@ describe("Graph entrance animation", () => {
 
     await waitFor(() => {
       const view = screen.getByTestId("graph-view");
-      expect(view.dataset.animated).toBe("true");
+      expect(view.dataset["animated"]).toBe("true");
     });
   });
 
@@ -675,7 +675,7 @@ describe("Graph entrance animation", () => {
     // After the useEffect has set animatedRigRef, shouldAnimate should be false
     await waitFor(() => {
       const view = screen.getByTestId("graph-view");
-      expect(view.dataset.animated).toBe("false");
+      expect(view.dataset["animated"]).toBe("false");
     });
   });
 

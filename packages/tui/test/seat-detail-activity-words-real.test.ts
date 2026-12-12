@@ -47,7 +47,7 @@ describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle
       if (bound.expired()) throw waitTimedOut("the stub seat served with its hook generation", bound, JSON.stringify(node ?? null));
       await new Promise((r) => setTimeout(r, 500));
     }
-    const home = h.daemon.readEnv.OPENRIG_HOME;
+    const home = h.daemon.readEnv["OPENRIG_HOME"];
     const { baseUrl } = readActivityEndpointFallback(home ?? "");
     expect(baseUrl, `the private daemon's activity endpoint under ${home}`).toBeTruthy();
 

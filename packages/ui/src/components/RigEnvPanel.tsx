@@ -8,6 +8,13 @@ interface RigEnvPanelProps {
   envData: RigEnvData;
 }
 
+interface WaitTarget {
+  url?: unknown;
+  tcp?: unknown;
+  service?: unknown;
+  condition?: unknown;
+}
+
 export function RigEnvPanel({ rigId, envData }: RigEnvPanelProps): JSX.Element {
   const [logs, setLogs] = useState<string | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -20,7 +27,7 @@ export function RigEnvPanel({ rigId, envData }: RigEnvPanelProps): JSX.Element {
   const services = receipt?.services ?? [];
   const waitFor = receipt?.waitFor ?? [];
 
-  function formatWaitTarget(target: Record<string, unknown>): string {
+  function formatWaitTarget(target: WaitTarget): string {
     if (typeof target.url === "string") return target.url;
     if (typeof target.tcp === "string") return target.tcp;
     if (typeof target.service === "string") {

@@ -8,10 +8,16 @@ import {
 
 export const MAX_ACTIVITY_EVENTS = 100;
 
+/** Known feed fields remain unknown until their individual event is interpreted. */
+export type ActivityPayload = Record<string, unknown> & Partial<Record<
+  "qitemId" | "qitem_id" | "tags" | "source_session" | "sourceSession" | "fromSession" |
+  "destination" | "destination_session" | "destinationSession" | "toSession" | "state" | "body", unknown
+>>;
+
 export interface ActivityEvent {
   seq: number;
   type: string;
-  payload: Record<string, unknown>;
+  payload: ActivityPayload;
   createdAt: string;
   receivedAt: number; // Date.now() when received
 }

@@ -65,8 +65,8 @@ beforeAll(async () => {
 describe("Tier B — reconcileMissionStatus unit contract (t1 presence FIRST)", () => {
   // t1 — UNCONDITIONAL, FIRST: the counted named RED at base.
   it("t1: the reconciled home exists (reconcileMissionStatus + AUTHORED_WORD_TONES exported)", () => {
-    expect(typeof (pms as Record<string, unknown>).reconcileMissionStatus).toBe("function");
-    expect(typeof (pms as Record<string, unknown>).AUTHORED_WORD_TONES).toBe("object");
+    expect(typeof pms.reconcileMissionStatus).toBe("function");
+    expect(typeof pms.AUTHORED_WORD_TONES).toBe("object");
   });
 
   // t2 (B3 ruling, arch sha 632ff319…): the cases below run conditionally at
@@ -74,7 +74,7 @@ describe("Tier B — reconcileMissionStatus unit contract (t1 presence FIRST)", 
   // may ever move inside this conditional block — differentials live in the
   // Tier A suites (mission-status-surfaces.test.tsx + the Tier A block below).
   const hasHome = () =>
-    typeof (pms as Record<string, unknown>).reconcileMissionStatus === "function";
+    typeof pms.reconcileMissionStatus === "function";
 
   it("authored label renders VERBATIM (case preserved), tone via the closed constant", () => {
     if (!hasHome()) return;

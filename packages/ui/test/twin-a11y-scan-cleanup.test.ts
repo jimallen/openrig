@@ -189,7 +189,7 @@ function runScan2(chrome: string, extra: string[], opts: { pathHead?: string; ki
   const tmp = path.join(dir, "tmp");
   mkdirSync(tmp, { recursive: true });
   return new Promise((resolve) => {
-    const env = { ...process.env, TMPDIR: tmp, ...(opts.pathHead ? { PATH: `${opts.pathHead}:${process.env.PATH}` } : {}) };
+    const env = { ...process.env, TMPDIR: tmp, ...(opts.pathHead ? { PATH: `${opts.pathHead}:${process.env["PATH"]}` } : {}) };
     // The scanner IS the child (node with tsx's loader), not a tsx launcher above it: killing it is the scanner's own death,
     // and the test's cap leaves no scanner orphaned under a dead launcher.
     const child = spawn(process.execPath, ["--import", "tsx", "twin/capture/a11y-scan.ts", "--out", path.join(dir, "out"), "--chrome", chrome, ...extra], { cwd: UI, env, stdio: ["ignore", "pipe", "pipe"] });

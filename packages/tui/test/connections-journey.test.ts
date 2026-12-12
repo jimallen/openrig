@@ -23,7 +23,7 @@ let home: string;
 const secret = "fixture-private-bot-value";
 const appSecret = "fixture-private-app-value";
 let config: typeof DEFAULT_CONFIG;
-let gateway: Record<string, unknown>;
+let gateway: Record<string, unknown> & { state?: unknown; connector?: unknown };
 let observed: Array<{ path: string; method: string }>;
 type TestHttpEnv = {
   Variables: {

@@ -44,7 +44,10 @@ function recordArray(v: unknown): Array<Record<string, unknown>> {
   return Array.isArray(v) ? v.filter(isRecord) : [];
 }
 
-function toExecutionViewSnap(raw: Record<string, unknown>): ExecutionViewSnap {
+type ExecutionViewInput = Record<string, unknown> & Partial<Record<"view" | "mission" | "derived_at" | "sources" | "q1_lanes" | "q2_sequencing" | "q3_care" | "q4_ladder" | "q5_park" | "q6_parallelism" | "lifecycle_instances", unknown>>;
+type FrontierPacket = Record<string, unknown> & Partial<Record<"queue_state" | "targeted_action", unknown>>;
+
+function toExecutionViewSnap(raw: ExecutionViewInput): ExecutionViewSnap {
   if (raw.view !== "execution" || typeof raw.mission !== "string" || !isRecord(raw.sources)) {
     throw new Error("buildExecutionView did not return an execution view");
   }
@@ -131,7 +134,8 @@ describe("connected workflow journey", () => {
     expect(detail).toContain("300 seconds");
     f.queue.update({ qitemId: blocker.qitemId, actorSession: "review@example", state: "done", closureReason: "no-follow-on" });
     await save("resumed");
-    expect((snap.execution!.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!.queue_state).toBe("pending");
+    const resumed: FrontierPacket = (snap.execution!.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!;
+    expect(resumed.queue_state).toBe("pending");
     // Current YAML changing does not silently replace the compiled graph being shown.
     writeFileSync(join(f.root, "project.yaml"), f.projectBytes + "\n# later edit\n");
     expect((await f.projection()).lifecycle_instances![0]!.compiled_input_digest).toBe(snap.execution!.lifecycle_instances![0]!.compiled_input_digest);
@@ -165,7 +169,8 @@ describe("connected workflow journey", () => {
     const body = workflowDetail(execution, `workflow:${run.instance.instanceId}`, 100)!.map((l) => l.text).join("\n");
     expect(body).toContain("Optional successor");
     expect(body).toContain("0 step bindings");
-    expect((execution.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!.targeted_action).toBe("INDETERMINATE");
+    const missing: FrontierPacket = (execution.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!;
+    expect(missing.targeted_action).toBe("INDETERMINATE");
     expect(workflowDetail(execution, "packet:missing-after-refresh", 100)).toBeNull();
   });
 });

@@ -339,7 +339,7 @@ export function ProjectTreeView(): JSX.Element {
               className="flex flex-1 min-w-0 items-center gap-1 text-left"
               data-testid="project-workspace-toggle"
             >
-              {expanded.workspace ? (
+              {expanded["workspace"] ? (
                 <ChevronDown className="h-3 w-3 text-on-surface-variant" />
               ) : (
                 <ChevronRight className="h-3 w-3 text-on-surface-variant" />

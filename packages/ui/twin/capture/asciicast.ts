@@ -24,7 +24,7 @@ export interface AsciicastInput {
 
 /** Build a valid asciicast v2 document (header line + output-event lines). Pure + deterministic. */
 export function buildAsciicast(input: AsciicastInput): string {
-  const header: Record<string, unknown> = { version: 2, width: input.width, height: input.height };
+  const header: Record<string, unknown> & { timestamp?: number } = { version: 2, width: input.width, height: input.height };
   if (input.timestamp !== undefined) header.timestamp = input.timestamp;
   const lines = [JSON.stringify(header)];
   for (const ev of input.events) lines.push(JSON.stringify([ev.time, "o", ev.data]));

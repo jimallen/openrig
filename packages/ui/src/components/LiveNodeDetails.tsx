@@ -178,10 +178,12 @@ function extractAgentPluginIds(review: unknown): string[] {
   if (!resources || typeof resources !== "object") return [];
   const plugins = (resources as Record<string, unknown>)["plugins"];
   if (!Array.isArray(plugins)) return [];
+  const pluginList: unknown[] = plugins;
   const ids: string[] = [];
-  for (const p of plugins) {
-    if (p && typeof p === "object" && typeof (p as Record<string, unknown>).id === "string") {
-      ids.push((p as Record<string, unknown>).id as string);
+  for (const p of pluginList) {
+    if (p && typeof p === "object") {
+      const plugin: { id?: unknown } = p;
+      if (typeof plugin.id === "string") ids.push(plugin.id);
     } else if (typeof p === "string") {
       ids.push(p);
     }

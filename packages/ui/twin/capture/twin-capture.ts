@@ -34,9 +34,9 @@ interface Args {
   surface: string;
   route: string;
   outRoot: string;
-  chrome?: string;
+  chrome?: string | undefined;
   /** FR-6: optional real shipped-UI URL to capture as the paired PROOF (post-build, daemon-backed). */
-  proofUrl?: string;
+  proofUrl?: string | undefined;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -76,7 +76,7 @@ function fail(msg: string): never {
 function resolveChrome(override?: string): string {
   const candidates = [
     override,
-    process.env.CHROME_BIN,
+    process.env["CHROME_BIN"],
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
   ].filter((c): c is string => Boolean(c));

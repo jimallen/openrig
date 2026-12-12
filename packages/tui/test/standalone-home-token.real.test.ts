@@ -23,7 +23,7 @@ it("a directly launched TUI reads from its daemon with no token, a leftover vari
   const port = (server.address() as { port: number }).port;
   const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
     cwd: root,
-    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: root, OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-tui-leftover", NO_COLOR: "1" },
+    env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: root, OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-tui-leftover", NO_COLOR: "1" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   child.stdout.resume(); child.stderr.resume();

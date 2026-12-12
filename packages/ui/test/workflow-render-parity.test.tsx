@@ -115,7 +115,7 @@ function renderAccordion(band: NeedsYouBand) {
     getParentRoute: () => rootRoute,
     path: "/workflow/instance/$instanceId",
     validateSearch: (s: Record<string, unknown>): { step?: string | undefined } => ({
-      step: typeof s.step === "string" ? s.step : undefined,
+      step: typeof s["step"] === "string" ? s["step"] : undefined,
     }),
     component: () => <div data-testid="instance-stub" />,
   });

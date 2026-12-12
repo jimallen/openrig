@@ -49,7 +49,7 @@ async function postAction(input: MissionControlActionInput): Promise<MissionCont
   });
   const body: unknown = await res.json();
   if (!res.ok) {
-    const record = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : null;
+    const record: Partial<Record<"message" | "error", unknown>> | null = typeof body === "object" && body !== null ? body : null;
     const rawMessage = record && "message" in record ? record.message : undefined;
     const message = typeof rawMessage === "string" || typeof rawMessage === "number" ? String(rawMessage) : `HTTP ${res.status}`;
     const err = new Error(message) as Error & { code?: string; details?: unknown };

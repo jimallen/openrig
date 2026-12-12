@@ -32,10 +32,10 @@ function bundleText(dir: string): string {
  *  builds (measured: seroval's dev build, unminified), so the scan would not read what ships. Restored afterwards. */
 async function withScratch<T>(run: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(uiRoot, ".bundle-pin-"));
-  const nodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
+  const nodeEnv = process.env["NODE_ENV"];
+  process.env["NODE_ENV"] = "production";
   try { return await run(dir); } finally {
-    if (nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = nodeEnv;
+    if (nodeEnv === undefined) delete process.env["NODE_ENV"]; else process.env["NODE_ENV"] = nodeEnv;
     rmSync(dir, { recursive: true, force: true });
   }
 }

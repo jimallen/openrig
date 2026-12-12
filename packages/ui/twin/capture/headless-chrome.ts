@@ -15,7 +15,7 @@ export interface ChromeScreenshotInput {
    * paints settle deterministically. OMIT for live http:// routes — vtb hangs when the page never
    * goes idle. When undefined/0 the flag is left off and Chrome shoots after load.
    */
-  virtualTimeBudgetMs?: number;
+  virtualTimeBudgetMs?: number | undefined;
 }
 
 /** Turn an absolute filesystem path into a file:// URL (for capturing the twin's intent.html). */

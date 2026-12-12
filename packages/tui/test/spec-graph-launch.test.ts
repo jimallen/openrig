@@ -136,7 +136,7 @@ describe("unchanged rig up invocation and terminal handoff", () => {
     expect(command).toEqual({ executable: "/node", args: ["/cli/bin-wrapper.js", "up", "--cwd", request.folder, "--host", "remote-box", "--", "custom-team"], env: { OPENRIG_HOME: "/isolated", OPENRIG_HOST_SELECTED: "prior", OPENRIG_URL: "http://127.0.0.1:7499" } });
     expect(launchCommand(request)).toContain("--cwd '");
     expect(launchArgs({ ...request, host: "" })).not.toContain("--host");
-    expect(launchProcess({ ...request, host: "local" }, "http://localhost:7499", { OPENRIG_HOST_SELECTED: "remote" }, "rig").env.OPENRIG_HOST_SELECTED).toBe("local");
+    expect(launchProcess({ ...request, host: "local" }, "http://localhost:7499", { OPENRIG_HOST_SELECTED: "remote" }, "rig").env["OPENRIG_HOST_SELECTED"]).toBe("local");
     expect(() => launchArgs({ ...request, folder: "" })).toThrow("absolute working folder");
     expect(() => launchArgs({ ...request, folder: "relative" })).toThrow("absolute working folder");
   });

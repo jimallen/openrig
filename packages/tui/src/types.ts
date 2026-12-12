@@ -351,6 +351,8 @@ export interface HealthEvidenceReference {
   type: "queue-transition" | "watchdog-history" | "work-graph" | "topology-activity" | "context-usage" | "occupant-model" | "lifecycle-receipt" | "telemetry-span";
   sourceOrder: number;
   observedAt: string | null;
+  nodeId?: unknown;
+  sessionName?: unknown;
   [key: string]: unknown;
 }
 

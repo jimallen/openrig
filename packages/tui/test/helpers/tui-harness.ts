@@ -158,7 +158,15 @@ function hcJson(core: HcScratch, [sub, ...rest]: [string, ...string[]]): unknown
   return parsed;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+type FixtureRootKey = "culture_file" | "pods" | "name";
+type FixturePodKey = "id" | "members";
+type FixtureMemberKey = "id" | "runtime" | "agent_ref" | "cwd";
+type UpResultKey = "status" | "stages";
+type UpStageKey = "status" | "stage" | "detail";
+type UpDetailKey = "nodes" | "attentionNodes" | "code";
+type NodeKey = "logicalId" | "status" | "startupStatus";
+type PsEnvelopeKey = "truncated" | "entries";
+const isRecord = <K extends string = never>(v: unknown): v is Record<string, unknown> & Partial<Record<K, unknown>> => typeof v === "object" && v !== null && !Array.isArray(v);
 const field = (v: unknown, name: string, what: string): unknown => {
   if (!isRecord(v)) throw new Error(`hc ${what}: not an object`);
   return v[name];
@@ -243,20 +251,20 @@ const staysInside = (p: string): boolean => p !== "" && !isAbsolute(p) && normal
 export function checkFixtureTopology(text: string): void {
   const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the topology is not a stub fixture that stays inside the harness: ${why}`); };
   const spec: unknown = parseYaml(text);
-  if (!isRecord(spec)) return refuse("not a mapping");
+  if (!isRecord<FixtureRootKey>(spec)) return refuse("not a mapping");
   for (const k of Object.keys(spec)) if (!RIG_KEYS.has(k)) refuse(`rig key ${k}`);
   if (spec.culture_file !== undefined && (typeof spec.culture_file !== "string" || !staysInside(spec.culture_file))) refuse(`culture_file ${JSON.stringify(spec.culture_file)}`);
   const pods = spec.pods;
   if (!Array.isArray(pods) || pods.length === 0) return refuse("no pods");
   for (const podItem of pods) {
     const pod: unknown = podItem;
-    if (!isRecord(pod)) return refuse("a pod is not a mapping");
+    if (!isRecord<FixturePodKey>(pod)) return refuse("a pod is not a mapping");
     for (const k of Object.keys(pod)) if (!POD_KEYS.has(k)) refuse(`pod key ${k}`);
     const members = pod.members;
     if (!Array.isArray(members) || members.length === 0) return refuse("a pod has no members");
     for (const memberItem of members) {
       const m: unknown = memberItem;
-      if (!isRecord(m)) return refuse("a member is not a mapping");
+      if (!isRecord<FixtureMemberKey>(m)) return refuse("a member is not a mapping");
       for (const k of Object.keys(m)) if (!MEMBER_KEYS.has(k)) refuse(`member key ${k}`);
       if (m.runtime !== "stub") refuse(`runtime ${String(m.runtime)}`);
       if (typeof m.agent_ref !== "string" || !m.agent_ref.startsWith("local:") || !staysInside(m.agent_ref.slice("local:".length))) refuse(`agent_ref ${JSON.stringify(m.agent_ref)}`);
@@ -286,11 +294,11 @@ export function checkFixtureSource(name: string, root: string): string {
   const text = readFileSync(spec, "utf8");
   checkFixtureTopology(text);
   const parsed: unknown = parseYaml(text);
-  if (!isRecord(parsed)) return refuse("not a mapping");
+  if (!isRecord<FixtureRootKey>(parsed)) return refuse("not a mapping");
   if (typeof parsed.culture_file === "string") within(join(dirname(spec), parsed.culture_file), "its culture file");
   for (const pod of Array.isArray(parsed.pods) ? parsed.pods : []) {
-    for (const m of isRecord(pod) && Array.isArray(pod.members) ? pod.members : []) {
-      if (isRecord(m) && typeof m.agent_ref === "string") within(join(dirname(spec), m.agent_ref.slice("local:".length)), "its agent");
+    for (const m of isRecord<FixturePodKey>(pod) && Array.isArray(pod.members) ? pod.members : []) {
+      if (isRecord<FixtureMemberKey>(m) && typeof m.agent_ref === "string") within(join(dirname(spec), m.agent_ref.slice("local:".length)), "its agent");
     }
   }
   return spec;
@@ -475,7 +483,7 @@ export function applyReadBreaks(dbPath: string, scaffoldRoot: string, breaks: Re
  *  anything else; HOME and OPENRIG_HOME are inside the scaffold. */
 export function assertPrivateDaemonEnv(env: Readonly<Record<string, string | undefined>>, daemonUrl: string, scaffoldRoot: string): void {
   const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the CLI call's environment: ${why}`); };
-  if (env.OPENRIG_URL !== daemonUrl) refuse(`OPENRIG_URL ${JSON.stringify(env.OPENRIG_URL)} is not the harness's daemon ${daemonUrl}`);
+  if (env["OPENRIG_URL"] !== daemonUrl) refuse(`OPENRIG_URL ${JSON.stringify(env["OPENRIG_URL"])} is not the harness's daemon ${daemonUrl}`);
   for (const k of ["RIGGED_URL", "OPENRIG_HOST", "RIGGED_HOST", "OPENRIG_PORT", "RIGGED_PORT"]) {
     const v = env[k];
     if (v !== undefined && v !== "" && v !== daemonUrl && v !== new URL(daemonUrl).port && v !== new URL(daemonUrl).hostname) refuse(`${k}=${JSON.stringify(v)} names something other than the harness's daemon`);
@@ -530,16 +538,16 @@ function stageFixture(name: string, dest: string): string {
     } else refuse(`${src} is not a file or a folder`);
   };
   const parsed: unknown = parseYaml(readFileSync(spec, "utf8"));
-  if (!isRecord(parsed)) return refuse("not a mapping");
+  if (!isRecord<FixtureRootKey>(parsed)) return refuse("not a mapping");
   mkdirSync(dest, { mode: 0o700 });
   copy(relative(from, spec));
   if (typeof parsed.culture_file === "string") copy(normalize(parsed.culture_file));
   const agents = new Set<string>();
   const cwds = new Set<string>();
   for (const pod of Array.isArray(parsed.pods) ? parsed.pods : []) {
-    for (const m of isRecord(pod) && Array.isArray(pod.members) ? pod.members : []) {
-      if (isRecord(m) && typeof m.agent_ref === "string") agents.add(normalize(m.agent_ref.slice("local:".length)));
-      if (isRecord(m)) cwds.add(normalize(typeof m.cwd === "string" ? m.cwd : "."));
+    for (const m of isRecord<FixturePodKey>(pod) && Array.isArray(pod.members) ? pod.members : []) {
+      if (isRecord<FixtureMemberKey>(m) && typeof m.agent_ref === "string") agents.add(normalize(m.agent_ref.slice("local:".length)));
+      if (isRecord<FixtureMemberKey>(m)) cwds.add(normalize(typeof m.cwd === "string" ? m.cwd : "."));
     }
   }
   for (const a of agents) copy(a);
@@ -574,7 +582,7 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
   if (rigUpRefusal(stdout) !== null) return false;
   let parsed: unknown;
   try { parsed = JSON.parse(stdout); } catch { return false; }
-  if (!isRecord(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
+  if (!isRecord<UpResultKey>(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
   const nodes: unknown[] = [];
   const allAttention: unknown[] = [];
   // workspaces-e8r5 (CoS ruling): in either shape exactly one stage, import_rig, carries the seats, and every other stage is "ok". A
@@ -582,9 +590,9 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
   let importStages = 0;
   let othersOk = true;
   for (const stage of parsed.stages) {
-    if (!isRecord(stage)) return false;
+    if (!isRecord<UpStageKey>(stage)) return false;
     if (stage.status === "failed") return false;
-    const detail = isRecord(stage.detail) ? stage.detail : undefined;
+    const detail = isRecord<UpDetailKey>(stage.detail) ? stage.detail : undefined;
     const detailNodes: unknown = detail?.nodes;
     const attentionNodes: unknown = detail?.attentionNodes;
     // verify-sec (e8r5 review), CoS ruling: the seats come only from import_rig blocked with attention_required, in either shape.
@@ -606,11 +614,11 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
   if (importStages !== 1 || !othersOk) return false;
   if (allAttention.length > 0) {
     // A seat with no string id reads "?", which no member is; members is not empty (above), so neither is a matching roster.
-    const ids = allAttention.map((n) => (isRecord(n) && typeof n.logicalId === "string" ? n.logicalId : "?"));
+    const ids = allAttention.map((n) => (isRecord<NodeKey>(n) && typeof n.logicalId === "string" ? n.logicalId : "?"));
     const same = (a: readonly string[], b: readonly string[]): boolean => [...a].sort().join("\n") === [...b].sort().join("\n");
     return same(ids, members) && same(members, roster);
   }
-  return launchesAsStaged(nodes.map((n) => (isRecord(n) ? { logicalId: n.logicalId, status: n.status } : null)), members, false);
+  return launchesAsStaged(nodes.map((n) => (isRecord<NodeKey>(n) ? { logicalId: n.logicalId, status: n.status } : null)), members, false);
 }
 
 /** workspaces-q6h1: whether startTuiHarness reads a `rig up` answer as started: a clean exit, or exactly what the staged scripts
@@ -643,9 +651,9 @@ export function evaluateRigUpOutcome(
 export function topologyRoster(specPath: string): string[] {
   const parsed: unknown = parseYaml(readFileSync(specPath, "utf8"));
   const out: string[] = [];
-  for (const pod of isRecord(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
-    if (!isRecord(pod) || typeof pod.id !== "string") continue;
-    for (const m of Array.isArray(pod.members) ? pod.members : []) if (isRecord(m) && typeof m.id === "string") out.push(`${pod.id}.${m.id}`);
+  for (const pod of isRecord<FixtureRootKey>(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
+    if (!isRecord<FixturePodKey>(pod) || typeof pod.id !== "string") continue;
+    for (const m of Array.isArray(pod.members) ? pod.members : []) if (isRecord<FixtureMemberKey>(m) && typeof m.id === "string") out.push(`${pod.id}.${m.id}`);
   }
   return out;
 }
@@ -713,10 +721,10 @@ async function launchesSettled(
     let parsed: unknown;
     try { parsed = ps.code === 0 ? JSON.parse(ps.stdout) : null; } catch { parsed = null; }
     // A bare list, or the envelope `rig ps` uses when it declares its scope ({ entries, truncated }); a truncated list is no census.
-    const rows: unknown = Array.isArray(parsed) ? parsed : isRecord(parsed) && parsed.truncated !== true ? parsed.entries : null;
+    const rows: unknown = Array.isArray(parsed) ? parsed : isRecord<PsEnvelopeKey>(parsed) && parsed.truncated !== true ? parsed.entries : null;
     if (Array.isArray(rows)) {
       const list: readonly unknown[] = rows;
-      const nodes = list.map((r) => (isRecord(r) ? { logicalId: r.logicalId, status: r.startupStatus === "ready" ? "launched" : r.startupStatus } : null));
+      const nodes = list.map((r) => (isRecord<NodeKey>(r) ? { logicalId: r.logicalId, status: r.startupStatus === "ready" ? "launched" : r.startupStatus } : null));
       if (nodes.length === expected && nodes.every((n) => n !== null && n.status !== "pending" && n.status !== null && n.status !== undefined)) {
         return { ok: launchesAsStaged(nodes, members, true), last };
       }
@@ -741,10 +749,10 @@ function checkStubScripts(scripts: Readonly<Record<string, string>>, name: strin
   const spec = checkFixtureSource(name, FIXTURE_ROOT);
   const parsed: unknown = parseYaml(readFileSync(spec, "utf8"));
   const members = new Map<string, string>();
-  for (const pod of isRecord(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
-    if (!isRecord(pod) || typeof pod.id !== "string") continue;
+  for (const pod of isRecord<FixtureRootKey>(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
+    if (!isRecord<FixturePodKey>(pod) || typeof pod.id !== "string") continue;
     for (const m of Array.isArray(pod.members) ? pod.members : []) {
-      if (isRecord(m) && typeof m.id === "string") members.set(`${pod.id}.${m.id}`, normalize(typeof m.cwd === "string" ? m.cwd : "."));
+      if (isRecord<FixtureMemberKey>(m) && typeof m.id === "string") members.set(`${pod.id}.${m.id}`, normalize(typeof m.cwd === "string" ? m.cwd : "."));
     }
   }
   const scriptsRoot = realpathSync(join(FIXTURE_ROOT, "scripts"));
@@ -786,7 +794,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
 
 /** Untyped entry point for negative-validation tests; startTuiHarness delegates directly here so both run the exact same guards. */
 export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHarness> {
-  if (!isRecord(rawOpts)) throw new TuiHarnessRefused("tui harness: refused: options must be an object");
+  if (!isRecord<keyof StartTuiHarnessOptions>(rawOpts)) throw new TuiHarnessRefused("tui harness: refused: options must be an object");
   // Every refusal comes before anything is started or written, and the topology's before any file is read.
   for (const k of Object.keys(rawOpts)) {
     if (!OPTION_KEYS.has(k)) throw new TuiHarnessRefused(`tui harness: refused: unknown option ${k} (the options are ${[...OPTION_KEYS].join(", ")}; the process root is always ${PROC_ROOT})`);
@@ -829,14 +837,14 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
-  const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
+  const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"] } });
   let daemon: ScenarioDaemon;
   let projectRoot: string | null = null;
   try {
     // workspaces-9asy: the project is staged in the scaffold and named as the workspace root BEFORE the daemon starts, which reads it at start.
     if (projectName !== undefined) {
       projectRoot = stageProjectFixture(projectName, join(scaffold.root, "project"), scaffold.root);
-      scaffold.env.OPENRIG_WORKSPACE_ROOT = projectRoot;
+      scaffold.env["OPENRIG_WORKSPACE_ROOT"] = projectRoot;
     }
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
   } catch (error) {
@@ -897,9 +905,9 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
       let settledLast = "";
       if (outcome.kind === "poll") {
         const spec: unknown = parseYaml(readFileSync(stagedSpec, "utf8"));
-        const pods: unknown = isRecord(spec) ? spec.pods : undefined;
-        const expected = Array.isArray(pods) ? pods.reduce((sum: number, pod: unknown) => sum + (isRecord(pod) && Array.isArray(pod.members) ? pod.members.length : 0), 0) : 0;
-        const rigName = isRecord(spec) && typeof spec.name === "string" ? spec.name : "";
+        const pods: unknown = isRecord<FixtureRootKey>(spec) ? spec.pods : undefined;
+        const expected = Array.isArray(pods) ? pods.reduce((sum: number, pod: unknown) => sum + (isRecord<FixturePodKey>(pod) && Array.isArray(pod.members) ? pod.members.length : 0), 0) : 0;
+        const rigName = isRecord<FixtureRootKey>(spec) && typeof spec.name === "string" ? spec.name : "";
         rigUpJudgedBy = "daemon-poll";
         const settled = await launchesSettled(rigName, expected, members, daemon.readEnv, seats, bound);
         started = settled.ok;
@@ -929,7 +937,7 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
     // that names the daemon here (the scenario daemon sets no OPENRIG_PORT or host), and the TUI's CLI children inherit it (main.ts execFile).
     if (answerList !== null) {
       answerServer = await startDaemonAnswerServer(answerList, daemon.baseUrl);
-      env.OPENRIG_URL = answerServer.url;
+      env["OPENRIG_URL"] = answerServer.url;
     }
     const launcher = join(core.root, "tui-launcher.sh");
     const assigns = Object.entries(env).map(([k, v]) => `'${k}=${v.replace(/'/g, "'\\''")}'`).join(" ");

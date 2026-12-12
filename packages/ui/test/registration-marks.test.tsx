@@ -39,7 +39,7 @@ describe("RegistrationMarks (Phase 1 primitive)", () => {
   it("omits testIds when testIdPrefix not provided", () => {
     const { container } = render(<RegistrationMarks />);
     const tl = container.querySelector<HTMLElement>(".reg-tl");
-    expect(tl?.dataset.testid).toBeUndefined();
+    expect(tl?.dataset["testid"]).toBeUndefined();
   });
 
   it("merges className onto every corner span", () => {

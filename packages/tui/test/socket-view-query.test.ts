@@ -30,12 +30,13 @@ async function queryBytes(sockPath: string, line: string): Promise<Buffer> {
   });
 }
 
-async function query(sockPath: string, line: string): Promise<Record<string, unknown>> {
+type SocketReply = Record<string, unknown> & Partial<Record<"ok" | "instanceId" | "view", unknown>>;
+async function query(sockPath: string, line: string): Promise<SocketReply> {
   return JSON.parse((await queryBytes(sockPath, line)).toString("utf8")) as Record<string, unknown>;
 }
 
 let n = 0;
-async function withSocket(snapshot: FleetSnapshot, load: LoadState | null, run: (q: (line: string) => Promise<Record<string, unknown>>, mutations: () => number, view: ReturnType<typeof createViewState>, qBytes: (line: string) => Promise<Buffer>) => Promise<void>, instanceId = "o9o172") {
+async function withSocket(snapshot: FleetSnapshot, load: LoadState | null, run: (q: (line: string) => Promise<SocketReply>, mutations: () => number, view: ReturnType<typeof createViewState>, qBytes: (line: string) => Promise<Buffer>) => Promise<void>, instanceId = "o9o172") {
   const view = createViewState({ instanceId, getSnapshot: () => snapshot });
   const sockPath = path.join(os.tmpdir(), `t-o9o172-${process.pid}-${n++}.sock`);
   let mutated = 0;

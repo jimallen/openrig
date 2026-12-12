@@ -55,7 +55,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
     const paths = Object.entries(env).filter(([name, value]) => /^(HOME|OPENRIG_HOME|XDG_[A-Z_]+|TMPDIR|TMUX_TMPDIR)$/.test(name) && isAbsolute(value));
     expect(paths.map(([name]) => name), "positive control: the path variables checked").toEqual(expect.arrayContaining(["HOME", "OPENRIG_HOME"]));
     for (const [name, value] of paths) expect(roots.some((r) => inside(r, value)), `${name}=${value}`).toBe(true);
-    expect(env.OPENRIG_URL).toBe(h.daemon.baseUrl);
+    expect(env["OPENRIG_URL"]).toBe(h.daemon.baseUrl);
     expect(inside(h.coreRoot, readlinkSync(`/proc/${pid}/cwd`)), "its working directory").toBe(true);
     // The terminal server's own environment is private too: its HOME and XDG dirs are inside its root.
     for (const name of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"]) {
@@ -155,14 +155,14 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
   it("F1: a program in a private hc core sees a TMUX_TMPDIR inside the core's root, so a tmux it runs cannot reach the account's default socket", () => {
     const core = startHcScratch();
     try {
-      expect(inside(core.root, core.env.TMUX_TMPDIR ?? ""), "the core's own env").toBe(true);
+      expect(inside(core.root, core.env["TMUX_TMPDIR"] ?? ""), "the core's own env").toBe(true);
       const r = core.run(["run", "--json", "--bg", "--cwd", core.root, "--name", "tmuxdir", "--", "sleep", "30"]);
       const address: unknown = JSON.parse(r.stdout);
       const addr = typeof address === "object" && address !== null && "address" in address && typeof address.address === "string" ? address.address : "";
       const got: unknown = JSON.parse(core.run(["get", "--json", addr]).stdout);
       const pid = typeof got === "object" && got !== null && "pid" in got && typeof got.pid === "number" ? got.pid : 0;
       expect(pid, "positive control: the program runs").toBeGreaterThan(0);
-      expect(inside(core.root, environOf(pid).TMUX_TMPDIR ?? ""), "the program's TMUX_TMPDIR").toBe(true);
+      expect(inside(core.root, environOf(pid)["TMUX_TMPDIR"] ?? ""), "the program's TMUX_TMPDIR").toBe(true);
     } finally {
       core.cleanup();
     }

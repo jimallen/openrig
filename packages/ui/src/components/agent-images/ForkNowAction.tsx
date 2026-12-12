@@ -59,7 +59,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
         throw new Error("Missing required fields");
       }
 
-      const member: Record<string, unknown> = {
+      const member: Record<string, unknown> & { codex_config_profile?: string } = {
         id: newMemberId.trim(),
         runtime: entry.runtime,
         agent_ref: selectedSiblingNode.agentRef,

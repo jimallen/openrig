@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "noPropertyAccessFromIndexSignature": true,
     "outDir": "dist",
     "rootDir": "src",
     "lib": ["ES2022"],

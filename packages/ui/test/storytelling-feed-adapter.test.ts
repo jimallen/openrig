@@ -22,7 +22,7 @@ function makeApprovalFeedCard(opts: {
   authorSession?: string;
   id?: string;
 }): FeedCard {
-  const payload: Record<string, unknown> = {};
+  const payload: ActivityEvent["payload"] = {};
   if (opts.qitemId !== undefined) {
     if (opts.altKey === "qitem_id") payload.qitem_id = opts.qitemId;
     else payload.qitemId = opts.qitemId;

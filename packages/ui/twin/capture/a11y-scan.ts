@@ -92,7 +92,7 @@ function parseArgs(argv: string[]) {
 
 /** The same lookup as twin-capture.ts: --chrome, CHROME_BIN, the macOS apps, then PATH. */
 function resolveChrome(override?: string): string {
-  for (const c of [override, process.env.CHROME_BIN, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"]) {
+  for (const c of [override, process.env["CHROME_BIN"], "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium"]) {
     if (c && existsSync(c)) return c;
   }
   const found = spawnSync("bash", ["-lc", "command -v google-chrome chromium chrome 2>/dev/null | head -1"], { encoding: "utf8" }).stdout.trim().split("\n")[0];

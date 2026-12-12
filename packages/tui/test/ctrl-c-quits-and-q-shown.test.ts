@@ -28,7 +28,7 @@ function harness(inputLine = "", palette: unknown = null) {
   const shutdown = vi.fn(() => Promise.resolve());
   const perform = vi.fn();
   const state = { palette, focusedPane: "explorer", selection: 0, section: "topology", drill: [], history: [], filter: "" };
-  const context: Record<string, unknown> = {
+  const context: Record<string, unknown> & { recoveryRefused?: unknown } = {
     nativeAttached: false, recoveryRefused: false, inputRevision: 0, inputLine, completion: null,
     startup: { state: { open: false }, interacted: vi.fn(), key: vi.fn() },
     lastScreen: { explorerWidth: 20, contentTargets: [], contentMaxOffset: 0, hitMap: [] },

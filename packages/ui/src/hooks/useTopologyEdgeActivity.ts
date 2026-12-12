@@ -49,9 +49,14 @@ interface ParsedEvent {
   dest?: string;
 }
 
+type TopologyTrafficInput = Partial<Record<
+  "type" | "sourceSession" | "destinationSession" | "fromSession" | "toSession" |
+  "originalDestination" | "rerouteDestination", unknown
+>>;
+
 function normalizeEvent(raw: unknown): ParsedEvent | null {
   if (!raw || typeof raw !== "object") return null;
-  const e = raw as Record<string, unknown>;
+  const e: TopologyTrafficInput = raw;
   const type = typeof e.type === "string" ? e.type : undefined;
   if (!type) return null;
   // queue.created             -> sourceSession + destinationSession

@@ -15,7 +15,7 @@ import type { KindName } from "./storytelling-primitives.js";
 
 interface KindFrameProps {
   kind: KindName;
-  frontmatter: Record<string, string>;
+  frontmatter: Record<string, string> & Partial<Record<"title" | "status" | "author" | "authored" | "date" | "tldr" | "summary", string>>;
   children: React.ReactNode;
 }
 

@@ -19,6 +19,13 @@ export const USAGE_HOSTS_VIEW_WAIT_MS = 20_000;
 export const REFUSAL_BODY_READ_MS = 250;
 const REFUSAL_BODY_MAX_BYTES = 64 * 1024;
 
+type RefusalResponse = Record<string, unknown> & Partial<Record<"what_to_do" | "error", unknown>>;
+type StartupResponse = Record<string, unknown> & Partial<Record<"message" | "error" | "guidance" | "warnings" | "freshAllowed" | "ok", unknown>>;
+type FileReadResponse = Record<string, unknown> & Partial<Record<
+  "error" | "message" | "content" | "absolutePath" | "mtime" | "contentHash" | "truncated" |
+  "size" | "root" | "path" | "resolvedPath" | "truncatedAtBytes" | "totalBytes" | "binary", unknown
+>>;
+
 export interface DaemonClientOptions {
   baseUrl?: string | undefined;
   fetchImpl?: typeof fetch;
@@ -58,7 +65,7 @@ async function eventRefusalBody(response: Response, timeoutMs: number): Promise<
 
 /** Translate a daemon answer before any caller interprets it as success. */
 export function refusalOf(method: string, route: string, status: number, body: unknown): DaemonRefusal | null {
-  const record = body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
+  const record: RefusalResponse | null = body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : null;
   const whatToDo = typeof record?.what_to_do === "string" && record.what_to_do.trim() ? record.what_to_do.trim() : null;
   if (whatToDo === null && (typeof status !== "number" || (status >= 200 && status < 300))) return null;
   const error = typeof record?.error === "string" ? record.error : `HTTP ${status}`;
@@ -74,8 +81,8 @@ function unknownToText(value: unknown): string {
 
 export class StartupRequestError extends Error {
   readonly status: number;
-  readonly result: Record<string, unknown>;
-  constructor(status: number, result: Record<string, unknown>) {
+  readonly result: StartupResponse;
+  constructor(status: number, result: StartupResponse) {
     // OF-38: a refusal's `guidance` is the operator's next step (for a refused fresh re-read, the CLI command that starts
     // the seat on its saved startup files); the notice shows it with the message, as it shows the warnings.
     super([unknownToText(result.message ?? result.error ?? `Startup request returned HTTP ${status}`),
@@ -351,7 +358,7 @@ export class DaemonClient {
     const query = new URLSearchParams({ root: target.root, path: target.path });
     try {
       const response = await this.fetchImpl(`${this.baseUrl}/api/files/read?${query.toString()}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
-      const data = await response.json() as Record<string, unknown> | null;
+      const data: FileReadResponse | null = await response.json() as Record<string, unknown> | null;
       this.checkRefusal("GET", "/api/files/read", response.status, data);
       if (!response.ok) return { error: unknownToText(data?.error ?? `HTTP ${response.status}`), message: unknownToText(data?.message ?? "Current file could not be read") };
       if (!data || typeof data.content !== "string" || typeof data.absolutePath !== "string" || typeof data.mtime !== "string" || typeof data.contentHash !== "string" || typeof data.truncated !== "boolean") {
@@ -646,7 +653,8 @@ export class DaemonClient {
     if (method === "GET" && (!result || typeof result !== "object" || Array.isArray(result) || (valid && !valid(result)) || ("ok" in result && result.ok === false))) {
       this.failRequiredRead(method, `/api/startup${route}`, response.status, `Invalid response to required daemon read: GET /api/startup${route}`);
     }
-    if (!response.ok || (result as Record<string, unknown>).ok === false) throw new StartupRequestError(response.status, result as Record<string, unknown>);
+    const startupResult: StartupResponse = result as Record<string, unknown>;
+    if (!response.ok || startupResult.ok === false) throw new StartupRequestError(response.status, startupResult);
     return result as T;
   }
 }
