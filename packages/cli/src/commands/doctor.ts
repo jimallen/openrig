@@ -660,7 +660,7 @@ export type DoctorHostRowsTransport = (base: string, input: { seatShell: boolean
  */
 export function productionDoctorDeps(
   opts: { spec?: string }, fetchLiveLogicalIds: DoctorDeps["fetchLiveLogicalIds"], hostRows: DoctorHostRowsTransport,
-  seams: DoctorProductionSeams = {},
+  seams: DoctorProductionSeams = {}, nodeFetch?: Parameters<typeof fetchCodexStartupNodes>[2],
 ): DoctorDeps {
   const baseOf = seams.homeDaemonBase ?? homeDaemonBase;
   let ownerVerdict: Promise<PeerUidUnverifiedError | null> | undefined;
@@ -693,8 +693,8 @@ export function productionDoctorDeps(
     fetchLiveLogicalIds,
     fetchCodexStartupNodes: async () => {
       const base = baseOf();
-      if (base === null) return null;
-      return fetchCodexStartupNodes(base, async () => (await daemonOwner()) === null, new DaemonClient(base).homeFetch());
+      if (base === null || nodeFetch === undefined) return null;
+      return fetchCodexStartupNodes(base, async () => (await daemonOwner()) === null, nodeFetch);
     },
     daemonOwner,
   };
@@ -715,44 +715,52 @@ export function doctorCommand(depsOverride?: DoctorDeps, hostOverrides?: Omit<Pa
     .option("--spec <path>", "Rig spec to check against the running rig of the same name (spec-vs-live topology)")
     .option("--no-seat-shell", "Skip the host check that starts one login shell the way a seat launch does")
     .action(async (opts: { json?: boolean; spec?: string; seatShell?: boolean }) => {
-      const topology = { fetchLiveLogicalIds: async (rigName: string): Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null> => {
-        const base = depsOverride?.topologyBase ?? homeDaemonBase();
-        if (base === null) return null;
-        const guidedFrom = (status: number, body: unknown): { whatToDo: string; refusal: Record<string, unknown> } | null => {
-          if (!isDaemonRefusal({ status, data: body })) return null;
-          const hints = refusalHintLines(body);
-          const whatToDo = hints.map((line) => line.replace(/^what to do:\s*/, "")).join(" ");
-          const record = asPlainRecord(body) ?? { error: `HTTP ${status}` };
-          return whatToDo !== "" ? { whatToDo, refusal: record } : null;
+      const doctorBase = depsOverride?.topologyBase ?? homeDaemonBase();
+      let nodeFetch: ReturnType<DaemonClient["homeFetch"]> | undefined;
+      let fetchLiveLogicalIds: NonNullable<DoctorDeps["fetchLiveLogicalIds"]> = () => Promise.resolve(null);
+      try {
+        const protectedFetch = new DaemonClient(doctorBase ?? undefined).homeFetch();
+        nodeFetch = protectedFetch;
+        fetchLiveLogicalIds = async (rigName: string): Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null> => {
+          const base = doctorBase;
+          if (base === null) return null;
+          const guidedFrom = (status: number, body: unknown): { whatToDo: string; refusal: Record<string, unknown> } | null => {
+            if (!isDaemonRefusal({ status, data: body })) return null;
+            const hints = refusalHintLines(body);
+            const whatToDo = hints.map((line) => line.replace(/^what to do:\s*/, "")).join(" ");
+            const record = asPlainRecord(body) ?? { error: `HTTP ${status}` };
+            return whatToDo !== "" ? { whatToDo, refusal: record } : null;
+          };
+          try {
+            const rigsRes = await protectedFetch(`${base}/api/rigs`);
+            const rigsBody: unknown = await rigsRes.json().catch(() => null);
+            const rigsGuided = guidedFrom(rigsRes.status, rigsBody);
+            if (rigsGuided !== null) return rigsGuided;
+            if (!rigsRes.ok || !Array.isArray(rigsBody)) return null;
+            const rig: unknown = rigsBody.find((entry: unknown) => {
+              const rec = asPlainRecord(entry);
+              return rec?.["name"] === rigName && typeof rec["id"] === "string" && rec["id"].length > 0;
+            });
+            const rigId = asPlainRecord(rig)?.["id"];
+            if (typeof rigId !== "string" || !rigId) return null;
+            const nodesRes = await protectedFetch(`${base}/api/rigs/${rigId}/nodes`);
+            const nodesBody: unknown = await nodesRes.json().catch(() => null);
+            const nodesGuided = guidedFrom(nodesRes.status, nodesBody);
+            if (nodesGuided !== null) return nodesGuided;
+            if (!nodesRes.ok || !Array.isArray(nodesBody)) return null;
+            return nodesBody.map((entry: unknown) => {
+              const logicalId = asPlainRecord(entry)?.["logicalId"];
+              return typeof logicalId === "string" ? logicalId : "";
+            });
+          } catch { return null; }
         };
-        try {
-          const protectedFetch = new DaemonClient(base).homeFetch();
-          const rigsRes = await protectedFetch(`${base}/api/rigs`);
-          const rigsBody: unknown = await rigsRes.json().catch(() => null);
-          const rigsGuided = guidedFrom(rigsRes.status, rigsBody);
-          if (rigsGuided !== null) return rigsGuided;
-          if (!rigsRes.ok || !Array.isArray(rigsBody)) return null;
-          const rig: unknown = rigsBody.find((entry: unknown) => {
-            const rec = asPlainRecord(entry);
-            return rec?.["name"] === rigName && typeof rec["id"] === "string" && rec["id"].length > 0;
-          });
-          const rigId = asPlainRecord(rig)?.["id"];
-          if (typeof rigId !== "string" || !rigId) return null;
-          const nodesRes = await protectedFetch(`${base}/api/rigs/${rigId}/nodes`);
-          const nodesBody: unknown = await nodesRes.json().catch(() => null);
-          const nodesGuided = guidedFrom(nodesRes.status, nodesBody);
-          if (nodesGuided !== null) return nodesGuided;
-          if (!nodesRes.ok || !Array.isArray(nodesBody)) return null;
-          return nodesBody.map((entry: unknown) => {
-            const logicalId = asPlainRecord(entry)?.["logicalId"];
-            return typeof logicalId === "string" ? logicalId : "";
-          });
-        } catch { return null; }
-      } };
+      } catch { /* unknown transport: topology and auth checks report skipped */ }
+      const topology = { fetchLiveLogicalIds };
       // The daemon call stays here, in the command (refusal-hint-verbs census); its owner probe is composed by productionDoctorDeps.
       const deps: DoctorDeps = depsOverride ?? {
         ...productionDoctorDeps(opts, topology.fetchLiveLogicalIds,
-          (base, input, ownerProbe) => fetchProtectedDoctorHostRows(base, input, undefined, ownerProbe)),
+          (base, input, ownerProbe) => fetchProtectedDoctorHostRows(base, input, undefined, ownerProbe),
+          {}, nodeFetch),
         ...hostOverrides,
       };
       if (depsOverride?.topologyBase) deps.fetchLiveLogicalIds = topology.fetchLiveLogicalIds;

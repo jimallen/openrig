@@ -723,10 +723,10 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
   });
 
   it("incomplete with the sign-in step when Codex shows an auth gate; no fresh launch, no retry", async () => {
-    const w = world({ launch: { ok: false, error: "Codex could not refresh the stored access token; an operator must sign in again before the session can resume.", recovery: "attention_required" } });
+    const w = world({ launch: { ok: false, error: "Codex could not refresh the stored access token. Ask the operator to run `codex login` in the Codex home that supplies this seat on this host, then relaunch the seat. A saved auth snapshot or copied auth.json may contain a stale refresh token; do not recover by copying or switching one.", recovery: "attention_required" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, outcome: "incomplete", remainingStep: expect.stringContaining(`signs in to Codex in ${HOME}`) as unknown,
-      recoveryCommand: `codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'`, account: { startupGate: expect.stringContaining("sign in") as unknown } });
+      recoveryCommand: `codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'`, account: { startupGate: expect.stringContaining("codex login") as unknown } });
     expect(w.launches).toHaveLength(1);
   });
 

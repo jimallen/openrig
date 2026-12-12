@@ -865,7 +865,8 @@ export class CodexInPlaceRestart {
 
   private incomplete(report: InPlaceRestartReport, launch: Extract<HarnessLaunchResult, { ok: false }>, recoveryCommand: string | undefined,
     paneHeld?: InPlaceRestartReport["paneHeld"]): InPlaceRestartReport {
-    const signIn = /sign in/i.test(launch.error);
+    const signIn = /sign in/i.test(launch.error)
+      || (launch.recovery === "attention_required" && launch.error.startsWith("Codex could not refresh the stored access token"));
     const missing = launch.recovery === "retry_fresh";
     return {
       ...report, outcome: "incomplete", recoveryCommand, ...(paneHeld ? { paneHeld } : {}),

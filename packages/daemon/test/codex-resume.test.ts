@@ -348,7 +348,10 @@ describe("CodexResumeAdapter", () => {
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.code).toBe("attention_required");
-        expect(result.message).toContain("sign in again");
+        expect(result.message).toContain("codex login");
+        expect(result.message).toContain("Codex home that supplies this seat");
+        expect(result.message).toContain("then relaunch the seat");
+        expect(result.message).toContain("do not recover by copying or switching one");
         // Evidence should be the last-12-lines tail of pane content
         // (mirrors claude-resume.ts:97 shape exactly).
         expect((result as { evidence?: string }).evidence).toBeDefined();

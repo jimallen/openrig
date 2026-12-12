@@ -1263,7 +1263,10 @@ describe("Codex runtime adapter", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
-      expect(result.error).toContain("sign in again");
+      expect(result.error).toContain("codex login");
+      expect(result.error).toContain("Codex home that supplies this seat");
+      expect(result.error).toContain("then relaunch the seat");
+      expect(result.error).toContain("do not recover by copying or switching one");
       // Evidence is the last-12-line tail (mirrors claude-resume.ts:97).
       expect(result.evidence).toBeDefined();
       expect(result.evidence).toContain("access token could not be refreshed");

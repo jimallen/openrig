@@ -573,7 +573,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const codexAttentionResult: ResumeResult = {
           ok: false,
           code: "attention_required",
-          message: "Codex could not refresh the stored access token; an operator must sign in again before the session can resume.",
+          message: "Codex could not refresh the stored access token. Ask the operator to run `codex login` in the Codex home that supplies this seat on this host, then relaunch the seat. A saved auth snapshot or copied auth.json may contain a stale refresh token; do not recover by copying or switching one.",
           evidence: refusalEvidence,
         };
         const orchestrator = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
@@ -675,7 +675,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         ].join("\n");
         const codexLaunchAttentionResult = {
           ok: false as const,
-          error: "Codex could not refresh the stored access token; an operator must sign in again before the session can resume.",
+          error: "Codex could not refresh the stored access token. Ask the operator to run `codex login` in the Codex home that supplies this seat on this host, then relaunch the seat. A saved auth snapshot or copied auth.json may contain a stale refresh token; do not recover by copying or switching one.",
           recovery: "attention_required" as const,
           evidence: refusalEvidence,
         };
