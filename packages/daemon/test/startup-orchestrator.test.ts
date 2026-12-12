@@ -1,3 +1,4 @@
+import { AgyRuntimeAdapter, type AgyAdapterFsOps } from "../src/adapters/agy-runtime-adapter.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
@@ -1944,6 +1945,41 @@ describe("StartupOrchestrator", () => {
       expect(payloads[0]).toContain(diagnostic);
       expect(payloads[0]).not.toContain("private-pane-value");
       expect(payloads[0]).not.toContain("paneTail");
+    });
+
+    it("keeps an agy pane runner-error marker out of the adapter error and persisted database", async () => {
+      const marker = "F1_UNTRUSTED_PANE_7421";
+      const pane = `Antigravity CLI 1.5.30\n[agy-runner] ERROR ${marker}\n`;
+      const t = mockTmux({
+        sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+        getPaneCommand: vi.fn(() => Promise.resolve("agy")),
+        capturePaneContent: vi.fn(() => Promise.resolve(pane)),
+      });
+      const files = new Map<string, string>();
+      const fsOps: AgyAdapterFsOps = {
+        readFile: (path) => { const content = files.get(path); if (content === undefined) throw new Error("ENOENT"); return content; },
+        writeFile: (path, content) => { files.set(path, content); },
+        exists: (path) => files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`)),
+        mkdirp: () => {},
+        readdir: () => [],
+        listFiles: () => [],
+      };
+      const agy = new AgyRuntimeAdapter({ tmux: t, fsOps, stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs", sleep: async () => {}, readinessAttempts: 1 });
+      const launchHarness: RuntimeAdapter["launchHarness"] = (binding, options) => agy.launchHarness(binding, {
+        name: mintSessionName(options.name),
+        ...(options.resumeToken === undefined ? {} : { resumeToken: options.resumeToken }),
+        ...(options.forkSource === undefined ? {} : { forkSource: options.forkSource }),
+      });
+      const seed = seedSession();
+      const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter: mockAdapter({ runtime: "agy", launchHarness }) }));
+      if (result.ok) throw new Error("expected agy timeout");
+      expect(result.errors[0]).toContain("agy launch: timed out waiting");
+      expect(result.errors[0]).toContain("check=footer_unrecognised");
+      expect.soft(result.errors.join(" ")).not.toContain(marker);
+      const payloads = failedEventPayloads(seed.nodeId);
+      expect(payloads).toHaveLength(1);
+      expect.soft(payloads[0]).not.toContain(marker);
+      expect.soft(db.serialize().includes(Buffer.from(marker))).toBe(false);
     });
 
     it("pi: a runner ERROR line in the pane is quoted as what the runner said, in the durable error", async () => {
