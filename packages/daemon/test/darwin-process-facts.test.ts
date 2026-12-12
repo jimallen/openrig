@@ -53,7 +53,7 @@ describe("workspaces-dsco: a running Codex's facts on macOS", () => {
     ["CODEX_HOME holds a space and ends the environment", { environment: ok(`${COMMAND} HOME=/Users/jim CODEX_HOME=/Volumes/Seat Disk/codex\n`) }],
     ["an API-key value holds a space", { environment: ok(`${COMMAND} HOME=/Users/jim OPENAI_API_KEY=sk x\n`) }],
     ["a name appears twice", { environment: ok(`${COMMAND} HOME=/Users/jim HOME=/Users/other\n`) }],
-    ["the command line is not an exact prefix", { environment: ok(`codex resume abc HOME=/Users/jim\n`) }],
+    ["the command line is not an exact prefix (a pid reused between the two reads)", { command: ok("codex resume aaa\n"), environment: ok("codex resume bbb HOME=/Users/jim\n") }],
     ["no environment is shown (another uid's process)", { environment: ok(`${COMMAND}\n`) }],
     ["the environment does not start with an entry", { environment: ok(`${COMMAND} stray HOME=/Users/jim\n`) }],
     ["ps without -E fails (the process is gone)", { command: { code: 1, stdout: "", stderr: "", error: null } }],
