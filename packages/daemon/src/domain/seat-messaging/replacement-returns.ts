@@ -22,24 +22,24 @@ export interface ReplacementReturnItem {
 export type ReplacementTargetIdentity = readonly ["node", string] | readonly ["legacy", string, string | null];
 
 /** Decisions of the ReplacementReturn aggregate; persistence keeps each decision and its effects atomic. */
-export class ReplacementReturn {
-  static targetIdentity(target: TargetNode, seat: string, generation: string | null): ReplacementTargetIdentity {
+export const ReplacementReturn = {
+  targetIdentity(target: TargetNode, seat: string, generation: string | null): ReplacementTargetIdentity {
     return target.kind === "node" ? ["node", target.nodeId] : ["legacy", seat, generation];
-  }
+  },
 
   /** CREATE-AT-SEAL: an open cohort seals only after its last outbox row ends. */
-  static canSeal(hasOpenRows: boolean): boolean { return !hasOpenRows; }
+  canSeal(hasOpenRows: boolean): boolean { return !hasOpenRows; },
 
   /** A sealed cohort is immutable; the next late member starts the following seal. */
-  static nextSeal(lastSeal: number): number { return lastSeal + 1; }
+  nextSeal(lastSeal: number): number { return lastSeal + 1; },
 
-  static groupMembers(rows: ReadonlyArray<{ readonly id: string; readonly verdict: "absent" | "unknown"; readonly body: string; readonly seat: string }>):
+  groupMembers(rows: ReadonlyArray<{ readonly id: string; readonly verdict: "absent" | "unknown"; readonly body: string; readonly seat: string }>):
     Pick<ReplacementReturnItem, "seat" | "absent" | "unknown"> {
     const first = rows[0];
     if (!first) throw new Error("Cannot seal an empty replacement return");
     return { seat: first.seat, absent: rows.filter((row) => row.verdict === "absent"), unknown: rows.filter((row) => row.verdict === "unknown") };
-  }
-}
+  },
+};
 
 /** Row settlement, enrolment and creation at the seal share one unit of work. */
 export interface ReplacementReturns {
