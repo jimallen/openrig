@@ -1531,6 +1531,41 @@ describe("AgyRuntimeAdapter", () => {
     expect(adapterValid.readTranscriptPath("build-impl@openrig")).toBe("/tmp/t.jsonl");
   });
 
+  it("records structured timeout evidence without pane text", async () => {
+    const pane = "Antigravity CLI 1.5.30\nprivate-secret-value\n>\n? for shortcuts";
+    const tmux = makeTmux({ capturePaneContent: vi.fn(() => Promise.resolve(pane)) });
+    const adapter = new AgyRuntimeAdapter({
+      tmux, fsOps: makeMemFs(), stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs", sleep: () => Promise.resolve(),
+      readinessAttempts: 2, readinessPollMs: 1,
+    });
+    const binding = makeBinding();
+    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("check=footer_unrecognised");
+      expect(result.error).toContain("screen=agy_header");
+      expect(result.error).toContain("agy_version=1.5.30");
+      expect(result.error).not.toContain("private-secret-value");
+    }
+  });
+
+  it.each([null, ""])("records an unavailable process observation (%s) without calling it a non-shell process", async (command) => {
+    const tmux = makeTmux({
+      getPaneCommand: vi.fn(() => Promise.resolve(command)),
+      capturePaneContent: vi.fn(() => Promise.resolve("Antigravity CLI 1.5.30\n? for shortcuts")),
+    });
+    const adapter = new AgyRuntimeAdapter({
+      tmux, fsOps: makeMemFs(), stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs", sleep: () => Promise.resolve(),
+      readinessAttempts: 1, readinessPollMs: 1,
+    });
+    const binding = makeBinding();
+    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("check=process_unobserved");
+  });
+
   it("surfaces login_required attention_required with redacted joinedPaneEvidence", async () => {
     const memFs = makeMemFs();
     const tmux = makeTmux({
@@ -1577,7 +1612,7 @@ describe("AgyRuntimeAdapter", () => {
     expect(await adapter.launchHarness(binding, { name: binding.tmuxSession! })).toEqual({ ok: true });
   });
 
-  it.each([REAL_AGY_1525_FRESH_BOOT_PANE, "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
+  it.each([REAL_AGY_1525_FRESH_BOOT_PANE, fs.readFileSync(new URL("./fixtures/jv9ml-agy-1530-banner-tail.txt", import.meta.url), "utf8"), "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
     const memFs = makeMemFs();
     const tmux = makeTmux({
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),

@@ -198,15 +198,32 @@ export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | n
   return { text: promptLines.join("\n"), hasDraft };
 }
 
-export function isAgyPaneReady(paneContent: string): boolean {
-  if (!paneContent || classifyAgyPaneAttention(paneContent)) return false;
+function hasAgyModelFooter(paneContent: string): boolean {
   const footer = agyFooterWindow(paneContent);
   // A typed Orchestrator draft hides the shortcut text used by the readiness regex. Require a real framed draft here
   // so the identical Orchestrator label in an early-boot banner cannot make the pane ready.
   const draftFooter = footer.split("\n").at(-1)?.trim() ?? "";
-  const hasModelFooter = AGY_MODEL_FOOTER_RE.test(footer) || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(footer)
+  return AGY_MODEL_FOOTER_RE.test(footer) || AGY_READY_ORCHESTRATOR_FOOTER_RE.test(footer)
     || (AGY_COMPOSER_ORCHESTRATOR_FOOTER_RE.test(draftFooter) && parseAgyPaneComposer(paneContent)?.hasDraft === true);
-  return hasModelFooter && AGY_PROMPT_OR_SHORTCUT_RE.test(paneContent);
+}
+
+export function isAgyPaneReady(paneContent: string): boolean {
+  if (!paneContent || classifyAgyPaneAttention(paneContent)) return false;
+  return hasAgyModelFooter(paneContent) && AGY_PROMPT_OR_SHORTCUT_RE.test(paneContent);
+}
+
+/** Fixed vocabulary only: durable timeout evidence must never contain pane text. */
+export function classifyAgyReadinessTimeout(paneContent: string, atShell: boolean | null): string {
+  const version = /\bAntigravity CLI (\d{1,3}\.\d{1,3}\.\d{1,3})(?![\d.])/i.exec(paneContent)?.[1];
+  const attention = classifyAgyPaneAttention(paneContent);
+  const screen = attention?.code ?? (!paneContent.trim() ? "empty" : version ? "agy_header" : "unrecognised");
+  const composer = parseAgyPaneComposer(paneContent);
+  const composerState = !composer ? "unrecognised" : composer.hasDraft ? "draft" : "empty";
+  const check = atShell === null ? "process_unobserved" : atShell ? "last_process_at_shell"
+    : attention ? "attention_required"
+    : !hasAgyModelFooter(paneContent) ? "footer_unrecognised"
+    : AGY_PROMPT_OR_SHORTCUT_RE.test(paneContent) ? "readiness_now_satisfied" : "prompt_unrecognised";
+  return `check=${check} screen=${screen} composer=${composerState} agy_version=${version ?? "unknown"}`;
 }
 
 export interface AgyPaneActivityMatch {

@@ -1928,6 +1928,24 @@ describe("StartupOrchestrator", () => {
       expect(payloads[0]).not.toContain("paneTail");
     });
 
+    it("persists agy timeout classification without the transient pane tail", async () => {
+      const seed = seedSession();
+      const diagnostic = "check=footer_unrecognised screen=agy_header composer=unrecognised agy_version=1.5.30";
+      const launchHarness = vi.fn(() => Promise.resolve({
+        ok: false as const, error: `agy launch: timed out waiting for Antigravity CLI to become ready — pane tail not stored [${diagnostic}]`,
+        recovery: "attention_required" as const, paneTail: "private-pane-value",
+      }));
+      const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ runtime: "agy", launchHarness }) }));
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error("expected a failure");
+      expect(result.paneTail).toBe("private-pane-value");
+      const payloads = failedEventPayloads(seed.nodeId);
+      expect(payloads).toHaveLength(1);
+      expect(payloads[0]).toContain(diagnostic);
+      expect(payloads[0]).not.toContain("private-pane-value");
+      expect(payloads[0]).not.toContain("paneTail");
+    });
+
     it("pi: a runner ERROR line in the pane is quoted as what the runner said, in the durable error", async () => {
       const seed = seedSession();
       const pane = "[pi-runner] starting\n[pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; set pi.operator_login_dir\n$ \n";

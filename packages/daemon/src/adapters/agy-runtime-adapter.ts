@@ -17,6 +17,7 @@ import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-plann
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-patterns.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
@@ -500,14 +501,16 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     launchId: string,
     isResume: boolean,
   ): Promise<HarnessLaunchResult> {
+    let lastAtShell: boolean | null = null;
     for (let attempt = 0; attempt < this.readinessAttempts; attempt += 1) {
       const state = this.readStatusState(sessionName);
       if (state?.launchId === launchId && state.sessionName === sessionName && state.ready && !state.pending) {
         return { ok: true };
       }
 
-      const paneCommand = (await this.tmux.getPaneCommand(sessionName)) ?? "";
-      const atShell = SHELL_COMMANDS.has(paneCommand.trim().toLowerCase());
+      const paneCommand = await this.tmux.getPaneCommand(sessionName);
+      const atShell = SHELL_COMMANDS.has((paneCommand ?? "").trim().toLowerCase());
+      lastAtShell = paneCommand?.trim() ? atShell : null;
       const paneContent = await this.joinedPane(sessionName);
 
       if (isResume && isAgyMissingConversationPane(paneContent)) {
@@ -551,10 +554,11 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     }
 
     const paneContent = await this.joinedPane(sessionName);
+    const classification = classifyAgyReadinessTimeout(paneContent, lastAtShell);
     const tail = paneTailQuote(paneContent);
     return {
       ok: false,
-      error: `agy launch: timed out waiting for Antigravity CLI to become ready${durableLaunchFailureSuffix(paneContent)}`,
+      error: `agy launch: timed out waiting for Antigravity CLI to become ready${durableLaunchFailureSuffix(paneContent)} [${classification}]`,
       recovery: "attention_required",
       ...(tail ? { paneTail: tail } : {}),
     };
