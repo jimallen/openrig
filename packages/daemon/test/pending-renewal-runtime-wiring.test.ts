@@ -11,6 +11,10 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+function detailOf(row: PendingRenewal | undefined): unknown {
+  return row && "detail" in row ? row.detail : undefined;
+}
+
 it("a deferred agy handover reaches its guarded cutover after two idle sweeps", async () => {
   vi.stubEnv("OPENRIG_NO_KERNEL", "1");
   const inventory = vi.spyOn(seatLostHealth, "inventoryOfLiveRigsWithActivity");
@@ -41,7 +45,8 @@ it("a deferred agy handover reaches its guarded cutover after two idle sweeps", 
     expect(response.status).toBe(202);
     await runner.tick();
     expect(handover).not.toHaveBeenCalled();
-    expect(store.list(seat)[0]).toMatchObject({ state: "pending", detail: expect.stringContaining("idle once") });
+    expect(store.list(seat)[0]?.state).toBe("pending");
+    expect(detailOf(store.list(seat)[0])).toContain("idle once");
     await runner.tick();
     expect(handover).toHaveBeenCalledTimes(1);
     expect(store.list(seat)[0]).toMatchObject({ state: "completed" });
@@ -54,7 +59,8 @@ it("a deferred agy handover reaches its guarded cutover after two idle sweeps", 
     await runner.tick();
     expect(handover).not.toHaveBeenCalled();
     const missing = store.list(seat).at(-1);
-    expect(missing).toMatchObject({ state: "pending", detail: expect.stringContaining("background jobs could not be read") });
+    expect(missing?.state).toBe("pending");
+    expect(detailOf(missing)).toContain("background jobs could not be read");
     if (!missing) throw new Error("missing pending request");
     expect(store.cancel(missing.id)).toBe(true);
 
@@ -78,7 +84,8 @@ it("a deferred agy handover reaches its guarded cutover after two idle sweeps", 
     await runner.tick();
     await runner.tick();
     expect(handover).not.toHaveBeenCalled();
-    expect(store.list(seat).at(-1)).toMatchObject({ state: "pending", detail: expect.stringContaining("background jobs could not be read") });
+    expect(store.list(seat).at(-1)?.state).toBe("pending");
+    expect(detailOf(store.list(seat).at(-1))).toContain("background jobs could not be read");
   } finally {
     daemon.db.close();
     vi.restoreAllMocks();
