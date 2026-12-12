@@ -231,13 +231,14 @@ export class InboundRouter {
   private async attemptLand(ev: SlackEvent, isCurrent: () => boolean = () => true): Promise<{
     landed: boolean;
     qitemId?: QitemId;
-    reason?: "dup" | "inflight" | "inactive" | "create_failed" | "resolve_failed" | "unregistered";
+    reason?: "dup" | "inflight" | "inactive" | "create_failed" | "resolve_failed" | "unregistered" | "source_timestamp_unavailable";
     correlationQitemId?: QitemId | undefined;
     replyResolution?: "resolved" | "already-resolved" | "not-applicable" | undefined;
   }> {
     const ts = ev.ts ?? "";
     const eventId = this.inboundEventId(ev);
-    if (!ts || this.deps.seen.load().has(eventId)) return { landed: false, reason: "dup" };
+    if (!ts.trim()) return { landed: false, reason: "source_timestamp_unavailable" };
+    if (this.deps.seen.load().has(eventId)) return { landed: false, reason: "dup" };
     if (this.inflight.has(eventId)) return { landed: false, reason: "inflight" };
     if (!isCurrent()) return { landed: false, reason: "inactive" };
     // A6 v3 registration gate: admit-iff-registered. An unregistered sender is REFUSED here —
@@ -291,6 +292,9 @@ export class InboundRouter {
           priority: "routine",
           tags: route.tags ?? ["founder-slack", "inbound"],
           summary,
+          evidenceRef: ev.channel?.trim()
+            ? `Slack message channel=${ev.channel} ts=${ts}`
+            : `Slack message ts=${ts}; channel unavailable`,
           body,
           ...(route.correlationQitemId ? { inReplyTo: route.correlationQitemId } : {}),
         });
@@ -336,7 +340,7 @@ export class InboundRouter {
       this.deps.deadLetter.append(ev, attempts + 1);
       this.deps.log?.(`dead-lettered ts=${ev.ts} (attempt ${attempts + 1})`);
     }
-    const disposition = r.landed ? "accepted" : r.reason === "unregistered" ? "refused" : (r.reason === "dup" || r.reason === "inflight" || r.reason === "inactive") ? "ignored" : "dead-lettered";
+    const disposition = r.landed ? "accepted" : r.reason === "unregistered" ? "refused" : (r.reason === "dup" || r.reason === "inflight" || r.reason === "inactive" || r.reason === "source_timestamp_unavailable") ? "ignored" : "dead-lettered";
     return { landed: r.landed, qitemId: r.qitemId, disposition, reason: r.reason, correlationQitemId: r.correlationQitemId, replyResolution: r.replyResolution };
   }
 
@@ -424,6 +428,7 @@ export class InboundRouter {
         tags: [...route.tags ?? ["founder-slack", "inbound"], "human-answer"],
         inReplyTo: qitemId,
         summary: `Founder via Slack: answered ${lines.length === 1 ? "1 question" : `${lines.length} questions`}`,
+        evidenceRef: `rig queue show ${qitemId}`,
         body: `${lines.join("\n")}\n\n---\nAnswers (question id → option id): ${JSON.stringify(recorded.answers)}\nIn reply to: ${qitemId} (its humanAnswers field holds the same)\nRouted by openrig slack-inbound (button click).`,
       });
       resolution = await this.deps.resolveHumanReply?.({ qitemId, actorSession: who.source, decision: lines.join("; ") });
@@ -496,6 +501,7 @@ export class InboundRouter {
         tags: [...route.tags ?? ["founder-slack", "inbound"], "human-reaction"],
         inReplyTo: ask,
         summary: `Founder via Slack: reacted :${ev.reaction}: to ${ask}`,
+        evidenceRef: `rig queue show ${ask}`,
         body: [
           `${who.source} reacted :${ev.reaction}: to your ask ${ask} in Slack.`,
           "",

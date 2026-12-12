@@ -339,6 +339,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
     expect(escRows[0]!.destinationSession).toBe("orch@r");
+    expect(escRows[0]!.evidenceRef).toBeNull();
     expect(escRows[0]!.body).toContain(baton.qitemId);
     const after = (db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n;
     expect(after).toBe(before + 1); // exactly the one aggregate row — the baton is never duplicated
@@ -530,6 +531,44 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?")
       .all(escRows[0]!.qitemId) as Array<{ transition_note: string | null }>;
     expect(refreshNotes.some((n) => /refresh/i.test(n.transition_note ?? ""))).toBe(false);
+  });
+
+  it("carries member evidence when the wake escalation is addressed to an external human", async () => {
+    const baton = await mkBaton();
+    setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
+    const create = repo.create.bind(repo);
+    vi.spyOn(repo, "create").mockImplementation((input) => {
+      if (input.destinationSession.endsWith("@external") && (!input.summary?.trim() || !input.evidenceRef?.trim())) {
+        return Promise.reject(new Error("human_route_fields_required"));
+      }
+      return create(input);
+    });
+    const result = await tick({ retryCap: 0, resolveOrchestrator: () => "person@external" });
+    expect(result.outcome).not.toBe("failed");
+    const rows = await escalationRowsFor("worker@r");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.destinationSession).toBe("person@external");
+    expect(rows[0]!.evidenceRef).toContain(baton.qitemId);
+  });
+
+  it("keeps multi-member human escalation evidence bounded and names all members in the body", async () => {
+    const batons: QueueItem[] = [];
+    for (let i = 0; i < 5; i++) {
+      const baton = await mkBaton(); setNudgeResult(baton.qitemId, "failed:tmux session not found", 120); batons.push(baton);
+    }
+    const create = repo.create.bind(repo);
+    vi.spyOn(repo, "create").mockImplementation((input) => {
+      if (input.destinationSession.endsWith("@external") && (!input.summary?.trim() || !input.evidenceRef?.trim())) {
+        return Promise.reject(new Error("human_route_fields_required"));
+      }
+      return create(input);
+    });
+    expect((await tick({ retryCap: 0, resolveOrchestrator: () => "person@external" })).outcome).not.toBe("failed");
+    const rows = await escalationRowsFor("worker@r");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.evidenceRef).toMatch(/4 more member item/);
+    expect(batons.some((baton) => rows[0]!.evidenceRef?.includes(baton.qitemId))).toBe(true);
+    for (const baton of batons) expect(rows[0]!.body).toContain(baton.qitemId);
   });
 
   it("DESTINATION RATE-BOUND: wake attempts across all ladders to one destination stay within the per-window bound", async () => {

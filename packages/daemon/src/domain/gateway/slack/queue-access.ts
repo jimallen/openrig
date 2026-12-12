@@ -10,6 +10,7 @@ import { noHumanRegistry, resolveRegisteredHumanAddress, type HumanFragment } fr
 import type { HumanQuestion } from "../../human-questions.js";
 import { ownerNotificationLevelAtLeast, type OwnerNotificationLevel, type QueueTransition } from "../../queue-transition-log.js";
 import type { QitemId } from "../../qitem-id.js";
+import { isHumanSeatSessionRef } from "../../session-name.js";
 
 /** The narrow projection the slack path consumes (shape-compatible with the retired bridge's
  *  QueueItem so message construction and tests carry over). */
@@ -52,6 +53,8 @@ export interface CreateQitemInput {
   source: string;
   destination: string;
   summary: string;
+  /** Durable source of the inbound fact, including an explicit missing-part marker when necessary. */
+  evidenceRef: string;
   body: string;
   priority?: QueuePriority;
   tags?: string[];
@@ -147,6 +150,7 @@ export function makeQueuePorts(
         destinationSession: input.destination,
         body: input.body,
         summary: input.summary,
+        ...(isHumanSeatSessionRef(input.destination) ? { evidenceRef: input.evidenceRef } : {}),
         priority: input.priority ?? "routine",
         tags: input.tags ?? ["founder-slack", "inbound"],
         inboundReplyTo: input.inReplyTo ?? null,

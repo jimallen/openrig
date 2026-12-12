@@ -60,7 +60,7 @@ import {
 } from "./queue/queue-wake-repository.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
-import { parseSessionName } from "./session-name.js";
+import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
 import {
   LADDER_ATTEMPT_PREFIX,
   LADDER_RUNG_PREFIX,
@@ -1401,6 +1401,7 @@ async function ensureEscalationRow(
     destinationSession: orch,
     body,
     summary: `Wake escalation: ${members.length} baton(s) stuck at ${dest} — ${reason}`,
+    ...(isHumanSeatSessionRef(orch) ? { evidenceRef: `rig queue show ${members[0]!.row.qitemId}${members.length > 1 ? `; ${members.length - 1} more member item(s) listed in the body` : ""}` } : {}),
     tags: [WAKE_ESCALATION_TAG, dedupTag, ...extraTags, ...members.map(m => recoveryTag(m.row.qitemId))],
     nudge: false, // delivery is the ladder's own rung attempt, recorded with its outcome
   });
