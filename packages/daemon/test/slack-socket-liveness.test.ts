@@ -4,7 +4,8 @@
 // replaced, a healthy quiet one is not, Slack's refresh opens the replacement before the old
 // connection goes, link_disabled stops the loop, and hello's connection count is kept.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { startSocketInbound, type WsLike, type PingChannel, type SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
+import type { WsLike, PingChannel, SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
+import { startTestSocketInbound as startSocketInbound } from "./helpers/slack-socket-port.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";

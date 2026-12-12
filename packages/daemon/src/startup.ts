@@ -30,6 +30,7 @@ import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js"
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "./adapters/node-slack-state-files.js";
+import { createNodeSlackSocketPort } from "./adapters/node-slack-socket.js";
 import { SqliteSeatHistoryFacts } from "./adapters/sqlite-seat-history-facts.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
@@ -3810,6 +3811,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { GatewaySubsystem } = await import("./domain/gateway/gateway-subsystem.js");
   const { buildSlackGatewayWire, makeHumanReplyResolver } = await import("./domain/gateway/slack/slack-subsystem.js");
   const { SqliteThreadSeatMappings } = await import("./adapters/sqlite-thread-seat-mappings.js");
+  const slackSocketPort = createNodeSlackSocketPort();
   const gatewaySubsystem = new GatewaySubsystem({
     bufferFiles: nodeDispatchBufferFiles,
     home: OPENRIG_HOME,
@@ -3826,6 +3828,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       inboundFiles: nodeSlackInboundFiles,
       env: process.env,
       transport: slackHttpTransport,
+      socket: slackSocketPort,
       resolveHumanReply: makeHumanReplyResolver(queueRepoInstance, deps.missionControlWriteContract),
       log: (m) => console.log(`[gateway] ${m}`),
     }),

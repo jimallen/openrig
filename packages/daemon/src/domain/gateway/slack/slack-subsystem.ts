@@ -33,7 +33,7 @@ import { ThreadSeatMap, formatPostedStamp } from "./thread-seat-map.js";
 import type { ThreadSeatMappings } from "./thread-seat-mappings.js";
 import { makeThreadRouteResolver } from "./thread-routing.js";
 import { resolveOutboundChannel, unsupportedChannelMapFields } from "./channel-map.js";
-import { startSocketInbound, type SocketInboundHandle, type WsLike } from "./socket-inbound.js";
+import { startSocketInbound, type SocketInboundHandle, type SlackSocketPort } from "./socket-inbound.js";
 import { loadHumanRegistry, resolveSlackHandle, type HumanRegistryFiles } from "../human-registry.js";
 import { hasLiveHumanGate, isBlockerLive, type QueueRepository } from "../../queue-repository.js";
 import { formatReplyToChoice, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "../../reply-to-choice.js";
@@ -74,8 +74,9 @@ export interface SlackWireOpts {
   log?: (msg: string) => void;
   /** HTTP to Slack (o9o.183: required; startup.ts wires src/adapters/slack-http-transport.ts, tests a fake). */
   transport: SlackTransport;
-  /** Injectable seams (tests): websocket factory, sweep cadence, registry surface. */
-  wsFactory?: (url: string) => WsLike;
+  /** Socket Mode I/O is supplied by the composition root. */
+  socket: SlackSocketPort;
+  /** Injectable seams (tests): sweep cadence, registry surface. */
   outboundIntervalMs?: number;
   inboundRetryIntervalMs?: number;
   inboundMaxConnects?: number;
@@ -769,7 +770,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       recovery!.initialize(); // persist the once-only floor before any live events
       inboundHandle = startSocketInbound(app, router, {
         transport: opts.transport,
-        wsFactory: opts.wsFactory,
+        socket: opts.socket,
         retryIntervalMs: opts.inboundRetryIntervalMs,
         inboundMaxConnects: opts.inboundMaxConnects,
         receipts,

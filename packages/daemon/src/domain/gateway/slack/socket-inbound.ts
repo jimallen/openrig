@@ -16,7 +16,6 @@
 // the echo of our own posts, which comes back as an event on a healthy connection. A failed
 // signal replaces the connection: a new one opens first, then the old one goes.
 
-import dc from "node:diagnostics_channel";
 import { openSocketConnection, type SlackTransport } from "./slack-api.js";
 import { handleEnvelope, type InboundRouter, type SocketEnvelope } from "./inbound.js";
 import type { InboundReceiptStore, InboundReceiptStatus } from "./state-store.js";
@@ -35,19 +34,23 @@ export interface PingChannel {
   unsubscribe(onMessage: (message: unknown) => void): void;
 }
 
+/** Platform I/O for one Socket Mode loop; the domain owns when to open and observe it. */
+export interface SlackSocketPort {
+  open(url: string): WsLike;
+  pings: PingChannel;
+}
+
 export interface SocketInboundDeps {
   /** HTTP to Slack (o9o.183: required; the domain holds no default; production wires src/adapters/slack-http-transport.ts). */
   transport: SlackTransport;
-  /** Open a Socket Mode WebSocket (default: global WebSocket). Injectable for tests. */
-  wsFactory?: ((url: string) => WsLike) | undefined;
+  /** Socket Mode I/O is supplied at the composition root. */
+  socket: SlackSocketPort;
   /** Test seam: run N reconnect cycles then stop (default: forever, until stop()). */
   inboundMaxConnects?: number | undefined;
   /** Dead-letter retry cadence WHILE the socket stays connected (default 5min). */
   retryIntervalMs?: number | undefined;
   /** How long a new socket may stay opening before it is abandoned and retried (default 30s). */
   openTimeoutMs?: number;
-  /** Server WebSocket pings (default: undici's `undici:websocket:ping` diagnostics channel). */
-  pingChannel?: PingChannel;
   /** Without a server ping for this long, once one has arrived, the connection is stale (default
    *  30s, the default of Slack's own Node client). */
   serverPingTimeoutMs?: number;
@@ -113,46 +116,21 @@ interface Conn {
   echoArmed: boolean;
 }
 
-const PING_CHANNEL = "undici:websocket:ping";
-const defaultPingChannel = (): PingChannel => ({
-  subscribe: (onMessage) => dc.subscribe(PING_CHANNEL, onMessage),
-  unsubscribe: (onMessage) => { dc.unsubscribe(PING_CHANNEL, onMessage); },
-});
 /** How long a connection Slack asked to refresh may keep draining before we close it ourselves. */
 const REFRESH_DRAIN_MS = 30_000;
 /** How long after we close a connection Slack's count may still include it. Whether Slack drops a
  *  closed connection from `num_connections` at once is not established. */
 const JUST_CLOSED_MS = 10_000;
 
-function wrapWebSocket(ws: WebSocket): WsLike {
-  let onopen: WsLike["onopen"] = null;
-  let onmessage: WsLike["onmessage"] = null;
-  let onclose: WsLike["onclose"] = null;
-  let onerror: WsLike["onerror"] = null;
-  return {
-    send: (data: string) => ws.send(data),
-    close: () => ws.close(),
-    get onopen() { return onopen; },
-    set onopen(fn) { onopen = fn; ws.onopen = fn ? (ev) => fn(ev) : null; },
-    get onmessage() { return onmessage; },
-    set onmessage(fn) { onmessage = fn; ws.onmessage = fn ? (ev) => fn({ data: ev.data }) : null; },
-    get onclose() { return onclose; },
-    set onclose(fn) { onclose = fn; ws.onclose = fn ? (ev) => fn(ev) : null; },
-    get onerror() { return onerror; },
-    set onerror(fn) { onerror = fn; ws.onerror = fn ? (ev) => fn(ev) : null; },
-  };
-}
-
 /** Start the Socket Mode loop (the shipped runner's exact shape, service-ified with a stop()). */
 export function startSocketInbound(appToken: string, router: InboundRouter, deps: SocketInboundDeps): SocketInboundHandle {
   const log = deps.log ?? (() => {});
-  const wsFactory = deps.wsFactory ?? ((url: string) => wrapWebSocket(new globalThis.WebSocket(url)));
   const retryIntervalMs = deps.retryIntervalMs ?? 5 * 60 * 1000;
   const openTimeoutMs = deps.openTimeoutMs ?? 30_000;
   const serverPingTimeoutMs = deps.serverPingTimeoutMs ?? 30_000;
   const echoTimeoutMs = deps.echoTimeoutMs ?? 60_000;
   const minAutoReplaceIntervalMs = deps.minAutoReplaceIntervalMs ?? 5 * 60 * 1000;
-  const pingChannel = deps.pingChannel ?? defaultPingChannel();
+  const pingChannel = deps.socket.pings;
   let connects = 0;
   let backoff = 1000;
   let stopped = false;
@@ -333,7 +311,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         backoff = Math.min(backoff * 2, 60000);
         return;
       }
-      const ws = wsFactory(open.url);
+      const ws = deps.socket.open(open.url);
       const conn: Conn = { ws, generation: connects, opened: false, closed: false, retired: false, lastPingAt: 0, pingArmed: false, echoArmed: false };
       conns.add(conn);
       // Until the socket opens, onclose cannot be relied on to drive the reconnect: Node's

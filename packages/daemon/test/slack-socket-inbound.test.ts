@@ -2,7 +2,8 @@
 // service (runInboundLoop moved verbatim from the retired CLI runner; the queue seam is the
 // in-process port). The receipts themselves are unchanged — B1 periodic drain included.
 import { describe, it, expect } from "vitest";
-import { startSocketInbound, type WsLike, type SocketInboundDeps } from "../src/domain/gateway/slack/socket-inbound.js";
+import type { WsLike } from "../src/domain/gateway/slack/socket-inbound.js";
+import { startTestSocketInbound as startSocketInbound, type TestSocketDeps } from "./helpers/slack-socket-port.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
@@ -83,10 +84,12 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     hung.ws.close = () => { hungClosed++; };
     const healthy = makeFakeWs();
     const sockets = [hung.ws, healthy.ws];
+    const openedUrls: string[] = [];
     let opened = false;
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
       transport: openFetch,
-      wsFactory: () => {
+      wsFactory: (url) => {
+        openedUrls.push(url);
         const ws = sockets.shift()!;
         if (ws === healthy.ws) queueMicrotask(() => { opened = true; ws.onopen!(); });
         return ws;
@@ -116,6 +119,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
 
     healthy.ws.onclose!();
     await handle.done;
+    expect(openedUrls).toEqual(["wss://fake-slack/ws", "wss://fake-slack/ws"]);
   });
 
   it("retries after an error before open even though no close follows it", async () => {
@@ -169,7 +173,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     fake.ws.send = (data) => { order.push("ack"); send(data); };
     let resolveWsCreated: () => void;
     const wsCreated = new Promise<void>((r) => (resolveWsCreated = r));
-    const deps: SocketInboundDeps = {
+    const deps: TestSocketDeps = {
       transport: openFetch,
       wsFactory: () => {
         resolveWsCreated();

@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
-import { startSocketInbound, type SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
+import type { SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
+import { startTestSocketInbound as startSocketInbound } from "./helpers/slack-socket-port.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 
 async function completion(handle: SocketInboundHandle): Promise<string> {
