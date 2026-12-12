@@ -918,7 +918,7 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
   it("emits session_source on the structured spec member when member.sessionSource is set", async () => {
     const { RigExpansionService } = await import("../src/domain/rig-expansion-service.js");
     type ExpansionDeps = ConstructorParameters<typeof RigExpansionServiceType>[0];
-    const fakeRigRepo = stubOf<ExpansionDeps["rigRepo"]>({ getRig: () => stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>>({ rig: stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>["rig"]>({ name: "rig-x" }), nodes: [] }) });
+    const fakeRigRepo = stubOf<ExpansionDeps["rigRepo"]>({ findRigById: () => ({ rig: stubOf<NonNullable<ReturnType<RigRepository["findRigById"]>>["rig"]>({ name: "rig-x" }), archived: false }), getRig: () => stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>>({ rig: stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>["rig"]>({ name: "rig-x" }), nodes: [] }) });
     const fakeEventBus = stubOf<ExpansionDeps["eventBus"]>({ emit: vi.fn() });
     const capturedSpecs: Array<Record<string, unknown>> = [];
     const fakePodInstantiator = stubOf<ExpansionDeps["podInstantiator"]>({
