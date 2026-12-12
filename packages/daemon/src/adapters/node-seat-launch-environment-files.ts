@@ -1,5 +1,17 @@
 import { accessSync, closeSync, constants, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync, realpathSync, statSync, symlinkSync } from "node:fs";
-import type { SeatLaunchEnvironmentFiles } from "../domain/seat-launch-environment.js";
+import type { RigLinkClaim, SeatLaunchEnvironmentFiles } from "../domain/seat-launch-environment.js";
+import { errnoCode } from "./node-errno.js";
+
+/** workspaces-ca02.4: the rig link's answer, mapped here once. EEXIST is exists; any other failure is rethrown exactly as it came. */
+export function rigLinkClaimOf(attempt: () => void): RigLinkClaim {
+  try {
+    attempt();
+    return { kind: "made" };
+  } catch (err) {
+    if (errnoCode(err) === "EEXIST") return { kind: "exists" };
+    throw err;
+  }
+}
 
 /** Production filesystem adapter for SeatLaunchEnvironment and launchExecutable. */
 export const nodeSeatLaunchEnvironmentFiles: SeatLaunchEnvironmentFiles = {
@@ -21,9 +33,7 @@ export const nodeSeatLaunchEnvironmentFiles: SeatLaunchEnvironmentFiles = {
   mkdirp: (dirPath) => {
     mkdirSync(dirPath, { recursive: true });
   },
-  symlink: (target, linkPath) => {
-    symlinkSync(target, linkPath);
-  },
+  claimLink: (target, linkPath) => rigLinkClaimOf(() => symlinkSync(target, linkPath)),
   readlink: (linkPath) => readlinkSync(linkPath),
   readdir: (dirPath) => readdirSync(dirPath),
 };

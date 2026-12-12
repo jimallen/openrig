@@ -9,12 +9,27 @@ import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, 
 import type { SessionName } from "../../session-name.js";
 import { CODEX_SEATS_FOLDER } from "../../instance-credential-paths.js";
 
+/** Claiming a new name for a file, never replacing anything there: claimed; taken (something is already at the name); or missing (the
+ *  file, or the folder the name goes in, is not there). */
+export type NameClaim = { kind: "claimed" } | { kind: "taken" } | { kind: "missing" };
+/** Removing a name: removed, or absent (nothing was there to remove). */
+export type NameRemoval = { kind: "removed" } | { kind: "absent" };
+/** Making one folder, never recursively: made; exists (something is already at the name, a link included); or parent_missing, with
+ *  the platform's message for when the parent is still missing after it was made. */
+export type FolderMaking = { kind: "made" } | { kind: "exists" } | { kind: "parent_missing"; message: string };
+
+/** The seat home's file port. The answers above are the only failures it reports in the domain's words; any other failure is thrown
+ *  as the platform raised it, which refuses the launch with the platform's own message (o5hv). */
 export interface CodexSeatHomeFs {
   readonly guardedFiles: GuardedFileOps;
   readlink(path: string): Promise<string>;
   symlink(target: string, path: string): Promise<void>;
-  link(existingPath: string, newPath: string): Promise<void>;
-  unlink(path: string): Promise<void>;
+  /** A hard link to `existingPath` at the new name. */
+  claimHardLink(existingPath: string, newPath: string): Promise<NameClaim>;
+  /** A symbolic link to `target` at the new name. */
+  claimSymlink(target: string, path: string): Promise<NameClaim>;
+  removeName(path: string): Promise<NameRemoval>;
+  makeFolder(path: string, mode: number): Promise<FolderMaking>;
   lstat(path: string): Promise<{ isSymbolicLink(): boolean; isFile(): boolean; isDirectory(): boolean }>;
   realpath(path: string): Promise<string>;
   mkdir(path: string, opts?: { recursive?: boolean; mode?: number }): Promise<unknown>;
@@ -116,8 +131,8 @@ export function codexProfileIdentityVars(text: string): string[] {
 
 /** Move a refused seat copy (a file, or a symlink to one) to `<dest>.refused-openrig-identity-<ms>-<n>` without ever
  *  replacing a file: the name is claimed first (a hard link for a file, a new link to the same target for a symlink;
- *  EEXIST on a taken name tries the next), then the original name is removed. Returns the new name, or null when the
- *  copy was already gone: a concurrent launch of the same seat moved it first (ENOENT), which is the outcome wanted,
+ *  a taken name tries the next), then the original name is removed. Returns the new name, or null when the copy was
+ *  already gone (missing): a concurrent launch of the same seat moved it first, which is the outcome wanted,
  *  not a failure (OF-115: it used to throw, and the launcher then fell back to the shared CODEX_HOME). */
 async function moveAsideUnique(seatFs: CodexSeatHomeFs, dest: string, symlink: boolean): Promise<string | null> {
   const stamp = Date.now();
@@ -125,20 +140,10 @@ async function moveAsideUnique(seatFs: CodexSeatHomeFs, dest: string, symlink: b
   if (symlink && linkTarget === null) return null;
   for (let n = 0; ; n++) {
     const target = `${dest}.refused-openrig-identity-${stamp}-${n}`;
-    try {
-      if (symlink) await seatFs.symlink(linkTarget!, target);
-      else await seatFs.link(dest, target);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === "EEXIST") continue;
-      if (code === "ENOENT") return null;
-      throw err;
-    }
-    try {
-      await seatFs.unlink(dest);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
+    const claim = linkTarget !== null ? await seatFs.claimSymlink(linkTarget, target) : await seatFs.claimHardLink(dest, target);
+    if (claim.kind === "taken") continue;
+    if (claim.kind === "missing") return null;
+    await seatFs.removeName(dest); // absent: the other launch removed it first, which is the outcome wanted
     return target;
   }
 }
@@ -515,14 +520,11 @@ export async function ensureCodexSeatHome(
   // hfdb.3 umask fix: the seat home is made 0700 whatever the daemon's umask (the Sparky unit runs UMask=0002, which made it 0775, and
   // the socket launch's closed-home check then sent the seat to paste). The parent is made only when missing and keeps its own mode; an
   // existing home is untouched here. A parent that is not a folder still fails as ENOTDIR on the home itself (o5hv names that error).
-  const makeHome = () => seatFs.mkdir(home, { mode: 0o700 }).then(() => undefined, (err: unknown) => {
-    if (!(typeof err === "object" && err !== null && "code" in err && err.code === "EEXIST")) throw err;
-  });
-  await makeHome().catch(async (err: unknown) => {
-    if (!(typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT")) throw err;
+  if ((await seatFs.makeFolder(home, 0o700)).kind === "parent_missing") {
     await seatFs.mkdir(path.dirname(home), { recursive: true });
-    await makeHome();
-  });
+    const again = await seatFs.makeFolder(home, 0o700);
+    if (again.kind === "parent_missing") throw new Error(again.message);
+  }
 
   const linked: string[] = [];
   for (const entry of SYMLINKED_ENTRIES) {

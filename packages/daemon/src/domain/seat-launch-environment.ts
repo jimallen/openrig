@@ -6,13 +6,17 @@ import type { PaneObservation, SessionControl } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 
 /** Filesystem port for SeatLaunchEnvironment and executable resolution. */
+/** Making the seat's rig link: made, or exists (something is already at the name, then checked by readlink). Any other failure is
+ *  thrown as the platform raised it. */
+export type RigLinkClaim = { kind: "made" } | { kind: "exists" };
+
 export interface SeatLaunchEnvironmentFiles {
   readText(filePath: string): string;
   readFirstLine(filePath: string): string;
   isExecutableFile(filePath: string): boolean;
   realpath(filePath: string): string;
   mkdirp(dirPath: string): void;
-  symlink(target: string, linkPath: string): void;
+  claimLink(target: string, linkPath: string): RigLinkClaim;
   readlink(linkPath: string): string;
   readdir(dirPath: string): string[];
 }
@@ -187,8 +191,7 @@ export class SeatLaunchEnvironment {
     const bin = path.resolve(this.daemonCwd, this.sessionEnv["OPENRIG_HOME"], "run", "seat-bin", createHash("sha256").update(cli).digest("hex"));
     this.files.mkdirp(bin);
     const link = path.join(bin, "rig");
-    try { this.files.symlink(cli, link); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    this.files.claimLink(cli, link); // exists: a link already there is checked below, never remade
     if (this.files.readlink(link) !== cli || this.files.readdir(bin).some(name => name !== "rig")) throw new Error("Seat bin is not rig-only");
     return bin;
   }
