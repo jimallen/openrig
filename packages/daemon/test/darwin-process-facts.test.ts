@@ -67,6 +67,11 @@ describe("workspaces-dsco: a running Codex's facts on macOS", () => {
     ["lsof answers for another pid", { lsof: ok(`p1\nfcwd\nn/Users/jim/work\n`) }],
     ["lsof answers for two pids", { lsof: ok(`p${PID}\nfcwd\nn/Users/jim/work\np1\nfcwd\nn/\n`) }],
     ["lsof prints a line that is not a field", { lsof: ok(`p${PID}\n\nn/Users/jim/work\n`) }],
+    ["lsof exits non-zero though it printed a cwd", { lsof: { code: 1, stdout: `p${PID}\nfcwd\nn/Users/jim/work\n`, stderr: "", error: null } }],
+    ["ps -E exits non-zero though it printed an environment", { environment: { code: 1, stdout: `${COMMAND} ${ENV}\n`, stderr: "", error: null } }],
+    ["ps exits non-zero though it printed the command line", { command: { code: 1, stdout: `${COMMAND}\n`, stderr: "", error: null } }],
+    ["the command line is empty though ps -E shows an environment", { command: ok("\n"), environment: ok(" HOME=/Users/jim\n") }],
+    ["ps prints more than one line", { command: ok("codex\nother\n"), environment: ok("codex\nother HOME=/Users/jim\n") }],
   ])("refuses (null) when %s", async (_what, fixture) => {
     expect(await readDarwinProcessFacts(PID, io(fixture))).toBeNull();
   });
@@ -75,6 +80,11 @@ describe("workspaces-dsco: a running Codex's facts on macOS", () => {
     const calls: string[] = [];
     for (const pid of [0, -1, 1.5, Number.NaN]) expect(await readDarwinProcessFacts(pid, io({}, calls))).toBeNull();
     expect(calls).toEqual([]);
+  });
+
+  it("names API-key variables that hold a value, sorted, and never one that is empty", () => {
+    expect(parseDarwinEnvironment("codex", "codex OPENAI_API_KEY=a CODEX_API_KEY=b")?.apiKeyEnvNames).toEqual(["CODEX_API_KEY", "OPENAI_API_KEY"]);
+    expect(parseDarwinEnvironment("codex", "codex OPENAI_API_KEY= HOME=/Users/jim")?.apiKeyEnvNames).toEqual([]);
   });
 
   it("parses the environment only past the exact command line, so an argument is never an entry", () => {
