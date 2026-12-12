@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
-import { ReplacementReturn, type ReplacementReturnItem, type ReplacementReturnMember, type ReplacementReturns, type ReplacementTargetIdentity } from "../domain/seat-messaging/replacement-returns.js";
+import { ReplacementReturn, type ReplacementReturnCreation, type ReplacementReturnItem, type ReplacementReturnMember, type ReplacementReturns, type ReplacementTargetIdentity } from "../domain/seat-messaging/replacement-returns.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface OpenCohort { cohort_key: string; sender: string; seal: number }
@@ -10,7 +10,7 @@ export class SqliteReplacementReturns implements ReplacementReturns {
   private readonly db: Database.Database;
   constructor(db: Database.Database) { this.db = db; bindSqliteConnection(this, db); }
 
-  settle(member: ReplacementReturnMember, settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => void): void {
+  settle(member: ReplacementReturnMember, settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {
     this.db.transaction(() => {
       if (!settleRow()) return;
       const key = JSON.stringify(ReplacementReturn.targetIdentity(member.target, member.seat, member.generation));
@@ -23,13 +23,13 @@ export class SqliteReplacementReturns implements ReplacementReturns {
     })();
   }
 
-  sweep(createAtSeal: (item: ReplacementReturnItem) => void): void {
+  sweep(createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {
     this.db.transaction(() => {
       this.sealOpenCohorts(createAtSeal);
     })();
   }
 
-  settleWithoutReturn(id: ReplacementReturnMember["id"], settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => void): boolean {
+  settleWithoutReturn(id: ReplacementReturnMember["id"], settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): boolean {
     return this.db.transaction(() => {
       if (!settleRow()) return false;
       this.sealForMessage(id, createAtSeal);
@@ -37,7 +37,7 @@ export class SqliteReplacementReturns implements ReplacementReturns {
     })();
   }
 
-  sealForMessage(id: string, createAtSeal: (item: ReplacementReturnItem) => void): void {
+  sealForMessage(id: string, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {
     const row = this.db.prepare(`SELECT sender_session AS sender, destination_session AS seat, target_node_id AS node, target_node_recorded AS recorded,
       occupant_generation AS generation FROM outbox_entries WHERE outbox_id = ?`).get(id) as
       { sender: string; seat: string; node: string | null; recorded: number; generation: string | null } | undefined;
@@ -48,12 +48,12 @@ export class SqliteReplacementReturns implements ReplacementReturns {
     if (cohort) this.sealIfReady(cohort, createAtSeal);
   }
 
-  private sealOpenCohorts(createAtSeal: (item: ReplacementReturnItem) => void): void {
+  private sealOpenCohorts(createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {
     const open = this.db.prepare("SELECT cohort_key, sender, seal FROM replacement_returns WHERE state = 'open' ORDER BY cohort_key, sender, seal").all() as OpenCohort[];
     for (const cohort of open) this.sealIfReady(cohort, createAtSeal);
   }
 
-  private sealIfReady(cohort: OpenCohort, createAtSeal: (item: ReplacementReturnItem) => void): void {
+  private sealIfReady(cohort: OpenCohort, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void {
     const identity: unknown = JSON.parse(cohort.cohort_key);
     if (!Array.isArray(identity)) throw new Error("Invalid retired target cohort identity");
     let pending: unknown;
@@ -68,10 +68,11 @@ export class SqliteReplacementReturns implements ReplacementReturns {
       WHERE m.cohort_key = ? AND m.sender = ? AND m.seal = ? ORDER BY o.rowid`).all(cohort.cohort_key, cohort.sender, cohort.seal) as Array<{ id: string; verdict: "absent" | "unknown"; body: string; seat: string }>;
     const grouped = ReplacementReturn.groupMembers(members);
     const qitemId = `qitem-returned-cohort-${createHash("sha256").update(`${cohort.cohort_key}\0${cohort.sender}\0${cohort.seal}`).digest("hex")}`;
-    createAtSeal({ qitemId, sender: cohort.sender, ...grouped });
+    const created = createAtSeal({ qitemId, sender: cohort.sender, ...grouped });
+    const returnId = created === "created" ? qitemId : null;
     this.db.prepare(`UPDATE outbox_entries SET ack_detail = ? WHERE outbox_id IN
       (SELECT message_id FROM replacement_return_members WHERE cohort_key = ? AND sender = ? AND seal = ?)`)
-      .run(qitemId, cohort.cohort_key, cohort.sender, cohort.seal);
-    this.db.prepare("UPDATE replacement_returns SET state = 'sealed', qitem_id = ? WHERE cohort_key = ? AND sender = ? AND seal = ? AND state = 'open'").run(qitemId, cohort.cohort_key, cohort.sender, cohort.seal);
+      .run(returnId, cohort.cohort_key, cohort.sender, cohort.seal);
+    this.db.prepare("UPDATE replacement_returns SET state = 'sealed', qitem_id = ? WHERE cohort_key = ? AND sender = ? AND seal = ? AND state = 'open'").run(returnId, cohort.cohort_key, cohort.sender, cohort.seal);
   }
 }

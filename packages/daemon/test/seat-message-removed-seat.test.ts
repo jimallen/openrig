@@ -185,6 +185,44 @@ describe("a seat removed from a live rig (OF-209)", () => {
   });
   afterEach(() => db.close());
 
+  it("routes a legacy row for a replaced gated seat to retired settlement before reading the successor gate", async () => {
+    send("legacy-replaced");
+    db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = ? WHERE outbox_id = ?").run(first, "legacy-replaced");
+    removeSeat();
+    addSuccessor();
+    const settle = vi.fn(() => "hold" as const);
+    const lookup = vi.spyOn(gate, "lookup");
+    await pumpWith(true, hop, { settle, cancel: () => false, receive: () => false, sweep: () => undefined }).tick();
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(row(db, "legacy-replaced").message_state).toBe("accepted");
+  });
+
+  it("routes a row retired while its gate lookup is in flight through retired settlement", async () => {
+    send("replaced-during-gate");
+    const settle = vi.fn(() => "hold" as const);
+    vi.spyOn(gate, "lookup").mockImplementation(() => {
+      removeSeat();
+      addSuccessor();
+      return Promise.resolve({ kind: "not_seen" });
+    });
+    await pumpWith(true, hop, { settle, cancel: () => false, receive: () => false, sweep: () => undefined }).tick();
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(row(db, "replaced-during-gate").message_state).toBe("accepted");
+  });
+
+  it("seals a cohort on the next pass when another path closed its last sibling", async () => {
+    send("cohort-first"); send("cohort-last");
+    removeSeat();
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+    const retired = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue, () => now);
+    expect(retired.settle(store.headOf(SEAT)!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(store.recordUndeliverable(messageId("cohort-last"), "ended", null, parseInstant("2026-12-12T00:00:00.000Z"), "target_replaced")).toBe(true);
+    await pumpWith(false, hop, retired).tick();
+    expect(db.prepare("SELECT state FROM replacement_returns").get()).toEqual({ state: "sealed" });
+  });
+
   it.each([true, false])("does not return a message with an existing gate receipt after replacement (gate available: %s)", async (hasGate) => {
     send("received-before-replacement");
     await pumpWith(true).tick();
@@ -753,6 +791,20 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(returned.map((item) => item.id)).toEqual(["old"]);
       // The stale member is returned as a replaced target, not as a gone seat: the seat is live, only the old row's node is not.
       expect(row(db, "old")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
+    });
+    it("routes a stale grouped member through retired settlement before the successor gate", async () => {
+      send("new-group"); send("old-group");
+      db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
+      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, target_node_id = NULL, target_node_recorded = 0, message_group = 'group', ts_dispatched = ? WHERE outbox_id = ?")
+        .run("2026-01-01T12:00:01.000Z", "new-group");
+      db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, target_node_id = NULL, target_node_recorded = 0, message_group = 'group', ts_dispatched = ? WHERE outbox_id = ?")
+        .run("2026-01-01T11:59:59.000Z", "old-group");
+      const settle = vi.fn((message: Parameters<RetiredTargetHandler["settle"]>[0]) => message.id === "old-group" ? "hold" as const : "fallback" as const);
+      const lookup = vi.spyOn(gate, "lookup");
+      await pumpWith(true, hop, { settle, cancel: () => false, receive: () => false, sweep: () => undefined }).tick();
+      expect(settle.mock.calls.map(([message]) => message.id)).toContain("old-group");
+      expect(lookup.mock.calls.map((call) => call[1])).not.toContain("old-group");
+      expect(hop.calls).toEqual([]);
     });
     it("a seat the live rig had and removed is refused at send with the removed-seat reason, queuing nothing (workspaces-k5id)", async () => {
       // The archived twins also hold sessions under this name, as in the live database, so the name resolves to an archived node.

@@ -167,6 +167,8 @@ export class MessagePump {
     try {
       this.rejoinHeld();
       await Promise.all(this.deps.store.seatsWithOpenMessages().map(drive));
+      // Other delivery paths may have closed a cohort's last sibling since the previous pass.
+      this.deps.retiredTargets?.sweep();
     } catch (error) {
       if (!this.deps.store.isOpen) { this.stop(); return; }  // the daemon closed its database: nothing here can run again
       this.log(`pass failed: ${(error as Error).message}`);
@@ -268,8 +270,21 @@ export class MessagePump {
     return message.nextAttemptAtMs === null || now >= message.nextAttemptAtMs || (asked && message.pauseReason !== null);
   }
 
+  private settleRetired(message: StoredMessage): Visit | null {
+    if (!message.pumpOwned || !this.deps.retiredTargets) return null;
+    const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
+    const unwanted = this.unwantedReason(message);
+    if (fate.kind !== "removed" && !(fate.kind === "gone" && (fate.removedFromRig !== undefined || message.id.startsWith(WAKE_INTENT_PREFIX)))) return null;
+    const result = this.deps.retiredTargets.settle(message, unwanted, fate);
+    if (result === "hold") return "stop";
+    if (result === "settled") { this.forgetText(message.seat, message.targetNode); return "next"; }
+    return null;
+  }
+
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
     const visitNow = this.clock();
+    const retiredBeforeGate = this.settleRetired(message);
+    if (retiredBeforeGate !== null) return retiredBeforeGate;
     const gate = this.deps.ports.gateFor(message.seat, message.targetNode);
     if (!gate) {
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
@@ -291,10 +306,16 @@ export class MessagePump {
       return "stop";
     }
     if (gate.family !== undefined) {
-      for (const row of this.deps.store.groupOf(message)) this.deps.store.recordGateFamily?.(row.id, gate.family);
+      for (const row of this.deps.store.groupOf(message)) {
+        const retired = this.settleRetired(row);
+        if (retired === "stop") return "stop";
+        if (retired === null) this.deps.store.recordGateFamily?.(row.id, gate.family);
+      }
     }
     const attemptDue = this.isAttemptDue(message, asked, visitNow);
     let lookup = await this.readGate(gate, message, attemptDue ? "full" : "record_only");
+    const retiredAfterGate = this.settleRetired(message);
+    if (retiredAfterGate !== null) return retiredAfterGate;
     let fullChecked = attemptDue;
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
     if (lookup.kind === "ended") return this.end(message, lookup.reason);
@@ -313,6 +334,8 @@ export class MessagePump {
     const confirmBeforeStateChange = async (): Promise<Visit | null> => {
       fullChecked = true;
       lookup = await this.readGate(gate, message, "full");
+      const retired = this.settleRetired(message);
+      if (retired !== null) return retired;
       if (lookup.kind === "ended") return this.end(message, lookup.reason);
       if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, instantOf(new Date(this.clock()))) ? "next" : "stop";
       if (lookup.kind === "seen") {
@@ -531,7 +554,13 @@ export class MessagePump {
       if (parseFarSeat(head.seat) && (member.farBindingMode !== head.farBindingMode
         || member.targetNode.kind !== head.targetNode.kind
         || (member.targetNode.kind === "node" && head.targetNode.kind === "node" && member.targetNode.nodeId !== head.targetNode.nodeId))) continue;
+      const retiredBeforeGate = this.settleRetired(member);
+      if (retiredBeforeGate === "stop") return null;
+      if (retiredBeforeGate === "next") continue;
       const lookup = await this.readGate(gate, member);
+      const retiredAfterGate = this.settleRetired(member);
+      if (retiredAfterGate === "stop") return null;
+      if (retiredAfterGate === "next") continue;
       if (lookup.kind === "unavailable") {
         this.deps.store.recordGateUnavailable(head.id, this.clock() + this.timing.pauseRecheckMs);
         return null;

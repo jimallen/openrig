@@ -2,8 +2,9 @@ import fs from "node:fs";
 import { storedInstantOrNull } from "../domain/sqlite-time.js";
 import { SEEN_RETENTION_MS } from "../domain/seat-messaging/seen-retention.js";
 import type { RetiredReceipt, RetiredTargetReceiptQuery, RetiredTargetReceipts } from "../domain/seat-messaging/retired-target-receipts.js";
-import type { HookSeenStore } from "./hook-seen-store.js";
-import { codexRolloutBodies } from "./codex-seat-gate.js";
+import { transcriptMarkers, type HookSeenStore } from "./hook-seen-store.js";
+import { codexRolloutBodies, codexRolloutMarkers } from "./codex-seat-gate.js";
+import { seatMarkerKey } from "./seat-gate-marker.js";
 import { piSeatPaths } from "./pi-runner-protocol.js";
 import { gateLogInFlight, retiredGateLogComplete, retiredGateLogRecord, seatGateLogPath } from "./seat-gate-store.js";
 
@@ -21,7 +22,7 @@ export class FileRetiredTargetReceipts implements RetiredTargetReceipts {
 
   receiptOf(row: RetiredTargetReceiptQuery): RetiredReceipt {
     if (row.multipart && row.attempted) return { kind: "unknown", cause: "multipart_not_verified" };
-    if (row.nonce === null) return row.gateFamily !== null && !row.attempted && !row.writeUncertain
+    if (row.nonce === null) return !row.attempted && !row.writeUncertain
       ? { kind: "absent" } : { kind: "unknown", cause: "missing_nonce" };
     const marker = { id: row.id, nonce: row.nonce };
     let unavailable = false;
@@ -43,6 +44,26 @@ export class FileRetiredTargetReceipts implements RetiredTargetReceipts {
         }
       }
       unavailable ||= read.kind === "unavailable";
+      if (row.attempted && read.kind === "not_seen") {
+        const declared = this.hooks.readDeclaredTranscript(row.seat);
+        if (declared.kind !== "declared") unavailable = true;
+        else {
+          try {
+            const stat = fs.statSync(declared.transcriptPath);
+            const claude = transcriptMarkers(declared.transcriptPath);
+            const codex = codexRolloutMarkers(declared.transcriptPath);
+            if (claude === null || codex === null) unavailable = true;
+            else {
+              const found = [claude.get(seatMarkerKey(marker)), codex.get(seatMarkerKey(marker))];
+              if (found.some((value) => value !== undefined && !value.spooled)) {
+                const at = stat.mtime.toISOString();
+                return { kind: "received", family: "hook", record: { id: row.id, nonce: row.nonce, recordedAt: storedInstantOrNull(at), recordedAtText: at } };
+              }
+              if (found.some((value) => value?.spooled === true)) bodyUnconfirmed = true;
+            }
+          } catch { unavailable = true; }
+        }
+      }
     }
     if (row.gateFamily !== "hook") {
       try {

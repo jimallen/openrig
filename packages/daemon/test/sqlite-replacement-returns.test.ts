@@ -24,19 +24,19 @@ describe("replacement returns", () => {
   it("seals once after the last row, then makes a separate item for a late arrival", () => {
     const f = fixture(); const items: ReplacementReturnItem[] = [];
     f.insert.run("one", "first body"); f.insert.run("two", "second body");
-    f.store.settle(f.member("one", "absent"), f.settle("one"), (item) => items.push(item));
+    f.store.settle(f.member("one", "absent"), f.settle("one"), (item) => { items.push(item); return "created"; });
     expect(items).toEqual([]);
-    f.store.settle(f.member("two", "unknown"), f.settle("two"), (item) => items.push(item));
+    f.store.settle(f.member("two", "unknown"), f.settle("two"), (item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(1);
     expect(items[0]!.absent).toMatchObject([{ id: "one", body: "first body" }]);
     expect(items[0]!.unknown).toMatchObject([{ id: "two", body: "second body" }]);
     const original = JSON.stringify(items[0]);
     f.insert.run("three", "late body");
-    f.store.settle(f.member("three", "absent"), f.settle("three"), (item) => items.push(item));
+    f.store.settle(f.member("three", "absent"), f.settle("three"), (item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(2);
     expect(items[1]!.qitemId).not.toBe(items[0]!.qitemId);
     expect(JSON.stringify(items[0])).toBe(original);
-    f.store.sweep((item) => items.push(item));
+    f.store.sweep((item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(2);
   });
 
@@ -46,7 +46,7 @@ describe("replacement returns", () => {
     expect(f.db.prepare("SELECT message_state FROM outbox_entries WHERE outbox_id = 'one'").get()).toEqual({ message_state: "accepted" });
     expect(f.db.prepare("SELECT count(*) AS n FROM replacement_return_members").get()).toEqual({ n: 0 });
     const items: ReplacementReturnItem[] = [];
-    f.store.settle(f.member("one", "unknown"), f.settle("one"), (item) => items.push(item));
+    f.store.settle(f.member("one", "unknown"), f.settle("one"), (item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(1);
   });
 
@@ -55,8 +55,8 @@ describe("replacement returns", () => {
     f.store.settle(f.member("one", "absent"), f.settle("one"), () => { throw new Error("premature seal"); });
     f.settle("two")();
     const items: ReplacementReturnItem[] = [];
-    new SqliteReplacementReturns(f.db).sweep((item) => items.push(item));
-    new SqliteReplacementReturns(f.db).sweep((item) => items.push(item));
+    new SqliteReplacementReturns(f.db).sweep((item) => { items.push(item); return "created"; });
+    new SqliteReplacementReturns(f.db).sweep((item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(1);
     expect(items[0]!.absent).toMatchObject([{ id: "one", body: "first" }]);
   });

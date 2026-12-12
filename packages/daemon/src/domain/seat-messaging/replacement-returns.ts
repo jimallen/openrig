@@ -20,6 +20,7 @@ export interface ReplacementReturnItem {
 }
 
 export type ReplacementTargetIdentity = readonly ["node", string] | readonly ["legacy", string, string | null];
+export type ReplacementReturnCreation = "created" | "no_return_path";
 
 /** Decisions of the ReplacementReturn aggregate; persistence keeps each decision and its effects atomic. */
 export const ReplacementReturn = {
@@ -43,8 +44,8 @@ export const ReplacementReturn = {
 
 /** Row settlement, enrolment and creation at the seal share one unit of work. */
 export interface ReplacementReturns {
-  settle(member: ReplacementReturnMember, settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => void): void;
-  settleWithoutReturn(id: MessageId, settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => void): boolean;
-  sealForMessage(id: string, createAtSeal: (item: ReplacementReturnItem) => void): void;
-  sweep(createAtSeal: (item: ReplacementReturnItem) => void): void;
+  settle(member: ReplacementReturnMember, settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void;
+  settleWithoutReturn(id: MessageId, settleRow: () => boolean, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): boolean;
+  sealForMessage(id: string, createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void;
+  sweep(createAtSeal: (item: ReplacementReturnItem) => ReplacementReturnCreation): void;
 }

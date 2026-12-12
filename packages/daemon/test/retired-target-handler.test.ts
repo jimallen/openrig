@@ -13,11 +13,41 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 describe("retired target integration", () => {
+  it("settles a retired row when its sender's rig is unknown", () => {
+    const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
+    const store = new MessageStore(db);
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: (seat) => seat.endsWith("@live") });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+    const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue);
+    store.accept({ id: messageId("archived-sender"), seat: "sec@live", sender: "lead@archived", body: "text", messageClass: "content" }, targetNode.node(nodeId("old-node")));
+    expect(handler.settle(store.headOf("sec@live")!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(store.outcomeOf(messageId("archived-sender"))).not.toBe("open");
+    expect(db.prepare("SELECT state, qitem_id FROM replacement_returns").get()).toEqual({ state: "sealed", qitem_id: null });
+  });
+  it("sweeps past an unroutable sender and seals later cohorts", () => {
+    const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
+    const store = new MessageStore(db);
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: (seat) => seat.endsWith("@live") });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+    const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), queue);
+    for (const [seat, sender] of [["a@live", "lead@archived"], ["z@live", "lead@live"]] as const) {
+      for (const suffix of ["first", "last"]) store.accept({ id: messageId(`${seat}-${suffix}`), seat, sender, body: suffix, messageClass: "content" }, targetNode.node(nodeId(seat)));
+      expect(handler.settle(store.headOf(seat)!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+      expect(store.recordUndeliverable(messageId(`${seat}-last`), "ended", null, parseInstant("2026-12-12T00:00:00.000Z"), "target_replaced")).toBe(true);
+    }
+    handler.sweep();
+    expect(db.prepare("SELECT sender, state, qitem_id FROM replacement_returns ORDER BY sender").all()).toMatchObject([
+      { sender: "lead@archived", state: "sealed", qitem_id: null },
+      { sender: "lead@live", state: "sealed" },
+    ]);
+    expect(db.prepare("SELECT count(*) AS n FROM queue_items WHERE destination_session = 'lead@live'").get()).toEqual({ n: 1 });
+  });
   it("retains uncertainty after an ambiguous pause and after a crash during an earlier claim", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
     const store = new MessageStore(db);

@@ -1349,7 +1349,12 @@ export class QueueRepository {
             const replacement = this.stageReplacementWake(entry.outboxId, entry.auditPointer ?? null, entry.destinationSession);
             if (replacement !== null) replacementWakeIds.push(replacement);
           }
-          this.replacementReturns?.sealForMessage(entry.outboxId, (item) => { sealedReturns.push({ item, event: this.createReplacementReturnWithinTransaction(item) }); });
+          this.replacementReturns?.sealForMessage(entry.outboxId, (item) => {
+            const event = this.createReplacementReturnWithinTransaction(item);
+            if (event === null) return "no_return_path";
+            sealedReturns.push({ item, event });
+            return "created";
+          });
         }
         superseded ||= changed;
         return false;
@@ -1902,7 +1907,7 @@ export class QueueRepository {
   }
 
   /** Called by the retired-target aggregate inside the row-settlement transaction. */
-  createReplacementReturnWithinTransaction(item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem): PersistedEvent {
+  createReplacementReturnWithinTransaction(item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem): PersistedEvent | null {
     if (!this.outbox) throw new QueueRepositoryError("wake_intent_store_unavailable", "Cannot seal a replacement return without its wake store.");
     const id = mintQitemId(item.qitemId);
     const existing = this.getById(id);
@@ -1910,8 +1915,14 @@ export class QueueRepository {
     const render = (rows: ReadonlyArray<{ readonly id: string; readonly body: string }>) => rows.map((row) => `${row.id}:\n${row.body}`).join("\n\n");
     const sections = [item.absent.length ? `Not delivered:\n${render(item.absent)}` : "",
       item.unknown.length ? `May have arrived (no evidence either way):\n${render(item.unknown)}` : ""].filter(Boolean);
-    const created = this.createWithinTransaction({ qitemId: id, sourceSession: "daemon@kernel", destinationSession: item.sender,
-      tags: ["seat-messaging:returned"], body: `Messages to ${item.seat} after target replacement:\n\n${sections.join("\n\n")}` });
+    let created: ReturnType<QueueRepository["createWithinTransaction"]>;
+    try {
+      created = this.createWithinTransaction({ qitemId: id, sourceSession: "daemon@kernel", destinationSession: item.sender,
+        tags: ["seat-messaging:returned"], body: `Messages to ${item.seat} after target replacement:\n\n${sections.join("\n\n")}` });
+    } catch (error) {
+      if (error instanceof QueueRepositoryError && error.code === "unknown_destination_rig") return null;
+      throw error;
+    }
     this.stageWakeIntent(id, "daemon@kernel", item.sender, null, undefined);
     return created.persistedEvent;
   }
