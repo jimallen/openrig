@@ -19,6 +19,7 @@ import { resolveSharedCodexHome } from "../domain/shared-codex-home.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import { nodeCodexDbFiles, sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { nodeDarwinProcessFactsIo, readDarwinProcessFacts, type DarwinProcessFactsIo } from "./darwin-process-facts.js";
 
 const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
@@ -57,12 +58,21 @@ export function createSqliteInPlaceRestartStore(
   };
 }
 
+/** workspaces-dsco: which reader answers readProcess. Linux (and any platform but macOS) keeps the /proc reader; macOS reads lsof and ps. */
+export interface ProcessFactsPlatform {
+  platform?: NodeJS.Platform;
+  darwin?: DarwinProcessFactsIo;
+}
+
 export function defaultInPlaceRestartIo(
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">,
   resolveHomeDirByPid: ResolveHomeDirByPid,
+  facts: ProcessFactsPlatform = {},
 ): InPlaceRestartIo {
+  const platform = facts.platform ?? process.platform;
   return {
     readProcess(pid) {
+      if (platform === "darwin") return readDarwinProcessFacts(pid, facts.darwin ?? nodeDarwinProcessFactsIo());
       try {
         const environ = fs.readFileSync(`/proc/${pid}/environ`);
         const env: ProcessFacts["env"] = {};

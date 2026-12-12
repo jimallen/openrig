@@ -26,6 +26,7 @@ import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
 import { accountLineNames, CodexInPlaceRestart, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { createSqliteInPlaceRestartStore, defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
+import type { DarwinProcessFactsIo } from "../src/adapters/darwin-process-facts.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -77,6 +78,8 @@ interface WorldOptions {
   /** workspaces-kox5: the socket seat's app-server (pid 151) is still there after its terminal ended (a server holding the thread). */
   serverLingers?: boolean;
   facts?: Partial<Record<number, ProcessFacts | null>>;
+  /** workspaces-dsco: every process is read through this reader (the production darwin one, on fixture output). */
+  readProcess?: InPlaceRestartIo["readProcess"];
   identityFails?: boolean;
   rollout?: string | null | undefined;
   /** Printed in the pane after the restart (the operator's /status). */
@@ -338,6 +341,7 @@ function world(options: WorldOptions = {}) {
   const io: Partial<InPlaceRestartIo> = {
     readProcess: (pid) => Promise.resolve().then(() => {
       if (relaunched) maybeThrow("readProcessAfter");
+      if (options.readProcess) return options.readProcess(pid);
       if (options.facts && pid in options.facts) return options.facts[pid] ?? null;
       // A socket seat's TUI runs with the seat's own home, which its wrapper exports.
       return shape === "socket_backed" && [200, 300, 400].includes(pid) ? facts({ env: { CODEX_HOME: SEAT_HOME } }) : facts();
@@ -1603,5 +1607,47 @@ describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapp
     expect(io().clearRestartCause(h)).toEqual({ cleared: true });
     expect(fs.lstatSync(record(h), { throwIfNoEntry: false })).toBeUndefined();
     expect(fs.readFileSync(target, "utf8")).toBe("keep\n");
+  });
+});
+
+// workspaces-dsco: on macOS the restart reads a running Codex through lsof and ps (darwin-process-facts.ts). Here the production reader runs on
+// fixture output, behind the same port: before dsco, macOS read /proc and every Codex seat refused with settings_unverified.
+describe("workspaces-dsco: a macOS Codex seat restarts in place through lsof and ps", () => {
+  const COMMANDS: Record<number, string> = { 100: "-zsh", 200: `/usr/local/bin/codex -m gpt-5.5 -s workspace-write resume ${TOKEN}` };
+  const ENVIRONMENTS: Record<number, string> = { 100: "HOME=/Users/u SHELL=/bin/zsh", 200: `HOME=/Users/u CODEX_HOME=${HOME} OPENAI_API_KEY=sk-x` };
+  function darwin(environment: Partial<Record<number, string>> = {}): InPlaceRestartIo["readProcess"] {
+    const run: DarwinProcessFactsIo["run"] = (command, args) => {
+      const pid = Number(command === "lsof" ? args[2] : args.at(-1));
+      const env = environment[pid] ?? ENVIRONMENTS[pid];
+      const stdout = command === "lsof" ? `p${pid}\nfcwd\nn/work\n` : args.includes("-E") ? `${COMMANDS[pid]}${env ? ` ${env}` : ""}\n` : `${COMMANDS[pid]}\n`;
+      return Promise.resolve(COMMANDS[pid] === undefined ? { code: 1, stdout: "", stderr: "", error: null } : { code: 0, stdout, stderr: "", error: null });
+    };
+    const restart = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER,
+      { platform: "darwin", darwin: { run, executablePath: () => Promise.resolve("/usr/local/bin/codex") } });
+    return (pid) => restart.readProcess(pid);
+  }
+
+  it("plans the restart from the cwd lsof names and the Codex home ps -E shows", async () => {
+    const w = world({ readProcess: darwin() });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, message: plan.message })).toMatchObject({
+      ok: true, planOnly: true, paneShape: "shell_backed", conversationId: TOKEN, codexHome: HOME,
+      billingRoute: { state: "unknown", apiKeyEnvNames: ["OPENAI_API_KEY"] },
+    });
+    expect(w.calls).toEqual([]);
+  });
+
+  it.each<[string, Partial<Record<number, string>>]>([
+    ["CODEX_HOME holds a space", { 200: "HOME=/Users/u CODEX_HOME=/Users/u/Codex Seats/impl" }],
+    ["HOME holds a space and there is no CODEX_HOME", { 200: "HOME=/Users/Jim Allen SHELL=/bin/zsh" }],
+    ["ps shows no environment (another uid's Codex)", { 200: "" }],
+    ["the pane shell's environment is ambiguous", { 100: "HOME=/Users/u HOME=/Users/v" }],
+  ])("refuses with settings_unverified, stopping nothing, when %s", async (_what, environment) => {
+    const w = world({ readProcess: darwin(environment) });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan).toMatchObject({ ok: false, code: "settings_unverified" });
+    expect(JSON.stringify(plan)).not.toContain("/Users/u/Codex");
+    expect(JSON.stringify(plan)).not.toContain("/Users/Jim/.codex");
+    expect(w.calls).toEqual([]);
   });
 });
