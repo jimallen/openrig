@@ -238,7 +238,7 @@ async function filterUnclassifiedMissingPids(
     const numPid = Number(pid);
     const verdict = classifyUnreadableCwdProcess({
       pid: numPid,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: io.uid,
       openrigRootPids: rootPids,
       ownProbePids: probePids,

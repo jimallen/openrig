@@ -87,9 +87,9 @@ export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<Host
     const claude = resolveClaudeExecutable(env, files);
     if (claude === null) return fail("binary_not_found", "no claude executable on the daemon's PATH");
     const r = await run({ file: claude, env, cwd: options.home, timeoutMs, graceMs });
-    if (r.error?.code === "ENOENT") return fail("binary_not_found", "no claude executable on the daemon's PATH");
+    if (r.startFailure?.kind === "not_installed") return fail("binary_not_found", "no claude executable on the daemon's PATH");
     if (r.timedOut) return fail("auth_status_failed", `claude auth status did not answer within ${Math.round(timeoutMs / 1000)} s`);
-    if (r.error) return fail("auth_status_failed", `claude auth status could not run (${r.error.code ?? r.error.message})`);
+    if (r.startFailure) return fail("auth_status_failed", `claude auth status could not run (${r.startFailure.detail})`);
     let parsed: unknown;
     try { parsed = JSON.parse(r.stdout); } catch { parsed = null; }
     if (r.code !== 0) {

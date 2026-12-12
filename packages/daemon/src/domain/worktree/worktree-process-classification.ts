@@ -10,10 +10,11 @@
 //     chain to PID 1 (`/sbin/launchd`).
 //
 // Fail-closed invariant: a process is classified ONLY when ALL of the following hold:
-//   1. The read failure is strictly `EACCES` (Linux) or `LSOF_NO_CWD` (macOS) — never EIO, EPERM, timeout, or unknown.
+//   1. The read failure's cause is strictly `permission_denied` (Linux EACCES) or `no_cwd_reported` (macOS `lsof`), as the
+//      adapters map it — never EIO, EPERM, timeout, or unknown (`unrecognised`).
 //   2. `pid` itself is NOT in `openrigRootPids` (the daemon PID and registered seat root PIDs).
 //   3. Either:
-//      a) (`LSOF_NO_CWD` only) the target row in the `ps` snapshot has matching `pid` and `currentUid` and kernel zombie state
+//      a) (`no_cwd_reported` only) the target row in the `ps` snapshot has matching `pid` and `currentUid` and kernel zombie state
 //         (`isZombieProcessState(state)` matching `/^Z[+<>ELNSWsX]*$/`; never trusting `comm === "<defunct>"` alone), OR
 //      b) Its ancestry forms an unbroken, cycle-free chain all the way to PID 1 (`pid` -> `ppid` -> ... -> `1`), no PID in the
 //         chain is in `openrigRootPids`, and every same-UID process in the chain is in `KNOWN_NON_SEAT_SYSTEM_COMMANDS`.
@@ -115,14 +116,22 @@ export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<numb
 
 const MAX_ANCESTRY_DEPTH = 64;
 
+/** Why a same-UID process's cwd could not be read, in the domain's words (workspaces-ca02.6): the adapters map the platform's
+ *  answer once. `permission_denied`: the cwd link refused this user (Linux EACCES). `no_cwd_reported`: `lsof` listed the process
+ *  with no cwd (darwin). `unrecognised`: anything else, which is never classified (fail closed). */
+export type UnreadableCwdCause =
+  | { readonly kind: "permission_denied" }
+  | { readonly kind: "no_cwd_reported" }
+  | { readonly kind: "unrecognised"; readonly detail: string };
+
 export interface ClassifyUnreadableCwdInput {
   readonly pid: number;
-  readonly errorCode: string | undefined;
+  readonly cause: UnreadableCwdCause;
   readonly currentUid: number;
   readonly openrigRootPids: ReadonlySet<number>;
-  /** PIDs of live `lsof`/`ps` probe children spawned by OpenRig's darwin cwd adapter (`LSOF_NO_CWD` only). */
+  /** PIDs of live `lsof`/`ps` probe children spawned by OpenRig's darwin cwd adapter (`no_cwd_reported` only). */
   readonly ownProbePids?: ReadonlySet<number>;
-  /** True only when the `ps -A` snapshot parsed cleanly and proved at least one process of `currentUid` is present (`LSOF_NO_CWD` only). */
+  /** True only when the `ps -A` snapshot parsed cleanly and proved at least one process of `currentUid` is present (`no_cwd_reported` only). */
   readonly snapshotProvesUidPresent?: boolean;
   readNode(pid: number): ProcessAncestryNode | null;
 }
@@ -132,13 +141,13 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
   if (!Number.isSafeInteger(input.currentUid) || input.currentUid < 0) {
     return { kind: "unclassified", reason: `invalid currentUid ${String(input.currentUid)}` };
   }
-  if (input.errorCode !== "EACCES" && input.errorCode !== "LSOF_NO_CWD") {
-    return { kind: "unclassified", reason: `error code ${input.errorCode ?? "unknown"} is not EACCES or LSOF_NO_CWD` };
+  if (input.cause.kind === "unrecognised") {
+    return { kind: "unclassified", reason: `the cwd read failed with ${input.cause.detail}, which is neither a permission denial nor a missing cwd` };
   }
   if (input.openrigRootPids.has(input.pid)) {
     return { kind: "unclassified", reason: `pid ${input.pid} is in OpenRig seat/daemon root registry` };
   }
-  if (input.errorCode === "LSOF_NO_CWD") {
+  if (input.cause.kind === "no_cwd_reported") {
     const target = input.readNode(input.pid);
     if (input.snapshotProvesUidPresent === true && target === null) {
       return { kind: "exited_process", reason: `pid ${input.pid} is no longer present in ps snapshot` };

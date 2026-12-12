@@ -405,11 +405,11 @@ describe("workspaces-zuo4: darwin lsof missing-cwd classification and timeout bo
     expect(isZombieProcessState("")).toBe(false);
     expect(isZombieProcessState(undefined)).toBe(false);
 
-    // Non-allowlisted errorCode rejected even on a valid zombie row
-    for (const badCode of ["EIO", "EPERM", "inspection-timeout", undefined]) {
+    // An unrecognised cause (any code the adapters do not map) is rejected even on a valid zombie row
+    for (const badCode of ["EIO", "EPERM", "inspection-timeout", "unknown"]) {
       expect(classifyUnreadableCwdProcess({
         pid: 10511,
-        errorCode: badCode,
+        cause: { kind: "unrecognised", detail: badCode },
         currentUid: 501,
         openrigRootPids: new Set([1099]),
         readNode: (p) => parsed.nodes.get(p) ?? null,
@@ -419,7 +419,7 @@ describe("workspaces-zuo4: darwin lsof missing-cwd classification and timeout bo
     // EACCES (Linux) does not short-circuit on zombie state
     expect(classifyUnreadableCwdProcess({
       pid: 10511,
-      errorCode: "EACCES",
+      cause: { kind: "permission_denied" },
       currentUid: 501,
       openrigRootPids: new Set([1099]),
       readNode: (p) => parsed.nodes.get(p) ?? null,
@@ -428,7 +428,7 @@ describe("workspaces-zuo4: darwin lsof missing-cwd classification and timeout bo
     // Corrupted readNode returning wrong pid fails closed
     expect(classifyUnreadableCwdProcess({
       pid: 10511,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([1099]),
       readNode: () => ({ pid: 99999, ppid: 9842, uid: 501, state: "Z", command: "<defunct>" }),

@@ -2,6 +2,7 @@
 // process group with stdin closed, bounded, its group stopped however it ends. The reader (domain/provider/claude-auth-status-reader.ts) resolves the executable and judges the answer.
 import { spawn } from "node:child_process";
 import type { ClaudeAuthStatusRequest, ClaudeAuthStatusRun, RunClaudeAuthStatus } from "../domain/provider/claude-auth-status-run.js";
+import { programStartFailureOf } from "./node-program-start.js";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -34,7 +35,7 @@ function runAuthStatus({ file, env, cwd, timeoutMs, graceMs }: ClaudeAuthStatusR
     try {
       child = spawn(file, ["auth", "status", "--json"], { env, cwd, stdio: ["ignore", "pipe", "ignore"], detached: true });
     } catch (error) {
-      resolve({ code: null, stdout: "", error: error as NodeJS.ErrnoException, timedOut: false });
+      resolve({ code: null, stdout: "", startFailure: programStartFailureOf(error), timedOut: false });
       return;
     }
     let stdout = "";
@@ -69,7 +70,7 @@ function runAuthStatus({ file, env, cwd, timeoutMs, graceMs }: ClaudeAuthStatusR
       timedOut = true;
       void finish({ code: null, signal: null });
     }, Math.max(1, Math.floor(timeoutMs)));
-    child.once("error", (error) => void finish({ code: null, error }));
+    child.once("error", (error) => void finish({ code: null, startFailure: programStartFailureOf(error) }));
     child.once("exit", (code, signal) => {
       // What it wrote before exiting may still be in the pipe: wait for the end, briefly.
       const done = () => void finish({ code, signal });

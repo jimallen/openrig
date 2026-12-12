@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { classifyProbeError, probeHealthz } from "../src/domain/crash/crash-cart-probes.js";
+import { probeHealthz, probeResultOf } from "../src/domain/crash/crash-cart-probes.js";
+import { healthzFetchFailureOf } from "../src/adapters/node-crash-cart-probes.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 
 // A GUARANTEED-refused local port: bind an ephemeral port, capture it, close → connecting now refuses
@@ -13,6 +14,10 @@ async function refusedPort(): Promise<number> {
 // Crash-cart C3 — the REAL /healthz probe classification (feeds resolveDaemonState). A connection
 // REFUSED is the only strong down signal; a timeout/abort is UNVERIFIED; a 2xx is answered; a non-2xx
 // (or a foreign occupant) is not-openrig. fetch is injected so classification is deterministic.
+
+// workspaces-ca02.6: the adapter reads the rejection (healthzFetchFailureOf) and the domain decides (probeResultOf); every row
+// below runs the two together, as probeHealthz does.
+const classifyProbeError = (err: unknown) => probeResultOf(healthzFetchFailureOf(err));
 
 describe("classifyProbeError — fetch rejection → probe result", () => {
   it("ECONNREFUSED → refused (the only strong down signal)", () => {
@@ -129,6 +134,7 @@ describe("probeHealthz — PRODUCTION PATH: a REAL refused socket, not a fabrica
     const port = await refusedPort();
     const r = await probeHealthz(`http://127.0.0.1:${port}/healthz`, {
       fetch: (u, init) => fetch(u, init),
+      fetchFailureOf: healthzFetchFailureOf,
       timeoutMs: 1500,
     });
     // Before the cause-walking fix this returned "timeout" → "unverified" → no cockpit. The daemon-down
@@ -139,16 +145,17 @@ describe("probeHealthz — PRODUCTION PATH: a REAL refused socket, not a fabrica
 
 describe("probeHealthz — injected fetch", () => {
   it("2xx → answered", async () => {
-    const r = await probeHealthz("http://x/healthz", { fetch: () => Promise.resolve({ ok: true, status: 200 } as Response), timeoutMs: 500 });
+    const r = await probeHealthz("http://x/healthz", { fetch: () => Promise.resolve({ ok: true, status: 200 } as Response), fetchFailureOf: healthzFetchFailureOf, timeoutMs: 500 });
     expect(r.result).toBe("answered");
   });
   it("non-2xx (foreign occupant) → not-openrig", async () => {
-    const r = await probeHealthz("http://x/healthz", { fetch: () => Promise.resolve({ ok: false, status: 404 } as Response), timeoutMs: 500 });
+    const r = await probeHealthz("http://x/healthz", { fetch: () => Promise.resolve({ ok: false, status: 404 } as Response), fetchFailureOf: healthzFetchFailureOf, timeoutMs: 500 });
     expect(r.result).toBe("not-openrig");
   });
   it("connection refused → refused", async () => {
     const r = await probeHealthz("http://x/healthz", {
       fetch: () => Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })),
+      fetchFailureOf: healthzFetchFailureOf,
       timeoutMs: 500,
     });
     expect(r.result).toBe("refused");
@@ -156,6 +163,7 @@ describe("probeHealthz — injected fetch", () => {
   it("abort/timeout → timeout", async () => {
     const r = await probeHealthz("http://x/healthz", {
       fetch: () => Promise.reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
+      fetchFailureOf: healthzFetchFailureOf,
       timeoutMs: 500,
     });
     expect(r.result).toBe("timeout");

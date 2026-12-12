@@ -115,7 +115,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
   it("fail-closed control: Linux EACCES with missing readNode never treats pid as exited", () => {
     const verdict = classifyUnreadableCwdProcess({
       pid: 23789,
-      errorCode: "EACCES",
+      cause: { kind: "permission_denied" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       readNode: () => null,
@@ -299,7 +299,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // PID reuse / spoofing: pid in ownProbePids but command is claude -> MUST fail closed
     expect(classifyUnreadableCwdProcess({
       pid: 23789,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       ownProbePids: new Set([23789]),
@@ -310,7 +310,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // openrigRootPids takes precedence even if pid appears in ownProbePids
     expect(classifyUnreadableCwdProcess({
       pid: 23790,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100, 23790]),
       ownProbePids: new Set([23790]),
@@ -321,7 +321,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // Active lsof/ps child of daemon pid IS classified as own_probe_process
     expect(classifyUnreadableCwdProcess({
       pid: 23790,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       ownProbePids: new Set([23790]),
@@ -330,7 +330,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     }).kind).toBe("own_probe_process");
     expect(classifyUnreadableCwdProcess({
       pid: 23791,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       ownProbePids: new Set([23791]),
@@ -342,7 +342,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // is NOT in ownProbePids MUST classify as unclassified (fail closed) — never inferred from parent alone.
     expect(classifyUnreadableCwdProcess({
       pid: 23790,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       ownProbePids: new Set([99999]),
@@ -351,7 +351,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     }).kind).toBe("unclassified");
     expect(classifyUnreadableCwdProcess({
       pid: 23791,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       ownProbePids: new Set([99999]),
@@ -360,7 +360,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     }).kind).toBe("unclassified");
     expect(classifyUnreadableCwdProcess({
       pid: 23790,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       snapshotProvesUidPresent: true,
@@ -370,7 +370,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // Linux EACCES ignores both snapshotProvesUidPresent and ownProbePids
     expect(classifyUnreadableCwdProcess({
       pid: 23790,
-      errorCode: "EACCES",
+      cause: { kind: "permission_denied" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       ownProbePids: new Set([23790]),
@@ -379,7 +379,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     }).kind).toBe("unclassified");
     expect(classifyUnreadableCwdProcess({
       pid: 99998,
-      errorCode: "EACCES",
+      cause: { kind: "permission_denied" },
       currentUid: 501,
       openrigRootPids: new Set([100]),
       snapshotProvesUidPresent: true,
@@ -574,7 +574,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // Negative currentUid fails closed even if target uid matches -2 or -1
     expect(classifyUnreadableCwdProcess({
       pid: 128,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: -2,
       openrigRootPids: new Set(),
       readNode: (p) => nodes.get(p) ?? null,
@@ -582,7 +582,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
 
     expect(classifyUnreadableCwdProcess({
       pid: 129,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: -1,
       openrigRootPids: new Set(),
       readNode: (p) => nodes.get(p) ?? null,
@@ -591,7 +591,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     // Seat uid 501 never matches uid -2 for zombie or own-probe classification
     expect(classifyUnreadableCwdProcess({
       pid: 128,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set(),
       readNode: (p) => nodes.get(p) ?? null,
@@ -599,7 +599,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
 
     expect(classifyUnreadableCwdProcess({
       pid: 130,
-      errorCode: "LSOF_NO_CWD",
+      cause: { kind: "no_cwd_reported" },
       currentUid: 501,
       openrigRootPids: new Set(),
       ownProbePids: new Set([130]),

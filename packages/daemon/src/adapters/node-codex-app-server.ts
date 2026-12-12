@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import type {
   AppServerEnd, AppServerRequest, AppServerResponse, AppServerScript, CodexAppServerConversation,
 } from "../domain/provider/codex/codex-app-server-conversation.js";
+import { programStartFailureKindOf } from "./node-program-start.js";
 
 const isRecord = (value: unknown): value is CodexMessageRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -14,8 +15,7 @@ async function converse<T>(request: AppServerRequest, script: AppServerScript<T>
     // Its own process group, so cleanup reaches the reader's descendants and nothing else.
     child = spawn("codex", [...request.args], { cwd: request.cwd, env: request.inheritEnvironment ? { ...process.env, ...request.env } : request.env, stdio: ["pipe", "pipe", "ignore"], detached: true });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    return script.onEnd({ kind: "spawn_failed", ...(code !== undefined ? { code } : {}), message: firstLine(error) });
+    return script.onEnd({ kind: "spawn_failed", cause: programStartFailureKindOf(error), message: firstLine(error) });
   }
   const answer = await listen(child, request, script);
   await stopGroup(child, request.graceMs);
@@ -40,7 +40,7 @@ function listen<T>(child: ReturnType<typeof spawn>, request: AppServerRequest, s
       if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
     };
     child.on("error", (error: NodeJS.ErrnoException) =>
-      end({ kind: "spawn_failed", ...(error.code !== undefined ? { code: error.code } : {}), message: firstLine(error) }));
+      end({ kind: "spawn_failed", cause: programStartFailureKindOf(error), message: firstLine(error) }));
     child.on("exit", (code, signal) => end({ kind: "exited", code, signal }));
     child.stdin?.on("error", () => end({ kind: "input_closed" }));
     child.stdout?.setEncoding("utf8");

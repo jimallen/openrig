@@ -117,7 +117,7 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
           if (rootPids !== null) {
             const verdict = classifyUnreadableCwdProcess({
               pid: numPid,
-              errorCode: code,
+              cause: { kind: "permission_denied" },
               currentUid: io.uid,
               openrigRootPids: rootPids,
               readNode: (p) => ancestryCache.get(p) ?? null,

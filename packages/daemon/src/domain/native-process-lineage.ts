@@ -9,9 +9,10 @@ import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
 const unreadableProcessTable = new Map<string, string>();
 
 /** Says in the daemon log that `site` could not read the process table and why, once per distinct reason, so a host that
- *  stays past the bound logs one line rather than one per poll. */
+ *  stays past the bound logs one line rather than one per poll. The reason is the failure's own message (workspaces-ca02.6:
+ *  the domain reads no platform code; a failed spawn's message already names it, as in `spawn ps ENOENT`). */
 export function reportProcessTableFailure(site: string, err: unknown, warn: (message: string) => void = console.warn): void {
-  const reason = err instanceof Error ? `${(err as NodeJS.ErrnoException).code ? `${(err as NodeJS.ErrnoException).code}: ` : ""}${err.message}` : String(err);
+  const reason = err instanceof Error ? err.message : String(err);
   if (unreadableProcessTable.get(site) === reason) return;
   unreadableProcessTable.set(site, reason);
   warn(`[openrig] ${site} could not read the process table: ${reason}. Checks that read it (liveness, identity, delivery) see no processes until it can be read again.`);

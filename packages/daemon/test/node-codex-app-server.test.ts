@@ -78,14 +78,14 @@ describe("createNodeCodexAppServer", () => {
     expect(fs.readFileSync(path.join(scratch, "got"), "utf8").trim()).toBe('{"id":1,"method":"initialize","params":{}}');
   });
 
-  it("reports a missing codex as spawn_failed with the ENOENT code", async () => {
+  it("reports a missing codex as spawn_failed, cause not_installed (workspaces-ca02.6: the adapter maps ENOENT)", async () => {
     // PATH is the scratch folder alone: a real codex sits in /usr/bin on this machine, and this must not start it.
     const answer = await createNodeCodexAppServer().converse<AppServerEnd>(request({ env: { PATH: scratch } }), {
       start: () => undefined,
       onResponse: () => undefined,
       onEnd: (end) => end,
     });
-    expect(answer).toMatchObject({ kind: "spawn_failed", code: "ENOENT" });
+    expect(answer).toMatchObject({ kind: "spawn_failed", cause: "not_installed" });
   });
 });
 

@@ -200,14 +200,14 @@ describe("workspaces-c29b: EACCES on provably unrelated system processes vs fail
     ]);
     expect(classifyUnreadableCwdProcess({
       pid: 1066223,
-      errorCode: "EIO",
+      cause: { kind: "unrecognised", detail: "EIO" },
       currentUid: 1000,
       openrigRootPids: new Set([500]),
       readNode: (p) => nodes.get(p) ?? null,
     }).kind).toBe("unclassified");
     expect(classifyUnreadableCwdProcess({
       pid: 1066223,
-      errorCode: "EACCES",
+      cause: { kind: "permission_denied" },
       currentUid: 1000,
       openrigRootPids: new Set([500]),
       readNode: (p) => nodes.get(p) ?? null,

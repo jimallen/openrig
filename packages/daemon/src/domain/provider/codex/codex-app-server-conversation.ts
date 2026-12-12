@@ -2,6 +2,8 @@
 // (the sandbox network default, codex-network-default.ts, and the usage windows, provider/codex-usage-reader.ts) say WHAT to ask and how to judge the answers; the node
 // adapter (src/adapters/node-codex-app-server.ts) starts the process in its own group, frames the lines, bounds the wait and the output, and always stops the group.
 
+import type { ProgramStartFailureKind } from "../../program-start.js";
+
 export interface AppServerRequest {
   /** Arguments after `codex`. */
   args: readonly string[];
@@ -19,7 +21,7 @@ export interface AppServerRequest {
 
 /** Why a conversation ended without the script finishing it. */
 export type AppServerEnd =
-  | { kind: "spawn_failed"; code?: string; message: string }
+  | { kind: "spawn_failed"; cause: ProgramStartFailureKind; message: string }
   | { kind: "exited"; code: number | null; signal: string | null }
   | { kind: "input_closed" }
   | { kind: "output_too_large" }

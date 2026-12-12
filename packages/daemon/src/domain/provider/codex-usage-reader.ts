@@ -86,7 +86,7 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
       onEnd: (end) => {
         switch (end.kind) {
           case "spawn_failed":
-            return end.code === "ENOENT" ? fail("binary_not_found", "no codex executable on the daemon's PATH") : fail("spawn_failed", `codex app-server could not start: ${end.message}`);
+            return end.cause === "not_installed" ? fail("binary_not_found", "no codex executable on the daemon's PATH") : fail("spawn_failed", `codex app-server could not start: ${end.message}`);
           case "exited": return fail("child_exited", `codex app-server exited before answering (${end.signal ?? `code ${end.code}`})`);
           case "input_closed": return fail("child_exited", "codex app-server closed its input before answering");
           case "output_too_large": return fail("output_too_large", `codex app-server answered with more than ${maxOutputBytes} bytes`);
