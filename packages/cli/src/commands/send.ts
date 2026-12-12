@@ -1297,8 +1297,8 @@ async function sendThroughLocalDaemon(
   if (data["outcome"] === "far_legacy") return { kind: "direct", reason: strField(data["reason"], "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
   if (res.status === 404 && data["outcome"] === undefined) return { kind: "direct" };
   if (opts.json) {
-    console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: isDaemonResponseOk(res), status: res.status, data }, ...(opts.urgent && isDaemonResponseOk(res) && data["urgency"] !== "urgent" ? { urgency_warning: URGENCY_UNCONFIRMED } : {}) }));
-    if (isDaemonResponseError(res)) process.exitCode = 1;
+    console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: isDaemonResponseOk(res) && data["outcome"] !== "unverifiable", status: res.status, data }, ...(opts.urgent && isDaemonResponseOk(res) && data["urgency"] !== "urgent" ? { urgency_warning: URGENCY_UNCONFIRMED } : {}) }));
+    if (isDaemonResponseError(res) || data["outcome"] === "unverifiable") process.exitCode = 1;
     return { kind: "done" };
   }
   if (isDaemonResponseError(res)) {
@@ -1311,6 +1311,11 @@ async function sendThroughLocalDaemon(
   if (opts.urgent && data["urgency"] !== "urgent") console.error(URGENCY_UNCONFIRMED);
   if (data["binding"] === "far_unbound") console.error("far_unbound: the remote daemon could not verify the destination node.");
   const id = strField(data["messageId"]);
+  if (data["outcome"] === "unverifiable") {
+    console.log(`Message ${id} to ${session} on ${host.id} may have arrived; delivery cannot be verified and will not be retried.`);
+    process.exitCode = 1;
+    return { kind: "done" };
+  }
   console.log(data["outcome"] === "received"
     ? `Delivered to ${session} on ${host.id} (${id}): its gate recorded it.`
     : data["outcome"] === "held"

@@ -561,6 +561,7 @@ function makeInMemoryQueueRig() {
   };
 
   const throwingOutbox: OutboxCustody = {
+    openWakeIdsForTarget: () => [],
     atomically: (work) => work(),
     messageLedger: () => unexpected("outbox.messageLedger"),
     record: () => {

@@ -153,6 +153,7 @@ export function composeQueueRepositoryFromPorts(
   const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, opts);
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
+  const baseAttachReplacementReturns = repo.attachReplacementReturns.bind(repo);
   const composed: ComposedQueueRepository = Object.assign(repo, {
     sharesConnectionWith(handle: unknown): boolean {
       return handle === db;
@@ -174,6 +175,10 @@ export function composeQueueRepositoryFromPorts(
         );
       }
       baseAttachOutbox(outbox, seatDirectory);
+    },
+    attachReplacementReturns(returns: import("../domain/seat-messaging/replacement-returns.js").ReplacementReturns): void {
+      if (!sqliteConnectionOf(returns).sharesConnectionWith(db)) throw new Error("QueueRepository: replacement returns must share the queue database connection");
+      baseAttachReplacementReturns(returns);
     },
   });
   bindSqliteConnection(composed, db);

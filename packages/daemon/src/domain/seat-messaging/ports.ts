@@ -88,7 +88,7 @@ export interface GateRecord {
   readonly recordedAtText: string;
   readonly nonce: string | null;
   /** What the record rests on, when it is not this daemon's gate: `far_received`, the far daemon's row is `received` (decision 36). */
-  readonly evidence?: "far_received";
+  readonly evidence?: "far_received" | "retired_receipt";
 }
 
 /** `unavailable`: the gate could not be read now (the seat is down, a file is missing), which proves nothing either way. */
@@ -98,6 +98,7 @@ export type GateLookup =
   | { readonly kind: "unavailable"; readonly cause: string }
   /** It has gone as far as this daemon can take it, and the next hop has it: nothing to attempt, nothing arrived yet. */
   | { readonly kind: "waiting"; readonly reason: "far_held" | "far_no_state" }
+  | { readonly kind: "unverifiable"; readonly reason: string }
   /** The next hop ended it: it will never arrive. */
   | { readonly kind: "ended"; readonly reason: string };
 
@@ -111,6 +112,8 @@ export type GateLookupMode = "full" | "record_only";
 /** One per runtime: did this id arrive? The gate itself drops a repeat, before the agent sees it. This port is the daemon's
  *  read of that gate's record. */
 export interface SeatGate {
+  /** Receipt storage family, persisted while the original target is resolvable. */
+  readonly family?: "hook" | "pi";
   /** The gate version the seat declared at launch. A seat that declared none has no gate. */
   readonly version: number;
   /** `row`: the message `id` belongs to, when `id` is one of its numbered parts. Its nonce is the row's.

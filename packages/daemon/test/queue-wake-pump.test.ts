@@ -28,6 +28,8 @@ import { messageId, type GateRecord, type LastHop, type LastHopResult, type Seat
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
+import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -91,6 +93,12 @@ describe("a wake on a seat the pump serves", () => {
     const obligations = new MessageObligations();
     pump = new MessagePump({
       store, ports, obligations, clock: () => nowMs,
+      retiredTargets: {
+        settle: (message, unwanted, fate) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, () => nowMs).settle(message, unwanted, fate),
+        cancel: (id, reason, at, actor) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, () => nowMs).cancel(id, reason, at, actor),
+        receive: (record, version) => new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "unknown", cause: "fixture" }) }, new SqliteReplacementReturns(db), repo, () => nowMs).receive(record, version),
+        sweep: () => undefined,
+      },
       directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat)) },
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("returned-item") }) },
       timing: { backoffMs: [0], pauseRecheckMs: 0 }, log: () => undefined,
@@ -109,7 +117,7 @@ describe("a wake on a seat the pump serves", () => {
     repo.attachMessagePump(handOff, obligations, () => new OutboxHandler(db));
     pumpHandOff = handOff;
   });
-  afterEach(() => { pump.stop(); db.close(); });
+  afterEach(async () => { pump.stop(); await new Promise<void>((resolve) => setImmediate(resolve)); db.close(); });
 
   it("does not hand another attempt's claimed wake to the pump", async () => {
     const outbox = new OutboxHandler(db);
@@ -172,6 +180,15 @@ describe("a wake on a seat the pump serves", () => {
     expect(item(qitemId).last_nudge_result).toBe("retained:pump");
     expect(hopTexts.flat()).toContain(wakeId);
     expect(writes).toEqual([]);
+  });
+
+  it("does not return an obsolete wake after its queue item has been claimed and the seat disappears", async () => {
+    const { qitemId, wakeId } = await baton();
+    repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
+    gone = true;
+    await pump.tick();
+    expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
+    expect(row(wakeId).ack_detail).toBeNull();
   });
 
   describe("the cap ends nothing but the notice", () => {

@@ -109,7 +109,7 @@ export const OUTBOX_ACK_EVIDENCE = [
   // the list and `rig health` with no retry behind it.
   "send_gone",
   // Seat Messaging S3: the seat's gate recorded the id (the only thing that makes a Message `received`); the seat is gone for good.
-  "gate_seen", "seat_gone", "target_replaced", "far_unbound",
+  "gate_seen", "retired_receipt", "seat_gone", "target_replaced", "far_unbound", "retired_unverifiable",
   // Seat Messaging, decision 36: the far daemon's row is `received`, by that seat's own gate.
   "far_received",
 ] as const;
@@ -163,7 +163,7 @@ export const SEAT_MESSAGE_CLASSES: readonly ["content", "nudge", "lifecycle", "c
 export type { SeatMessageClass, SeatMessageLane };
 
 /** A message's own state (migration 122). Separate from `delivery_state`, whose vocabulary an older build must be able to read. */
-export const SEAT_MESSAGE_STATES = ["accepted", "attempting", "received", "undeliverable"] as const;
+export const SEAT_MESSAGE_STATES = ["accepted", "attempting", "received", "undeliverable", "unverifiable"] as const;
 export type SeatMessageState = (typeof SEAT_MESSAGE_STATES)[number];
 
 export interface OutboxEntry {
@@ -439,6 +439,7 @@ export interface OutboxCustody {
    */
   /** The nudge rows a queue item's wake left in the pump's hands or retained, oldest first. */
   pumpedNudgesFor(qitemId: string): PumpedNudge[];
+  openWakeIdsForTarget(qitemId: string, nodeId: string, excluding: string): string[];
   /** Whether the message pump carries this row (it has a message state). */
   isCarriedByPump(outboxId: string): boolean;
   /** The pending wake intents of one destination that share a wake group's correlation tag (`carrying`, by id) and the ones whose saved tags are not

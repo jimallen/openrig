@@ -829,6 +829,18 @@ describe("Send CLI", () => {
       expect(out.exitCode).toBeFalsy();
     });
 
+    it("reports an unverifiable cross-host outcome without claiming it is still carried", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "unverifiable", messageId: "m1", host: "sparky" } }));
+      const out = await send(w.deps);
+      expect(w.far()).toEqual([]);
+      expect(out.stdout).toContain("may have arrived");
+      expect(out.stdout).not.toContain("this host carries it");
+      expect(out.exitCode).toBe(1);
+      const json = await send(w.deps, "--json");
+      expect(JSON.parse(json.stdout)).toMatchObject({ result: { ok: false, data: { outcome: "unverifiable" } } });
+      expect(json.exitCode).toBe(1);
+    });
+
     // workspaces-45hp: urgency rides every http route a cross-host send can take: this host's daemon, and the far daemon directly.
     it("45hp: --urgent carries urgent: true to this host's daemon; without it there is none", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));

@@ -2030,7 +2030,9 @@ export class SessionTransport {
     }
     if (accepted.kind === "conflict") return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
     if (accepted.kind === "ambiguous") return { ok: false, sessionName, sent: false, reason: "seat_identity_ambiguous", error: accepted.reason };
-    if (accepted.kind === "ended") return { ok: accepted.received, sessionName, sent: false, verified: accepted.received, reason: "message_already_ended" };
+    if (accepted.kind === "ended") return { ok: accepted.received, sessionName, sent: false, verified: accepted.received,
+      reason: accepted.unverifiable ? "delivery_outcome_unknown" : "message_already_ended",
+      ...(accepted.unverifiable ? { error: "The prior message may have arrived; delivery cannot be verified and will not be retried." } : {}) };
     const result = await handed([accepted.id]);
     return accepted.supersession ? { ...result, supersession: accepted.supersession } : result;
   }

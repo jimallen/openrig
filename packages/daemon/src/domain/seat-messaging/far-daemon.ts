@@ -48,7 +48,7 @@ export type FarCapability = "capable" | "legacy" | "unknown";
 export type FarBoundTarget = { readonly kind: "bound"; readonly seat: string; readonly nodeId: NodeId } | { readonly kind: "legacy" } | { readonly kind: "unavailable" } | { readonly kind: "no" };
 export type FarSeatAnswer = { readonly kind: "takes"; readonly seat: string } | { readonly kind: "no" } | { readonly kind: "unreachable" };
 /** `unreported`: the far row exists, on a build that does not say how it stands. */
-export type FarRowState = "received" | "undeliverable" | "open" | "unreported" | "absent" | "unavailable";
+export type FarRowState = "received" | "undeliverable" | "unverifiable" | "open" | "unreported" | "absent" | "unavailable";
 /** `urgency` is the sender's (workspaces-45hp): it crosses as the far pump's own word, and a far build older than it takes the message as routine. */
 export interface FarDelivery { readonly id: MessageId; readonly seat: string; readonly body: string; readonly messageClass: string; readonly sender: string; readonly urgency?: SeatMessageUrgency; readonly targetNodeId?: NodeId }
 export type FarAcceptAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly code?: typeof SEAT_UNRESOLVED | typeof SEAT_NOT_GATED | typeof TARGET_REPLACED };
@@ -149,7 +149,7 @@ export class FarDaemons {
     const res = await this.request(host, `/api/messages/${encodeURIComponent(farId)}`, "GET");
     if (res.ok) {
       const state = (res.payload as { state?: unknown } | null | undefined)?.state;
-      return state === "received" || state === "undeliverable" || state === "open" ? state : "unreported";
+      return state === "received" || state === "undeliverable" || state === "unverifiable" || state === "open" ? state : "unreported";
     }
     return res.kind === "http" && res.status === 404 && res.detail === MESSAGE_NOT_FOUND ? "absent" : "unavailable";
   }
@@ -207,6 +207,7 @@ export class RemoteDaemonGate implements SeatGate {
     if (state === "absent") return { kind: "not_seen" };
     if (state === "unavailable") return { kind: "unavailable", cause: `${parsed.hostId} did not say` };
     if (state === "undeliverable") return { kind: "ended", reason: `${parsed.hostId} could not deliver it to ${parsed.seat}` };
+    if (state === "unverifiable") return { kind: "unverifiable", reason: `${parsed.hostId} cannot determine whether ${parsed.seat} received it` };
     if (state === "open") return { kind: "waiting", reason: "far_held" };
     if (state === "unreported") return { kind: "waiting", reason: "far_no_state" };
     const recordedAt = instantOf(new Date(this.clock()));

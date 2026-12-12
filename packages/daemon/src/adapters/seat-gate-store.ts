@@ -75,6 +75,24 @@ export function gateLogRecord(text: string, marker: SeatMarker): { at: string } 
   return at === undefined ? null : { at };
 }
 
+/** A retired target needs the final state, including a later clear, not just an earlier seen time. */
+export function retiredGateLogRecord(text: string, marker: SeatMarker): { at: string } | null {
+  const result = replay(text);
+  const key = seatMarkerKey(marker);
+  const at = result.state.get(key) === "seen" ? result.seenAt.get(key) : undefined;
+  return at === undefined ? null : { at };
+}
+
+/** A torn or malformed log cannot prove absence for a retired target. */
+export function retiredGateLogComplete(text: string): boolean {
+  return text.split("\n").every((line) => {
+    if (line.length === 0) return true;
+    const record = parseRecord(line);
+    return record !== null && typeof record.at === "string" && record.markers.every((marker) =>
+      marker !== null && typeof marker === "object" && typeof marker.id === "string" && typeof marker.nonce === "string");
+  });
+}
+
 /** Whether a log's text says this (id, nonce) is in flight: the runner wrote its intent and no later line settled it, so Pi holds it, or the
  *  runner died with it open and a restart will settle it. A repeat sent now is dropped by the gate, and printed in the pane on its way (OF-214),
  *  so the daemon's pump asks before it pastes one. The daemon's reading of the store; nothing here writes. */

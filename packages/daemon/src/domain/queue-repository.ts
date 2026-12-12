@@ -1,5 +1,6 @@
 import { setOff } from "./active-occupant.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
+import { settleRetiredTarget } from "./seat-messaging/retired-target-settlement.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
@@ -810,6 +811,7 @@ export class QueueRepository {
    *     best-effort {@link maybeNudge} when no store is attached (P34 made that
    *     fallback real code rather than a promise in a comment). */
   private outbox: OutboxCustody | undefined;
+  private replacementReturns: import("./seat-messaging/replacement-returns.js").ReplacementReturns | undefined;
   private seatDirectory: SeatDirectory | undefined;
   /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in with the pump (attachMessagePump). */
   private pumpedNudgesReaderOf: (() => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
@@ -934,6 +936,10 @@ export class QueueRepository {
   attachOutbox(outbox: OutboxCustody, seatDirectory: SeatDirectory): void {
     this.outbox = outbox;
     this.seatDirectory = seatDirectory;
+  }
+
+  attachReplacementReturns(returns: import("./seat-messaging/replacement-returns.js").ReplacementReturns): void {
+    this.replacementReturns = returns;
   }
 
   targetAtAdmission(seat: string): TargetNode {
@@ -1108,6 +1114,47 @@ export class QueueRepository {
     return input.outboxId;
   }
 
+  /** Stage a distinct wake for a pending item after its former target was retired. Caller holds the transaction. */
+  stageReplacementWake(oldWakeId: string, qitem: string | null, seat: string): string | null {
+    if (qitem === null || this.whyWakeNotWanted(oldWakeId, qitem) !== null) return null;
+    const fate = this.seatDirectory?.fate(seat);
+    if (fate?.kind !== "live" || fate.nodeId === undefined) return null;
+    if (!this.outbox) throw new QueueRepositoryError("wake_intent_store_unavailable", "Cannot stage a replacement wake without its wake store.");
+    if (this.outbox.openWakeIdsForTarget(qitem, fate.nodeId, oldWakeId).some((id) => this.whyWakeNotWanted(id, qitem) === null)) return null;
+    const id = `${WAKE_INTENT_PREFIX}replacement-${createHash("sha256").update(`${oldWakeId}\0${fate.nodeId}`).digest("hex")}`;
+    const item = this.getById(mintQitemId(qitem));
+    if (!item) return null;
+    return this.recordWakeIntent({ outboxId: id, auditPointer: qitem, fromSession: "daemon@kernel", toSession: seat,
+      identityProvenance: null, bareBody: renderQueueHandoffNudge(mintQitemId(qitem), item.summary), admittedTarget: targetNode.node(fate.nodeId) });
+  }
+
+  replacementWakeCommitted(id: string): void { if (this.transport) this.deliverWakeIntentAfterCommit(id); }
+
+  settleRetiredPumpWakeWithinTransaction(input: { id: string; seat: string; qitem: string | null; rewake: boolean; sender: string; reason: string }, settle: () => boolean): { changed: boolean; wake: string | null; event: PersistedEvent | null } {
+    let wake: string | null = null;
+    let event: PersistedEvent | null = null;
+    if (!settle()) return { changed: false, wake, event };
+    if (input.rewake) {
+      if (input.sender.split("@").length === 3 && input.qitem !== null) {
+        const qitemId = mintQitemId(input.qitem);
+        const item = this.getById(qitemId);
+        if (item) {
+          this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote:
+            `Wake target replaced: ${input.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent. Wake: ${input.id}` });
+          event = this.events.recordInTransaction({ type: "queue.updated", qitemId, fromState: item.state, toState: item.state,
+            closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
+        }
+      }
+      wake = this.stageReplacementWake(input.id, input.qitem, input.seat);
+    }
+    return { changed: true, wake, event };
+  }
+
+  retiredPumpWakeCommitted(result: { wake: string | null; event: PersistedEvent | null }): void {
+    if (result.event !== null) this.events.publishCommitted(result.event);
+    if (result.wake !== null) this.replacementWakeCommitted(result.wake);
+  }
+
   private stageAutoUnparkWakeIntent(input: {
     qitemId: QitemId;
     destinationSession: string;
@@ -1271,56 +1318,41 @@ export class QueueRepository {
     // original frozen intent and audit pointer survives; only transport coalesces.
     let superseded = false;
     const returnedEvents: PersistedEvent[] = [];
+    const replacementWakeIds: string[] = [];
+    const sealedReturns: Array<{ item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem; event: PersistedEvent }> = [];
     const actionable = (entry: import("./outbox-handler.js").OutboxEntry): boolean => {
       const fate = this.seatDirectory!.fate(entry.destinationSession, {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
         previousOccupant: entry.previousOccupant, guardNodeId: entry.guardBinding?.nodeId ?? null,
       });
-      if (fate.kind === "ambiguous") return false;
-      if (fate.kind === "removed" || (fate.kind === "gone" && fate.removedFromRig !== undefined)) {
-        const evidence = fate.kind === "removed" ? "target_replaced" : "seat_gone";
-        const notePrefix = fate.kind === "removed" ? "Wake target replaced" : "Wake target removed";
-        const changed = this.outbox!.failSupersededWake(entry.outboxId, entry.tags ?? []);
+      const wanted = this.whyWakeNotWanted(entry.outboxId, entry.auditPointer ?? null) === null;
+      const decision = settleRetiredTarget({ wanted, wake: true, fate, receipt: () => ({ kind: "unknown", cause: "wake" }) });
+      if (decision.kind === "supersede") {
+        const changed = this.outbox!.failSupersededWake(entry.outboxId, [...(entry.tags ?? []), "queue:wake-superseded"]);
         if (changed) {
-          this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence, detail: fate.reason });
-          const senderParts = entry.senderSession.split("@");
-          const localSender = entry.senderSession;
-          if (hasReturnQueue(localSender)) {
-            const qitemId = returnQitemId(entry.outboxId);
-            const existing = this.getById(qitemId);
-            if (existing && (existing.sourceSession !== "daemon@kernel" || existing.destinationSession !== localSender)) {
-              throw new QueueRepositoryError("return_id_conflict", "The return item id is already used by another sender or destination.");
+          this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "superseded" });
+          if (decision.rewake) {
+            if (entry.senderSession.split("@").length === 3 && entry.auditPointer) {
+              const qitemId = mintQitemId(entry.auditPointer);
+              const item = this.getById(qitemId);
+              if (item) {
+                const notePrefix = fate.kind === "removed" ? "Wake target replaced" : "Wake target removed";
+                const reason = fate.kind === "removed" || fate.kind === "gone" ? fate.reason : "target retired";
+                this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system",
+                  transitionNote: `${notePrefix}: ${reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
+                returnedEvents.push(this.events.recordInTransaction({ type: "queue.updated", qitemId, fromState: item.state,
+                  toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
+              }
             }
-            if (!existing) {
-              const returned = this.createWithinTransaction({ qitemId, sourceSession: "daemon@kernel", destinationSession: localSender,
-                tags: ["seat-messaging:returned"], body: `Your message ${entry.outboxId} to ${entry.destinationSession} was not delivered and will not be: ${fate.reason}. Its text:\n\n${entry.body}` });
-              returnedEvents.push(returned.persistedEvent);
-              this.stageWakeIntent(qitemId, "daemon@kernel", localSender, null, undefined);
-            }
-          } else if (senderParts.length === 3 && entry.auditPointer) {
-            const qitemId = mintQitemId(entry.auditPointer);
-            const item = this.getById(qitemId);
-            if (item) {
-              this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system",
-                transitionNote: `${notePrefix}: ${fate.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
-              returnedEvents.push(this.events.recordInTransaction({ type: "queue.updated", qitemId, fromState: item.state,
-                toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
-            }
+            const replacement = this.stageReplacementWake(entry.outboxId, entry.auditPointer ?? null, entry.destinationSession);
+            if (replacement !== null) replacementWakeIds.push(replacement);
           }
+          this.replacementReturns?.sealForMessage(entry.outboxId, (item) => { sealedReturns.push({ item, event: this.createReplacementReturnWithinTransaction(item) }); });
         }
         superseded ||= changed;
         return false;
       }
-      const current = this.whyWakeNotWanted(entry.outboxId, entry.auditPointer ?? null) === null;
-      if (!current) {
-        // Existing failed state means the requested old delivery was refused;
-        // the explicit tag distinguishes supersession from a transport attempt.
-        // Do not stamp last_nudge_result or delivered_at: neither happened.
-        const changed = this.outbox!.failSupersededWake(entry.outboxId, [...(entry.tags ?? []), "queue:wake-superseded"]);
-        if (changed) this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "superseded" });
-        superseded ||= changed;
-      }
-      return current;
+      return fate.kind !== "ambiguous";
     };
     // One driver per row: a row the pump has stays `pending` while it carries it, and a claim here would take it out of the pump's hands for good.
     const notPumped = this.messageHandOff ? " AND message_state IS NULL" : "";
@@ -1352,6 +1384,8 @@ export class QueueRepository {
       return custody ? { entries, custody } : null;
     })();
     for (const event of returnedEvents) this.events.publishCommitted(event);
+    for (const id of replacementWakeIds) this.replacementWakeCommitted(id);
+    for (const { item, event } of sealedReturns) this.replacementReturnCommitted(item, event);
     if (!group) return superseded ? "failed" : "skipped";
     const { entries, custody } = group;
     // The row that started this delivery names the destination, sender and qitem, as before; only the text order is staging order.
@@ -1863,6 +1897,27 @@ export class QueueRepository {
       destinationSession: input.destinationSession,
       nudge: input.nudge,
     };
+  }
+
+  /** Called by the retired-target aggregate inside the row-settlement transaction. */
+  createReplacementReturnWithinTransaction(item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem): PersistedEvent {
+    if (!this.outbox) throw new QueueRepositoryError("wake_intent_store_unavailable", "Cannot seal a replacement return without its wake store.");
+    const id = mintQitemId(item.qitemId);
+    const existing = this.getById(id);
+    if (existing) throw new QueueRepositoryError("return_id_conflict", "The replacement return item id is already in use.");
+    const render = (rows: ReadonlyArray<{ readonly id: string; readonly body: string }>) => rows.map((row) => `${row.id}:\n${row.body}`).join("\n\n");
+    const sections = [item.absent.length ? `Not delivered:\n${render(item.absent)}` : "",
+      item.unknown.length ? `May have arrived (no evidence either way):\n${render(item.unknown)}` : ""].filter(Boolean);
+    const created = this.createWithinTransaction({ qitemId: id, sourceSession: "daemon@kernel", destinationSession: item.sender,
+      tags: ["seat-messaging:returned"], body: `Messages to ${item.seat} after target replacement:\n\n${sections.join("\n\n")}` });
+    this.stageWakeIntent(id, "daemon@kernel", item.sender, null, undefined);
+    return created.persistedEvent;
+  }
+
+  /** Publish only after the enclosing transaction commits; the staged wake is durable already. */
+  replacementReturnCommitted(item: import("./seat-messaging/replacement-returns.js").ReplacementReturnItem, event: PersistedEvent): void {
+    this.events.publishCommitted(event);
+    this.replacementWakeCommitted(wakeIntentIdOf(mintQitemId(item.qitemId)));
   }
 
   /**

@@ -214,6 +214,7 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
       const state = c.get("seatMessages")?.outcomeOf(messageId(old.outboxId)) ?? "unknown";
       if (state === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
       if (state === "unknown") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
+      if (state === "unverifiable") return c.json({ outcome: "unverifiable", messageId: old.outboxId, host });
       return c.json({ outcome: state === "received" ? "received" : "accepted", messageId: old.outboxId, host,
         ...(body.urgent === true && far.takeUrgencyAcknowledgement(host, old.outboxId) ? { urgency: "urgent" as const } : {}),
         ...(old.farBindingMode ? { binding: old.farBindingMode } : {}) });
@@ -242,8 +243,9 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
     if (accepted.kind === "conflict") return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
     if (accepted.kind === "ambiguous") return c.json({ ok: false, reason: "seat_identity_ambiguous", error: accepted.reason }, 409);
     const waitMs = typeof body.waitMs === "number" ? Math.min(Math.max(body.waitMs, 0), FAR_WAIT_MS) : FAR_WAIT_MS;
-    const outcome = accepted.kind === "ended" ? (accepted.received ? "received" : "undeliverable") : await handOff.awaitReceived(messageId(id), waitMs);
+    const outcome = accepted.kind === "ended" ? (accepted.received ? "received" : accepted.unverifiable ? "unverifiable" : "undeliverable") : await handOff.awaitReceived(messageId(id), waitMs);
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);
+    if (outcome === "unverifiable") return c.json({ outcome: "unverifiable", messageId: id, host });
     const urgency = body.urgent === true && far.takeUrgencyAcknowledgement(host, id) ? { urgency: "urgent" as const } : {};
     if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...urgency, ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
     return c.json({ outcome: c.get("seatMessages")?.headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host,

@@ -82,6 +82,22 @@ describe("the seats the pump serves", () => {
     }
   });
 
+  it("a removed node loses its runtime gate while its durable hook receipt remains", () => {
+    const { name, rigId } = seat("codex");
+    declareHook(name);
+    const row = db.prepare("SELECT node_id AS id FROM bindings WHERE tmux_session = ?").get(name) as { id: string };
+    const oldNode = mintNodeId(row.id);
+    const marker = { id: messageId("receipt-before-replacement"), nonce: "0123456789abcdef" };
+    portsDeps.hookStore.markReceived(name, marker);
+    expect(ports.gateFor(name, targetNode.node(oldNode))).not.toBeNull();
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    rigs.deleteNode(oldNode);
+    const successor = rigs.addNode(rigId, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), successor.id, { attachmentType: "hc", tmuxSession: name });
+    expect(portsDeps.hookStore.read(name, marker)).toMatchObject({ kind: "seen", record: { durable: true } });
+    expect(ports.gateFor(name, targetNode.node(oldNode))).toBeNull();
+  });
+
   it("routes a Codex message through the supplied seat socket and rollout reader", async () => {
     const name = seat("codex").name; declareHook(name);
     const rollout = join(home, "rollout.jsonl"); writeFileSync(rollout, "");

@@ -859,6 +859,14 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return entry;
   }
 
+  openWakeIdsForTarget(qitemId: string, nodeId: string, excluding: string): string[] {
+    // Older partial schemas cannot prove that a new occupant lacks a wake.
+    if (!this.hasTargetNodeColumns) throw new Error("Cannot establish replacement wake identity without target node columns");
+    return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE audit_pointer = ? AND target_node_id = ? AND target_node_recorded = 1 AND outbox_id <> ?
+      AND substr(outbox_id, 1, ?) = ? AND retired_at IS NULL AND delivery_state IN ('pending', 'sending', 'retained')`)
+      .all(qitemId, nodeId, excluding, WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX) as Array<{ id: string }>).map((row) => row.id);
+  }
+
   pumpedNudgesFor(qitemId: string): PumpedNudge[] {
     const rows = this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
       FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`)
@@ -1123,6 +1131,7 @@ export class MessageStore implements SeatMessages {
   /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
   private readonly firstWrites = new Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }>();
   private readonly outbox: OutboxHandler;
+  private gateFamilyColumnPresent = false;
   constructor(db: Database.Database) {
     this.db = db;
     this.outbox = new OutboxHandler(db);
@@ -1221,8 +1230,9 @@ export class MessageStore implements SeatMessages {
    *  here on the same schedule. A prior proven path becomes uncertain before another attempt can write a different way. The CAS on
    *  `attempts` means one claim per attempt. Leaves `accepted`. */
   private claimAttemptRow(message: StoredMessage, nextAttemptAtMs: number): boolean {
+    const tracking = this.hasGateFamilyColumn() ? ", message_write_uncertain = CASE WHEN message_attempt_inflight = 1 THEN 1 ELSE message_write_uncertain END, message_attempt_inflight = 1" : "";
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'attempting', message_pump_owned = 1, attempts = attempts + 1,
-        next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)
+        next_attempt_at = ?, message_pause_reason = NULL, native_nonce = coalesce(native_nonce, ?)${tracking}
       WHERE outbox_id = ? AND attempts = ? AND ${OPEN} AND (delivery_state IS NOT 'sending' OR message_pump_owned = 1)`)
       .run(iso(nextAttemptAtMs), randomBytes(16).toString("hex"), message.id, message.attempts).changes === 1;
   }
@@ -1332,7 +1342,8 @@ export class MessageStore implements SeatMessages {
 
   /** The hop did not send, so the claim gives its attempt back: a pause spends no step of the backoff. */
   recordHopPause(id: MessageId, reason: HopPause, nextAttemptAtMs: number): void {
-    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = ?, message_pause_reason = ?
+    const tracking = this.hasGateFamilyColumn() ? ", message_attempt_inflight = 0" : "";
+    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = ?, message_pause_reason = ?${tracking}
       WHERE outbox_id = ? AND ${OPEN}`).run(iso(nextAttemptAtMs), reason, id);
   }
 
@@ -1344,7 +1355,8 @@ export class MessageStore implements SeatMessages {
 
   /** A row of a group that this attempt did not carry: its claim goes back, so it owes no backoff for bytes that never left. */
   releaseClaim(id: MessageId): void {
-    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    const tracking = this.hasGateFamilyColumn() ? ", message_attempt_inflight = 0" : "";
+    this.db.prepare(`UPDATE outbox_entries SET attempts = max(attempts - 1, 0), next_attempt_at = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
   }
 
   seatOf(id: MessageId): string | null {
@@ -1357,11 +1369,13 @@ export class MessageStore implements SeatMessages {
   }
 
   recordRefusal(id: MessageId, reason: string): void {
-    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = ? WHERE outbox_id = ? AND ${OPEN}`).run(reason, id);
+    const tracking = this.hasGateFamilyColumn() ? ", message_write_uncertain = 1, message_attempt_inflight = 0" : "";
+    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = ?${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(reason, id);
   }
 
   recordUnknown(id: MessageId, deadlineMs: number): void {
-    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = 'delivery_outcome_unknown:bounded', next_attempt_at = ? WHERE outbox_id = ? AND ${OPEN}`).run(iso(deadlineMs), id);
+    const tracking = this.hasGateFamilyColumn() ? ", message_write_uncertain = 1, message_attempt_inflight = 0" : "";
+    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = 'delivery_outcome_unknown:bounded', next_attempt_at = ?${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(iso(deadlineMs), id);
   }
 
   expireUnknown(id: MessageId, nowMs: number, detail: string): boolean {
@@ -1378,20 +1392,54 @@ export class MessageStore implements SeatMessages {
 
   /** A complete write is attributable only to a row's first claim, observed before it is claimed. */
   recordSent(id: MessageId, delivery?: { readonly path: "native" | "hc"; readonly fallback?: string }, firstClaim = false): void {
+    const tracking = this.hasGateFamilyColumn() ? ", message_attempt_inflight = 0" : "";
     if (!delivery) {
-      this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+      this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
       return;
     }
-    const written = this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
+    const written = this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL${tracking} WHERE outbox_id = ? AND ${OPEN}`).run(id);
     if (written.changes === 1 && firstClaim) this.firstWrites.set(id, delivery);
     else this.firstWrites.delete(id);
   }
 
   markPathUncertain(id: MessageId): void {
     this.firstWrites.delete(id);
+    if (this.hasGateFamilyColumn()) this.db.prepare(`UPDATE outbox_entries SET message_write_uncertain = 1 WHERE outbox_id = ? AND ${OPEN}`).run(id);
   }
 
   get isOpen(): boolean { return this.db.open; }
+
+  recordGateFamily(id: MessageId, family: "hook" | "pi"): void {
+    if (!this.hasGateFamilyColumn()) return;
+    this.db.prepare("UPDATE outbox_entries SET message_gate_family = coalesce(message_gate_family, ?) WHERE outbox_id = ? AND " + OPEN).run(family, id);
+  }
+
+  private hasGateFamilyColumn(): boolean {
+    if (!this.gateFamilyColumnPresent) {
+      const columns = this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>;
+      this.gateFamilyColumnPresent = columns.some((column) => column.name === "message_gate_family");
+    }
+    return this.gateFamilyColumnPresent;
+  }
+
+  retiredReceiptQuery(id: MessageId): import("../domain/seat-messaging/retired-target-receipts.js").RetiredTargetReceiptQuery | null {
+    const family = this.hasGateFamilyColumn() ? "message_gate_family" : "NULL";
+    const uncertainty = this.hasGateFamilyColumn() ? "(message_write_uncertain = 1 OR message_attempt_inflight = 1)" : "1";
+    const row = this.db.prepare(`SELECT destination_session AS seat, native_nonce AS nonce, ${family} AS family, attempts,
+      message_last_refusal AS refusal, ${uncertainty} AS uncertain, ts_dispatched AS admitted, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?`).get(id) as
+      { seat: string; nonce: string | null; family: string | null; attempts: number; refusal: string | null; uncertain: number; admitted: string; parts: number | null } | undefined;
+    if (!row) return null;
+    return { id, seat: row.seat, nonce: row.nonce, gateFamily: row.family === "hook" || row.family === "pi" ? row.family : null,
+      attempted: row.attempts > 0 || row.uncertain === 1, writeUncertain: row.uncertain === 1 || row.refusal?.startsWith("delivery_outcome_unknown") === true,
+      admittedAt: row.admitted, multipart: row.parts !== null };
+  }
+
+  recordUnverifiable(id: MessageId, reason: string, at: Instant): boolean {
+    this.firstWrites.delete(id);
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = 'unverifiable', message_closed_reason = ?, message_closed_at = ?,
+      next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'indeterminate', delivery_path = NULL,
+      ack_evidence = 'retired_unverifiable', ack_detail = NULL WHERE outbox_id = ? AND ${OPEN}`).run(reason, at, id).changes === 1;
+  }
 
   /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
   recordReceived(record: GateRecord, gateVersion: number): boolean {
@@ -1432,6 +1480,7 @@ export class MessageStore implements SeatMessages {
     const row = this.db.prepare("SELECT message_state AS state, delivery_state AS delivery FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string | null; delivery: string } | undefined;
     if (!row || row.state === null) return "unknown";
     if (row.state === "received") return "received";
+    if (row.state === "unverifiable") return "unverifiable";
     if (row.state === "undeliverable" || row.delivery === "retired") return "undeliverable";
     return "open";
   }

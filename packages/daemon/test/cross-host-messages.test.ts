@@ -721,6 +721,17 @@ describe("the sender's daemon", () => {
     expect(rowOf(near.db, "h3")).toMatchObject({ message_state: "attempting", message_pause_reason: "far_no_state" });
   });
 
+  it("preserves a far host's unverifiable result without resending or claiming non-delivery", async () => {
+    near.pump.stop();
+    const remote = new Hono();
+    remote.get("/healthz", (c) => c.json({ status: "ok", messaging: 1 }));
+    remote.get("/api/messages/:id", (c) => c.json({ id: c.req.param("id"), state: "unverifiable" }));
+    near = side({ gated: false, far: daemons(bridge(() => remote)) });
+    near.store.accept({ messageClass: "content", id: messageId("far-unknown"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));
+    await near.pump.tick();
+    expect(rowOf(near.db, "far-unknown")).toMatchObject({ message_state: "unverifiable", delivery_state: "indeterminate", ack_evidence: "retired_unverifiable", attempts: 0 });
+  });
+
   it("decision 37: a far seat that is gone ends undeliverable and the sender is told", async () => {
     near.pump.stop();
     const told: string[] = [];

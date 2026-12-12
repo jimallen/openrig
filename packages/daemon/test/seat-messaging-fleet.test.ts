@@ -8,7 +8,12 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
+import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -114,6 +119,26 @@ describe("the fleet, as the pump reads it", () => {
 
   describe("back to the sender", () => {
     const queue = () => composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), stubOf<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>>({ validateRig: (s: string) => s.endsWith("@ok") }));
+
+    it("returns multiple undelivered messages for the same replacement in one item", () => {
+      seat("ok", "lead");
+      const repo = queue();
+      repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+      const store = new MessageStore(db);
+      const retired = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, new SqliteReplacementReturns(db), repo);
+      for (const id of ["m1", "m2"]) {
+        store.accept({ id: messageId(id), seat: "dev@gone", sender: "lead@ok", body: `body ${id}`, messageClass: "content" }, targetNode.node(mintNodeId("retired-node")));
+      }
+      for (let index = 0; index < 2; index += 1) {
+        const head = store.headOf("dev@gone");
+        expect(head).not.toBeNull();
+        expect(retired.settle(head!, null, { kind: "removed", reason: "the target node was replaced" })).toBe("settled");
+      }
+      const rows = db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@ok") as Array<{ body: string }>;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.body).toContain("body m1");
+      expect(rows[0]!.body).toContain("body m2");
+    });
 
     it("makes one queue item carrying the text, and a crash that repeats it finds the same item", async () => {
       seat("ok", "lead");

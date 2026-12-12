@@ -14,7 +14,7 @@ export type HandOffResult =
   | { readonly kind: "conflict" }
   | { readonly kind: "ambiguous"; readonly reason: string }
   /** The id ended earlier: `received` true when it arrived. A repeat changes nothing. */
-  | { readonly kind: "ended"; readonly received: boolean };
+  | { readonly kind: "ended"; readonly received: boolean; readonly unverifiable?: true };
 
 /**
  * One driver per row. For a seat the pump serves, SessionTransport never writes a message: it commits the row here and answers. Reached
@@ -88,7 +88,10 @@ export class PumpHandOff implements MessageHandOff {
       if (error instanceof TargetNodeAdmissionError) return { kind: "ambiguous", reason: error.message };
       if (!(error instanceof OutboxHandlerError)) throw error;
       if (error.code === "delivery_identity_conflict") return { kind: "conflict" };
-      if (error.code === "delivery_already_attempted") return { kind: "ended", received: this.store.outcomeOf(input.id) === "received" };
+      if (error.code === "delivery_already_attempted") {
+        const outcome = this.store.outcomeOf(input.id);
+        return { kind: "ended", received: outcome === "received", ...(outcome === "unverifiable" ? { unverifiable: true as const } : {}) };
+      }
       throw error;
     }
   }

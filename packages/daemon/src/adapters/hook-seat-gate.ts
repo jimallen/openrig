@@ -76,6 +76,7 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
     return { kind: "unavailable", cause: "body_unconfirmed" };
   };
   return {
+    family: "hook",
     version: HOOK_GATE_VERSION,
     lookup: (seat: string, id: MessageId, row: MessageId = id, mode: GateLookupMode = "full"): Promise<GateLookup> => {
       try {

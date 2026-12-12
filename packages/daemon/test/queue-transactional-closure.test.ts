@@ -31,7 +31,10 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
+import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
+import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -545,7 +548,28 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
 // executable prefix; this pin is what stops such a row being sent as a real wake
 // when it points at nothing.
 describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
-  it("fails and returns a wake immediately when its seat is removed from a live rig (workspaces-k5id)", async () => {
+  it("seals a content return when the direct drain supersedes the last wake in its cohort", async () => {
+    const h = makeHarness();
+    const returns = new SqliteReplacementReturns(h.db);
+    h.repo.attachReplacementReturns(returns);
+    const target = targetNode.node(mintNodeId("removed-node"));
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    const wake = `wake-intent-${item.qitemId}`;
+    h.outbox.record({ messageClass: "nudge", outboxId: wake, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, target);
+    const store = new MessageStore(h.db);
+    store.accept({ messageClass: "content", id: messageId("retired-content"), seat: "reviewer@rig", sender: "lead@rig", body: "content" }, target);
+    const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, returns, h.repo);
+    expect(handler.settle(store.headOf("reviewer@rig")!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(h.db.prepare("SELECT count(*) AS n FROM queue_items WHERE destination_session = 'lead@rig'").get()).toEqual({ n: 0 });
+    await h.repo.drainPendingWakeIntents();
+    expect(h.outbox.getById(wake)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
+    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = 'lead@rig'").all() as Array<{ body: string }>;
+    expect(returned).toHaveLength(1);
+    expect(returned[0]!.body).toContain("retired-content:\ncontent");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    h.db.close();
+  });
+  it("supersedes a wake when its seat is removed from a live rig (workspaces-k5id)", async () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('old', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'old', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
@@ -555,13 +579,13 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     new SqliteRigRecords(h.db, composeRigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
     await h.repo.drainPendingWakeIntents();
     expect(h.calls).toEqual([]);
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "seat_gone", ackDetail: "seat reviewer@rig was removed from rig rig" });
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded", ackDetail: null });
     const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ body: string }>;
-    expect(returned).toHaveLength(1);
-    expect(returned[0]?.body).toContain("seat reviewer@rig was removed from rig rig");
+    expect(returned).toHaveLength(0);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
-  it("returns a replaced-target wake to its sender with the reason, exactly once", async () => {
+  it("supersedes a replaced-target wake and stages a wake for the current occupant exactly once", async () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('old', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'old', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
@@ -572,25 +596,40 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     await h.repo.drainPendingWakeIntents();
     await h.repo.drainPendingWakeIntents();
     const returned = h.db.prepare("SELECT qitem_id, body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ qitem_id: string; body: string }>;
-    expect(returned).toHaveLength(1);
-    expect(returned[0]?.body).toContain("replaced");
-    expect(returned[0]?.body).toContain("original wake");
-    expect(h.outbox.getById(`wake-intent-${returned[0]?.qitem_id}`)).toMatchObject({ destinationSession: "lead@rig" });
+    expect(returned).toHaveLength(0);
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
+    const replacements = h.db.prepare("SELECT outbox_id, target_node_id FROM outbox_entries WHERE audit_pointer = ? AND outbox_id LIKE ?").all(item.qitemId, "wake-intent-replacement-%") as Array<{ outbox_id: string; target_node_id: string }>;
+    expect(replacements).toHaveLength(1);
+    expect(replacements[0]?.target_node_id).toBe("new");
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
-  it("leaves a replaced wake pending if its return cannot be recorded, then retries it", async () => {
+  it("does not treat an obsolete current-occupant wake as a replacement wake", async () => {
     const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'new', 'tmux', 'reviewer@rig', '%1')");
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    h.outbox.record({ messageClass: "nudge", outboxId: "wake-intent-old-target", senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
+    h.outbox.record({ messageClass: "nudge", outboxId: "wake-intent-blocker-999999999", senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "obsolete", auditPointer: item.qitemId }, targetNode.node(mintNodeId("new")));
+    await h.repo.drainPendingWakeIntents();
+    const replacements = h.db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? AND outbox_id LIKE 'wake-intent-replacement-%'").all(item.qitemId);
+    expect(replacements).toHaveLength(1);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    h.db.close();
+  });
+  it("leaves a replaced wake pending if its replacement wake cannot be recorded, then retries it", async () => {
+    const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'new', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
     const id = `wake-intent-${item.qitemId}`;
     h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
-    h.db.exec("CREATE TRIGGER reject_return BEFORE INSERT ON queue_items WHEN NEW.destination_session = 'lead@rig' BEGIN SELECT RAISE(ABORT, 'return unavailable'); END");
-    await expect(h.repo.drainPendingWakeIntents()).rejects.toThrow("return unavailable");
+    h.db.exec("CREATE TRIGGER reject_rewake BEFORE INSERT ON outbox_entries WHEN NEW.outbox_id LIKE 'wake-intent-replacement-%' BEGIN SELECT RAISE(ABORT, 'replacement unavailable'); END");
+    await expect(h.repo.drainPendingWakeIntents()).rejects.toThrow("replacement unavailable");
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
-    expect(h.db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ?").get("lead@rig")).toEqual({ n: 0 });
-    h.db.exec("DROP TRIGGER reject_return");
+    h.db.exec("DROP TRIGGER reject_rewake");
     await h.repo.drainPendingWakeIntents();
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced" });
-    expect(h.db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ?").get("lead@rig")).toEqual({ n: 1 });
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
+    expect(h.db.prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE audit_pointer = ? AND outbox_id LIKE 'wake-intent-replacement-%'").get(item.qitemId)).toEqual({ n: 1 });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
   it("records an unreturnable foreign sender on the item without sending to its claimed host", async () => {
@@ -599,11 +638,12 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const id = `wake-intent-${item.qitemId}`;
     h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig@foreign-host", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
     await h.repo.drainPendingWakeIntents();
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced" });
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
     expect(h.calls).toEqual([]);
     const transitions = h.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id").all(item.qitemId) as Array<{ transition_note: string | null }>;
     expect(transitions.some((entry) => entry.transition_note?.includes("no authenticated origin") && entry.transition_note.includes("replaced"))).toBe(true);
     expect(h.db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ?").get("lead@rig@foreign-host")).toEqual({ n: 0 });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
   it("retries a foreign wake if its queue-item explanation cannot be recorded", async () => {
@@ -616,8 +656,9 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
     h.db.exec("DROP TRIGGER reject_foreign_note");
     await h.repo.drainPendingWakeIntents();
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced" });
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
     expect(h.calls).toEqual([]);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
   it("fails a queued wake for a removed node before sending it", async () => {
@@ -628,7 +669,8 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.calls).toEqual([]);
     expect(tally.failed).toBe(1);
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced", deliveredAt: null });
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded", deliveredAt: null });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
   it.each([
@@ -644,8 +686,10 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.unrecorded("legacy fixture"));
     h.db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(dispatched, id);
     await h.repo.drainPendingWakeIntents();
-    expect(h.calls).toHaveLength(delivered ? 1 : 0);
-    expect(h.outbox.getById(id)).toMatchObject(delivered ? { deliveryState: "delivered" } : { deliveryState: "failed", ackEvidence: "target_replaced" });
+    expect(h.calls).toHaveLength(1);
+    if (!delivered) expect(h.calls[0]?.text).toContain(`Queue handoff: ${item.qitemId}`);
+    expect(h.outbox.getById(id)).toMatchObject(delivered ? { deliveryState: "delivered" } : { deliveryState: "failed", ackEvidence: "superseded" });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
   it("checks each correlated peer before combining wakes for the same destination", async () => {
@@ -667,7 +711,8 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     expect(h.outbox.getById("wake-intent-current"), JSON.stringify({ tally, row: h.outbox.getById("wake-intent-current") })).toMatchObject({ deliveryState: "delivered" });
     expect(h.calls).toEqual([{ session: "reviewer@rig", text: "current wake" }]);
     expect(peerStateAtSend).toBe("failed");
-    expect(h.outbox.getById("wake-intent-old")).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced", deliveredAt: null });
+    expect(h.outbox.getById("wake-intent-old")).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded", deliveredAt: null });
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
   it("a wake-intent pointing at a NONEXISTENT qitem is failed, never sent", async () => {
@@ -684,6 +729,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     expect(h.calls).toHaveLength(0); // never sent as a real wake
     expect(tally.failed).toBe(1);
     expect(h.outbox.getById("wake-intent-ghost")!.deliveryState).toBe("failed");
+    await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
 });

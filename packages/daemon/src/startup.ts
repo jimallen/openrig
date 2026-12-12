@@ -147,6 +147,9 @@ import { SeatMessagingHealthSource } from "./domain/seat-messaging/message-healt
 import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
 import { messageId } from "./domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "./adapters/runtime-seat-ports.js";
+import { ComposedRetiredTargetHandler } from "./adapters/retired-target-handler.js";
+import { FileRetiredTargetReceipts } from "./adapters/retired-target-receipts.js";
+import { SqliteReplacementReturns } from "./adapters/sqlite-replacement-returns.js";
 import { hcHopInput } from "./adapters/seat-hops.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
@@ -3256,14 +3259,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // Wire the pump without starting it. Recovery owns every abandoned wake
     // before the pump, native sweep or any other sender is allowed to run.
     let messagePump: MessagePump | undefined;
+    const replacementReturns = new SqliteReplacementReturns(db);
+    queueRepoInstance.attachReplacementReturns(replacementReturns);
+    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new FileRetiredTargetReceipts(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), piStateRoot), replacementReturns, queueRepoInstance);
     if (messagePumpEnabled) {
       messagePump = new MessagePump({
         store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
+        retiredTargets,
       });
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
       queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, () => new OutboxHandler(db));
-    }
+    } else retiredTargets.sweep();
     // Fail startup if this cannot complete: starting senders would leave
     // abandoned claims ambiguous while other work is already in flight.
     const reconciledWakeClaims = queueRepoInstance.reconcileAbandonedWakeIntents(hcDelivery ? "hc" : "tmux", { deferPump: true });

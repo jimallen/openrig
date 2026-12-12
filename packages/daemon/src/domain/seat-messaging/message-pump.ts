@@ -3,7 +3,7 @@ import type { NodeId } from "../node-id.js";
 import { targetNodeAtAdmission, type TargetNode } from "./target-node.js";
 import { partId } from "./long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
-import { messageId, type GateLookup, type GateLookupMode, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
+import { messageId, type GateLookup, type GateLookupMode, type GateRecord, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
 import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatMessages, type StoredMessage } from "./message-store.js";
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
@@ -37,6 +37,7 @@ export interface MessagePumpDeps {
   senders: SenderReturn;
   /** Absent: every message is wanted until a gate records it. */
   obligations?: MessageObligations | undefined;
+  retiredTargets?: import("./retired-target-handler.js").RetiredTargetHandler | undefined;
   clock?: () => number;
   timing?: Partial<MessagePumpTiming> | undefined;
   log?: (line: string) => void;
@@ -82,6 +83,7 @@ export class MessagePump {
   /** At boot: a pass at once, then the one timer. It does not keep the process alive. */
   start(): void {
     this.stopped = false;
+    this.deps.retiredTargets?.sweep();
     void this.tick();
     this.timer = setInterval(() => { void this.tick(); }, this.timing.tickMs);
     this.timer.unref?.();
@@ -119,9 +121,14 @@ export class MessagePump {
   cancel(id: MessageId, reason: string, actor: string | null = null): boolean {
     const seat = this.deps.store.seatOf(id);
     const head = seat === null ? null : this.deps.store.headOf(seat);
-    const cancelled = this.deps.store.cancel(id, reason, instantOf(new Date(this.clock())), actor);
+    const at = instantOf(new Date(this.clock()));
+    const cancelled = this.deps.retiredTargets ? this.deps.retiredTargets.cancel(id, reason, at, actor) : this.deps.store.cancel(id, reason, at, actor);
     if (cancelled && seat !== null && head?.id === id) this.forgetText(seat, head.targetNode);
     return cancelled;
+  }
+
+  private recordReceived(record: GateRecord, gateVersion: number): boolean {
+    return this.deps.retiredTargets ? this.deps.retiredTargets.receive(record, gateVersion) : this.deps.store.recordReceived(record, gateVersion);
   }
 
   /** Lane 2 waits on `seat` until the returned function is called. Calling it again changes nothing. */
@@ -264,10 +271,16 @@ export class MessagePump {
     const visitNow = this.clock();
     const gate = this.deps.ports.gateFor(message.seat, message.targetNode);
     if (!gate) {
+      const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
+      const unwanted = this.unwantedReason(message);
+      if (fate && this.deps.retiredTargets && (unwanted !== null || fate.kind === "removed" || (fate.kind === "gone" && fate.removedFromRig !== undefined))) {
+        const result = this.deps.retiredTargets.settle(message, unwanted, fate);
+        if (result === "settled") { this.forgetText(message.seat, message.targetNode); return "next"; }
+        if (result === "hold") return "stop";
+      }
       const bounded = this.expireBounded(message, visitNow);
       if (bounded !== undefined) return bounded;
       // Only a row the pump took can be ended when its target is gone or replaced.
-      const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
       if (fate?.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
       if (fate?.kind === "gone") return this.end(message, fate.reason);
       // Null may mean an ambiguous name rather than a gateless seat. Hold that seat without ending or returning its rows.
@@ -276,15 +289,19 @@ export class MessagePump {
       }
       return "stop";
     }
+    if (gate.family !== undefined) {
+      for (const row of this.deps.store.groupOf(message)) this.deps.store.recordGateFamily?.(row.id, gate.family);
+    }
     const attemptDue = this.isAttemptDue(message, asked, visitNow);
     let lookup = await this.readGate(gate, message, attemptDue ? "full" : "record_only");
     let fullChecked = attemptDue;
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
     if (lookup.kind === "ended") return this.end(message, lookup.reason);
+    if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, instantOf(new Date(this.clock()))) ? "next" : "stop";
     if (lookup.kind === "seen") {
       // Read first: the seat was sent the whole group, and a blocked repeat in its composer is that text.
       const sent = message.attempts > 1 ? this.deps.store.groupOf(message) : [];
-      if (!this.deps.store.recordReceived(lookup.record, gate.version)) return "stop";
+      if (!this.recordReceived(lookup.record, gate.version)) return "stop";
       if (sent.length > 0) await this.tidyAfterReceived(sent);
       this.forgetText(message.seat, message.targetNode);
       return "next";
@@ -296,9 +313,10 @@ export class MessagePump {
       fullChecked = true;
       lookup = await this.readGate(gate, message, "full");
       if (lookup.kind === "ended") return this.end(message, lookup.reason);
+      if (lookup.kind === "unverifiable") return this.deps.store.recordUnverifiable?.(message.id, lookup.reason, instantOf(new Date(this.clock()))) ? "next" : "stop";
       if (lookup.kind === "seen") {
         const sent = message.attempts > 1 ? this.deps.store.groupOf(message) : [];
-        if (!this.deps.store.recordReceived(lookup.record, gate.version)) return "stop";
+        if (!this.recordReceived(lookup.record, gate.version)) return "stop";
         if (sent.length > 0) await this.tidyAfterReceived(sent);
         this.forgetText(message.seat, message.targetNode);
         return "next";
@@ -517,7 +535,7 @@ export class MessagePump {
         this.deps.store.recordGateUnavailable(head.id, this.clock() + this.timing.pauseRecheckMs);
         return null;
       }
-      if (lookup.kind === "seen") this.deps.store.recordReceived(lookup.record, gate.version);
+      if (lookup.kind === "seen") this.recordReceived(lookup.record, gate.version);
       else {
         const fate = this.deps.directory.fate(member.seat, { generation: member.occupantGeneration, acceptedAt: member.acceptedAt, admitted: member.targetNode, previousOccupant: member.previousOccupant, guardNodeId: member.guardNodeId });
         if (fate.kind === "removed") {
@@ -546,7 +564,15 @@ export class MessagePump {
       result = { kind: "refused", reason: `the hop threw: ${(error as Error).message}` };
     }
     if (result.kind === "gone") return this.end(message, result.reason);
-    if (result.kind === "target_replaced") return this.end(message, result.reason, true, "target_replaced");
+    if (result.kind === "target_replaced") {
+      for (const row of rows) this.deps.store.recordRefusal(row.id, result.reason);
+      if (this.deps.retiredTargets) {
+        const settled = this.deps.retiredTargets.settle(message, this.unwantedReason(message), { kind: "removed", reason: result.reason });
+        if (settled === "settled") { this.forgetText(message.seat, message.targetNode); return "next"; }
+        if (settled === "hold") return "stop";
+      }
+      return this.end(message, result.reason, true, "target_replaced");
+    }
     for (const row of rows) {
       const { id } = row;
       if (result.kind === "sent") {

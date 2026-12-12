@@ -22,7 +22,7 @@ import type { Supersession } from "./supersession.js";
  * it is received, so `rig seat held-messages`, `retire`, the quota and a rolled-back daemon all keep seeing a held message as held.
  * A retired row leaves the pump, because `OPEN` does not admit it.
  */
-export const MESSAGE_STATES = ["accepted", "attempting", "received", "undeliverable"] as const;
+export const MESSAGE_STATES = ["accepted", "attempting", "received", "undeliverable", "unverifiable"] as const;
 export type MessageState = (typeof MESSAGE_STATES)[number];
 
 export type HopPause = Extract<LastHopResult, { kind: "paused" }>["reason"];
@@ -101,7 +101,7 @@ export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "au
 export type AcceptedMessage = StoredMessage & { readonly supersession: Supersession | null };
 
 /** How a wait on a message ended. `timeout` says nothing about the message: it is still open and the pump is still on it. */
-export type MessageOutcome = "received" | "undeliverable" | "open" | "unknown";
+export type MessageOutcome = "received" | "undeliverable" | "unverifiable" | "open" | "unknown";
 
 export interface OpenSeatSummary {
   /** Open rows accepted without a remote node binding, including rows behind the head. */
@@ -159,6 +159,10 @@ export function redeliveryLabel(originalId: string, gateRecordedAt: string): str
 export interface SeatMessages {
   /** False once the daemon has closed its database: nothing here can run again (the pump stops on it). */
   readonly isOpen: boolean;
+  /** Preserve the original gate's receipt family before the target can be retired. */
+  recordGateFamily?(id: MessageId, family: "hook" | "pi"): void;
+  retiredReceiptQuery?(id: MessageId): import("./retired-target-receipts.js").RetiredTargetReceiptQuery | null;
+  recordUnverifiable?(id: MessageId, reason: string, at: Instant): boolean;
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again.
    *  With a replace key, the Supersession runs in the same transaction; an id accepted again with a different key is a conflict. */

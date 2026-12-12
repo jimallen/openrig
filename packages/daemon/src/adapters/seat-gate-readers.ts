@@ -20,6 +20,7 @@ export interface PiSeatGateDeps {
 
 export function piSeatGate(deps: PiSeatGateDeps): SeatGate {
   return {
+    family: "pi",
     version: SEAT_GATE_VERSION,
     lookup: (seat: string, id: MessageId): Promise<GateLookup> => {
       try {

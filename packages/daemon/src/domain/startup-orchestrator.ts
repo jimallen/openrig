@@ -1329,12 +1329,13 @@ export class StartupOrchestrator {
     const accepted = handOff.accept({ id, seat, sender: STARTUP_TEXT_SENDER, body: text, messageClass: "lifecycle", occupantGeneration, identityProvenance: "transport:v1" });
     if (accepted.kind === "conflict") return { error: `message ${id} already names other text` };
     if (accepted.kind === "ambiguous") return { error: accepted.reason };
-    if (accepted.kind === "ended") return accepted.received ? null : { error: `message ${id} ended without arriving` };
+    if (accepted.kind === "ended") return accepted.received ? null : { error: accepted.unverifiable ? `message ${id} delivery is unverifiable` : `message ${id} ended without arriving` };
     let outcome = await this.awaitStartupText(input, id, text);
     // A record can land between the wait's last read and this cancel; a cancel that finds the row closed asks again.
     if (outcome === "open" && !handOff.cancel(id, "the startup stopped waiting for this text")) outcome = await handOff.awaitReceived(id, 0);
     if (outcome === "received") { input.lastSubmissionConfirmed = true; return null; }
-    input.pumpStopped = outcome === "open" ? `the seat's gate did not record startup text within ${this.startupTextWaitMs} ms` : `message ${id} ended without arriving`;
+    input.pumpStopped = outcome === "open" ? `the seat's gate did not record startup text within ${this.startupTextWaitMs} ms`
+      : outcome === "unverifiable" ? `message ${id} delivery is unverifiable` : `message ${id} ended without arriving`;
     return { error: input.pumpStopped };
   }
 

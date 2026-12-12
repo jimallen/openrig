@@ -41,6 +41,9 @@ import { transportRoutes } from "../src/routes/transport.js";
 import { messageRoutes } from "../src/routes/messages.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
+import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
+import type { RetiredTargetHandler } from "../src/domain/seat-messaging/retired-target-handler.js";
 import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory, OriginPollsSenderReturn } from "../src/domain/seat-messaging/far-daemon.js";
 import { QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.js";
@@ -127,8 +130,9 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   const senders: SenderReturn = { returnToSender: (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return Promise.resolve({ kind: "returned", qitemId: mintQitemId("qitem-back") }); } };
   const held: HeldMessages = { status: () => "held" };
-  const pumpWith = (hasGate: boolean, lastHop: LastHop = hop) => new MessagePump({
+  const pumpWith = (hasGate: boolean, lastHop: LastHop = hop, retiredTargets?: RetiredTargetHandler) => new MessagePump({
     store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: () => now, log: () => undefined,
+    retiredTargets,
     ports: { gateFor: () => (hasGate ? gate : null), hopFor: () => (hasGate ? lastHop : null) },
   });
   const accept = (input: Parameters<MessageStore["accept"]>[0]) => store.accept(input, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), input.seat));
@@ -180,6 +184,35 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
   });
   afterEach(() => db.close());
+
+  it.each([true, false])("does not return a message with an existing gate receipt after replacement (gate available: %s)", async (hasGate) => {
+    send("received-before-replacement");
+    await pumpWith(true).tick();
+    gate.record("received-before-replacement");
+    removeSeat();
+    addSuccessor();
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const retired = new ComposedRetiredTargetHandler(store, { receiptOf: (query) => {
+      const record = gate.seen.get(query.id);
+      return record ? { kind: "received", family: "hook", record } : { kind: "unknown", cause: "missing" };
+    } }, new SqliteReplacementReturns(db), queue, () => now);
+    await pumpWith(hasGate, hop, retired).tick();
+    expect(returned).toEqual([]);
+    expect(row(db, "received-before-replacement").message_state).not.toBe("undeliverable");
+  });
+
+  it("does not return a receipt already settled into the outbox before replacement", async () => {
+    send("settled-before-replacement");
+    await pumpWith(true).tick();
+    gate.record("settled-before-replacement");
+    await pumpWith(true).tick();
+    expect(row(db, "settled-before-replacement")).toMatchObject({ message_state: "received", delivery_state: "delivered" });
+    removeSeat();
+    addSuccessor();
+    await pumpWith(false).tick();
+    expect(returned).toEqual([]);
+    expect(row(db, "settled-before-replacement").message_state).toBe("received");
+  });
 
   describe("seat history facts preserve the original statements", () => {
     it("matches whole live-rig rows and history answers across live and archived names", () => {
