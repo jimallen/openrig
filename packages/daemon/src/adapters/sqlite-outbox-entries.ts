@@ -1431,7 +1431,7 @@ export class MessageStore implements SeatMessages {
     if (!row) return null;
     return { id, seat: row.seat, nonce: row.nonce, gateFamily: row.family === "hook" || row.family === "pi" ? row.family : null,
       attempted: row.attempts > 0 || row.uncertain === 1, writeUncertain: row.uncertain === 1 || row.refusal?.startsWith("delivery_outcome_unknown") === true,
-      admittedAt: row.admitted, multipart: row.parts !== null };
+      admittedAt: storedInstantOrNull(row.admitted), multipart: row.parts !== null };
   }
 
   recordUnverifiable(id: MessageId, reason: string, at: Instant): boolean {

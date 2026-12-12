@@ -1,4 +1,5 @@
 import type { GateRecord, MessageId } from "./ports.js";
+import type { Instant } from "../time-values.js";
 
 /** Gate identity is saved while the original target is still present. */
 export type GateFamily = "hook" | "pi";
@@ -12,7 +13,8 @@ export interface RetiredTargetReceiptQuery {
   readonly writeUncertain: boolean;
   /** A multi-part message needs evidence for every part, not just its parent marker. */
   readonly multipart?: boolean;
-  readonly admittedAt: string;
+  /** Null when the stored admission time cannot be read as an instant. */
+  readonly admittedAt: Instant | null;
 }
 
 export type RetiredReceipt =

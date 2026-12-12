@@ -61,7 +61,7 @@ export class FileRetiredTargetReceipts implements RetiredTargetReceipts {
     if (bodyUnconfirmed) return { kind: "unknown", cause: "body_unconfirmed" };
     if (!row.attempted && !row.writeUncertain) return { kind: "absent" };
     if (unavailable) return { kind: "unknown", cause: "insufficient_evidence" };
-    const age = this.now() - Date.parse(row.admittedAt);
+    const age = row.admittedAt === null ? Number.NaN : this.now() - Date.parse(row.admittedAt);
     if (row.writeUncertain || unavailable || (row.gateFamily === "pi" && piMissing) || !Number.isFinite(age) || age < 0 || age >= SEEN_RETENTION_MS) {
       return { kind: "unknown", cause: "insufficient_evidence" };
     }
