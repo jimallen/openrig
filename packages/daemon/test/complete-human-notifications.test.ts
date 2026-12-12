@@ -22,6 +22,7 @@ import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire, makeHumanReplyResolver } from "./helpers/slack-gateway-files.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
+import { makePendingDigestMemberships } from "../src/domain/gateway/digest-memberships.js";
 import { runDeliveryDigestFlush } from "../src/domain/policies/delivery-digest-flush.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
@@ -208,7 +209,7 @@ describe("complete human notifications", () => {
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", transitionNote: `delivery-decision: digest window=4h notification_key=${key}` });
     }
     const dispatch = vi.fn<(op: string, dest: string, payload: unknown, opts?: { decisionId?: string }) => { ok: boolean }>(() => ({ ok: true }));
-    const input = { bufferFiles: nodeDispatchBufferFiles, queueRepo: repo, registry: { loadHumanRegistry: () => registry }, home, dispatch, window: "4h" as const };
+    const input = { digestMemberships: makePendingDigestMemberships(home, nodeDispatchBufferFiles), queueRepo: repo, registry: { loadHumanRegistry: () => registry }, home, dispatch, window: "4h" as const };
     expect(await runDeliveryDigestFlush(input)).toEqual({ dispatched: 2, members: 2 });
     const first = dispatch.mock.calls;
     expect(first.every((call) => {

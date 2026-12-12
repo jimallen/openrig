@@ -15,7 +15,7 @@ import type { QueueRepository } from "../queue-repository.js";
 import { makeQueuePorts } from "../gateway/slack/queue-access.js";
 import type { OwnerNotificationLevel } from "../queue-transition-log.js";
 import { OUTBOUND_OP } from "../gateway/slack/outbound-driver.js";
-import { DispatchBuffer, type DispatchBufferFiles } from "../gateway/dispatch-buffer.js";
+import type { PendingDigestMemberships } from "../gateway/digest-memberships.js";
 import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
 
 export const DELIVERY_DIGEST_FLUSH_POLICY = "delivery-digest-flush";
@@ -28,7 +28,7 @@ interface RegistrySurfaceLike {
 }
 
 export interface RunDeliveryDigestFlushInput {
-  bufferFiles: DispatchBufferFiles;
+  digestMemberships: PendingDigestMemberships;
   queueRepo: QueueRepository;
   registry: RegistrySurfaceLike;
   home: string;
@@ -58,13 +58,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
   // member set can never double-deliver the pending ones.
   const inFlight = new Set<string>();
   try {
-    for (const d of new DispatchBuffer(input.home, input.bufferFiles).pending()) {
-      if (!d.decisionId.startsWith("digest:")) continue;
-      const ownKey = (d.payload as { notificationKey?: string } | null)?.notificationKey;
-      if (ownKey) inFlight.add(ownKey);
-      const mrs = (d.payload as { memberReceipts?: Array<{ notificationKey?: string }> } | null)?.memberReceipts ?? [];
-      for (const m of mrs) if (m.notificationKey) inFlight.add(m.notificationKey);
-    }
+    for (const key of input.digestMemberships.pendingNotificationKeys()) inFlight.add(key);
   } catch { /* unreadable buffer: fail open to selection; the dispatcher's stable-id idempotence still guards the same-set case */ }
 
   const selected = alerts.filter((alert) => {
@@ -80,7 +74,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
   // human request/update needs its OWN complete brief and reply identity, not a
   // summary-only member receipt. Ordinary system notices retain aggregation.
   let completeDispatched = 0;
-  const members = [] as typeof selected;
+  const members: typeof selected = [];
   for (const item of selected) {
     if (item.ownerNotificationKind !== "human-required" && item.ownerNotificationKind !== "human-update" && !item.humanDetail) {
       members.push(item);
@@ -120,7 +114,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
 /** Watchdog-engine policy wrapper — the repeating window flush (digests recur;
  *  only the deferral is one-shot). */
 export function makeDeliveryDigestFlushPolicy(deps: {
-  bufferFiles: DispatchBufferFiles;
+  digestMemberships: PendingDigestMemberships;
   queueRepo: QueueRepository;
   registry: RegistrySurfaceLike;
   home: string;
@@ -129,7 +123,7 @@ export function makeDeliveryDigestFlushPolicy(deps: {
   return {
     name: DELIVERY_DIGEST_FLUSH_POLICY,
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-      const window = ((job.context as { window?: string }).window === "daily" ? "daily" : "4h");
+      const window = job.context["window"] === "daily" ? "daily" : "4h";
       const r = await runDeliveryDigestFlush({ ...deps, window });
       if (r.dispatched > 0) return { action: "skip", reason: `digest dispatched (${r.members} items)` };
       return { action: "skip", reason: "nothing to flush" };

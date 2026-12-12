@@ -31,7 +31,11 @@ import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import { resolveSlackHandle, validateHumanFragment, type HumanPrefs } from "../src/domain/gateway/human-registry.js";
 import { PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
+import { DispatchBuffer, dispatchBufferPath } from "../src/domain/gateway/dispatch-buffer.js";
+import { makePendingDigestMemberships } from "../src/domain/gateway/digest-memberships.js";
+import { makeDeliveryDigestFlushPolicy, runDeliveryDigestFlush } from "../src/domain/policies/delivery-digest-flush.js";
+import type { PolicyJob } from "../src/domain/policies/types.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -490,7 +494,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const flush = (mod as { runDeliveryDigestFlush: (deps: unknown) => Promise<{ dispatched: number; members: number }> }).runDeliveryDigestFlush;
     return flush({
-      bufferFiles: nodeDispatchBufferFiles,
+      digestMemberships: makePendingDigestMemberships(home, nodeDispatchBufferFiles),
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       home,
@@ -498,6 +502,88 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       window: "4h" as const,
     });
   }
+
+  it("keeps keys observed before a malformed member and stops the scan", async () => {
+    await nParks(4);
+    const registry = registryWith({ deliveryClass: "C", availability: "available" });
+    const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
+    expect(alerts).toHaveLength(4);
+    const keys = alerts.map((alert) => alert.notificationKey ?? alert.qitemId);
+    for (const alert of alerts) recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
+    nodeDispatchBufferFiles.write(dispatchBufferPath(home), JSON.stringify({ pending: [
+      { decisionId: "digest:first", payload: { notificationKey: keys[0] } },
+      { decisionId: "digest:partial", payload: { memberReceipts: [{ notificationKey: keys[1] }, null, { notificationKey: keys[2] }] } },
+      { decisionId: "digest:later", payload: { notificationKey: keys[3] } },
+    ] }));
+    const sent: unknown[] = [];
+    const result = await runDeliveryDigestFlush({
+      digestMemberships: makePendingDigestMemberships(home, nodeDispatchBufferFiles), queueRepo: repo,
+      registry: { loadHumanRegistry: () => registry }, home,
+      dispatch: (_op, _ref, payload) => { sent.push(payload); return { ok: true }; }, window: "4h",
+    });
+    expect(result).toEqual({ dispatched: 2, members: 2 });
+    const output = JSON.stringify(sent);
+    expect(output).not.toContain(keys[0]);
+    expect(output).not.toContain(keys[1]);
+    expect(output).toContain(keys[2]);
+    expect(output).toContain(keys[3]);
+  });
+
+  it("keeps the existing fail-open selection when the membership port throws", async () => {
+    await nParks(1);
+    const registry = registryWith({ deliveryClass: "C", availability: "available" });
+    const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
+    expect(alerts).toHaveLength(1);
+    const alert = alerts[0]!;
+    recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
+    const input = {
+      digestMemberships: { pendingNotificationKeys: (): readonly string[] => { throw new Error("unavailable"); } },
+      queueRepo: repo, registry: { loadHumanRegistry: () => registry }, home,
+      dispatch: () => ({ ok: true }), window: "4h" as const,
+    };
+    expect(await runDeliveryDigestFlush(input)).toEqual({ dispatched: 1, members: 1 });
+  });
+
+  it.each(["4h", "daily"] as const)("passes the Gateway membership port through the %s policy window", async (window) => {
+    await nParks(2);
+    const registry = registryWith({ deliveryClass: "C", availability: "available" });
+    const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
+    expect(alerts).toHaveLength(2);
+    for (const alert of alerts) recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, window);
+    const protectedKey = alerts[0]!.notificationKey ?? alerts[0]!.qitemId;
+    const sent: unknown[] = [];
+    const policy = makeDeliveryDigestFlushPolicy({
+      digestMemberships: { pendingNotificationKeys: () => [protectedKey] }, queueRepo: repo,
+      registry: { loadHumanRegistry: () => registry }, home,
+      dispatch: (_op, _ref, payload) => { sent.push(payload); return { ok: true }; },
+    });
+    const job = stubOf<PolicyJob>({ context: window === "daily" ? { window: "daily" } : {} });
+    expect(await policy.evaluate(job)).toEqual({ action: "skip", reason: "digest dispatched (1 items)" });
+    expect(sent).toHaveLength(1);
+    expect(JSON.stringify(sent)).not.toContain(protectedKey);
+  });
+
+  it("uses the injected Gateway membership read to exclude in-flight episodes", async () => {
+    await nParks(2);
+    const registry = registryWith({ deliveryClass: "C", availability: "available" });
+    const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
+    expect(alerts).toHaveLength(2);
+    const first = alerts[0]!;
+    for (const alert of alerts) recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
+    const protectedKey = first.notificationKey ?? first.qitemId;
+    const dispatched: unknown[] = [];
+    const input = {
+      digestMemberships: { pendingNotificationKeys: () => [protectedKey] },
+      queueRepo: repo,
+      registry: { loadHumanRegistry: () => registry },
+      home,
+      dispatch: (_op: string, _ref: string, payload: unknown) => { dispatched.push(payload); return { ok: true }; },
+      window: "4h" as const,
+    };
+    const result = await runDeliveryDigestFlush(input);
+    expect(result).toEqual({ dispatched: 1, members: 1 });
+    expect(JSON.stringify(dispatched)).not.toContain(protectedKey);
+  });
 
   it("LOSSLESS + EXACTLY-ONCE (v3): N recorded digest decisions flush as independent complete posts through the REAL wire; receipts land only AFTER transport truth; a second flush dispatches nothing new (RED at base: no flush machinery exists)", async () => {
     const mod = await digestFlushModule();
@@ -555,7 +641,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       const aRegistry = registryWith({ deliveryClass: "A", availability: "available" });
       const flush = (mod as { runDeliveryDigestFlush: (deps: unknown) => Promise<{ dispatched: number; members: number }> }).runDeliveryDigestFlush;
       const result = await flush({
-        bufferFiles: nodeDispatchBufferFiles,
+        digestMemberships: makePendingDigestMemberships(home, nodeDispatchBufferFiles),
         queueRepo: repo,
         registry: { loadHumanRegistry: () => aRegistry, resolveSlackHandle },
         home,

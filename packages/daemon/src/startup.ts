@@ -3480,7 +3480,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           },
         }),
         (await import("./domain/policies/delivery-digest-flush.js")).makeDeliveryDigestFlushPolicy({
-          bufferFiles: nodeDispatchBufferFiles,
+          digestMemberships: (await import("./domain/gateway/digest-memberships.js")).makePendingDigestMemberships(OPENRIG_HOME, nodeDispatchBufferFiles),
           queueRepo: queueRepoInstance,
           registry: { loadHumanRegistry: (home: string) => loadHumanRegistryForDelivery(home, nodeHumanRegistryFiles) },
           home: OPENRIG_HOME,
