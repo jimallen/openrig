@@ -1399,7 +1399,7 @@ export function reconcileSkillLoadout(input: {
     // workspaces-rbn, CoS ruling (a): the staging root is the folder mkdtemp just made, this user's and 0700; every staged folder is made by
     // OpenRig inside it, and a parent that is no longer the folder made (replaced, or a link) is refused before anything is written into it.
     const rootEntry = ops.entryAt(stagingRoot);
-    const myUid = typeof process.getuid === "function" ? process.getuid() : -1;
+    const myUid = ops.currentUid();
     if (rootEntry === null || rootEntry.kind !== "directory" || rootEntry.uid !== myUid || (rootEntry.mode & 0o077) !== 0) {
       throw new Error(`refusing to stage in ${stagingRoot}: it is not a private folder of this user's`);
     }

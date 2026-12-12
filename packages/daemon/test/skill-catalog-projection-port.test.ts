@@ -55,6 +55,43 @@ function fixture(ids: string[]) {
 const real = (): ProjectionFileOps => projectionFileOpsFrom(fs);
 
 describe("the skill projection through its file port (workspaces-rbn)", () => {
+  for (const match of [true, false]) {
+    it(`judges the staging owner against the injected uid when it ${match ? "matches" : "differs"}`, () => {
+      const f = fixture(["managed"]);
+      const base = real();
+      const fakeUid = base.currentUid() + 1;
+      let stageSeen = false;
+      let uidDue = false;
+      const ops: ProjectionFileOps = {
+        ...base,
+        entryAt: (p) => {
+          const entry = base.entryAt(p);
+          if (!stageSeen && path.basename(p).startsWith(".openrig-skill-stage-") && entry) {
+            stageSeen = true;
+            uidDue = true;
+            return match ? { ...entry, uid: fakeUid } : entry;
+          }
+          return entry;
+        },
+        currentUid: () => {
+          if (uidDue) { uidDue = false; return fakeUid; }
+          return base.currentUid();
+        },
+      };
+      const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+      expect(stageSeen).toBe(true);
+      expect(uidDue).toBe(false);
+      if (match) {
+        expect(result).toMatchObject({ ok: true, applied: true });
+        expect(fs.readFileSync(path.join(f.skillsDir, "managed", "SKILL.md"), "utf8")).toContain("# managed");
+      } else {
+        expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
+        expect(JSON.stringify(result)).toContain("it is not a private folder of this user's");
+        expect(fs.existsSync(path.join(f.skillsDir, "managed"))).toBe(false);
+      }
+    });
+  }
+
   it("(a) a staged folder replaced by a link after OpenRig made it is refused before any file is written: nothing lands outside", () => {
     const f = fixture(["managed"]);
     const base = real();
