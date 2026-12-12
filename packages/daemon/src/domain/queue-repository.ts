@@ -24,6 +24,7 @@ import { readWaitingView, type WaitingView, type WaitingActivityReader } from ".
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { isNonSeatSender } from "./seat-messaging/non-seat-sender.js";
+import { replacementReturnFields } from "./seat-messaging/sender-notice-fields.js";
 import { renderQueueFallbackNudge, renderQueueHandoffNudge } from "./queue/queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
@@ -1918,7 +1919,9 @@ export class QueueRepository {
     let created: ReturnType<QueueRepository["createWithinTransaction"]>;
     try {
       created = this.createWithinTransaction({ qitemId: id, sourceSession: "daemon@kernel", destinationSession: item.sender,
-        tags: ["seat-messaging:returned"], body: `Messages to ${item.seat} after target replacement:\n\n${sections.join("\n\n")}` });
+        tags: ["seat-messaging:returned"],
+        ...replacementReturnFields({ seat: item.seat, messageIds: [...item.absent, ...item.unknown].map((row) => row.id) }),
+        body: `Messages to ${item.seat} after target replacement:\n\n${sections.join("\n\n")}` });
     } catch (error) {
       if (error instanceof QueueRepositoryError && error.code === "unknown_destination_rig") return null;
       throw error;

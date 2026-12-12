@@ -30,6 +30,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - The OF-286 state machine (per-turn errors and answers, the run of failed turns, the 15-minute window, giving up, the provider-rejected reason, and clearing) moved verbatim from `adapters/pi-model-error-loop.ts` into `domain/model-error-loop-state.ts` (`ModelErrorLoopState`, with a clock port). The adapter reads the runtime's events and feeds what they observed.
 - The flag's shape has one definition (`ModelErrorLoopFlag`); `PiModelErrorLoop` and `PublishedModelErrorLoop` name it. Behaviour is unchanged, including for a clock that runs backwards or gives an unreadable time.
 
+### Seat-messaging notices to a sender carry a summary and evidence (workspaces-h5yos.2)
+
+- A message returned to its sender, the messages returned after a target replacement, and a blocked-seat notice now carry a one-line summary and an `evidence_ref` naming the stored message or head id, for every destination. A notice to an `@external` sender is therefore admitted once the human-route enforcer covers it. The replacement return still rolls back with its transaction.
+- A seat name shown in such a summary is collapsed to one line and cut at 120 characters, so text a sender chose cannot add a line; message bodies and ids never enter a summary.
+
 ### Daemon log lines carry a leading timestamp (workspaces-2zel)
 
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.

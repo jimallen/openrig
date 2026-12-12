@@ -7,6 +7,7 @@ import { shellWord } from "../active-occupant.js";
 import type { BlockedSeatNote, BlockedSeatTeller } from "./blocked-seat-notice.js";
 import type { RunnerHeldEscalationNote, RunnerHeldEscalationStage, RunnerHeldEscalationTeller } from "./runner-held-escalation.js";
 import { socketRefusalNote } from "./endpoint-lost.js";
+import { blockedSeatFields, returnedMessageFields } from "./sender-notice-fields.js";
 
 // workspaces-f34: the better-sqlite3-backed DbSeatDirectory (the SeatDirectory port's persistence adapter) moved to
 // src/adapters/sqlite-seat-directory-repository.ts, so this domain module no longer names Database. GuardHeldMessages and QueueSenderReturn stay
@@ -50,6 +51,7 @@ export class QueueSenderReturn implements SenderReturn {
     try {
       await this.queue.create({
         qitemId, sourceSession: "daemon@kernel", destinationSession: message.sender, tags: ["seat-messaging:returned"],
+        ...returnedMessageFields(message),
         body: `Your message ${message.id} to ${message.seat} was not delivered and will not be: ${reason}. Its text:\n\n${message.body}`,
       });
     } catch (error) {
@@ -134,7 +136,8 @@ export class QueueBlockedSeatTeller implements BlockedSeatTeller {
       await this.queue.create({
         qitemId: blockedSeatQitemId(note.headId, note.destination), sourceSession: "daemon@kernel", destinationSession: note.destination,
         tags: ["seat-messaging:blocked"], body,
-        ...(note.toHuman ? { nudge: false, summary: `${note.seat}: ${note.open} message(s) blocked (${why})`, evidenceRef: `seat-messaging head ${note.headId} on ${note.seat}` } : {}),
+        ...blockedSeatFields({ seat: note.seat, open: note.open, why, headId: note.headId }),
+        ...(note.toHuman ? { nudge: false } : {}),
       });
     } catch (error) {
       // A sender on a rig this host does not know: the queue refuses before it writes, so a later pass would be refused the same way.
