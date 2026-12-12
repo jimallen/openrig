@@ -384,6 +384,24 @@ describe("Session routes", () => {
     expect((body.warnings ?? []).some((w: string) => w.includes("liveness_probe_unknown"))).toBe(true);
   });
 
+  // workspaces-43k2.5: restore's launch door refuses an archived rig before it looks for a snapshot; the route maps it to 409.
+  it("POST .../nodes/launch-subset of an archived rig -> 409 rig_archived (workspaces-43k2.5)", async () => {
+    const { app, rigRepo } = createTestApp(db);
+    const podRepo = new SqlitePodRepository(db);
+    const rig = rigRepo.createRig("subset-archived");
+    const pod = podRepo.createPod(rig.id, "dev", "Development");
+    rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
+    expect(rigRepo.archiveRig(rig.id)).toBe(true);
+
+    const res = await app.request(`/api/rigs/${rig.id}/nodes/launch-subset`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seats: ["dev.driver"] }),
+    });
+    expect(res.status).toBe(409);
+    expect((await readJson(res)).code).toBe("rig_archived");
+  });
+
   it("POST .../nodes/launch-subset returns no_usable_snapshot without snapshot", async () => {
     const { app, rigRepo } = createTestApp(db);
     const podRepo = new SqlitePodRepository(db);
