@@ -66,8 +66,9 @@ export function isAgyMissingConversationPane(paneContent: string): boolean {
 const AGY_FOOTER_TAIL_LINES = 3;
 const AGY_ORCHESTRATOR_LABEL_SRC = String.raw`Orchestrator\s+\([^)\n]+\)`;
 const AGY_TASK_FOOTER_SUFFIX_SRC = String.raw`(?:\s+·\s+\d+\s+task\(s\)(?:\s+·\s+\/tasks)?)?`;
+const AGY_CREDITS_FOOTER_SUFFIX_SRC = String.raw`(?:\s+·\s+AI Credits:\s+\d+)?`;
 const AGY_MODEL_FOOTER_RE = new RegExp(
-  String.raw`(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+${AGY_TASK_FOOTER_SUFFIX_SRC}$`,
+  String.raw`(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+${AGY_TASK_FOOTER_SUFFIX_SRC}${AGY_CREDITS_FOOTER_SUFFIX_SRC}$`,
   "im",
 );
 /** Readiness scans the last 3 non-empty lines (`agyFooterWindow`), which on a short early-boot screen still

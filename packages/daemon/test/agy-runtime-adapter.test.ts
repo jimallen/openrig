@@ -1557,12 +1557,12 @@ describe("AgyRuntimeAdapter", () => {
     }
   });
 
-  it("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd)", async () => {
+  it.each([REAL_AGY_1525_FRESH_BOOT_PANE, "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
     const memFs = makeMemFs();
     const tmux = makeTmux({
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
       getPaneCommand: vi.fn(() => Promise.resolve("agy")),
-      capturePaneContent: vi.fn(() => Promise.resolve(REAL_AGY_1525_FRESH_BOOT_PANE)),
+      capturePaneContent: vi.fn(() => Promise.resolve(pane)),
     });
     const adapter = new AgyRuntimeAdapter({
       tmux,
@@ -1583,7 +1583,7 @@ describe("AgyRuntimeAdapter", () => {
     expect(parseAgyStatusState(statusRaw ?? "")).toMatchObject({ ready: false, pending: true });
   });
 
-  it("reports ready from checkReady on agy 1.5.25 real capture while status.json remains pending (workspaces-i5xd)", async () => {
+  it.each([REAL_AGY_1525_FRESH_BOOT_PANE, "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("reports ready from checkReady on agy 1.5.25 real capture while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
     const seat = mintSessionName("build-impl2@openrig");
     const paths = agySeatPaths("/state/agy", seat);
     const nowMs = 1_796_580_000_000;
@@ -1594,7 +1594,7 @@ describe("AgyRuntimeAdapter", () => {
     const adapter = new AgyRuntimeAdapter({
       tmux: makeTmux({
         getPaneCommand: vi.fn(() => Promise.resolve("agy")),
-        capturePaneContent: vi.fn(() => Promise.resolve(REAL_AGY_1525_FRESH_BOOT_PANE)),
+        capturePaneContent: vi.fn(() => Promise.resolve(pane)),
       }),
       fsOps: memFs,
       stateRoot: "/state/agy",
@@ -1908,12 +1908,12 @@ describe("AgyResumeAdapter", () => {
     expect(resOk).toEqual({ ok: true });
   });
 
-  it("verifies resume readiness on agy 1.5.25 real capture while status.json remains pending (workspaces-i5xd)", async () => {
+  it.each([REAL_AGY_1525_FRESH_BOOT_PANE, "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("verifies resume readiness on agy 1.5.25 real capture while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
     const memFs = makeMemFs();
     const tmux = makeTmux({
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
       getPaneCommand: vi.fn(() => Promise.resolve("agy")),
-      capturePaneContent: vi.fn(() => Promise.resolve(REAL_AGY_1525_FRESH_BOOT_PANE)),
+      capturePaneContent: vi.fn(() => Promise.resolve(pane)),
     });
     const resumer = new AgyResumeAdapter(
       tmux,

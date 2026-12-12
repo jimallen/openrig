@@ -15,6 +15,10 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Daemon output lines in `daemon.log` now start with a UTC timestamp. Startup lines move their existing timestamp from after `[startup]` to the start of the line: `<ISO> [startup] <phase>`.
 - On an uncaught error, a timestamped `[uncaught]` line precedes Node's native fatal trace. The native trace itself and output written directly to inherited file descriptors are outside this timestamping path.
 
+### agy startup accepts a credits footer (workspaces-c90m)
+
+- An agy seat can finish launch or continue when its loaded model footer includes `· AI Credits: <number>`. Draft detection and the checks for an unfinished startup remain in place.
+
 ### A stop that leaves sessions running records `rig.stop_partial`, not `rig.stopped` (workspaces-ac3z)
 
 - **Behaviour change (event log).** `rig down` (stop, not delete) used to record `rig.stopped` even when some of the rig's sessions could not be killed, so the log, replay and the activity feed said the rig had stopped while it was still running.
