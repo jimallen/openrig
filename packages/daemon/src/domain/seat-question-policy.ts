@@ -100,6 +100,32 @@ export function turnEndAbandons(rawEvent: string | null, asksFromCode: () => boo
   return false;
 }
 
+type OpenQuestionState = "waiting" | "held" | "answered_auto";
+export interface OpenQuestionForSettlement { id: string; state: OpenQuestionState; toolInput: unknown }
+export interface QuestionSettlement { id: string; from: OpenQuestionState; to: SeatQuestionState; note?: string }
+
+/** Decide which recorded questions this activity can settle; an ambiguous digest never identifies one by age. */
+export function planQuestionSettlement(input: {
+  rawEvent: string | null; rawSubtype: string | null; questionKey: string | null;
+  open: () => readonly OpenQuestionForSettlement[]; asksFromCode: () => boolean;
+}): QuestionSettlement[] {
+  const answered = (input.rawEvent === "PostToolUse" || input.rawEvent === "PostToolUseFailure") && input.rawSubtype === "AskUserQuestion";
+  const ended = turnEndAbandons(input.rawEvent, input.asksFromCode);
+  if (!answered && !ended) return [];
+  const open = input.open();
+  const matching = answered && input.questionKey !== null
+    ? open.filter(q => questionKeyOf(q.toolInput) === input.questionKey)
+    : null;
+  if (matching && matching.length > 1) {
+    const note = `ambiguous: an AskUserQuestion end matched ${matching.length} identical open questions; none is answered by it`;
+    return matching.filter(q => q.state === "waiting").map(q => ({ id: q.id, from: q.state, to: "held", note }));
+  }
+  return (matching ?? open).map(q => ({
+    id: q.id, from: q.state,
+    to: q.state === "answered_auto" ? "confirmed_auto" : answered ? "answered_human" : "abandoned",
+  }));
+}
+
 /** What a questionKey looks like on the wire; anything else is taken as no key. */
 export const QUESTION_KEY_PATTERN: RegExp = /^[0-9a-f]{32}$/;
 
@@ -134,7 +160,7 @@ export interface SeatQuestionRepository {
   /** Moves a question that is still in one of `from` to `to`. Returns whether it moved. */
   settle(id: string, from: SeatQuestionState[], to: SeatQuestionState, atIso: Instant, note?: string): boolean;
   /** The seat moved on: its open questions settle by what happened. The end of an AskUserQuestion call is an answer (a human's unless the
-   *  daemon sent one) to its own question: with a `questionKey`, the oldest open question with those questions, and no other (workspaces-o9o.56);
+   *  daemon sent one) to its own question: with a `questionKey`, the unique open match; multiple matches are held as ambiguous (workspaces-o9o.56);
    *  without one (a relay copy from before), every open question. The end of the turn abandons what waited, except on a seat that asks
    *  from code (Code Mode, `asksFromCode`): there only SessionEnd or SessionStart does, as `turnEndAbandons` decides (workspaces-0k8).
    *  Returns how many moved. */

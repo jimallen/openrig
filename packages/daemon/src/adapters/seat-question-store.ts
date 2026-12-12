@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
+import { planQuestionSettlement, type OpenQuestionForSettlement, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -62,25 +62,17 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
    *  auto-answered or confirmed by a guess (review of 00eb2e90d). Any other end of the turn abandons what waited, as `turnEndAbandons` decides
    *  (a seat that asks from code keeps its questions across a turn's end, workspaces-0k8). SELECT then CAS per row. */
   settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: Instant, questionKey: string | null = null): number {
-    const answered = (rawEvent === "PostToolUse" || rawEvent === "PostToolUseFailure") && rawSubtype === "AskUserQuestion";
-    const ended = turnEndAbandons(rawEvent, () => this.asksFromCode(nodeId));
-    if (!answered && !ended) return 0;
-    const open = this.db.prepare("SELECT id, state, tool_input FROM seat_questions WHERE node_id = ? AND state IN ('waiting', 'held', 'answered_auto') ORDER BY asked_at, rowid")
-      .all(nodeId) as Array<{ id: string; state: SeatQuestionState; tool_input: string }>;
-    const own = (q: { tool_input: string }): boolean => { try { return questionKeyOf(JSON.parse(q.tool_input)) === questionKey; } catch { return false; } };
-    const matching = answered && questionKey !== null ? open.filter(own) : null;
-    if (matching && matching.length > 1) {
-      const note = `ambiguous: an AskUserQuestion end matched ${matching.length} identical open questions; none is answered by it`;
-      let held = 0;
-      for (const q of matching) if (q.state === "waiting" && this.settle(q.id, ["waiting"], "held", atIso, note)) held += 1;
-      return held;
-    }
-    const settling = matching ?? open;
+    const transitions = planQuestionSettlement({ rawEvent, rawSubtype, questionKey, asksFromCode: () => this.asksFromCode(nodeId), open: () => {
+      const rows = this.db.prepare("SELECT id, state, tool_input FROM seat_questions WHERE node_id = ? AND state IN ('waiting', 'held', 'answered_auto') ORDER BY asked_at, rowid")
+        .all(nodeId) as Array<{ id: string; state: OpenQuestionForSettlement["state"]; tool_input: string }>;
+      return rows.map(q => {
+        let toolInput: unknown = null;
+        try { toolInput = JSON.parse(q.tool_input); } catch { /* Unreadable input cannot match a question key. */ }
+        return { id: q.id, state: q.state, toolInput };
+      });
+    } });
     let moved = 0;
-    for (const q of settling) {
-      const to: SeatQuestionState = q.state === "answered_auto" ? "confirmed_auto" : answered ? "answered_human" : "abandoned";
-      if (this.settle(q.id, [q.state], to, atIso)) moved += 1;
-    }
+    for (const transition of transitions) if (this.settle(transition.id, [transition.from], transition.to, atIso, transition.note)) moved += 1;
     return moved;
   }
 
