@@ -28,6 +28,7 @@ import { messageId, type GateRecord, type LastHop, type LastHopResult, type Seat
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { ComposedRetiredTargetHandler } from "../src/adapters/retired-target-handler.js";
 import { SqliteReplacementReturns } from "../src/adapters/sqlite-replacement-returns.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -191,6 +192,15 @@ describe("a wake on a seat the pump serves", () => {
     expect(row(wakeId).ack_detail).toBeNull();
   });
 
+  it("does not return a still-wanted wake when its seat is gone", async () => {
+    const { qitemId, wakeId } = await baton();
+    gone = true;
+    await pump.tick();
+    expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
+    expect(row(wakeId).ack_detail).toBeNull();
+    expect(item(qitemId).state).toBe("pending");
+  });
+
   describe("the cap ends nothing but the notice", () => {
     it("cap reached and seat restored: the wake still arrives, and exactly one escalation exists", async () => {
       const { qitemId, wakeId } = await baton();
@@ -254,8 +264,7 @@ describe("a wake on a seat the pump serves", () => {
 
     it("a row that ended undelivered goes straight to the notice, with no retry and no new row", async () => {
       const { qitemId, wakeId } = await baton();
-      gone = true;
-      await pump.tick();
+      expect(store.recordUndeliverable(messageId(wakeId), "delivery failed", null, instantOf(new Date(nowMs)), "seat_gone")).toBe(true);
       expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
       await ladder();
       expect(item(qitemId).last_nudge_result).toMatch(/^failed:/);

@@ -1326,6 +1326,8 @@ export class QueueRepository {
         previousOccupant: entry.previousOccupant, guardNodeId: entry.guardBinding?.nodeId ?? null,
       });
       const wanted = this.whyWakeNotWanted(entry.outboxId, entry.auditPointer ?? null) === null;
+      // The direct transport may serve a seat that the database cannot resolve; without a recorded removal, retain its existing path.
+      if (wanted && fate.kind === "gone" && fate.removedFromRig === undefined) return true;
       const decision = settleRetiredTarget({ wanted, wake: true, fate, receipt: () => ({ kind: "unknown", cause: "wake" }) });
       if (decision.kind === "supersede") {
         const changed = this.outbox!.failSupersededWake(entry.outboxId, [...(entry.tags ?? []), "queue:wake-superseded"]);

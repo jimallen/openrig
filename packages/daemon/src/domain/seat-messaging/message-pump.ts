@@ -9,6 +9,7 @@ import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPort
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
 import type { Supersession } from "./supersession.js";
 import { instantOf } from "../time-values.js";
+import { WAKE_INTENT_PREFIX } from "../outbox-handler.js";
 
 /**
  * The pump (census-delivery-guarantees-20261101, part 2): the one retry owner. One timer; per seat, only the oldest open message, one
@@ -273,7 +274,7 @@ export class MessagePump {
     if (!gate) {
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
       const unwanted = this.unwantedReason(message);
-      if (fate && this.deps.retiredTargets && (unwanted !== null || fate.kind === "removed" || (fate.kind === "gone" && fate.removedFromRig !== undefined))) {
+      if (fate && this.deps.retiredTargets && (unwanted !== null || fate.kind === "removed" || (fate.kind === "gone" && (fate.removedFromRig !== undefined || message.id.startsWith(WAKE_INTENT_PREFIX))))) {
         const result = this.deps.retiredTargets.settle(message, unwanted, fate);
         if (result === "settled") { this.forgetText(message.seat, message.targetNode); return "next"; }
         if (result === "hold") return "stop";

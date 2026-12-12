@@ -11,6 +11,8 @@ describe("retired target settlement", () => {
     const receipt = vi.fn(() => ({ kind: "absent" as const }));
     expect(settleRetiredTarget({ wanted: true, wake: true, fate: { kind: "ambiguous" }, receipt })).toEqual({ kind: "hold" });
     expect(settleRetiredTarget({ wanted: true, wake: true, fate: { kind: "removed", reason: "replaced" }, receipt })).toEqual({ kind: "supersede", rewake: true });
+    expect(settleRetiredTarget({ wanted: true, wake: true, fate: { kind: "gone", reason: "archived" }, receipt })).toEqual({ kind: "supersede", rewake: true });
+    expect(settleRetiredTarget({ wanted: true, wake: false, fate: { kind: "gone", reason: "archived" }, receipt })).toEqual({ kind: "hold" });
     expect(receipt).not.toHaveBeenCalled();
   });
   it("does not convert an unknown receipt to non-delivery", () => {

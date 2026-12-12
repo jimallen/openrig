@@ -15,7 +15,7 @@ export function settleRetiredTarget(input: {
   readonly receipt: () => RetiredReceipt;
 }): RetiredSettlement {
   if (!input.wanted) return { kind: "supersede", rewake: false };
-  const retired = input.fate.kind === "removed" || (input.fate.kind === "gone" && input.fate.removedFromRig !== undefined);
+  const retired = input.fate.kind === "removed" || (input.fate.kind === "gone" && (input.wake || input.fate.removedFromRig !== undefined));
   if (!retired) return { kind: "hold" };
   if (input.wake) return { kind: "supersede", rewake: true };
   const receipt = input.receipt();
