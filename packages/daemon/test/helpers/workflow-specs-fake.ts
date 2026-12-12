@@ -49,7 +49,7 @@ export function fakeWorkflowSpecs(seed: StoredWorkflowSpec[] = []): FakeWorkflow
       const id = existing?.specId ?? `diag-${d.sourcePath}`;
       rows.set(id, { ...(existing ?? { specId: id, name: d.sourcePath, version: "0", purpose: null, targetRig: null, rolesJson: "{}", stepsJson: "[]", coordinationTerminalTurnRule: "", sourcePath: d.sourcePath }), sourceHash: d.sourceHash, cachedAt: d.cachedAt, cachedAtText: d.cachedAt, status: "error", errorMessage: d.errorMessage });
     },
-    isPinnedByUnfinishedWork: () => false,
+    instanceStatusesOf: () => [],
     retain: (id) => { note(`retain ${id}`); const r = rows.get(id); if (r) rows.set(id, { ...r, status: RETAINED_STATUS }); },
     removeBySpecId: (id) => { note(`removeBySpecId ${id}`); return rows.delete(id) ? 1 : 0; },
     removeBySourcePath: (p) => { note(`removeBySourcePath ${p}`); const gone = all().filter((r) => r.sourcePath === p); for (const r of gone) rows.delete(r.specId); return gone.length; },

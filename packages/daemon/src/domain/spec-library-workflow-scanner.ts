@@ -538,7 +538,14 @@ export function scanWorkflowSpecFolder(
       console.error(`workflow spec scan: ${row.sourcePath} is gone but its cached spec ${row.specId} is not readable JSON, so whether work is pinned to it is unknown; left in place (repair or remove the row)`);
       continue;
     }
-    if (identity && opts.cache.isPinnedByUnfinishedWork(identity.name, identity.version)) {
+    const pin = identity ? opts.cache.pinOf(identity.name, identity.version) : "free";
+    if (pin === "unknown") {
+      // 43k2.4.1: the instances on this version could not be read (or carry a status the domain does not know), so whether
+      // unfinished work pins it is unknown. Like an unreadable identity: left as it is and named; the next readable scan decides.
+      console.error(`workflow spec scan: ${row.sourcePath} is gone but whether unfinished work is pinned to its cached spec ${row.specId} is unknown (the workflow instances could not be read); left in place`);
+      continue;
+    }
+    if (pin === "pinned") {
       opts.cache.retain(row.specId);
       continue;
     }

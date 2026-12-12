@@ -18,7 +18,7 @@ import { parse as parseYaml } from "yaml";
 import { instantOf } from "../time-values.js";
 import type { WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
 import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow-types.js";
-import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
+import { pinOfSpecVersion, RETAINED_STATUS, type SpecVersionPin, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
 
 export { RETAINED_STATUS };
 
@@ -711,10 +711,10 @@ export class WorkflowSpecCache {
   /**
    * #511 — an unfinished workflow instance (active, waiting, or failed and still resumable) reads
    * its pinned spec by name and version. Such a version outlives its source file until that work
-   * ends. A missing instances table (older harnesses) pins nothing.
+   * ends. 43k2.4.1: instances that cannot be read make the pin `unknown`, never `free`.
    */
-  isPinnedByUnfinishedWork(name: string, version: string): boolean {
-    return this.specs.isPinnedByUnfinishedWork(name, version);
+  pinOf(name: string, version: string): SpecVersionPin {
+    return pinOfSpecVersion(this.specs.instanceStatusesOf(name, version));
   }
 
   /**

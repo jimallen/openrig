@@ -82,7 +82,8 @@ source edit can update that cache row; the version label alone is not an
 immutable content pin. `getByNameVersion` is the runtime lookup.
 Diagnostic-only rows, moved sources, and versions retained for unfinished
 work have separate paths in `readThrough`, `writeDiagnostic`, and
-`isPinnedByUnfinishedWork`.
+`pinOf` (the domain's `pinOfSpecVersion` over the stored instance statuses;
+instances that cannot be read leave a vanished version in place).
 
 ## Durable state
 

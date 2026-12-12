@@ -3,11 +3,11 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // unfinished workflow instance is pinned to. The deleted file still leaves the library; the
 // pinned version stays readable by name and version until that work ends.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync, renameSync, unlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -211,5 +211,39 @@ describe("workflow spec file removal keeps versions pinned by unfinished work (#
     scan();
     expect(version("1")).toEqual(keeps ? v1 : null);
     expect(removedEvents()).toEqual(keeps ? ["2"] : ["1", "2"]);
+  });
+
+  // 43k2.4.1: whether unfinished work pins a version is unknown when the instances cannot be read. Unknown is not "nothing
+  // pins it": the scan leaves every such version in place and names it, and the next scan that can read decides.
+  it("a read error on the instances leaves every vanished version in place and named; the next readable scan decides", async () => {
+    const { inst, v1, v2 } = await activeOnV1();
+    unlinkSync(file);
+    const prepareOf = db.prepare.bind(db);
+    const busy = vi.spyOn(db, "prepare").mockImplementation((source: string) => {
+      if (source.includes("workflow_instances")) throw new Database.SqliteError("database is locked", "SQLITE_BUSY");
+      return prepareOf(source);
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const statuses = () => (db.prepare("SELECT version, status FROM workflow_specs WHERE name = 'wf-keep' ORDER BY version").all() as { version: string; status: string }[]);
+    const before = statuses();
+    const named = (() => {
+      try {
+        scan();
+        return logged.mock.calls.map((call) => String(call[0]));
+      } finally {
+        busy.mockRestore();
+        logged.mockRestore();
+      }
+    })();
+    expect(statuses()).toEqual(before);
+    expect([version("1"), version("2")]).toEqual([v1, v2]);
+    expect(removedEvents()).toEqual([]);
+    expect(named.filter((line) => line.includes(file) && line.includes("unknown"))).toHaveLength(2);
+
+    scan();
+    expect(version("1")).toEqual(v1);
+    expect(version("2")).toBeNull();
+    expect(removedEvents()).toEqual(["2"]);
+    expect(await projects(inst)).toBe("ok");
   });
 });

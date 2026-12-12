@@ -3,12 +3,31 @@
 // store, in the domain's words; the SQL, the snake_case row and the legacy-schema probes live in adapters/sqlite-workflow-specs.ts.
 
 import type { Instant } from "../time-values.js";
+import type { WorkflowInstanceStatus } from "./workflow-types.js";
 
 /**
  * #511: the status of a cached version kept only because unfinished work is pinned to it after its source file disappeared. Readable by name and version;
  * excluded from discovery listings.
  */
 export const RETAINED_STATUS = "retained";
+
+/**
+ * #511 / 43k2.4.1: what unfinished work means for one cached spec version. `pinned`: an instance that can still run or resume
+ * (active, waiting, or failed and resumable) reads it, so it outlives its source file. `free`: every instance on it has finished
+ * (completed or aborted), or there are none. `unknown`: the instances could not be read, or one carries a status the domain does
+ * not know; a caller neither deletes nor retains on that, it leaves the version alone.
+ */
+export type SpecVersionPin = "pinned" | "free" | "unknown";
+
+const UNFINISHED_INSTANCE_STATUSES: ReadonlySet<string> = new Set<WorkflowInstanceStatus>(["active", "waiting", "failed"]);
+const FINISHED_INSTANCE_STATUSES: ReadonlySet<string> = new Set<WorkflowInstanceStatus>(["completed", "aborted"]);
+
+/** 43k2.4.1: the pin rule, from the statuses the store read for one version (`"unreadable"` when it could not read them). */
+export function pinOfSpecVersion(statuses: readonly string[] | "unreadable"): SpecVersionPin {
+  if (statuses === "unreadable") return "unknown";
+  if (statuses.some((status) => UNFINISHED_INSTANCE_STATUSES.has(status))) return "pinned";
+  return statuses.every((status) => FINISHED_INSTANCE_STATUSES.has(status)) ? "free" : "unknown";
+}
 
 /** One stored spec, as the store holds it. `status`, `errorMessage` and `specJson` are absent on a store older than the migration that added them. */
 export interface StoredWorkflowSpec {
@@ -101,8 +120,11 @@ export interface WorkflowSpecs {
   /** One diagnostic row per path: update the path's error row or add one, naming it after its file (or its path when another blanked row holds that name, #511). */
   recordDiagnostic(diagnostic: WorkflowSpecDiagnostic): void;
 
-  /** #511: an unfinished workflow instance (active, waiting or failed) pins its spec by name and version. A store with no instances pins nothing. */
-  isPinnedByUnfinishedWork(name: string, version: string): boolean;
+  /**
+   * #511 / 43k2.4.1: the statuses of the workflow instances on one spec version, as stored; `"unreadable"` when they cannot be read.
+   * A store with no instances table holds none. Which statuses pin the version is the domain's rule (`pinOfSpecVersion`).
+   */
+  instanceStatusesOf(name: string, version: string): readonly string[] | "unreadable";
   /** #511: keep a pinned version whose file is gone: readable by name and version, hidden from discovery. */
   retain(specId: string): void;
   removeBySpecId(specId: string): number;

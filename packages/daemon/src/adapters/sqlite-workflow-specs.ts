@@ -1,5 +1,5 @@
 // workspaces-pocg.9 U9b: the SQLite side of the workflow spec port (domain/workflow/workflow-specs.ts): the workflow_specs table (migrations 033, 040 and 050) and the
-// read of workflow_instances that says whether unfinished work pins a version. It stores and finds; every judgement (is the stored copy current, does a file
+// read of the workflow_instances statuses on a version (the domain judges which pin it). It stores and finds; every judgement (is the stored copy current, does a file
 // supersede a diagnostic) stays in the domain cache.
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
@@ -238,13 +238,17 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
       .run(ulid(), fallbackName, diagnostic.sourcePath, diagnostic.sourceHash, diagnostic.cachedAt, diagnostic.errorMessage);
   }
 
-  isPinnedByUnfinishedWork(name: string, version: string): boolean {
+  instanceStatusesOf(name: string, version: string): readonly string[] | "unreadable" {
     try {
-      return this.db
-        .prepare(`SELECT 1 FROM workflow_instances WHERE workflow_name = ? AND workflow_version = ? AND status IN ('active', 'waiting', 'failed') LIMIT 1`)
-        .get(name, version) !== undefined;
+      // A store built without the instances migration (legacy test fixtures) holds no instances; any other failure is unreadable.
+      if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflow_instances'").get() === undefined) return [];
+      const rows = this.db
+        .prepare(`SELECT DISTINCT status FROM workflow_instances WHERE workflow_name = ? AND workflow_version = ?`)
+        .all(name, version) as { status: unknown }[];
+      const statuses = rows.map((row) => row.status);
+      return statuses.every((status): status is string => typeof status === "string") ? statuses : "unreadable";
     } catch {
-      return false;
+      return "unreadable";
     }
   }
 

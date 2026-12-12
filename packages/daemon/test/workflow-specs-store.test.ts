@@ -2,10 +2,10 @@
 // older fixtures build (033 only: no status, error_message or spec_json). Also: the runtime refuses a spec store on another connection, and the two domain
 // files that used to hold the SQL hold none.
 import { testHostRegistryPath } from "./helpers/host-environment.js";
-import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type Database from "better-sqlite3";
+import Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -19,7 +19,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
-import type { WorkflowSpecWrite } from "../src/domain/workflow/workflow-specs.js";
+import { pinOfSpecVersion, type WorkflowSpecWrite } from "../src/domain/workflow/workflow-specs.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 
@@ -127,12 +127,30 @@ describe("SqliteWorkflowSpecs, full schema (workspaces-pocg.9 U9b)", () => {
     expect(store.listForLibrary().map((r) => r.specId).sort()).toEqual(["n2", "ok"]);
   });
 
-  it("an unfinished instance (active, waiting, failed) pins its spec version; a finished one does not", () => {
-    db.prepare("INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, hop_count, last_continuation_decision_json) VALUES ('i1','s','1','a@r','2026-11-23T10:00:00.000Z','completed',0,NULL)").run();
-    const statusRow = (status: string) => { db.prepare("UPDATE workflow_instances SET status = ? WHERE instance_id = 'i1'").run(status); return store.isPinnedByUnfinishedWork("s", "1"); };
-    expect(["active", "waiting", "failed"].map(statusRow)).toEqual([true, true, true]);
-    expect(["completed", "cancelled"].map(statusRow)).toEqual([false, false]);
-    expect(store.isPinnedByUnfinishedWork("s", "2")).toBe(false);
+  it("instanceStatusesOf reads the stored statuses on exactly that name and version; the domain decides which pin it", () => {
+    const insert = (id: string, version: string, status: string) => db.prepare("INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, hop_count, last_continuation_decision_json) VALUES (?,'s',?,'a@r','2026-11-23T10:00:00.000Z',?,0,NULL)").run(id, version, status);
+    insert("i1", "1", "completed"); insert("i2", "1", "failed"); insert("i3", "1", "failed"); insert("i4", "2", "active");
+    expect([...(store.instanceStatusesOf("s", "1") as readonly string[])].sort()).toEqual(["completed", "failed"]);
+    expect(store.instanceStatusesOf("s", "2")).toEqual(["active"]);
+    expect(store.instanceStatusesOf("s", "3")).toEqual([]);
+    expect(store.instanceStatusesOf("t", "1")).toEqual([]);
+  });
+
+  it("instanceStatusesOf answers unreadable on a read error and on a status that is not text, never an empty list", () => {
+    db.prepare("INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, hop_count, last_continuation_decision_json) VALUES ('i1','s','1','a@r','2026-11-23T10:00:00.000Z',X'00',0,NULL)").run();
+    expect(store.instanceStatusesOf("s", "1")).toBe("unreadable");
+    db.prepare("UPDATE workflow_instances SET status = 'active' WHERE instance_id = 'i1'").run();
+    const prepareOf = db.prepare.bind(db);
+    const busy = vi.spyOn(db, "prepare").mockImplementation((source: string) => {
+      if (source.includes("workflow_instances")) throw new Database.SqliteError("database is locked", "SQLITE_BUSY");
+      return prepareOf(source);
+    });
+    try {
+      expect(store.instanceStatusesOf("s", "1")).toBe("unreadable");
+    } finally {
+      busy.mockRestore();
+    }
+    expect(store.instanceStatusesOf("s", "1")).toEqual(["active"]);
   });
 
   it("sqliteConnectionOf sharesConnectionWith is true only for the handle the store was built on", () => {
@@ -166,8 +184,9 @@ describe("SqliteWorkflowSpecs, legacy schema with no diagnostic or spec_json col
     expect(store.resolveSourcePathByName("s")).toBe("/w/a/s.yaml");
   });
 
-  it("no workflow_instances table: nothing is pinned. No workflow_specs table: the library lists nothing and finds nothing", () => {
-    expect(store.isPinnedByUnfinishedWork("s", "1")).toBe(false);
+  it("no workflow_instances table: there are no instances, so nothing is pinned. No workflow_specs table: the library lists nothing and finds nothing", () => {
+    expect(store.instanceStatusesOf("s", "1")).toEqual([]);
+    expect(pinOfSpecVersion(store.instanceStatusesOf("s", "1"))).toBe("free");
     const bare = createDb(); const none = new SqliteWorkflowSpecs(bare);
     expect(none.listForLibrary()).toEqual([]); expect(none.findForLibrary("s", "1")).toBeUndefined();
     bare.close();
@@ -194,5 +213,26 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
     }
     // negative control: the adapter does hold the SQL
     expect(readFileSync(join(__dirname, "..", "src/adapters/sqlite-workflow-specs.ts"), "utf-8")).toMatch(/\.prepare\(/);
+  });
+});
+
+// 43k2.4.1: the pin rule is the domain's. Unfinished work (active, waiting, or failed and resumable) pins a version; finished work
+// (completed, aborted) or none frees it; instances that cannot be read, or a status the domain does not know, leave it unknown.
+describe("pinOfSpecVersion", () => {
+  it.each([
+    [["active"], "pinned"],
+    [["waiting"], "pinned"],
+    [["failed"], "pinned"],
+    [["completed", "failed"], "pinned"],
+    [["completed"], "free"],
+    [["aborted"], "free"],
+    [["completed", "aborted"], "free"],
+    [[], "free"],
+    [["cancelled"], "unknown"],
+    [["completed", "Active"], "unknown"],
+    [["active", "cancelled"], "pinned"],
+    ["unreadable", "unknown"],
+  ] as const)("%j is %s", (statuses, pin) => {
+    expect(pinOfSpecVersion(statuses)).toBe(pin);
   });
 });
