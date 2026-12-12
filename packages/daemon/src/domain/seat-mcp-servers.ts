@@ -14,6 +14,7 @@ import {
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
 } from "./provider/codex/codex-mcp-servers.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
+import { readOrRefuse } from "./files/files-ports.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant } from "./time-values.js";
 
@@ -144,7 +145,8 @@ function seatSpecSourceFiles(io: PathJudgeIo): SpecSourceFiles {
     readText: (p) => {
       const checked = checkGuardedFileWith(io.guardedRead, SPEC_FILE_KIND, p, p);
       if (checked.ok) return checked.content;
-      if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
+      // Not found throws plainly: this text's one reader (the judge's specNameAt) takes any throw as "no name" (workspaces-ca02.5).
+      if (checked.reason === "not_found") throw new Error(checked.message);
       throw specSourceRefused(checked.message);
     },
     read: (p) => readSpecSourceWith((q) => io.resolve(q), io.guardedRead, p),
@@ -212,13 +214,14 @@ export function readTrustedSeatSpec(input: {
       return { ok: false, kind: "file_untrusted", message: `The spec file ${specSource} cannot be trusted for ${input.purpose}: ${problem}. Name the reviewed release copy (~/.agents-release/...), a spec in the spec library, or the rig's own spec file.` };
     }
   }
-  let specPath: string;
-  try {
-    const exists = (p: string) => { try { input.io.realpath(p); return true; } catch { return false; } };
-    specPath = input.io.realpath(operator ? specSource : reanchorShippedSpecPath(specSource, undefined, exists));
-  } catch (err) {
-    return unavailable(`it could not be read (${(err as NodeJS.ErrnoException).code ?? (err as Error).message}).`);
-  }
+  // workspaces-ca02.5: where the spec leads, in the port's words; the platform's code is shown, never compared.
+  const exists = (p: string) => { try { input.io.realpath(p); return true; } catch { return false; } };
+  const leadsTo = readOrRefuse(() => input.io.resolve(operator ? specSource : reanchorShippedSpecPath(specSource, undefined, exists)));
+  if (leadsTo.kind === "unreadable") return unavailable(`it could not be read (${leadsTo.code ?? leadsTo.message}).`);
+  // A recorded source reaches here unjudged only when the judge could not resolve it (spec_unreadable): it stays refused even when the
+  // resolve above then leads somewhere (it appeared between the two reads), so nothing unjudged is read.
+  if (!operator && !recordedPasses) return unavailable("it could not be resolved when it was judged.");
+  const specPath = leadsTo.value;
   // workspaces-ah4: the spec's bytes through the guarded read (SPEC_FILE_KIND), the one rule at every reader of a recorded spec.
   const checked = checkGuardedFileWith(input.io.guardedRead, SPEC_FILE_KIND, specPath, specPath);
   if (!checked.ok) {

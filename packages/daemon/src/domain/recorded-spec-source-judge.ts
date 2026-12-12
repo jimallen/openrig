@@ -23,9 +23,9 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
 
 /**
- * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. Errors carry a `code`: ENOENT for a missing
- * file or a link that leads nowhere, SPEC_SOURCE_REFUSED for a file the guarded read refuses (workspaces-ah4), with the refusal as the
- * message. The production adapter is adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`: realpath, then the spec's text through
+ * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. A file the guarded read refuses throws with
+ * the code SPEC_SOURCE_REFUSED (workspaces-ah4) and the refusal as the message. No domain reader decides on a thrown code: readText's one
+ * reader (specNameAt) takes any throw as "no name" (workspaces-ca02.5). Decide on `read`, which answers in the domain's words. The production adapter is adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`: realpath, then the spec's text through
  * the guarded reader with SPEC_FILE_KIND, as the spec library reads specs (a FIFO, a file with more than one hard link and a file over
  * SPEC_FILE_MAX_BYTES are refused).
  */
