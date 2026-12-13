@@ -17,6 +17,7 @@ import { nodeProjectRigFiles } from "./node-project-rig-files.js";
 import { SqliteNodeLauncherStorage } from "./sqlite-node-launcher-storage.js";
 import { composeSessionTransport } from "./sqlite-session-transport-composition.js";
 import { SqliteStartupContextWriter } from "./sqlite-startup-context.js";
+import { SqliteStartupFailureRecorder } from "./sqlite-startup-failure-recorder.js";
 import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
@@ -33,7 +34,7 @@ type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "co
   cwdFs?: NodeLauncherDomainDeps["cwdFs"];
   projectRigFiles?: NodeLauncherDomainDeps["projectRigFiles"];
 };
-export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext" | "sessionTransport"> {
+export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext" | "sessionTransport" | "startupFailureRecorder"> {
   db: Database.Database;
   startupContext?: StartupOrchestratorDomainDeps["startupContext"];
   seatHistory: SeatHistory;
@@ -81,6 +82,7 @@ export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: Sta
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
   if (!sqliteConnectionOf(deps.nativePermissions.permissionRecords).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: rigRepo must share the same db handle");
+  if (!sqliteConnectionOf(deps.seatWriter).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: seatWriter must share the same db handle");
   const resolvedStartupContext = startupContext ?? new SqliteStartupContextWriter(db);
   if (!sqliteConnectionOf(resolvedStartupContext).isConnectionSharedBy(sqliteConnectionOf(deps.launchObservations))) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
   const resolvedSessionTransport = sessionTransport ?? composeSessionTransport(rig, {
@@ -95,5 +97,5 @@ export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: Sta
     ...(deps.paneComposerParsers ? { paneComposerParsers: deps.paneComposerParsers } : {}),
     seatHistory: deps.seatHistory,
   });
-  return new StartupOrchestrator({ ...domainDeps, rigRepo: rig.repository, startupContext: resolvedStartupContext, sessionTransport: resolvedSessionTransport, host: deps.host, listProcesses: deps.listProcesses, nativePermissions: deps.nativePermissions, sleep: deps.sleep });
+  return new StartupOrchestrator({ ...domainDeps, rigRepo: rig.repository, startupContext: resolvedStartupContext, startupFailureRecorder: new SqliteStartupFailureRecorder(db, deps.seatWriter, deps.eventBus), sessionTransport: resolvedSessionTransport, host: deps.host, listProcesses: deps.listProcesses, nativePermissions: deps.nativePermissions, sleep: deps.sleep });
 }

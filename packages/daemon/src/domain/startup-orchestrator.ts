@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
 import type { SeatWriter } from "./seat/ports.js";
+import type { StartupFailureRecorder } from "./startup-failure-recorder.js";
 import { seatId, type SeatId } from "./seat/ports.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
@@ -234,6 +235,7 @@ interface StartupOrchestratorDeps {
   sessionTransport: SessionTransport;
   sessionRecords: SessionRecords;
   seatWriter: SeatWriter;
+  startupFailureRecorder: StartupFailureRecorder;
   eventBus: EventBus;
   tmuxAdapter: StartupTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
@@ -283,6 +285,7 @@ export class StartupOrchestrator {
   private readonly nativePermissions: NativePermissionStore;
   private sessionRecords: SessionRecords;
   private readonly seatWriter: SeatWriter;
+  private readonly startupFailureRecorder: StartupFailureRecorder;
   private eventBus: EventBus;
   private tmuxAdapter: StartupTerminal;
   private sleep: (ms: number) => Promise<void>;
@@ -305,6 +308,7 @@ export class StartupOrchestrator {
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
     this.seatWriter = deps.seatWriter;
+    this.startupFailureRecorder = deps.startupFailureRecorder;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.readFile = deps.readFile ?? (() => "");
@@ -1029,8 +1033,7 @@ export class StartupOrchestrator {
         ? `The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${relaunch}`
         : `After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
     }
-    this.seatWriter.markStartup(this.seatIdFor(input), status);
-    this.eventBus.emit({
+    this.startupFailureRecorder.record(this.seatIdFor(input), status, {
       type: "node.startup_failed",
       rigId: input.rigId,
       nodeId: input.nodeId,

@@ -459,6 +459,8 @@ const ROWS: Row[] = [
     }))).orchestrator },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
     act: (db, other) => composeStartupOrchestrator(on(other).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db) })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: seatWriter must share the same db handle",
+    act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), seatWriter: on(other).seatWriter })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: bootstrapRepo must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
       bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(other)) })) },

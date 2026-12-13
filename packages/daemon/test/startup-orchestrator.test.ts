@@ -65,6 +65,9 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
+import { testContextUsageStore } from "./helpers/context-usage-store.js";
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE_SHELL: NativeProcessRow = { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "zsh", command: "-zsh", startedAt: T0 };
@@ -503,6 +506,38 @@ describe("StartupOrchestrator", () => {
     expect(orch.canContinueFresh(mintNodeId(seed.nodeId), "other-occupant")).toBe(false);
     eventBus.emit({ type: "node.startup_pending", rigId: mintRigId(seed.rigId), nodeId: mintNodeId(seed.nodeId) });
     expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
+  });
+
+  it("does not promote a seat when saving its pending-context failure event aborts", async () => {
+    const seed = seedSession();
+    const observed: string[] = [];
+    eventBus.subscribe((event) => observed.push(event.type));
+    seedSeatBinding(sessionRegistry, seed.nodeId, { tmuxSession: "r01-impl" });
+    db.exec(`CREATE TRIGGER reject_startup_failure BEFORE INSERT ON events
+      WHEN NEW.type = 'node.startup_failed' BEGIN SELECT RAISE(ABORT, 'failure event rejected'); END`);
+    const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "Hook review" })) });
+    await expect(createOrchestrator().startNode(makeInput(seed, { adapter, startupActions: [makeAction({ type: "send_text", value: "saved context" })] })))
+      .rejects.toThrow("failure event rejected");
+    const monitor = composeContextMonitor(db,
+      testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpdir(), codexHomeDir: tmpdir() }),
+      new SqliteSeatWriter(db, sessionRegistry), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      { ensureContextCollector: () => {}, checkReady: () => Promise.resolve({ ready: true }) });
+    await monitor.pollOnce();
+    expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "pending" });
+    expect(observed).not.toContain("node.startup_failed");
+  });
+
+  it("notifies a startup failure only after its status and pending marker commit", async () => {
+    const seed = seedSession();
+    const observed: unknown[] = [];
+    eventBus.subscribe((event) => {
+      if (event.type === "node.startup_failed") {
+        observed.push({ status: db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId), pending: event.freshContextPending, inTransaction: db.inTransaction });
+      }
+    });
+    const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "Hook review" })) });
+    await createOrchestrator().startNode(makeInput(seed, { adapter, startupActions: [makeAction({ type: "send_text", value: "saved context" })] }));
+    expect(observed).toEqual([{ status: { startup_status: "attention_required" }, pending: true, inTransaction: false }]);
   });
 
   it("records a role binding before launch succeeds and preserves it on exact resume", async () => {
