@@ -64,8 +64,10 @@ describe("review workflow Queue reads", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ frontierRefsNonOpenPacket: true, openItem: { qitemId: "new", humanRouted: true, summary: "new" } });
     expect(packet).toHaveBeenCalledWith("p"); expect(candidates).toHaveBeenCalledWith("run");
-    packet.mockImplementation(() => { throw new Error("no such table: queue_items"); });
+    packet.mockImplementation(() => { db.prepare("SELECT * FROM queue_items").get(); return null; });
     expect(gatherer["gatherWorkflowExceptions"]("2026-01-01T12:00:00Z")).toEqual([]);
+    packet.mockImplementation(() => { throw new Error("no such table: queue_items"); });
+    expect(() => gatherer["gatherWorkflowExceptions"]("2026-01-01T12:00:00Z")).toThrow("no such table: queue_items");
     packet.mockImplementation(() => { throw new Error("broken Queue store"); });
     expect(() => gatherer["gatherWorkflowExceptions"]("2026-01-01T12:00:00Z")).toThrow("broken Queue store");
     packet.mockReturnValue(null); candidates.mockImplementation(() => { throw new Error("broken exception scan"); });

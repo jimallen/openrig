@@ -1,5 +1,5 @@
-import type Database from "better-sqlite3";
-import type { ReviewRecords, ReviewWorkflowInstanceRow } from "../domain/review/review-records.js";
+import Database from "better-sqlite3";
+import type { ReviewRecords, ReviewWorkflowInstances } from "../domain/review/review-records.js";
 import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -30,7 +30,15 @@ export class SqliteReviewRecords implements ReviewRecords {
     }
   }
 
-  listActiveWorkflowInstances(): ReviewWorkflowInstanceRow[] {
+  classifyWorkflowReadFailure(error: unknown): "schema_absent" | "other" {
+    if (error instanceof Database.SqliteError && error.code === "SQLITE_ERROR" &&
+      (error.message === "no such table: workflow_instances" || error.message === "no such table: queue_items")) {
+      return "schema_absent";
+    }
+    return "other";
+  }
+
+  listActiveWorkflowInstances(): ReviewWorkflowInstances {
     try {
       const rows = this.db
         .prepare(
@@ -44,15 +52,16 @@ export class SqliteReviewRecords implements ReviewRecords {
         current_step_id: string | null;
         current_frontier_json: string;
       }>;
-      return rows.map((row) => ({
+      return { kind: "available", instances: rows.map((row) => ({
         instanceId: row.instance_id,
         workflowName: row.workflow_name,
         status: row.status,
         currentStepId: row.current_step_id,
         currentFrontierJson: row.current_frontier_json,
-      }));
-    } catch {
-      return [];
+      })) };
+    } catch (error) {
+      if (this.classifyWorkflowReadFailure(error) === "schema_absent") return { kind: "schema_absent" };
+      throw error;
     }
   }
 

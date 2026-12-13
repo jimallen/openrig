@@ -6,7 +6,12 @@ export interface ReviewWorkflowInstanceRow {
   readonly currentFrontierJson: string;
 }
 
+export type ReviewWorkflowInstances =
+  | { kind: "available"; instances: ReviewWorkflowInstanceRow[] }
+  | { kind: "schema_absent" };
+
 export interface ReviewRecords {
-  listActiveWorkflowInstances(): ReviewWorkflowInstanceRow[];
+  listActiveWorkflowInstances(): ReviewWorkflowInstances;
+  classifyWorkflowReadFailure(error: unknown): "schema_absent" | "other";
   listSessionRuntimes(): Map<string, string>;
 }

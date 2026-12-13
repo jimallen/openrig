@@ -424,7 +424,9 @@ export class ReviewGatherer {
    *  absent tables (pre-workflow DBs) return []. */
   private gatherWorkflowExceptions(nowIso: string): WorkflowExceptionInput[] {
     try {
-      const instances = this.records.listActiveWorkflowInstances();
+      const result = this.records.listActiveWorkflowInstances();
+      if (result.kind === "schema_absent") return [];
+      const instances = result.instances;
       const now = new Date(nowIso);
       const out: WorkflowExceptionInput[] = [];
       for (const row of instances) {
@@ -496,7 +498,7 @@ export class ReviewGatherer {
       // Pre-workflow DBs (no tables) compose byte-identically to
       // pre-WF-5; anything else fails LOUD (the WF-3 narrowed-catch
       // lesson — a broad catch here would silently blind the band).
-      if (err instanceof Error && /no such table/i.test(err.message)) return [];
+      if (this.records.classifyWorkflowReadFailure(err) === "schema_absent") return [];
       throw err;
     }
   }
