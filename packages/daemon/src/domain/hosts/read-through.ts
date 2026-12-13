@@ -24,10 +24,8 @@
 // cross, which are refused and how) and the forward use case, over plain values. The middleware that reads a request into these
 // values and writes the answer back is src/middleware/host-read-through.ts (the driving side, beside browser-boundary.ts).
 
-import type { CredentialFileReader } from "../credential-file.js";
 import { resolvesToLocalHost } from "./fanout-contract.js";
-import { loadHostRegistry, resolveHost } from "./hosts-registry-reader.js";
-import type { RemoteDaemonClient } from "./remote-daemon-client.js";
+import { resolveHost, type HostRegistryLoadResult } from "./hosts-registry-reader.js";
 
 // The 5s single-host READ deadline class (matches the shipped aggregate
 // read class in attention-aggregator.ts; deadline is a REQUIRED arg on the
@@ -81,16 +79,13 @@ export function isReadThroughPath(path: string): boolean {
   });
 }
 
-const MH3_BOUNDARY_MESSAGE =
-  "acting on a remote host is the MH-3 routing lane; the MH-2 read-through forwards allowlisted GET reads only";
-
 /** A request at the edge, as the read-through rule sees it. */
 export interface ReadThroughRequest {
   method: string;
   /** The path, without the query. */
   path: string;
-  /** The full request URL (the forward keeps every query param but `host`). */
-  url: string;
+  /** Query parameters, with the host envelope still present. */
+  query: string;
   /** The `?host=` envelope, undefined when absent. */
   hostParam: string | undefined;
   /** This daemon's own self-host id (51-09 incr 2), null before it is published. */
@@ -100,7 +95,7 @@ export interface ReadThroughRequest {
 /** What the edge does with a request: serve it here, refuse it (never forwarded), or forward it to `hostId`. */
 export type ReadThroughDecision =
   | { kind: "local" }
-  | { kind: "refuse"; status: 403 | 405; body: Record<string, unknown> }
+  | { kind: "refuse"; reason: "cross-host-write" | "path-not-allowed"; hostId: string; path: string; method: string }
   | { kind: "forward"; hostId: string };
 
 /** The FR-7 edge rule, in order: local or absent host -> local; a non-GET -> 405; a GET outside the allowlist -> 403; else forward. */
@@ -114,71 +109,48 @@ export function decideReadThrough(req: Pick<ReadThroughRequest, "method" | "path
   const path = req.path;
   if (req.method !== "GET") {
     // FR-7 tooth 1: a mutating request never crosses the edge.
-    return { kind: "refuse", status: 405, body: { error: "cross_host_write_refused", boundary: "MH-3", hostId, method: req.method, path, message: MH3_BOUNDARY_MESSAGE } };
+    return { kind: "refuse", reason: "cross-host-write", hostId, path, method: req.method };
   }
   if (!isReadThroughPath(path)) {
     // FR-7 tooth 2: reads outside the named closed set never cross either.
-    return { kind: "refuse", status: 403, body: { error: "read_through_path_not_allowed", boundary: "MH-3", hostId, path, message: MH3_BOUNDARY_MESSAGE } };
+    return { kind: "refuse", reason: "path-not-allowed", hostId, path, method: req.method };
   }
   return { kind: "forward", hostId };
 }
 
-/** The forward's outcome: the origin's answer verbatim (arch P3), or the edge's own 502 failure. */
-export type ReadThroughResult =
-  | { kind: "answer"; status: number; contentType: string; bodyText: string }
-  | { kind: "failed"; status: 502; body: Record<string, unknown> };
-
-export interface ReadThroughForwardDeps {
-  /** Reads hosts.yaml under the credential rule (workspaces-o9o.151). */
-  credentialFiles: CredentialFileReader;
-  /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
-  hostRegistryPath: () => string;
-  /** The registry loader (tests swap it; production reads the registry). */
-  registryLoader?: (() => ReturnType<typeof loadHostRegistry>) | undefined;
-  /** The port to the origin daemon (workspaces-o9o.161); the adapter side decides its transport. */
-  remoteDaemon: RemoteDaemonClient;
+/** An immutable domain plan: the chosen host and request target, with no host base URL or credentials. */
+export class ReadThroughForwardPlan {
+  readonly hostId: string;
+  readonly path: string;
+  readonly query: string;
+  constructor(hostId: string, path: string, query: string) {
+    this.hostId = hostId;
+    this.path = path;
+    this.query = query;
+    Object.freeze(this);
+  }
 }
 
-/** Forward one allowlisted GET to `hostId`: registry-validated before any dial, envelope stripped, origin answer verbatim. */
-export async function forwardReadThrough(hostId: string, req: Pick<ReadThroughRequest, "path" | "url">, deps: ReadThroughForwardDeps): Promise<ReadThroughResult> {
-  const fail = (detail: string, failureClass: string, remoteStatus?: number): ReadThroughResult =>
-    ({ kind: "failed", status: 502, body: { error: "remote_read_failed", hostId, failureClass, ...(remoteStatus !== undefined ? { remoteStatus } : {}), detail } });
+export type ReadThroughPlanResult =
+  | { kind: "ready"; plan: ReadThroughForwardPlan }
+  | { kind: "refused"; reason: "registry" | "unknown-host" | "unsupported-transport"; detail: string };
 
+/** Resolve the host and strip every host envelope before the HTTP adapter sends anything. */
+export function planForwardReadThrough(hostId: string, req: Pick<ReadThroughRequest, "path" | "query">, reg: HostRegistryLoadResult): ReadThroughPlanResult {
   // Arch P2 leg 1: registry-validated BEFORE any dial — an unknown id is a
   // structured error, never a blind network attempt.
-  const reg = (deps.registryLoader ?? (() => loadHostRegistry(deps.credentialFiles, deps.hostRegistryPath())))();
-  if (!reg.ok) return fail(reg.error, "registry");
+  if (!reg.ok) return { kind: "refused", reason: "registry", detail: reg.error };
   const resolved = resolveHost(reg.registry, hostId);
-  if (!resolved.ok) return fail(resolved.error, "unknown-host");
+  if (!resolved.ok) return { kind: "refused", reason: "unknown-host", detail: resolved.error };
   if (resolved.host.transport !== "http") {
-    return fail(`host '${hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)`, "unsupported-transport");
+    return { kind: "refused", reason: "unsupported-transport", detail: `host '${hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)` };
   }
 
   // Arch P2 leg 2: STRIP IS TOTAL — the forwarded request carries no host
   // param in any form, so the origin never sees the envelope and a
   // forwarded request structurally cannot re-forward. Every OTHER query
   // param rides through untouched (e.g. the slices filter).
-  const url = new URL(req.url);
-  url.searchParams.delete("host");
-  const forwardPath = `${req.path}${url.searchParams.size > 0 ? `?${url.searchParams.toString()}` : ""}`;
-
-  const res = await deps.remoteDaemon.requestRaw(resolved.host, forwardPath, { timeoutMs: READ_THROUGH_TIMEOUT_MS });
-  if (res.ok) {
-    // Arch P3: the origin ANSWERED — its status/content-type/body ARE the
-    // answer, passed through untouched (its own 404/500 included). Edge
-    // taxonomy errors below are only for the forward itself failing.
-    return { kind: "answer", status: res.status, contentType: res.contentType, bodyText: res.bodyText };
-  }
-  switch (res.kind) {
-    case "timeout":
-      return fail(
-        res.phase === "body"
-          ? `remote read timed out: response headers arrived (HTTP ${res.status}) but the body never completed`
-          : `remote read timed out after ${READ_THROUGH_TIMEOUT_MS}ms`,
-        "unreachable",
-        res.status,
-      );
-    case "network":
-      return fail(res.detail, "unreachable");
-  }
+  const query = new URLSearchParams(req.query);
+  query.delete("host");
+  return { kind: "ready", plan: new ReadThroughForwardPlan(resolved.host.id, req.path, query.toString()) };
 }

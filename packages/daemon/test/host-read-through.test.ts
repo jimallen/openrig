@@ -14,7 +14,9 @@ import { Hono } from "hono";
 import {
   READ_THROUGH_ALLOWLIST,
   isReadThroughPath,
+  planForwardReadThrough,
 } from "../src/domain/hosts/read-through.js";
+import { validateHostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
 
 const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
@@ -234,6 +236,14 @@ describe("hostReadThrough — registry validated BEFORE any dial (arch P2)", () 
 });
 
 describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 verbatim)", () => {
+  it("the domain forward plan holds only host id, path and a stripped query", () => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433";
+    const registry = validateHostRegistry({ hosts: [{ id: "vps-a", transport: "http", url: raw }] }, "test.yaml");
+    const result = planForwardReadThrough("vps-a", { path: "/api/ps", query: "host=vps-a&slice=one" }, registry);
+    expect(result).toEqual({ kind: "ready", plan: { hostId: "vps-a", path: "/api/ps", query: "slice=one" } });
+    expect(JSON.stringify(result)).not.toContain("synthetic-secret");
+    expect(JSON.stringify(result)).not.toContain("host.invalid");
+  });
   it("happy path: same path forwarded, host param GONE, other params intact, no Authorization (workspaces-06u5), origin body verbatim", () =>
     withStrayToken(async () => {
       const { app, fetchCalls, localHits } = makeApp();
@@ -260,6 +270,20 @@ describe("hostReadThrough — forward mechanics (arch P2 strip-is-total + P3 ver
       expect(res.status).toBe(404);
       expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
       expect(await res.text()).toBe(originBody); // byte-verbatim, not re-shaped
+    }));
+
+  it("origin 500 passes through VERBATIM — status, content-type, body; never re-wrapped", () =>
+    withStrayToken(async () => {
+      const originBody = "<h1>origin 500</h1>";
+      const { app, fetchCalls } = makeApp({
+        fetchResponse: () => new Response(originBody, { status: 500, headers: { "Content-Type": "text/html; charset=utf-8" } }),
+      });
+      const res = await app.request("/api/rigs/summary?host=vps-a");
+      expect(res.status).toBe(500);
+      expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+      expect(await res.text()).toBe(originBody);
+      expect(fetchCalls).toHaveLength(1);
+      expect(fetchCalls[0]!.authorization).toBeNull();
     }));
 
   it("no token anywhere (workspaces-06u5): the read is forwarded, with no Authorization, and the origin answer comes back", async () => {

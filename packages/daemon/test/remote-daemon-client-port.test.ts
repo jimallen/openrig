@@ -8,7 +8,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
-import type { RemoteDaemonClient, RemoteJsonRequest, RemoteJsonResult } from "../src/domain/hosts/remote-daemon-client.js";
+import type { RemoteDaemonClient, RemoteHostOperation, RemoteHostAnswer } from "../src/domain/hosts/remote-daemon-client.js";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { FarDaemons } from "../src/domain/seat-messaging/far-daemon.js";
 import { aggregateAttention } from "../src/domain/feed/attention-aggregator.js";
@@ -36,17 +36,22 @@ export function httpInDomain(files: Record<string, string>): string[] {
 
 const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433" };
 
-/** An in-memory far daemon: records each JSON request and answers with `answer`. */
-function fakeRemote(answer: (path: string, request: RemoteJsonRequest) => RemoteJsonResult) {
-  const calls: Array<{ hostId: string; path: string; request: RemoteJsonRequest }> = [];
+/** An in-memory far daemon: records each named operation and answers with `answer`. */
+function fakeRemote(answer: (operation: RemoteHostOperation) => RemoteHostAnswer) {
+  const calls: Array<{ hostId: string; operation: RemoteHostOperation }> = [];
   const client: RemoteDaemonClient = {
-    requestJson: (host, path, request) => { calls.push({ hostId: host.id, path, request }); return Promise.resolve(answer(path, request)); },
-    requestRaw: () => Promise.reject(new Error("no raw read expected")),
+    exchange: (host, operation) => { calls.push({ hostId: host.id, operation }); return Promise.resolve(answer(operation)); },
   };
   return { client, calls };
 }
 
 describe("workspaces-o9o.161: the domain reaches another daemon only through its RemoteDaemonClient port", () => {
+  it("keeps HTTP fields out of the domain port contract", () => {
+    const port = readFileSync(join(SRC, "domain/hosts/remote-daemon-client.ts"), "utf8")
+      .split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
+    expect(port).not.toMatch(/\b(?:method|path|headers|fetch|redirect|status|contentType|bodyText|body|url)\s*:/i);
+    expect(port).not.toMatch(/\b(?:requestJson|requestRaw|RemoteJsonResult|RemoteRawResult)\b/);
+  });
   it("the scanner finds fetch, its type and the test seam, and skips comment lines (its own control)", () => {
     expect(httpInDomain({
       "a.ts": "const r = await fetch(url);\n// fetch(x) in a comment\nconst f: typeof fetch = g;",
@@ -61,28 +66,28 @@ describe("workspaces-o9o.161: the domain reaches another daemon only through its
     expect(httpInDomain(files)).toEqual([]);
   });
 
-  it("remote up: the domain sends POST /api/up with the long-running deadline and maps a refusal (403) to the permission gate, with no HTTP", async () => {
-    const remote = fakeRemote(() => ({ ok: false, kind: "http", status: 403, detail: "outside_tailnet" }));
+  it("remote up: the domain asks to launch a rig with its long-running deadline and maps a typed refusal, with no HTTP", async () => {
+    const remote = fakeRemote(() => ({ ok: false, kind: "rejected", reason: "permission-denied", detail: "outside_tailnet", remoteEvidence: "outside_tailnet", diagnostic: "HTTP 403: outside_tailnet", displayDiagnostic: "HTTP 403: outside_tailnet" }));
     const res = await remoteUpLeaf({ sourceRef: "specs/a.yaml" }, HOST, { remoteDaemons: remote.client });
     expect(res).toEqual({ ok: false, error: "[permission-gate] remote up on host vps-b failed: HTTP 403: outside_tailnet" });
-    expect(remote.calls).toEqual([{ hostId: "vps-b", path: "/api/up", request: { method: "POST", body: { sourceRef: "specs/a.yaml" }, timeoutMs: 120_000 } }]);
+    expect(remote.calls).toEqual([{ hostId: "vps-b", operation: { kind: "launch-rig", launch: { sourceRef: "specs/a.yaml" }, deadlineMs: 120_000 } }]);
   });
 
-  it("far daemons: the capability read is GET /healthz through the port", async () => {
-    const remote = fakeRemote(() => ({ ok: true, status: 200, payload: { ok: true } }));
+  it("far daemons: the capability read uses a named operation through the port", async () => {
+    const remote = fakeRemote(() => ({ ok: true, payload: { ok: true } }));
     const far = new FarDaemons({ selfHost: () => "near", hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, remoteDaemons: remote.client,
       loadRegistry: () => ({ ok: true, registry: { hosts: [HOST] } }) });
     await far.capability("vps-b");
-    expect(remote.calls.map((c) => [c.hostId, c.path, c.request.method])).toEqual([["vps-b", "/healthz", "GET"]]);
+    expect(remote.calls).toEqual([{ hostId: "vps-b", operation: { kind: "read-far-capability", deadlineMs: 10_000 } }]);
   });
 
   it("attention: a subscribed host's items arrive through the port, stamped with their host", async () => {
-    const remote = fakeRemote(() => ({ ok: true, status: 200, payload: [{ qitemId: "b-1" }] }));
+    const remote = fakeRemote(() => ({ ok: true, payload: [{ qitemId: "b-1" }] }));
     const res = await aggregateAttention({
       remoteDaemons: remote.client, listLocalAttention: () => [], listSubscriptions: () => [{ hostId: "vps-b", enabled: true }],
       loadRegistry: () => ({ ok: true, registry: { hosts: [HOST] } }),
     });
     expect(res.items).toEqual([{ qitemId: "b-1", hostId: "vps-b" }]);
-    expect(remote.calls.map((c) => c.path)).toEqual(["/api/queue/list?attention=1"]);
+    expect(remote.calls.map((c) => c.operation.kind)).toEqual(["read-attention"]);
   });
 });

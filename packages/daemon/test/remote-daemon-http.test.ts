@@ -41,7 +41,7 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
 
 describe("typed remote-host capabilities", () => {
   it("reads provider status without following a redirect or sending Authorization", async () => {
-    const capture: { url?: string; init?: RequestInit } = {};
+    const capture: { url?: string; init?: RequestInit | undefined } = {};
     let calls = 0;
     const client = new HttpRemoteDaemonClient({
       fetchImpl: ((url: string | URL | Request, init?: RequestInit) => {
@@ -52,7 +52,7 @@ describe("typed remote-host capabilities", () => {
       }) as typeof fetch,
       protection: fakeCredentialProtection,
     });
-    const answer = await client.readProviderStatus(HOST, 1_000);
+    const answer = await client.exchange(HOST, { kind: "read-provider-status", deadlineMs: 1_000 });
     expect(answer).toMatchObject({ ok: false, kind: "redirected" });
     expect(calls).toBe(1);
     expect(capture.url).toBe("http://vps-b:7433/api/provider/status");

@@ -139,12 +139,12 @@ describe("the grouping rule", () => {
 describe("refresh legs", () => {
   it("map each kind of host answer to a leg", () => {
     const at = NOW;
-    expect(remoteRefreshLeg({ ok: false, kind: "timeout", phase: "request", detail: "" }, "codex", 50_000, at)).toEqual({
+    expect(remoteRefreshLeg({ ok: false, kind: "timeout", phase: "request", detail: "", diagnostic: "" }, "codex", 50_000, at)).toEqual({
       at, outcome: "failed", reason: "timeout", detail: "no answer within 50000 ms; the host may still finish its read, and its next served reading will show it",
     });
-    expect(remoteRefreshLeg({ ok: false, kind: "http", status: 409, detail: "" }, "codex", 1, at).reason).toBe("usage_windows_off");
-    expect(remoteRefreshLeg({ ok: false, kind: "http", status: 404, detail: "" }, "codex", 1, at).reason).toBe("older");
-    expect(remoteRefreshLeg({ ok: true, status: 200, payload: { refresh: { at: "T", outcome: "ok", coalesced: true } } }, "codex", 1, at))
+    expect(remoteRefreshLeg({ ok: false, kind: "rejected", reason: "conflict", detail: "", diagnostic: "", displayDiagnostic: "", remoteEvidence: "" }, "codex", 1, at).reason).toBe("usage_windows_off");
+    expect(remoteRefreshLeg({ ok: false, kind: "rejected", reason: "not-found", detail: "", diagnostic: "", displayDiagnostic: "", remoteEvidence: "" }, "codex", 1, at).reason).toBe("older");
+    expect(remoteRefreshLeg({ ok: true, payload: { refresh: { at: "T", outcome: "ok", coalesced: true } } }, "codex", 1, at))
       .toEqual({ at: "T", outcome: "ok", coalesced: true });
   });
 

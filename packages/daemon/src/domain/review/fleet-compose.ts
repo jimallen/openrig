@@ -272,11 +272,11 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
       input: null,
     };
   }
-  const res = await deps.remoteDaemons.requestJson(resolved.host, "/api/review/rig", {
-    method: "GET",
+  const res = await deps.remoteDaemons.exchange(resolved.host, {
+    kind: "read-composed-rig",
     // Reuse the transport's abort across request AND body. Later worker
     // waves receive only time left on this same deadline, never a reset.
-    timeoutMs: remainingMs,
+    deadlineMs: remainingMs,
   });
   if (res.ok) {
     const composed = parseComposedRig(res.payload);
@@ -295,25 +295,27 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
     };
   }
   switch (res.kind) {
-    case "http":
-      if (res.status === 401 || res.status === 403) {
-        return { status: { hostId, status: "auth-failed", error: `HTTP ${res.status}${res.detail ? `: ${res.detail}` : ""}`, failedStep: "permission-gate" }, input: null };
+    case "rejected":
+      if (res.reason === "permission-denied") {
+        return { status: { hostId, status: "auth-failed", error: res.displayDiagnostic, failedStep: "permission-gate" }, input: null };
       }
-      return { status: { hostId, status: "unreachable", error: `HTTP ${res.status}${res.detail ? `: ${res.detail}` : ""}`, failedStep: "remote-command-failed" }, input: null };
+      return { status: { hostId, status: "unreachable", error: res.displayDiagnostic, failedStep: "remote-command-failed" }, input: null };
     case "timeout":
       return {
         status: {
           hostId,
           status: "unreachable",
           error: res.phase === "body"
-            ? `fleet read budget exhausted: response headers arrived (HTTP ${res.status}) but the body never completed`
+            ? `fleet read budget exhausted: ${res.detail}`
             : "fleet read budget exhausted before response headers",
           failedStep: "remote-daemon-unreachable",
         },
         input: null,
       };
-    case "network":
+    case "unreachable":
       return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-daemon-unreachable" }, input: null };
+    case "redirected":
+      return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-command-failed" }, input: null };
   }
 }
 

@@ -5,4 +5,4 @@ export { LOCAL_HOST_ID, resolvesToLocalHost } from "./fanout-contract.js";
 export type { AggregatedPayload, PerHostStatus } from "./fanout-contract.js";
 export { loadHostRegistry, resolveHost, resolvePlacementHost } from "./hosts-registry-reader.js";
 export type { HostEntry, HostRegistryLoadResult, HttpHostEntry } from "./hosts-registry-reader.js";
-export type { RemoteDaemonClient, RemoteJsonResult } from "./remote-daemon-client.js";
+export type { RemoteDaemonClient, RemoteHostAnswer, RemoteHostOperation } from "./remote-daemon-client.js";

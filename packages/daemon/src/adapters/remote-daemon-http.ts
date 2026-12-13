@@ -24,11 +24,65 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { redactHostUrlInText, transportHostUrl } from "../domain/hosts/host-url-display.js";
 import type {
-  RemoteDaemonClient, RemoteHostAnswer, RemoteJsonRequest, RemoteJsonResult, RemoteRawRequest, RemoteRawResult,
+  RemoteDaemonClient, RemoteHostAnswer, RemoteHostOperation,
 } from "../domain/hosts/remote-daemon-client.js";
 import { USAGE_HOSTS_MAX_BYTES } from "../domain/provider/usage-across-hosts.js";
 
-export type { RemoteJsonFailure, RemoteJsonFailureKind, RemoteJsonResult, RemoteRawResult } from "../domain/hosts/remote-daemon-client.js";
+/** One JSON exchange with another daemon. */
+export interface RemoteJsonRequest {
+  method: "GET" | "POST";
+  body?: unknown;
+  /** REQUIRED — the caller names its deadline class explicitly. */
+  timeoutMs: number;
+  /** P21: extra request headers (e.g. the re-stamped X-OpenRig-Session + X-OpenRig-Relay on a
+   *  cross-host forward). Merged AFTER Content-Type so a forwarder's identity re-stamp
+   *  is what the remote reads — never the inbound body claim. */
+  headers?: Record<string, string> | undefined;
+  /** Stop reading an answer larger than this many bytes (a failure, never parsed). Absent: no bound (today's default). */
+  maxBytes?: number;
+  /** Absent: fetch's default (follow). "manual": a 3xx comes back as the http failure it is, never followed, and its
+   *  body isn't read. */
+  redirect?: "follow" | "manual" | "error";
+}
+
+/** One verbatim GET from another daemon. */
+export interface RemoteRawRequest {
+  /** REQUIRED — the caller names its deadline class explicitly. */
+  timeoutMs: number;
+}
+
+export type RemoteJsonFailureKind = "timeout" | "network" | "http";
+
+export interface RemoteJsonFailure {
+  ok: false;
+  kind: RemoteJsonFailureKind;
+  /** Response interruption after request delivery cannot settle the operation outcome. */
+  outcome?: "indeterminate";
+  /** For kind=timeout: whether the deadline fired before headers
+   *  ("request") or while reading the body ("body"). */
+  phase?: "request" | "body";
+  /** HTTP status when headers arrived (including body timeout or network failure). */
+  status?: number;
+  /** Network error message / remote error text (may be ""). */
+  detail: string;
+  /** The answer exceeded the caller's `maxBytes` and wasn't read further (kind "network"). */
+  tooLarge?: true;
+}
+
+export type RemoteJsonResult = { ok: true; status: number; payload: unknown } | RemoteJsonFailure;
+
+// OPR.0.4.6.MH2 FR-2/FR-7 — the read-through's transport leg. Verbatim
+// passthrough means STATUS + CONTENT-TYPE + BODY (arch P3): the origin's own
+// 404/500 IS the answer, so unlike remoteJsonRequest this variant returns the
+// full body TEXT for EVERY origin status and never collapses error bodies to
+// a detail string. Failure kinds stay transport-only (timeout/network)
+// — an origin that ANSWERED is always ok:true here. Text-only by design: the
+// v1 read allowlist carries JSON endpoints; binary surfaces (proof-asset)
+// are deliberately not allowlisted.
+export type RemoteRawResult =
+  | { ok: true; status: number; contentType: string; bodyText: string }
+  | { ok: false; kind: Exclude<RemoteJsonFailureKind, "http">; phase?: "request" | "body"; status?: number; detail: string };
+
 /** What the HTTP client needs from the world: fetch (injected for tests; defaults to global fetch) and its credential protection. */
 export interface RemoteJsonDeps {
   fetchImpl?: typeof fetch;
@@ -40,13 +94,13 @@ export interface RemoteJsonOptions extends RemoteJsonRequest, RemoteJsonDeps {}
 export interface RemoteRawOptions extends RemoteRawRequest, RemoteJsonDeps {}
 
 /** The daemon's own client: the given fetch (a route's test seam) or the global one. What a route or startup.ts hands to the domain. */
-export function nodeRemoteDaemonClient(fetchImpl?: typeof fetch, protection?: CredentialProtection): RemoteDaemonClient {
+export function nodeRemoteDaemonClient(fetchImpl?: typeof fetch, protection?: CredentialProtection): HttpRemoteDaemonClient {
   return new HttpRemoteDaemonClient({ ...(fetchImpl ? { fetchImpl } : {}), ...(protection ? { protection } : {}) });
 }
 
 /** The client for one HTTP request: over the fetch a test set on its context as `remoteFetchImpl`, or the global one. The context is
  *  read here, on the adapter side, so no domain code names fetch or the test seam. */
-export function contextRemoteDaemonClient(c: { get(key: string): unknown }): RemoteDaemonClient {
+export function contextRemoteDaemonClient(c: { get(key: string): unknown }): HttpRemoteDaemonClient {
   return nodeRemoteDaemonClient(c.get("remoteFetchImpl") as typeof fetch | undefined, c.get("remoteFetchProtection") as CredentialProtection | undefined);
 }
 
@@ -57,6 +111,12 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
     this.deps = deps;
   }
 
+  /** Translate a named host operation into one bounded HTTP exchange. */
+  async exchange(host: HttpHostEntry, operation: RemoteHostOperation): Promise<RemoteHostAnswer> {
+    const { path, request } = requestForOperation(operation);
+    return remoteHostAnswer(await remoteJsonRequest(host, path, { ...request, ...this.deps }), operation);
+  }
+
   requestJson(host: HttpHostEntry, path: string, request: RemoteJsonRequest): Promise<RemoteJsonResult> {
     return remoteJsonRequest(host, path, { ...request, ...this.deps });
   }
@@ -64,39 +124,66 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
   requestRaw(host: HttpHostEntry, path: string, request: RemoteRawRequest): Promise<RemoteRawResult> {
     return remoteRawRequest(host, path, { ...request, ...this.deps });
   }
+}
 
-  /** Provider usage is a named remote-host capability. Redirect refusal is fixed at this edge. */
-  async readProviderStatus(host: HttpHostEntry, timeoutMs: number): Promise<RemoteHostAnswer> {
-    const result = await remoteJsonRequest(host, "/api/provider/status", {
-      method: "GET", timeoutMs, maxBytes: USAGE_HOSTS_MAX_BYTES, redirect: "manual", ...this.deps,
-    });
-    return remoteHostAnswer(result, true);
+function requestForOperation(operation: RemoteHostOperation): { path: string; request: RemoteJsonRequest } {
+  const timeoutMs = operation.deadlineMs;
+  switch (operation.kind) {
+    case "read-attention": return { path: "/api/queue/list?attention=1", request: { method: "GET", timeoutMs } };
+    case "read-composed-rig": return { path: "/api/review/rig", request: { method: "GET", timeoutMs } };
+    case "read-provider-status": return { path: "/api/provider/status", request: { method: "GET", timeoutMs, maxBytes: USAGE_HOSTS_MAX_BYTES, redirect: "manual" } };
+    case "read-provider-settings": return { path: "/api/config?view=browser", request: { method: "GET", timeoutMs, maxBytes: USAGE_HOSTS_MAX_BYTES, redirect: "manual" } };
+    case "refresh-provider-usage": return { path: "/api/provider/usage/refresh", request: { method: "POST", body: { provider: operation.provider }, timeoutMs, maxBytes: USAGE_HOSTS_MAX_BYTES, redirect: "manual" } };
+    case "launch-rig": return { path: "/api/up", request: { method: "POST", body: operation.launch, timeoutMs } };
+    case "read-far-capability": return { path: "/healthz", request: { method: "GET", timeoutMs } };
+    case "read-far-seat": return { path: `/api/messages/takes?seat=${encodeURIComponent(operation.seat)}`, request: { method: "GET", timeoutMs } };
+    case "read-far-bound-seat": return { path: `/api/messages/accept-bound?seat=${encodeURIComponent(operation.seat)}`, request: { method: "GET", timeoutMs } };
+    case "read-far-row": return { path: `/api/messages/${encodeURIComponent(operation.messageId)}`, request: { method: "GET", timeoutMs } };
+    case "accept-far-message": {
+      const message = operation.message;
+      return { path: operation.bound ? "/api/messages/accept-bound" : "/api/messages/accept", request: { method: "POST", body: {
+        id: message.id, seat: message.seat, body: message.text, class: message.messageClass, origin: message.origin,
+        ...(message.targetNodeId ? { targetNodeId: message.targetNodeId } : {}),
+        ...(message.urgency ? { urgency: message.urgency } : {}),
+      }, timeoutMs } };
+    }
   }
 }
 
 /** Preserve the remote diagnostic text while keeping protocol codes out of domain decisions. */
-function remoteHostAnswer(result: RemoteJsonResult, refusedRedirects: boolean): RemoteHostAnswer {
+function remoteHostAnswer(result: RemoteJsonResult, operation: RemoteHostOperation): RemoteHostAnswer {
   if (result.ok) return { ok: true, payload: result.payload };
   const remoteEvidence = result.status === undefined ? undefined : `HTTP ${result.status}`;
   if (result.kind === "timeout") return {
-    ok: false, kind: "timeout", phase: result.phase ?? "request", detail: result.detail,
+    ok: false, kind: "timeout", phase: result.phase ?? "request",
+    detail: result.phase === "body"
+      ? `response headers arrived (HTTP ${result.status}) but ${operation.kind === "launch-rig" ? "the error body" : "the body"} never completed`
+      : result.detail,
+    diagnostic: `timeout${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`,
     ...(remoteEvidence ? { remoteEvidence } : {}),
   };
   if (result.kind === "network") return {
     ok: false, kind: "unreachable", detail: result.detail,
+    diagnostic: `network${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`,
     ...(remoteEvidence ? { remoteEvidence } : {}),
     ...(result.outcome ? { outcome: result.outcome } : {}),
     ...(result.tooLarge ? { tooLarge: true as const } : {}),
   };
   const code = result.status ?? 0;
-  if (refusedRedirects && code >= 300 && code < 400) return { ok: false, kind: "redirected", detail: `redirected (HTTP ${code}); not followed` };
-  const reason = code === 401 || code === 403 ? "permission-denied"
+  const refusesRedirects = operation.kind === "read-provider-status" || operation.kind === "read-provider-settings" || operation.kind === "refresh-provider-usage";
+  if (refusesRedirects && code >= 300 && code < 400) return { ok: false, kind: "redirected", detail: `redirected (HTTP ${code}); not followed`, diagnostic: `http ${code}: ${result.detail}` };
+  const reason = operation.kind === "read-far-row" && code === 404 && result.detail === "message_not_found" ? "message-not-found"
+    : operation.kind === "accept-far-message" && code === 404 && result.detail.startsWith("seat_unresolved:") ? "seat-unresolved"
+    : operation.kind === "accept-far-message" && code === 409 && result.detail.startsWith("seat_not_gated:") ? "seat-not-gated"
+    : operation.kind === "accept-far-message" && code === 409 && result.detail.startsWith("target_replaced:") ? "target-replaced"
+    : code === 401 || code === 403 ? "permission-denied"
     : code === 404 ? "not-found"
     : code === 409 ? "conflict"
     : code === 400 ? "bad-request"
     : code === 503 ? "service-unavailable"
-    : "remote-error";
-  return { ok: false, kind: "rejected", reason, detail: result.detail, remoteEvidence: `HTTP ${code}` };
+    : code >= 400 && code < 600 ? "remote-error" : "unexpected-response";
+  return { ok: false, kind: "rejected", reason, detail: result.detail, remoteEvidence: `HTTP ${code}`,
+    diagnostic: `http ${code}: ${result.detail}`, displayDiagnostic: `HTTP ${code}${result.detail ? `: ${result.detail}` : ""}` };
 }
 
 /** One bounded daemon→daemon JSON exchange. The single deadline covers

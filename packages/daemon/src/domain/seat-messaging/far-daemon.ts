@@ -97,17 +97,13 @@ export class FarDaemons {
     return resolved.ok && resolved.host.transport === "http" ? resolved.host : null;
   }
 
-  private request(host: HttpHostEntry, path: string, method: "GET" | "POST", body?: unknown) {
-    return this.deps.remoteDaemons.requestJson(host, path, { method, body, timeoutMs: FAR_REQUEST_TIMEOUT_MS });
-  }
-
   /** Read at most once per TTL. A far daemon that does not answer keeps its last known value: it is down, which says nothing of its build. */
   async capability(hostId: string): Promise<FarCapability> {
     const host = this.httpHost(hostId);
     if (!host) return "legacy";
     const known = this.capabilities.get(hostId);
     if (known && this.clock() - known.readAtMs < this.capabilityTtlMs) return known.capable ? "capable" : "legacy";
-    const res = await this.request(host, "/healthz", "GET");
+    const res = await this.deps.remoteDaemons.exchange(host, { kind: "read-far-capability", deadlineMs: FAR_REQUEST_TIMEOUT_MS });
     if (!res.ok) return known ? (known.capable ? "capable" : "legacy") : "unknown";
     const payload = res.payload;
     if (payload && typeof payload === "object" && !Array.isArray(payload) && Object.keys(payload).length === 1 && "status" in payload) return "unknown";
@@ -119,7 +115,7 @@ export class FarDaemons {
   async seatAnswer(hostId: string, seat: string): Promise<FarSeatAnswer> {
     const host = this.httpHost(hostId);
     if (!host) return { kind: "no" };
-    const res = await this.request(host, `/api/messages/takes?seat=${encodeURIComponent(seat)}`, "GET");
+    const res = await this.deps.remoteDaemons.exchange(host, { kind: "read-far-seat", seat, deadlineMs: FAR_REQUEST_TIMEOUT_MS });
     if (!res.ok) return { kind: "unreachable" };
     const answer = res.payload as { takes?: unknown; seat?: unknown } | null | undefined;
     return answer?.takes === true && typeof answer.seat === "string" ? { kind: "takes", seat: answer.seat } : { kind: "no" };
@@ -136,8 +132,8 @@ export class FarDaemons {
       }
       return { kind: "unavailable" };
     }
-    const res = await this.request(host, `/api/messages/accept-bound?seat=${encodeURIComponent(seat)}`, "GET");
-    if (!res.ok) return { kind: res.kind === "http" && res.status === 404 ? "legacy" : "unavailable" };
+    const res = await this.deps.remoteDaemons.exchange(host, { kind: "read-far-bound-seat", seat, deadlineMs: FAR_REQUEST_TIMEOUT_MS });
+    if (!res.ok) return { kind: res.kind === "rejected" && res.reason === "not-found" ? "legacy" : "unavailable" };
     const answer = res.payload as { seat?: unknown; nodeId?: unknown } | null | undefined;
     return typeof answer?.seat === "string" && typeof answer.nodeId === "string" && answer.nodeId.length > 0
       ? { kind: "bound", seat: answer.seat, nodeId: mintNodeId(answer.nodeId) } : { kind: "no" };
@@ -146,12 +142,12 @@ export class FarDaemons {
   async rowState(hostId: string, farId: string): Promise<FarRowState> {
     const host = this.httpHost(hostId);
     if (!host) return "unavailable";
-    const res = await this.request(host, `/api/messages/${encodeURIComponent(farId)}`, "GET");
+    const res = await this.deps.remoteDaemons.exchange(host, { kind: "read-far-row", messageId: farId, deadlineMs: FAR_REQUEST_TIMEOUT_MS });
     if (res.ok) {
       const state = (res.payload as { state?: unknown } | null | undefined)?.state;
       return state === "received" || state === "undeliverable" || state === "unverifiable" || state === "open" ? state : "unreported";
     }
-    return res.kind === "http" && res.status === 404 && res.detail === MESSAGE_NOT_FOUND ? "absent" : "unavailable";
+    return res.kind === "rejected" && res.reason === "message-not-found" ? "absent" : "unavailable";
   }
 
   async accept(hostId: string, delivery: FarDelivery): Promise<FarAcceptAnswer> {
@@ -159,12 +155,12 @@ export class FarDaemons {
     const self = this.selfHost;
     if (!host || !self) return { ok: false, reason: `no http route to ${hostId}, or this host has no id yet` };
     const nonSeatLabel = extractNonSeatLabel(delivery.sender);
-    const res = await this.request(host, delivery.targetNodeId ? "/api/messages/accept-bound" : "/api/messages/accept", "POST", {
-      id: delivery.id, seat: delivery.seat, body: delivery.body, class: delivery.messageClass,
+    const res = await this.deps.remoteDaemons.exchange(host, { kind: "accept-far-message", bound: Boolean(delivery.targetNodeId), deadlineMs: FAR_REQUEST_TIMEOUT_MS, message: {
+      id: delivery.id, seat: delivery.seat, text: delivery.body, messageClass: delivery.messageClass,
       origin: { host: self, sender: originSender(delivery.sender, self), ...(nonSeatLabel ? { label: nonSeatLabel } : {}) },
       ...(delivery.targetNodeId ? { targetNodeId: delivery.targetNodeId } : {}),
       ...(delivery.urgency === "urgent" ? { urgency: "urgent" } : {}),
-    });
+    } });
     if (res.ok) {
       const ack = res.payload as { id?: unknown; urgency?: unknown } | null | undefined;
       if (delivery.urgency === "urgent" && ack?.id === crossHostMessageId(self, delivery.id) && ack.urgency === "urgent") {
@@ -173,9 +169,8 @@ export class FarDaemons {
       }
       return { ok: true };
     }
-    const reason = `${res.kind}${res.status === undefined ? "" : ` ${res.status}`}: ${res.detail}`;
-    const code = res.kind !== "http" ? undefined : res.status === 404 && res.detail.startsWith(`${SEAT_UNRESOLVED}:`) ? SEAT_UNRESOLVED : res.status === 409 && res.detail.startsWith(`${SEAT_NOT_GATED}:`) ? SEAT_NOT_GATED : res.status === 409 && res.detail.startsWith(`${TARGET_REPLACED}:`) ? TARGET_REPLACED : undefined;
-    return { ok: false, reason, ...(code ? { code } : {}) };
+    const code = res.kind !== "rejected" ? undefined : res.reason === "seat-unresolved" ? SEAT_UNRESOLVED : res.reason === "seat-not-gated" ? SEAT_NOT_GATED : res.reason === "target-replaced" ? TARGET_REPLACED : undefined;
+    return { ok: false, reason: res.diagnostic, ...(code ? { code } : {}) };
   }
 }
 

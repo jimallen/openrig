@@ -47,7 +47,7 @@ export async function remoteUpLeaf(
 ): Promise<{ ok: boolean; error?: string }> {
   const timeoutMs = deps.timeoutMs ?? REMOTE_UP_TIMEOUT_MS;
   const url = `${displayHostUrl(host.url).replace(/\/$/, "")}/api/up`;
-  const res = await deps.remoteDaemons.requestJson(host, "/api/up", { method: "POST", body, timeoutMs });
+  const res = await deps.remoteDaemons.exchange(host, { kind: "launch-rig", launch: body, deadlineMs: timeoutMs });
   if (res.ok) return { ok: true };
 
   switch (res.kind) {
@@ -57,20 +57,20 @@ export async function remoteUpLeaf(
       return res.phase === "body"
         ? {
             ok: false,
-            error: `[remote-daemon-unreachable] POST ${url} timed out after ${timeoutMs}ms for host ${host.id}: response headers arrived (HTTP ${res.status}) but the error body never completed`,
+            error: `[remote-daemon-unreachable] POST ${url} timed out after ${timeoutMs}ms for host ${host.id}: ${res.detail}`,
           }
         : {
             ok: false,
             error: `[remote-daemon-unreachable] POST ${url} timed out after ${timeoutMs}ms for host ${host.id}: the remote daemon never settled the request within the rig-up budget`,
           };
-    case "network":
+    case "unreachable":
       return { ok: false, error: `[remote-daemon-unreachable] POST ${url} failed for host ${host.id}: ${res.detail}` };
-    case "http": {
+    case "rejected": {
       // Same classification vocabulary as the CLI transport (classifyHttpFailedStep).
-      const status = res.status ?? 0;
-      const cls = status === 401 || status === 403 ? "permission-gate" : status >= 400 && status < 600 ? "remote-command-failed" : "remote-daemon-unreachable";
-      const detail = res.detail ? `HTTP ${res.status}: ${res.detail}` : `HTTP ${res.status}`;
-      return { ok: false, error: `[${cls}] remote up on host ${host.id} failed: ${detail}` };
+      const cls = res.reason === "permission-denied" ? "permission-gate" : res.reason === "unexpected-response" ? "remote-daemon-unreachable" : "remote-command-failed";
+      return { ok: false, error: `[${cls}] remote up on host ${host.id} failed: ${res.displayDiagnostic}` };
     }
+    case "redirected":
+      return { ok: false, error: `[remote-daemon-unreachable] remote up on host ${host.id} failed: ${res.detail}` };
   }
 }

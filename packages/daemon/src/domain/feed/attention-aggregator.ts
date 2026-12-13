@@ -72,36 +72,37 @@ async function readHostAttention(hostId: string, reg: HostRegistryLoadResult, de
       items: [],
     };
   }
-  const res = await deps.remoteDaemons.requestJson(resolved.host, "/api/queue/list?attention=1", {
-    method: "GET",
-    timeoutMs: deps.timeoutMs ?? ATTENTION_READ_TIMEOUT_MS,
+  const res = await deps.remoteDaemons.exchange(resolved.host, {
+    kind: "read-attention", deadlineMs: deps.timeoutMs ?? ATTENTION_READ_TIMEOUT_MS,
   });
   if (res.ok) {
     const arr = Array.isArray(res.payload) ? (res.payload as AttentionItem[]) : [];
     return { status: { hostId, status: "ok" }, items: arr.map((i) => ({ ...i, hostId })) };
   }
   switch (res.kind) {
-    case "http":
-      if (res.status === 401 || res.status === 403) {
-        return { status: { hostId, status: "auth-failed", error: `HTTP ${res.status}${res.detail ? `: ${res.detail}` : ""}`, failedStep: "permission-gate" }, items: [] };
+    case "rejected":
+      if (res.reason === "permission-denied") {
+        return { status: { hostId, status: "auth-failed", error: res.displayDiagnostic, failedStep: "permission-gate" }, items: [] };
       }
       // A remote 4xx/5xx on the read: the feed cannot show that host's
       // items — the closest closed-enum truth is unreachable, with the
       // remote's own status/text as the honest detail and the shipped
       // FailedStep vocabulary riding as the additive detail field.
-      return { status: { hostId, status: "unreachable", error: `HTTP ${res.status}${res.detail ? `: ${res.detail}` : ""}`, failedStep: "remote-command-failed" }, items: [] };
+      return { status: { hostId, status: "unreachable", error: res.displayDiagnostic, failedStep: "remote-command-failed" }, items: [] };
     case "timeout":
       return {
         status: {
           hostId,
           status: "unreachable",
-          error: res.phase === "body" ? `read timed out: response headers arrived (HTTP ${res.status}) but the body never completed` : `read timed out after ${deps.timeoutMs ?? ATTENTION_READ_TIMEOUT_MS}ms`,
+          error: res.phase === "body" ? `read timed out: ${res.detail}` : `read timed out after ${deps.timeoutMs ?? ATTENTION_READ_TIMEOUT_MS}ms`,
           failedStep: "remote-daemon-unreachable",
         },
         items: [],
       };
-    case "network":
+    case "unreachable":
       return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-daemon-unreachable" }, items: [] };
+    case "redirected":
+      return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-command-failed" }, items: [] };
   }
 }
 

@@ -385,14 +385,12 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
         registry: { version: 1, hosts: [{ id: "sparky", transport: "http", url: "http://127.0.0.1:7433" }] },
       }),
       remoteDaemons: {
-        requestJson: (_host, _path, req) => {
-          const b: unknown = req.body;
-          if (typeof b === "object" && b !== null && !Array.isArray(b)) {
-            sentPayloads.push({ ...b });
-          }
-          return Promise.resolve({ ok: true, status: 200, payload: { ok: true, id: crossHostMessageId(STU_HOST_ID, "xh-1") } });
+        exchange: (_host, operation) => {
+          expect(operation.kind).toBe("accept-far-message");
+          if (operation.kind !== "accept-far-message") return Promise.reject(new Error("unexpected remote operation"));
+          sentPayloads.push({ ...operation.message, body: operation.message.text, class: operation.message.messageClass });
+          return Promise.resolve({ ok: true, payload: { ok: true, id: crossHostMessageId(STU_HOST_ID, "xh-1") } });
         },
-        requestRaw: () => Promise.resolve({ ok: false, kind: "network", detail: "unused" }),
       },
     });
     const acceptedByFar = await far.accept("sparky", {
