@@ -185,7 +185,7 @@ import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { envRoutes } from "./routes/env.js";
 import type { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { seatRoutes, seatHandoverService, seatLifecycleService } from "./routes/seat.js";
-import { blockingChecks } from "./domain/relaunch-checks.js";
+import { renewalHandoverOutcome, renewalRelaunchHold } from "./domain/seat-pending-renewal.js";
 import { createRouteTimingMiddleware } from "./middleware/route-timing.js";
 import { requestPhaseMiddleware } from "./middleware/request-phase.js";
 import { installNativeNonceRedaction } from "./middleware/native-nonce-redaction.js";
@@ -661,9 +661,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   deps.pendingRenewalRunner?.bind({
     hold: async (row) => {
       const judged = await seatLifecycleService(internalHandoverContext).judgeReplacement({ seatRef: row.seat, despite: [] });
-      if (!judged?.checks) return "Relaunch checks unavailable";
-      const blocked = blockingChecks(judged.checks);
-      return blocked.length ? `Relaunch held: ${blocked.join(", ")}` : null;
+      return renewalRelaunchHold(judged?.checks);
     },
     handover: async (row, beforeCutover) => {
       if (!deps.tmuxAdapter.deliveryGuard) return { ok: false, deferred: true, message: "The lifecycle guard is unavailable." };
@@ -673,7 +671,7 @@ export function createApp(deps: CreateAppDeps): Hono {
         deferred = !allowed;
         return allowed;
       });
-      return result.ok ? { ok: true } : { ok: false, deferred: deferred || result.code === "relaunch_check_held", ...(deferred ? {} : { message: result.message }) };
+      return renewalHandoverOutcome(result, deferred);
     },
   });
   // Hard runtime invariant: all domain services must share the same db handle.

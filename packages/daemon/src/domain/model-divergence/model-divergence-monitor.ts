@@ -28,6 +28,10 @@ import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 import type { SessionName } from "../session-name.js";
 
+export function oversightSeatForModelDivergence(runningSeat: (name: string) => string | null): string | null {
+  return runningSeat("watch-lead@oversight");
+}
+
 export interface PinnedSeat {
   nodeId: NodeId;
   sessionName: SessionName;

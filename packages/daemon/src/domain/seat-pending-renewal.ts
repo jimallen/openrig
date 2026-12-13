@@ -1,6 +1,27 @@
 // A seat's requested future handover. The durable claim is the at-most-once boundary: an interrupted claim is unknown, never retried.
 import { idleSpellStart, type IdleSeatFacts } from "./idle-seat-alert.js";
 import { parseHandoverSource } from "./seat-handover-planner.js";
+import { blockingChecks, type RelaunchChecks } from "./relaunch-checks.js";
+
+/** Preserve the distinction between an unregistered runtime and a registered one without a reader. */
+export async function renewalBackgroundJobs(runtime: string | null, registered: boolean, read: () => Promise<number | null>): Promise<{ jobs: number | null; backgroundEvidence: RenewalBackgroundEvidence }> {
+  if (!registered) return { jobs: null, backgroundEvidence: "failed" };
+  if (runtime !== "claude-code") return { jobs: null, backgroundEvidence: "unsupported" };
+  try {
+    const jobs = await read();
+    return { jobs, backgroundEvidence: jobs === null ? "failed" : "observed" };
+  } catch { return { jobs: null, backgroundEvidence: "failed" }; }
+}
+
+export function renewalRelaunchHold(checks: RelaunchChecks | null | undefined): string | null {
+  if (!checks) return "Relaunch checks unavailable";
+  const blocked = blockingChecks(checks);
+  return blocked.length ? `Relaunch held: ${blocked.join(", ")}` : null;
+}
+
+export function renewalHandoverOutcome(result: { ok: true } | { ok: false; code: string; message: string }, deferred: boolean): { ok: true } | { ok: false; deferred: boolean; message?: string } {
+  return result.ok ? { ok: true } : { ok: false, deferred: deferred || result.code === "relaunch_check_held", ...(deferred ? {} : { message: result.message }) };
+}
 
 export interface PendingRenewal {
   readonly id: string;

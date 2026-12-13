@@ -1808,16 +1808,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     waiting: (seat) => { const open = seatMessages.openFor(seat); return open ? { open: open.open, headId: seatMessages.headOf(seat)?.id ?? null } : null; },
   });
-  const { SeatCredentialHealthSource } = await import("./domain/seat-identity/seat-credential-health.js");
-  const seatCredentialHealth = new SeatCredentialHealthSource(() => {
-    if (seatCredentialEnforce.routes.size === 0) return [];
-    return inventoryOfLiveRigs(archivedRigFacts, seatInventory).filter((entry) => {
-      if (entry.storedSessionStatus !== "running") return false;
-      try { return !seatCredentials.ready(entry.nodeId); } catch { return true; }
-    }).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
-  }, undefined, () => {
-    const failures = new Set(seatCredentials.failedRespawnRevocations());
-    return inventoryOfLiveRigs(archivedRigFacts, seatInventory).filter((entry) => failures.has(entry.nodeId)).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
+  const { SeatCredentialHealthSource, missingSeatCredentials, failedSeatCredentialRevocations } = await import("./domain/seat-identity/seat-credential-health.js");
+  const seatCredentialHealth = new SeatCredentialHealthSource(() => missingSeatCredentials(
+    seatCredentialEnforce.routes.size > 0, () => inventoryOfLiveRigs(archivedRigFacts, seatInventory), (id) => seatCredentials.ready(id),
+  ), undefined, () => {
+    const failed = seatCredentials.failedRespawnRevocations();
+    return failedSeatCredentialRevocations(inventoryOfLiveRigs(archivedRigFacts, seatInventory), failed);
   });
   // OF-286: a Pi or OMP seat looping on model errors (3 failed requests in 15 min), read from the runner's sidecar; read-only.
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");
@@ -1974,6 +1970,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PendingRenewalRunner } = await import("./adapters/pending-renewal-runner.js");
   const { liveStateOf } = await import("./domain/idle-seat-alert-notice.js");
   const { claudeSeatBackgroundJobs } = await import("./domain/seat-background-jobs.js");
+  const { renewalBackgroundJobs } = await import("./domain/seat-pending-renewal.js");
   const { rigChiefOfStaff: renewalChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const pendingRenewals = new SqlitePendingRenewal(db);
   const pendingRenewalRunner = new PendingRenewalRunner(pendingRenewals, async (row) => {
@@ -1983,17 +1980,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
     const e = inventory.find((entry) => entry.canonicalSessionName === row.seat);
     if (!e?.canonicalSessionName) return null;
-    let jobs: number | null = null;
-    let backgroundEvidence: "observed" | "unsupported" | "failed" = "failed";
-    // Claude is the only measured job reader. Other registered adapters require two idle sweeps;
-    // an unknown runtime stays failed rather than claiming that its evidence is unsupported.
-    const adapter = e.runtime && Object.hasOwn(runtimeAdapterMap, e.runtime) ? runtimeAdapterMap[e.runtime] : undefined;
-    if (adapter === claudeAdapter) {
-      try {
-        jobs = await claudeSeatBackgroundJobs({ target: e.canonicalSessionName, tmux: tmuxAdapter, rows: await nativeListProcesses() });
-        backgroundEvidence = jobs === null ? "failed" : "observed";
-      } catch { backgroundEvidence = "failed"; }
-    } else if (adapter) backgroundEvidence = "unsupported";
+    const target = e.canonicalSessionName;
+    const registered = e.runtime !== null && Object.hasOwn(runtimeAdapterMap, e.runtime);
+    const { jobs, backgroundEvidence } = await renewalBackgroundJobs(e.runtime, registered, async () =>
+      claudeSeatBackgroundJobs({ target, tmux: tmuxAdapter, rows: await nativeListProcesses() }));
     const chief = renewalChiefOfStaff(rigTopologyFacts, e.rigId);
     return { facts: {
       seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
@@ -3536,7 +3526,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // hardcoded); oversight = the fleet judgment seat, locally resolvable or a NAMED deferral
     // (no daemon-side cross-host send seam exists yet — the deferral names that, never silence).
     {
-      const { ModelDivergenceMonitor } = await import("./domain/model-divergence/model-divergence-monitor.js");
+      const { ModelDivergenceMonitor, oversightSeatForModelDivergence } = await import("./domain/model-divergence/model-divergence-monitor.js");
       const { readClaudeEffectiveModel, readCodexEffectiveModel } = await import("./domain/model-divergence/effective-model-readers.js");
       const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexThreadId } = await import("./domain/model-divergence/current-generation-record.js");
       const nodeFs = await import("node:fs");
@@ -3557,7 +3547,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         readThreadIdByPid: (pid: number, identity?: string) =>
           identity === undefined ? codexThreadIdResolver.resolveUngatedLegacy(pid) : codexThreadIdResolver.resolve(pid, identity),
       };
-      const OVERSIGHT_SEAT = "watch-lead@oversight";
       const modelDivergenceMonitor = new ModelDivergenceMonitor({
         processCensus: divergenceCensus,
         listPinnedSeats: () => population.pinnedSeats(),
@@ -3616,7 +3605,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
         },
         resolveOversightSeat: () => {
-          return sessionNameLookup.runningSeat(OVERSIGHT_SEAT);
+          return oversightSeatForModelDivergence((name) => sessionNameLookup.runningSeat(name));
         },
         recordProclamation: (proclamation) => {
           eventBus.emit({

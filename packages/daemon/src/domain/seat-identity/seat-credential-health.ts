@@ -1,4 +1,20 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
+import type { NodeInventoryEntry } from "../types.js";
+
+type CredentialHealthSeat = Pick<NodeInventoryEntry, "nodeId" | "storedSessionStatus" | "canonicalSessionName" | "logicalId">;
+
+export function missingSeatCredentials(enabled: boolean, inventory: () => readonly CredentialHealthSeat[], ready: (id: CredentialHealthSeat["nodeId"]) => boolean): string[] {
+  if (!enabled) return [];
+  return inventory().filter((entry) => {
+    if (entry.storedSessionStatus !== "running") return false;
+    try { return !ready(entry.nodeId); } catch { return true; }
+  }).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
+}
+
+export function failedSeatCredentialRevocations(inventory: readonly CredentialHealthSeat[], failed: readonly CredentialHealthSeat["nodeId"][]): string[] {
+  const failures = new Set(failed);
+  return inventory.filter((entry) => failures.has(entry.nodeId)).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
+}
 
 export class SeatCredentialHealthSource implements HealthObservationSource {
   private readonly missing: () => readonly string[];
