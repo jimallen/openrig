@@ -28,10 +28,10 @@ export function settlementOf(run: Pick<BootstrapRun, "id" | "sourceRef">, outcom
   const sourceRef = run.sourceRef;
   switch (outcome.status) {
     case "planned":
-      return { status: "planned", rigId: null, event: { type: "bootstrap.planned", runId, sourceRef, stages: outcome.stages.length } };
+      return { status: "planned", rigId: null, applied: false, event: { type: "bootstrap.planned", runId, sourceRef, stages: outcome.stages.length } };
     case "completed":
       if (outcome.rigId) {
-        return { status: "completed", rigId: outcome.rigId, event: { type: "bootstrap.completed", runId, rigId: outcome.rigId, sourceRef } };
+        return { status: "completed", rigId: outcome.rigId, applied: true, event: { type: "bootstrap.completed", runId, rigId: outcome.rigId, sourceRef } };
       }
       return failedSettlement(runId, sourceRef, "bootstrap completed without a rig");
     case "partial": {
@@ -40,6 +40,7 @@ export function settlementOf(run: Pick<BootstrapRun, "id" | "sourceRef">, outcom
       return {
         status: "partial",
         rigId: outcome.rigId ?? null,
+        applied: true,
         event: { type: "bootstrap.partial", runId, sourceRef, rigId: outcome.rigId, completed, failed },
       };
     }
@@ -50,7 +51,8 @@ export function settlementOf(run: Pick<BootstrapRun, "id" | "sourceRef">, outcom
 }
 
 function failedSettlement(runId: string, sourceRef: string, error: string): BootstrapRunSettlement {
-  return { status: "failed", rigId: null, event: { type: "bootstrap.failed", runId, sourceRef, error } };
+  // A failed run, plan or apply, records when it ended (as the status writes it replaces did).
+  return { status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId, sourceRef, error } };
 }
 
 export class BootstrapRuns {

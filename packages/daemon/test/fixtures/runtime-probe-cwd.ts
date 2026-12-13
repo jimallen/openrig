@@ -78,7 +78,7 @@ fs.writeFileSync(sourceRef, yaml);
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
   host: fixedHostEnvironment(),
-  inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRepo: stubOf<BootstrapDeps["bootstrapRepo"]>({ createRun: () => stubOf<ReturnType<BootstrapDeps["bootstrapRepo"]["createRun"]>>({ id: "probe" }), updateRunStatus: () => {} }),
+  inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRuns: stubOf<BootstrapDeps["bootstrapRuns"]>({ open: () => stubOf<ReturnType<BootstrapDeps["bootstrapRuns"]["open"]>>({ id: "probe" }), settle: () => true, fail: () => true }),
   runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
   podInstantiator: Object.assign(stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) }), { deps: { fsOps } }),
 }));

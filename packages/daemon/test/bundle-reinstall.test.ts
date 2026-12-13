@@ -82,7 +82,9 @@ describe("bundle reinstall through both public routes", () => {
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`crew-old@${name}`));
     forceSessionStatus(setup.sessionRegistry, session.id, running ? "running" : "exited");
     const run = setup.bootstrapRepo.createRun("rig_bundle", "/retained/original.rigbundle");
-    setup.bootstrapRepo.updateRunStatus(run.id, "completed", { rigId: rig.id });
+    setup.bootstrapRepo.bootstrapRecords.settleRun(run.id, {
+      status: "completed", rigId: rig.id, applied: true, event: { type: "bootstrap.completed", runId: run.id, rigId: rig.id, sourceRef: run.sourceRef },
+    });
     return rig;
   }
 

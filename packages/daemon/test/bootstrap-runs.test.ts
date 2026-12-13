@@ -61,11 +61,6 @@ class InMemoryBootstrapRecords implements BootstrapRecords {
     return [...this.runs.values()];
   }
 
-  updateRunStatus(id: string, status: BootstrapStatus): void {
-    const run = this.runs.get(id);
-    if (run) run.status = status;
-  }
-
   insertAction(): void {
     throw new Error("not used by the run lifecycle");
   }
@@ -177,26 +172,26 @@ describe("settlementOf: the outcome a bootstrap reached, as the run's status and
 
   it("planned: status planned, bootstrap.planned with the stage count", () => {
     expect(settlementOf(run, outcome("planned", { stages: [{ status: "ok" }, { status: "ok" }, { status: "failed" }] }), "plan")).toEqual({
-      status: "planned", rigId: null, event: { type: "bootstrap.planned", runId: "run-1", sourceRef: "/specs/a.yaml", stages: 3 },
+      status: "planned", rigId: null, applied: false, event: { type: "bootstrap.planned", runId: "run-1", sourceRef: "/specs/a.yaml", stages: 3 },
     });
   });
 
   it("completed: status completed with its rig, bootstrap.completed", () => {
     expect(settlementOf(run, outcome("completed", { rigId: RIG }), "apply")).toEqual({
-      status: "completed", rigId: RIG, event: { type: "bootstrap.completed", runId: "run-1", rigId: RIG, sourceRef: "/specs/a.yaml" },
+      status: "completed", rigId: RIG, applied: true, event: { type: "bootstrap.completed", runId: "run-1", rigId: RIG, sourceRef: "/specs/a.yaml" },
     });
   });
 
   it("completed without a rig is not published as completed", () => {
     expect(settlementOf(run, outcome("completed"), "apply")).toEqual({
-      status: "failed", rigId: null, event: { type: "bootstrap.failed", runId: "run-1", sourceRef: "/specs/a.yaml", error: "bootstrap completed without a rig" },
+      status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId: "run-1", sourceRef: "/specs/a.yaml", error: "bootstrap completed without a rig" },
     });
   });
 
   it("partial: ok stages count as completed, failed and blocked stages as failed", () => {
     const stages = [{ status: "ok" }, { status: "ok" }, { status: "failed" }, { status: "blocked" }, { status: "skipped" }];
     expect(settlementOf(run, outcome("partial", { rigId: RIG, stages }), "apply")).toEqual({
-      status: "partial", rigId: RIG, event: { type: "bootstrap.partial", runId: "run-1", sourceRef: "/specs/a.yaml", rigId: RIG, completed: 2, failed: 2 },
+      status: "partial", rigId: RIG, applied: true, event: { type: "bootstrap.partial", runId: "run-1", sourceRef: "/specs/a.yaml", rigId: RIG, completed: 2, failed: 2 },
     });
   });
 
@@ -243,26 +238,26 @@ describe("SqliteBootstrapRecords: a run's outcome and its event commit together"
 
   it("settles once: the second settlement writes neither status nor event", () => {
     records.startRun("r1", "rig_spec", "/a", { type: "bootstrap.started", runId: "r1", sourceRef: "/a" });
-    const first = records.settleRun("r1", { status: "completed", rigId: RIG, event: { type: "bootstrap.completed", runId: "r1", rigId: RIG, sourceRef: "/a" } });
+    const first = records.settleRun("r1", { status: "completed", rigId: RIG, applied: true, event: { type: "bootstrap.completed", runId: "r1", rigId: RIG, sourceRef: "/a" } });
     expect(first?.type).toBe("bootstrap.completed");
     expect(runRow("r1")).toMatchObject({ status: "completed", rig_id: RIG, settled_event_seq: first?.seq });
     expect(runRow("r1")?.applied_at).not.toBeNull();
-    const second = records.settleRun("r1", { status: "failed", rigId: null, event: { type: "bootstrap.failed", runId: "r1", sourceRef: "/a", error: "late" } });
+    const second = records.settleRun("r1", { status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId: "r1", sourceRef: "/a", error: "late" } });
     expect(second).toBeNull();
     expect(runRow("r1")).toMatchObject({ status: "completed", rig_id: RIG, settled_event_seq: first?.seq });
     expect(eventsOf("r1")).toEqual(["bootstrap.started", "bootstrap.completed"]);
   });
 
-  it("a planned settlement records no applied time", () => {
+  it("a settlement that did not apply the run records no applied time", () => {
     records.insertRun("p1", "rig_spec", "/a");
-    records.settleRun("p1", { status: "planned", rigId: null, event: { type: "bootstrap.planned", runId: "p1", sourceRef: "/a", stages: 1 } });
+    records.settleRun("p1", { status: "planned", rigId: null, applied: false, event: { type: "bootstrap.planned", runId: "p1", sourceRef: "/a", stages: 1 } });
     expect(runRow("p1")).toMatchObject({ status: "planned", applied_at: null });
   });
 
   it("an outcome whose write fails leaves no event behind", () => {
     records.startRun("r2", "rig_spec", "/a", { type: "bootstrap.started", runId: "r2", sourceRef: "/a" });
     db.exec("CREATE TRIGGER refuse_settle BEFORE UPDATE ON bootstrap_runs BEGIN SELECT RAISE(ABORT, 'refused'); END;");
-    expect(() => records.settleRun("r2", { status: "completed", rigId: RIG, event: { type: "bootstrap.completed", runId: "r2", rigId: RIG, sourceRef: "/a" } })).toThrow(/refused/);
+    expect(() => records.settleRun("r2", { status: "completed", rigId: RIG, applied: true, event: { type: "bootstrap.completed", runId: "r2", rigId: RIG, sourceRef: "/a" } })).toThrow(/refused/);
     expect(runRow("r2")).toMatchObject({ status: "running", settled_event_seq: null });
     expect(eventsOf("r2")).toEqual(["bootstrap.started"]);
   });
@@ -274,6 +269,6 @@ describe("SqliteBootstrapRecords: a run's outcome and its event commit together"
   });
 
   it("settling a run that was never recorded is an error, not a silent no-op", () => {
-    expect(() => records.settleRun("nope", { status: "failed", rigId: null, event: { type: "bootstrap.failed", runId: "nope", sourceRef: "/a", error: "x" } })).toThrow(/does not exist/);
+    expect(() => records.settleRun("nope", { status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId: "nope", sourceRef: "/a", error: "x" } })).toThrow(/does not exist/);
   });
 });

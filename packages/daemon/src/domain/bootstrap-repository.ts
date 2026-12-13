@@ -1,7 +1,7 @@
 import { ulid } from "ulid";
 import type { BootstrapRun, BootstrapAction, BootstrapStatus, ActionKind, ActionStatus } from "./bootstrap-types.js";
 import type { RigId } from "./rig-id.js";
-import type { Instant, TimeText } from "./time-values.js";
+import type { TimeText } from "./time-values.js";
 import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 
 export interface BootstrapRunRecord {
@@ -32,6 +32,8 @@ export interface BootstrapActionRecord {
 export interface BootstrapRunSettlement {
   status: BootstrapStatus;
   rigId: RigId | null;
+  /** Whether the outcome applied the run (a plan did not): the adapter stamps when it was applied. */
+  applied: boolean;
   event: RigEvent;
 }
 
@@ -44,7 +46,6 @@ export interface BootstrapRecords {
   settleRun(id: string, settlement: BootstrapRunSettlement): PersistedEvent | null;
   findRun(id: string): BootstrapRunRecord | undefined;
   listRuns(): BootstrapRunRecord[];
-  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void;
   insertAction(
     id: string,
     bootstrapId: string,
@@ -82,10 +83,6 @@ export class BootstrapRepository {
 
   listRuns(): BootstrapRun[] {
     return this.records.listRuns().map((r) => this.toRun(r));
-  }
-
-  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void {
-    this.records.updateRunStatus(id, status, opts);
   }
 
   journalAction(

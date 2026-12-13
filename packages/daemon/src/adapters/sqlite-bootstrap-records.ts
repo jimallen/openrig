@@ -1,9 +1,9 @@
 import type Database from "better-sqlite3";
 import type { BootstrapActionRecord, BootstrapRecords, BootstrapRunRecord, BootstrapRunSettlement } from "../domain/bootstrap-repository.js";
 import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
-import type { ActionKind, ActionStatus, BootstrapStatus } from "../domain/bootstrap-types.js";
+import type { ActionKind, ActionStatus } from "../domain/bootstrap-types.js";
 import type { RigId } from "../domain/rig-id.js";
-import { timeTextOf, type Instant } from "../domain/time-values.js";
+import { timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
@@ -86,8 +86,7 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
       if (!row) throw new Error(`bootstrap run ${id} does not exist`);
       if (row.settled_event_seq !== null) return null;
       const event = appendEventInTransaction(this.db, settlement.event);
-      // A planned run is not applied; every other outcome records when it was reached, as updateRunStatus does.
-      const appliedAt = settlement.status === "planned" ? null : new Date().toISOString();
+      const appliedAt = settlement.applied ? new Date().toISOString() : null;
       this.db.prepare(
         "UPDATE bootstrap_runs SET status = ?, rig_id = COALESCE(?, rig_id), applied_at = COALESCE(?, applied_at), settled_event_seq = ? WHERE id = ?",
       ).run(settlement.status, settlement.rigId, appliedAt, event.seq, id);
@@ -103,19 +102,6 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
   listRuns(): BootstrapRunRecord[] {
     const rows = this.db.prepare("SELECT * FROM bootstrap_runs ORDER BY created_at DESC, rowid DESC").all() as BootstrapRunSqlRow[];
     return rows.map(toBootstrapRunRecord);
-  }
-
-  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void {
-    if (opts?.rigId) {
-      this.db.prepare("UPDATE bootstrap_runs SET status = ?, rig_id = ?, applied_at = ? WHERE id = ?")
-        .run(status, opts.rigId, opts.appliedAt ?? new Date().toISOString(), id);
-    } else if (status === "completed" || status === "failed" || status === "partial") {
-      this.db.prepare("UPDATE bootstrap_runs SET status = ?, applied_at = ? WHERE id = ?")
-        .run(status, opts?.appliedAt ?? new Date().toISOString(), id);
-    } else {
-      this.db.prepare("UPDATE bootstrap_runs SET status = ? WHERE id = ?")
-        .run(status, id);
-    }
   }
 
   insertAction(
