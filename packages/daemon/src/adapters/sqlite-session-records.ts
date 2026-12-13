@@ -1100,14 +1100,13 @@ export class SqliteSessionRecords implements SessionRecords {
     })();
   }
 
-  /** U12c-4c: the probe SessionRegistry.reserveOccupantGeneration runs before it mints. Any read of the ledger throws when its table is missing, so the existing reader answers it (no new SQL over occupant_tenures: the census holds). */
+  /** U12c-4c / workspaces-43k2.25 (F139): probe the tenure table through the adapter's schema shape helper without minting an empty NodeId or adding SQL literals. */
   tenureLedgerAvailable(): boolean {
     try {
-      this.currentTenureOf("" as NodeId);
+      return occupantTenuresSchemaShape(this.db).exists;
     } catch {
       return false;
     }
-    return true;
   }
 
   // U12c-4b: the hook identity writes, copied verbatim from SessionRegistry (the decision itself is the domain function in resume-identity.ts).
