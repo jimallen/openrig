@@ -73,6 +73,39 @@ describe("rig-mode HTTP routes — slice 09", () => {
     db.close();
   });
 
+  it("delegates scope and qualifier policy to the rig-mode domain", async () => {
+    const fs = await import("node:fs");
+    const route = fs.readFileSync(new URL("../src/routes/rig-mode.ts", import.meta.url), "utf8");
+    expect(route).toContain("decideScopeQualifier");
+    expect(route).not.toContain("function parseScopeAndQualifier");
+  });
+
+  it("preserves exact scope refusals and their precedence at all three verbs", async () => {
+    const { app } = buildApp(db);
+    const cases = [
+      { url: "/api/rig-mode/bindings/banana/x", body: { error: "scope_invalid", hint: "Unknown scope. Allowed: global_host, rig, project, mission, workstream, qitem." } },
+      { url: "/api/rig-mode/bindings/global_host/unexpected", body: { error: "qualifier_forbidden", hint: "Global-host bindings cannot carry a qualifier. Use /api/rig-mode/bindings/global_host with no trailing path segment." } },
+      { url: "/api/rig-mode/bindings/rig", body: { error: "qualifier_required", hint: "Scope rig requires a qualifier (rig/project/qitem ID or project/mission[/slice-id])." } },
+    ];
+    for (const method of ["GET", "PUT", "DELETE"]) {
+      for (const testCase of cases) {
+        const res = await app.request(testCase.url, { method });
+        expect(res.status, `${method} ${testCase.url}`).toBe(400);
+        expect(await res.json(), `${method} ${testCase.url}`).toEqual(testCase.body);
+      }
+    }
+  });
+
+  it("checks store availability before scope validation for every binding verb", async () => {
+    const app = new Hono();
+    app.route("/api/rig-mode", rigModeRoutes());
+    for (const method of ["GET", "PUT", "DELETE"]) {
+      const res = await app.request("/api/rig-mode/bindings/banana/x", { method });
+      expect(res.status, method).toBe(503);
+      expect(await res.json(), method).toEqual({ error: "rig_policy_store_unavailable" });
+    }
+  });
+
   it("GET /defaults returns the 6×7 + default-scope + DEFAULT_STALE_RULE", async () => {
     const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/defaults");

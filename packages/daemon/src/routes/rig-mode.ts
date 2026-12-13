@@ -22,12 +22,12 @@
 import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { RigModeStore } from "../domain/rig-mode/rig-mode-store.js";
+import { decideScopeQualifier, type ScopeQualifierDecision } from "../domain/rig-mode/ports.js";
 import {
   OPERATOR_CONTEXT_SCOPES,
   SCOPE_SPECIFICITY,
   effectiveOperatorContextModeView,
   operatorContextModeBindingView,
-  type OperatorContextScope,
 } from "../domain/rig-mode/rig-mode-types.js";
 import {
   DEFAULT_STALE_RULE,
@@ -35,67 +35,15 @@ import {
   RECOMMENDED_MODE_DEFAULTS,
 } from "../domain/rig-mode/rig-mode-defaults.js";
 
-const VALID_SCOPES = new Set<string>(OPERATOR_CONTEXT_SCOPES);
-
-function parseScope(raw: string): OperatorContextScope | null {
-  return VALID_SCOPES.has(raw) ? (raw as OperatorContextScope) : null;
-}
-
-interface ScopeQualifierOk {
-  ok: true;
-  scope: OperatorContextScope;
-  qualifier: string | null;
-}
-interface ScopeQualifierErr {
-  ok: false;
-  status: 400;
-  body: { error: string; hint: string };
-}
-
-/**
- * Parse + validate `:scope` / `:qualifier` path params. Rejects:
- *   - unknown scope name                          → scope_invalid
- *   - global_host scope WITH a non-empty qualifier → qualifier_forbidden
- *     (prevents hidden scope inference / mutation on the global-host
- *     binding — guard BLOCKER 2)
- *   - non-global scope WITHOUT a qualifier        → qualifier_required
- *
- * Used by every route verb so GET / PUT / DELETE share the exact same
- * parse rules. No silent qualifier-dropping anywhere on a write path.
- */
-function parseScopeAndQualifier(scopeRaw: string, qualifierRaw: string | undefined): ScopeQualifierOk | ScopeQualifierErr {
-  const scope = parseScope(scopeRaw);
-  if (!scope) {
-    return {
-      ok: false,
-      status: 400,
-      body: { error: "scope_invalid", hint: `Unknown scope. Allowed: ${OPERATOR_CONTEXT_SCOPES.join(", ")}.` },
-    };
+function scopeQualifierRefusal(decision: Extract<ScopeQualifierDecision, { ok: false }>): { error: string; hint: string } {
+  switch (decision.code) {
+    case "scope_invalid":
+      return { error: decision.code, hint: `Unknown scope. Allowed: ${OPERATOR_CONTEXT_SCOPES.join(", ")}.` };
+    case "qualifier_forbidden":
+      return { error: decision.code, hint: "Global-host bindings cannot carry a qualifier. Use /api/rig-mode/bindings/global_host with no trailing path segment." };
+    case "qualifier_required":
+      return { error: decision.code, hint: `Scope ${decision.scope} requires a qualifier (rig/project/qitem ID or project/mission[/slice-id]).` };
   }
-  if (scope === "global_host") {
-    if (qualifierRaw !== undefined && qualifierRaw.length > 0) {
-      return {
-        ok: false,
-        status: 400,
-        body: {
-          error: "qualifier_forbidden",
-          hint: "Global-host bindings cannot carry a qualifier. Use /api/rig-mode/bindings/global_host with no trailing path segment.",
-        },
-      };
-    }
-    return { ok: true, scope, qualifier: null };
-  }
-  if (qualifierRaw === undefined || qualifierRaw.length === 0) {
-    return {
-      ok: false,
-      status: 400,
-      body: {
-        error: "qualifier_required",
-        hint: `Scope ${scope} requires a qualifier (rig/project/qitem ID or project/mission[/slice-id]).`,
-      },
-    };
-  }
-  return { ok: true, scope, qualifier: qualifierRaw };
 }
 
 function getStore(c: Context): RigModeStore | null {
@@ -161,8 +109,8 @@ export function rigModeRoutes(): Hono {
   router.get("/bindings/:scope/:qualifier?", (c) => {
     const store = getStore(c);
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
-    const parsed = parseScopeAndQualifier(c.req.param("scope"), c.req.param("qualifier"));
-    if (!parsed.ok) return c.json(parsed.body, parsed.status);
+    const parsed = decideScopeQualifier(c.req.param("scope"), c.req.param("qualifier"));
+    if (!parsed.ok) return c.json(scopeQualifierRefusal(parsed), 400);
     let binding = store.getBinding(parsed.scope, parsed.qualifier);
     if (!binding) {
       const service = c.get("operatingPosture");
@@ -179,8 +127,8 @@ export function rigModeRoutes(): Hono {
   router.put("/bindings/:scope/:qualifier?", async (c) => {
     const store = getStore(c);
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
-    const parsed = parseScopeAndQualifier(c.req.param("scope"), c.req.param("qualifier"));
-    if (!parsed.ok) return c.json(parsed.body, parsed.status);
+    const parsed = decideScopeQualifier(c.req.param("scope"), c.req.param("qualifier"));
+    if (!parsed.ok) return c.json(scopeQualifierRefusal(parsed), 400);
     const body: unknown = await c.req.json().catch(() => null);
     if (body === null || typeof body !== "object") {
       return c.json({
@@ -213,8 +161,8 @@ export function rigModeRoutes(): Hono {
   router.delete("/bindings/:scope/:qualifier?", (c) => {
     const store = getStore(c);
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
-    const parsed = parseScopeAndQualifier(c.req.param("scope"), c.req.param("qualifier"));
-    if (!parsed.ok) return c.json(parsed.body, parsed.status);
+    const parsed = decideScopeQualifier(c.req.param("scope"), c.req.param("qualifier"));
+    if (!parsed.ok) return c.json(scopeQualifierRefusal(parsed), 400);
     let qualifier = parsed.qualifier;
     if (!store.getBinding(parsed.scope, qualifier)) {
       const service = c.get("operatingPosture");
