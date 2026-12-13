@@ -7,15 +7,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-it.each([
-  { surface: "startup", status: 403, guided: true },
-  { surface: "startup", status: 200, guided: true },
-  { surface: "events", status: 403, guided: true },
-  { surface: "hydrate", status: 403, guided: true },
-  { surface: "tail", status: 403, guided: true },
-  { surface: "concurrent", status: 403, guided: true },
-  { surface: "startup", status: 503, guided: false },
-] as const)("exits nonzero for $surface HTTP $status (guided=$guided)", async ({ surface, status, guided }) => {
+interface RefusalCase { surface: "startup" | "events" | "hydrate" | "tail" | "concurrent"; status: number; guided: boolean }
+
+/** How long the TUI's start is held back in the slow-start case: past the whole of the 3 s window the exit used to be given from spawn. */
+const SLOW_START_MS = 3_500;
+
+/** Runs the TUI against a fixture daemon that refuses `surface`, and asserts it exits 1 with the refusal. `startDelayMs` holds the child
+ *  back before its entry runs (a preloaded module that waits), as a loaded host does to a tsx start (workspaces-lbirk). */
+async function refusalExits({ surface, status, guided }: RefusalCase, startDelayMs = 0): Promise<void> {
   const root = await mkdtemp(path.join(tmpdir(), "opho-tui-"));
   const cli = path.join(root, "rig.mjs");
   await writeFile(cli, "console.log(JSON.stringify({ value: 'UTC', state: 'up' }));\n");
@@ -57,7 +56,8 @@ it.each([
   Object.assign(env, { TSX_DISABLE_CACHE: "1", TMPDIR: root, TMP: root, TEMP: root, HOME: root, OPENRIG_HOME: root, OPENRIG_TUI_CLI_ENTRY: cli, OPENRIG_TUI_SOCKET: path.join(root, "t.sock"), AWS_EC2_METADATA_DISABLED: "true" });
   const outputPath = path.join(root, "output.txt");
   const outputFd = openSync(outputPath, "a");
-  const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", outputFd, outputFd] });
+  const slowStart = startDelayMs > 0 ? ["--import", `data:text/javascript,await new Promise((resolve) => setTimeout(resolve, ${String(startDelayMs)}));`] : [];
+  const child = spawn(process.execPath, [...slowStart, "--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", outputFd, outputFd] });
   const exit = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
   try {
     const code = await Promise.race([exit, new Promise<"timed out">(resolve => setTimeout(() => resolve("timed out"), 3000))]);
@@ -81,4 +81,17 @@ it.each([
     await new Promise<void>(resolve => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
   }
-}, 15_000);
+}
+
+it.each([
+  { surface: "startup", status: 403, guided: true },
+  { surface: "startup", status: 200, guided: true },
+  { surface: "events", status: 403, guided: true },
+  { surface: "hydrate", status: 403, guided: true },
+  { surface: "tail", status: 403, guided: true },
+  { surface: "concurrent", status: 403, guided: true },
+  { surface: "startup", status: 503, guided: false },
+] as const)("exits nonzero for $surface HTTP $status (guided=$guided)", (row) => refusalExits(row), 15_000);
+
+it("a TUI slow to start still reaches its refusal and exits nonzero (workspaces-lbirk)", () =>
+  refusalExits({ surface: "startup", status: 403, guided: true }, SLOW_START_MS), 15_000);
