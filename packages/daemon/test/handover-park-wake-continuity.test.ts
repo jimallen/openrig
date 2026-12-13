@@ -142,6 +142,20 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     expect(jobState(attached.jobId)).toBe("stopped");
   });
 
+  it("refusing a human fallback leaves a blocked row and its wake timer unchanged", async () => {
+    const { qitemId, wakeRef } = await park();
+    const before = queue.getById(qitemId);
+    const wake = queue.getParkWakeStatus(qitemId);
+    const transitions = queue.transitionLog.listForQitem(qitemId);
+    let error: unknown;
+    try { queue.routeToFallback(qitemId, "human-founder@external", "needs decision", SYSTEM_FALLBACK_ACTOR); } catch (caught) { error = caught; }
+    expect(error).toMatchObject({ code: "human_route_fields_required", meta: { missingFields: ["summary", "evidence_ref"] } });
+    expect(queue.getById(qitemId)).toEqual(before);
+    expect(queue.getParkWakeStatus(qitemId)).toEqual(wake);
+    expect(queue.transitionLog.listForQitem(qitemId)).toEqual(transitions);
+    expect(jobState(wakeRef)).toBe("active");
+  });
+
   it("control: a row rerouted to another seat does not keep the old seat's timer", async () => {
     const { qitemId, wakeRef } = await park();
     queue.routeToFallback(qitemId, OTHER, "test transfer", SYSTEM_FALLBACK_ACTOR);

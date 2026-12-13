@@ -4076,6 +4076,17 @@ export class QueueRepository {
         `qitem ${qitemId} is ${qitem.state}, a closed item; only open work (pending, in-progress or blocked) is rerouted. Nothing was changed.`,
       );
     }
+    // A fallback transfers this existing item to a new recipient. Apply the same
+    // human-destination requirement as creation before changing the row or its wake.
+    const humanRoute = validateHumanRoute({
+      tier: null,
+      destinationSession: fallbackDestination,
+      summary: qitem.summary,
+      evidenceRef: qitem.evidenceRef,
+    });
+    if (!humanRoute.ok) {
+      throw new QueueRepositoryError(humanRoute.code, humanRoute.message, { missingFields: humanRoute.missingFields });
+    }
     const ts = instantOf(new Date());
     const originalDestination = qitem.destinationSession;
     const newChain = JSON.stringify([...(qitem.chainOfRecord ?? []), `fallback-from:${originalDestination}`]);

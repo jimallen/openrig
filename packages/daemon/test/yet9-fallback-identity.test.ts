@@ -55,6 +55,19 @@ function world() {
 const errorOf = async (res: Response) => ((await res.clone().json().catch(() => ({}))) as { error?: string }).error;
 
 describe("workspaces-yet9: fallback acts as a named seat", () => {
+  it("refuses an authenticated human fallback without fields and leaves the claim and transition unchanged", async () => {
+    const w = world();
+    const qitemId = await w.claimedItem();
+    const before = w.row(qitemId);
+    const last = w.last(qitemId);
+    const res = await w.send(`/api/queue/${qitemId}/fallback`, { session: "boss@test" },
+      { fallbackDestination: "human-founder@external", reason: "operator escalation" });
+    expect(res.status, await res.clone().text()).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "human_route_fields_required", missingFields: ["summary", "evidence_ref"] });
+    expect(w.row(qitemId)).toEqual(before);
+    expect(w.last(qitemId)).toEqual(last);
+  });
+
   it("RED (verify-sec P1): another tailnet host with no identity is refused, and the item stays where it was", async () => {
     const w = world();
     const qitemId = await w.claimedItem();

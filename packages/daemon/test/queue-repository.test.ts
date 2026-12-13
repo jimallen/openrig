@@ -908,6 +908,39 @@ describe("QueueRepository", () => {
     expect(repo.findOverdue({ now: future, limit: 1 }).length).toBeLessThanOrEqual(1);
   });
 
+  it.each([
+    { destination: "human-founder@external", summary: undefined, evidenceRef: undefined, missing: ["summary", "evidence_ref"] },
+    { destination: "human-founder@external", summary: "Choose a fix", evidenceRef: undefined, missing: ["evidence_ref"] },
+    { destination: "human@kernel", summary: undefined, evidenceRef: "proof.md", missing: ["summary"] },
+    { destination: "human-founder@external", summary: "  ", evidenceRef: "proof.md", missing: ["summary"] },
+  ])("refuses fallback to $destination with missing human fields before any write", async ({ destination, summary, evidenceRef, missing }) => {
+    migrate(db, [queueItemSummarySchema, queueItemEvidenceRefSchema]);
+    const queue = composeQueueRepository(db, bus);
+    queue.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
+    const item = await queue.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false,
+      ...(summary === undefined ? {} : { summary }), ...(evidenceRef === undefined ? {} : { evidenceRef }) });
+    const before = db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?").get(item.qitemId);
+    const transitions = queue.transitionLog.listForQitem(item.qitemId);
+    const events = captured.length;
+    const outbox = db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all();
+    let error: unknown;
+    try { queue.routeToFallback(item.qitemId, destination, "needs decision", SYSTEM_FALLBACK_ACTOR); } catch (caught) { error = caught; }
+    expect(error).toMatchObject({ code: "human_route_fields_required", meta: { missingFields: missing } });
+    expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?").get(item.qitemId)).toEqual(before);
+    expect(queue.transitionLog.listForQitem(item.qitemId)).toEqual(transitions);
+    expect(db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all()).toEqual(outbox);
+    expect(captured).toHaveLength(events);
+  });
+
+  it("allows fallback to a human when the item already has both human-route fields", async () => {
+    migrate(db, [queueItemSummarySchema, queueItemEvidenceRefSchema]);
+    const queue = composeQueueRepository(db, bus);
+    queue.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
+    const item = await queue.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", summary: "Choose a fix", evidenceRef: "proof.md", nudge: false });
+    expect(queue.routeToFallback(item.qitemId, "human-founder@external", "needs decision", SYSTEM_FALLBACK_ACTOR))
+      .toMatchObject({ destinationSession: "human-founder@external", summary: "Choose a fix", evidenceRef: "proof.md" });
+  });
+
   it("routeToFallback emits qitem.fallback_routed and rewrites destination", async () => {
     const item = await repo.create({
       sourceSession: "alice@rig",
