@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
+import { selectProofTarget } from "../domain/proof/ports.js";
 import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { EventBus } from "../domain/event-bus.js";
@@ -7,15 +8,7 @@ import { JudgmentError, evidenceAt, readSliceReadiness, readMissionReadiness, re
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { projectByIdFromContext } from "./project-read-http.js";
-import type { ProjectRead } from "../domain/workspace/project-read.js";
 import { ProjectReadError } from "../domain/workspace/project-catalog.js";
-
-// #132 — `<project-id>:<scope>` names a scope inside one workspace-catalog project. Project ids share the
-// catalog's id grammar, which cannot contain "/", so an ordinary mission/slice path never matches. A Windows
-// absolute path (`C:\\…`, `C:/…`) is never project-qualified, even though `C` would fit the grammar. Nor is a
-// scope that already exists as written: a mission folder may contain a colon (`alpha:trial/slices/01-t001`), and
-// such paths keep resolving as they always have. The prefix qualifies only when it names a catalogued project.
-const QUALIFIED_SCOPE = /^([A-Za-z0-9][A-Za-z0-9._-]{0,63}):(.*)$/;
 
 export function proofRoutes(): Hono {
   const app = new Hono();
@@ -53,28 +46,16 @@ export function proofRoutes(): Hono {
     return value?.isReady() ? value.slicesRoot : null;
   };
   const target = (c: Parameters<typeof indexer>[0], rawScope: string | undefined, project: unknown, expectedRoot?: unknown) => {
-    if (project !== undefined && typeof project !== "string") throw new JudgmentError("judgment_invalid", "Project must be a catalog project id");
-    if (expectedRoot !== undefined && typeof expectedRoot !== "string") throw new JudgmentError("judgment_invalid", "projectRoot must be the root a prepared read returned");
-    let qualified = rawScope === undefined || path.win32.isAbsolute(rawScope) ? null : QUALIFIED_SCOPE.exec(rawScope);
-    if (qualified) {
-      // The literal path wins where it exists: under the named project (--project) or else the selected workspace.
-      const flagged = project !== undefined ? catalogued(c, project) : null;
-      const literalRoot = flagged ? flagged.missionsRoot : project === undefined ? workspaceRoot(c) : null;
-      if (existsAt(literalRoot, rawScope!) || !catalogued(c, qualified[1]!)) qualified = null;
-    }
-    const id = qualified?.[1] ?? project;
-    if (qualified && project !== undefined && project !== qualified[1]) throw new JudgmentError("project_conflict", `Scope names project ${qualified[1]} but --project names ${project}; select one project`);
-    const scope = qualified ? qualified[2]! : rawScope;
-    if (id === undefined) { const owner = indexer(c); return { root: owner.slicesRoot, evidenceRoot: path.dirname(owner.slicesRoot), scope, owner, project: null }; }
-    // Evidence is prepared against the project root (where project.yaml lives), the same root recordJudgment derives,
-    // so prepared references still match at judgment time under a nested authored missions.root.
-    let p: ProjectRead;
-    try { p = projectByIdFromContext(c, id); }
-    catch (e) { throw catalogError(e); }
-    // A judgment carries the root its prepared read resolved: if the catalog now maps the id elsewhere, refuse
-    // rather than record against a different project.
-    if (typeof expectedRoot === "string" && expectedRoot !== p.root) throw new JudgmentError("project_changed", `Project ${id} now resolves to ${p.root}, not the ${expectedRoot} the prepared read used; read the proof again`, 409);
-    return { root: p.missionsRoot, evidenceRoot: p.root, scope, owner: null, project: { id: p.id, root: p.root } };
+    return selectProofTarget({ rawScope, project, expectedRoot }, {
+      catalogued: (id) => catalogued(c, id),
+      project: (id) => {
+        try { return projectByIdFromContext(c, id); }
+        catch (error) { throw catalogError(error); }
+      },
+      workspaceRoot: () => workspaceRoot(c),
+      workspaceOwner: () => indexer(c),
+      scopeExists: existsAt,
+    });
   };
   // Catalog-project reads have no source watcher (it observes the daemon's selected workspace only), so their
   // freshness is reported as unverified rather than borrowing the selected workspace's state.

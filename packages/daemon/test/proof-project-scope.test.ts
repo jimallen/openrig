@@ -102,6 +102,35 @@ function fixture(alphaMissions = "missions") {
 }
 
 describe("project-qualified proof scope (#132)", () => {
+  it("delegates proof target precedence to the proof domain", () => {
+    const route = fs.readFileSync(new URL("../src/routes/proof.ts", import.meta.url), "utf8");
+    expect(route).toContain("selectProofTarget");
+    expect(route).not.toContain("const QUALIFIED_SCOPE");
+  });
+
+  it("preserves exact conflict and moved-project responses on reads", async () => {
+    const f = fixture();
+    const conflict = await f.get(`project=beta&scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`);
+    expect(conflict.status).toBe(400);
+    expect(await conflict.json()).toEqual({ error: "project_conflict", message: "Scope names project alpha but --project names beta; select one project" });
+    const other = join(f.workspace, "other");
+    const moved = await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}&projectRoot=${encodeURIComponent(other)}`);
+    expect(moved.status).toBe(409);
+    expect(await moved.json()).toEqual({ error: "project_changed", message: `Project alpha now resolves to ${join(f.workspace, "alpha")}, not the ${other} the prepared read used; read the proof again` });
+    const invalidProject = await f.judge("alpha:m0/slices/01-t001", { project: 7, projectRoot: 9 });
+    expect(invalidProject.status).toBe(400);
+    expect(await invalidProject.json()).toEqual({ error: "judgment_invalid", message: "Project must be a catalog project id" });
+    const invalidRoot = await f.judge("alpha:m0/slices/01-t001", { project: "beta", projectRoot: 9 });
+    expect(invalidRoot.status).toBe(400);
+    expect(await invalidRoot.json()).toEqual({ error: "judgment_invalid", message: "projectRoot must be the root a prepared read returned" });
+    const judgedConflict = await f.judge("alpha:m0/slices/01-t001", { project: "beta" });
+    expect(judgedConflict.status).toBe(400);
+    expect(await judgedConflict.json()).toEqual({ error: "project_conflict", message: "Scope names project alpha but --project names beta; select one project" });
+    const judgedMoved = await f.judge("alpha:m0/slices/01-t001", { projectRoot: other });
+    expect(judgedMoved.status).toBe(409);
+    expect(await judgedMoved.json()).toEqual({ error: "project_changed", message: `Project alpha now resolves to ${join(f.workspace, "alpha")}, not the ${other} the prepared read used; read the proof again` });
+  });
+
   it("show resolves `<project>:<scope>` and `project=` through the catalog, not the selected slices root", async () => {
     const f = fixture();
     const qualified = await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`);
