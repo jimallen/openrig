@@ -16,9 +16,8 @@ import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
-import { PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-patterns.js";
-import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -529,7 +528,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
           ok: false,
           error: `agy launch blocked (${attention.code}): ${attention.reason}`,
           recovery: "attention_required",
-          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, sessionName)),
+          evidence: attention.reason,
           ...(tail ? { paneTail: tail } : {}),
         };
       }

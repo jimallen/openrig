@@ -1717,8 +1717,9 @@ export class RestoreOrchestrator {
             logicalId: node.logicalId,
             status: "attention_required",
             error: resumeOutcome.message,
-            // workspaces-o9o.3: the resume adapters capture this raw from the pane, and restore.completed persists it.
+            // Attention evidence is durable. A runtime's bounded pane quote stays in the response only.
             attentionEvidence: resumeOutcome.evidence === undefined ? null : redactPaneText(resumeOutcome.evidence),
+            ...(resumeOutcome.paneTail ? { paneTail: resumeOutcome.paneTail } : {}),
           };
         } else {
           // OPR.0.3.4.2 (B): resume CONCLUDED failed — the launched session is
@@ -2217,7 +2218,7 @@ export class RestoreOrchestrator {
     | { kind: "resumed"; launchedProcess?: ClaudeLaunchedProcess }
     | { kind: "retry_fresh" }
     | { kind: "failed"; message: string }
-    | { kind: "attention_required"; message: string; evidence?: string | undefined }
+    | { kind: "attention_required"; message: string; evidence?: string | undefined; paneTail?: string | undefined }
   > {
     const launchGeneration = this.sessionRecords.currentTenureOf(nodeId)?.generationUuid;
     const nodeRig = this.restoreSeatFacts.restoreRig(nodeId);
@@ -2330,10 +2331,12 @@ export class RestoreOrchestrator {
       }
       if (result.code === "retry_fresh") return { kind: "retry_fresh" };
       if (result.code === "attention_required") {
+        const paneTail = "paneTail" in result ? result.paneTail : undefined;
         return {
           kind: "attention_required",
           message: result.message,
           evidence: (result as { evidence?: string }).evidence,
+          ...(paneTail ? { paneTail } : {}),
         };
       }
       return { kind: "failed", message: result.message };

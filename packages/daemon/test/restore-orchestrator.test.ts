@@ -41,6 +41,7 @@ import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-recei
 
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps } from "../src/adapters/agy-runtime-adapter.js";
+import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
@@ -5184,6 +5185,116 @@ describe("RestoreOrchestrator", () => {
       expect(event.payload, event.type).not.toContain(overlong);
       expect(event.payload, event.type).not.toContain("\\u001b");
       expect(event.payload, event.type).not.toContain("second line");
+    }
+  });
+
+  it.each([
+    ["login", "full", "Select your login method:\n> Google OAuth", "login_required"],
+    ["trust", "full", "Do you trust this workspace?", "trust_gate"],
+    ["login", "subset", "Select your login method:\n> Google OAuth", "login_required"],
+    ["trust", "subset", "Do you trust this workspace?", "trust_gate"],
+  ] as const)("l4jk8: %s agy attention keeps pane text response-only in %s restore", async (kind, mode, prompt, code) => {
+    const marker = `L4JK8_PANE_${kind}_${mode}`;
+    const syntheticKey = "AKIA" + "Q7XZ3M2B9K4L8P0R";
+    const overlong = "L4JK8_LONG_" + "x".repeat(2000);
+    const pane = `${prompt}\n\u001b[31m${marker}\u001b[0m Bearer ${syntheticKey}\n${overlong}\n> continue`;
+    const files = new Map<string, string>();
+    const tmux = mockTmux({
+      getPaneCommand: vi.fn(() => Promise.resolve("agy")),
+      capturePaneContent: vi.fn(() => Promise.resolve(pane)),
+    });
+    const fsOps: AgyAdapterFsOps = {
+      readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
+      writeFile: (name, value) => { files.set(name, value); },
+      exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
+      mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+    };
+    const actual = new AgyRuntimeAdapter({ tmux, fsOps, stateRoot: "/state/agy", statusHookPath: "/hook.mjs", sleep: async () => {}, readinessAttempts: 1 });
+    const adapter: RuntimeAdapter = {
+      runtime: "agy",
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      checkReady: () => Promise.resolve({ ready: true }),
+      launchHarness: (binding, options) => actual.launchHarness(binding, { name: mintSessionName(options.name) }),
+    };
+    const rig = rigRepo.createRig(`l4jk8-${kind}-${mode}`);
+    const podId = `l4jk8-pod-${kind}-${mode}`;
+    db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run(podId, rig.id, "Test");
+    const nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "agy", podId, cwd: WORK_DIR }).id;
+    const session = sessionRegistry.registerSession(nodeId, mintSessionName(`dev-impl@l4jk8-${kind}-${mode}`));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE id = ?").run(session.id);
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, 'agy')")
+      .run(nodeId, "[]", "[]", "[]");
+    const snapshot = snapshotCapture.captureSnapshot(rig.id, "test");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
+    db.prepare("DELETE FROM bindings WHERE node_id = ?").run(nodeId);
+    const orch = createOrchestrator({ tmux });
+    const options = { adapters: { agy: adapter }, freshLogicalIds: [mintLogicalId("dev.impl")] };
+    const result = mode === "full" ? await orch.restore(snapshot.id, options)
+      : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("dev.impl")], { adapters: options.adapters, snapshotId: snapshot.id });
+    if (!result.ok) throw new Error(`restore failed: ${result.code}`);
+    const nodes = "result" in result ? result.result.nodes : result.launched ?? [];
+    const node = nodes.find((entry) => entry.logicalId === "dev.impl");
+    const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
+    const event = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").get(eventType) as { payload: string } | undefined;
+    expect(event?.payload).toBeDefined();
+    expect(event?.payload?.includes(marker)).toBe(false);
+    expect(node?.status).toBe("attention_required");
+    expect(node?.error).toContain(code);
+    expect(node?.paneTail).toContain(marker);
+    expect(node?.paneTail).not.toContain(syntheticKey);
+    expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
+    expect(node?.attentionEvidence).not.toContain(marker);
+    expect(event?.payload).toContain(code);
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
+    for (const { name } of tables) {
+      const rows = db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all();
+      expect(JSON.stringify(rows), `SQLite table ${name}`).not.toContain(marker);
+      expect(JSON.stringify(rows), `SQLite table ${name}`).not.toContain(overlong);
+    }
+  });
+
+  it.each([
+    ["login", "Select your login method:\n> Google OAuth", "agy", "login_required"],
+    ["trust", "Do you trust this workspace?", "agy", "trust_gate"],
+    ["shell-exit", "ERROR: CLI returned to shell", "zsh", "process exited back to shell"],
+  ] as const)("l4jk8: agy %s resume attention keeps pane text response-only", async (kind, prompt, paneCommand, reason) => {
+    const marker = `L4JK8_RESUME_${kind}`;
+    const syntheticKey = "AKIA" + "Q7XZ3M2B9K4L8P0R";
+    const pane = `${prompt}\n\u001b[31m${marker}\u001b[0m Bearer ${syntheticKey}\n${"L4JK8_LONG_" + "x".repeat(2000)}\n> continue`;
+    const tmux = mockTmux({
+      getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
+      capturePaneContent: vi.fn(() => Promise.resolve(pane)),
+    });
+    const files = new Map<string, string>();
+    const fsOps: AgyAdapterFsOps = {
+      readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
+      writeFile: (name, value) => { files.set(name, value); },
+      exists: (name) => files.has(name) || [...files.keys()].some((key) => key.startsWith(`${name}/`)),
+      mkdirp: () => {}, readdir: () => [], listFiles: () => [],
+    };
+    const resumer = new AgyResumeAdapter(tmux, fsOps, { stateRoot: "/state/agy", statusHookPath: "/hook.mjs" },
+      { sleep: async () => {}, pollMs: 1, maxWaitMs: 4, newLaunchId: () => "launch-l4jk8-resume" });
+    const token = "c637bdf6-8fb4-480b-ad20-20682d2269ee";
+    const snapshot = seedRigAndSnapshot({ nodes: [{ logicalId: "worker", role: "worker", runtime: "agy", cwd: WORK_DIR }],
+      edges: [], resumeType: "agy_id", resumeToken: token });
+    const result = await createOrchestrator({ tmux, overrides: { agyResume: resumer } }).restore(snapshot.id);
+    if (!result.ok) throw new Error(`restore failed: ${result.code}`);
+    const node = result.result.nodes.find((entry) => entry.logicalId === "worker");
+    const event = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string } | undefined;
+    expect(event?.payload).toBeDefined();
+    expect(event?.payload?.includes(marker)).toBe(false);
+    expect(node?.status).toBe("attention_required");
+    expect(node?.error).toContain(reason);
+    expect(node?.paneTail).toContain(marker);
+    expect(node?.paneTail).not.toContain(syntheticKey);
+    expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
+    for (const { name } of tables) {
+      const rows = db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all();
+      expect(JSON.stringify(rows), `SQLite table ${name}`).not.toContain(marker);
     }
   });
 

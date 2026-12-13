@@ -1,6 +1,6 @@
 // Antigravity CLI (`agy`) seat resume — honest conversation-ID continuation via `agy --resume <id>`.
 // Missing conversations return `retry_fresh` (never a silent fresh fallback); auth/trust prompts
-// return `attention_required` with redacted pane evidence.
+// return `attention_required` with fixed guidance and a response-only pane quote.
 
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -11,8 +11,7 @@ import type { AgySeatResume } from "../domain/seat-resume-ports.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
-import { redactPaneText } from "../domain/launch-failure-report.js";
-import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
+import { paneTailQuote } from "../domain/launch-failure-report.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
@@ -226,7 +225,8 @@ export class AgyResumeAdapter implements AgySeatResume {
           ok: false,
           code: "attention_required",
           message: `Antigravity resume blocked (${attention.code}): ${attention.reason}`,
-          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, tmuxSessionName)),
+          evidence: attention.reason,
+          paneTail: paneTailQuote(paneContent),
         };
       }
       if (!atShell && isAgyPaneReady(paneContent)) {
@@ -237,7 +237,8 @@ export class AgyResumeAdapter implements AgySeatResume {
           ok: false,
           code: "attention_required",
           message: "Antigravity resume failed: process exited back to shell",
-          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, tmuxSessionName)),
+          evidence: "Antigravity CLI exited back to shell; inspect the seat pane before retrying.",
+          paneTail: paneTailQuote(paneContent),
         };
       }
       if (attempt < attempts - 1) await sleepFn(pollMs);

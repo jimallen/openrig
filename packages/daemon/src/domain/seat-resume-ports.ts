@@ -11,7 +11,7 @@ import type { SessionName } from "./session-name.js";
  *  inconclusive observation must preserve the launch, and attention is not proof of native identity or successful continuity. */
 export type ResumeResult =
   | { ok: true; appliedLaunch?: AppliedLaunchObservation; launchedProcess?: ClaudeLaunchedProcess; warnings?: string[] }
-  | { ok: false; code: "attention_required"; message: string; evidence?: string }
+  | { ok: false; code: "attention_required"; message: string; evidence?: string; paneTail?: string }
   | { ok: false; code: string; message: string };
 
 /** The seat's persisted resolved launch posture (OPR.0.4.8.3 Seam B). */

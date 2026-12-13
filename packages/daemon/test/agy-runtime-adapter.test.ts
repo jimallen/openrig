@@ -1566,7 +1566,7 @@ describe("AgyRuntimeAdapter", () => {
     if (!result.ok) expect(result.error).toContain("check=process_unobserved");
   });
 
-  it("surfaces login_required attention_required with redacted joinedPaneEvidence", async () => {
+  it("surfaces login_required with fixed durable guidance and a response-only pane quote", async () => {
     const memFs = makeMemFs();
     const tmux = makeTmux({
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -1588,7 +1588,8 @@ describe("AgyRuntimeAdapter", () => {
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
       expect(result.error).toContain("login_required");
-      expect(result.evidence).toContain("Google OAuth");
+      expect(result.evidence).toBe(classifyAgyPaneAttention("Select your login method:")?.reason);
+      expect(result.paneTail).toContain("Google OAuth");
     }
   });
 
