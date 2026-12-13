@@ -29,4 +29,4 @@ export function makeNodeAuthProbe(run: typeof nodeAuthStatusCommand = nodeAuthSt
   };
 }
 
-export const nodeAuthProbe = makeNodeAuthProbe();
+export const nodeAuthProbe: AuthProbe = makeNodeAuthProbe();
