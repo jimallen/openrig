@@ -11,6 +11,16 @@ its path-only topology/work trace.
 post-compaction on both runtimes, threshold-triggered on Claude, on-demand on both, configurable
 off, and never runs at fresh session start.
 
+**Managed files and runtime requirements:** OpenRig-managed copies of this plugin,
+including `skills/refocusing/scripts/trace-to-root.py` and
+`skills/openrig-operating-model/scripts/compose.py`, are OpenRig product files.
+They are outside a project's cleanup of its own Python code; request changes from
+OpenRig rather than editing a managed copy. Their presence remains a runtime
+dependency: the refocus hook needs Python 3 (using `PYTHON` when set, otherwise
+`python3`), and the operating-model compose step needs Python 3 and PyYAML to
+parse YAML frontmatter. Without the interpreter the hook reports a trace gap;
+without PyYAML the composer reports a frontmatter parsing gap.
+
 **Guard:** `hooks/scripts/rig-body-guard.cjs` is a `PreToolUse` hook on Claude Code's `Bash` tool, active where this plugin is installed (the daemon delivers it to managed Claude seats separately, OF-250) (and, through `pi/rig-body-guard.cjs`, the Pi `tool_call`
 extension the OpenRig pi-runner loads for every Pi seat). It refuses, before the shell runs it, a `rig send` / `rig queue ...` command whose text holds a command
 substitution (backticks or `$(...)`) in double quotes, unquoted, or in an unquoted here-document, and tells the model to use `--file - <<'EOF'`.
