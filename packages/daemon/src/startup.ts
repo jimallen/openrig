@@ -31,6 +31,7 @@ import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js"
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "./adapters/node-slack-state-files.js";
 import { createNodeSlackSocketPort } from "./adapters/node-slack-socket.js";
+import { nodeSlackSocketTime } from "./adapters/node-slack-socket-time.js";
 import { SqliteSeatHistoryFacts } from "./adapters/sqlite-seat-history-facts.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
@@ -3829,6 +3830,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       env: process.env,
       transport: slackHttpTransport,
       socket: slackSocketPort,
+      socketTime: nodeSlackSocketTime,
       resolveHumanReply: makeHumanReplyResolver(queueRepoInstance, deps.missionControlWriteContract),
       log: (m) => console.log(`[gateway] ${m}`),
     }),

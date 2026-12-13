@@ -8,16 +8,18 @@ import { buildSlackGatewayWire as wireWith, type SlackWireOpts } from "../../src
 import { SqliteThreadSeatMappings } from "../../src/adapters/sqlite-thread-seat-mappings.js";
 import { sqliteDbForQueueRepo } from "../../src/adapters/sqlite-queue-ports.js";
 import { createNodeSlackSocketPort } from "../../src/adapters/node-slack-socket.js";
+import { nodeSlackSocketTime } from "../../src/adapters/node-slack-socket-time.js";
 import type { WsLike } from "../../src/domain/gateway/slack/socket-inbound.js";
 
 type TestDeliveryOpts = Omit<SubsystemSlackDeliveryOpts, "readLocalImage"> & Partial<Pick<SubsystemSlackDeliveryOpts, "readLocalImage">>;
 const readLocalImage = (ref: string) => defaultReadLocalImage(ref, NO_PROTECTED_PATHS);
 export const subsystemSlackDeliver = (opts: TestDeliveryOpts) => deliverWith({ readLocalImage, ...opts });
-type TestWireOpts = Omit<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket"> & Partial<Pick<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket">> & { wsFactory?: (url: string) => WsLike };
+type TestWireOpts = Omit<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime"> & Partial<Pick<SlackWireOpts, "slackFiles" | "readLocalImage" | "inboundFiles" | "threadSeatMappings" | "socket" | "socketTime">> & { wsFactory?: (url: string) => WsLike };
 export const buildSlackGatewayWire = (opts: TestWireOpts) => {
   const { wsFactory, socket, ...rest } = opts;
   const nodeSocket = createNodeSlackSocketPort();
   return wireWith({ slackFiles: nodeSlackConfigFiles, readLocalImage, inboundFiles: nodeSlackInboundFiles, threadSeatMappings: new SqliteThreadSeatMappings(sqliteDbForQueueRepo(opts.queueRepo)), ...rest,
+    socketTime: rest.socketTime ?? nodeSlackSocketTime,
     socket: socket ?? (wsFactory ? { ...nodeSocket, open: wsFactory } : nodeSocket) });
 };
 export { makeHumanReplyResolver } from "../../src/domain/gateway/slack/slack-subsystem.js";

@@ -42,6 +42,7 @@ describe("Socket Mode liveness", () => {
   let openGate: Promise<void> | null;
   let openFails: boolean;
   let openCalls: number;
+  let router: InboundRouter;
   const pingChannel: PingChannel = { subscribe: (fn) => { pings.add(fn); }, unsubscribe: (fn) => { pings.delete(fn); } };
   const ping = () => { for (const fn of pings) fn({ payload: Buffer.from("") }); };
 
@@ -55,7 +56,7 @@ describe("Socket Mode liveness", () => {
     openCalls = 0;
     const fsx = memFs();
     receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx);
-    const router = new InboundRouter({
+    router = new InboundRouter({
       queue: { createQitem: () => { landed += 1; return Promise.resolve(mintQitemId("qitem-x")); } },
       seen: new SeenStore("/s/seen.jsonl", fsx),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx),
@@ -90,6 +91,49 @@ describe("Socket Mode liveness", () => {
     return sockets[n - 1]!;
   }
   const replacements = () => receipts.readAll().filter((r) => r.status === "replace-requested");
+
+  it("uses one injected clock and scheduler for socket liveness", async () => {
+    handle!.stop();
+    sockets = [];
+    let now = 1_600_000_000_000; // far from Vitest's wall clock
+    const repeat = vi.fn((run: () => void, ms: number) => {
+      const timer = setInterval(run, ms);
+      return { cancel: () => clearInterval(timer), unref: () => timer.unref() };
+    });
+    const defer = vi.fn((run: () => void, ms: number) => {
+      const timer = setTimeout(run, ms);
+      return { cancel: () => clearTimeout(timer), unref: () => timer.unref() };
+    });
+    handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
+      transport: openFetch,
+      receipts,
+      wsFactory: () => {
+        const sent: string[] = [];
+        const ws: WsLike = { send: (d) => sent.push(d), close: () => { fake.closed = true; }, onopen: null, onmessage: null, onclose: null, onerror: null };
+        const fake: FakeWs = { sent, closed: false, ws };
+        sockets.push(fake);
+        return ws;
+      },
+      pingChannel,
+      time: { now: () => now, defer, repeat },
+    });
+    await openSocket(1);
+    ping();
+    expect(handle.status().lastServerPingAt).toBe(new Date(now).toISOString());
+    expect(repeat).toHaveBeenCalledWith(expect.any(Function), 5_000);
+    expect(defer).toHaveBeenCalledWith(expect.any(Function), 30_000);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(sockets, "timer callbacks alone do not age an unchanged injected clock").toHaveLength(1);
+    now += 40_000;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(replacements()).toEqual([expect.objectContaining({ reason: "no-server-pings" })]);
+    await openSocket(2);
+    ping();
+    now += 40_000;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(sockets, "the reconnect limit uses the same injected clock").toHaveLength(2);
+    expect(handle.status().autoReconnectSuppressedUntil).toBe(new Date(1_600_000_040_000 + 5 * 60_000).toISOString());
+  });
 
   it("replaces a connection whose server pings stop, opening the new one before closing the old", async () => {
     const first = await openSocket(1);

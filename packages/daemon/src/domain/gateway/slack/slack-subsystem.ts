@@ -33,7 +33,7 @@ import { ThreadSeatMap, formatPostedStamp } from "./thread-seat-map.js";
 import type { ThreadSeatMappings } from "./thread-seat-mappings.js";
 import { makeThreadRouteResolver } from "./thread-routing.js";
 import { resolveOutboundChannel, unsupportedChannelMapFields } from "./channel-map.js";
-import { startSocketInbound, type SocketInboundHandle, type SlackSocketPort } from "./socket-inbound.js";
+import { startSocketInbound, type SocketInboundHandle, type SlackSocketPort, type SocketInboundTimePort } from "./socket-inbound.js";
 import { loadHumanRegistry, resolveSlackHandle, type HumanRegistryFiles } from "../human-registry.js";
 import { hasLiveHumanGate, isBlockerLive, type QueueRepository } from "../../queue-repository.js";
 import { formatReplyToChoice, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "../../reply-to-choice.js";
@@ -76,6 +76,8 @@ export interface SlackWireOpts {
   transport: SlackTransport;
   /** Socket Mode I/O is supplied by the composition root. */
   socket: SlackSocketPort;
+  /** Socket Mode clock and timers are supplied by the composition root. */
+  socketTime: SocketInboundTimePort;
   /** Injectable seams (tests): sweep cadence, registry surface. */
   outboundIntervalMs?: number;
   inboundRetryIntervalMs?: number;
@@ -771,6 +773,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       inboundHandle = startSocketInbound(app, router, {
         transport: opts.transport,
         socket: opts.socket,
+        time: opts.socketTime,
         retryIntervalMs: opts.inboundRetryIntervalMs,
         inboundMaxConnects: opts.inboundMaxConnects,
         receipts,

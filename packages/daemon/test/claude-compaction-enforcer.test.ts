@@ -665,6 +665,29 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(send).toHaveBeenCalledTimes(6);
   });
 
+  it("uses the injected clock to start and expire the post-restore cooldown", async () => {
+    const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
+    const { transport } = makeSessionTransport();
+    let clock = 1_600_000_000_000; // deliberately far from the wall clock
+    const enforcer = new ClaudeCompactionEnforcer(settings, transport, {
+      dedupWindowMs: 0,
+      postCompactRestoreCooldownMs: 60_000,
+      now: () => clock,
+    });
+    const tick = (usedPercentage: number) => enforcer.maybeAutoCompact({
+      sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage,
+      transcriptPath: "/tmp/claude.jsonl",
+    });
+    expect(await tick(95)).toEqual({ triggered: true }); // preparation
+    expect(await tick(95)).toEqual({ triggered: true }); // compact
+    expect(await tick(20)).toEqual({ triggered: true }); // boundary
+    expect(await tick(20)).toEqual({ triggered: true }); // restore
+    expect(await tick(20)).toEqual({ triggered: true }); // compliance
+    expect(await tick(95)).toEqual({ triggered: false, reason: "post_restore_cooldown" });
+    clock += 60_000;
+    expect(await tick(95)).toEqual({ triggered: true });
+  });
+
   it("runtime filter: only claude-code triggers (codex sessions return runtime_filter without invoking send)", async () => {
     const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
     const { transport, send } = makeSessionTransport();
@@ -1128,6 +1151,16 @@ describe("ClaudeCompactionEnforcer", () => {
   describe("triggerManualCompact (manual trigger)", () => {
     const SEAT = "claude-seat@rig";
     const HOME = "/tmp/openrig-test-home";
+
+    it("stamps manual progress from the injected clock", async () => {
+      const { transport } = makeSessionTransport();
+      const now = 1_600_000_000_000;
+      const enforcer = new ClaudeCompactionEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, {
+        now: () => now,
+      });
+      await enforcer.triggerManualCompact({ sessionName: SEAT, runtime: "codex", usedPercentage: 20 });
+      expect(enforcer.getManualCompactionState(SEAT)?.updatedAt).toBe(now);
+    });
 
     it("guided sequence for one seat: below-threshold trigger sends prep → /compact (trust-bridge), then the EXISTING poll drains restore→audit (no second path)", async () => {
       const settings = makeSettingsStore(POLICY_ENABLED_AT_80);

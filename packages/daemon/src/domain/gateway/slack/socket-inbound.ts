@@ -40,11 +40,25 @@ export interface SlackSocketPort {
   pings: PingChannel;
 }
 
+/** One source of wall time and scheduled callbacks for a Socket Mode loop. */
+export interface SocketInboundTimer {
+  cancel(): void;
+  unref(): void;
+}
+
+export interface SocketInboundTimePort {
+  now(): number;
+  defer(run: () => void, ms: number): SocketInboundTimer;
+  repeat(run: () => void, ms: number): SocketInboundTimer;
+}
+
 export interface SocketInboundDeps {
   /** HTTP to Slack (o9o.183: required; the domain holds no default; production wires src/adapters/slack-http-transport.ts). */
   transport: SlackTransport;
   /** Socket Mode I/O is supplied at the composition root. */
   socket: SlackSocketPort;
+  /** Clock and timers share one source, supplied at the composition root. */
+  time: SocketInboundTimePort;
   /** Test seam: run N reconnect cycles then stop (default: forever, until stop()). */
   inboundMaxConnects?: number | undefined;
   /** Dead-letter retry cadence WHILE the socket stays connected (default 5min). */
@@ -124,6 +138,7 @@ const JUST_CLOSED_MS = 10_000;
 
 /** Start the Socket Mode loop (the shipped runner's exact shape, service-ified with a stop()). */
 export function startSocketInbound(appToken: string, router: InboundRouter, deps: SocketInboundDeps): SocketInboundHandle {
+  const time = deps.time;
   const log = deps.log ?? (() => {});
   const retryIntervalMs = deps.retryIntervalMs ?? 5 * 60 * 1000;
   const openTimeoutMs = deps.openTimeoutMs ?? 30_000;
@@ -149,15 +164,14 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
    *  posts had registered when it arrived: an echo can arrive before the post's ts is
    *  registered, and it counts only for that connection. */
   const recentEvents = new Map<string, { at: number; conn: Conn; seq: number }>();
-  let pendingTimer: ReturnType<typeof setTimeout> | undefined;
-  let openTimer: ReturnType<typeof setTimeout> | undefined;
-  let retryTimer: ReturnType<typeof setInterval> | undefined;
+  let pendingTimer: SocketInboundTimer | undefined;
+  let openTimer: SocketInboundTimer | undefined;
+  let retryTimer: SocketInboundTimer | undefined;
   let finish: () => void = () => {};
   const status: SocketInboundStatus = { generation: 0, reconnects: 0, state: "disconnected", delivery: "unknown" };
-  const stamp = () => new Date().toISOString();
-  const unref = (t: unknown) => {
-    if (typeof (t as { unref?: () => void }).unref === "function") (t as { unref: () => void }).unref();
-  };
+  const stamp = () => new Date(time.now()).toISOString();
+  const cancelTimer = (timer: SocketInboundTimer | undefined): void => { timer?.cancel(); };
+  const unref = (timer: SocketInboundTimer): void => { timer.unref(); };
   /** While a replacement is opening, the old connection may still be up: status follows it. */
   const oldStillOpen = (): boolean => replacing && !!current && !current.closed;
   /** A post of ours came back on `conn`. On the current connection it is delivering, and misses
@@ -196,7 +210,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   // be the draining one's. A later undici that names the socket credits only that one.
   const onPing = (message: unknown): void => {
     const target = (message as { websocket?: unknown } | null)?.websocket;
-    const now = Date.now();
+    const now = time.now();
     const open = [...conns].filter((conn) => !conn.closed && conn.opened);
     for (const conn of open) {
       if (target !== undefined ? target !== conn.ws : open.length !== 1) continue;
@@ -220,7 +234,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
    *  open connection, so the old one keeps handling until it closes. */
   const replace = (reason: string, slackRequested = false): void => {
     if (stopped || disabledBySlack || replacing || !current) return;
-    const now = Date.now();
+    const now = time.now();
     if (!slackRequested && lastAutoReplaceAt && now - lastAutoReplaceAt < minAutoReplaceIntervalMs) {
       const until = new Date(lastAutoReplaceAt + minAutoReplaceIntervalMs).toISOString();
       if (status.autoReconnectSuppressedUntil !== until) log(`automatic reconnect (${reason}) held back until ${until}: at most one per ${minAutoReplaceIntervalMs / 60_000} min`);
@@ -239,10 +253,10 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     connectRef?.(); // the timer-safe entry: a throwing socket factory is logged and retried, never an unhandled rejection
   };
 
-  const livenessTimer = setInterval(() => {
+  const livenessTimer = time.repeat(() => {
     const conn = current;
     if (stopped || disabledBySlack || !conn || conn.closed || !conn.opened || conn.retired) return;
-    const now = Date.now();
+    const now = time.now();
     if (conn.pingArmed && now - conn.lastPingAt > serverPingTimeoutMs) {
       status.delivery = "no-server-pings";
       replace("no-server-pings");
@@ -263,7 +277,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     conn.ws.onopen = conn.ws.onmessage = conn.ws.onclose = conn.ws.onerror = null;
     conn.closed = true;
     conns.delete(conn);
-    lastClosedByUsAt = Date.now();
+    lastClosedByUsAt = time.now();
     try {
       conn.ws.close();
     } catch {
@@ -273,7 +287,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
 
   const done = new Promise<void>((resolveDone) => {
     const resolve = (): void => {
-      clearInterval(livenessTimer);
+      cancelTimer(livenessTimer);
       pingChannel.unsubscribe(onPing);
       resolveDone();
     };
@@ -285,7 +299,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         log(`connect threw: ${error instanceof Error ? error.message : String(error)}; reconnect in ${backoff}ms`);
         if (stopped || disabledBySlack) return resolve();
         if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
-        pendingTimer = setTimeout(connectFromTimer, backoff);
+        pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       });
     };
@@ -307,7 +321,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         }
         receipt({ generation: connects, status: "connect-failed", reason: "connection-open-failed" });
         if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) return resolve();
-        pendingTimer = setTimeout(connectFromTimer, backoff);
+        pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
         return;
       }
@@ -320,7 +334,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       // answered fires nothing at all. Either way the loop would stay "connecting" forever.
       // So a failure or timeout before onopen detaches the socket and schedules the retry here.
       const abandon = (reason: "socket-open-error" | "socket-open-timeout"): void => {
-        clearTimeout(openTimer);
+        cancelTimer(openTimer);
         openTimer = undefined;
         if (stopped) return;
         closeConn(conn);
@@ -331,13 +345,13 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         }
         receipt({ generation: conn.generation, status: "connect-failed", reason });
         if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) return resolve();
-        pendingTimer = setTimeout(connectFromTimer, backoff);
+        pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       };
-      openTimer = setTimeout(() => abandon("socket-open-timeout"), openTimeoutMs);
+      openTimer = time.defer(() => abandon("socket-open-timeout"), openTimeoutMs);
       ws.onopen = () => {
         conn.opened = true;
-        clearTimeout(openTimer);
+        cancelTimer(openTimer);
         openTimer = undefined;
         if (stopped) return;
         if (disabledBySlack) return closeConn(conn); // opened after Slack disabled Socket Mode
@@ -357,15 +371,15 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         // asked to refresh stays open so it drains what it is handed, until Slack closes it.
         if (previous && previous !== conn && previous.retired && !previous.closed) {
           if (previous.retiredFor === "refresh_requested" || previous.retiredFor === "warning") {
-            const drain = setTimeout(() => { if (!previous.closed) closeConn(previous); }, REFRESH_DRAIN_MS);
+            const drain = time.defer(() => { if (!previous.closed) closeConn(previous); }, REFRESH_DRAIN_MS);
             unref(drain);
           } else closeConn(previous);
         }
         retryDeadLetters(); // drain on connect (cold-init)…
         // …AND periodically WHILE connected (B1: recovery after a queue outage
         // must not wait for the next Slack reconnect). Cleared on close.
-        if (retryTimer) clearInterval(retryTimer);
-        retryTimer = setInterval(retryDeadLetters, retryIntervalMs);
+        if (retryTimer) cancelTimer(retryTimer);
+        retryTimer = time.repeat(retryDeadLetters, retryIntervalMs);
         unref(retryTimer);
       };
       ws.onmessage = (m) => {
@@ -388,7 +402,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           status.numConnections = helloCount;
           status.otherConnections = Math.max(0, helloCount - ours);
           status.otherConnectionsMayBeOurs = status.otherConnections > 0 &&
-            (conn.generation === 1 || Date.now() - lastClosedByUsAt <= JUST_CLOSED_MS);
+            (conn.generation === 1 || time.now() - lastClosedByUsAt <= JUST_CLOSED_MS);
           if (status.otherConnections > 0) {
             log(`Slack reports ${helloCount} open connections for this app, ${ours} of them ours; ${status.otherConnectionsMayBeOurs
               ? "the rest may be a connection of ours closed moments ago, or another consumer"
@@ -401,15 +415,15 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
             status.delivery = "socket-mode-disabled";
             log("Slack disabled Socket Mode for this app (link_disabled); not reconnecting");
             // Abandon a retry or a replacement already in flight: the timers and sockets this loop owns.
-            if (pendingTimer) clearTimeout(pendingTimer);
-            if (openTimer) clearTimeout(openTimer);
+            if (pendingTimer) cancelTimer(pendingTimer);
+            if (openTimer) cancelTimer(openTimer);
             for (const other of [...conns]) if (!other.opened) closeConn(other);
           } else if (conn === current && (env.reason === "warning" || env.reason === "refresh_requested")) {
             replace(env.reason, true);
           }
         }
         if (ev?.ts) {
-          const now = Date.now();
+          const now = time.now();
           recentEvents.set(ev.ts, { at: now, conn, seq: registrations });
           for (const [ts, seen] of recentEvents) if (now - seen.at > 5 * 60_000) recentEvents.delete(ts);
           const post = expected.get(ev.ts);
@@ -463,21 +477,21 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         // A retired connection's close is the expected end of a replacement: nothing to reconnect.
         // If its replacement has not opened yet, no socket is up, and status must say so.
         if (conn.retired && conn === current) {
-          if (retryTimer) clearInterval(retryTimer);
+          if (retryTimer) cancelTimer(retryTimer);
           status.state = "disconnected";
           status.disconnectedAt = stamp();
         }
         if (conn.retired || conn !== current) return;
-        clearTimeout(openTimer);
+        cancelTimer(openTimer);
         openTimer = undefined;
-        if (retryTimer) clearInterval(retryTimer);
+        if (retryTimer) cancelTimer(retryTimer);
         status.state = stopped ? "stopped" : "disconnected";
         status.disconnectedAt = stamp();
         if (stopped) return resolve();
         if (disabledBySlack) return resolve();
         log(`socket closed; reconnect in ${backoff}ms`);
         if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
-        pendingTimer = setTimeout(connectFromTimer, backoff);
+        pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       };
       ws.onerror = () => {
@@ -498,12 +512,12 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     stop: () => {
       stopped = true;
       deps.recovery?.stop();
-      if (retryTimer) clearInterval(retryTimer);
-      clearInterval(livenessTimer);
+      if (retryTimer) cancelTimer(retryTimer);
+      cancelTimer(livenessTimer);
       pingChannel.unsubscribe(onPing);
       status.state = "stopped";
-      if (pendingTimer) clearTimeout(pendingTimer);
-      if (openTimer) clearTimeout(openTimer);
+      if (pendingTimer) cancelTimer(pendingTimer);
+      if (openTimer) cancelTimer(openTimer);
       for (const conn of [...conns]) {
         try { conn.ws.close(); } catch { /* best-effort */ }
       }
@@ -516,7 +530,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       // The echo beat the registration: it counts for the connection that received it, and
       // forgives only posts registered before it arrived, not ones registered since.
       if (early) return echoed(early.conn, early.seq);
-      expected.set(messageTs, { at: Date.now(), seq: ++registrations });
+      expected.set(messageTs, { at: time.now(), seq: ++registrations });
     },
   };
 }

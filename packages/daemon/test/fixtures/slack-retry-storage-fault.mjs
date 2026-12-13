@@ -12,6 +12,7 @@ const [phase, home, sourceRoot] = process.argv.slice(2);
 const moduleRoot = sourceRoot ? join(sourceRoot, "packages/daemon/src") : fileURLToPath(new URL("../../dist/", import.meta.url));
 const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot ? ".ts" : ".js"))));
 const { startSocketInbound } = await load("domain/gateway/slack/socket-inbound");
+const { nodeSlackSocketTime } = await load("adapters/node-slack-socket-time");
 const { InboundRouter } = await load("domain/gateway/slack/inbound");
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore, DeadLetterStore, InboundReceiptStore } = await load("domain/gateway/slack/state-store");
@@ -65,6 +66,7 @@ let handle;
 try {
   handle = startSocketInbound("synthetic-app-token", router, {
     socket,
+    time: nodeSlackSocketTime,
     retryIntervalMs: 30,
     receipts: new InboundReceiptStore(join(home, "receipts.jsonl"), nodeStateFs),
     transport: (_url, init) => fetch(`http://127.0.0.1:${server.address().port}`, init),

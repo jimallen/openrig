@@ -653,7 +653,7 @@ export class ClaudeCompactionEnforcer {
     this.persist(input.sessionName);
     this.postCompactRestoreCooldownUntil.set(
       input.sessionName,
-      Date.now() + this.postCompactRestoreCooldownMs,
+      this.now() + this.postCompactRestoreCooldownMs,
     );
     this.triggeredAboveThreshold.delete(input.sessionName);
     // OPR.0.4.3.14 — terminal manual-trigger stage (no-op for auto seats).
@@ -1227,7 +1227,7 @@ export class ClaudeCompactionEnforcer {
   }
 
   private setManualStage(sessionName: string, stage: ManualCompactionStage, reason?: string, operatorInitiated?: boolean): void {
-    this.manualCompactionState.set(sessionName, { stage, reason, updatedAt: Date.now(), operatorInitiated });
+    this.manualCompactionState.set(sessionName, { stage, reason, updatedAt: this.now(), operatorInitiated });
     this.persist(sessionName);
   }
 
