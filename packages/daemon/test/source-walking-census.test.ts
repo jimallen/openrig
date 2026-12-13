@@ -135,6 +135,9 @@ describe("the detector leaves alone what is out of scope (workspaces-ar431)", ()
 import { thing } from "../src/domain/thing.js";
 vi.mock("../src/adapters/tmux.js");
 it("x", async () => { await import("../src/startup.js"); readFileSync(new URL("../src/routes/bundles.ts", import.meta.url), "utf8"); thing(); });`).walks).toBe(false);
+    // A module specifier names a module, not a tree: a binding initialised by import() does not carry src into a listing.
+    expect(verdict(`import fs from "node:fs";
+it("x", async () => { const mod = await import("../src/startup.js"); fs.readdirSync(mod.dataDir); });`).walks).toBe(false);
   });
 
   it("listing a temp directory while the file also names src elsewhere", () => {
