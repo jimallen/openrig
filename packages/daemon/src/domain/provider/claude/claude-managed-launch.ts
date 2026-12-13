@@ -1,5 +1,5 @@
 import type { CliProbe } from "../../cli-probe.js";
-import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/seat-credential.js";
+import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/ports.js";
 import path from "node:path";
 import { publicSeatEnvironment, seatGitHookOverride } from "../../seat-launch-environment.js";
 import { NON_INTERACTIVE_GIT_EDITOR, SEAT_GIT_EDITOR_KEYS } from "../../seat/ports.js";
