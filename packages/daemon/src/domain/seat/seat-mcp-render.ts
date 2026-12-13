@@ -18,7 +18,7 @@ import {
   type PathJudgeIo,
   type SeatMcpSelection,
   type SeatMcpServer,
-} from "../provider/codex/codex-mcp-servers.js";
+} from "../provider/ports.js";
 
 export type VerifiedSeatMcpResult =
   | { readonly ok: true; readonly servers: readonly SeatMcpServer[] }

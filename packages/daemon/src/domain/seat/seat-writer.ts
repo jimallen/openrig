@@ -19,7 +19,7 @@ import type { NativePermissionSelection } from "../native-permission-selection.j
 import type { StoredNativePermissionSelection } from "../native-permission-store.js";
 import type { StoredSeatMcpServer } from "../seat-mcp-servers.js";
 import type { PiModelOverrides } from "../runner-vocabulary.js";
-import type { PiSkillOverride } from "../provider/pi/pi-skills.js";
+import type { PiSkillOverride } from "../provider/ports.js";
 import type { SkillsAfterLaunch } from "../seat-skill-drift.js";
 
 export type SeatWriteOutcome =
