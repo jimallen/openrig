@@ -2,8 +2,7 @@ import { setOff } from "./active-occupant.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode, settleRetiredTarget, type MessageHandOff, markableIdPart, type MessageObligations, type SeatDirectory, isNonSeatSender, replacementReturnFields } from "./seat-messaging/ports.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
-import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
-import { resolveExternal } from "./gateway/external-admission.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, resolveExternal, classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/ports.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
@@ -21,7 +20,6 @@ import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/ports.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
 import { parseReplyToChoice, formatReplyToChoice, describeReplyToFallback, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "./reply-to-choice.js";
-import { classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/destination-resolver.js";
 import type { SeatAttachmentQuery } from "./seat/ports.js";
 import {
   computeClosureRequiredAt,
@@ -46,7 +44,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
-import type { PolicyEvaluation } from "./policies/types.js";
+import type { PolicyEvaluation } from "./policies/ports.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -804,7 +802,7 @@ export class QueueRepository {
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration: ((sessionName: string) => string | null) | undefined;
   private readonly wakeRepo: QueueWakes;
-  private readonly proofFs: import("./proof/judgments.js").ProofReadFs | undefined;
+  private readonly proofFs: import("./proof/ports.js").ProofReadFs | undefined;
   /** Narrow wake reads for consumers on this repository's guarded connection. */
   readonly wakeReads: Pick<QueueWakes, "newestArmedQitemForRef">;
   /** The seat context's attachment answer (workspaces-egy6.14). */

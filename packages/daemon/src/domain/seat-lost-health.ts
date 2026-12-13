@@ -1,5 +1,4 @@
-import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health/health-projection.js";
-import type { HealthDetectorObservation, HealthObservationSource } from "./health/health-detectors.js";
+import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference, type HealthDetectorObservation, type HealthObservationSource } from "./health/ports.js";
 import type { ArchivedRigFacts } from "./archived-rig-facts.js";
 import { rigId } from "./rig-id.js";
 import { attachAgentActivity, type SeatInventory } from "./node-inventory.js";

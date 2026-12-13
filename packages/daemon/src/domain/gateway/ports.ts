@@ -13,3 +13,10 @@ export { listPendingHumanAlerts } from "./slack/queue-access.js";
 export { OUTBOUND_OP } from "./slack/outbound-driver.js";
 export { DEFAULT_CONFIG } from "./slack/config.js";
 export type { SlackConnectorFiles } from "./slack/config.js";
+
+// The domain root's (core's) imports of this context come through here too (workspaces-43k2.40; the kernel-core-boundary census
+// enforces it). Re-exports only; the code lives where it did. A type is here when it is in the signature of a name published here.
+export { classifyDestination, terminalTransportFor } from "./destination-resolver.js";
+export type { DestinationClass } from "./destination-resolver.js";
+export { resolveExternal } from "./external-admission.js";
+export type { OperatorDeliveryEngine } from "./operator-delivery-engine.js";

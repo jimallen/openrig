@@ -1,5 +1,5 @@
 import type { RehydrateSnapshotFacts } from "./rehydrate-snapshot-facts.js";
-import type { CeremonyEvidence } from "./health/ceremony-evidence.js";
+import type { CeremonyEvidence } from "./health/ports.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
 import type { NodeId } from "./node-id.js";

@@ -59,6 +59,10 @@ describe("kernel member and core context boundary census", () => {
     "topology",
     "hosts",
     "seat-identity",
+    "policies",
+    "gateway",
+    "proof",
+    "health",
   ])("keeps the %s core contract enforced", (context) => {
     expect(config.enforcedCoreContexts).toContain(context);
   });

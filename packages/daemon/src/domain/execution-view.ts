@@ -4,7 +4,7 @@ import { belongsToProject } from "./workspace/ports.js";
 import { inspectStoredWorkflowGraph, type WorkflowReconciliationFiles } from "./workflow/ports.js";
 import type { WorkflowSpecCache } from "./workflow/ports.js";
 import type { WorkflowInstances } from "./workflow/ports.js";
-import { createProofPolicyRead, readMissionReadiness, readProjectReadiness, type ProofReadFs } from "./proof/judgments.js";
+import { createProofPolicyRead, readMissionReadiness, readProjectReadiness, type ProofReadFs } from "./proof/ports.js";
 
 function proofFsFromExecutionFiles(files: ExecutionViewFiles): ProofReadFs {
   return {

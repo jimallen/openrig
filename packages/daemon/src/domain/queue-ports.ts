@@ -7,7 +7,7 @@ import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes, WaitingRecoveryOwner } from "./queue/ports.js";
 import type { SeatAttachmentQuery } from "./seat/ports.js";
 import type { WatchdogJobs } from "./watchdog-jobs.js";
-import type { ProofReadFs } from "./proof/judgments.js";
+import type { ProofReadFs } from "./proof/ports.js";
 import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 
 /**

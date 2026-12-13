@@ -3,12 +3,7 @@ import { instantOf, timeTextOf } from "./time-values.js";
 import { deliveryRetryDelay, isQueueWait } from "./watchdog-due.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
-import type { AfterHistoryRecorded, Policy, PolicyEvaluation, PolicyJob } from "./policies/types.js";
-import { makeArtifactPoolReadyPolicy } from "./policies/artifact-pool-ready.js";
-import { makeEdgeArtifactRequiredPolicy } from "./policies/edge-artifact-required.js";
-import { periodicReminderPolicy } from "./policies/periodic-reminder.js";
-import { makeContextUsageThresholdPolicy, transcriptByteSource } from "./policies/context-usage-threshold.js";
-import type { ArtifactPoolSource, WatchedFileMeter } from "./policies/policy-ports.js";
+import { type AfterHistoryRecorded, type Policy, type PolicyEvaluation, type PolicyJob, makeArtifactPoolReadyPolicy, makeEdgeArtifactRequiredPolicy, periodicReminderPolicy, makeContextUsageThresholdPolicy, transcriptByteSource, type ArtifactPoolSource, type WatchedFileMeter } from "./policies/ports.js";
 import {
   WatchdogJobsError,
   type WatchdogJob,
