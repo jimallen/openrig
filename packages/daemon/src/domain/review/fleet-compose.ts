@@ -297,25 +297,21 @@ async function readHostComposedRig(hostId: string, reg: HostRegistryLoadResult, 
   switch (res.kind) {
     case "rejected":
       if (res.reason === "permission-denied") {
-        return { status: { hostId, status: "auth-failed", error: res.displayDiagnostic, failedStep: "permission-gate" }, input: null };
+        return { status: { hostId, status: "auth-failed", error: res.diagnostic, failedStep: "permission-gate" }, input: null };
       }
-      return { status: { hostId, status: "unreachable", error: res.displayDiagnostic, failedStep: "remote-command-failed" }, input: null };
+      return { status: { hostId, status: "unreachable", error: res.diagnostic, failedStep: "remote-command-failed" }, input: null };
     case "timeout":
       return {
         status: {
           hostId,
           status: "unreachable",
-          error: res.phase === "body"
-            ? `fleet read budget exhausted: ${res.detail}`
-            : "fleet read budget exhausted before response headers",
+          error: res.diagnostic,
           failedStep: "remote-daemon-unreachable",
         },
         input: null,
       };
     case "unreachable":
-      return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-daemon-unreachable" }, input: null };
-    case "redirected":
-      return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-command-failed" }, input: null };
+      return { status: { hostId, status: "unreachable", error: res.diagnostic, failedStep: "remote-daemon-unreachable" }, input: null };
   }
 }
 

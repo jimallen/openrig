@@ -133,7 +133,8 @@ export class ReadThroughForwardPlan {
 
 export type ReadThroughPlanResult =
   | { kind: "ready"; plan: ReadThroughForwardPlan }
-  | { kind: "refused"; reason: "registry" | "unknown-host" | "unsupported-transport"; detail: string };
+  | { kind: "refused"; reason: "registry" | "unknown-host"; detail: string }
+  | { kind: "refused"; reason: "unsupported-transport" };
 
 /** Resolve the host and strip every host envelope before the HTTP adapter sends anything. */
 export function planForwardReadThrough(hostId: string, req: Pick<ReadThroughRequest, "path" | "query">, reg: HostRegistryLoadResult): ReadThroughPlanResult {
@@ -143,7 +144,7 @@ export function planForwardReadThrough(hostId: string, req: Pick<ReadThroughRequ
   const resolved = resolveHost(reg.registry, hostId);
   if (!resolved.ok) return { kind: "refused", reason: "unknown-host", detail: resolved.error };
   if (resolved.host.transport !== "http") {
-    return { kind: "refused", reason: "unsupported-transport", detail: `host '${hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)` };
+    return { kind: "refused", reason: "unsupported-transport" };
   }
 
   // Arch P2 leg 2: STRIP IS TOTAL — the forwarded request carries no host

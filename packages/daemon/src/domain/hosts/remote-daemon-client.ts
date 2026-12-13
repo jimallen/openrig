@@ -6,10 +6,9 @@ import type { HttpHostEntry } from "./hosts-registry-reader.js";
 /** An answer or refusal from a named remote-host capability. Protocol codes are translated at the edge. */
 export type RemoteHostAnswer =
   | { ok: true; payload: unknown }
-  | { ok: false; kind: "redirected"; detail: string; diagnostic: string }
-  | { ok: false; kind: "timeout"; phase: "request" | "body"; detail: string; diagnostic: string; remoteEvidence?: string }
-  | { ok: false; kind: "unreachable"; detail: string; diagnostic: string; remoteEvidence?: string; outcome?: "indeterminate"; tooLarge?: true }
-  | { ok: false; kind: "rejected"; reason: "permission-denied" | "not-found" | "conflict" | "bad-request" | "service-unavailable" | "remote-error" | "unexpected-response" | "message-not-found" | "seat-unresolved" | "seat-not-gated" | "target-replaced"; detail: string; remoteEvidence: string; diagnostic: string; displayDiagnostic: string };
+  | { ok: false; kind: "timeout"; diagnostic: string }
+  | { ok: false; kind: "unreachable"; reason?: "answer-too-large"; diagnostic: string }
+  | { ok: false; kind: "rejected"; reason: "redirect-refused" | "permission-denied" | "not-found" | "conflict" | "bad-request" | "service-unavailable" | "remote-error" | "unexpected-response" | "message-not-found" | "seat-unresolved" | "seat-not-gated" | "target-replaced"; diagnostic: string };
 
 /** A named reason to speak to another daemon. The adapter alone chooses paths, verbs, headers and redirect handling. */
 export type RemoteHostOperation =

@@ -22,7 +22,7 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 // controller — no trust in fetch internals).
 
 import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
-import { redactHostUrlInText, transportHostUrl } from "../domain/hosts/host-url-display.js";
+import { displayHostUrl, redactHostUrlInText, transportHostUrl } from "../domain/hosts/host-url-display.js";
 import type {
   RemoteDaemonClient, RemoteHostAnswer, RemoteHostOperation,
 } from "../domain/hosts/remote-daemon-client.js";
@@ -114,7 +114,7 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
   /** Translate a named host operation into one bounded HTTP exchange. */
   async exchange(host: HttpHostEntry, operation: RemoteHostOperation): Promise<RemoteHostAnswer> {
     const { path, request } = requestForOperation(operation);
-    return remoteHostAnswer(await remoteJsonRequest(host, path, { ...request, ...this.deps }), operation);
+    return remoteHostAnswer(await remoteJsonRequest(host, path, { ...request, ...this.deps }), host, operation);
   }
 
   requestJson(host: HttpHostEntry, path: string, request: RemoteJsonRequest): Promise<RemoteJsonResult> {
@@ -150,28 +150,37 @@ function requestForOperation(operation: RemoteHostOperation): { path: string; re
   }
 }
 
-/** Preserve the remote diagnostic text while keeping protocol codes out of domain decisions. */
-function remoteHostAnswer(result: RemoteJsonResult, operation: RemoteHostOperation): RemoteHostAnswer {
+/** Render the one caller-facing diagnostic here; the domain sees only named outcomes and opaque text. */
+function remoteHostAnswer(result: RemoteJsonResult, host: HttpHostEntry, operation: RemoteHostOperation): RemoteHostAnswer {
   if (result.ok) return { ok: true, payload: result.payload };
-  const remoteEvidence = result.status === undefined ? undefined : `HTTP ${result.status}`;
-  if (result.kind === "timeout") return {
-    ok: false, kind: "timeout", phase: result.phase ?? "request",
-    detail: result.phase === "body"
-      ? `response headers arrived (HTTP ${result.status}) but ${operation.kind === "launch-rig" ? "the error body" : "the body"} never completed`
-      : result.detail,
-    diagnostic: `timeout${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`,
-    ...(remoteEvidence ? { remoteEvidence } : {}),
-  };
-  if (result.kind === "network") return {
-    ok: false, kind: "unreachable", detail: result.detail,
-    diagnostic: `network${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`,
-    ...(remoteEvidence ? { remoteEvidence } : {}),
-    ...(result.outcome ? { outcome: result.outcome } : {}),
-    ...(result.tooLarge ? { tooLarge: true as const } : {}),
-  };
+  const launchUrl = operation.kind === "launch-rig" ? `${displayHostUrl(host.url).replace(/\/$/, "")}/api/up` : undefined;
+  if (result.kind === "timeout") {
+    const bodyStalled = result.phase === "body";
+    const bodyDetail = `response headers arrived (HTTP ${result.status}) but ${operation.kind === "launch-rig" ? "the error body" : "the body"} never completed`;
+    const diagnostic = operation.kind === "launch-rig"
+      ? `POST ${launchUrl} timed out after ${operation.deadlineMs}ms for host ${host.id}: ${bodyStalled ? bodyDetail : "the remote daemon never settled the request within the rig-up budget"}`
+      : operation.kind === "read-attention"
+        ? bodyStalled ? `read timed out: ${bodyDetail}` : `read timed out after ${operation.deadlineMs}ms`
+      : operation.kind === "read-composed-rig"
+        ? bodyStalled ? `fleet read budget exhausted: ${bodyDetail}` : "fleet read budget exhausted before response headers"
+      : operation.kind === "read-provider-status" || operation.kind === "read-provider-settings"
+        ? bodyStalled ? `read timed out: ${bodyDetail}` : `read timed out after ${operation.deadlineMs} ms`
+      : operation.kind === "refresh-provider-usage"
+        ? `no answer within ${operation.deadlineMs} ms; the host may still finish its read, and its next served reading will show it`
+      : `timeout${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`;
+    return { ok: false, kind: "timeout", diagnostic };
+  }
+  if (result.kind === "network") {
+    const diagnostic = operation.kind === "launch-rig"
+      ? `POST ${launchUrl} failed for host ${host.id}: ${result.detail}`
+      : operation.kind === "accept-far-message"
+        ? `network${result.status === undefined ? "" : ` ${result.status}`}: ${result.detail}`
+        : result.detail;
+    return { ok: false, kind: "unreachable", diagnostic, ...(result.tooLarge ? { reason: "answer-too-large" as const } : {}) };
+  }
   const code = result.status ?? 0;
   const refusesRedirects = operation.kind === "read-provider-status" || operation.kind === "read-provider-settings" || operation.kind === "refresh-provider-usage";
-  if (refusesRedirects && code >= 300 && code < 400) return { ok: false, kind: "redirected", detail: `redirected (HTTP ${code}); not followed`, diagnostic: `http ${code}: ${result.detail}` };
+  if (refusesRedirects && code >= 300 && code < 400) return { ok: false, kind: "rejected", reason: "redirect-refused", diagnostic: `redirected (HTTP ${code}); not followed` };
   const reason = operation.kind === "read-far-row" && code === 404 && result.detail === "message_not_found" ? "message-not-found"
     : operation.kind === "accept-far-message" && code === 404 && result.detail.startsWith("seat_unresolved:") ? "seat-unresolved"
     : operation.kind === "accept-far-message" && code === 409 && result.detail.startsWith("seat_not_gated:") ? "seat-not-gated"
@@ -182,8 +191,14 @@ function remoteHostAnswer(result: RemoteJsonResult, operation: RemoteHostOperati
     : code === 400 ? "bad-request"
     : code === 503 ? "service-unavailable"
     : code >= 400 && code < 600 ? "remote-error" : "unexpected-response";
-  return { ok: false, kind: "rejected", reason, detail: result.detail, remoteEvidence: `HTTP ${code}`,
-    diagnostic: `http ${code}: ${result.detail}`, displayDiagnostic: `HTTP ${code}${result.detail ? `: ${result.detail}` : ""}` };
+  const diagnostic = operation.kind === "launch-rig"
+    ? `remote up on host ${host.id} failed: HTTP ${code}${result.detail ? `: ${result.detail}` : ""}`
+    : operation.kind === "read-attention" || operation.kind === "read-composed-rig"
+      ? `HTTP ${code}${result.detail ? `: ${result.detail}` : ""}`
+      : operation.kind === "read-provider-status" || operation.kind === "read-provider-settings" || operation.kind === "refresh-provider-usage"
+        ? `HTTP ${code}`
+        : `http ${code}: ${result.detail}`;
+  return { ok: false, kind: "rejected", reason, diagnostic };
 }
 
 /** One bounded daemon→daemon JSON exchange. The single deadline covers

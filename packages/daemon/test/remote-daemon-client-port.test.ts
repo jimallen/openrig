@@ -51,6 +51,8 @@ describe("workspaces-o9o.161: the domain reaches another daemon only through its
       .split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
     expect(port).not.toMatch(/\b(?:method|path|headers|fetch|redirect|status|contentType|bodyText|body|url)\s*:/i);
     expect(port).not.toMatch(/\b(?:requestJson|requestRaw|RemoteJsonResult|RemoteRawResult)\b/);
+    expect(port).not.toMatch(/\b(?:phase|remoteEvidence|displayDiagnostic|tooLarge|outcome)\s*[?:]/);
+    expect(port).not.toMatch(/"(?:request|body|redirected)"/);
   });
   it("the scanner finds fetch, its type and the test seam, and skips comment lines (its own control)", () => {
     expect(httpInDomain({
@@ -67,7 +69,7 @@ describe("workspaces-o9o.161: the domain reaches another daemon only through its
   });
 
   it("remote up: the domain asks to launch a rig with its long-running deadline and maps a typed refusal, with no HTTP", async () => {
-    const remote = fakeRemote(() => ({ ok: false, kind: "rejected", reason: "permission-denied", detail: "outside_tailnet", remoteEvidence: "outside_tailnet", diagnostic: "HTTP 403: outside_tailnet", displayDiagnostic: "HTTP 403: outside_tailnet" }));
+    const remote = fakeRemote(() => ({ ok: false, kind: "rejected", reason: "permission-denied", diagnostic: "remote up on host vps-b failed: HTTP 403: outside_tailnet" }));
     const res = await remoteUpLeaf({ sourceRef: "specs/a.yaml" }, HOST, { remoteDaemons: remote.client });
     expect(res).toEqual({ ok: false, error: "[permission-gate] remote up on host vps-b failed: HTTP 403: outside_tailnet" });
     expect(remote.calls).toEqual([{ hostId: "vps-b", operation: { kind: "launch-rig", launch: { sourceRef: "specs/a.yaml" }, deadlineMs: 120_000 } }]);

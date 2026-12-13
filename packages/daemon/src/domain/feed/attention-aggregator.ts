@@ -82,27 +82,25 @@ async function readHostAttention(hostId: string, reg: HostRegistryLoadResult, de
   switch (res.kind) {
     case "rejected":
       if (res.reason === "permission-denied") {
-        return { status: { hostId, status: "auth-failed", error: res.displayDiagnostic, failedStep: "permission-gate" }, items: [] };
+        return { status: { hostId, status: "auth-failed", error: res.diagnostic, failedStep: "permission-gate" }, items: [] };
       }
       // A remote 4xx/5xx on the read: the feed cannot show that host's
       // items — the closest closed-enum truth is unreachable, with the
       // remote's own status/text as the honest detail and the shipped
       // FailedStep vocabulary riding as the additive detail field.
-      return { status: { hostId, status: "unreachable", error: res.displayDiagnostic, failedStep: "remote-command-failed" }, items: [] };
+      return { status: { hostId, status: "unreachable", error: res.diagnostic, failedStep: "remote-command-failed" }, items: [] };
     case "timeout":
       return {
         status: {
           hostId,
           status: "unreachable",
-          error: res.phase === "body" ? `read timed out: ${res.detail}` : `read timed out after ${deps.timeoutMs ?? ATTENTION_READ_TIMEOUT_MS}ms`,
+          error: res.diagnostic,
           failedStep: "remote-daemon-unreachable",
         },
         items: [],
       };
     case "unreachable":
-      return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-daemon-unreachable" }, items: [] };
-    case "redirected":
-      return { status: { hostId, status: "unreachable", error: res.detail, failedStep: "remote-command-failed" }, items: [] };
+      return { status: { hostId, status: "unreachable", error: res.diagnostic, failedStep: "remote-daemon-unreachable" }, items: [] };
   }
 }
 

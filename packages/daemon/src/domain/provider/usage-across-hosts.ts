@@ -377,24 +377,20 @@ async function exchange(host: HttpHostEntry,
   return res.ok ? { ...res, payload: boundAnswerDepth(res.payload) } : res;
 }
 /** A transport failure as a host status. */
-function transportFailure(hostId: string, res: Exclude<RemoteHostAnswer, { ok: true }>, timeoutMs: number): UsageHostStatus {
+function transportFailure(hostId: string, res: Exclude<RemoteHostAnswer, { ok: true }>): UsageHostStatus {
   const base = { hostId, usage: "unavailable" as const, readAt: null };
   switch (res.kind) {
     case "timeout":
       return {
         ...base,
         status: "unreachable",
-        error: res.phase === "body"
-          ? `read timed out: ${res.detail}`
-          : `read timed out after ${timeoutMs} ms`,
+        error: res.diagnostic,
         usageReason: "not read",
       };
     case "unreachable":
-      return { ...base, status: "unreachable", error: res.detail, usageReason: "not read" };
+      return { ...base, status: "unreachable", error: res.diagnostic, usageReason: "not read" };
     case "rejected":
-      return { ...base, status: "unreachable", error: res.remoteEvidence, usageReason: "not read" };
-    case "redirected":
-      return { ...base, status: "unreachable", error: res.detail, usageReason: "not read" };
+      return { ...base, status: "unreachable", error: res.diagnostic, usageReason: "not read" };
   }
 }
 
@@ -427,10 +423,10 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
   const ok = (usage: HostUsageCoverage, usageReason?: string): UsageHostStatus =>
     ({ hostId, status: "ok", usage, ...(usageReason ? { usageReason } : {}), readAt });
   if (!res.ok) {
-    if (res.kind === "redirected") return { status: ok("unavailable", res.detail), rows: [], seats: null };
-    if (res.kind === "unreachable" && res.tooLarge) return { status: ok("unavailable", res.detail), rows: [], seats: null };
+    if (res.kind === "rejected" && res.reason === "redirect-refused") return { status: ok("unavailable", res.diagnostic), rows: [], seats: null };
+    if (res.kind === "unreachable" && res.reason === "answer-too-large") return { status: ok("unavailable", res.diagnostic), rows: [], seats: null };
     if (res.kind === "rejected" && res.reason === "permission-denied") {
-      return { status: { hostId, status: "auth-failed", error: res.remoteEvidence, usage: "unavailable", usageReason: "not read", readAt: null }, rows: [], seats: null };
+      return { status: { hostId, status: "auth-failed", error: res.diagnostic, usage: "unavailable", usageReason: "not read", readAt: null }, rows: [], seats: null };
     }
     if (res.kind === "rejected" && res.reason === "not-found") {
       return { status: ok("older", "this host has no provider status route (its daemon predates it)"), rows: [], seats: null };
@@ -438,7 +434,7 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
     if (res.kind === "rejected" && res.reason === "service-unavailable") {
       return { status: ok("unavailable", "the provider service is unavailable on this host"), rows: [], seats: null };
     }
-    return { status: transportFailure(hostId, res, timeoutMs), rows: [], seats: null };
+    return { status: transportFailure(hostId, res), rows: [], seats: null };
   }
   const model = isRecord(res.payload) ? res.payload : {};
   if (Array.isArray(model["usage"])) {
@@ -453,7 +449,7 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
   }
   // No usage key: off, or a daemon that predates usage windows. The host's own settings tell which (the TUI's rule).
   const config = await get("read-provider-settings");
-  if (!config.ok && config.kind === "redirected") return { status: ok("unavailable", `this host served no usage windows, and its settings read was ${config.detail}`), rows: [], seats: null };
+  if (!config.ok && config.kind === "rejected" && config.reason === "redirect-refused") return { status: ok("unavailable", `this host served no usage windows, and its settings read was ${config.diagnostic}`), rows: [], seats: null };
   const entries = config.ok && isRecord(config.payload) && Array.isArray(config.payload["entries"])
     ? (config.payload["entries"] as unknown[]).filter(isRecord)
     : null;
@@ -553,9 +549,9 @@ export async function readUsageAcrossHosts(
 type LegResult = Omit<UsageRefreshLeg, "hostId" | "provider" | "coalesced"> & { coalesced?: boolean };
 
 /** Maps a host's answer to its refresh route into a leg. The host keeps its own reading on its own failure. */
-export function remoteRefreshLeg(res: RemoteHostAnswer, provider: ProviderKind, deadlineMs: number, at: string): LegResult {
-  if (!res.ok && res.kind === "redirected") return { at, outcome: "failed", reason: "redirected", detail: res.detail };
-  if (!res.ok && res.kind === "unreachable" && res.tooLarge) return { at, outcome: "failed", reason: "too_large", detail: res.detail };
+export function remoteRefreshLeg(res: RemoteHostAnswer, provider: ProviderKind, at: string): LegResult {
+  if (!res.ok && res.kind === "rejected" && res.reason === "redirect-refused") return { at, outcome: "failed", reason: "redirected", detail: res.diagnostic };
+  if (!res.ok && res.kind === "unreachable" && res.reason === "answer-too-large") return { at, outcome: "failed", reason: "too_large", detail: res.diagnostic };
   if (res.ok) {
     const refresh = isRecord(res.payload) && isRecord(res.payload["refresh"]) ? res.payload["refresh"] : null;
     if (!refresh || (refresh["outcome"] !== "ok" && refresh["outcome"] !== "failed")) {
@@ -572,16 +568,16 @@ export function remoteRefreshLeg(res: RemoteHostAnswer, provider: ProviderKind, 
   const failed = (reason: string, detail: string): LegResult => ({ at, outcome: "failed", reason, detail });
   switch (res.kind) {
     case "timeout":
-      return failed("timeout", `no answer within ${deadlineMs} ms; the host may still finish its read, and its next served reading will show it`);
+      return failed("timeout", res.diagnostic);
     case "unreachable":
-      return failed("unreachable", res.detail);
+      return failed("unreachable", res.diagnostic);
     case "rejected":
       if (res.reason === "conflict") return failed("usage_windows_off", "usage windows are off on this host");
       if (res.reason === "bad-request") return failed("not_available", `${provider} usage windows are not available on this host`);
       if (res.reason === "not-found") return failed("older", "this host has no usage refresh route (its daemon predates it)");
-      if (res.reason === "permission-denied") return failed("auth_failed", res.remoteEvidence);
+      if (res.reason === "permission-denied") return failed("auth_failed", res.diagnostic);
       if (res.reason === "service-unavailable") return failed("provider_service_unavailable", "the provider service is unavailable on this host");
-      return failed("http_error", res.remoteEvidence);
+      return failed("http_error", res.diagnostic);
   }
 }
 
@@ -642,7 +638,7 @@ export class UsageRefreshLegs {
       }
       const deadlineMs = this.deadlineFor(provider);
       const res = await exchange(host, { kind: "refresh-provider-usage", provider, deadlineMs }, deps);
-      return remoteRefreshLeg(res, provider, deadlineMs, now());
+      return remoteRefreshLeg(res, provider, now());
     });
   }
 }

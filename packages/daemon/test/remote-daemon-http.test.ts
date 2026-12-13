@@ -40,6 +40,25 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
 }
 
 describe("typed remote-host capabilities", () => {
+  it("returns one opaque diagnostic with typed failure reasons and no wire phase or duplicate text slots", async () => {
+    const refused = await new HttpRemoteDaemonClient({ fetchImpl: fetchStub(403, { error: "denied" }), protection: fakeCredentialProtection })
+      .exchange(HOST, { kind: "launch-rig", launch: { sourceRef: "r" }, deadlineMs: 1_000 });
+    expect(refused).toEqual({ ok: false, kind: "rejected", reason: "permission-denied",
+      diagnostic: "remote up on host vps-b failed: HTTP 403: denied" });
+
+    const neverSettling = ((_u: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+      })) as typeof fetch;
+    const timedOut = await new HttpRemoteDaemonClient({ fetchImpl: neverSettling, protection: fakeCredentialProtection })
+      .exchange(HOST, { kind: "read-attention", deadlineMs: 20 });
+    expect(timedOut).toEqual({ ok: false, kind: "timeout", diagnostic: "read timed out after 20ms" });
+
+    const unreachable = await new HttpRemoteDaemonClient({ fetchImpl: (() => Promise.reject(new Error("offline"))) as typeof fetch, protection: fakeCredentialProtection })
+      .exchange(HOST, { kind: "read-attention", deadlineMs: 1_000 });
+    expect(unreachable).toEqual({ ok: false, kind: "unreachable", diagnostic: "offline" });
+  });
+
   it("reads provider status without following a redirect or sending Authorization", async () => {
     const capture: { url?: string; init?: RequestInit | undefined } = {};
     let calls = 0;
@@ -53,7 +72,7 @@ describe("typed remote-host capabilities", () => {
       protection: fakeCredentialProtection,
     });
     const answer = await client.exchange(HOST, { kind: "read-provider-status", deadlineMs: 1_000 });
-    expect(answer).toMatchObject({ ok: false, kind: "redirected" });
+    expect(answer).toEqual({ ok: false, kind: "rejected", reason: "redirect-refused", diagnostic: "redirected (HTTP 302); not followed" });
     expect(calls).toBe(1);
     expect(capture.url).toBe("http://vps-b:7433/api/provider/status");
     expect(capture.init?.redirect).toBe("manual");

@@ -31,7 +31,9 @@ export function hostReadThrough(credentialFiles: CredentialFileReader, remoteDae
     const registryLoader = c.get("hostRegistryLoader");
     const reg = (registryLoader ?? (() => loadHostRegistry(credentialFiles, getDefaultOpenRigPath("hosts.yaml"))))();
     const planned = planForwardReadThrough(decision.hostId, { path: c.req.path, query: new URL(c.req.url).search }, reg);
-    if (planned.kind === "refused") return fail(planned.detail, planned.reason);
+    if (planned.kind === "refused") return fail(planned.reason === "unsupported-transport"
+      ? `host '${decision.hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)`
+      : planned.detail, planned.reason);
     if (!reg.ok) return fail(reg.error, "registry");
     const host = reg.registry.hosts.find((entry) => entry.id === planned.plan.hostId);
     if (!host || host.transport !== "http") return fail(`host '${decision.hostId}' is SSH-declared; the read-through requires an http-transport registry entry (url)`, "unsupported-transport");

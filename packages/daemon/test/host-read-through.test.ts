@@ -227,10 +227,14 @@ describe("hostReadThrough — registry validated BEFORE any dial (arch P2)", () 
   });
 
   it("ssh-transport host → structured unsupported-transport, zero forwards", async () => {
+    const registry = validateHostRegistry({ hosts: [{ id: "vm-ssh", transport: "ssh", target: "vm-ssh" }] }, "test.yaml");
+    expect(planForwardReadThrough("vm-ssh", { path: "/api/rigs/summary", query: "host=vm-ssh" }, registry))
+      .toEqual({ kind: "refused", reason: "unsupported-transport" });
     const { app, fetchCalls } = makeApp();
     const res = await app.request("/api/rigs/summary?host=vm-ssh");
     expect(res.status).toBe(502);
-    expect(await res.json()).toMatchObject({ error: "remote_read_failed", hostId: "vm-ssh", failureClass: "unsupported-transport" });
+    expect(await res.json()).toMatchObject({ error: "remote_read_failed", hostId: "vm-ssh", failureClass: "unsupported-transport",
+      detail: "host 'vm-ssh' is SSH-declared; the read-through requires an http-transport registry entry (url)" });
     expect(fetchCalls).toEqual([]);
   });
 });
