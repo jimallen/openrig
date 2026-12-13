@@ -265,3 +265,14 @@ also the quick way to clear stale lines after any change. After a committed rena
 file's lines at the new path, tagged `upstream`.
 In a fork clone it needs `--upstream <ref>` (without one it refuses, exit 2, and writes nothing); the test reads no git
 state.
+
+## Shared kernel and core context (DDD-001)
+
+The shared kernel is the explicit, value-only member set in `domain-contexts.json`. The remaining files directly under
+`packages/daemon/src/domain/` form the `core` bounded context; each child directory is a separate context. A context's
+published cross-context contract is its `ports.ts`. Architecture reviews apply DDD-001 to core imports as well as
+folder-to-folder imports, including type-only and dynamic forms. The compiler-resolved census
+`packages/daemon/test/kernel-core-boundary-census.test.ts` reports every core-to-context bypass for assessment; it does
+not treat unremediated findings as an accepted baseline. `enforcedCoreContexts` records the contexts whose core imports
+have been cleaned and are subject to the green per-context rule. A context is added only after its bypasses reach zero.
+The current list is intentionally empty under the coordinator's K2 split; it is not an edge-level exception list.
