@@ -18,7 +18,7 @@ import {
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict } from "./terminal/pane-binding-observation.js";
-import { identityOfVerdict, liveSessions, seatId, type Seat, type SeatId, type SeatIdentity } from "./seat/ports.js";
+import { identityOfVerdict, seatId, type SeatId, type SeatIdentity, type SeatReader } from "./seat/ports.js";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/codex/codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./provider/codex/codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
@@ -59,7 +59,7 @@ export interface NodeLaunchCommitResult {
 
 export interface NodeLauncherStorage {
   /** SEAT-INV-1: read the Seat aggregate snapshot before launching so live occupants and bindings are checked together. */
-  readSeat(id: SeatId): Seat | null;
+  readLaunchOccupancy(id: SeatId): ReturnType<SeatReader["launchOccupancy"]>;
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult;
   readLaunchedSession(rigId: RigId, nodeId: NodeId, sessionId: string): {
     readonly session: Session | undefined;
@@ -266,11 +266,11 @@ export class NodeLauncher {
     }
 
     // SEAT-INV-1: check the Seat aggregate's binding AND live occupant(s), not bare node.binding alone.
-    const seat = this.storage.readSeat(seatId(rigId, node.logicalId));
-    if ((seat !== null && seat.binding !== null) || (seat === null && node.binding !== null)) {
+    const seat = this.storage.readLaunchOccupancy(seatId(rigId, node.logicalId));
+    if ((seat !== null && seat.bound) || (seat === null && node.binding !== null)) {
       return { ok: false, code: "already_bound", message: `Node ${logicalId} is already bound` };
     }
-    if (seat !== null && liveSessions(seat).length > 0) {
+    if (seat !== null && seat.hasLiveSession) {
       return { ok: false, code: "already_bound", message: `Node ${logicalId} already has a live session` };
     }
 

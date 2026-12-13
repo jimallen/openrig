@@ -212,3 +212,83 @@ export function diffSeatIdentity(
     ({ field, retained: a ?? null, spec: b ?? null, changed: (a ?? null) !== (b ?? null) });
   return [row("agent_ref", retained.agentRef, spec.agentRef), row("profile", retained.profile, spec.profile)];
 }
+
+/** Facts read by the application service for a spec-application decision. */
+type ApplySeatSpecFacts =
+  | { kind: "identity-only" }
+  | { kind: "pi-env-only"; retained: string[] }
+  | { kind: "claude"; retained: RetainedClaudeFields }
+  | { kind: "pi"; retained: RetainedPiFields; unreadable: ReadonlySet<RetainedFieldName> };
+interface ApplySeatSpecDecision {
+  fields: RetainedFieldDiff[];
+  identity: IdentityFieldDiff[];
+  envAdded: string[];
+  envRemoved: string[];
+  retainedWrite: import("./seat-writer.js").DeclaredRetainedFields;
+}
+type ApplySeatSpecInput =
+  | { phase: "eligibility"; runtime: string | null | undefined }
+  | { phase: "decision"; member: RigSpecPodMember; retainedIdentity: { agentRef: string | null; profile: string | null }; facts: ApplySeatSpecFacts };
+type ApplySeatSpecEligibility = { ok: false } | { ok: true; claude: boolean; identityOnly: boolean };
+
+/** Decide whether a seat supports applying a spec, then decide its retained changes from supplied facts. */
+export function decideApplySeatSpec(input: Extract<ApplySeatSpecInput, { phase: "eligibility" }>): ApplySeatSpecEligibility;
+export function decideApplySeatSpec(input: Extract<ApplySeatSpecInput, { phase: "decision" }>): ApplySeatSpecDecision;
+export function decideApplySeatSpec(input: ApplySeatSpecInput): ApplySeatSpecEligibility | ApplySeatSpecDecision {
+  if (input.phase === "eligibility") {
+    if (!isApplySpecIdentityRuntime(input.runtime)) return { ok: false };
+    return { ok: true, claude: input.runtime === "claude-code", identityOnly: !hasRetainedSpecFields(input.runtime) };
+  }
+  let fields: RetainedFieldDiff[];
+  let envAdded: string[] = [];
+  let envRemoved: string[] = [];
+  let retainedWrite: ApplySeatSpecDecision["retainedWrite"];
+  if (input.facts.kind === "identity-only") {
+    // Other surge seats, kernel Claude seats and identity-only runtimes keep their retained runtime fields.
+    fields = [];
+    retainedWrite = { runtime: "none" };
+  } else if (input.facts.kind === "pi-env-only") {
+    // A Pi surge seat inherits only env_passthrough; its other retained fields stay its own.
+    const spec = [...(input.member.envPassthrough ?? [])];
+    fields = [diffRetainedPiEnvPassthrough(input.facts.retained, spec)];
+    ({ added: envAdded, removed: envRemoved } = envNameChanges(input.facts.retained, spec));
+    retainedWrite = { runtime: "pi-env-only", envPassthrough: spec };
+  } else if (input.facts.kind === "claude") {
+    const spec = specClaudeFields(input.member);
+    fields = diffRetainedClaudeFields(input.facts.retained, spec);
+    retainedWrite = { runtime: "claude-code", fields: spec };
+  } else {
+    const { retained, unreadable } = input.facts;
+    const spec = specRetainedFields(input.member);
+    fields = diffRetainedPiFields(retained, spec).map((field) => unreadable.has(field.field) ? { ...field, retained: ["unreadable (damaged stored value)"], changed: true } : field);
+    ({ added: envAdded, removed: envRemoved } = envNameChanges(retained.envPassthrough, spec.envPassthrough));
+    retainedWrite = { runtime: "pi", fields: spec };
+  }
+  return { fields, identity: diffSeatIdentity(input.retainedIdentity, input.member), envAdded, envRemoved, retainedWrite };
+}
+
+type EnvMember = Pick<RigSpecPodMember, "runtime" | "envPassthrough">;
+type EnvSpec = { pods: ReadonlyArray<{ members: ReadonlyArray<EnvMember> }> };
+type SetSeatEnvInput =
+  | { phase: "validate"; names: readonly unknown[]; clear: boolean }
+  | { phase: "decision"; names: string[]; member: EnvMember | null; spec: EnvSpec | null; readCurrent(): string[] };
+type SetSeatEnvDecision =
+  | { ok: false; scope: "member" | "rig_pi_union"; allowed: string[]; disallowed: string[] }
+  | { ok: true; from: string[]; to: string[]; added: string[]; removed: string[]; changed: boolean };
+
+/** Validate env names first, then authorize them against the trusted spec before reading retained names. */
+export function decideSetSeatEnvPassthrough(input: Extract<SetSeatEnvInput, { phase: "validate" }>): ReturnType<typeof validateSeatEnvPassthroughNames>;
+export function decideSetSeatEnvPassthrough(input: Extract<SetSeatEnvInput, { phase: "decision" }>): SetSeatEnvDecision;
+export function decideSetSeatEnvPassthrough(input: SetSeatEnvInput): ReturnType<typeof validateSeatEnvPassthroughNames> | SetSeatEnvDecision {
+  if (input.phase === "validate") return validateSeatEnvPassthroughNames(input.names, { clear: input.clear });
+  if (input.names.length > 0) {
+    if (!input.member || !input.spec) throw new Error("Trusted seat spec facts required for env passthrough");
+    const allowed = allowedSeatEnvPassthroughNames(input.spec, input.member);
+    const checked = checkSeatEnvPassthroughAllowed(input.names, allowed.names);
+    if (!checked.ok) return { ok: false, scope: allowed.scope, allowed: allowed.names, disallowed: checked.disallowed };
+  }
+  const from = input.readCurrent();
+  const to = input.names;
+  const { added, removed } = envNameChanges(from, to);
+  return { ok: true, from, to, added, removed, changed: JSON.stringify(from) !== JSON.stringify(to) };
+}

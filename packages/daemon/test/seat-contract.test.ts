@@ -111,6 +111,16 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
   afterEach(() => h.close());
 
   describe("SeatReader", () => {
+    it("answers launch readiness and the pre-launch supersedable snapshot", () => {
+      expect(h.reader.launchOccupancy(DEV)).toBeNull();
+      expect(h.reader.freshLaunchSupersedable(DEV)).toEqual([]);
+      h.seed(seatOf(DEV, [session(1, "running"), session(2, "detached"), session(3, "exited")]));
+      expect(h.reader.launchOccupancy(DEV)).toEqual({ bound: false, hasLiveSession: true });
+      expect(h.reader.freshLaunchSupersedable(DEV)).toEqual([session(1, "running").sessionId, session(2, "detached").sessionId]);
+      h.seed(seatOf(QA, [session(4, "detached")], { tmuxSession: "s", tmuxWindow: "w", tmuxPane: "p" }));
+      expect(h.reader.launchOccupancy(QA)).toEqual({ bound: true, hasLiveSession: false });
+    });
+
     it("reconstitutes the seat: identity, runtime, the full history oldest first, the binding", () => {
       const binding = { tmuxSession: "dev-impl@r1", tmuxWindow: "0", tmuxPane: "%3" };
       h.seed(seatOf(DEV, [session(1, "superseded"), session(2, "running", { startupStatus: "ready" })], binding));

@@ -349,11 +349,14 @@ describe("workspaces-pocg.10.8 (F019-C1): structural census across variants 1-3"
     expect(store.calls.some((c) => c.endsWith("seatWriter.reconcileClaimedSeat"))).toBe(true);
   });
 
-  it("SeatLifecycleService uses planFreshLaunch + seatWriter.supersedeForFreshLaunch + seatWriter.markStartup (zero unretiredSessionIdsOf, markSuperseded, or transitionStartup bypasses)", () => {
+  it("SeatLifecycleService snapshots through SeatReader and supersedes through SeatWriter (zero direct session write bypasses)", () => {
     const sls = collectMemberAndIdReferences("domain/seat-lifecycle-service.ts");
     expect(sls.identifiers.has("unretiredSessionIdsOf")).toBe(false);
     expect(sls.calls.filter((c) => /sessionRecords\.(markSuperseded|transitionStartup)$/.test(c))).toEqual([]);
-    expect(sls.identifiers.has("planFreshLaunch")).toBe(true);
+    expect(sls.identifiers.has("planFreshLaunch")).toBe(false);
+    expect(sls.calls.some((c) => c.endsWith("seats.freshLaunchSupersedable"))).toBe(true);
+    const reader = collectMemberAndIdReferences("adapters/sqlite-seat-reader.ts");
+    expect(reader.identifiers.has("planFreshLaunch")).toBe(true);
     expect(sls.calls.some((c) => c.endsWith("seatWriter.supersedeForFreshLaunch"))).toBe(true);
     expect(sls.calls.some((c) => c.endsWith("seatWriter.markStartup"))).toBe(true);
   });

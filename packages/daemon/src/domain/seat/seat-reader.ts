@@ -22,6 +22,10 @@ export interface SeatReader extends SeatAttachmentQuery {
   transcriptOfOccupant(sessionName: string, generation: string | null): string | null;
   /** The seat at this position, or null when the rig has none. */
   seat(id: SeatId): Seat | null;
+  /** Launch occupancy from one consistent seat snapshot; null means that seat does not exist. */
+  launchOccupancy(id: SeatId): { readonly bound: boolean; readonly hasLiveSession: boolean } | null;
+  /** Live and detached predecessor ids captured before a fresh launch stops them. */
+  freshLaunchSupersedable(id: SeatId): readonly string[];
   /** What the seat declares for its launch (runtime, working folder, agent and profile), or null when the rig has no seat there. */
   launchDeclaration(id: SeatId): SeatLaunchDeclaration | null;
   /** The seat's reasoning effort through the shared resolver (a saved choice first, else the authored one); null when the seat is unknown or the

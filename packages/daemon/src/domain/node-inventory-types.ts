@@ -1,4 +1,4 @@
-import type { SeatLastRestart } from "./seat/ports.js";
+import type { SeatLastRestart } from "./seat-restart-outcome.js";
 import type { SeatIdentityVerdict } from "./seat/ports.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";

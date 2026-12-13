@@ -12,7 +12,7 @@ import { canTransition } from "../../src/domain/session-status.js";
 import type { Session } from "../../src/domain/types.js";
 import { timeTextOf } from "../../src/domain/time-values.js";
 import {
-  currentOccupant, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent, seatKey,
+  currentOccupant, liveSessions, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent, seatKey,
   bindingCarriesPane, type Seat, type SeatBinding, type SeatBindingExact, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
@@ -80,6 +80,16 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   /** The fake holds a seat's runtime only; the other declared fields read as undeclared. */
+  launchOccupancy(id: SeatId): { readonly bound: boolean; readonly hasLiveSession: boolean } | null {
+    const snapshot = this.seat(id);
+    return snapshot === null ? null : { bound: snapshot.binding !== null, hasLiveSession: liveSessions(snapshot).length > 0 };
+  }
+
+  freshLaunchSupersedable(id: SeatId): readonly string[] {
+    const snapshot = this.seat(id);
+    return snapshot === null ? [] : planFreshLaunch(snapshot).supersede;
+  }
+
   launchDeclaration(id: SeatId): SeatLaunchDeclaration | null {
     const held = this.seats.get(seatKey(id));
     return held ? { runtime: held.seat.runtime, cwd: null, agentRef: null, profile: null } : null;

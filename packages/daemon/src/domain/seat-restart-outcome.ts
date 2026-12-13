@@ -1,7 +1,7 @@
 // workspaces-kox5 F1 re-review (CoS 2026-12-03): a seat's in-place restart result as the daemon reports it after the fact. The
 // restart service writes it (the finished event); `rig seat restart --plan` reports it as lastRestart, and the node inventory carries
 // it so `rig ps --nodes` shows a failed restart with its cause. Pure: the reading of the stored payload, no I/O.
-import { readStoredJsonObject } from "../stored-json.js";
+import { readStoredJsonObject } from "./stored-json.js";
 
 /** The event an in-place restart records when it ends, whatever its outcome. */
 export const SEAT_RESTART_FINISHED_EVENT = "seat.restart_in_place_finished" as const;

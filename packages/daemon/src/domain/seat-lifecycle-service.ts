@@ -7,7 +7,7 @@ import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thr
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
 import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } from "./rigspec-schema.js";
-import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat/ports.js";
+import { decideApplySeatSpec, decideSetSeatEnvPassthrough } from "./seat/ports.js";
 import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, readLeasesOnce, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
@@ -21,8 +21,7 @@ import type { LatestNodeSession } from "./session-registry.js";
 import type { SeatInPlaceRestart, SeatLifecycleStore, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { SeatReader } from "./seat/ports.js";
 import { instantOf } from "./time-values.js";
-import { planOlderSessionEnds } from "./seat/ports.js";
-import type { DeclaredRetainedFields } from "./seat/ports.js";
+import { planOlderSessionEnds } from "./seat-older-session-decisions.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
@@ -33,7 +32,7 @@ import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, skillsAfterLaunch, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
-import { planFreshLaunch, seatId } from "./seat/ports.js";
+import { seatId } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
@@ -82,6 +81,13 @@ function isInPlaceCodexLauncher(adapter: RuntimeAdapter | undefined): adapter is
 
 /** Read-only, names-only reads of a Claude config home for `set-claude-home`'s findings (wired by the route). */
 export interface ClaudeHomeRead { exists: (p: string) => boolean; isDirectory: (p: string) => boolean; readFile: (p: string) => string }
+
+type ApplySeatSpecDecision = ReturnType<typeof decideApplySeatSpec>;
+type ApplySeatSpecFacts = Parameters<typeof decideApplySeatSpec>[0]["facts"];
+type RetainedFieldDiff = ApplySeatSpecDecision["fields"][number];
+type IdentityFieldDiff = ApplySeatSpecDecision["identity"][number];
+type RetainedFieldName = RetainedFieldDiff["field"];
+type RetainedPiFields = Extract<ApplySeatSpecFacts, { kind: "pi" }>["retained"];
 
 export interface SeatLifecycleDeps {
   /** The seat inventory (U12d-3a): the seats of a rig with their derived state. */
@@ -799,11 +805,11 @@ export class SeatLifecycleService {
     const seat = this.describe(resolved);
     const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
-    if (!isApplySpecIdentityRuntime(node.runtime)) {
+    const eligibility = decideApplySeatSpec({ phase: "eligibility", runtime: node.runtime });
+    if (!eligibility.ok) {
       return { ok: false, code: "apply_spec_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal, code_mode and chrome to claude-code seats; identity fields are supported for pi, claude-code, codex and agy seats.` };
     }
-    const claude = node.runtime === "claude-code";
-    const identityOnly = !hasRetainedSpecFields(node.runtime);
+    const { claude, identityOnly } = eligibility;
     // The kernel's seats are launched by the kernel boot, and its spec may not declare ask_in_modal: this step does not change a
     // kernel seat's Claude Code fields (3b88b97fa). Its agent_ref and profile are realigned like any seat's (workspaces-o9o.12), as
     // its Pi siblings' already were, so a kernel spec whose refs change (o9o.20: path: to shipped:) can be adopted.
@@ -833,46 +839,25 @@ export class SeatLifecycleService {
       return { ok: false, code: "apply_spec_runtime_mismatch", message: `The spec ${specPath} declares ${surgeOf ? `${surgeOf} (the member surge seat ${seat.logicalId} copies)` : seat.logicalId} with runtime ${member.runtime}; this seat's node runs ${node.runtime}. Nothing was changed.${piHint}` };
     }
 
-    // The fields this runtime retains, as the spec states them and as the node holds them, and the one write that stores them.
-    let fields: RetainedFieldDiff[];
-    let envAdded: string[] = [];
-    let envRemoved: string[] = [];
-    let retainedWrite: DeclaredRetainedFields;
+    // Gather only the facts needed by this runtime; the seat context decides the resulting changes.
+    let facts: ApplySeatSpecFacts;
     if (surgeOf && node.runtime === "pi") {
-      // workspaces-qfjq.3: a Pi surge seat inherits its base member's env_passthrough (BR-3 validated),
-      // while leaving its own model_overrides and pi.link_operator_models untouched.
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
       const problems = validatePiEnvPassthroughMemberField(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
       if (problems.length > 0) return { ok: false, code: "apply_spec_fields_refused", message: `The spec ${specPath} states these fields in a way the spec load refuses, so nothing was changed: ${problems.join("; ")}` };
-
-      const retainedEnv = this.rigRepo.getNodeEnvPassthrough(seat.nodeId);
-      const specEnv = [...(member.envPassthrough ?? [])];
-      fields = [diffRetainedPiEnvPassthrough(retainedEnv, specEnv)];
-      ({ added: envAdded, removed: envRemoved } = envNameChanges(retainedEnv, specEnv));
-      retainedWrite = { runtime: "pi-env-only", envPassthrough: specEnv };
+      facts = { kind: "pi-env-only", retained: this.rigRepo.getNodeEnvPassthrough(seat.nodeId) };
     } else if (surgeOf || kernelClaude || identityOnly) {
-      // A non-Pi surge seat's per-seat fields are its own (set when it was added); the base member's do not describe it. A kernel
-      // seat's Claude Code fields are not this step's to change (above). Codex and agy seats have no runtime-specific retained fields.
-      fields = [];
-      retainedWrite = { runtime: "none" };
+      facts = { kind: "identity-only" };
     } else if (claude) {
-      // remote_control, ask_in_modal and code_mode have no rule beyond the spec load's (a boolean, claude-code only, no ask_in_modal in
-      // the kernel rig, no code_mode beside remote_control), and readTrustedSeatSpec has already validated the whole spec with it.
-      const spec = specClaudeFields(member);
-      // workspaces-o9o.123 round 2 (verify-sec2 F1): apply-spec does NOT set claude_config_dir (that is rig seat set-claude-home), so it
-      // refuses enabling code_mode on a node that has no home of its own — the invariant must hold here too, not only at spec load.
-      if (spec.codeMode && this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
+      // Apply-spec never creates the seat's Claude home; refuse Code Mode before reading retained fields when it is absent.
+      if (member.codeMode === true && this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
         return { ok: false, code: "apply_spec_code_mode_needs_home", message: `The spec ${specPath} enables code_mode on seat ${seat.logicalId}, which has no per-seat Claude home. apply-spec does not set claude_config_dir, so nothing was changed: ${CODE_MODE_REQUIRES_OWN_HOME}.` };
       }
-      fields = diffRetainedClaudeFields(this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId), spec);
-      retainedWrite = { runtime: "claude-code", fields: spec };
+      facts = { kind: "claude", retained: this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId) };
     } else {
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
       const problems = validatePiRetainedMemberFields(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
       if (problems.length > 0) return { ok: false, code: "apply_spec_fields_refused", message: `The spec ${specPath} states these fields in a way the spec load refuses, so nothing was changed: ${problems.join("; ")}` };
-
-      // What the node retains, as a launch reads it. A stored value a launch would refuse (a damaged row) is reported as
-      // "unreadable" and counts as a change: applying the spec is the repair.
       const unreadable = new Set<RetainedFieldName>();
       const retained: RetainedPiFields = {
         envPassthrough: this.rigRepo.getNodeEnvPassthrough(seat.nodeId),
@@ -880,12 +865,11 @@ export class SeatLifecycleService {
         piLinkOperatorModels: (() => { try { return this.rigRepo.getNodeLinkOperatorModels(seat.nodeId); } catch { unreadable.add("pi.link_operator_models"); return false; } })(),
         piSkills: (() => { try { return this.rigRepo.getNodePiSkills(seat.nodeId); } catch { unreadable.add("pi.skills"); return undefined; } })(),
       };
-      const spec = specRetainedFields(member);
-      fields = diffRetainedPiFields(retained, spec).map((f) => unreadable.has(f.field) ? { ...f, retained: ["unreadable (damaged stored value)"], changed: true } : f);
-      ({ added: envAdded, removed: envRemoved } = envNameChanges(retained.envPassthrough, spec.envPassthrough));
-      retainedWrite = { runtime: "pi", fields: spec };
+      facts = { kind: "pi", retained, unreadable };
     }
-    const identity = diffSeatIdentity({ agentRef: node.agentRef, profile: node.profile }, { agentRef: member.agentRef, profile: member.profile });
+    const { fields, identity, envAdded, envRemoved, retainedWrite } = decideApplySeatSpec({
+      phase: "decision", member, retainedIdentity: { agentRef: node.agentRef, profile: node.profile }, facts,
+    });
     const fieldsChanged = fields.some((f) => f.changed);
     const identityChanged = identity.some((f) => f.changed);
     const changed = fieldsChanged || identityChanged;
@@ -953,7 +937,7 @@ export class SeatLifecycleService {
     if (input.specFile !== undefined && !nodePath.isAbsolute(input.specFile)) {
       return { ok: false, code: "env_passthrough_invalid_spec_file", message: "--spec takes an absolute path." };
     }
-    const checked = validateSeatEnvPassthroughNames(input.envPassthrough, { clear: input.clear === true });
+    const checked = decideSetSeatEnvPassthrough({ phase: "validate", names: input.envPassthrough, clear: input.clear === true });
     if (!checked.ok) return { ok: false, code: checked.code, message: checked.message };
 
     const resolved = this.resolveSeat(input.seatRef);
@@ -972,6 +956,7 @@ export class SeatLifecycleService {
     // workspaces-qfjq.3 F1 (refined threat line): any non-empty env_passthrough list must be a subset of what the trusted
     // rig spec declares — for a Pi member (base or surge), its own member's list; for a runtime-switched seat (non-Pi
     // spec member), the union of the rig's Pi members' env_passthrough lists. Refusals list allowed NAMES only, never values.
+    let transition: Extract<ReturnType<typeof decideSetSeatEnvPassthrough>, { ok: true }>;
     if (checked.names.length > 0) {
       const mcpTrust = this.mcpTrust;
       if (!mcpTrust) {
@@ -996,25 +981,28 @@ export class SeatLifecycleService {
       if (!read.member || !read.pod) {
         return { ok: false, code: "env_passthrough_seat_undeclared", message: `The spec ${read.specPath} does not declare seat ${seat.logicalId}, so no env_passthrough names are allowed.` };
       }
-      const allowedPolicy = allowedSeatEnvPassthroughNames(read.spec, read.member);
-      const subsetCheck = checkSeatEnvPassthroughAllowed(checked.names, allowedPolicy.names);
-      if (!subsetCheck.ok) {
-        const scopeLabel = allowedPolicy.scope === "member"
+      const decision = decideSetSeatEnvPassthrough({ phase: "decision", names: checked.names, spec: read.spec, member: read.member,
+        readCurrent: () => this.rigRepo.getNodeEnvPassthrough(seat.nodeId) });
+      if (!decision.ok) {
+        const scopeLabel = decision.scope === "member"
           ? `member ${qualifyLogicalId(read.pod.id, read.member.id)} (runtime: pi)`
           : `the rig's pi members (runtime-switched seat; base member ${qualifyLogicalId(read.pod.id, read.member.id)} declares runtime: ${read.member.runtime})`;
-        const allowedSummary = allowedPolicy.names.length > 0 ? `[${allowedPolicy.names.join(", ")}]` : "[] (none declared)";
+        const allowedSummary = decision.allowed.length > 0 ? `[${decision.allowed.join(", ")}]` : "[] (none declared)";
         return {
           ok: false,
           code: "env_passthrough_undeclared",
-          message: `Refused undeclared env_passthrough name(s) [${subsetCheck.disallowed.join(", ")}] for seat "${input.seatRef}". Allowed by ${scopeLabel} in ${read.specPath}: ${allowedSummary}. Nothing was changed.`,
+          message: `Refused undeclared env_passthrough name(s) [${decision.disallowed.join(", ")}] for seat "${input.seatRef}". Allowed by ${scopeLabel} in ${read.specPath}: ${allowedSummary}. Nothing was changed.`,
         };
       }
+      transition = decision;
+    } else {
+      const decision = decideSetSeatEnvPassthrough({ phase: "decision", names: checked.names, spec: null, member: null,
+        readCurrent: () => this.rigRepo.getNodeEnvPassthrough(seat.nodeId) });
+      if (!decision.ok) throw new Error("An empty env passthrough cannot be undeclared");
+      transition = decision;
     }
 
-    const from = this.rigRepo.getNodeEnvPassthrough(seat.nodeId);
-    const to = checked.names;
-    const { added, removed } = envNameChanges(from, to);
-    const changed = JSON.stringify(from) !== JSON.stringify(to);
+    const { from, to, added, removed, changed } = transition;
     if (changed) {
       let outcome: ReturnType<SeatWriter["changeEnvPassthrough"]>;
       try {
@@ -1814,8 +1802,7 @@ export class SeatLifecycleService {
     // SEAT-INV-3: snapshot live and detached rows before stop/clean transitions them to `exited`,
     // so supersedeForFreshLaunch retires every predecessor row through planFreshLaunch.
     const seatKeyId = seatId(seat.rigId, seat.logicalId);
-    const preLaunchSeat = this.seats.seat(seatKeyId);
-    const preLaunchSuperseded = preLaunchSeat ? [...planFreshLaunch(preLaunchSeat).supersede] : [];
+    const preLaunchSuperseded = [...this.seats.freshLaunchSupersedable(seatKeyId)];
     const retiringTenure = this.sessionRecords.currentTenureOf(node.id);
     const retiringGeneration = retiringTenure?.generationUuid ?? null;
 

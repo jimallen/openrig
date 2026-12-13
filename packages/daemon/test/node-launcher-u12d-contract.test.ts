@@ -256,7 +256,7 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
     const applyHeldSpy = vi.spyOn(launchGenerations, "applyHeld");
 
     const storage: NodeLauncherStorage = {
-      readSeat: () => null,
+      readLaunchOccupancy: () => null,
       commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
         callOrder.push(`commit:${input.sessionName}`);
         commits.push(input);

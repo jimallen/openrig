@@ -2,7 +2,7 @@ import type { CaptureObserver, ObservedBinding } from "./capture-observer.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { decodeTime } from "ulid";
 import { resolveActiveOccupantRow } from "./active-occupant.js";
-import { lastRestartBySeat, type SeatLastRestart } from "./seat/ports.js";
+import { lastRestartBySeat, type SeatLastRestart } from "./seat-restart-outcome.js";
 import type { NodeLifecycleState, NodeOriented, NodeRecoveryGuidance, NodeRestoreOutcome } from "./lifecycle-state-types.js";
 import type { BindingAttachmentType, Binding, SeatActivity } from "./types.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";

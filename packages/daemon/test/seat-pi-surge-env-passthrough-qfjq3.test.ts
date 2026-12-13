@@ -127,6 +127,21 @@ describe("workspaces-qfjq.3: Pi surge env_passthrough inheritance and runtime-sw
     rmSync(root, { recursive: true, force: true });
   });
 
+  it("preserves env-passthrough refusal order before seat lookup or spec reads", async () => {
+    const setup = makeApp();
+    const url = `/api/seat/set-env-passthrough/${encodeURIComponent("missing@eztrack")}`;
+    const noActor = await postJson(setup.app, url, { envPassthrough: ["PATH"] });
+    expect(noActor.json).toMatchObject({ ok: false, code: "missing_actor" });
+    const noReason = await postJson(setup.app, url, { operator: "operator", envPassthrough: ["PATH"] });
+    expect(noReason.json).toMatchObject({ ok: false, code: "missing_reason" });
+    const badPath = await postJson(setup.app, url, { operator: "operator", reason: "test", specFile: "relative.yaml", envPassthrough: ["PATH"] });
+    expect(badPath.json).toMatchObject({ ok: false, code: "env_passthrough_invalid_spec_file" });
+    const badName = await postJson(setup.app, url, { operator: "operator", reason: "test", envPassthrough: ["PATH"] });
+    expect(badName.json).toMatchObject({ ok: false, code: "invalid_env_passthrough" });
+    const missingSeat = await postJson(setup.app, url, { operator: "operator", reason: "test", envPassthrough: ["SAFE_NAME"] });
+    expect(missingSeat.json).toMatchObject({ ok: false, code: "seat_not_found" });
+  });
+
   it("Pi surge seat (build-impl3@eztrack) inherits env_passthrough via apply-spec without overwriting per-seat Pi fields", async () => {
     const setup = makeApp();
     const rig = setup.rigRepo.createRig("eztrack");

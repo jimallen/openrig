@@ -22,7 +22,7 @@ import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
 import { CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
   type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
-import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat/ports.js";
+import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat-restart-outcome.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf } from "./binding-pane.js";

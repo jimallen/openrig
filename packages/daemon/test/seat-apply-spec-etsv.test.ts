@@ -119,6 +119,20 @@ describe("workspaces-etsv: rig seat apply-spec realigns agy seat identity fields
     rmSync(root, { recursive: true, force: true });
   });
 
+  it("refuses invalid spec paths and unsupported runtimes before later apply-spec checks", async () => {
+    const setup = makeApp();
+    const rig = setup.rigRepo.createRig("openrig");
+    const cwd = join(root, "ws-order");
+    mkdirSync(cwd, { recursive: true });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal", cwd });
+    const pathFirst = await postApplySpec(setup.app, "missing@openrig", { specFile: "relative.yaml", yes: true });
+    expect(pathFirst.json).toMatchObject({ ok: false, code: "apply_spec_invalid_spec_file" });
+    const seatFirst = await postApplySpec(setup.app, "missing@openrig", { specFile: specPath, yes: true });
+    expect(seatFirst.json).toMatchObject({ ok: false, code: "seat_not_found" });
+    const runtimeFirst = await postApplySpec(setup.app, "build-impl@openrig", { yes: true });
+    expect(runtimeFirst.json).toMatchObject({ ok: false, code: "apply_spec_unsupported_runtime" });
+  });
+
   it("realigns a drifted agy seat's agent_ref and profile via dry-run and --yes, and then passes readSeatStartupFromSpec", async () => {
     const setup = makeApp();
     const rig = setup.rigRepo.createRig("openrig");

@@ -18,7 +18,7 @@ import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { NodeOriented } from "../domain/lifecycle-state-types.js";
 import type { Binding } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
-import { SEAT_RESTART_FINISHED_EVENT } from "../domain/seat/seat-restart-result.js";
+import { SEAT_RESTART_FINISHED_EVENT } from "../domain/seat-restart-outcome.js";
 import { requireSameConnection } from "./sqlite-connection.js";
 import { bindSqliteConnection, sqliteConnectionOf, type SqliteConnectionHandle } from "./sqlite-connection-identity.js";
 import { createSqlitePriorNodeFilter, queueItemsHasDestinationNodeColumns } from "./sqlite-queue-destination-node.js";

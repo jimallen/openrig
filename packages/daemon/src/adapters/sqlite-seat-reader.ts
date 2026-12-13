@@ -18,7 +18,7 @@ import { isRuntime, type Runtime } from "../domain/runtime.js";
 import { isSessionStatus } from "../domain/session-status.js";
 import { isStartupStatus } from "../domain/startup-status.js";
 import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatSession } from "../domain/seat/seat.js";
-import { bindingCarriesPane, currentOccupant, seatId, type SeatAttachmentKind } from "../domain/seat/seat.js";
+import { bindingCarriesPane, currentOccupant, liveSessions, planFreshLaunch, seatId, type SeatAttachmentKind } from "../domain/seat/seat.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../domain/seat/seat-reader.js";
 import { resolveSeatEffort, type EffortResolution } from "../domain/seat-effort.js";
@@ -194,6 +194,16 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
       const node = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as NodeRow | undefined;
       return node ? reconstitute(this.db, id.rig, node) : null;
     })();
+  }
+
+  launchOccupancy(id: SeatId): { readonly bound: boolean; readonly hasLiveSession: boolean } | null {
+    const snapshot = this.seat(id);
+    return snapshot === null ? null : { bound: snapshot.binding !== null, hasLiveSession: liveSessions(snapshot).length > 0 };
+  }
+
+  freshLaunchSupersedable(id: SeatId): readonly string[] {
+    const snapshot = this.seat(id);
+    return snapshot === null ? [] : planFreshLaunch(snapshot).supersede;
   }
 
   launchDeclaration(id: SeatId): SeatLaunchDeclaration | null {

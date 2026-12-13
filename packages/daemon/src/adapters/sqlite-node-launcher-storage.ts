@@ -8,7 +8,7 @@ import type {
 import type { NodeId } from "../domain/node-id.js";
 import type { PersonaLaunchWriter } from "../domain/persona-release-drift.js";
 import type { RigId } from "../domain/rig-id.js";
-import { seatId, type Seat, type SeatId } from "../domain/seat/seat.js";
+import { seatId, type SeatId } from "../domain/seat/seat.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { Binding, Session } from "../domain/types.js";
@@ -41,8 +41,8 @@ export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
     this.seatReader = new SqliteSeatReader(db);
   }
 
-  readSeat(id: SeatId): Seat | null {
-    return this.seatReader.seat(id);
+  readLaunchOccupancy(id: SeatId): ReturnType<SqliteSeatReader["launchOccupancy"]> {
+    return this.seatReader.launchOccupancy(id);
   }
 
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
