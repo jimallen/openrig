@@ -206,7 +206,7 @@ export interface SessionControl {
   /** Put a pane's own value of an option back (null: unset it). */
   restorePaneOption(paneTarget: string, option: string, value: string | null): Promise<TerminalResult>;
   listClients(): Promise<TerminalClient[]>;
-  switchClient(client: string, target: string): Promise<TerminalResult>;
+  switchClientWindow(client: string, session: SessionName, window: number): Promise<TerminalResult>;
 }
 
 /** Everything the domain may ask of a seat's terminal; a consumer narrows it with `Pick`, or takes just the ports it uses. */

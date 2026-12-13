@@ -36,7 +36,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
       hasSession: fn("hasSession"),
       listClients: fn("listClients"),
       listWindows: fn("listWindows"),
-      switchClient: fn("switchClient"),
+      switchClientWindow: fn("switchClientWindow"),
     };
   }
 
@@ -64,7 +64,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
       mutated: false,
       retargeted: true,
     });
-    expect(tmux().switchClient).toHaveBeenCalledWith("/dev/ttys003", "=dev-impl@seat-rig:0");
+    expect(tmux().switchClientWindow).toHaveBeenCalledWith("/dev/ttys003", "dev-impl@seat-rig", 0);
   });
 
   it("409 not_supported_on_host on an hc host (never the 502 of a tmux probe failure), with nothing probed", async () => {
@@ -75,7 +75,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     expect(await res.json()).toMatchObject({ ok: false, code: "not_supported_on_host" });
     expect(tmux().hasSession).not.toHaveBeenCalled();
     expect(tmux().listClients).not.toHaveBeenCalled();
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("404 for an unknown seat", async () => {
@@ -83,7 +83,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     expect(res.status).toBe(404);
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("seat_not_found");
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("409 no_client when nothing is attached (honest error, no switch)", async () => {
@@ -95,7 +95,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     expect(res.status).toBe(409);
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("no_client");
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("409 ambiguous_client when multiple attached and no --client", async () => {
@@ -111,7 +111,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("ambiguous_client");
     expect(body.clients).toHaveLength(2);
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("409 session_not_found points to routing repair when the canonical session is dead", async () => {
@@ -124,7 +124,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("session_not_found");
     expect(body.guidance).toContain("reconcile-session");
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("404 window_not_found for an explicit --to-window that does not exist", async () => {
@@ -137,7 +137,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     expect(res.status).toBe(404);
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("window_not_found");
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("502 tmux_probe_failed when listClients THROWS (honest error, not an unstructured 500)", async () => {
@@ -149,7 +149,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     expect(res.status).toBe(502);
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("tmux_probe_failed");
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("502 tmux_probe_failed when listWindows THROWS on an explicit --to-window", async () => {
@@ -162,14 +162,14 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
     expect(res.status).toBe(502);
     const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("tmux_probe_failed");
-    expect(tmux().switchClient).not.toHaveBeenCalled();
+    expect(tmux().switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("502 switch_failed when the tmux switch itself fails", async () => {
     seedLiveSeat();
     tmux().hasSession!.mockResolvedValue(true);
     tmux().listClients!.mockResolvedValue([{ name: "/dev/ttys003", session: "a" }]);
-    tmux().switchClient!.mockResolvedValue({ ok: false, code: "session_not_found", message: "gone" });
+    tmux().switchClientWindow!.mockResolvedValue({ ok: false, code: "session_not_found", message: "gone" });
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(502);

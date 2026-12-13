@@ -54,6 +54,7 @@ function spyTmux(overrides: {
     listWindows: vi.fn<(target: string) => Promise<Array<{ index: number; name: string; panes: number; active: boolean }>>>(() => Promise.resolve(overrides.windows ?? [{ index: 0, name: "main", panes: 1, active: true }])),
     listClients: vi.fn(() => Promise.resolve(overrides.clients ?? [])),
     switchClient: vi.fn<(client: string, target: string) => Promise<TmuxResult>>(() => Promise.resolve(overrides.switchResult ?? ({ ok: true as const }))),
+    switchClientWindow: vi.fn<(client: string, session: string, window: number) => Promise<TmuxResult>>(() => Promise.resolve(overrides.switchResult ?? ({ ok: true as const }))),
   };
   const adapter = stubOf<TmuxAdapter>({ ...mutators, ...probes });
   return { adapter, mutators, probes };
@@ -85,6 +86,15 @@ describe("SeatSwitchClientService", () => {
     return { rig, node, session };
   }
 
+  it("hands a session and window separately to the terminal port", async () => {
+    seedLiveSeat();
+    const { adapter, probes } = spyTmux({ clients: [client("client", "home")], windows: [{ index: 1, name: "work", panes: 1, active: true }] });
+    const service = new SeatSwitchClientService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) });
+    expect((await service.switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 })).ok).toBe(true);
+    expect(probes.switchClientWindow).toHaveBeenCalledWith("client", "dev-impl@seat-rig", 1);
+    expect(probes.switchClient).not.toHaveBeenCalled();
+  });
+
   it("retargets the single attached client to <session>:0 and returns view-only success", async () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("/dev/ttys003", "wrong-view")] });
@@ -98,12 +108,11 @@ describe("SeatSwitchClientService", () => {
       seat_ref: "dev-impl@seat-rig",
       session: "dev-impl@seat-rig",
       window: 0,
-      target: "dev-impl@seat-rig:0",
       client: "/dev/ttys003",
       mutated: false,
       retargeted: true,
     });
-    expect(probes.switchClient).toHaveBeenCalledWith("/dev/ttys003", "=dev-impl@seat-rig:0");
+    expect(probes.switchClientWindow).toHaveBeenCalledWith("/dev/ttys003", "dev-impl@seat-rig", 0);
   });
 
   it("passes the bare session name to the window-listing port", async () => {
@@ -155,7 +164,7 @@ describe("SeatSwitchClientService", () => {
     const result = await new SeatSwitchClientService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) })
       .switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
     expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
     expect(calls).toHaveLength(1);
   });
 
@@ -168,7 +177,7 @@ describe("SeatSwitchClientService", () => {
       movedToSibling = true;
       return "";
     }));
-    probes.switchClient.mockImplementation((clientName, target) => actual.switchClient(clientName, target));
+    probes.switchClientWindow.mockImplementation((clientName, session, window) => actual.switchClientWindow(clientName, mintSessionName(session), window));
     const result = await new SeatSwitchClientService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) })
       .switchClient({ seatRef: "dev-impl@seat-rig" });
     expect(result).toMatchObject({ ok: false, code: "switch_failed" });
@@ -213,8 +222,8 @@ describe("SeatSwitchClientService", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.message);
-    expect(result.result.target).toBe("dev-impl@seat-rig:1");
-    expect(probes.switchClient).toHaveBeenCalledWith("/dev/ttys003", "=dev-impl@seat-rig:1");
+    expect(result.result).toMatchObject({ session: "dev-impl@seat-rig", window: 1 });
+    expect(probes.switchClientWindow).toHaveBeenCalledWith("/dev/ttys003", "dev-impl@seat-rig", 1);
   });
 
   it("honest window_not_found (never a raw tmux failure) for a missing --to-window", async () => {
@@ -230,7 +239,7 @@ describe("SeatSwitchClientService", () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("window_not_found");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("honest no_client error (suggest attach) when no client is attached", async () => {
@@ -244,7 +253,7 @@ describe("SeatSwitchClientService", () => {
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("no_client");
     expect(result.guidance).toContain("tmux attach -t \\=dev-impl@seat-rig");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("honest ambiguous_client (lists clients, never picks one) when multiple attached and no --client", async () => {
@@ -263,7 +272,7 @@ describe("SeatSwitchClientService", () => {
       { name: "/dev/ttys003", session: "a" },
       { name: "/dev/ttys007", session: "b" },
     ]);
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("--client selects the named client out of several", async () => {
@@ -278,7 +287,7 @@ describe("SeatSwitchClientService", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.message);
     expect(result.result.client).toBe("/dev/ttys007");
-    expect(probes.switchClient).toHaveBeenCalledWith("/dev/ttys007", "=dev-impl@seat-rig:0");
+    expect(probes.switchClientWindow).toHaveBeenCalledWith("/dev/ttys007", "dev-impl@seat-rig", 0);
   });
 
   it("client_not_found lists attached clients when --client names none of them", async () => {
@@ -292,7 +301,7 @@ describe("SeatSwitchClientService", () => {
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("client_not_found");
     expect(result.clients).toEqual([{ name: "/dev/ttys003", session: "a" }]);
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("session_not_found points to routing repair (reconcile/handover) and never switches", async () => {
@@ -306,7 +315,7 @@ describe("SeatSwitchClientService", () => {
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("session_not_found");
     expect(result.guidance).toContain("reconcile-session");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("missing_canonical_session for a seat with no current occupant (never fresh-launch)", async () => {
@@ -323,7 +332,7 @@ describe("SeatSwitchClientService", () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("missing_canonical_session");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
     expect(mutators.createSession).not.toHaveBeenCalled();
   });
 
@@ -351,7 +360,7 @@ describe("SeatSwitchClientService", () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("tmux_probe_failed");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("catches a listClients THROW as tmux_probe_failed (never leaks the raw throw, never switches)", async () => {
@@ -368,7 +377,7 @@ describe("SeatSwitchClientService", () => {
     expect(result.code).toBe("tmux_probe_failed");
     expect(result.message).toContain("list-clients");
     expect(result.message).toContain("Permission denied");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("catches a listWindows THROW (explicit --to-window) as tmux_probe_failed (never switches)", async () => {
@@ -383,7 +392,7 @@ describe("SeatSwitchClientService", () => {
     if (result.ok) throw new Error("expected failure");
     expect(result.code).toBe("tmux_probe_failed");
     expect(result.message).toContain("list-windows");
-    expect(probes.switchClient).not.toHaveBeenCalled();
+    expect(probes.switchClientWindow).not.toHaveBeenCalled();
   });
 
   it("surfaces switch_failed when the tmux switch-client itself fails", async () => {

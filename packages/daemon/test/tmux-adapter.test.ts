@@ -1198,6 +1198,20 @@ describe("TmuxAdapter", () => {
   });
 
   describe("switchClient", () => {
+    it.each(["seat@rig", "%1", "$2", "=literal", "dev's rig"])("treats %s as a session name when switching a window", async (session) => {
+      const exec = vi.fn<(argv: string[]) => Promise<string>>().mockResolvedValue("");
+      const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, exec);
+      expect(await adapter.switchClientWindow("client", mintSessionName(session), 3)).toEqual({ ok: true });
+      expect(exec.mock.calls[0]?.[0]).toEqual(["tmux", "switch-client", "-c", "client", "-t", `=${session}:3`]);
+    });
+
+    it("quotes a client and session in the legacy shell execution path", async () => {
+      const exec = vi.fn<ExecFn>().mockResolvedValue("");
+      const adapter = new TmuxAdapter(exec);
+      expect(await adapter.switchClientWindow("client's tty", mintSessionName("dev's rig"), 2)).toEqual({ ok: true });
+      expect(exec.mock.calls[0]?.[0]).toBe("tmux switch-client -c 'client'\"'\"'s tty' -t '=dev'\"'\"'s rig:2'");
+    });
+
     it("calls exec with exact `switch-client -c <client> -t <session>:<window>` command", async () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
       const adapter = new TmuxAdapter(exec);

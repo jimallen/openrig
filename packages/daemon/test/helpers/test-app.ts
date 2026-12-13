@@ -320,6 +320,7 @@ export function mockTmuxAdapterMembers() {
     listPanes: () => Promise.resolve([]),
     listClients: vi.fn(() => Promise.resolve([])),
     switchClient: vi.fn(() => Promise.resolve({ ok: true as const })),
+    switchClientWindow: vi.fn(() => Promise.resolve({ ok: true as const })),
     probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: vi.fn(() => Promise.resolve({ ok: true as const })),

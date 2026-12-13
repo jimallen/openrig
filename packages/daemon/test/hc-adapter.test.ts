@@ -8,6 +8,7 @@ import { HcCapture } from "../src/adapters/hc-capture.js";
 import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-seat.js";
 import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -36,6 +37,11 @@ class FakeClient extends HcClient {
 const INHERITED_BY_DESIGN = ["humanInput", "operation", "sendMessage", "sendKeystrokes"];
 
 describe("HcAdapter", () => {
+  it("refuses a client-window retarget on hc without invoking tmux", async () => {
+    const adapter = new HcAdapter(new FakeClient());
+    expect(await adapter.switchClientWindow("client", mintSessionName("seat@rig"), 2)).toMatchObject({ ok: false, code: "unsupported" });
+  });
+
   it("overrides every public method of the tmux adapter that could reach tmux, the viewer's included", () => {
     const methods = tmuxPublicMethods();
     expect(methods.length).toBeGreaterThan(40);  // positive control: the source was really parsed

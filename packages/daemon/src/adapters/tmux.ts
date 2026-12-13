@@ -1993,4 +1993,9 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       return classifyWriteError(err);
     }
   }
+
+  /** Retarget a client to an exact session and window without exposing selector syntax to the domain. */
+  switchClientWindow(client: string, session: SessionName, window: number): Promise<TmuxResult> {
+    return this.switchClient(client, `=${session}:${window}`);
+  }
 }

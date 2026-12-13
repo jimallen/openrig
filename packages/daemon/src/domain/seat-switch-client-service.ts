@@ -43,7 +43,6 @@ export interface SeatSwitchClientSuccess {
   seat_ref: string;
   session: string;
   window: number;
-  target: string;
   client: string;
   /** VIEW-ONLY marker: switch-client never mutates routing/bindings/identity. */
   mutated: false;
@@ -81,7 +80,7 @@ export type SeatSwitchClientResult =
     };
 
 /** What retargeting a human's terminal client asks of the terminal: whether the session lives, its windows, the clients, and the switch. */
-export type SeatSwitchClientTerminal = Pick<SessionLifecycle, "hasSession"> & Pick<PaneObservation, "listWindows"> & Pick<SessionControl, "listClients" | "switchClient">;
+export type SeatSwitchClientTerminal = Pick<SessionLifecycle, "hasSession"> & Pick<PaneObservation, "listWindows"> & Pick<SessionControl, "listClients" | "switchClientWindow">;
 
 export class SeatSwitchClientService {
   private readonly statusService: Pick<SeatStatusService, "getStatus">;
@@ -225,9 +224,8 @@ export class SeatSwitchClientService {
 
     // 5. Retarget the client's VIEW (the only side effect; not a mutation of
     //    OpenRig routing/identity).
-    const target = `${session}:${windowIndex}`;
     // The canonical session may have ended since the probes; never switch to a prefix sibling.
-    const switchResult = await this.tmuxAdapter.switchClient(targetClient, `=${target}`);
+    const switchResult = await this.tmuxAdapter.switchClientWindow(targetClient, mintSessionName(session), windowIndex);
     if (!switchResult.ok) {
       return {
         ok: false,
@@ -243,7 +241,6 @@ export class SeatSwitchClientService {
         seat_ref: req.seatRef,
         session,
         window: windowIndex,
-        target,
         client: targetClient,
         mutated: false,
         retargeted: true,
