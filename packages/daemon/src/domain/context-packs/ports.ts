@@ -10,3 +10,29 @@ export { estimateTokensFromBytes } from "./token-estimate.js";
 // enforces it). Re-exports only; the code lives where it did. A type is here when it is in the signature of a name published here.
 export type { RestorePendingMarkerSource, SeatRecapShelf } from "./seat-recap-ports.js";
 export { RECAP_FILENAME, listRecapChain } from "./seat-recap-store.js";
+
+// The default work context a profile compose adds (workspaces-43k2.50.10, F315): profile selection, the seat and mission
+// grants, the legacy default walk and project.yaml install interpretation. The profile route is its consumer. Re-exports only.
+export {
+  composeDefaultWorkContext,
+  decideLegacyWorkspace,
+  decideMissionWalk,
+  decideSeatContext,
+  decideWorkContextRequest,
+  interpretProjectInstall,
+  selectContextProfile,
+} from "./default-work-context.js";
+export type {
+  DefaultWorkContextDecision,
+  LegacyWorkspaceDecision,
+  MissionWalkDecision,
+  ProfileSelection,
+  ProfileSelectionRefusal,
+  ProjectInstall,
+  ProjectManifestFact,
+  SeatContextDecision,
+  WorkContextRequestDecision,
+  WorkContextRequestRefusal,
+  WorkMetaEntries,
+  WorkPieceMeta,
+} from "./default-work-context.js";

@@ -16,7 +16,7 @@ import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { extname, isAbsolute, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { ContextPackLibraryService } from "../domain/context-packs/context-pack-library-service.js";
 import { assembleBundle, assemblePlainFiles } from "../domain/context-packs/bundle-assembler.js";
@@ -25,6 +25,7 @@ import { parseManifest } from "../domain/context-packs/manifest-parser.js";
 import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeInput } from "../domain/context-packs/profile-composer.js";
 import { isSeatRecapAddress, makeProfileReadFile, sourceKindForAddress, SourceResolutionError, type ProfileSourceRoots, type SourceReadRecord } from "../domain/context-packs/profile-source-resolver.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../domain/markdown-address.js";
+import { composeDefaultWorkContext, decideLegacyWorkspace, decideMissionWalk, decideSeatContext, decideWorkContextRequest, interpretProjectInstall, selectContextProfile, type WorkPieceMeta } from "../domain/context-packs/ports.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { isVendor } from "../domain/runtime.js";
 
@@ -41,21 +42,6 @@ function jsonError(
   details?: Record<string, unknown>,
 ): { status: RefErrorStatus; body: Record<string, unknown> } {
   return { status, body: { error, message, ...(details ?? {}) } };
-}
-
-function isRelativeMarkdownAddress(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  let path: string;
-  try {
-    path = parseAddress(value).ref;
-  } catch (err) {
-    if (err instanceof AddressResolutionError) return false;
-    throw err;
-  }
-  return path.length > 0 &&
-    !isAbsolute(path) &&
-    !path.split(/[\\/]/).some((segment) => segment.length === 0 || segment === "." || segment === "..") &&
-    [".md", ".markdown"].includes(extname(path).toLowerCase());
 }
 
 export function contextPacksRoutes(): Hono {
@@ -379,244 +365,109 @@ export function contextPacksRoutes(): Hono {
     if (!manifest.atoms || manifest.atoms.length === 0) {
       return c.json({ error: "no_atoms", message: `pack '${entry.relativePath}' declares no atoms — a profile composes from atom metadata (mini-req 1); add an atoms: section to its manifest` }, 422);
     }
-    const requestedProfileId = c.req.query("profile");
-    const selectedProfile = requestedProfileId === undefined
-      ? undefined
-      : manifest.profiles?.find((profile) => profile.id === requestedProfileId);
-    if (requestedProfileId !== undefined && !selectedProfile) {
-      return c.json({
-        error: "profile_not_found",
-        message: `pack '${entry.relativePath}' declares no profile '${requestedProfileId}' — available: ${manifest.profiles?.map((profile) => profile.id).join(", ") || "(none)"}`,
-      }, 400);
+    // The default work context (43k2.50.10): the decisions live in domain/context-packs/default-work-context.ts; this handler
+    // reads settings and project.yaml in their order between those decisions and maps each refusal to its status and words.
+    const profileSelection = selectContextProfile({ profiles: manifest.profiles, requestedId: c.req.query("profile"), situation, runtime });
+    if (profileSelection.kind === "refuse") {
+      const refusal = profileSelection.refusal;
+      switch (refusal.kind) {
+        case "profile-not-found":
+          return c.json({
+            error: "profile_not_found",
+            message: `pack '${entry.relativePath}' declares no profile '${refusal.requestedId}' — available: ${refusal.availableIds.join(", ") || "(none)"}`,
+          }, 400);
+        case "profile-situation-mismatch":
+          return c.json({ error: "profile_situation_mismatch", message: `profile '${refusal.profileId}' does not apply to situation '${refusal.situation}'` }, 400);
+        case "profile-runtime-mismatch":
+          return c.json({ error: "profile_runtime_mismatch", message: `profile '${refusal.profileId}' does not apply to runtime '${refusal.runtime}'` }, 400);
+      }
     }
-    if (selectedProfile && !selectedProfile.situations.includes(situation)) {
-      return c.json({ error: "profile_situation_mismatch", message: `profile '${selectedProfile.id}' does not apply to situation '${situation}'` }, 400);
-    }
-    if (selectedProfile && !selectedProfile.runtimes.includes(runtime)) {
-      return c.json({ error: "profile_runtime_mismatch", message: `profile '${selectedProfile.id}' does not apply to runtime '${runtime}'` }, 400);
-    }
+    const selectedProfile = profileSelection.profile;
 
-    // Seat root from CONFIG when the caller names its seat. rig/seat are path
-    // SEGMENTS — the bounded token check keeps a query string from walking the
-    // topology tree (same class as the install-ref segment rule). TRUST
-    // BOUNDARY (r1 rider 2): passing rig+seat is the caller's EXPLICIT GRANT of
-    // read access to that seat DIRECTORY SUBTREE — the pack chooses paths
-    // within the granted root (that is what a root grant means), and every tree
-    // read is visible in the provenance surface below, so an untrusted
-    // (URL-installed) pack's seat: atoms can neither read a root the caller
-    // did not grant nor deliver bytes whose origin is hidden.
+    // Seat root from CONFIG when the caller names its seat. TRUST BOUNDARY (r1 rider 2): passing rig+seat is the caller's
+    // EXPLICIT GRANT of read access to that seat DIRECTORY SUBTREE — the pack chooses paths within the granted root, and every
+    // tree read is visible in the provenance surface below, so an untrusted (URL-installed) pack's seat: atoms can neither
+    // read a root the caller did not grant nor deliver bytes whose origin is hidden.
     const roots: ProfileSourceRoots = {};
     let atoms: ContextPackAtom[] = manifest.atoms;
     const contextAtoms: Partial<Record<"project" | "mission" | "seat" | "slice", ContextPackAtom[]>> = {};
-    const workMeta = new Map<string, { altitude: "project" | "mission" | "seat" | "slice"; source: "default" | "manifest" }>();
+    const workMeta = new Map<string, WorkPieceMeta>();
     const warnings: string[] = [];
-    const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
     const rig = c.req.query("rig");
     const seat = c.req.query("seat");
-    if (rig !== undefined || seat !== undefined) {
-      if (!rig || !seat || !SEGMENT.test(rig) || !SEGMENT.test(seat)) {
-        return c.json({ error: "invalid_seat_params", message: "rig and seat must BOTH be single bounded segments ([A-Za-z0-9][A-Za-z0-9._-]{0,63})" }, 400);
-      }
+    const seatContext = decideSeatContext({ rig, seat });
+    if (seatContext.kind === "refuse") {
+      return c.json({ error: "invalid_seat_params", message: "rig and seat must BOTH be single bounded segments ([A-Za-z0-9][A-Za-z0-9._-]{0,63})" }, 400);
+    }
+    if (seatContext.kind === "granted") {
       const topologyRoot = String(openSettingsStore().resolveOne("topology.root").value);
-      roots.seat = join(topologyRoot, "rigs", rig, "seats", seat);
-      contextAtoms.seat = [{
-        id: "profile-seat-learned",
-        address: "seat:LEARNED.md",
-        taxonomy: "lore",
-        situations: ["fresh"],
-        purpose: "width",
-        runtime: "any",
-        order: 1,
-        priority: "core",
-      }];
-      workMeta.set("profile-seat-learned", { altitude: "seat", source: "default" });
+      roots.seat = join(topologyRoot, "rigs", seatContext.rig, "seats", seatContext.seat);
+      contextAtoms.seat = seatContext.atoms;
+      for (const [atomId, meta] of seatContext.meta) workMeta.set(atomId, meta);
     }
-    // Mission root on the RULED existing key (desk row 2675535d: reuse
-    // workspace.slices_root, never mint a sibling): mission root =
-    // <slices_root>/<mission>, same bounded-segment gate, same grant
-    // semantics — naming the mission grants this compose read access to that
-    // mission directory subtree.
-    const mission = c.req.query("mission");
-    const slice = c.req.query("slice");
-    const requiredProfileContext = new Set(selectedProfile?.phases.flatMap((phase) => phase.context ?? []) ?? []);
-    if (requiredProfileContext.has("seat") && (!rig || !seat)) {
-      return c.json({ error: "profile_context_missing", message: `profile '${selectedProfile!.id}' needs seat context; pass both rig and seat` }, 400);
-    }
-    if (["project", "mission", "slice"].some((source) => requiredProfileContext.has(source as "project" | "mission" | "slice")) && (!mission || !slice)) {
-      return c.json({ error: "profile_context_missing", message: `profile '${selectedProfile!.id}' needs situated project/mission/task context; pass both mission and slice` }, 400);
-    }
-    if (slice !== undefined && mission === undefined) {
-      return c.json({ error: "mission_required", message: "slice requires an exact mission selection; the legacy work hierarchy is project -> mission -> slice" }, 400);
-    }
-    if (slice !== undefined && !SEGMENT.test(slice)) {
-      return c.json({ error: "invalid_slice_param", message: "slice must be a single bounded segment ([A-Za-z0-9][A-Za-z0-9._-]{0,63})" }, 400);
-    }
-    if (mission !== undefined) {
-      if (!SEGMENT.test(mission)) {
-        return c.json({ error: "invalid_mission_param", message: "mission must be a single bounded segment ([A-Za-z0-9][A-Za-z0-9._-]{0,63})" }, 400);
+    // Mission root on the RULED existing key (desk row 2675535d: reuse workspace.slices_root, never mint a sibling): mission
+    // root = <slices_root>/<mission>, same bounded-segment gate, same grant semantics — naming the mission grants this compose
+    // read access to that mission directory subtree.
+    const workRequest = decideWorkContextRequest({
+      profile: selectedProfile,
+      seatGranted: seatContext.kind === "granted",
+      mission: c.req.query("mission"),
+      slice: c.req.query("slice"),
+    });
+    if (workRequest.kind === "refuse") {
+      const refusal = workRequest.refusal;
+      switch (refusal.kind) {
+        case "profile-needs-seat":
+          return c.json({ error: "profile_context_missing", message: `profile '${refusal.profileId}' needs seat context; pass both rig and seat` }, 400);
+        case "profile-needs-work":
+          return c.json({ error: "profile_context_missing", message: `profile '${refusal.profileId}' needs situated project/mission/task context; pass both mission and slice` }, 400);
+        case "mission-required":
+          return c.json({ error: "mission_required", message: "slice requires an exact mission selection; the legacy work hierarchy is project -> mission -> slice" }, 400);
+        case "invalid-slice":
+          return c.json({ error: "invalid_slice_param", message: "slice must be a single bounded segment ([A-Za-z0-9][A-Za-z0-9._-]{0,63})" }, 400);
+        case "invalid-mission":
+          return c.json({ error: "invalid_mission_param", message: "mission must be a single bounded segment ([A-Za-z0-9][A-Za-z0-9._-]{0,63})" }, 400);
       }
+    }
+    if (workRequest.kind === "mission") {
       const settings = openSettingsStore();
       const slicesRoot = String(settings.resolveOne("workspace.slices_root").value);
-      roots.mission = join(slicesRoot, mission);
+      roots.mission = join(slicesRoot, workRequest.mission);
 
-      const hasAuthoredWorkAtom = manifest.atoms.some((atom) => {
-        const kind = sourceKindForAddress(atom.address);
-        return kind === "project" || kind === "mission";
-      });
-      if (slice === undefined && !hasAuthoredWorkAtom && !selectedProfile) {
-        return c.json({
-          error: "slice_required",
-          message: `pack '${entry.relativePath}' declares no project: or mission: atoms, so --mission alone would be a no-op; pass the exact --slice to request the legacy default work walk`,
-        }, 400);
-      }
-
-      // Story 1's bounded compatibility seam. Supplying BOTH mission and slice
-      // asks for the existing single-project hierarchy's conventional Markdown
-      // walk. It is deliberately limited to the unambiguous legacy layout;
-      // multi-project/catalog resolution belongs to its later story.
-      if (slice !== undefined) {
-        if (situation !== "fresh") {
-          return c.json({ error: "legacy_default_fresh_only", message: "the bounded legacy default work walk is available only for a fresh profile" }, 400);
+      // Story 1's bounded compatibility seam: mission AND slice ask for the existing single-project hierarchy's conventional
+      // Markdown walk, limited to the unambiguous legacy layout; multi-project/catalog resolution belongs to its later story.
+      const walk = decideMissionWalk({ atoms: manifest.atoms, profile: selectedProfile, slice: workRequest.slice, situation });
+      if (walk.kind === "refuse") {
+        if (walk.refusal.kind === "slice-required") {
+          return c.json({
+            error: "slice_required",
+            message: `pack '${entry.relativePath}' declares no project: or mission: atoms, so --mission alone would be a no-op; pass the exact --slice to request the legacy default work walk`,
+          }, 400);
         }
+        return c.json({ error: "legacy_default_fresh_only", message: "the bounded legacy default work walk is available only for a fresh profile" }, 400);
+      }
+      if (walk.kind === "default-walk") {
         const workspaceRoot = String(settings.resolveOne("workspace.root").value);
-        if (resolve(slicesRoot) !== resolve(workspaceRoot, "missions")) {
+        const layout = decideLegacyWorkspace({ slicesRoot, resolvedSlicesRoot: resolve(slicesRoot), resolvedMissionsRoot: resolve(workspaceRoot, "missions") });
+        if (layout.kind === "refuse") {
           return c.json({
             error: "legacy_workspace_required",
-            message: `legacy default composition requires workspace.slices_root to be <workspace.root>/missions; got ${slicesRoot}`,
+            message: `legacy default composition requires workspace.slices_root to be <workspace.root>/missions; got ${layout.refusal.slicesRoot}`,
           }, 422);
         }
         roots.project = workspaceRoot;
-        const maxOrder = atoms.reduce((max, atom) => Math.max(max, atom.order), Number.MIN_SAFE_INTEGER);
-        const idPrefix = selectedProfile ? "profile" : "legacy-default";
-        let projectIntent = "SPEC.md";
-        let projectIntentSource: "default" | "manifest" = "default";
-        let projectContext: string[] = [];
         const projectManifestPath = join(workspaceRoot, "project.yaml");
-        if (existsSync(projectManifestPath)) {
-          const projectManifest = parseYaml(readFileSync(projectManifestPath, "utf-8")) as {
-            install?: { intent?: unknown; context?: unknown };
-          } | null;
-          const manifestIntent = projectManifest?.install?.intent;
-          if (isRelativeMarkdownAddress(manifestIntent)) {
-            projectIntent = manifestIntent;
-            projectIntentSource = "manifest";
-          } else if (manifestIntent !== undefined) {
-            warnings.push("project.yaml: optional install.intent must be a relative Markdown address; ignored the invalid value and kept the baseline work install.");
-          }
-          const manifestContext = projectManifest?.install?.context;
-          if (Array.isArray(manifestContext) && manifestContext.every(isRelativeMarkdownAddress)) {
-            projectContext = manifestContext;
-          } else if (manifestContext !== undefined) {
-            warnings.push("project.yaml: optional install.context must be a list of relative Markdown addresses; ignored the invalid value and kept the baseline work install.");
-          }
+        const install = interpretProjectInstall(existsSync(projectManifestPath)
+          ? { kind: "parsed", value: parseYaml(readFileSync(projectManifestPath, "utf-8")) }
+          : { kind: "absent" });
+        const work = composeDefaultWorkContext({ atoms, profile: selectedProfile, slice: walk.slice, install });
+        if (work.kind === "refuse") {
+          return c.json({ error: "default_atom_conflict", message: `pack '${entry.relativePath}' already declares reserved atom id '${work.refusal.atomId}'` }, 422);
         }
-        const projectAtoms: ContextPackAtom[] = [
-          {
-            id: `${idPrefix}-project-spec`,
-            address: `project:${projectIntent}`,
-            taxonomy: "mission",
-            situations: ["fresh"],
-            purpose: "depth",
-            runtime: "any",
-            order: maxOrder + 1,
-            priority: "core",
-          },
-          ...projectContext.map((address, index): ContextPackAtom => ({
-            id: `${idPrefix}-project-context-${index + 1}`,
-            address: `project:${address}`,
-            taxonomy: "mission",
-            situations: ["fresh"],
-            purpose: "depth",
-            runtime: "any",
-            order: maxOrder + index + 2,
-            requires: [index === 0 ? `${idPrefix}-project-spec` : `${idPrefix}-project-context-${index}`],
-            priority: "core",
-          })),
-        ];
-        const finalProjectAtom = projectAtoms.at(-1)!;
-        const defaultAtoms: ContextPackAtom[] = [
-          ...projectAtoms,
-          {
-            id: `${idPrefix}-mission-spec`,
-            address: "mission:SPEC.md",
-            taxonomy: "mission",
-            situations: ["fresh"],
-            purpose: "depth",
-            runtime: "any",
-            order: finalProjectAtom.order + 1,
-            requires: [finalProjectAtom.id],
-            priority: "core",
-          },
-          {
-            id: `${idPrefix}-slice-spec`,
-            address: `mission:slices/${slice}/SPEC.md`,
-            taxonomy: "mission",
-            situations: ["fresh"],
-            purpose: "depth",
-            runtime: "any",
-            order: finalProjectAtom.order + 2,
-            requires: [`${idPrefix}-mission-spec`],
-            priority: "core",
-          },
-        ];
-        const collision = defaultAtoms.find((atom) => atoms.some((existing) => existing.id === atom.id));
-        if (collision) {
-          return c.json({ error: "default_atom_conflict", message: `pack '${entry.relativePath}' already declares reserved atom id '${collision.id}'` }, 422);
-        }
-        if (selectedProfile) {
-          contextAtoms.project = projectAtoms;
-          const missionSpec = defaultAtoms[projectAtoms.length]!;
-          const sliceSpec = defaultAtoms[projectAtoms.length + 1]!;
-          contextAtoms.mission = [
-            missionSpec,
-            {
-              id: "profile-mission-arrangement",
-              address: "mission:mission.yaml",
-              taxonomy: "mission",
-              situations: ["fresh"],
-              purpose: "width",
-              runtime: "any",
-              order: missionSpec.order + 1,
-              priority: "core",
-            },
-            {
-              id: "profile-mission-progress",
-              address: "mission:PROGRESS.md",
-              taxonomy: "mission",
-              situations: ["fresh"],
-              purpose: "width",
-              runtime: "any",
-              order: missionSpec.order + 2,
-              priority: "core",
-            },
-          ];
-          contextAtoms.slice = [
-            sliceSpec,
-            {
-              id: "profile-slice-progress",
-              address: `mission:slices/${slice}/PROGRESS.md`,
-              taxonomy: "mission",
-              situations: ["fresh"],
-              purpose: "width",
-              runtime: "any",
-              order: sliceSpec.order + 1,
-              priority: "core",
-            },
-          ];
-        } else {
-          atoms = [...atoms, ...defaultAtoms];
-        }
-        workMeta.set(`${idPrefix}-project-spec`, { altitude: "project", source: projectIntentSource });
-        projectContext.forEach((_, index) => {
-          workMeta.set(`${idPrefix}-project-context-${index + 1}`, { altitude: "project", source: "manifest" });
-        });
-        workMeta.set(`${idPrefix}-mission-spec`, { altitude: "mission", source: "default" });
-        workMeta.set(`${idPrefix}-slice-spec`, { altitude: "slice", source: "default" });
-        if (selectedProfile) {
-          workMeta.set("profile-mission-arrangement", { altitude: "mission", source: "default" });
-          workMeta.set("profile-mission-progress", { altitude: "mission", source: "default" });
-          workMeta.set("profile-slice-progress", { altitude: "slice", source: "default" });
-        }
+        warnings.push(...install.warnings);
+        atoms = work.atoms;
+        Object.assign(contextAtoms, work.contextAtoms);
+        for (const [atomId, meta] of work.meta) workMeta.set(atomId, meta);
       }
     }
 
