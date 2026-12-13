@@ -14,6 +14,7 @@ import { SqliteRigMaterializationStore } from "./sqlite-rig-materialization-stor
 import { SqliteRigRecords } from "./sqlite-rig-records.js";
 import { rigRecordTransitionsOver } from "../domain/rig-record-lifecycle.js";
 import { SqliteSessionRecords } from "./sqlite-session-records.js";
+import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
 import type { RigImportReservations } from "../domain/rig-import-reservations.js";
 import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
@@ -92,7 +93,7 @@ export type ComposedPodRigInstantiator = PodRigInstantiator & {
 };
 
 export function composePodRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo" | "nodeLauncher" | "rigRecordTransitions"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; nodeLauncher: ComposedNodeLauncher },
+  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo" | "nodeLauncher" | "rigRecordTransitions" | "seatWriter"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; nodeLauncher: ComposedNodeLauncher },
 ): ComposedPodRigInstantiator {
   if (!sqliteConnectionOf(deps.seatEffortReads).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
   if (!sqliteConnectionOf(deps.projectionManifest).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
@@ -109,6 +110,7 @@ export function composePodRigInstantiator(
     new PodRigInstantiator({
       ...domainDeps,
       rigRepo: composedRigRepo.repository,
+      seatWriter: new SqliteSeatWriter(db, deps.sessionRegistry),
       files: nodeRigSpecInstantiatorFiles,
       cwdFs: nodeCwdFs,
       host: deps.host,

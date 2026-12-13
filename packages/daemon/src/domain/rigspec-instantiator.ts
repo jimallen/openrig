@@ -354,6 +354,8 @@ import type { RigId } from "./rig-id.js";
 import { archivedRigRefusal } from "./archived-rig.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
+import { seatId, type SeatId } from "./seat/seat.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
 import { AgentImageError, type AgentImageEntry } from "./agent-images/agent-image-types.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
@@ -380,6 +382,8 @@ interface PodInstantiatorDeps {
   rigRecordTransitions: Pick<RigRecordTransitions, "unarchive" | "delete">;
   importReservations: RigImportReservations;
   seatEffortReads: SeatEffortReads & SeatStartupEvidence;
+  /** workspaces-43k2.25 (F135): clearing a seat's saved effort choice goes through SeatWriter.changeEffort. */
+  seatWriter: Pick<SeatWriter, "changeEffort">;
   projectionManifest: ProjectionManifest;
   files: RigSpecInstantiatorFiles;
   cwdFs: CwdFs;
@@ -2248,7 +2252,7 @@ export class PodRigInstantiator {
       return { status: "failed", error: configResult.errors.join("; ") };
     }
 
-    this.updateNodeResolvedConfig(input.nodeId, configResult.config);
+    this.updateNodeResolvedConfig(input.nodeId, configResult.config, seatId(input.rigId, input.qualifiedId));
     // Persist the member's current remote_control declaration (set or withdrawn) so restore, which reads
     // the node, launches with exactly what the spec says. Outside the best-effort block above: a seat
     // that silently lost its remote declaration would restore without it.
@@ -2638,6 +2642,14 @@ export class PodRigInstantiator {
     };
   }
 
+  private findSeatOfNode(nodeId: NodeId): SeatId | null {
+    for (const rig of this.deps.rigRepo.listRigs({ includeArchived: true })) {
+      const node = this.deps.rigRepo.getRig(rig.id)?.nodes.find((candidate) => candidate.id === nodeId);
+      if (node) return seatId(node.rigId, node.logicalId);
+    }
+    return null;
+  }
+
   private updateNodeResolvedConfig(
     nodeId: NodeId,
     config: {
@@ -2647,6 +2659,7 @@ export class PodRigInstantiator {
       resolvedSpecHash: string;
       effort?: string | undefined;
     },
+    seat?: SeatId,
   ): void {
     try {
       this.deps.rigRepo.setNodeResolvedSpec(nodeId, config);
@@ -2658,7 +2671,20 @@ export class PodRigInstantiator {
       if (before?.choice && effortPrecedence.specRefreshChoice({
         choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
       }) === "clear") {
-        this.deps.rigRepo.setNodeEffortChoice(nodeId, null);
+        const targetSeat = seat ?? this.findSeatOfNode(nodeId);
+        if (targetSeat) {
+          const written = this.deps.seatWriter.changeEffort(targetSeat, null, {
+            type: "node.effort_changed",
+            rigId: targetSeat.rig,
+            nodeId,
+            logicalId: targetSeat.logicalId,
+            from: before.choice,
+            to: null,
+            reason: "spec refresh cleared saved effort choice",
+            operator: null,
+          });
+          if (written.kind === "written") this.deps.eventBus.notifySubscribers(written.event);
+        }
       }
       if (config.effort) {
         this.deps.rigRepo.setNodeEffort(nodeId, config.effort);
