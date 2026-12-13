@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decideRetiredTarget } from "../src/domain/seat-messaging/retired-target-settlement.js";
 import { RetiredReceiptJudge, type RetiredEvidence, type RetiredReceipt, type RetiredTargetReceiptQuery } from "../src/domain/seat-messaging/retired-target-receipts.js";
 import { decideHeldRetirement, type HeldRetirementFacts } from "../src/domain/held-message-retirement.js";
-import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
+import { OutboxHandlerError, type OutboxDeliveryState } from "../src/domain/outbox-handler.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { SEEN_RETENTION_MS } from "../src/domain/seat-messaging/seen-retention.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -102,8 +102,8 @@ describe("RetiredReceiptJudge", () => {
 });
 
 describe("decideHeldRetirement", () => {
-  const facts = (over: Partial<{ unreadable: boolean; json: boolean; released: boolean; state: string }>) => {
-    const f = { unreadable: false, json: false, released: false, state: "retained", ...over };
+  const facts = (over: Partial<{ unreadable: boolean; json: boolean; released: boolean; state: OutboxDeliveryState }>) => {
+    const f: { unreadable: boolean; json: boolean; released: boolean; state: OutboxDeliveryState } = { unreadable: false, json: false, released: false, state: "retained", ...over };
     const calls: string[] = [];
     const held: HeldRetirementFacts = {
       unreadableHeld: () => { calls.push("unreadableHeld"); return f.unreadable; },
@@ -139,7 +139,7 @@ describe("decideHeldRetirement", () => {
 
   it("retires a held row and refuses any other", () => {
     expect(decideHeldRetirement("ops@rig", "why", facts({}).held)).toEqual({ kind: "retire", reason: "why" });
-    for (const state of ["pending", "delivered", "failed"]) {
+    for (const state of ["pending", "delivered", "failed"] satisfies OutboxDeliveryState[]) {
       expect(() => decideHeldRetirement("ops@rig", "why", facts({ state }).held)).toThrow(OutboxHandlerError);
       expect(() => decideHeldRetirement("ops@rig", "why", facts({ state }).held)).toThrow(expect.objectContaining({ code: "delivery_not_retained" }));
     }

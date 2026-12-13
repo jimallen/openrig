@@ -1,4 +1,4 @@
-import { OutboxHandlerError } from "./outbox-handler.js";
+import { OutboxHandlerError, type OutboxDeliveryState } from "./outbox-handler.js";
 
 /** What the store knows about one held message when someone asks to retire it, read in this order and only as needed. */
 export interface HeldRetirementFacts {
@@ -9,7 +9,7 @@ export interface HeldRetirementFacts {
   /** It was already released by this act while its binding named no node. */
   releasedUnreadable(): boolean;
   /** Its delivery state; throws when there is no such message. */
-  deliveryState(): string;
+  deliveryState(): OutboxDeliveryState;
 }
 
 export type HeldRetirement =
