@@ -10,6 +10,12 @@ export { projectManifestId } from "./bundle-carried-project.js";
 export { checkBundleCompatibility } from "./bundle-compatibility.js";
 export type { CompatibilityFailure } from "./bundle-compatibility.js";
 export type { BundleContentRouting } from "./bundle-content-routing.js";
+// 43k2.50.9: the create decision's vocabulary. Types only: bundle-create-decision.ts reaches this file at runtime (through
+// rigspec-schema, workspace/ports and project-registration), so its runtime names are imported from it directly, like decideBundleExport.
+export type {
+  BundleCreateRefusal, BundleCreateRequestDecision, BundleCreateRequestFacts, BundleCreateSpecDecision, BundleManifestValidation,
+  LegacyBundleContentsDecision, LegacyBundleContentsRequest, PodBundleConfigurationDecision, RequestedBundleConfiguration, RigSpecFormat,
+} from "./bundle-create-decision.js";
 export { configurationId } from "./bundle-identity.js";
 export { bundleInstallContextLines, isExistingBundleTarget } from "./bundle-install-context.js";
 export type { BundleInstallContext } from "./bundle-install-context.js";

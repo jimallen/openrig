@@ -9,11 +9,10 @@ import { computeIntegrity, writeIntegrity, verifyIntegrity } from "../domain/bun
 import type { BundleIo } from "../domain/bundle/bundle-io.js";
 import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
-import { assessSpecLiveDrift, decideBundleExport, type LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
-import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
+import type { LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
+import { decideBundleCreateRequest, decideBundleCreateSpec, decideLegacyBundleContents, decidePodBundleConfiguration, validateBundleManifestBySchema } from "../domain/bundle/bundle-create-decision.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
-import { RigSpecSchema } from "../domain/rigspec-schema.js";
-import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, normalizePreconditionsBlock } from "../domain/bundle/bundle-types.js";
+import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, normalizePreconditionsBlock } from "../domain/bundle/bundle-types.js";
 import type { BundleProvenance, BundleCompatibility } from "../domain/bundle/bundle-types.js";
 import { detectBundleConflicts } from "../domain/bundle/bundle-conflict-detector.js";
 import { bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
@@ -22,7 +21,7 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import { BundleAuditReader, BundleAuditWriter, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle/ports.js";
-import { configurationId, packageDigest } from "../domain/bundle/bundle-identity.js";
+import { packageDigest } from "../domain/bundle/bundle-identity.js";
 import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
 import { assertShippableStagingTree, consumeAuthorBundleYaml } from "../domain/bundle/author-bundle-vendoring.js";
@@ -64,17 +63,9 @@ async function extractInstallTimeMetadata(
     // no backslash, no empty segments). Schema-version-aware: v2 uses pod-aware
     // validator; everything else falls back to the v1 legacy validator. This is
     // the same trust-boundary reuse as the unpack/B1 fix in Item 2.
-    const schemaVersion = bundleManifest["schema_version"];
-    if (schemaVersion === 2) {
-      const v2Validation = validatePodBundleManifest(bundleManifest);
-      if (!v2Validation.valid) {
-        throw new Error(`Invalid v2 bundle manifest: ${v2Validation.errors.join("; ")}`);
-      }
-    } else {
-      const v1Validation = validateLegacyBundleManifest(bundleManifest, { requireIntegrity: false });
-      if (!v1Validation.valid) {
-        throw new Error(`Invalid v1 bundle manifest: ${v1Validation.errors.join("; ")}`);
-      }
+    const manifestValidation = validateBundleManifestBySchema(bundleManifest);
+    if (!manifestValidation.valid) {
+      throw new Error(`Invalid ${manifestValidation.schema === "pod-aware" ? "v2" : "v1"} bundle manifest: ${manifestValidation.errors.join("; ")}`);
     }
 
     // Rig name lives in the bundle's rig.yaml (path referenced by bundle.yaml's
@@ -146,7 +137,6 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   return Object.keys(result).length > 0 ? result : undefined;
 }
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
-import { qualifyLogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { Hono } from "hono";
 
@@ -261,7 +251,9 @@ bundleRoutes.post("/create", async (c) => {
 
   // Item 1 / slice-05: build provenance from request body + inject daemonVersion server-side
   const rawProvenance: BundleProvenanceInput | undefined = body["provenance"] as Record<string, unknown> | undefined;
-  if (rawProvenance?.source !== undefined && !normalizeBundleSource(rawProvenance.source)) return c.json({ error: "Invalid GitHub bundle source identity" }, 400);
+  // The domain decides whether the request may become a bundle (domain/bundle/bundle-create-decision.ts); the words are said here.
+  const requestDecision = decideBundleCreateRequest({ specPath, bundleName, bundleVersion, outputPath, rawSource: rawProvenance?.source });
+  if (requestDecision.kind === "refuse" && requestDecision.refusal.kind === "source-identity-invalid") return c.json({ error: "Invalid GitHub bundle source identity" }, 400);
   const clientProvenance = provenanceFromRequestBody(rawProvenance);
   let provenance: BundleProvenance | undefined = clientProvenance
     ? { ...clientProvenance, daemonVersion: getDaemonVersion() }
@@ -270,7 +262,7 @@ bundleRoutes.post("/create", async (c) => {
   // Item 2 / slice-05: build compatibility from request body (no server-side fields)
   const compatibility = compatibilityFromRequestBody(body["compatibility"]);
 
-  if (!specPath || !bundleName || !bundleVersion || !outputPath) {
+  if (requestDecision.kind === "refuse") {
     return c.json({ error: "specPath, bundleName, bundleVersion, and outputPath are required" }, 400);
   }
 
@@ -278,43 +270,28 @@ bundleRoutes.post("/create", async (c) => {
     // Read spec and detect format
     const specYaml = bundleIo.reader.readText(nodePath.resolve(specPath));
     const rawParsed = RigSpecCodec.parse(specYaml);
-    const isPodAware = rawParsed && typeof rawParsed === "object" && Array.isArray((rawParsed as Record<string, unknown>)["pods"]);
 
-    // VALIDATE BEFORE ASSESSING. A malformed spec has no trustworthy topology to compare, and a
-    // drift 409 raised on one would blame the rig for what is actually a broken file — sending the
-    // operator to reconcile a topology when the real answer is "this spec does not parse". Schema
-    // errors keep their existing 400 and return before the guard ever runs.
-    if (isPodAware) {
-      const podValidation = RigSpecSchema.validate(rawParsed);
-      if (!podValidation.valid) return c.json({ error: "Invalid pod-aware rig spec", errors: podValidation.errors }, 400);
-    } else {
-      const legacyValidation = LegacyRigSpecSchema.validate(rawParsed);
-      if (!legacyValidation.valid) return c.json({ error: "Invalid rig spec", errors: legacyValidation.errors }, 400);
+    // The domain validates the spec for its format BEFORE it reads the live topology (a malformed spec has no topology to compare,
+    // and a drift 409 on one would blame the rig for a broken file), then refuses any non-conforming topology unless the operator
+    // allowed it: a .rigbundle is a recovery artifact, and a warning stapled to a success is read at the one moment it is least
+    // affordable. A failed live read throws and fails closed through the 500 below.
+    const specDecision = decideBundleCreateSpec(rawParsed, getDeps(c).liveRigTopology, allowDrift);
+    if (specDecision.kind === "refuse") {
+      const { refusal } = specDecision;
+      if (refusal.kind === "spec-invalid") {
+        return c.json({ error: refusal.format === "pod-aware" ? "Invalid pod-aware rig spec" : "Invalid rig spec", errors: refusal.errors }, 400);
+      }
+      const refusedWarning = bundleExportWarning(refusal.drift);
+      if (refusedWarning) console.warn(`[bundle-create] ${refusedWarning}`);
+      return c.json({ error: bundleExportRefusal(refusal.drift) }, 409);
     }
-
-    // The bundle carries the SPEC verbatim and never consults the live DB, so when a rig's persisted
-    // topology has moved (no code path writes the spec back) an export ships a DIFFERENT rig than the
-    // one on record. Build B made that delta sayable; saying it on a 201 was not enough. A .rigbundle
-    // is a recovery artifact, and a warning stapled to a success is read at the one moment it is
-    // least affordable — so any non-conforming topology refuses here.
-    //
-    // This throws rather than returning null when the repository read itself fails, and that is the
-    // point: an enforcement path that swallows a DB error would report "no drift" and export, which
-    // is the fail-OPEN this guard exists to remove. It fails closed through the 500 below.
-    const drift = assessSpecLiveDrift(rawParsed, getDeps(c).liveRigTopology);
-    const driftWarning = drift ? bundleExportWarning(drift) : null;
+    const driftWarning = specDecision.drift ? bundleExportWarning(specDecision.drift) : null;
     if (driftWarning) console.warn(`[bundle-create] ${driftWarning}`);
-
-    // The domain decides, as data (domain/bundle/bundle-export-conformance.ts); the words an operator reads are said here.
-    const exportDecision = decideBundleExport(drift, allowDrift);
-    if (exportDecision.kind === "refuse") {
-      return c.json({ error: bundleExportRefusal(exportDecision.drift) }, 409);
-    }
 
     // Overridden: the operator says they mean it, so the divergence rides INTO the artifact. An HTTP
     // warning dies with the terminal that printed it; whoever restores this bundle months from now
     // reads the manifest, and it must not present as a faithful snapshot of the rig.
-    if (exportDecision.kind === "proceed-stamped" && driftWarning) {
+    if (specDecision.export.kind === "proceed-stamped" && driftWarning) {
       const stamp = `EXPORTED WITH --allow-drift: ${driftWarning}`;
       provenance = {
         ...(provenance ?? { daemonVersion: getDaemonVersion() }),
@@ -322,7 +299,7 @@ bundleRoutes.post("/create", async (c) => {
       };
     }
 
-    if (isPodAware) {
+    if (specDecision.kind === "pod-aware") {
       // Pod-aware bundle creation
       // Validated above, before the drift guard ran.
       const effectiveRigRoot = rigRoot ? nodePath.resolve(rigRoot) : nodePath.dirname(nodePath.resolve(specPath));
@@ -342,13 +319,9 @@ bundleRoutes.post("/create", async (c) => {
         if (authorPrimitives.workflowSpecs) result.manifest.workflowSpecs = authorPrimitives.workflowSpecs;
         if (authorPrimitives.contextPacks) result.manifest.contextPacks = authorPrimitives.contextPacks;
         if (authorPrimitives.agentImages) result.manifest.agentImages = authorPrimitives.agentImages;
-        const actualMapping: Record<string, string> = {};
-        for (const pod of RigSpecSchema.normalize(rawParsed as Record<string, unknown>).pods) {
-          for (const member of pod.members) actualMapping[qualifyLogicalId(pod.id, member.id)] = member.runtime;
-        }
-        const actualConfigurationId = configurationId(actualMapping);
-        if (configuration && configuration.id !== actualConfigurationId) return c.json({ error: "Configuration ID does not match the packaged rig spec" }, 400);
-        result.manifest.configuration = { id: actualConfigurationId, ...(configuration?.preset ? { preset: configuration.preset } : {}) };
+        const configurationDecision = decidePodBundleConfiguration(rawParsed, configuration);
+        if (configurationDecision.kind === "refuse") return c.json({ error: "Configuration ID does not match the packaged rig spec" }, 400);
+        result.manifest.configuration = configurationDecision.configuration;
         result.manifest.assembler = { openrigVersion: getDaemonVersion() };
         const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging, bundleIo.fsOps.vendoredReadDeps, bundleIo));
         if (carriedPacks.length > 0) result.manifest.contextPacks = [...(result.manifest.contextPacks ?? []), ...carriedPacks];
@@ -370,29 +343,16 @@ bundleRoutes.post("/create", async (c) => {
 
     // Legacy bundle creation
     // Validated above, before the drift guard ran.
-    if (contextPackDirs.length > 0) {
-      return c.json({ error: "--context-pack needs a pod-aware rig spec (one with pods:)" }, 400);
+    const contentsDecision = decideLegacyBundleContents(specDecision.spec, { contextPackCount: contextPackDirs.length, projectDir, includePackages });
+    if (contentsDecision.kind === "refuse") {
+      const { refusal } = contentsDecision;
+      if (refusal.kind === "legacy-cannot-carry-context-pack") return c.json({ error: "--context-pack needs a pod-aware rig spec (one with pods:)" }, 400);
+      if (refusal.kind === "legacy-cannot-carry-project") return c.json({ error: "--project-dir needs a pod-aware rig spec (one with pods:)" }, 400);
+      return c.json({ error: "Provided packages do not cover all rig spec package_refs", missing: refusal.missing }, 400);
     }
-    if (projectDir) {
-      return c.json({ error: "--project-dir needs a pod-aware rig spec (one with pods:)" }, 400);
-    }
-    const spec = LegacyRigSpecSchema.normalize(rawParsed);
 
     const specDir = nodePath.dirname(nodePath.resolve(specPath));
-    const allRefs = new Set<string>();
-    for (const node of spec.nodes) {
-      if (node.packageRefs) for (const ref of node.packageRefs) allRefs.add(ref);
-    }
-
-    const refsToBundle = includePackages ?? [...allRefs];
-
-    if (includePackages) {
-      const includedSet = new Set(includePackages);
-      const missing = [...allRefs].filter((r) => !includedSet.has(r));
-      if (missing.length > 0) {
-        return c.json({ error: "Provided packages do not cover all rig spec package_refs", missing }, 400);
-      }
-    }
+    const refsToBundle = contentsDecision.refsToBundle;
 
     const fsOps = bundleIo.fsOps.packageResolver;
     const packages = [];
