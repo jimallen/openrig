@@ -49,18 +49,18 @@ export interface ItemReadiness {
 }
 export interface ScopeReadiness {
   configured: boolean; revision: string; state: "ready" | "not-ready" | "unknown" | "legacy";
-  history: Array<{ ref: string; id: string; itemId: string; verdict: JudgmentVerdict; previous: string | null }>;
+  history: { ref: string; id: string; itemId: string; verdict: JudgmentVerdict; previous: string | null }[];
   items: ItemReadiness[]; issues: string[]; policy: { judges: string[]; source: string; revision: string } | null;
   /** Input for S04 attention consumers; no timer or delivery is implied. */
   attention: { scope: string; revision: string };
 }
 export interface MissionReadiness {
   revision: string; state: ScopeReadiness["state"]; issues: string[];
-  slices: Array<{ scope: string; id: string; readiness: ScopeReadiness; dependsOn: string[]; eligible: boolean | null }>;
+  slices: { scope: string; id: string; readiness: ScopeReadiness; dependsOn: string[]; eligible: boolean | null }[];
   historicalStatus: string | null;
 }
 /** Readiness of every mission under a missions root, judged on the active ones. */
-export interface ProjectReadiness { revision: string; state: string; missions: Array<MissionReadiness & { name: string }>; basis: string }
+export interface ProjectReadiness { revision: string; state: string; missions: (MissionReadiness & { name: string })[]; basis: string }
 export class JudgmentError extends Error {
   public code: string;
   public status: number;
@@ -121,7 +121,7 @@ const defaultPolicyRead: ProofPolicyRead = (dir, io, root) => policyOf(dir, io, 
  * Parsed objects stay private; policyOf returns fresh policy/judges each time.
  * Errors still throw with their original source. This is not an atomic snapshot. */
 export function createProofPolicyRead(): ProofPolicyRead {
-  const inputs = new WeakMap<ScopeFsDeps, Map<string, Mapping | null>>();
+  const inputs: WeakMap<ScopeFsDeps, Map<string, Mapping | null>> = new WeakMap();
   return (dir, io, root) => policyOf(dir, io, (provider, file) => {
     let files = inputs.get(provider);
     if (!files) { files = new Map(); inputs.set(provider, files); }
@@ -370,7 +370,7 @@ export function readMissionReadiness(missionDir: string, io: ProofReadFs, readPo
       if (typeof id !== "string" || !id || slices.some(s => s.id === id)) throw new JudgmentError("dependency_identity", `${member.path}: missing or repeated slice identity`);
       slices.push({ scope: path.basename(dir), id, readiness: readSliceReadiness(dir, io, readPolicy, root), dependsOn: depends as string[], eligible: null });
     }
-    const memo = new Map<string, boolean | null>();
+    const memo: Map<string, boolean | null> = new Map();
     const visit = (s: MissionReadiness["slices"][number], visiting = new Set<string>()): boolean | null => {
       if (visiting.has(s.id)) throw new JudgmentError("dependency_cycle", `Cycle involving ${s.scope}`);
       if (memo.has(s.id)) return memo.get(s.id)!;

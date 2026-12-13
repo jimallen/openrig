@@ -15,7 +15,7 @@ import { PAST_STARTUP } from "./helpers/tui-harness.js";
 /** A controller whose first read of the rig list answers when `answer` is called: the moment a loaded host leaves Startup open. */
 function probing(): { startup: StartupController; answer: () => Promise<void> } {
   let release: (response: Response) => void = () => undefined;
-  const reading = new Promise<Response>((resolve) => { release = resolve; });
+  const reading: Promise<Response> = new Promise((resolve) => { release = resolve; });
   const client = new DaemonClient({ fetchImpl: () => reading });
   const startup = new StartupController({
     client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon: () => Promise.resolve(), onChange: () => undefined, onWork: () => undefined,

@@ -96,10 +96,10 @@ interface FakeSessionRecord {
 }
 
 class InMemoryRigTopologyFacts implements RigTopologyFacts {
-  private readonly rigs = new Map<RigId, { name: string; archived: boolean }>();
-  private readonly nodesByRig = new Map<RigId, RigChiefOfStaffCandidateNode[]>();
-  private readonly edges: Array<{ rigId: RigId; kind: string; sourceId: NodeId; targetId: NodeId }> = [];
-  private readonly sessionsByNode = new Map<NodeId, FakeSessionRecord[]>();
+  private readonly rigs: Map<RigId, { name: string; archived: boolean }> = new Map();
+  private readonly nodesByRig: Map<RigId, RigChiefOfStaffCandidateNode[]> = new Map();
+  private readonly edges: { rigId: RigId; kind: string; sourceId: NodeId; targetId: NodeId }[] = [];
+  private readonly sessionsByNode: Map<NodeId, FakeSessionRecord[]> = new Map();
   private fault: "closed" | "missing_table" | null = null;
 
   addRig(id: RigId, name: string, archived = false): void {

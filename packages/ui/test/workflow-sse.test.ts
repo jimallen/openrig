@@ -10,7 +10,7 @@ import { createElement, type ReactNode } from "react";
 import { useWorkflowSse, WORKFLOW_SSE_URL, __test_internals } from "../src/hooks/useWorkflowSse.js";
 
 let constructedUrls: string[] = [];
-let messageHandlers: Array<(event: { data: string }) => void> = [];
+let messageHandlers: ((event: { data: string }) => void)[] = [];
 
 vi.stubGlobal(
   "EventSource",

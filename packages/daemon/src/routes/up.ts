@@ -45,7 +45,7 @@ export const upRoutes: Hono = createRouteApp();
  */
 export function buildAttentionResponse(result: {
   rigId?: RigId;
-  stages: Array<{ stage: string; status: string; detail?: unknown }>;
+  stages: { stage: string; status: string; detail?: unknown }[];
 }, attachCommandFor: (sessionName: string) => string | null = tmuxAttachCommand): {
   error: { fact: string; consequence: string; action: string };
   attentionNodes: import("../domain/attention-node.js").AttentionNode[];
@@ -153,7 +153,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
   // performed.
   if (plan) {
     // OF-32 follow-up: a listed seat restore would refuse is named here, by the function restore calls.
-    let refusals = new Map<string, string>();
+    let refusals: Map<string, string> = new Map();
     let refusalPredictionError: string | undefined;
     try {
       refusals = await predictedPlanRefusals(
@@ -529,7 +529,7 @@ upRoutes.post("/", async (c) => {
         // affected sessions and inspect their actual state. The rig + sessions are
         // PRESERVED on disk; `rig ps` lists them. PRD HG-4.
         // The advice names how each seat is reached on ITS host (`hc attach` for an hc terminal), not always tmux.
-        const attachBySession = new Map<string, string | null>();
+        const attachBySession: Map<string, string | null> = new Map();
         if (result.rigId) {
                   for (const n of seatInventoryOf(c).ofRig(result.rigId)) {
             if (n.canonicalSessionName) attachBySession.set(n.canonicalSessionName, n.tmuxAttachCommand);

@@ -31,7 +31,7 @@ describe("echo registration for every post", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let repo: ComposedQueueRepository;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-echo-reg-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);

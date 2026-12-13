@@ -6,7 +6,7 @@ import { runAsyncSite } from "./sync-site-wrap.js";
 import { processStartStampOrNull, sameProcessIdentity, withTrueStartTimes, type ProcessStartStamp } from "./process-start-clock.js";
 import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
 
-const unreadableProcessTable = new Map<string, string>();
+const unreadableProcessTable: Map<string, string> = new Map();
 
 /** Says in the daemon log that `site` could not read the process table and why, once per distinct reason, so a host that
  *  stays past the bound logs one line rather than one per poll. The reason is the failure's own message (workspaces-ca02.6:
@@ -250,7 +250,7 @@ export function codexCommandResumeToken(command: string): string | null | undefi
   return codexResumeToken(tokens(command).slice(1));
 }
 
-type ClaudeArgvIds = { resume: string | null; "session-id": string | null };
+interface ClaudeArgvIds { resume: string | null; "session-id": string | null }
 
 /** The conversation a parsed Claude argv names. A fork's --resume names its parent, so with
  *  --fork-session only the fork's own --session-id names it, and both must be present. Without
@@ -356,14 +356,14 @@ function claudeRuntimeRow(row: NativeProcessRow): boolean {
  * explicitly parsed `--session-id`/`--resume` names one: an opaque or unparsed
  * child names nothing. The lowest pid wins, so row order cannot change it. */
 function directClaudeChildren(parent: NativeProcessRow, processes: NativeProcessRow[], byPid: Map<number, NativeProcessRow>): Map<string, NativeProcessRow> {
-  const children = new Map<string, NativeProcessRow>();
+  const children: Map<string, NativeProcessRow> = new Map();
   if (parent.pgid === undefined) return children;
   const isShell = (row: NativeProcessRow) => isShellForeground(executableName(tokens(row.command)[0]?.replace(/^-/, "") ?? ""));
   for (const row of processes) {
     if (row === parent || row.pgid !== parent.pgid || !witnessedClaudeRow(row)) continue;
     const identity = claudeSessionIdentity(tokens(row.command).slice(1));
     if (typeof identity !== "string") continue;
-    const seen = new Set<number>();
+    const seen: Set<number> = new Set();
     let current = byPid.get(row.ppid);
     while (current && !seen.has(current.pid)) {
       if (current.pid === parent.pid) {
@@ -408,7 +408,7 @@ export function findExactNativeResumeProcess(
 ): NativeProcessRow | null {
   if (runtime === "codex") return selectNativeProcess(processes, panePid, expectedToken, true)?.process ?? null;
   if (runtime !== "claude-code") return null;
-  const byParent = new Map<number, NativeProcessRow[]>();
+  const byParent: Map<number, NativeProcessRow[]> = new Map();
   for (const process of processes) {
     const children = byParent.get(process.ppid) ?? [];
     children.push(process);
@@ -416,7 +416,7 @@ export function findExactNativeResumeProcess(
   }
   const byPid = new Map(processes.map((process) => [process.pid, process]));
   const queue = [panePid];
-  const visited = new Set<number>();
+  const visited: Set<number> = new Set();
   while (queue.length > 0) {
     const pid = queue.shift()!;
     if (visited.has(pid)) continue;
@@ -451,7 +451,7 @@ export function findExactNativeResumeProcess(
  *  receives input, so `top`'s argv no longer says which conversation the seat holds. */
 function claudeBeneath(top: NativeProcessRow, byParent: Map<number, NativeProcessRow[]>): boolean {
   const queue = [...(byParent.get(top.pid) ?? [])];
-  const seen = new Set<number>([top.pid]);
+  const seen: Set<number> = new Set([top.pid]);
   while (queue.length > 0) {
     const row = queue.shift()!;
     if (seen.has(row.pid)) continue;
@@ -555,7 +555,7 @@ function rotationProcess(row: NativeProcessRow, rotation: ClaudeResumeRotation |
   return !!rotation && !!row.startedAt && sameProcessIdentity(row, rotation.process);
 }
 
-export type NativeProcessObservation = { panePid: number; process: NativeProcessRow; fingerprint: string };
+export interface NativeProcessObservation { panePid: number; process: NativeProcessRow; fingerprint: string }
 export type CodexProcessObservation = NativeProcessObservation;
 
 function nativeProcessCandidates(rows: NativeProcessRow[], panePid: number, runtime: NativeRuntime, selectedExecutable?: string): NativeProcessObservation[] {
@@ -571,7 +571,7 @@ function nativeProcessCandidates(rows: NativeProcessRow[], panePid: number, runt
         || isCodexAppServer(tokens(row.command).slice(1)))
       || row.pgid !== root.tpgid || row.tpgid !== root.tpgid) continue;
     const chain: NativeProcessRow[] = [];
-    const visited = new Set<number>();
+    const visited: Set<number> = new Set();
     let current: NativeProcessRow | undefined = row;
     while (current && !visited.has(current.pid) && current.startedAt) {
       visited.add(current.pid);
@@ -758,7 +758,7 @@ function launcherChain(candidates: NativeProcessObservation[], rows: NativeProce
   if (candidates.length <= 1) return candidates;
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const ancestors = (observation: NativeProcessObservation): Set<number> => {
-    const seen = new Set<number>();
+    const seen: Set<number> = new Set();
     let current = byPid.get(observation.process.ppid);
     while (current && !seen.has(current.pid)) {
       seen.add(current.pid);
@@ -895,7 +895,7 @@ export async function nativePaneOccupancy(runtime: NativeRuntime, input: {
     const byPid = new Map(rows.map((row) => [row.pid, row]));
     if (!byPid.has(panePid)) return "unobservable";
     const descends = (row: NativeProcessRow): boolean => {
-      const seen = new Set<number>();
+      const seen: Set<number> = new Set();
       let current: NativeProcessRow | undefined = row;
       while (current && !seen.has(current.pid)) {
         if (current.pid === panePid) return true;

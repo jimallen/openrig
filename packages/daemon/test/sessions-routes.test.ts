@@ -44,17 +44,17 @@ interface SessionRouteBody {
   sessionName?: string;
   session: { sessionName: string };
   binding: { tmuxSession: string };
-  launched: Array<{ logicalId: string; status: string }>;
+  launched: { logicalId: string; status: string }[];
   logicalId?: string;
   nodeKind?: string;
   startupFiles?: unknown[];
   recentEvents?: unknown[];
   permissionDrift?: unknown;
   activity?: Record<string, unknown>;
-  peers: Array<{ logicalId: string; canonicalSessionName: string; runtime: string }>;
+  peers: { logicalId: string; canonicalSessionName: string; runtime: string }[];
   edges: {
-    outgoing: Array<{ kind: string; to: { logicalId: string } }>;
-    incoming: Array<{ kind?: string; from: { logicalId: string } }>;
+    outgoing: { kind: string; to: { logicalId: string } }[];
+    incoming: { kind?: string; from: { logicalId: string } }[];
   };
   compactSpec: {
     name: string;
@@ -181,7 +181,7 @@ describe("Session routes", () => {
     });
     const reconciliations = db.prepare(
       "SELECT json_extract(payload, '$.attemptId') AS attemptId FROM events WHERE type = 'restore.outcome_reconciled' ORDER BY seq",
-    ).all() as Array<{ attemptId: number }>;
+    ).all() as { attemptId: number }[];
     expect(reconciliations.map((row) => row.attemptId)).toEqual([0, started.seq]);
   });
 
@@ -525,7 +525,7 @@ describe("Session routes", () => {
     // Verify restore.subset_completed emitted with both nodes
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.subset_completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: Array<{ logicalId: string }> } };
+    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: { logicalId: string }[] } };
     const eventIds = payload.result.nodes.map((n: { logicalId: string }) => n.logicalId).sort();
     expect(eventIds).toEqual(["dev.driver", "dev.guard"]);
   });
@@ -639,7 +639,7 @@ describe("Session routes", () => {
     records.registerSession(missing.id, mintSessionName("dev-missing@credential-rig"), { reservedGeneration: "missing-generation" });
     const response = await app.request(`/api/rigs/${rig.id}/nodes`);
     expect(response.status).toBe(200);
-    const rows = await response.json() as Array<{ nodeId: string; seatCredentialReady: boolean }>;
+    const rows = await response.json() as { nodeId: string; seatCredentialReady: boolean }[];
     expect(rows.find((row) => row.nodeId === ready.id)).toMatchObject({ seatCredentialReady: true });
     expect(rows.find((row) => row.nodeId === missing.id)).toMatchObject({ seatCredentialReady: false });
   });
@@ -911,7 +911,7 @@ describe("Session routes", () => {
     insert.run("q-later", "2026-11-24 12:00:00", "2026-11-24 12:00:00");
     const response = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(response.status).toBe(200);
-    const body = await response.json() as { currentQitems: Array<{ qitemId: string }> };
+    const body = await response.json() as { currentQitems: { qitemId: string }[] };
     expect(body.currentQitems.map((row) => row.qitemId)).toEqual(["q-later", "q-earlier"]);
   });
 

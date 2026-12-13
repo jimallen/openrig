@@ -20,11 +20,11 @@ describe("GET /api/hosts reads the registry at <OpenRig home>/hosts.yaml (slice 
     vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
   });
-  const list = async (): Promise<{ status: number; body: { hosts?: Array<{ id: string }>; error?: string } }> => {
+  const list = async (): Promise<{ status: number; body: { hosts?: { id: string }[]; error?: string } }> => {
     const app = new Hono();
     app.route("/api/hosts", hostsRoutes());
     const res = await app.request("/api/hosts");
-    return { status: res.status, body: (await res.json()) as { hosts?: Array<{ id: string }>; error?: string } };
+    return { status: res.status, body: (await res.json()) as { hosts?: { id: string }[]; error?: string } };
   };
 
   it("lists the hosts of hosts.yaml, not of a neighbouring file", async () => {

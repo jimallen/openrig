@@ -89,7 +89,7 @@ function safeValue(value: unknown, kind: Kind, redact: (v: unknown) => string | 
   return { value, reason: null };
 }
 
-export type SettingsSourceFileResult = { state: State; bytes: string | null };
+export interface SettingsSourceFileResult { state: State; bytes: string | null }
 export type SettingsSourceFileReader = (file: string) => SettingsSourceFileResult;
 
 function application(key: string): string {
@@ -177,7 +177,7 @@ export function settingsBrowser(
     ["requiredScopes", "names"],
     ["minimumLevelThatPosts", "identity"],
     ["minimumLevelThatInterrupts", "identity"],
-  ] as const satisfies ReadonlyArray<readonly [keyof typeof DEFAULT_CONFIG, Kind]>;
+  ] as const satisfies readonly (readonly [keyof typeof DEFAULT_CONFIG, Kind])[];
   const flatten = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join(", ") : v;
   for (const [key, kind] of slackKinds) {
     add("slack." + key, "slack", read.cfg ? flatten(read.cfg[key]) : null, flatten(DEFAULT_CONFIG[key]),

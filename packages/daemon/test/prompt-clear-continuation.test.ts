@@ -60,7 +60,7 @@ describe("original wake continuation after prompt clearing", () => {
     }
     const id = original.qitemId;
     const history: WatchdogHistoryEntry[] = [];
-    const wakes: Array<{ via: string; qitemId: string; second: number }> = [];
+    const wakes: { via: string; qitemId: string; second: number }[] = [];
     let observed: Parameters<typeof classifyPromptAfterRefusal>[0];
     const observe = (state: "blocked" | "clear" | "unknown", second: number) => {
       observed = { activity: state === "unknown" ? "unknown" : "idle-at-prompt",

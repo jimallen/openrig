@@ -70,7 +70,7 @@ describe("dialConnectorSocket close()", () => {
     await new Promise<void>((resolve) => { server!.listen(sock, resolve); });
     const socket = dialConnectorSocket(sock);
     socket.onError(() => undefined);
-    const closed = new Promise<boolean>((resolve) => { socket.onClose(() => resolve(true)); });
+    const closed: Promise<boolean> = new Promise((resolve) => { socket.onClose(() => resolve(true)); });
     await new Promise((resolve) => setTimeout(resolve, 100));   // connected
     socket.close();
     const heard = await Promise.race([closed, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]);

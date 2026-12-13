@@ -44,7 +44,7 @@ function fixture(shared: boolean) {
 }
 
 type Fixture = ReturnType<typeof fixture>;
-const SITES: Array<[string, (f: Fixture) => Response | Promise<Response>]> = [
+const SITES: [string, (f: Fixture) => Response | Promise<Response>][] = [
   ["GET /api/rigs/:id/status (routes/rigs.ts)", (f) => f.app.request(`/api/rigs/${f.rigId}/status`)],
   ["POST /api/rigs/:id/launch-plan (routes/rigs.ts)", (f) => f.app.request(`/api/rigs/${f.rigId}/launch-plan`, json({}))],
   ["POST /api/rigs/:id/up with plan (routes/rigs.ts)", (f) => f.app.request(`/api/rigs/${f.rigId}/up`, json({ plan: true }))],

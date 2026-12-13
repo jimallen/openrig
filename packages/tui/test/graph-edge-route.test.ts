@@ -27,7 +27,7 @@ function seat(id: string, logicalId: string) {
 }
 
 /** the pod build of the zc4 survey's acme-team: arch, ux, impl, and only the edges given */
-function buildPod(edges: GraphEdge[], members: Array<[string, string]> = [["n-arch", "build.arch"], ["n-ux", "build.ux"], ["n-impl", "build.impl"]]): RigGraph {
+function buildPod(edges: GraphEdge[], members: [string, string][] = [["n-arch", "build.arch"], ["n-ux", "build.ux"], ["n-impl", "build.impl"]]): RigGraph {
   return {
     nodes: [
       { id: "pod-build", type: "podGroup", data: { logicalId: "build", podNamespace: "build", runtime: null, model: null, status: null, nodeKind: "agent", startupStatus: null, contextUsedPercentage: null } },
@@ -37,7 +37,7 @@ function buildPod(edges: GraphEdge[], members: Array<[string, string]> = [["n-ar
   };
 }
 
-type Cell = { x: number; y: number };
+interface Cell { x: number; y: number }
 
 /** every cell an edge of `token` drew: a connector or arrowhead character painted in that edge colour, outside every card */
 function edgeCells(canvas: GraphCanvas, cards: PlacedNode[], token: string): Cell[] {
@@ -63,7 +63,7 @@ const touches = (c: Cell, p: PlacedNode) => c.x >= p.x - 1 && c.x <= p.x + p.w &
 function reachable(cells: Cell[], from: PlacedNode): Cell[] {
   const key = (c: Cell) => `${c.x},${c.y}`;
   const all = new Map(cells.map((c) => [key(c), c]));
-  const seen = new Map<string, Cell>();
+  const seen: Map<string, Cell> = new Map();
   const queue = cells.filter((c) => touches(c, from));
   for (const c of queue) seen.set(key(c), c);
   while (queue.length) {
@@ -118,7 +118,7 @@ describe("workspaces-vzb: an edge between two cards of one pod column never runs
   }
 
   it("two edges that skip cards in one column each keep their own lane, and neither touches a card between its ends", () => {
-    const members: Array<[string, string]> = [["n-a", "build.aa"], ["n-b", "build.bb"], ["n-c", "build.cc"], ["n-d", "build.dd"]];
+    const members: [string, string][] = [["n-a", "build.aa"], ["n-b", "build.bb"], ["n-c", "build.cc"], ["n-d", "build.dd"]];
     // rank order aa(0) bb(0) cc(1) dd(1): aa -> cc skips bb, aa -> dd skips bb and cc
     const graph = buildPod([
       { id: "e1", source: "n-a", target: "n-c", label: "delegates_to" },

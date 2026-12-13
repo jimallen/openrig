@@ -124,7 +124,7 @@ type Write = (chunk: string | Uint8Array, encoding?: BufferEncoding | ((err?: Er
 /** What the guard needs of a pane stream: its `write`. A real stdout/stderr is one; so is a test's PassThrough. */
 export interface PaneStream { write: NodeJS.WriteStream["write"] }
 
-const rawWriters = new WeakMap<object, (text: string) => void>();
+const rawWriters: WeakMap<object, (text: string) => void> = new WeakMap();
 
 /** The original, unfiltered writer of a stream the guard has wrapped, or undefined. For the runner's OWN terminal-mode writes only. */
 export function rawWriterOf(stream: object): ((text: string) => void) | undefined {
@@ -151,7 +151,7 @@ export function guardPaneStream(stream: PaneStream, options?: PaneGuardOptions):
   return raw;
 }
 
-const guarded = new WeakSet<object>();
+const guarded: WeakSet<object> = new WeakSet();
 
 /** Guard this process's stdout and stderr (the pane). Call once, first, in a runner's entry; never in a test process (the
  *  streams are parameters only so a test can hand it fakes). A stream already guarded is left alone. */

@@ -76,7 +76,7 @@ export type ObligationCheck = (message: ObligedMessage) => string | null;
  * one whose check throws, because a repeat is free and a dropped message is not. An end here tells nobody: the owner is the one who knows.
  */
 export class MessageObligations {
-  private readonly checks: Array<{ idPrefix: string; check: ObligationCheck }> = [];
+  private readonly checks: { idPrefix: string; check: ObligationCheck }[] = [];
 
   register(idPrefix: string, check: ObligationCheck): void {
     if (this.checks.some((entry) => entry.idPrefix === idPrefix)) throw new Error(`An obligation check for ${idPrefix} is already registered.`);

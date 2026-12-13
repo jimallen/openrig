@@ -805,7 +805,7 @@ describe("SettingsStore (User Settings v0)", () => {
       }
     });
 
-    const fileReject: Array<{ name: string; written: unknown }> = [
+    const fileReject: { name: string; written: unknown }[] = [
       { name: "0", written: 0 },
       { name: "101", written: 101 },
       { name: "-1", written: -1 },

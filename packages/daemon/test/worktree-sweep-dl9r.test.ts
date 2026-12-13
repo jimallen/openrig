@@ -92,8 +92,8 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       factError: null,
     };
     const filed: SweepNotice[] = [];
-    const closedBodiesByRecipient = new Map<string, string[]>();
-    const ledger = new Map<typeof rigA, string>();
+    const closedBodiesByRecipient: Map<string, string[]> = new Map();
+    const ledger: Map<typeof rigA, string> = new Map();
     let listing: RepoListing = { trees: [dirtyTree], rigWorktreeEntries: [] };
     const rigs: SweepRig[] = [
       { rigId: rigA, rigName: "eztrack", seatCwds: ["/r/.workspaces/exec-cos"] },

@@ -259,7 +259,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
   });
 
   describe("the ownership manifest is read through the shared guarded reader: anything but one plain file of this user's is refused, named, never read as missing", () => {
-    const cases: Array<[string, (manifest: string, f: ReturnType<typeof fixture>) => void, string]> = [
+    const cases: [string, (manifest: string, f: ReturnType<typeof fixture>) => void, string][] = [
       ["a link to a valid manifest elsewhere", (m, f) => { const other = path.join(f.outside, "elsewhere.json"); fs.renameSync(m, other); fs.symlinkSync(other, m); }, "is a symbolic link"],
       ["a dangling link", (m, f) => { fs.unlinkSync(m); fs.symlinkSync(path.join(f.outside, "nothing-here.json"), m); }, "is a symbolic link"],
       ["a FIFO (the read must not block)", (m) => { fs.unlinkSync(m); execFileSync("mkfifo", [m]); }, "is not a regular file"],

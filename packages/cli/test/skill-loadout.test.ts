@@ -83,8 +83,8 @@ describe("rig skill loadout", () => {
       ]);
       return JSON.parse(logs.join("")) as {
         ok: boolean;
-        loadout: { entries: Array<{ id: string; selectedBy: string[] }> };
-        projection: { ok: boolean; applied: boolean; receipts: Array<{ status: string }> };
+        loadout: { entries: { id: string; selectedBy: string[] }[] };
+        projection: { ok: boolean; applied: boolean; receipts: { status: string }[] };
       };
     };
 

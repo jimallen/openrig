@@ -15,7 +15,7 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // (measured on 2.1.319); the daemon decides, this script enacts, and anything but an answer leaves the dialog to the human.
 const ASSETS = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks");
 const require_ = createRequire(import.meta.url);
-type Deps = { fetch?: typeof fetch; protection?: typeof fakeCredentialProtection; sleep?: (ms: number) => Promise<void>; now?: () => number; requestId?: string };
+interface Deps { fetch?: typeof fetch; protection?: typeof fakeCredentialProtection; sleep?: (ms: number) => Promise<void>; now?: () => number; requestId?: string }
 const hook = require_(resolve(ASSETS, "scripts/question-wait.cjs")) as {
   run: (payload: unknown, env: Record<string, string>, deps: Deps) => Promise<unknown>; HOOK_TIMEOUT_SECONDS: number;
 };
@@ -24,7 +24,7 @@ const QUESTION = { questions: [{ question: "Which target?", header: "T", multiSe
 const PAYLOAD = { hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: QUESTION };
 const ENV = { OPENRIG_SESSION_NAME: "dev-impl@qrig", OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "claude-code", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "tok-leftover", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
 
-type Seen = Array<{ url: string; body: Record<string, unknown>; auth: string }>;
+type Seen = { url: string; body: Record<string, unknown>; auth: string }[];
 function fakeFetch(replies: unknown[], seen: Seen = []) {
   let i = 0;
   const fetchImpl: typeof fetch = (input, init) => {
@@ -124,9 +124,9 @@ describe("question-wait.cjs", () => {
 
 interface ClaudeHookManifest {
   hooks: {
-    PermissionRequest: Array<{ matcher?: string; hooks: Array<{ command: string; timeout: number }> }>;
-    PreToolUse: Array<{ matcher?: string; hooks: Array<{ command: string; async?: boolean }> }>;
-    Stop?: Array<{ matcher?: string; hooks: Array<{ type?: string; command: string; timeout?: number }> }>;
+    PermissionRequest: { matcher?: string; hooks: { command: string; timeout: number }[] }[];
+    PreToolUse: { matcher?: string; hooks: { command: string; async?: boolean }[] }[];
+    Stop?: { matcher?: string; hooks: { type?: string; command: string; timeout?: number }[] }[];
   };
 }
 

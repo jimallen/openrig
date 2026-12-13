@@ -18,7 +18,7 @@ async function slowBodyServer(delayMs: number) {
   let closedBeforeEnd = 0;
   let response: http.ServerResponse | undefined;
   let markHeadersWritten: () => void;
-  const headersWritten = new Promise<void>((resolve) => { markHeadersWritten = resolve; });
+  const headersWritten: Promise<void> = new Promise((resolve) => { markHeadersWritten = resolve; });
   server = http.createServer((req, res) => { void (async () => {
     for await (const chunk of req) { void chunk; /* consume the actual request body */ }
     requests++;
@@ -40,7 +40,7 @@ async function slowBodyServer(delayMs: number) {
 
 function observedFetch() {
   let markHeadersReceived: () => void;
-  const headersReceived = new Promise<void>((resolve) => { markHeadersReceived = resolve; });
+  const headersReceived: Promise<void> = new Promise((resolve) => { markHeadersReceived = resolve; });
   const fetchImpl: typeof fetch = async (input, init) => {
     const response = await fetch(input, init);
     markHeadersReceived();

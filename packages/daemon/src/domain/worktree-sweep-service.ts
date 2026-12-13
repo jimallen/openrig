@@ -101,13 +101,13 @@ export const SWEEP_TRIGGERS: Readonly<Record<string, string>> = {
 
 const RECIPIENT_RULE = "the rig's Chief of Staff: one node with role chief-of-staff, else one made from the chief-of-staff agent, else the one root of its delegates_to edges";
 
-export type SweepOutcome = { filed: boolean; reason: string; rendered: RenderedSweep | null };
+export interface SweepOutcome { filed: boolean; reason: string; rendered: RenderedSweep | null }
 
 interface RigState { timer: { cancel(): void } | null; triggers: string[]; cwds: string[]; running: boolean; again: { triggers: string[]; cwds: string[] } | null }
 
 export class WorktreeSweepService {
   private readonly ports: WorktreeSweepPorts;
-  private readonly state = new Map<RigId, RigState>();
+  private readonly state: Map<RigId, RigState> = new Map();
   private unsubscribe: (() => void) | null = null;
   private stopped = false;
 
@@ -187,7 +187,7 @@ export class WorktreeSweepService {
   /** Read every repo of the rig and judge it. Never rejects: a part that could not be read is a named error in the report. */
   async report(rig: SweepRig): Promise<SweepReport> {
     const errors: string[] = [];
-    const repos = new Map<string, SweepRepo>();
+    const repos: Map<string, SweepRepo> = new Map();
     for (const cwd of [...new Set(rig.seatCwds)]) {
       try {
         const repo = await this.ports.inventory.repoOf(cwd);
@@ -295,7 +295,7 @@ export class WorktreeSweepService {
 
 /** "seat launch" ×5 and a restore read "restore, seat launch ×5". */
 export function describeTriggers(triggers: readonly string[]): string {
-  const counts = new Map<string, number>();
+  const counts: Map<string, number> = new Map();
   for (const t of triggers) counts.set(t, (counts.get(t) ?? 0) + 1);
   return [...counts].map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(", ") || "a request";
 }

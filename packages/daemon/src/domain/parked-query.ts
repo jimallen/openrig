@@ -220,7 +220,7 @@ export function diagnoseSeatParked(
 
 export function diagnoseRigParked(
   deps: ParkedQueryDeps,
-  seats: Array<{ seatNodeId: NodeId; sessionName: SessionName }>,
+  seats: { seatNodeId: NodeId; sessionName: SessionName }[],
 ): RigParkedDiagnosis {
   const diagnoses = seats.map((s) => diagnoseSeatParked(deps, s));
   const parkedSeats = diagnoses.filter((d) => d.parked === true);

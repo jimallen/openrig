@@ -56,20 +56,20 @@ export interface NodeDetailData {
   resolvedSpecName: string | null;
   resolvedSpecVersion: string | null;
   cwd: string | null;
-  startupFiles: Array<{
+  startupFiles: {
     path: string;
     deliveryHint: string;
     required: boolean;
     absolutePath?: string | null;
     ownerRoot?: string | null;
-  }>;
-  startupActions: Array<{ type: string; value: string }>;
+  }[];
+  startupActions: { type: string; value: string }[];
   /** OF-45/OF-56: why the seat's saved row cannot be read, as the daemon serves it (null: readable; absent: an older
    *  daemon that does not report it). When set the matching list above is empty, not "the seat declared none". */
   startupUnreadable?: string | null;
   sessionSourceUnreadable?: string | null;
   packageRefsUnreadable?: string | null;
-  recentEvents: Array<{ type: string; createdAt: string }>;
+  recentEvents: { type: string; createdAt: string }[];
   infrastructureStartupCommand: string | null;
   peers: NodeDetailPeer[];
   edges: { outgoing: NodeDetailEdge[]; incoming: NodeDetailEdge[] };

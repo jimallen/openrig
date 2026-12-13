@@ -58,14 +58,14 @@ interface Harness {
 
 function fakeHarness(): Harness {
   const fake = new InMemorySeats();
-  const named = new Set<string>();
+  const named: Set<string> = new Set();
   return { reader: fake, writer: fake, seed: (seat) => { if (!named.has(seat.id.rig)) { fake.addRig(seat.id.rig, { name: `name-${seat.id.rig}`, archived: false }); named.add(seat.id.rig); } fake.add(seat); },
     identify: (id, identity) => fake.addIdentity(id, identity), rig: (id, facts) => { fake.addRig(id, facts); named.add(id); }, close: () => undefined };
 }
 
 function sqliteHarness(): Harness {
   const db: Database.Database = createFullTestDb();
-  const rigs = new Set<string>();
+  const rigs: Set<string> = new Set();
   return {
     reader: new SqliteSeatReader(db),
     writer: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))),

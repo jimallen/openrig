@@ -100,7 +100,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, nodes[0]!.id);
     return { rig, impl: nodes[0]!, qa: nodes[1]! };
   }
-  const rehydrated = (rigId: string) => db.prepare("SELECT id FROM snapshots WHERE rig_id = ? AND kind = 'auto-rehydrate'").all(rigId) as Array<{ id: string }>;
+  const rehydrated = (rigId: string) => db.prepare("SELECT id FROM snapshots WHERE rig_id = ? AND kind = 'auto-rehydrate'").all(rigId) as { id: string }[];
 
   for (const [route, request] of [
     ["POST /api/up", (rig: { id: string; name: string }) => setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: rig.name }) })],
@@ -149,7 +149,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); db.close(); });
-  const rehydrated = (rigId: string) => db.prepare("SELECT id FROM snapshots WHERE rig_id = ? AND kind = 'auto-rehydrate'").all(rigId) as Array<{ id: string }>;
+  const rehydrated = (rigId: string) => db.prepare("SELECT id FROM snapshots WHERE rig_id = ? AND kind = 'auto-rehydrate'").all(rigId) as { id: string }[];
   const post = (rigId: string, logicalId: string, body: object) => setup.app.request(`/api/startup/${rigId}/${logicalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   it("Q1e2: a never-occupied built-in seat's launch returns the launch result, not 500, and writes the snapshot", async () => {

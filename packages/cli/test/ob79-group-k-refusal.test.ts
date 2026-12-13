@@ -10,7 +10,7 @@ import { followInstance, type FollowIo } from "../src/commands/workflow-follow.j
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
 
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
 interface Fixtures {
   workflowSpec: string;
@@ -387,7 +387,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
     const daemon = await guidedRefusalDaemon({ responses: () => responses });
     const fixtures = seedFixtures(daemon.home);
     try {
-      const workflowHumanChecks: Array<{ name: string; args: string[]; target: string; status: number; prereqs?: Record<string, Answer>; forbiddenAfter?: string[] }> = [
+      const workflowHumanChecks: { name: string; args: string[]; target: string; status: number; prereqs?: Record<string, Answer>; forbiddenAfter?: string[] }[] = [
         { name: "agent validate human 200", args: ["agent", "validate", fixtures.agentSpec], target: "POST /api/agents/validate", status: 200 },
         { name: "agent validate human 403", args: ["agent", "validate", fixtures.agentSpec], target: "POST /api/agents/validate", status: 403 },
         { name: "workflow list human 200", args: ["workflow", "list"], target: "GET /api/workflow/list", status: 200 },

@@ -20,7 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
-const closers: Array<() => void> = [];
+const closers: (() => void)[] = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
 
 const DAMAGE = [

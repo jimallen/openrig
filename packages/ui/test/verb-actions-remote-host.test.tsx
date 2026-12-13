@@ -28,7 +28,7 @@ function renderVerbActions(props: Parameters<typeof VerbActions>[0]) {
 }
 
 function stubActionFetch() {
-  const actionCalls: Array<Record<string, unknown>> = [];
+  const actionCalls: Record<string, unknown>[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {

@@ -6,7 +6,7 @@ import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sql
 const ev = (viewName: string) => ({ type: "view.changed" as const, viewName, cause: "fixture" });
 function setup() {
   const db = createFullTestDb(); const log = new SqliteRigEventLog(db); const bus = new EventBus(log);
-  const heard: Array<{ seq: number; tx: boolean }> = []; bus.subscribe(e => heard.push({ seq: e.seq, tx: db.inTransaction }));
+  const heard: { seq: number; tx: boolean }[] = []; bus.subscribe(e => heard.push({ seq: e.seq, tx: db.inTransaction }));
   return { db, log, bus, heard, seqs: () => heard.map(h => h.seq) };
 }
 const tick = () => new Promise<void>(r => setTimeout(r, 0));

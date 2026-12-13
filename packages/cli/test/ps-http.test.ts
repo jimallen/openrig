@@ -5,8 +5,8 @@ import { psCommand, type PsDeps } from "../src/commands/ps.js";
 import type { DaemonClient } from "../src/client.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
-function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ path: string; headers?: Record<string, string> | undefined }> } {
-  const calls: Array<{ path: string; headers?: Record<string, string> | undefined }> = [];
+function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: { path: string; headers?: Record<string, string> | undefined }[] } {
+  const calls: { path: string; headers?: Record<string, string> | undefined }[] = [];
   return Object.assign(asDaemonClient({
     baseUrl: "http://remote:7433",
     get: (path: string, options?: { headers?: Record<string, string> }) => {
@@ -107,7 +107,7 @@ describe("rig ps --host HTTP", () => {
       hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
     const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--nodes", "-A", ...(json ? ["--json"] : [])]); });
     expect(client._calls.map((call) => call.path)).toContain("/api/rigs/rig-1/nodes");
-    if (json) expect((JSON.parse(output.stdout.join("")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain("Connect the violet observatory.");
+    if (json) expect((JSON.parse(output.stdout.join("")) as { hosts: { error: string }[] }).hosts[0]?.error).toContain("Connect the violet observatory.");
     else expect(output.stdout.join("\n")).toContain("Connect the violet observatory.");
   });
   it.each([false, true])("keeps fan-out rig-list refusal guidance (json=%s)", async (json) => {
@@ -116,7 +116,7 @@ describe("rig ps --host HTTP", () => {
       hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
     const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", ...(json ? ["--json"] : [])]); });
     expect(client._calls.map((call) => call.path)).toContain("/api/ps");
-    if (json) expect((JSON.parse(output.stdout.join("")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain("Connect the violet observatory.");
+    if (json) expect((JSON.parse(output.stdout.join("")) as { hosts: { error: string }[] }).hosts[0]?.error).toContain("Connect the violet observatory.");
     else expect(output.stdout.join("\n")).toContain("Connect the violet observatory.");
   });
   it.each([false, true])("keeps remote rig-list refusal guidance (json=%s)", async (json) => {
@@ -278,7 +278,7 @@ describe("rig ps --host HTTP", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "-A", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join("")) as Array<{ rigName?: string }>;
+    const parsed = JSON.parse(stdout.join("")) as { rigName?: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBe(2);
     expect(parsed[0]!.rigName).toBeDefined();
@@ -391,7 +391,7 @@ describe("rig ps --all-hosts fan-out", () => {
     });
     // OPR.0.4.4.21 FR-5 — the shared P4 contract: an SSH-declared host is a
     // STRUCTURED unsupported-transport status in hosts[], never silence.
-    const parsed = JSON.parse(stdout.join("")) as { items: unknown[]; hosts: Array<{ hostId: string; status: string }> };
+    const parsed = JSON.parse(stdout.join("")) as { items: unknown[]; hosts: { hostId: string; status: string }[] };
     expect(Array.isArray(parsed.items)).toBe(true);
     const sshEntry = parsed.hosts.find((h) => h.hostId === "ssh-host");
     expect(sshEntry).toBeDefined();
@@ -419,7 +419,7 @@ describe("rig ps --all-hosts fan-out", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join("")) as { items: Array<{ hostId: string; name: string }>; hosts: Array<{ hostId: string; status: string }> };
+    const parsed = JSON.parse(stdout.join("")) as { items: { hostId: string; name: string }[]; hosts: { hostId: string; status: string }[] };
     // items: only reachable hosts contribute rows; every row carries its origin
     expect(parsed.items).toHaveLength(1);
     expect(parsed.items[0]!.hostId).toBe("host-b");
@@ -475,8 +475,8 @@ describe("rig ps --all-hosts fan-out", () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--nodes", "-A", "--json"]);
     });
     const parsed = JSON.parse(stdout.join("")) as {
-      items: Array<{ hostId: string; logicalId: string; nodeId: string; resumeTokenPresent: boolean }>;
-      hosts: Array<{ hostId: string; status: string }>;
+      items: { hostId: string; logicalId: string; nodeId: string; resumeTokenPresent: boolean }[];
+      hosts: { hostId: string; status: string }[];
     };
     expect(parsed.items).toHaveLength(1);
     expect(parsed.items[0]!.hostId).toBe("host-b");
@@ -514,7 +514,7 @@ describe("rig ps --all-hosts fan-out", () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--nodes", "-A", "--full", "--json", "--fields", "logicalId"]);
     });
     const raw = stdout.join("");
-    const parsed = JSON.parse(raw) as { items: Array<Record<string, unknown>> };
+    const parsed = JSON.parse(raw) as { items: Record<string, unknown>[] };
     expect(parsed.items).toHaveLength(1);
     expect(Object.keys(parsed.items[0]!).sort()).toEqual(["hostId", "logicalId"]);
     expect(parsed.items[0]).toEqual({ logicalId: "dev.impl", hostId: "host-b" });
@@ -544,7 +544,7 @@ describe("rig ps --all-hosts fan-out", () => {
     const { stdout: filteredOut } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--json", "--filter", "status=running"]);
     });
-    const filtered = JSON.parse(filteredOut.join("")) as { items: Array<{ name: string }> };
+    const filtered = JSON.parse(filteredOut.join("")) as { items: { name: string }[] };
     expect(filtered.items).toHaveLength(2);
     expect(filtered.items.every((i) => i.name === "run-rig")).toBe(true);
     // --limit 1 applies to the MERGED list; hosts[] stays complete

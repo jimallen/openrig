@@ -44,7 +44,7 @@ function latestReadPlans(db: Database.Database) {
   }
   expect(appends).toHaveLength(2);
   return appends.map(sql => (db.prepare(`EXPLAIN QUERY PLAN ${sql}`)
-    .all(...Array<string>(sql.split("?").length - 1).fill("worker@test")) as Array<{ detail: string }>)
+    .all(...Array<string>(sql.split("?").length - 1).fill("worker@test")) as { detail: string }[])
     .map(row => row.detail).join(" | "));
 }
 

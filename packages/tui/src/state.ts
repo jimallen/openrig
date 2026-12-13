@@ -91,7 +91,7 @@ export function createViewState(options: CreateViewStateOptions): ViewStateStore
     healthOpen: null,
     attentionOpen: null,
   };
-  const listeners = new Set<(s: ViewState) => void>();
+  const listeners: Set<(s: ViewState) => void> = new Set();
 
   function dispatch(action: Action): ViewState {
     const previous = state;
@@ -744,7 +744,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
             rows.push({ label: `    ▪ ${spec.name}`, action: { type: "drill", resource: "spec", name: spec.name, specKind: kind }, key: `spec:${kind}:${spec.name}` });
           continue;
         }
-        const groups = new Map<string, typeof list>();
+        const groups: Map<string, typeof list> = new Map();
         for (const spec of list) {
           const namespace = spec.namespace ?? "(root)";
           const group = groups.get(namespace) ?? [];

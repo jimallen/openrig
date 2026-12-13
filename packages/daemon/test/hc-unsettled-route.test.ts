@@ -22,7 +22,7 @@ const sqliteStamp = (ms: number) => new Date(ms).toISOString().replace("T", " ")
 
 type SendResult = Awaited<ReturnType<SessionTransport["send"]>>;
 
-function app(outbox: OutboxHandler, send: (session: string) => SendResult, ids: Array<string | undefined> = []) {
+function app(outbox: OutboxHandler, send: (session: string) => SendResult, ids: (string | undefined)[] = []) {
   const calls: string[] = [];
   // The route reads two methods of the transport; the stub is typed as exactly those.
   const transport: Pick<SessionTransport, "resolveSessions" | "send"> = {
@@ -52,7 +52,7 @@ describe("/send records a send to an hc seat that is not confirmed", () => {
 
   // The row commits inside transport.send (Seat Messaging S1): hc-session-transport pins it. The route's part is the id and the 202.
   it.each(["waiting_on_person", "delivery_outcome_unknown"] as const)("%s: 202, carrying the id the transport was given", async (reason) => {
-    const given: Array<string | undefined> = [];
+    const given: (string | undefined)[] = [];
     const { hono } = app(outbox, () => unconfirmed(reason), given);
     const res = await post(hono, "/api/transport/send", { session: "dev@rig", text: "hello", deliveryId: "caller-1" });
     expect(res.status).toBe(202);
@@ -61,7 +61,7 @@ describe("/send records a send to an hc seat that is not confirmed", () => {
   });
 
   it("an unattributed send gets a minted id too: its sender was told 202", async () => {
-    const given: Array<string | undefined> = [];
+    const given: (string | undefined)[] = [];
     const anon = app(outbox, () => unconfirmed("waiting_on_person"), given);
     const res = await post(anon.hono, "/api/transport/send", { session: "dev@rig", text: "hello" }, null);
     expect(res.status).toBe(202);

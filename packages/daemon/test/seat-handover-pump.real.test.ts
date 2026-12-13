@@ -131,7 +131,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const f = await fixture({ gate: "gate" });
     const answer = await f.route();
     expect(answer, JSON.stringify(answer)).toMatchObject({ status: 200 });
-    const [generation] = f.query<Array<{ g: string }>>("SELECT generation_uuid AS g FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId);
+    const [generation] = f.query<{ g: string }[]>("SELECT generation_uuid AS g FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1", f.nodeId);
     expect(generation!.g).not.toBe(f.tenure);
     const id = `seat-msg-handover-${generation!.g}-restore`;
     expect(packets(f)).toMatchObject([{ outbox_id: id, message_state: "received", class: "lifecycle", lane: 0, attempts: 1, ack_evidence: "gate_seen" }]);
@@ -159,12 +159,12 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     expect((await f.route()).body).toMatchObject({ code: "context_delivery_failed" });
     const status = (await f.noted("status")).body as { handover_result: string | null; session_reason: string | null };
     const plan = await f.noted("plan");
-    const [live] = f.query<Array<{ tmux_pane: string }>>("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?", f.seat);
-    const failed = f.query<Array<{ payload: string }>>("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'", f.nodeId);
+    const [live] = f.query<{ tmux_pane: string }[]>("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?", f.seat);
+    const failed = f.query<{ payload: string }[]>("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'", f.nodeId);
     expect({
       handoverResult: status.handover_result, sessionReason: status.session_reason, planStatus: plan.status, planLaunchable: plan.body["launchable"], planCode: plan.body["code"] ?? null, planBlockers: plan.body["blockers"] ?? [],
       failedEvents: failed.map((row) => JSON.parse(row.payload) as Record<string, unknown>),
-      bindingAddress: f.query<Array<{ terminal_address: string | null }>>("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId)[0]?.terminal_address,
+      bindingAddress: f.query<{ terminal_address: string | null }[]>("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId)[0]?.terminal_address,
     }).toEqual({
       handoverResult: "failed", sessionReason: null, planStatus: 200, planLaunchable: true, planCode: null, planBlockers: [],
       failedEvents: [expect.objectContaining({ code: "context_delivery_failed", terminalAddress: live!.tmux_pane })],

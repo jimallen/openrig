@@ -29,7 +29,7 @@ import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.j
 // 2023, far from wall clock, hence idle at every sweep, as the injected reader clock made it before.
 const STALE_ACTIVITY_SECONDS = 1_700_000_000;
 
-const cleanups: Array<() => void | Promise<void>> = [];
+const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
 
 function fixture(

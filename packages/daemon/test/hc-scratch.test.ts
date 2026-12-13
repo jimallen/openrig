@@ -245,7 +245,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const started = JSON.parse(s.run(["run", "--bg", "--json", ...HUP_IGNORING_PROGRAM]).stdout) as { address: string };
     expect(started.address).toMatch(/^t\d+$/);
     s.refreshOrphanGuard();
-    const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number; holders: Array<{ pid: number }> };
+    const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number; holders: { pid: number }[] };
     const program = status.holders.flatMap((h) => childrenOf(h.pid));
     expect(program.length, "positive control: the holder has a program under it").toBeGreaterThan(0);
     const pids = [status.pid, ...status.holders.map((h) => h.pid), ...program];
@@ -279,7 +279,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     scratches.push(s);
     // A terminal started AFTER the guard was armed and never re-recorded: only the session sweep can know its holder.
     s.run(["run", "--bg", "--json", ...HUP_IGNORING_PROGRAM]);
-    const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number; holders: Array<{ pid: number }> };
+    const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number; holders: { pid: number }[] };
     expect(status.holders.length).toBe(1);  // positive control: there is a holder to lose
     // The terminal's own program, a child of its holder: on macOS it shows no environment, so only its parent leads to it.
     const program = childrenOf(status.holders[0]!.pid).map((pid) => identityOf(pid)).filter((id) => id !== null);

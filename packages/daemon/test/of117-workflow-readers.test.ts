@@ -176,7 +176,7 @@ describe("workflow routes", () => {
     setColumn(bad.instanceId, "current_frontier_json", NOT_JSON);
     const res = await app().request("/api/workflow/list");
     expect(res.status).toBe(200);
-    const rows = await res.json() as Array<{ instanceId: string; unreadable?: string[] }>;
+    const rows = await res.json() as { instanceId: string; unreadable?: string[] }[];
     expect(rows.find((row) => row.instanceId === bad.instanceId)!.unreadable).toEqual(["current_frontier_json"]);
     expect("unreadable" in rows.find((row) => row.instanceId === good.instanceId)!).toBe(false);
   });
@@ -187,7 +187,7 @@ describe("workflow routes", () => {
     db.prepare("UPDATE workflow_specs SET spec_json = ? WHERE spec_id = ?").run(NOT_JSON, spec.specId);
     const res = await app().request("/api/workflow/specs");
     expect(res.status).toBe(200);
-    const body = await res.json() as { specs: Array<{ name: string; unreadable?: string[] }> };
+    const body = await res.json() as { specs: { name: string; unreadable?: string[] }[] };
     expect(body.specs.find((row) => row.name === spec.name)!.unreadable).toEqual(["spec_json"]);
   });
 

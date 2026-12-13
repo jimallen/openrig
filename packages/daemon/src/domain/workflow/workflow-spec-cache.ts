@@ -824,7 +824,7 @@ function stored(specId: string, write: WorkflowSpecWrite): StoredWorkflowSpec {
   };
 }
 
-const warnedLegacyRehydrations = new Set<string>();
+const warnedLegacyRehydrations: Set<string> = new Set();
 
 /** Exported for the named honest-degrade test only. */
 export function resetLegacyRehydrationWarnings(): void {

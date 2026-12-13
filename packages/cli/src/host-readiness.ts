@@ -165,7 +165,7 @@ export function remoteHostsCheck(facts: LocalHostFacts): HostCheck {
 export function runtimesInSpec(spec: unknown): string[] | null {
   const pods = (spec as { pods?: unknown })?.pods;
   if (!Array.isArray(pods)) return null;
-  const runtimes = new Set<string>();
+  const runtimes: Set<string> = new Set();
   for (const pod of pods) {
     const members = (pod as { members?: unknown })?.members;
     if (!Array.isArray(members)) continue;

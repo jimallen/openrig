@@ -59,7 +59,7 @@ export function createTestRouter(opts: {
  * Wraps in QueryClientProvider.
  */
 export function createAppTestRouter(opts: {
-  routes: Array<{ path: string; component: () => ReactNode }>;
+  routes: { path: string; component: () => ReactNode }[];
   initialPath?: string;
   rootComponent?: (props: { children: ReactNode }) => ReactNode;
 }) {

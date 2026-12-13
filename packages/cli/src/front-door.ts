@@ -39,7 +39,7 @@ export type FrontDoorProbeResult =
   | { state: "ready" }
   | { state: "diagnostic"; diagnostic: FrontDoorPermissionDiagnostic };
 
-type LegacyTransportProbeResult = { state: "connect" | "timeout" | "response"; message: string };
+interface LegacyTransportProbeResult { state: "connect" | "timeout" | "response"; message: string }
 
 interface FrontDoorProbeClient {
   get(path: string, options?: { timeoutMs?: number }): Promise<{ status: number; data: unknown }>;

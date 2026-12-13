@@ -22,7 +22,7 @@ function columnFields(source: string, extra: Record<string, string> = {}): strin
   const checker = program.getTypeChecker();
   const module = checker.getSymbolAtLocation(file);
   if (!module) throw new Error("seat inventory facts have no module exports");
-  const found = new Set<string>();
+  const found: Set<string> = new Set();
   for (const exported of checker.getExportsOfModule(module)) {
     const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
     if (!symbol.declarations?.length) throw new Error(`unresolved exported symbol: ${exported.name}`);

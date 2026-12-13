@@ -23,7 +23,7 @@ export interface GuardedStateFs {
 }
 
 /** A mutation of the parsed state: `changed` says whether it must be written; `warning` (if set) stops the write and is returned. */
-export type StateMutation = { changed: boolean; warning?: string };
+export interface StateMutation { changed: boolean; warning?: string }
 
 /** The result of one guarded write. `ok` means written or a no-op. Otherwise: `refused` true is a DETECTED guard refusal (a symbolic link
  *  or a wrong-typed path) and carries the refused path, so the bootstrap can fail the launch naming the file; `refused` false is any other
@@ -56,7 +56,7 @@ export function writeGuardedClaudeState(fs: GuardedStateFs, statePath: string, o
     return { ok: false, refused: false, message: `${prefix}${statePath} was not written: this file system cannot check for or refuse a symbolic link` };
   }
   try {
-    const targets: ReadonlyArray<readonly [string, "directory" | "file"]> = [
+    const targets: readonly (readonly [string, "directory" | "file"])[] = [
       ...(opts.guardDirs ?? []).map((dir) => [dir, "directory"] as const),
       [statePath, "file"] as const,
     ];

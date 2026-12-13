@@ -89,7 +89,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
 
     const read = <T>(query: (h: ReturnType<typeof createDb>) => T): T => { const h = createDb(db); try { return query(h); } finally { h.close(); } };
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
-    const escalations = () => read((h) => h.prepare("SELECT state FROM queue_items WHERE tags LIKE ?").all(`%"${WAKE_ESCALATION_TAG}"%`) as Array<{ state: string }>);
+    const escalations = () => read((h) => h.prepare("SELECT state FROM queue_items WHERE tags LIKE ?").all(`%"${WAKE_ESCALATION_TAG}"%`) as { state: string }[]);
     const wake = (id: string) => read((h) => h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>);
     const item = (id: string) => read((h) => h.prepare("SELECT state, last_nudge_result FROM queue_items WHERE qitem_id = ?").get(id) as { state: string; last_nudge_result: string });
 

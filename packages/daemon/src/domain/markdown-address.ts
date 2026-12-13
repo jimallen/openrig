@@ -223,7 +223,7 @@ export function validateMarkdownAddressability(text: string): AddressabilityFind
   if (unterminatedFenceLine !== null) {
     findings.push({ kind: "unterminated-fence", line: unterminatedFenceLine });
   }
-  const seen = new Map<string, number[]>();
+  const seen: Map<string, number[]> = new Map();
   let blankParentScope = false;
   let headerIndex = 0;
   for (const s of sections) {

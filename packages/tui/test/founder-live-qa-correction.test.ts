@@ -11,7 +11,7 @@ import { stylizeLines } from "../src/stylize.js";
 import { explorerWidth } from "../src/visual-layout.js";
 import type { Action, FleetSnapshot } from "../src/types.js";
 
-type SemanticLine = { text: string; action?: Action; segs?: Array<{ text: string; token?: string }> };
+interface SemanticLine { text: string; action?: Action; segs?: { text: string; token?: string }[] }
 
 function missionSnapshot(count = 14): FleetSnapshot {
   const base = demoSnapshot();
@@ -525,13 +525,13 @@ describe("founder live-QA correction — slice information architecture", () => 
   it("shows a failed decisions read and unreadable phase tags as UNAVAILABLE with the daemon's reason, and keeps the empty words for a read that answered", () => {
     const scope = { ...longSlice(), id: "OPR.0.5.9.1", dirName: "01-slice-1", displayName: "Slice 01 — unavailable reads" };
     const claimed = { ts: "2026-09-03T22:20:25.862Z", kind: "transition.in-progress", actorSession: "dev-qa@v-openrig-build", qitemId: "qitem-current-slice", summary: "claimed", phase: null };
-    const detail = (unavailable: Array<{ part: string; message: string }> | undefined, events = [claimed]) => ({
+    const detail = (unavailable: { part: string; message: string }[] | undefined, events = [claimed]) => ({
       name: scope.dirName, status: "active", rawStatus: "building", qitemIds: ["qitem-current-slice"], commitRefs: [], lastActivityAt: null,
       story: { events },
       decisions: { rows: [] },
       ...(unavailable ? { unavailable } : {}),
     });
-    const content = (unavailable: Array<{ part: string; message: string }> | undefined, events = [claimed]): string => {
+    const content = (unavailable: { part: string; message: string }[] | undefined, events = [claimed]): string => {
       const snap = missionSnapshot();
       snap.scopes![0]!.slices[0] = scope;
       snap.sliceDetail = detail(unavailable, events);

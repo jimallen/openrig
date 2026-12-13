@@ -25,7 +25,7 @@ const binding = {
 // DontRemind immediately; :74-85 persists dismissal or returns RunUpdate.
 // Drive real TmuxAdapter serialization into this model, not a sequence of
 // ready screenshots that would pass even if the wrong input were sent.
-type ProcessRow = { pid: number; ppid: number; command: string; pgid?: number; tpgid?: number; executableName?: string; startedAt?: string };
+interface ProcessRow { pid: number; ppid: number; command: string; pgid?: number; tpgid?: number; executableName?: string; startedAt?: string }
 const native = "/opt/codex/vendor/aarch64-apple-darwin/bin/codex";
 // Synthetic shell -> Node -> native ancestry, including a background helper.
 // Paths, PIDs and start times are invented; only the process relationships matter.

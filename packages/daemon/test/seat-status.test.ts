@@ -28,7 +28,7 @@ const WAITING = { activity: "needs-input", display: "needs-input", needsInput: {
 const WORKING = { activity: "working", display: "working", needsInput: { count: 0, reason: null }, decidedBy: null, seq: 3, lastSwap: null };
 
 describe("deriveSeatStatus: each rung (workspaces-0yz3)", () => {
-  const rows: Array<[string, Partial<Seat>, SeatStatusName]> = [
+  const rows: [string, Partial<Seat>, SeatStatusName][] = [
     ["a seat stopped on purpose", { intentionallyStopped: true, sessionStatus: "exited" }, "stopped"],
     ["a held seat", { heldReason: "waiting on a fix", sessionStatus: "exited" }, "held"],
     ["a confirmed-missing detached seat", { sessionStatus: "detached", identityVerdict: MISSING, lifecycleState: "recoverable" }, "detached"],
@@ -75,7 +75,7 @@ describe("deriveSeatStatus: each rung (workspaces-0yz3)", () => {
 
 describe("deriveSeatStatus: the order (workspaces-0yz3)", () => {
   // Each pair holds BOTH facts true; the higher rung must win.
-  const pairs: Array<[SeatStatusName, SeatStatusName, Partial<Seat>]> = [
+  const pairs: [SeatStatusName, SeatStatusName, Partial<Seat>][] = [
     ["stopped", "held", { intentionallyStopped: true, heldReason: "x", sessionStatus: "exited" }],
     ["held", "detached", { heldReason: "x", sessionStatus: "detached", identityVerdict: MISSING }],
     ["detached", "failed", { sessionStatus: "detached", identityVerdict: MISSING, startupStatus: "failed", storedStartupStatus: "failed" }],
@@ -122,7 +122,7 @@ describe("deriveSeatStatus: the order (workspaces-0yz3)", () => {
 // name and the pane are unchanged) is not a reason to call it: the seat reads its session, and the rig count drops it (-1 per such seat).
 describe("deriveSeatStatus: the identity down-rank reads a running seat only (workspaces-4yvf)", () => {
   const PANE_PID_GONE: Seat["identityVerdict"] = { verdict: "pane_missing", reason: "pane_pid_gone" };
-  const NOT_RUNNING: Array<Seat["sessionStatus"]> = ["exited", "detached", "superseded", "idle", "unknown", null];
+  const NOT_RUNNING: Seat["sessionStatus"][] = ["exited", "detached", "superseded", "idle", "unknown", null];
   it("a mismatch or pane-missing verdict on a seat that is not running reads not_running, not attention_required", () => {
     for (const sessionStatus of NOT_RUNNING) for (const identityVerdict of [MISMATCH, PANE_PID_GONE]) {
       const seat = base({ sessionStatus, identityVerdict, lifecycleState: "detached" });
@@ -173,12 +173,12 @@ describe("deriveSeatStatus: needs_input is the arbitrated answer first, as the c
     }
   });
   it("the whole table: needs_input exactly when the arbitrated answer is true, or it has none and the hook says needs_input", () => {
-    const answers: Array<[string, Seat["activityState"], boolean | null]> = [
+    const answers: [string, Seat["activityState"], boolean | null][] = [
       ["true", { ...WAITING, needsInputSignal: true }, true], ["false", { ...IDLE, needsInputSignal: false }, false],
       ["null", { ...IDLE, needsInputSignal: null }, null], ["absent, count 0", IDLE, null], ["absent, count 1", WAITING, true],
       ["no state", null, null], ["not wired", undefined, null],
     ];
-    const hooks: Array<[string, Seat["agentActivity"]]> = [["waits", HOOK_WAITS], ["idle", { state: "idle", reason: "q" }], ["running", { state: "running", reason: "q" }], ["none", undefined]];
+    const hooks: [string, Seat["agentActivity"]][] = [["waits", HOOK_WAITS], ["idle", { state: "idle", reason: "q" }], ["running", { state: "running", reason: "q" }], ["none", undefined]];
     for (const [a, activityState, answer] of answers) for (const [h, agentActivity] of hooks) {
       const want = answer ?? agentActivity?.state === "needs_input";
       expect(deriveSeatStatus(base({ activityState, agentActivity })).status === "needs_input", `answer ${a}, hook ${h}`).toBe(want);

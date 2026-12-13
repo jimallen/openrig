@@ -15,7 +15,7 @@ import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 
-type ProfileRouteEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
+interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
 
 const WELCOME_ATOM = `
   - id: welcome
@@ -78,7 +78,7 @@ const PACKS: Record<string, string> = {
 };
 
 interface Piece { atomId: string; address: string; sourceKind: string; altitude?: string; source?: string; text: string }
-interface ProfileBody { pieces: Piece[]; warnings: string[]; phases?: Array<{ id: string; pieces: Piece[] }> }
+interface ProfileBody { pieces: Piece[]; warnings: string[]; phases?: { id: string; pieces: Piece[] }[] }
 
 describe("profile route default work context — exact parity (43k2.50.10)", () => {
   let tmp: string;

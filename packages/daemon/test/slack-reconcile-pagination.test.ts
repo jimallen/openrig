@@ -13,7 +13,7 @@ it.each(["recovery", "incomplete"])("%s reconciliation recovers markers and retr
     ], { env: { ...process.env, HOME: home, TMUX: "" }, encoding: "utf8", timeout: 150_000 });
     expect(result.error, result.stderr).toBeUndefined();
     expect(result.status, result.stderr).toBe(0);
-    const cases = JSON.parse(result.stdout.trim()) as Array<{ posts: number; outcome: boolean; attempted: boolean }>;
+    const cases = JSON.parse(result.stdout.trim()) as { posts: number; outcome: boolean; attempted: boolean }[];
     expect(cases).toHaveLength(group === "recovery" ? 8 : 6);
     expect(cases.every((testCase) => testCase.attempted && (group !== "recovery" || testCase.posts === 1 && testCase.outcome))).toBe(true);
   } finally {

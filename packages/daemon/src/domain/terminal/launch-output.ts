@@ -31,7 +31,7 @@ export interface LaunchOutputSource {
 /** How far back the anchor is looked for: tmux's default history-limit. When it leaves this window after the script ran,
  *  the current screen is still safe to read because the script cleared the predecessor's visible text before its marker. */
 export const LAUNCH_ANCHOR_WINDOW = 2000;
-const seenMarkers = new WeakMap<LaunchOutputSource, Map<string, string>>();
+const seenMarkers: WeakMap<LaunchOutputSource, Map<string, string>> = new WeakMap();
 
 function rememberMarker(source: LaunchOutputSource, target: string, marker: string): void {
   let seen = seenMarkers.get(source);

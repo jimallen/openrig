@@ -143,7 +143,7 @@ describe("rig doctor — spec vs live conformance", () => {
           healthy?: boolean;
           error?: string;
           withheld_reason?: string;
-          checks?: Array<{ name: string; fix?: string }>;
+          checks?: { name: string; fix?: string }[];
         };
         expect(parsed.ok).toBe(false);
         expect(parsed.healthy).toBe(false);

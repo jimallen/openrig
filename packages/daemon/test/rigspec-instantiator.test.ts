@@ -598,10 +598,10 @@ describe("RigInstantiator", () => {
     db.exec("CREATE TEMP TABLE created_rigs (id TEXT); CREATE TEMP TRIGGER capture_created_rigs AFTER INSERT ON main.rigs BEGIN INSERT INTO created_rigs VALUES (NEW.id); END;");
     const result = await inst.instantiate(validSpec());
     expect(result).toMatchObject({ ok: false, code: "instantiate_error" });
-    const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as Array<{ id: string }>).map((r) => r.id);
+    const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as { id: string }[]).map((r) => r.id);
     expect(created).toHaveLength(1);
     expect(rigRepo.getRig(mintRigId(created[0]!))).toBeNull();
-    const deleted = (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as Array<{ rigId: string }>).map((r) => r.rigId);
+    const deleted = (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as { rigId: string }[]).map((r) => r.rigId);
     expect(deleted).toEqual(created);
     expect(told).toEqual(created);
   });
@@ -614,7 +614,7 @@ describe("RigInstantiator", () => {
     // The event store refuses rig.deleted: a delete that is one commit with its event must then leave the rig in place.
     db.exec("CREATE TEMP TRIGGER refuse_rig_deleted BEFORE INSERT ON main.events WHEN NEW.type = 'rig.deleted' BEGIN SELECT RAISE(ABORT, 'rig.deleted refused'); END;");
     await inst.instantiate(validSpec()).catch((error: unknown) => error);
-    const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as Array<{ id: string }>).map((r) => r.id);
+    const created = (db.prepare("SELECT id FROM temp.created_rigs").all() as { id: string }[]).map((r) => r.id);
     expect(created).toHaveLength(1);
     expect(rigRepo.getRig(mintRigId(created[0]!))).not.toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'rig.deleted'").get()).toEqual({ n: 0 });

@@ -258,7 +258,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
 describe("agent image source_cwd — snippet generator emits cwd", () => {
   function buildApp(library: AgentImageLibraryService) {
-    const app = new Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService } }>();
+    const app: Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("agentImageLibrary", library);
       await next();
@@ -342,7 +342,7 @@ files: []
     const app = buildApp(lib);
 
     const res = await app.request("/api/agent-images/library");
-    const body = await res.json() as Array<{ name: string; sourceCwd: string | null }>;
+    const body = await res.json() as { name: string; sourceCwd: string | null }[];
     const withCwd = body.find((e) => e.name === "with-cwd")!;
     const withoutCwd = body.find((e) => e.name === "no-cwd")!;
     expect(withCwd.sourceCwd).toBe("/Users/op/code");

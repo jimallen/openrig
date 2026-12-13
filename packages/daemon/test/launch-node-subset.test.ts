@@ -360,7 +360,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'restore.subset_completed'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: Array<{ logicalId: string }> } };
+    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: { logicalId: string }[] } };
     expect(payload.result.nodes).toHaveLength(1);
     expect(payload.result.nodes[0]!.logicalId).toBe("dev.driver");
   });
@@ -428,7 +428,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     [key: string]: unknown;
   }
   interface MutableSnapshotData {
-    nodes: Array<{ runtime: string; [key: string]: unknown }>;
+    nodes: { runtime: string; [key: string]: unknown }[];
     sessions: MutableSnapshotSession[];
     activeOccupantsByNode?: Record<string, unknown>;
     activeSessionIdByNode?: Record<string, string | null>;
@@ -679,7 +679,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.subset_completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: Array<{ logicalId: string }> } };
+    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: { logicalId: string }[] } };
     const eventNodeIds = payload.result.nodes.map((n) => n.logicalId).sort();
     expect(eventNodeIds).toEqual(["dev.driver", "dev.guard"]);
   });

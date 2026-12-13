@@ -127,7 +127,7 @@ edges: []
     const r = applyProjectRig(SPEC, "/work/proj");
     expect(r.kind).toBe("project_rig");
     if (r.kind !== "project_rig") return;
-    const out = parseYaml(r.rigSpecYaml) as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const out = parseYaml(r.rigSpecYaml) as { pods: { members: Record<string, unknown>[] }[] };
     expect(out.pods[0]!.members[0]!["remote_control"]).toBe(true);
     expect(out.pods[0]!.members[0]!["cwd"]).toBe("/work/proj/.workspaces/exec-cos");
     expect("remote_control" in out.pods[0]!.members[1]!).toBe(false);

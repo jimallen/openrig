@@ -93,8 +93,8 @@ class FakeClient extends HcClient {
 type Script = "reply" | "silent" | HcSubmitResult;
 
 /** The submitter's behaviour per call: it hands the text to the core and answers as scripted. */
-function submitter(core: FakeCore, ...scripts: Script[]): HcSubmitter & { sent: Array<{ text: string; options: HcSubmitOptions | undefined }> } {
-  const sent: Array<{ text: string; options: HcSubmitOptions | undefined }> = [];
+function submitter(core: FakeCore, ...scripts: Script[]): HcSubmitter & { sent: { text: string; options: HcSubmitOptions | undefined }[] } {
+  const sent: { text: string; options: HcSubmitOptions | undefined }[] = [];
   return {
     sent,
     submitText(_target, text, options) {

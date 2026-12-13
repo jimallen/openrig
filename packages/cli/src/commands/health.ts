@@ -33,7 +33,7 @@ interface DiagnosisEntry {
   finding: HealthRecord;
   packet: Record<string, unknown> & { instructions: string };
   receipts: unknown[];
-  authority: Array<{ path: string; state: string; content?: string; role?: string; reason?: string; selectedBy?: string }>;
+  authority: { path: string; state: string; content?: string; role?: string; reason?: string; selectedBy?: string }[];
   disposition: { verdict: string; causalStart: string | null; steering: string; uncertainty: string; evidenceRefs: string[];
     correction?: { applicability: string; causalJudgment: string; action: { state: string; summary: string }; effect: { state: string; summary: string } } } | null;
   assessment?: { actor?: string; at: string } | null;
@@ -48,7 +48,7 @@ function diagnosisPreview(entry: DiagnosisEntry) {
   // ponytail: omit only known evidence payloads; keep current decisions and unknowns intact.
   function without<T extends object>(record: T, keys: string[], prefix = ""): T {
     const copy = { ...record } as Record<string, unknown>;
-    const excluded = new Set<string>();
+    const excluded: Set<string> = new Set();
     for (const key of keys) {
       const value = copy[key];
       if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) continue;
@@ -83,7 +83,7 @@ function diagnosisPreview(entry: DiagnosisEntry) {
 
 const HEALTH_ERROR_SCHEMA = "openrig.health-error/v0alpha1" as const;
 
-type IdentitySource = { nodeId?: string; sessionName?: string };
+interface IdentitySource { nodeId?: string; sessionName?: string }
 
 export interface HealthDeps extends StatusDeps {
   resolveIdentity: () => IdentitySource | null;

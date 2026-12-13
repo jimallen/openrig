@@ -139,7 +139,7 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
  rig:cp.spawnSync('rig', [], {encoding:'utf8'}).stdout?.trim()}));\n`);
     fs.writeFileSync(fake, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(recorder)} "$@"\n`, { mode: 0o755 });
     fs.writeFileSync(cli, "#!/bin/sh\nprintf 'paired-rig'\n", { mode: 0o755 });
-    const cells: Array<{ shape: string; route: string; kind: string; started: boolean; exit: number; issues: string[] }> = [];
+    const cells: { shape: string; route: string; kind: string; started: boolean; exit: number; issues: string[] }[] = [];
     try {
       for (const shape of ["executable", "alias", "function"]) for (const route of ["corrected", "fallback", "legacy"]) {
         for (const kind of ["fresh", "fork", "launch-resume", "restore-resume"]) {

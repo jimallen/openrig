@@ -38,9 +38,9 @@ export class BackgroundHeldSeatNotifier {
   private readonly log: (line: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
-  private readonly told = new Set<string>();
+  private readonly told: Set<string> = new Set();
   /** Seats whose pane read "gone" on the previous pass. */
-  private goneBefore = new Set<string>();
+  private goneBefore: Set<string> = new Set();
 
   constructor(deps: BackgroundHeldSeatNoticeDeps) {
     this.deps = deps;
@@ -96,7 +96,7 @@ export class BackgroundHeldSeatNotifier {
   /** The seats with canonical folders; a pane that reads "gone" counts as gone only when it also read gone on the previous pass. */
   private async watched(): Promise<WatchedSeat[]> {
     const raw = await this.deps.seats();
-    const now = new Set<string>();
+    const now: Set<string> = new Set();
     const seats = raw.map((seat): WatchedSeat => {
       if (seat.pane === "gone") now.add(seat.sessionName);
       const pane: PaneObservation = seat.pane === "gone" && !this.goneBefore.has(seat.sessionName) ? "unknown" : seat.pane;
@@ -108,10 +108,10 @@ export class BackgroundHeldSeatNotifier {
 
   /** Files one notice to each destination not already told. True when every destination is told (now or before). */
   private async file(notice: ReturnType<typeof backgroundHeldSeatNotice>): Promise<boolean> {
-    const named = new Set<string>(notice.seats.map((seat) => seat.sessionName));
-    const rigs = new Map<RigId, string>();
+    const named: Set<string> = new Set(notice.seats.map((seat) => seat.sessionName));
+    const rigs: Map<RigId, string> = new Map();
     for (const seat of notice.seats) rigs.set(seat.rigId, seat.rigName);
-    const destinations = new Set<string>();
+    const destinations: Set<string> = new Set();
     for (const [rigId, rigName] of rigs) {
       const cos = rigChiefOfStaff(this.deps.topology, rigId);
       if (!cos.ok) this.once(`no-cos|${rigId}`, `[background-held-seat] no Chief of Staff for ${rigName} (${cos.reason}); the operator is still told`);

@@ -547,7 +547,7 @@ describe("buildRebuildPrimingChain (production resolver, OPR.0.5.5.5 fix B3)", (
     return join(openrigHome, "compaction", "restore-pending", "dev-impl@seat-rig.json");
   }
 
-  function chain(): Array<{ address: string; label: string }> {
+  function chain(): { address: string; label: string }[] {
     const result = buildRebuildPrimingChain(nodePorts, SEAT, { topologyRoot, openrigHome });
     if (!("artifacts" in result)) throw new Error(`expected artifacts, got: ${JSON.stringify(result)}`);
     return result.artifacts;

@@ -671,7 +671,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
     );
     seeded.close();
 
-    const createdSessions = new Set<string>();
+    const createdSessions: Set<string> = new Set();
     const argvExec: ArgvExecFn = (argv) => {
       const sub = argv[1];
       if (sub === "has-session") {

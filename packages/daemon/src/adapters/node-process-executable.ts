@@ -28,7 +28,7 @@ function run(argv) {
  * instead of recording process_identity_ambiguous. A pid the read could not say is still only left out. */
 export async function readNativeExecutablePaths(requested: number[]): Promise<Map<number, string>> {
   const pids = [...new Set(requested.filter(pid => Number.isInteger(pid) && pid > 0 && pid <= 2147483647))].slice(0, 1024);
-  const result = new Map<number, string>();
+  const result: Map<number, string> = new Map();
   if (pids.length === 0) return result;
   let entries: unknown[];
   if (process.platform === "linux") {

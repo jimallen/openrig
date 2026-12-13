@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: censusTimeout(19_600) });
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? walk(nodePath.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [nodePath.join(dir, entry.name)] : []);
-const files: Array<{ rel: string; source: ts.SourceFile }> = walk(SRC).map((abs) => ({ rel: nodePath.relative(SRC, abs), source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true) }));
+const files: { rel: string; source: ts.SourceFile }[] = walk(SRC).map((abs) => ({ rel: nodePath.relative(SRC, abs), source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true) }));
 
 interface Site { rel: string; name: string; args: string; line: number }
 
@@ -63,7 +63,7 @@ describe("no module-level process-table state in src", () => {
 });
 
 /** Every class that reads the process table, the dependencies each construction in production must name, and how many constructions src holds (the positive control). */
-const TABLE_TAKERS: Array<[name: string, constructions: number, deps: string[]]> = [
+const TABLE_TAKERS: [name: string, constructions: number, deps: string[]][] = [
   ["ClaudeCodeAdapter", 1, ["listProcesses"]],
   ["ClaudeResumeAdapter", 1, ["listProcesses"]],
   ["CodexResumeAdapter", 1, ["listProcesses"]],
@@ -149,7 +149,7 @@ const LINEAGE_READERS = [
 ];
 
 /** file:name -> why the argument text does not itself spell `listProcesses` (a pass-through of an object that does). */
-const PASS_THROUGH = new Map<string, string>([
+const PASS_THROUGH: Map<string, string> = new Map([
   ["adapters/claude-code-adapter.ts:observeClaudePaneProcess", "`observation`, the object built one line above with `listProcesses: this.listProcesses`"],
   ["domain/seat-attention-reconciler.ts:verifyClaudePaneRuntime", "`observation`, built from the same input as the pane lookup above it, which carries `listProcesses`"],
   ["domain/seat-attention-reconciler.ts:verifyClaudePaneProcess", "`{ ...observation, ... }`, the same pass-through object as the line above"],

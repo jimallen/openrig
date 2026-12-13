@@ -37,7 +37,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-function fileList(entries: Array<{ name: string; type: "dir" | "file" }>) {
+function fileList(entries: { name: string; type: "dir" | "file" }[]) {
   return {
     entries: entries.map((entry) => ({
       ...entry,
@@ -69,8 +69,8 @@ describe("SkillDetailPage — slice 28 HG-7 + HG-8 docs-browser (daemon skill-li
   // C-4: mocks /api/skills/library + /api/skills/:id/files/{list,read}
   // (daemon-owned skill discovery; SC-29 #11 cumulative).
   function mockOneSkill(opts: {
-    rootFiles?: Array<{ name: string; type: "file" | "dir" }>;
-    subFolders?: Record<string, Array<{ name: string; type: "file" | "dir" }>>;
+    rootFiles?: { name: string; type: "file" | "dir" }[];
+    subFolders?: Record<string, { name: string; type: "file" | "dir" }[]>;
     fileContent?: Record<string, string>;
   }) {
     mockFetch.mockImplementation((url: string) => {
@@ -265,10 +265,10 @@ describe("PluginDetailPage — slice 28 HG-6 + HG-8 docs-browser (real file tree
     version: string;
     runtimes: ("claude" | "codex")[];
     skillCount?: number;
-    rootFiles?: Array<{ name: string; type: "file" | "dir" }>;
-    subFolders?: Record<string, Array<{ name: string; type: "file" | "dir" }>>;
+    rootFiles?: { name: string; type: "file" | "dir" }[];
+    subFolders?: Record<string, { name: string; type: "file" | "dir" }[]>;
     fileContent?: Record<string, string>;
-    usedBy?: Array<{ agentName: string; sourcePath: string; profiles: string[] }>;
+    usedBy?: { agentName: string; sourcePath: string; profiles: string[] }[];
   }) {
     mockFetch.mockImplementation((url: string) => {
       if (url === `/api/plugins/${opts.pluginId}`) {

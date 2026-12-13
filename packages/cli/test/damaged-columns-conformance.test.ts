@@ -44,7 +44,7 @@ const PROBES: Probe[] = [
 ];
 
 // Each copy, adapted to one shape: row in, damaged column names out. The CLI reads a bare marker; its list reader is probed too.
-const COPIES: Array<{ copy: string; columns: (row: Probe["row"]) => string[] }> = [
+const COPIES: { copy: string; columns: (row: Probe["row"]) => string[] }[] = [
   { copy: "ui lib/damaged-row.ts damagedColumns", columns: (row) => uiDamagedColumns(row) },
   { copy: "cli lib/damaged-rows.ts damagedColumnsOf", columns: (row) => damagedColumnsOf(row?.unreadable) },
   { copy: "tui damaged.ts damagedColumns", columns: (row) => tuiDamagedColumns(row) },

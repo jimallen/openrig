@@ -2,16 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface SpecGraphData {
-  nodes: Array<{ id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }>;
-  edges: Array<{ source: string; target: string; kind: string }>;
+  nodes: { id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }[];
+  edges: { source: string; target: string; kind: string }[];
 }
 
 interface PodReview {
   id: string;
   namespace?: string;
   label?: string;
-  members: Array<{ id: string; agentRef: string; runtime: string; profile?: string }>;
-  edges: Array<{ from: string; to: string; kind: string }>;
+  members: { id: string; agentRef: string; runtime: string; profile?: string }[];
+  edges: { from: string; to: string; kind: string }[];
 }
 
 interface NodeReview {
@@ -26,18 +26,18 @@ export interface RigSpecServicesReview {
   composeFile: string;
   projectName?: string;
   downPolicy?: string;
-  waitFor: Array<{
+  waitFor: {
     service?: string;
     url?: string;
     tcp?: string;
     condition?: "healthy";
-  }>;
+  }[];
   surfaces?: {
-    urls?: Array<{ name: string; url: string }>;
-    commands?: Array<{ name: string; command: string }>;
+    urls?: { name: string; url: string }[];
+    commands?: { name: string; command: string }[];
   };
   composePreview?: {
-    services: Array<{ name: string; image?: string }>;
+    services: { name: string; image?: string }[];
   };
 }
 
@@ -52,7 +52,7 @@ export interface RigSpecReview {
   format: "pod_aware" | "legacy";
   pods?: PodReview[];
   nodes?: NodeReview[];
-  edges: Array<{ from: string; to: string; kind: string }>;
+  edges: { from: string; to: string; kind: string }[];
   graph: SpecGraphData;
   raw: string;
 }
@@ -63,7 +63,7 @@ export interface AgentSpecReview {
   name: string;
   version: string;
   description?: string;
-  profiles: Array<{ name: string; description?: string }>;
+  profiles: { name: string; description?: string }[];
   resources: {
     skills: string[];
     guidance: string[];
@@ -71,8 +71,8 @@ export interface AgentSpecReview {
     subagents: string[];
   };
   startup: {
-    files: Array<{ path: string; required: boolean }>;
-    actions: Array<{ type: string; value: string }>;
+    files: { path: string; required: boolean }[];
+    actions: { type: string; value: string }[];
   };
   raw: string;
 }

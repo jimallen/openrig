@@ -34,7 +34,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
-type Vars = { Variables: { reviewGatherer: ReviewGatherer; fileWriteService: FileWriteService; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { reviewGatherer: ReviewGatherer; fileWriteService: FileWriteService; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 interface FreezeResponse {
   ok?: boolean;
@@ -120,7 +120,7 @@ describe("POST /api/review/freeze", () => {
 
   it("refuses an ambiguous freeze before writing either mission", async () => {
     for (const mission of ["one", "two"]) writeFixtureSlice(ws, mission, "shared", { id: `OPR.${mission}`, approvedBy: "founder@host", approvedAt: NOW });
-    const snapshot = (dir: string): Array<[string, string]> => fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
+    const snapshot = (dir: string): [string, string][] => fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
       const full = path.join(dir, entry.name);
       return entry.isDirectory() ? [[path.relative(ws.root, full), "<directory>"] as [string, string], ...snapshot(full)] : [[path.relative(ws.root, full), fs.readFileSync(full).toString("base64")] as [string, string]];
     });
@@ -168,7 +168,7 @@ describe("POST /api/review/freeze", () => {
     { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
     { name: "a stale bearer is ignored", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
     { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
-  ] as Array<{ name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }>)("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
+  ] as { name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }[])("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
     identity = { enforce, answer };
     const dir = approvedSlice("50-identity");
     writeFullGateSet(dir, "50-identity", "cand50");
@@ -342,7 +342,7 @@ describe("POST /api/review/freeze", () => {
     const otherRoot = fs.mkdtempSync(path.join(ws.root, "..", "other-"));
     const allowlist = [{ name: "elsewhere", canonicalPath: realpathSync(otherRoot) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(otherRoot, "audit.jsonl") });
-    const narrowApp = new Hono<Vars>();
+    const narrowApp: Hono<Vars> = new Hono();
     narrowApp.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
       c.set("fileWriteService", writeService);
@@ -369,7 +369,7 @@ describe("POST /api/review/freeze", () => {
     const dir = approvedSlice("route-port");
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
-    const routeApp = new Hono<Vars>();
+    const routeApp: Hono<Vars> = new Hono();
     routeApp.use("*", async (c, next) => {
       c.set("reviewGatherer", gatherer);
       c.set("fileWriteService", writeService);
@@ -389,7 +389,7 @@ describe("POST /api/review/freeze", () => {
   it("refuses freeze if the route file port was not supplied", async () => {
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
-    const routeApp = new Hono<Vars>();
+    const routeApp: Hono<Vars> = new Hono();
     routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); c.set("fileWriteService", writeService); await next(); });
     routeApp.route("/api/review", reviewRoutes());
     const res = await routeApp.request("/api/review/freeze", {

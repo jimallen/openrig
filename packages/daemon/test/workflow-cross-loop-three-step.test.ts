@@ -108,7 +108,7 @@ describe("workflow cross-loop three-step (PL-004 Phase D PRD acceptance)", () =>
   });
 
   it("three steps × three actors → completed with continuous trail + zero orphans", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
 
     const inst = await runtime.instantiate({

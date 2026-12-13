@@ -323,7 +323,7 @@ function seatRowAction(snap: FleetSnapshot, session: string, fullDetail: string)
  * recovered on drill-in via the row's action. Both inputs already ride the
  * snapshot from incr-2b — NO new read. */
 function nowRows(seatActivity: SeatActivitySummary[], inProgress: QueueRead[], snap: FleetSnapshot): PulseLaneRow[] {
-  const workBySession = new Map<string, QueueRead>();
+  const workBySession: Map<string, QueueRead> = new Map();
   for (const q of inProgress) if (!workBySession.has(q.destinationSession)) workBySession.set(q.destinationSession, q);
   const out: PulseLaneRow[] = [];
   for (const seat of seatActivity) {

@@ -80,14 +80,14 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
   }, 60_000);
 
   it("keeps the current-rig view exact while explicit scopes reach the other live rig", async () => {
-    const all = await cli<Array<{ canonicalSessionName: string }>>(["ps", "--nodes", "--all-rigs", "--json"]);
+    const all = await cli<{ canonicalSessionName: string }[]>(["ps", "--nodes", "--all-rigs", "--json"]);
     expect(all.map((n) => n.canonicalSessionName).sort()).toEqual([sender, recipient]);
     for (const [rig, seat] of [["rig-alpha", sender], ["rig-beta", recipient]] as const) {
-      const nodes = await cli<Array<{ canonicalSessionName: string; sessionStatus: string }>>(["ps", "--nodes", "--rig", rig, "--json"]);
+      const nodes = await cli<{ canonicalSessionName: string; sessionStatus: string }[]>(["ps", "--nodes", "--rig", rig, "--json"]);
       expect(nodes.map((n) => n.canonicalSessionName)).toEqual([seat]);
       expect(nodes[0]!.sessionStatus).toBe("running");
     }
-    const current = await cli<{ entries: Array<{ canonicalSessionName: string }>; scope: { rig: string; rigsOnHost: number } }>(["ps", "--nodes", "--json"]);
+    const current = await cli<{ entries: { canonicalSessionName: string }[]; scope: { rig: string; rigsOnHost: number } }>(["ps", "--nodes", "--json"]);
     expect(current.entries.map((n) => n.canonicalSessionName)).toEqual([sender]);
     expect(current.scope).toMatchObject({ rig: "rig-alpha", rigsOnHost: 2 });
     // Exact arrays, not subset matches: an extra sibling is a failure.

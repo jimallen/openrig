@@ -12,10 +12,10 @@ import {
   type ProjectReadDeps,
 } from "../domain/workspace/project-read.js";
 
-export type ProjectReadRouteContext = {
+export interface ProjectReadRouteContext {
   get: { (key: "fileIo"): unknown; (key: "settingsStore"): SettingsStore | undefined };
   req: { query: (key: string) => string | undefined };
-};
+}
 
 export function projectReadDepsOf(c: Pick<ProjectReadRouteContext, "get">): ProjectReadDeps {
   const io = c.get("fileIo");

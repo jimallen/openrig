@@ -47,7 +47,7 @@ export class ObserverModeProbe implements ModeSource {
     const tracker = new ModeTracker();
     let seen = false;
     let release: (seen: boolean) => void = () => {};
-    const settled = new Promise<boolean>((resolve) => { release = resolve; });
+    const settled: Promise<boolean> = new Promise((resolve) => { release = resolve; });
     let quiet: NodeJS.Timeout | null = null;
     let max: NodeJS.Timeout | null = null;
     const first = setTimeout(() => release(false), this.paint.firstMs);
@@ -117,8 +117,8 @@ export class HcCapture {
   private readonly modes: ModeSource;
   private readonly ttl: ModeTtl;
   private readonly tick: () => number;
-  private readonly verdicts = new Map<string, { unsafe: boolean; until: number }>();
-  private readonly probing = new Map<string, Promise<boolean>>();
+  private readonly verdicts: Map<string, { unsafe: boolean; until: number }> = new Map();
+  private readonly probing: Map<string, Promise<boolean>> = new Map();
 
   constructor(
     client: HcClient = new HcClient(),
@@ -223,7 +223,7 @@ export class HcCapture {
    */
   async capturePanesContent(targets: string[], lines: number = 20, now: () => Date = this.now, _opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null> {
     void _opts;
-    const out = new Map<string, PaneCapture>();
+    const out: Map<string, PaneCapture> = new Map();
     let unreachable = false;
     const unique = [...new Set(targets)];
     for (let i = 0; i < unique.length && !unreachable; i += HC_CAPTURE_BATCH) {

@@ -33,7 +33,7 @@ describe("Codex socket hop", () => {
     deps.guard.targetOfNode = () => ({ ...target(), pane: "terminal-a" });
     deps.guard.target = () => { throw Object.assign(new Error("ambiguous"), { code: "guard_target_unknown" }); };
     deps.guard.terminalAddressIsUnique = () => true;
-    const calls: Array<{ method: string; params: unknown }> = [];
+    const calls: { method: string; params: unknown }[] = [];
     deps.client = { call: <T,>(method: string, params?: unknown): Promise<T> => {
       calls.push({ method, params });
       return Promise.resolve((method === "terminal.get"

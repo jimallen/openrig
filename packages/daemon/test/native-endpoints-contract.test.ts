@@ -15,8 +15,8 @@ const a = nodeId("endpoint-a"), b = nodeId("endpoint-b");
 const endpoint: NativeEndpointWrite = { nodeId: a, sessionName: sessionName("dev-impl@rig1"), generation: "gen-1", socketPath: "/socket/4242.sock",
   transcriptPath: "/transcript-a", claudePid: 4242, execPath: "/bin/claude", claudeVersion: "2.1.314", probeResult: "fail:exec_path_unresolved",
   nameEnvelope: false, registeredAtText: timeTextOf("2026-10-30T12:00:00.000Z") };
-type Fixture = { endpoints: NativeEndpoints; drop(): void; close(): void };
-const cases: Array<[string, () => Fixture]> = [
+interface Fixture { endpoints: NativeEndpoints; drop(): void; close(): void }
+const cases: [string, () => Fixture][] = [
   ["memory", () => { const endpoints = new FakeNativeEndpoints(); return { endpoints, drop: () => endpoints.drop(), close: () => endpoints.close() }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [outboxEntriesSchema, nativeInboxSchema, nativeNameEnvelopeSchema]);
     return { endpoints: new SqliteNativeEndpoints(db), drop: () => { db.exec("DROP TABLE seat_native_endpoints"); }, close: () => db.close() }; }],

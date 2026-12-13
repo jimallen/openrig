@@ -91,7 +91,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     await waitUntil(() => screen(s.name), (t) => t.includes(marker("a")), "staged");
     await expect(attempt(s.name, "a", body)).resolves.toEqual({ kind: "sent" });
     await count(s.prompts, 1);
-    expect((JSON.parse(s.prompts()[0]!) as { payload: { content: Array<{ text: string }> } }).payload.content[0]!.text).toBe(body);
+    expect((JSON.parse(s.prompts()[0]!) as { payload: { content: { text: string }[] } }).payload.content[0]!.text).toBe(body);
   }, 40_000 * MAX_LOAD_SCALE);
 
   it("a staged long paste, collapsed with its marker hidden, is a draft: its length could be a person's", async () => {

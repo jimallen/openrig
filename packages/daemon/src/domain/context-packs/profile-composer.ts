@@ -84,14 +84,14 @@ export interface ComposedProfile {
   profileId?: string;
   phases?: ComposedProfilePhase[];
   /** Present only when a post-compaction compose skipped an absent seat recap; the caller warns. */
-  skipped?: Array<{ atomId: string; address: string }>;
+  skipped?: { atomId: string; address: string }[];
   /** Present ONLY when the budget binds: the report, never a truncation. */
   budget?: {
     limitTokens: number;
     overageTokens: number;
     /** What to drop FIRST, in drop order: optional, then recommended, then core;
      *  larger pieces first within a tier (the biggest cheap win leads). */
-    dropCandidates: Array<{ atomId: string; priority: ContextPackAtom["priority"]; estimatedTokens: number }>;
+    dropCandidates: { atomId: string; priority: ContextPackAtom["priority"]; estimatedTokens: number }[];
   };
 }
 
@@ -114,7 +114,7 @@ function resolvePieces(input: {
   readFile: (ref: string) => string;
   situation: ComposeSituation;
   /** Collects the atoms this compose skipped (post-compaction absent seat recap only). */
-  skipped: Array<{ atomId: string; address: string }>;
+  skipped: { atomId: string; address: string }[];
   sourceKindFor?: ((atom: ContextPackAtom) => SourceKind) | undefined;
   phaseId?: string;
 }): ComposedPiece[] {
@@ -175,7 +175,7 @@ export function composeProfile(input: ComposeInput): ComposedProfile {
   // 1. SELECT by situation tag, then filter by runtime (an "any" atom serves both).
   const tags = selectionTags(situation);
   const runtimeFits = (a: ContextPackAtom): boolean => a.runtime === "any" || a.runtime === runtime;
-  const selected = new Map<string, ContextPackAtom>();
+  const selected: Map<string, ContextPackAtom> = new Map();
   for (const a of atoms) {
     if (!a.profileOnly && a.situations.some((s) => tags.includes(s)) && runtimeFits(a)) selected.set(a.id, a);
   }
@@ -207,7 +207,7 @@ export function composeProfile(input: ComposeInput): ComposedProfile {
   const walk = [...selected.values()].sort((x, y) => x.order - y.order || x.id.localeCompare(y.id));
 
   // 4. RESOLVE every piece through the one address machinery; label its source.
-  const skipped: Array<{ atomId: string; address: string }> = [];
+  const skipped: { atomId: string; address: string }[] = [];
   const pieces = resolvePieces({ atoms: walk, readFile, situation, skipped, sourceKindFor });
 
   const totalEstimatedTokens = pieces.reduce((sum, p) => sum + p.estimatedTokens, 0);
@@ -239,7 +239,7 @@ export function composeNamedProfile(input: ComposeInput & {
   }
 
   const atomsById = new Map(atoms.map((atom) => [atom.id, atom]));
-  const skipped: Array<{ atomId: string; address: string }> = [];
+  const skipped: { atomId: string; address: string }[] = [];
   const phases: ComposedProfilePhase[] = profile.phases.map((phase) => {
     let selected: ContextPackAtom[];
     let kind: ComposedProfilePhase["kind"];

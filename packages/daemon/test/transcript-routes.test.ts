@@ -63,7 +63,7 @@ function createApp(opts: {
   transcriptStore: TranscriptStore;
   tmuxAdapter?: TmuxAdapter;
 }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("rigRepo", opts.rigRepo);
     c.set("sessionRegistry", opts.sessionRegistry);
@@ -125,7 +125,7 @@ describe("transcript routes", () => {
     mkdirSync(join(codexHome, "sessions"), { recursive: true });
     writeFileSync(join(codexHome, "sessions", "record.jsonl"), "private provider conversation\n");
     const protectedPaths = userLoginPaths({ userHome: tmpDir, codexHomes: [codexHome], claudeHomes: [join(tmpDir, ".claude")], piOperatorLoginDir: null, xdgConfigHome: undefined });
-    const app = new Hono<{ Variables: { rigRepo: RigRepository; sessionRegistry: SessionRegistry; transcriptStore: TranscriptStore; db: Database.Database; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
+    const app: Hono<{ Variables: { rigRepo: RigRepository; sessionRegistry: SessionRegistry; transcriptStore: TranscriptStore; db: Database.Database; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("rigRepo", rigRepo);
       c.set("sessionRegistry", sessionRegistry);

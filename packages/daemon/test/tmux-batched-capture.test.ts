@@ -19,7 +19,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type Panes = Record<string, string>;
 /** Runs a tmux argv against `panes` the way tmux does: `;` separates commands, and the first failing one ends it. */
-function runTmux(argv: string[], panes: Panes, vanished = new Set<string>(), maxBuffer = Infinity): string {
+function runTmux(argv: string[], panes: Panes, vanished: Set<string> = new Set(), maxBuffer = Infinity): string {
   if (argv[1] === "list-sessions") return Object.keys(panes).join("\n") + "\n";
   const cmds: string[][] = [[]];
   for (const a of argv.slice(1)) {

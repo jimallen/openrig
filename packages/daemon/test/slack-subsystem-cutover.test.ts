@@ -20,7 +20,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
@@ -227,7 +227,7 @@ describe("Slice-11 INBOUND routing — never-drop, on the in-process queue port 
     };
     const fs = memFs();
     const seen = new SeenStore("/s/seen.jsonl", fs, clock);
-    const dead = new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fs, clock);
+    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fs, clock);
     const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }) });
     return { seen, dead, router, createCount: () => n };
   };

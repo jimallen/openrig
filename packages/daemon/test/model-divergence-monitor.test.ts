@@ -29,7 +29,7 @@ const SEAT: PinnedSeat = {
 };
 
 function makeMonitor(overrides?: Partial<ConstructorParameters<typeof ModelDivergenceMonitor>[0]>) {
-  const sent: Array<{ target: string; message: string }> = [];
+  const sent: { target: string; message: string }[] = [];
   const recorded: unknown[] = [];
   const monitor = new ModelDivergenceMonitor({
     listPinnedSeats: () => [SEAT],
@@ -133,7 +133,7 @@ describe("ModelDivergenceMonitor — per-seat throw isolation (row 3f66664a, def
 
     // the diverging seat AFTER the thrower is still checked + proclaimed
     expect(fired.map((p) => p.sessionName)).toContain("diverger@r");
-    expect((recorded as Array<{ sessionName: string }>).map((p) => p.sessionName)).toContain("diverger@r");
+    expect((recorded as { sessionName: string }[]).map((p) => p.sessionName)).toContain("diverger@r");
     // the throwing seat is reported as a detector error, loudly
     expect(warns.some((w) => w.includes("thrower@r") && /threw/i.test(w))).toBe(true);
   });

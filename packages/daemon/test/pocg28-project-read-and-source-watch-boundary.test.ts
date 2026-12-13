@@ -44,7 +44,7 @@ function mountApp(opts: {
   sliceIndexer?: Pick<SliceIndexer, "isReady" | "slicesRoot">;
   viewProjector?: Pick<ViewProjector, "bindsLimit" | "show">;
 }) {
-  const app = new Hono<{
+  const app: Hono<{
     Variables: {
       fileIo?: FileIo | { reader: Record<string, never> };
       settingsStore?: SettingsStore;
@@ -52,7 +52,7 @@ function mountApp(opts: {
       sliceIndexer?: Pick<SliceIndexer, "isReady" | "slicesRoot">;
       viewProjector?: Pick<ViewProjector, "bindsLimit" | "show">;
     };
-  }>();
+  }> = new Hono();
   app.use("*", async (c, next) => {
     if (opts.fileIo !== undefined) c.set("fileIo", opts.fileIo);
     if (opts.settingsStore !== undefined) c.set("settingsStore", opts.settingsStore);
@@ -220,12 +220,12 @@ describe("workspaces-pocg.28: HTTP characterization (status codes, bodies, refus
       const okSettings = makeSettingsStore(dir, ws);
       const expectedMessage = "the file system is not wired into this app (createApp needs fileIo)";
 
-      const eightCases: ReadonlyArray<{
+      const eightCases: readonly {
         label: string;
         fileIo: unknown;
         settingsStore: SettingsStore | undefined;
         id: string;
-      }> = [
+      }[] = [
         { label: "io absent | settings absent | id=alpha", fileIo: undefined, settingsStore: undefined, id: "alpha" },
         { label: "io absent | settings absent | id=bad id!", fileIo: undefined, settingsStore: undefined, id: "bad id!" },
         { label: "io absent | settings absent | id=missing", fileIo: undefined, settingsStore: undefined, id: "missing" },
@@ -419,7 +419,7 @@ function scanSourceTextForFrameworkShapes(
       ts.isArrowFunction(node) ||
       ts.isMethodDeclaration(node)
     ) {
-      const scope = new Set<string>();
+      const scope: Set<string> = new Set();
       for (const param of node.parameters) {
         if (ts.isIdentifier(param.name)) scope.add(param.name.text);
       }

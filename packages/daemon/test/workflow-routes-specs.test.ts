@@ -110,7 +110,7 @@ describe("GET /api/workflow/specs", () => {
     const app = buildApp({ runtime, eventBus, builtinDir });
     const res = await app.request("/api/workflow/specs");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { specs: Array<Record<string, unknown>> };
+    const body = (await res.json()) as { specs: Record<string, unknown>[] };
     expect(body.specs).toHaveLength(1);
     expect(body.specs[0]).toMatchObject({
       name: "alpha-spec",
@@ -126,7 +126,7 @@ describe("GET /api/workflow/specs", () => {
     runtime.specCache.readThrough(builtinSpec);
     const app = buildApp({ runtime, eventBus, builtinDir });
     const res = await app.request("/api/workflow/specs");
-    const body = (await res.json()) as { specs: Array<{ name: string; isBuiltIn: boolean }> };
+    const body = (await res.json()) as { specs: { name: string; isBuiltIn: boolean }[] };
     expect(body.specs[0]?.isBuiltIn).toBe(true);
   });
 
@@ -136,7 +136,7 @@ describe("GET /api/workflow/specs", () => {
     runtime.specCache.readThrough(builtinSpec);
     const app = buildApp({ runtime, eventBus });  // no builtinDir
     const res = await app.request("/api/workflow/specs");
-    const body = (await res.json()) as { specs: Array<{ isBuiltIn: boolean }> };
+    const body = (await res.json()) as { specs: { isBuiltIn: boolean }[] };
     expect(body.specs[0]?.isBuiltIn).toBe(false);
   });
 
@@ -152,7 +152,7 @@ describe("GET /api/workflow/specs", () => {
 
     const app = buildApp({ runtime, eventBus, builtinDir });
     const res = await app.request("/api/workflow/specs");
-    const body = (await res.json()) as { specs: Array<{ name: string; isBuiltIn: boolean }> };
+    const body = (await res.json()) as { specs: { name: string; isBuiltIn: boolean }[] };
     const byName = new Map(body.specs.map((s) => [s.name, s.isBuiltIn]));
     expect(byName.get("alpha-spec")).toBe(true);
     expect(byName.get("beta-spec")).toBe(false);
@@ -169,7 +169,7 @@ describe("GET /api/workflow/specs", () => {
     runtime.specCache.readThrough(siblingPath);
     const app = buildApp({ runtime, eventBus, builtinDir });
     const res = await app.request("/api/workflow/specs");
-    const body = (await res.json()) as { specs: Array<{ isBuiltIn: boolean }> };
+    const body = (await res.json()) as { specs: { isBuiltIn: boolean }[] };
     expect(body.specs[0]?.isBuiltIn).toBe(false);
   });
 

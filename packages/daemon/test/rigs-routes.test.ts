@@ -27,8 +27,8 @@ interface RigResponse {
 
 interface RigGraphDetailResponse {
   rig: { name: string };
-  nodes: Array<{ logicalId: string; binding: unknown }>;
-  edges: Array<{ kind: string }>;
+  nodes: { logicalId: string; binding: unknown }[];
+  edges: { kind: string }[];
 }
 
 interface GraphNodeData {
@@ -49,8 +49,8 @@ interface GraphNodeData {
 }
 
 interface GraphResponse {
-  nodes: Array<{ id: string; type: string; data: GraphNodeData }>;
-  edges: Array<{ source: string; target: string }>;
+  nodes: { id: string; type: string; data: GraphNodeData }[];
+  edges: { source: string; target: string }[];
 }
 
 interface RigSummaryRow {
@@ -75,8 +75,8 @@ interface UpResponse {
   warnings?: string[];
   rigResult?: string;
   wouldCaptureCurrentState?: boolean;
-  nodes?: Array<{ status?: string; intendedAction?: string }>;
-  blockers?: Array<{ path?: string }>;
+  nodes?: { status?: string; intendedAction?: string }[];
+  blockers?: { path?: string }[];
 }
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
@@ -168,7 +168,7 @@ describe("Rig CRUD routes", () => {
     db.prepare("UPDATE edges SET created_at = ? WHERE rig_id = ?").run("edge time as stored", rig.id);
     const res = await app.request(`/api/rigs/${rig.id}`);
     expect(res.status).toBe(200);
-    const body = await res.json() as { rig: { createdAt: string; updatedAt: string }; edges: Array<{ createdAt: string }>; nodes: Array<{ id: string; binding: { updatedAt: string } | null }> };
+    const body = await res.json() as { rig: { createdAt: string; updatedAt: string }; edges: { createdAt: string }[]; nodes: { id: string; binding: { updatedAt: string } | null }[] };
     expect(body.rig.createdAt).toBe("2026-01-02 03:04:05");
     expect(body.rig.updatedAt).toBe("bad rig time");
     expect(body.edges).toHaveLength(1);
@@ -334,7 +334,7 @@ describe("Rig CRUD routes", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     expect(updateResumeToken(sessionRegistry, session.id, "claude_id", "11111111-2222-3333-4444-555555555555")).toBe(true);
 
-    const body = (await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; resumeToken: string | null } }> };
+    const body = (await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: { logicalId: string; resumeToken: string | null } }[] };
     expect(body.nodes.find((n) => n.data.logicalId === "dev1-impl")?.data.resumeToken).toBe("11111111-2222-3333-4444-555555555555");
   });
 
@@ -352,9 +352,9 @@ describe("Rig CRUD routes", () => {
       observedAt: instantOf(new Date(Date.now() + 1)),
     });
 
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; sessionStatus: string | null; startupStatus: string | null }>)
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { logicalId: string; sessionStatus: string | null; startupStatus: string | null }[])
       .find((n) => n.logicalId === "dev.gone");
-    const graph = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; status: string | null; startupStatus: string | null } }> })
+    const graph = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: { logicalId: string; status: string | null; startupStatus: string | null } }[] })
       .nodes.find((n) => n.data.logicalId === "dev.gone");
     expect(seat?.sessionStatus, "positive control: the node route reads the seat detached").toBe("detached");
     expect({ status: graph?.data.status, startupStatus: graph?.data.startupStatus }).toEqual({ status: seat?.sessionStatus, startupStatus: seat?.startupStatus });
@@ -379,9 +379,9 @@ describe("Rig CRUD routes", () => {
     let seat: Record<string, unknown>;
     let data: Record<string, unknown>;
     try {
-      seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, unknown>>)
+      seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Record<string, unknown>[])
         .find((n) => n["logicalId"] === "dev.held")!;
-      data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: Record<string, unknown> }> })
+      data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: Record<string, unknown> }[] })
         .nodes.find((n) => n.data["logicalId"] === "dev.held")!.data;
     } finally {
       vi.useRealTimers();
@@ -410,9 +410,9 @@ describe("Rig CRUD routes", () => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
       .run(rig.id, node.id, "node.held", JSON.stringify({ type: "node.held", rigId: rig.id, nodeId: node.id, logicalId: "dev.heldst", reason: "waiting for operator" }));
 
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; seatStatus?: { status: string } }>)
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { logicalId: string; seatStatus?: { status: string } }[])
       .find((n) => n.logicalId === "dev.heldst");
-    const data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; seatStatus?: { status: string } | null } }> })
+    const data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: { logicalId: string; seatStatus?: { status: string } | null } }[] })
       .nodes.find((n) => n.data.logicalId === "dev.heldst")?.data;
     expect(seat?.seatStatus?.status, "positive control: the node route serves the seat held").toBe("held");
     expect(data?.seatStatus).toEqual(seat?.seatStatus);
@@ -434,9 +434,9 @@ describe("Rig CRUD routes", () => {
       observedAt: instantOf(new Date(Date.now() + 1)),
     });
 
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null }>)
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null }[])
       .find((n) => n.logicalId === "dev.odd");
-    const graph = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null } }> })
+    const graph = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: { logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null } }[] })
       .nodes.find((n) => n.data.logicalId === "dev.odd");
     expect({ startupStatus: seat?.startupStatus, storedStartupStatus: seat?.storedStartupStatus },
       "positive control: the node route down-ranks the running seat and keeps its stored startup status").toEqual({ startupStatus: "attention_required", storedStartupStatus: "ready" });

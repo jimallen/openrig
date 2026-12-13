@@ -216,7 +216,7 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
   // minutes without it). On a seat the pump serves, the pump has no window: it carries a row until the gate records it. So a daemon that was
   // down across the restore, for longer than the old loop's 30 minutes, must still commit the row on boot, or the seat is never told.
   const gatedWiring = (w: ReturnType<typeof world>) => {
-    const accepted: Array<{ id: string; seat: string; sender: string; body: string }> = [];
+    const accepted: { id: string; seat: string; sender: string; body: string }[] = [];
     const wiring = wirePostRestartPrompt({
       lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
       send: () => Promise.reject(new Error("a seat the pump serves is never sent to by this notifier")),

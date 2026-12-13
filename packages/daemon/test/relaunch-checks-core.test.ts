@@ -63,7 +63,7 @@ describe("o9o.8 core: the agent's children", () => {
 });
 
 describe("o9o.8 core: the newest handover file", () => {
-  const port = (files: Array<{ name: string; modifiedAt: string }>): RelaunchCheckPort => ({ leases: () => Promise.resolve([]), folderFiles: () => files });
+  const port = (files: { name: string; modifiedAt: string }[]): RelaunchCheckPort => ({ leases: () => Promise.resolve([]), folderFiles: () => files });
 
   it("the newest by modification time, not by name, among HANDOVER*.md only", () => {
     const picked = newestHandoverFile("/seat", port([
@@ -86,7 +86,7 @@ describe("o9o.8 adapter: the seat lease store", () => {
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   it("a lease is a private file (0600 in a 0700 folder), counted while its holder is alive and reported stale once it is gone", async () => {
-    const table = new Map<number, string | null>([[4242, "Mon Nov 16 09:00:00 2026"]]);
+    const table: Map<number, string | null> = new Map([[4242, "Mon Nov 16 09:00:00 2026"]]);
     const store = new SeatLeaseStore(root, probeOf(table));
     expect(await store.acquire("dev-impl@rig", { holder: "ui-test-host", pid: 4242 })).toMatchObject({ ok: true });
     const dir = nodePath.join(root, encodeURIComponent("dev-impl@rig"));
@@ -99,7 +99,7 @@ describe("o9o.8 adapter: the seat lease store", () => {
   });
 
   it("finding 3: a reused pid is another process: the lease is gone; a start time that cannot be read leaves it unknown", async () => {
-    const table = new Map<number, string | null>([[4242, "Mon Nov 16 09:00:00 2026"]]);
+    const table: Map<number, string | null> = new Map([[4242, "Mon Nov 16 09:00:00 2026"]]);
     const store = new SeatLeaseStore(root, probeOf(table));
     await store.acquire("dev-impl@rig", { holder: "ui-test-host", pid: 4242 });
     table.set(4242, "Tue Nov 17 01:00:00 2026");

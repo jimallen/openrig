@@ -38,7 +38,7 @@ it.each(["launch", "config"] as const)("shows a refused %s in the real TUI and s
   let output = "", errors = "";
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { errors += String(chunk); });
-  const exit = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
+  const exit: Promise<number | null> = new Promise(resolve => child.once("exit", code => resolve(code)));
   async function until(check: () => boolean): Promise<void> {
     const bound = waitBound(8_000);
     while (!check()) {

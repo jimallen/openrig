@@ -33,8 +33,8 @@ function validator() {
   };
 }
 
-function fixtures(kind: "valid" | "invalid"): Array<{ name: string; schema: string; data: unknown }> {
-  const out: Array<{ name: string; schema: string; data: unknown }> = [];
+function fixtures(kind: "valid" | "invalid"): { name: string; schema: string; data: unknown }[] {
+  const out: { name: string; schema: string; data: unknown }[] = [];
   for (const dir of fs.readdirSync(nodePath.join(FIXTURES, kind))) {
     for (const file of fs.readdirSync(nodePath.join(FIXTURES, kind, dir))) {
       const text = fs.readFileSync(nodePath.join(FIXTURES, kind, dir, file), "utf-8");
@@ -98,7 +98,7 @@ describe("bundle formats v1", () => {
       relations: { withdraws: string[] };
       subject: { kind: string; configurationId?: string; packageDigest?: unknown; harness?: string };
       environment: { platform: string; arch: string };
-      outcome: { steps: Array<{ result: string }>; assistance: { count: number } };
+      outcome: { steps: { result: string }[]; assistance: { count: number } };
     }
     interface BundleStatusFixture {
       bodyDigest: string;

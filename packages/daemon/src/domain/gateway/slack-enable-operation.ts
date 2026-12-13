@@ -2,7 +2,7 @@ import { runChannelOperation, type ChannelActor, type ChannelOperation, type Cha
 import type { SlackConnectorConfig } from "./slack/config.js";
 
 export type SlackOperation = "enable" | "disable";
-export type SlackLifecycleValue = { seeded: number; onlineStatus: string };
+export interface SlackLifecycleValue { seeded: number; onlineStatus: string }
 export type SlackLifecycleInput = ChannelActor & { operation: SlackOperation; home: string };
 export interface SlackLifecyclePorts {
   loadConfig: () => SlackConnectorConfig;

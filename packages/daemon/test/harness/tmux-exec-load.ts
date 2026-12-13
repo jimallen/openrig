@@ -54,7 +54,7 @@ try {
   const staged = stageTopologyRoot(join(src, "load.yaml"), join(scaffold.root, "topology"));
   const up = await runRig(["up", staged.topologyPath, "--json", "--yes"], daemon.readEnv, rigBin, 600_000);
   if (up.code !== 0) throw new Error(`rig up failed: ${up.stderr || up.stdout}`);
-  const summary = (await (await fetch(`${daemon.baseUrl}/api/rigs/summary`)).json()) as Array<{ id: string; name: string }>;
+  const summary = (await (await fetch(`${daemon.baseUrl}/api/rigs/summary`)).json()) as { id: string; name: string }[];
   const rigId = summary.find((r) => r.name === "load")?.id;
   if (!rigId) throw new Error(`rig "load" not found after up: ${JSON.stringify(summary)}`);
   const sessions = Array.from({ length: seats }, (_, i) => `dev-w${i}@load`);
@@ -85,14 +85,14 @@ try {
   result["otherExecsPerMin"] = perMin(other);
   // Whether the killed seats stayed "running" rows (zombies) over the window, read from this daemon's own database.
   const db = new Database(join(scaffold.stateDir, "scenario.db"), { readonly: true, fileMustExist: true });
-  const running = db.prepare("SELECT session_name FROM sessions WHERE status = 'running'").all() as Array<{ session_name: string }>;
+  const running = db.prepare("SELECT session_name FROM sessions WHERE status = 'running'").all() as { session_name: string }[];
   db.close();
   result["zombieRowsRunning"] = sessions.slice(seats - zombies).filter((s) => running.some((r) => r.session_name === s)).length;
   result["shapesPerMin"] = Object.fromEntries(Object.entries(shapes).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, perMin(v)]));
 
   // Latency: an idle live seat gets a keystroke (echoed into its pane); how soon does the daemon report it?
   const live = sessions[0]!;
-  const latencies: Array<{ lastActivityMs: number | null }> = [];
+  const latencies: { lastActivityMs: number | null }[] = [];
   for (let t = 0; t < trials; t++) {
     await sleep(6_000); // let the seat go idle
     const sentAtS = Math.floor(Date.now() / 1000);
@@ -101,7 +101,7 @@ try {
     let lastActivityMs: number | null = null;
     while (Date.now() - sentAt < 15_000) {
       const res = await fetch(`${daemon.baseUrl}/api/rigs/${encodeURIComponent(rigId)}/nodes`);
-      const nodes = (await res.json()) as Array<{ canonicalSessionName?: string; lastActivityAt?: string | null }>;
+      const nodes = (await res.json()) as { canonicalSessionName?: string; lastActivityAt?: string | null }[];
       const entry = nodes.find((n) => n.canonicalSessionName === live);
       if (entry?.lastActivityAt && Date.parse(entry.lastActivityAt) / 1000 >= sentAtS) { lastActivityMs = Date.now() - sentAt; break; }
       await sleep(50);

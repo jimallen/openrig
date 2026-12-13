@@ -68,10 +68,10 @@ export interface CoreStart { line: number; env: string | null; guarded: boolean 
 /** Every direct core start in one source, and whether a PrivateCoreGuard on the same env is built, then armed, before it in that source. */
 export function coreStarts(fileName: string, text: string): CoreStart[] {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
-  const guards: Array<{ holder: string; env: string; at: number }> = []; // holder: a name or a property, as written
-  const arms: Array<{ holder: string; at: number }> = [];
-  const starts: Array<{ line: number; env: string | null; at: number }> = [];
-  const alias = new Map<string, string>(); // `const x = { ...y, ... }` with no XDG_RUNTIME_DIR of its own: x selects y's core
+  const guards: { holder: string; env: string; at: number }[] = []; // holder: a name or a property, as written
+  const arms: { holder: string; at: number }[] = [];
+  const starts: { line: number; env: string | null; at: number }[] = [];
+  const alias: Map<string, string> = new Map(); // `const x = { ...y, ... }` with no XDG_RUNTIME_DIR of its own: x selects y's core
   walk(source, (n) => {
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isObjectLiteralExpression(n.initializer)) {
       const [first, ...rest] = n.initializer.properties;

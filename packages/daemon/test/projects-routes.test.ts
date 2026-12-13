@@ -28,7 +28,7 @@ function buildApp(opts: {
   leaseMgr: ClassifierLeaseManager;
   attempts?: ClassificationAttemptLedger;
 }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.eventBus);
     c.set("projectClassifier", opts.classifier);
@@ -220,7 +220,7 @@ describe("projects routes (PL-004 Phase B)", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ classifierSession: "alice@rig" }),
     });
-    for (const [id, dest] of [["s1", "planning@rig"], ["s2", "delivery@rig"], ["s3", "planning@rig"]] as Array<[string, string]>) {
+    for (const [id, dest] of [["s1", "planning@rig"], ["s2", "delivery@rig"], ["s3", "planning@rig"]] as [string, string][]) {
       seedStreamItem(id);
       await app.request("/api/projects/project", {
         method: "POST",

@@ -32,7 +32,7 @@ describe("the shipped Claude hooks manifest relays the events that follow an ans
   // workspaces-o9o.4. Measured on Claude Code 2.1.325 (bead note): an async PreToolUse hook does not hold the tool (a 4 s hook, the tool
   // ran 0.69 s after the hook began), and the real relay costs a median 26 ms vs 21 ms with no hook (73 ms when synchronous).
   it("PreToolUse: one unscoped relay group, async, with the relay's 5 s timeout, beside the rig-body guard's Bash|REPL group (o9o.131)", () => {
-    const hooks = (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ command: string; timeout?: number; async?: boolean }> }>> }).hooks;
+    const hooks = (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, { matcher?: string; hooks: { command: string; timeout?: number; async?: boolean }[] }[]> }).hooks;
     const relayGroups = hooks["PreToolUse"]!.filter((g) => g.hooks.some((h) => h.command.includes("activity-relay.cjs")));
     expect(relayGroups).toEqual([{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"', timeout: 5, async: true }] }]);
     expect(hooks["PreToolUse"]!.find((g) => g.matcher === "Bash|REPL")!.hooks.map((h) => h.command)).toEqual(['node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/rig-body-guard.cjs"']);
@@ -40,7 +40,7 @@ describe("the shipped Claude hooks manifest relays the events that follow an ans
   });
 
   it("each new event runs only the activity relay, async, with the relay's 5 s timeout", () => {
-    const hooks = (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, Array<{ hooks: Array<{ command: string; timeout?: number; async?: boolean }> }>> }).hooks;
+    const hooks = (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, { hooks: { command: string; timeout?: number; async?: boolean }[] }[]> }).hooks;
     for (const event of ["PostToolUse", "PostToolUseFailure"]) {
       const commands = hooks[event]!.flatMap((g) => g.hooks);
       expect(commands).toEqual([{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"', timeout: 5, async: true }]);
@@ -77,7 +77,7 @@ describe("pickLatestByOrdering: what may clear a waiting prompt (workspaces-o9o.
   const tool = (rawEvent: string, rawSubtype: string, ms: number, toolCallId?: string) =>
     ({ activity: { rawEvent, rawSubtype, state: "running" as const, eventAt: at(ms), ...(toolCallId ? { toolCallId } : {}) } });
   const turnStart = (ms: number) => ({ activity: { rawEvent: "UserPromptSubmit", state: "running" as const, eventAt: at(ms) } });
-  const pick = (...rows: Array<{ activity: Record<string, unknown> }>) => pickLatestByOrdering(rows.map((r) => stubOf<NonNullable<Parameters<typeof pickLatestByOrdering>[0][number]>>(r))) as { activity: { rawEvent: string; rawSubtype: string } } | null;
+  const pick = (...rows: { activity: Record<string, unknown> }[]) => pickLatestByOrdering(rows.map((r) => stubOf<NonNullable<Parameters<typeof pickLatestByOrdering>[0][number]>>(r))) as { activity: { rawEvent: string; rawSubtype: string } } | null;
 
   it.each([
     ["a tool start stamped after a permission prompt never clears it", [tool("PreToolUse", "Bash", 90_000), prompt], "Notification"],
@@ -96,7 +96,7 @@ describe("pickLatestByOrdering: what may clear a waiting prompt (workspaces-o9o.
         tool("PreToolUse", "AskUserQuestion", -60_000, "toolu_old")], "PermissionRequest"],
     ["with ids: an end whose call this turn never started does not clear it", [tool("PostToolUse", "AskUserQuestion", 60_000, "toolu_q"), question, turnStart(0)], "PermissionRequest"],
   ])("%s", (_label, rows, expected) => {
-    expect(pick(...(rows as Array<{ activity: Record<string, unknown> }>))?.activity.rawEvent).toBe(expected);
+    expect(pick(...(rows as { activity: Record<string, unknown> }[]))?.activity.rawEvent).toBe(expected);
   });
 
   it("the window is the measured-bound constant", () => {

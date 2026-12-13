@@ -69,7 +69,7 @@ const SERIES_PAYLOAD = { rows: [{ id: 1, lane: "context", seatSession: "a@r", ca
 describe("rig usage CLI grammar (daemon-backed)", () => {
   let server: http.Server;
   let port: number;
-  const seen: Array<{ url: string }> = [];
+  const seen: { url: string }[] = [];
   let failure: { status: number; data: Record<string, unknown> } | undefined;
 
   beforeEach(() => { failure = undefined; });

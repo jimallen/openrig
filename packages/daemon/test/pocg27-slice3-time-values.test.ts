@@ -128,7 +128,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
     const countSpy = vi.spyOn(store, "countTakenSince");
     const deliveredSpy = vi.spyOn(store, "deliveredSinceUnpumped");
 
-    const validCases: Array<[string, string]> = [
+    const validCases: [string, string][] = [
       ["2026-11-15T23:06:06.250Z", "2026-11-15T23:06:06.250Z"],
       ["2026-11-15T23:06:06Z", "2026-11-15T23:06:06.000Z"],
       ["2026-11-15 23:06:06", "2026-11-15T23:06:06.000Z"],
@@ -210,7 +210,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
         migrate(db, ALL_MIGRATIONS);
         const store = new MessageStore(db);
 
-        const seedRows: Array<[string, string]> = [
+        const seedRows: [string, string][] = [
           ["m-minus-30m", "2026-12-07T05:30:00.000Z"],
           ["m-exact", "2026-12-07T06:00:00.000Z"],
           ["m-plus-30m", "2026-12-07T06:30:00.000Z"],

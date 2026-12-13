@@ -136,7 +136,7 @@ export interface BoundedHealthEvidence {
 export interface CeremonyProgressAssessment {
   basis: string;
   conclusion: "established" | "false-positive" | "indeterminate";
-  outcomes: Array<{ id: string; observedAt: string; evidenceRefs: string[] }>;
+  outcomes: { id: string; observedAt: string; evidenceRefs: string[] }[];
   boundedAuthority: boolean | null;
   boundary: string;
   evidenceRefs: string[];
@@ -148,8 +148,8 @@ export interface PassiveCeremony {
   lineageId: QitemId;
   basis: string;
   transitionIds: number[];
-  context: Array<{ path: string; state: "available" | "unavailable"; sha256?: string; role: string }>;
-  workflowReceipts: Array<{ trailId: string; instanceId: string; stepId: string; qitemId: QitemId; closureReason: string; actor: string; at: string; evidence: unknown }>;
+  context: { path: string; state: "available" | "unavailable"; sha256?: string; role: string }[];
+  workflowReceipts: { trailId: string; instanceId: string; stepId: string; qitemId: QitemId; closureReason: string; actor: string; at: string; evidence: unknown }[];
   assessment?: { result: CeremonyProgressAssessment; actor: string; at: string; transitionId: number; identityProvenance: string | null };
   missingFacts: string[];
 }

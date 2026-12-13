@@ -27,7 +27,7 @@ it("exits after restoring the terminal when the required rig list is malformed",
   const outputPath = path.join(root, "output.txt");
   const outputFd = openSync(outputPath, "a");
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", outputFd, outputFd] });
-  const exit = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
+  const exit: Promise<number | null> = new Promise(resolve => child.once("exit", code => resolve(code)));
   try {
     const code = await Promise.race([exit, new Promise<"timed out">(resolve => setTimeout(() => resolve("timed out"), 3000))]);
     expect(requests).toContain("/api/rigs/summary");

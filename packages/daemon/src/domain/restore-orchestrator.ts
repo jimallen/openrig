@@ -163,17 +163,17 @@ export interface NarrowLaunchResult {
   code?: string;
   message?: string;
   launched?: RestoreNodeResult[];
-  held?: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
-  alreadyRunning?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
-  failedTargets?: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
-  targetNodes?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
+  held?: { nodeId: NodeId; logicalId: LogicalId; reason: string }[];
+  alreadyRunning?: { nodeId: NodeId; logicalId: LogicalId }[];
+  failedTargets?: { nodeId: NodeId; logicalId: LogicalId; reason: string }[];
+  targetNodes?: { nodeId: NodeId; logicalId: LogicalId }[];
   unmatchedIds?: string[] | undefined;
   warnings?: string[] | undefined;
   snapshotSelection?: RestoreSnapshotSelection;
   nonTargetEffects?: {
     mode: "unchanged" | "detach_and_hold";
     reason: string | null;
-    affected: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
+    affected: { nodeId: NodeId; logicalId: LogicalId; reason: string }[];
     condition?: string;
   };
 }
@@ -237,7 +237,7 @@ export interface RestoreOrchestratorDeps {
 }
 
 /** Per-seat restore inputs threaded from restore / launch into each seat's launch. */
-type RestoreSeatOpts = {
+interface RestoreSeatOpts {
   adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter> | undefined;
   fsOps?: { exists(path: string): boolean } | undefined;
   freshLogicalIds?: LogicalId[] | undefined;
@@ -246,7 +246,7 @@ type RestoreSeatOpts = {
   /** Review F4: the snapshot copy pre-restore validation chose (and checked) for a seat, by logical id. The seat's
    *  launch replays exactly that copy, or is refused if its snapshot is gone; it never chooses again. */
   preValidatedCopies?: Map<string, { snapshotId: string; context: NodeStartupSnapshot; warning?: string }>;
-};
+}
 
 export class RestoreOrchestrator {
   private readonly startupLaunch: RestoreOrchestratorDeps["startupLaunch"];
@@ -261,7 +261,7 @@ export class RestoreOrchestrator {
   readonly startupStore: StartupReadPorts;
   readonly startupRecords: SeatStartupRecords;
   readonly rigNames: StartupRigNames;
-  private activeRestores = new Set<string>();
+  private activeRestores: Set<string> = new Set();
   private rigRepo: RigRepository;
   private sessionRecords: SessionRecords;
   private readonly seatWriter: SeatWriter;
@@ -391,7 +391,7 @@ export class RestoreOrchestrator {
     // This determines whether the rig is safe to restore before any state
     // changes occur — critical for pre_restore snapshot ordering (snapshot
     // must capture original DB state, not post-reconciliation state).
-    const emptyShellNames = new Set<string>();
+    const emptyShellNames: Set<string> = new Set();
     const classification = await this.classifyRunningSessions(rigId, emptyShellNames);
     if (classification.live.length > 0) {
       return { ok: false, code: "rig_not_stopped", message: `Rig ${rigId} has live sessions. Stop the rig with 'rig down' before restoring, or use the latest auto-pre-down snapshot.` };
@@ -424,7 +424,7 @@ export class RestoreOrchestrator {
     this.activeRestores.add(rigId);
 
     try {
-      const preValidatedCopies = new Map<string, { snapshotId: string; context: NodeStartupSnapshot; warning?: string }>();
+      const preValidatedCopies: Map<string, { snapshotId: string; context: NodeStartupSnapshot; warning?: string }> = new Map();
       const validation = validatePreRestore(snapshot.data, {
         fsOps: opts?.fsOps,
         servicesRecord: this.rigRepo.getServicesRecord(rigId),
@@ -704,8 +704,8 @@ export class RestoreOrchestrator {
 
     // Per-target tmux-liveness classification (runtime truth, fail-closed)
     const launched: RestoreNodeResult[] = [];
-    const alreadyRunning: Array<{ nodeId: NodeId; logicalId: LogicalId }> = [];
-    const failedTargets: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }> = [];
+    const alreadyRunning: { nodeId: NodeId; logicalId: LogicalId }[] = [];
+    const failedTargets: { nodeId: NodeId; logicalId: LogicalId; reason: string }[] = [];
     // Subset-level aggregate of per-node warnings (incl. FR-5 derived-name
     // fallback observability). Previously created per-node inside the loop and
     // discarded, so restore.subset_completed carried warnings: [].
@@ -813,7 +813,7 @@ export class RestoreOrchestrator {
     }
 
     // Emit node.held for non-running held non-targets (tri-state: running/unknown/held)
-    const held: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }> = [];
+    const held: { nodeId: NodeId; logicalId: LogicalId; reason: string }[] = [];
     const holdReasonText = opts?.holdReason ?? "excluded_from_subset";
     for (const node of nonTargetNodes) {
       const sessions = this.sessionRecords.sessionsOfRig(rigId)

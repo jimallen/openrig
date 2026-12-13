@@ -35,7 +35,7 @@ function daemon() {
   app.route("/api/ask", askRoutes);
   // /api/seat: a stand-in that answers as seatRoutes would.
   app.all("/api/seat/*", (c) => c.json({ ok: true }));
-  const seen: Array<{ path: string; status: number }> = [];
+  const seen: { path: string; status: number }[] = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
   const client = new DaemonClient("http://fixture", { ...fakeProtection, fetchImpl: async (url, init) => {
     const response = await app.request(new Request(href(url), init));

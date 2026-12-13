@@ -12,7 +12,7 @@
 // .catalogGitReads.
 import ts from "typescript";
 
-type Carry = { at: number; shape: "object" | "positional"; construction?: boolean; adapterByName?: boolean };
+interface Carry { at: number; shape: "object" | "positional"; construction?: boolean; adapterByName?: boolean }
 
 export const GUARDED: Record<string, Carry> = {
   resolveSkillLoadout: { at: 0, shape: "object" },
@@ -98,7 +98,7 @@ function isNameOnly(id: ts.Identifier): boolean {
   return declares && p.name === id;
 }
 
-export function portCensus(files: Array<{ name: string; text: string }>): CensusResult {
+export function portCensus(files: { name: string; text: string }[]): CensusResult {
   const sites: CensusSite[] = [];
   const violations: CensusViolation[] = [];
   for (const { name: file, text } of files) {
@@ -166,7 +166,7 @@ export function funnelCarries(text: string): boolean {
  *  (the nearest named interface, function, class or method) and whether it may be left out (a `?`, or a default value). */
 export interface PortDeclaration { file: string; line: number; kind: "property" | "param"; in: string; optional: boolean }
 
-export function portDeclarations(sources: ReadonlyArray<{ name: string; text: string }>): PortDeclaration[] {
+export function portDeclarations(sources: readonly { name: string; text: string }[]): PortDeclaration[] {
   const found: PortDeclaration[] = [];
   const enclosing = (n: ts.Node, sf: ts.SourceFile): string => {
     for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {

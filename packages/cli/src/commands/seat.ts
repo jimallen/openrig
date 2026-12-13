@@ -77,8 +77,8 @@ interface SeatStatusError {
   message?: string;
   error?: string;
   guidance?: string;
-  matches?: Array<{ rig_name: string; logical_id: string; current_occupant: string | null }>;
-  clients?: Array<{ name: string; session: string }>;
+  matches?: { rig_name: string; logical_id: string; current_occupant: string | null }[];
+  clients?: { name: string; session: string }[];
   /** workspaces-o9o.35: a failed startup's launch pane tail (redacted by the daemon; never stored). */
   paneTail?: string;
 }
@@ -115,12 +115,12 @@ interface SeatHandoverPlan {
     handoverAt: string | null;
     restoreOutcome: string;
   };
-  phases: Array<{
+  phases: {
     id: "prepare" | "commit";
     title: string;
     bindingUnchangedUntilComplete: boolean;
-    steps: Array<{ id: string; title: string; description: string; willMutate: false }>;
-  }>;
+    steps: { id: string; title: string; description: string; willMutate: false }[];
+  }[];
 }
 
 interface SeatHandoverMutationResult {
@@ -153,7 +153,7 @@ interface SeatHandoverMutationResult {
   /** OPR.0.5.5.5 — per-source execution record (wire mirror of the daemon shape). */
   sourceOutcome?:
     | { mode: "fork"; forkedFrom: string; forkId?: "captured" | "pending"; limit?: string }
-    | { mode: "rebuild"; primedArtifacts: Array<{ address: string; label: string }>; gaps: string[]; emptyChainReason?: string };
+    | { mode: "rebuild"; primedArtifacts: { address: string; label: string }[]; gaps: string[]; emptyChainReason?: string };
   /** Non-fatal warnings from launching the successor (wire mirror of the daemon shape). */
   warnings?: string[];
   sideEffects: {
@@ -233,7 +233,7 @@ function skillsDriftLine(drift: NonNullable<SeatStatusResponse["skills_drift"]> 
   return `${parts.join("; ")} (spec ${drift.specSource}; seen ${drift.observedAt} after a launch from ${from}). To bring them in line with the spec, run: ${drift.fix}`;
 }
 
-function printHumanHandoverPlan(plan: SeatHandoverPlan & { blockers?: Array<{ code: string; message: string; guidance?: string }>; warnings?: string[] }): void {
+function printHumanHandoverPlan(plan: SeatHandoverPlan & { blockers?: { code: string; message: string; guidance?: string }[]; warnings?: string[] }): void {
   console.log(`Seat handover dry run: ${plan.seat.ref}`);
   console.log(`Rig: ${plan.seat.rigName}`);
   console.log(`Logical ID: ${plan.seat.logicalId}`);
@@ -457,7 +457,7 @@ function parseSeatRepresentationView(raw: unknown): SeatRepresentationView | nul
     ) {
       return null;
     }
-    let tasks: Array<{ source: string; ref: string }> | undefined;
+    let tasks: { source: string; ref: string }[] | undefined;
     if (entry["tasks"] !== undefined) {
       if (!Array.isArray(entry["tasks"])) return null;
       tasks = [];
@@ -518,7 +518,7 @@ function parseSeatPlacementView(raw: unknown): SeatPlacementView | null {
   return { seats };
 }
 
-type SeatHandoverQueuedResult = { renewal: { id: string; seat: string; state: string } };
+interface SeatHandoverQueuedResult { renewal: { id: string; seat: string; state: string } }
 
 function isSeatHandoverQueuedResult(value: unknown): value is SeatHandoverQueuedResult {
   if (!isRecord(value)) return false;
@@ -1309,12 +1309,12 @@ Examples:
         const surgeOf = typeof data["surgeOf"] === "string" ? `, surge seat of ${data["surgeOf"]}` : "";
         console.log(`${data["dryRun"] === true ? "Dry run for" : data["written"] === true ? "Applied to" : "Checked"} ${s?.logicalId}@${s?.rigName} (spec ${String(data["declaredIn"])}, ${String(data["specSource"])}${surgeOf}):`);
         if (typeof data["hostOverlay"] === "string") console.log(`  host overlay: ${data["hostOverlay"]}`);
-        for (const f of (data["fields"] as Array<{ field: string; retained: string[]; spec: string[]; changed: boolean }> | undefined) ?? []) {
+        for (const f of (data["fields"] as { field: string; retained: string[]; spec: string[]; changed: boolean }[] | undefined) ?? []) {
           const flag = f.field === "pi.link_operator_models" || f.field === "remote_control" || f.field === "ask_in_modal" || f.field === "code_mode";
           const show = (v: string[]) => (flag ? (v.length ? "true" : "false") : `[${v.join(", ")}]`);
           console.log(f.changed ? `  ${f.field}: ${show(f.retained)} -> ${show(f.spec)}` : `  ${f.field}: no change (${show(f.retained)})`);
         }
-        for (const f of (data["identity"] as Array<{ field: string; retained: string | null; spec: string | null; changed: boolean }> | undefined) ?? []) {
+        for (const f of (data["identity"] as { field: string; retained: string | null; spec: string | null; changed: boolean }[] | undefined) ?? []) {
           const show = (v: string | null) => v ?? "none";
           console.log(f.changed ? `  ${f.field}: ${show(f.retained)} -> ${show(f.spec)}` : `  ${f.field}: no change (${show(f.retained)})`);
         }
@@ -1464,14 +1464,14 @@ Examples:
           console.log(`Fresh launch preview: ${String(data["sessionName"])} (no changes made).`);
           console.log(`Current occupant: ${String(data["currentOccupant"])}.`);
           console.log(`Complete: ${String(data["complete"])}; launchable: ${data["launchable"] == null ? "unknown" : displayScalar(data["launchable"])}; stop required: ${data["stopRequired"] == null ? "unknown" : displayScalar(data["stopRequired"])}; would stop: ${data["wouldStop"] == null ? "unknown" : displayScalar(data["wouldStop"])}.`);
-          for (const blocker of data["blockers"] as Array<{ message: string; guidance?: string }>) {
+          for (const blocker of data["blockers"] as { message: string; guidance?: string }[]) {
             console.log(`Blocked: ${blocker.message}`);
             if (blocker.guidance) console.log(blocker.guidance);
           }
           const startup = data["startup"] as { projectionCount: number; fileCount: number; actionCount: number; source?: StartupSourceReport };
           console.log(`Startup: ${startup.projectionCount} projections, ${startup.fileCount} files, ${startup.actionCount} actions.`);
           if (startup.source) console.log(describeStartupSource(startup.source));
-          for (const sibling of data["siblings"] as Array<{ logicalId: string }>) console.log(`Sibling ${sibling.logicalId}: unchanged.`);
+          for (const sibling of data["siblings"] as { logicalId: string }[]) console.log(`Sibling ${sibling.logicalId}: unchanged.`);
           return;
         }
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
@@ -1626,7 +1626,7 @@ rig stopped. Examples:
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         // An older daemon sends neither field: its reply means the latest session was stopped.
         const older = Array.isArray(data["olderSessionsEnded"])
-          ? data["olderSessionsEnded"] as Array<{ sessionName?: string; killed?: boolean; staleCleanup?: boolean }> : [];
+          ? data["olderSessionsEnded"] as { sessionName?: string; killed?: boolean; staleCleanup?: boolean }[] : [];
         const latestStopped = data["latestSessionStopped"] !== false;
         if (latestStopped) {
           console.log(`Stopped ${String(data["sessionName"])} (seat ${s?.logicalId}@${s?.rigName}).`);
@@ -1736,7 +1736,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
     .action(async (seat: string, opts: { json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const res = await deps.clientFactory(getDaemonUrl(daemon)).get<{ renewals: Array<{ id: string; state: string; requestedBy: string; requestedAt: string; expiresAt: string; detail?: string | null }> }>(`/api/seat/renewals/${encodeURIComponent(seat)}`);
+      const res = await deps.clientFactory(getDaemonUrl(daemon)).get<{ renewals: { id: string; state: string; requestedBy: string; requestedAt: string; expiresAt: string; detail?: string | null }[] }>(`/api/seat/renewals/${encodeURIComponent(seat)}`);
       if (handleGuidedRefusal(res, Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
       else if (isDaemonResponseError(res)) { console.error("Could not read deferred handovers."); printRefusalHint(res.data); process.exitCode = 1; }
@@ -1934,7 +1934,7 @@ function printRestartReport(data: Record<string, unknown>): void {
   console.log(`Conversation: ${String(data["conversationId"])} (proved by ${String(data["conversationProof"])}).`);
   const activity = data["activity"] as { state: string; detail: string };
   console.log(`Activity: ${activity.state}. ${activity.detail}`);
-  const children = data["childProcesses"] as Array<{ pid: number; name: string }>;
+  const children = data["childProcesses"] as { pid: number; name: string }[];
   if (children.length > 0) console.log(`Child processes (stopped with Codex): ${children.map((child) => `${child.name} ${child.pid}`).join(", ")}.`);
   const settings = data["settings"] as { note?: string } | undefined;
   if (settings?.note) console.log(`Settings: ${settings.note}`);
@@ -1957,5 +1957,5 @@ function printRestartReport(data: Record<string, unknown>): void {
   if (typeof data["remainingStep"] === "string" && data["remainingStep"]) console.log(`Remaining step: ${data["remainingStep"]}`);
   if (typeof data["recoveryCommand"] === "string" && data["recoveryCommand"]) console.log(`Recovery command: ${data["recoveryCommand"]}`);
   for (const item of (data["couldNotSee"] as string[] | undefined) ?? []) console.log(`Could not see: ${item}`);
-  for (const peer of data["peers"] as Array<{ logicalId: string; effect: string }>) console.log(`Peer ${peer.logicalId}: ${peer.effect}`);
+  for (const peer of data["peers"] as { logicalId: string; effect: string }[]) console.log(`Peer ${peer.logicalId}: ${peer.effect}`);
 }

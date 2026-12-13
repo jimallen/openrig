@@ -77,15 +77,15 @@ export interface ProjectionResult {
   warnings?: string[];
   projected: string[];
   skipped: string[];
-  failed: Array<{ effectiveId: string; error: string }>;
+  failed: { effectiveId: string; error: string }[];
 }
 
 export interface StartupDeliveryResult {
   warnings?: string[];
   delivered: number;
-  failed: Array<{ path: string; error: string }>;
+  failed: { path: string; error: string }[];
   /** Digest the role bytes already read by the adapter, only after delivery succeeds. */
-  deliveredFiles?: Array<{ absolutePath: string; realPath: string; digest: string }>;
+  deliveredFiles?: { absolutePath: string; realPath: string; digest: string }[];
   /** Every role actually delivered, including roles for which byte evidence was unavailable. */
   deliveredRoleFiles?: string[];
 }
@@ -193,7 +193,7 @@ export interface RunnerSendReadinessSource {
 export function runnerSendReadinessFromAdapters(
   adapters: Readonly<Record<string, Pick<RuntimeAdapter, "sendReadiness"> | undefined>>,
 ): RunnerSendReadinessSource {
-  const declared = new Map<string, NonNullable<RuntimeAdapter["sendReadiness"]>>();
+  const declared: Map<string, NonNullable<RuntimeAdapter["sendReadiness"]>> = new Map();
   for (const [runtime, adapter] of Object.entries(adapters)) {
     const fn = adapter?.sendReadiness;
     if (typeof fn === "function") declared.set(runtime, fn.bind(adapter));
@@ -227,7 +227,7 @@ export interface RuntimePaneComposerParsers {
 export function paneComposerParsersFromAdapters(
   adapters: Readonly<Record<string, Pick<RuntimeAdapter, "parsePaneComposer"> | undefined>>,
 ): RuntimePaneComposerParsers {
-  const declared = new Map<string, NonNullable<RuntimeAdapter["parsePaneComposer"]>>();
+  const declared: Map<string, NonNullable<RuntimeAdapter["parsePaneComposer"]>> = new Map();
   for (const [runtime, adapter] of Object.entries(adapters)) {
     const fn = adapter?.parsePaneComposer;
     if (typeof fn === "function") declared.set(runtime, fn.bind(adapter));

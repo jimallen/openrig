@@ -65,7 +65,7 @@ export class GraphCanvas {
     }
   }
 
-  private readonly protectedRects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  private readonly protectedRects: { x: number; y: number; w: number; h: number }[] = [];
 
   /** true when (x, y) lies inside a drawn box (border or interior) */
   isProtected(x: number, y: number): boolean {
@@ -107,9 +107,9 @@ export class GraphCanvas {
   /** per-line token segments — the paint layer (stylize) renders these with
    * ITS Style instance; plain(segs) === plainLines()[y] BY CONSTRUCTION, so
    * the shipped strip-invariant holds structurally */
-  segLines(): Array<Array<{ text: string; token?: Token; bold?: boolean; bg?: Token }>> {
+  segLines(): { text: string; token?: Token; bold?: boolean; bg?: Token }[][] {
     return this.grid.map((row) => {
-      const segs: Array<{ text: string; token?: Token; bold?: boolean; bg?: Token }> = [];
+      const segs: { text: string; token?: Token; bold?: boolean; bg?: Token }[] = [];
       const cells = [...row];
       while (cells.length < this.width) cells.push({ ch: " " });
       for (const cell of cells.slice(0, this.width)) {

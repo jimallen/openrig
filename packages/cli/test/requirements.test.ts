@@ -63,7 +63,7 @@ describe("Requirements CLI", () => {
   let server: http.Server;
   let port: number;
   let planResponse: Record<string, unknown>;
-  const planBodies: Array<Record<string, unknown>> = [];
+  const planBodies: Record<string, unknown>[] = [];
 
   beforeAll(async () => {
     planResponse = {

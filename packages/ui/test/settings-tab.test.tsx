@@ -84,7 +84,7 @@ describe("SettingsTab — User Settings v0", () => {
 
   it("Edit + Save sends POST to /api/config/:key with the value", async () => {
     const toUrl = (u: RequestInfo | URL) => typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url;
-    const calls: Array<{ url: string; init?: RequestInit | undefined }> = [];
+    const calls: { url: string; init?: RequestInit | undefined }[] = [];
     mockFetch.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
       const urlStr = toUrl(url);
       calls.push({ url: urlStr, init });

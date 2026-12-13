@@ -3,9 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-type AlertVariantSchema = { variant: { default: string; destructive: string } }
-
-const alertVariants: ReturnType<typeof cva<AlertVariantSchema>> = cva(
+const alertVariants: ReturnType<typeof cva<{ variant: { default: string; destructive: string } }>> = cva(
   "relative w-full p-4 bg-surface-low border-l-2 border-l-stone-900 [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-on-surface",
   {
     variants: {

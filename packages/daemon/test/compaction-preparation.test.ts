@@ -288,7 +288,7 @@ for(const expiry of ['missing map','idle after completed map'])it(`route reports
  const f=fixture();
  if(expiry==='idle after completed map')f.onSleep(()=>{stageMap(f);f.activity('busy'); return Promise.resolve(); });
  vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[{sessionName:seat,rigName:'demo',nodeLogicalId:mintLogicalId('writer')}]});
- const app=new Hono<{ Variables: Record<string, unknown> }>();
+ const app: Hono<{ Variables: Record<string, unknown> }>=new Hono();
  app.use('*',async(c,next)=>{
   c.set('compactionEnforcer',f.e);
   c.set('sessionTransport',f.transport);
@@ -324,7 +324,7 @@ function newSqliteManualCompactionSessionsForTest(cwd?: string) {
 }
 function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){
  vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[{sessionName:seat,rigName:'demo',nodeLogicalId:mintLogicalId('writer')}]});
- const app=new Hono<{ Variables: Record<string, unknown> }>();
+ const app: Hono<{ Variables: Record<string, unknown> }>=new Hono();
  app.use('*',async(c,next)=>{
   c.set('compactionEnforcer',f.e);
   c.set('sessionTransport',f.transport);

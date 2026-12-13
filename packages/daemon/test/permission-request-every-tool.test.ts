@@ -31,7 +31,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
 const MANIFEST = resolve(HERE, "../assets/plugins/openrig-core/hooks/claude.json");
 const SCRIPTS = resolve(HERE, "../assets/plugins/openrig-core/hooks/scripts");
 const realFs = { exists: (p: string) => existsSync(p), readFile: (p: string) => readFileSync(p, "utf-8") };
-type Group = { matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number; async?: boolean }> };
+interface Group { matcher?: string; hooks: { type: string; command: string; timeout?: number; async?: boolean }[] }
 const permissionGroups = () => (JSON.parse(readFileSync(MANIFEST, "utf-8")) as { hooks: Record<string, Group[]> }).hooks["PermissionRequest"]!;
 const RELAY = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"';
 const QUESTION_WAIT = 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/question-wait.cjs"';
@@ -91,7 +91,7 @@ describe("a plain permission prompt is tied to its own tool (agent-activity-stor
   const row = (a: Partial<AgentActivity>) => ({ activity: a as AgentActivity });
   const prompt = (tool: string) => row({ rawEvent: "PermissionRequest", rawSubtype: tool, state: "needs_input", eventAt: at(0) });
   const end = (tool: string, ms: number) => row({ rawEvent: "PostToolUse", rawSubtype: tool, state: "running", eventAt: at(ms) });
-  const latest = (rows: Array<ReturnType<typeof row>>) => pickLatestByOrdering(rows)?.activity;
+  const latest = (rows: ReturnType<typeof row>[]) => pickLatestByOrdering(rows)?.activity;
 
   it("another tool's end stamped well after the prompt does not clear it", () => {
     expect(latest([end("Read", ASYNC_PROMPT_CLEAR_SLACK_MS + 1_000), prompt("Bash")])?.rawEvent).toBe("PermissionRequest");

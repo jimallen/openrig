@@ -48,7 +48,7 @@ function harness() {
     return app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...(sender ? { "X-OpenRig-Session": sender } : {}) }, body: JSON.stringify(body) });
   };
   const rows = () => (db.prepare("SELECT COUNT(*) c FROM queue_items").get() as { c: number }).c;
-  const stored = () => (db.prepare("SELECT target_repo AS t FROM queue_items WHERE target_repo IS NOT NULL").all() as Array<{ t: string }>).map((r) => r.t);
+  const stored = () => (db.prepare("SELECT target_repo AS t FROM queue_items WHERE target_repo IS NOT NULL").all() as { t: string }[]).map((r) => r.t);
   return { db, repo, post, rows, stored, forwards: () => forwards };
 }
 

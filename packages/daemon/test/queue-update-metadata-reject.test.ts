@@ -25,10 +25,10 @@ import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-type QueueVars = { Variables: { eventBus: EventBus; queueRepo: QueueRepository } };
+interface QueueVars { Variables: { eventBus: EventBus; queueRepo: QueueRepository } }
 
 function buildApp(bus: EventBus, queueRepo: QueueRepository): Hono<QueueVars> {
-  const app = new Hono<QueueVars>();
+  const app: Hono<QueueVars> = new Hono();
   app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", queueRepo); await next(); });
   app.route("/api/queue", queueRoutes());
   return app;
@@ -194,7 +194,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     const id = ((await created.json()) as { qitemId: string }).qitemId;
     const res = await post(`/api/queue/${id}/update`, { actorSession: "dev-x@rig", state: "in-progress", summary: "" }, "dev-x@rig");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { state: string; summary: string | null; advisories?: Array<Record<string, unknown>> };
+    const body = (await res.json()) as { state: string; summary: string | null; advisories?: Record<string, unknown>[] };
     expect(body).toMatchObject({ state: "in-progress", summary: "Original subject" });
     expect(body.advisories).toEqual([{
       code: "summary_not_stored", qitemId: id, field: "summary",
@@ -214,7 +214,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     const id = ((await created.json()) as { qitemId: string }).qitemId;
     const res = await post(`/api/queue/${id}/update`, { actorSession: "dev-x@rig", state: "in-progress", evidenceRef: "  " }, "dev-x@rig");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { state: string; evidenceRef: string | null; advisories?: Array<Record<string, unknown>> };
+    const body = (await res.json()) as { state: string; evidenceRef: string | null; advisories?: Record<string, unknown>[] };
     expect(body).toMatchObject({ state: "in-progress", evidenceRef: "/proof/kept.md" });
     expect(body.advisories).toEqual([{
       code: "evidence_ref_not_stored", qitemId: id, field: "evidenceRef",
@@ -232,7 +232,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     bus.subscribe((e) => { events.push(e); });
     const res = await post(`/api/queue/${id}/update`, { actorSession: "dev-x@rig", state: "in-progress", summary: "New subject", evidenceRef: "/proof/new.md" }, "dev-x@rig");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { state: string; summary: string | null; evidenceRef: string | null; advisories?: Array<Record<string, unknown>> };
+    const body = (await res.json()) as { state: string; summary: string | null; evidenceRef: string | null; advisories?: Record<string, unknown>[] };
     expect(body).toMatchObject({ state: "in-progress", summary: "Original subject", evidenceRef: null });
     expect(body.advisories).toEqual([
       { code: "summary_not_stored", qitemId: id, field: "summary",

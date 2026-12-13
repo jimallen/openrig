@@ -19,7 +19,7 @@ interface AskRigInfo {
 interface AskSeatEvidence {
   name: string;
   generations: number;
-  hits: Array<{ generation: number; text: string }>;
+  hits: { generation: number; text: string }[];
   degraded?: { reason: string; message: string };
   advisory?: string;
 }

@@ -37,7 +37,7 @@ export interface TelemetryHistoryFacts {
     /** Queue-transitions reader bound to the same snapshot as this history port (omitted when unwired). */
     readonly queueTransitions?: QueueTransitionTelemetry | undefined;
 }
-type Cursor = {
+interface Cursor {
     v: 1;
     stream: TelemetryStream;
     boot: string;
@@ -46,14 +46,14 @@ type Cursor = {
     through: string | null;
     /** Lowest retained ordinal observed when this descending window opened. */
     floor?: string;
-};
-type Gap = {
+}
+interface Gap {
     code: string;
     id?: string;
     field?: string;
     from?: string;
     through?: string;
-};
+}
 const MAX_ID = 9223372036854775807n;
 export class TelemetryInputError extends Error {
 }
@@ -167,7 +167,7 @@ export function readTelemetryPage(history: TelemetryHistoryFacts, source: Teleme
         let last = previous?.last ?? (startLatest ? high : "0");
         const requestedAfter = stream === "tenures" ? null : last;
         const through = previous?.through ?? high;
-        const rows: Array<Record<string, string | null>> = [];
+        const rows: Record<string, string | null>[] = [];
         let fetched = 0, scanned = 0, filtered = 0, withheld = 0, rowBytes = 0;
         let capReason: string | null = null;
         const floor = stream === "tenures" ? previous?.floor ?? low ?? undefined : undefined;

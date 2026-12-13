@@ -28,7 +28,7 @@ export class SqliteInboxEntries implements InboxEntries {
     this.queueRepo = queueRepo;
     if (!queueRepo.sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: queue repository must use the same database connection");
     if (!sqliteConnectionForEventBus(eventBus).sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: event bus must use the same database connection");
-    this.hasIdentityProvenanceColumn = (db.prepare("PRAGMA table_info(inbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === "identity_provenance");
+    this.hasIdentityProvenanceColumn = (db.prepare("PRAGMA table_info(inbox_entries)").all() as { name: string }[]).some((col) => col.name === "identity_provenance");
   }
 
   insertIfAbsent(entry: InboxDropRecord): boolean {

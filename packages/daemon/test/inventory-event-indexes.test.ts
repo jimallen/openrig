@@ -45,7 +45,7 @@ function projection(db: Database.Database) {
 }
 function plansFromActualReads(db: Database.Database) {
   const original = db.prepare.bind(db);
-  const calls: Array<{ sql: string; args: unknown[] }> = [];
+  const calls: { sql: string; args: unknown[] }[] = [];
   db.prepare = ((sql: string) => {
     const statement = original(sql);
     if (sql.includes("restore.outcome_reconciled") || sql.includes("node.startup_challenged")) {

@@ -88,7 +88,7 @@ const SKIP_DIRS = new Set(["node_modules", ".git", ".worktrees", "dist", "build"
  */
 export function decodeProgressScanRoots(raw: string, resolution: Pick<PathResolution, "realPath">): ProgressScanRoot[] {
   if (!raw.trim()) return [];
-  const out = new Map<string, string>();
+  const out: Map<string, string> = new Map();
   for (const pair of raw.split(",")) {
     const trimmed = pair.trim();
     if (!trimmed) continue;

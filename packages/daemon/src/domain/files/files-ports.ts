@@ -82,7 +82,7 @@ export function decodeUtf8(bytes: Uint8Array): string {
 }
 
 /** A write that could not complete: which step failed, the platform's message, and the temp file the adapter used (named by the adapter). */
-export type WriteFailure = { kind: "failed"; step: "temp_write" | "replace" | "create"; message: string; tempPath: string };
+export interface WriteFailure { kind: "failed"; step: "temp_write" | "replace" | "create"; message: string; tempPath: string }
 
 export type ReplaceResult = { kind: "written" } | { kind: "changed"; current: FileSnapshot | null } | WriteFailure;
 export type CreateResult = { kind: "created" } | { kind: "exists"; message: string; tempPath: string } | WriteFailure;

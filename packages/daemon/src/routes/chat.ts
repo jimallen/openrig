@@ -113,7 +113,7 @@ export function chatRoutes(): Hono {
 
     return streamSSE(c, async (stream) => {
       // Subscribe FIRST to avoid race between initial batch and new messages
-      const pendingMessages: Array<{ id: string; data: string }> = [];
+      const pendingMessages: { id: string; data: string }[] = [];
       let initialDone = false;
       const unsubscribe = eventBus.subscribe((event) => {
         if (event.type === "chat.message" && "rigId" in event && (event as { rigId: RigId }).rigId === rigId) {
@@ -136,14 +136,14 @@ export function chatRoutes(): Hono {
         }
       });
 
-      const aborted = new Promise<void>((resolve) => {
+      const aborted: Promise<void> = new Promise((resolve) => {
         stream.onAbort(() => resolve());
       });
 
       try {
         // Send initial batch
         const initial = chatRepo.latest(rigId, 20);
-        const sentIds = new Set<string>();
+        const sentIds: Set<string> = new Set();
         for (const msg of initial) {
           await stream.writeSSE({ id: msg.id, data: JSON.stringify(chatWireMessage(msg)) });
           sentIds.add(msg.id);

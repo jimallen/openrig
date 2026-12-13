@@ -92,7 +92,7 @@ interface BindingResponse {
 }
 
 interface ListResponse {
-  bindings: Array<BindingResponse["binding"]>;
+  bindings: BindingResponse["binding"][];
 }
 
 interface EffectiveResponse {

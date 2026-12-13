@@ -27,17 +27,17 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
-type RestoreCheckJson = {
+interface RestoreCheckJson {
   verdict: string;
   readiness: { status: string; reason?: string; [k: string]: unknown };
   continuity: { status: string; evidence?: string; unprovenCapabilities: string[]; [k: string]: unknown };
-  rigs: Array<Record<string, unknown>>;
+  rigs: Record<string, unknown>[];
   hostInfra: { status?: string; [k: string]: unknown };
   counts: { green: number; yellow: number; red: number };
-  checks: Array<{ check: string; status: string; evidence: string; remediation: string; remediationSafe: boolean }>;
-  repairPacket: Array<{ step: number; command: string; rationale: string; safe: boolean; blocking: boolean }>;
-  recovery: { status: string; summary?: string; actions: Array<{ command: string; reason?: string; [k: string]: unknown }>; blocked: unknown[]; unknown: unknown[] };
-};
+  checks: { check: string; status: string; evidence: string; remediation: string; remediationSafe: boolean }[];
+  repairPacket: { step: number; command: string; rationale: string; safe: boolean; blocking: boolean }[];
+  recovery: { status: string; summary?: string; actions: { command: string; reason?: string; [k: string]: unknown }[]; blocked: unknown[]; unknown: unknown[] };
+}
 
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
@@ -411,7 +411,7 @@ describe("Restore check routes", () => {
     fs.mkdirSync(path.dirname(relayPath), { recursive: true });
     fs.writeFileSync(relayPath, "// test relay\n");
     const manifestPath = path.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json");
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as { hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
     const relayEvents = Object.entries(manifest.hooks)
       .filter(([, groups]) => groups.some((group) => group.hooks.some((hook) => hook.command.includes("activity-relay.cjs"))))
       .map(([event]) => event);

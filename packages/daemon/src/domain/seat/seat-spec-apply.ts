@@ -106,7 +106,7 @@ export function validateSeatEnvPassthroughNames(
   if (names.length > PI_ENV_PASSTHROUGH_MAX) {
     return { ok: false, code: "invalid_env_passthrough", message: `env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names.` };
   }
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const validated: string[] = [];
   for (const raw of names) {
     if (typeof raw !== "string") {
@@ -133,14 +133,14 @@ export function validateSeatEnvPassthroughNames(
  * Names only — never values.
  */
 export function allowedSeatEnvPassthroughNames(
-  spec: { pods: ReadonlyArray<{ members: ReadonlyArray<Pick<RigSpecPodMember, "runtime" | "envPassthrough">> }> },
+  spec: { pods: readonly { members: readonly Pick<RigSpecPodMember, "runtime" | "envPassthrough">[] }[] },
   member: Pick<RigSpecPodMember, "runtime" | "envPassthrough">,
 ): { scope: "member" | "rig_pi_union"; names: string[] } {
   if (member.runtime === "pi") {
     const names = [...new Set(member.envPassthrough ?? [])].filter((n) => piEnvPassthroughRefusal(n) === null);
     return { scope: "member", names };
   }
-  const union = new Set<string>();
+  const union: Set<string> = new Set();
   for (const pod of spec.pods) {
     for (const m of pod.members) {
       if (m.runtime !== "pi") continue;
@@ -268,7 +268,7 @@ export function decideApplySeatSpec(input: ApplySeatSpecInput): ApplySeatSpecEli
 }
 
 type EnvMember = Pick<RigSpecPodMember, "runtime" | "envPassthrough">;
-type EnvSpec = { pods: ReadonlyArray<{ members: ReadonlyArray<EnvMember> }> };
+interface EnvSpec { pods: readonly { members: readonly EnvMember[] }[] }
 type SetSeatEnvInput =
   | { phase: "validate"; names: readonly unknown[]; clear: boolean }
   | { phase: "decision"; names: string[]; member: EnvMember | null; spec: EnvSpec | null; readCurrent(): string[] };

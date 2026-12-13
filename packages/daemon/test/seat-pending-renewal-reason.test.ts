@@ -77,7 +77,7 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
 
   // Shape A: every sweep that does not execute says why on the row, and expiry keeps the last reason.
   type Facts = ReturnType<typeof idleAtPromptWithOpenWork>;
-  const waiting: Array<[string, (f: Facts) => Facts | null, RenewalObservation["backgroundEvidence"], RegExp]> = [
+  const waiting: [string, (f: Facts) => Facts | null, RenewalObservation["backgroundEvidence"], RegExp][] = [
     ["the seat is working", (f) => ({ ...f, liveState: "working" }), "observed", /working/i],
     ["the seat waits on a person", (f) => ({ ...f, liveState: "needs_input" }), "observed", /needs input|waiting on a person/i],
     ["the seat runs background jobs", (f) => ({ ...f, ownedWork: 0, backgroundJobs: 2 }), "observed", /2 background jobs?/i],

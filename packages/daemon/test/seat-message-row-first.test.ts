@@ -259,7 +259,7 @@ describe("a seat message's row", () => {
 
   describe("the route", () => {
     function app(t: SessionTransport) {
-      const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
+      const hono: Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }> = new Hono();
       hono.use("*", async (c, next) => { c.set("sessionTransport", t); c.set("outboxHandler", outbox); await next(); });
       hono.route("/", transportRoutes());
       return hono;

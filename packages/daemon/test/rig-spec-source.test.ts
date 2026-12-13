@@ -248,7 +248,7 @@ describe("OF-32 POST /api/up forwards the operator's spelling to bootstrap", () 
           },
         },
       });
-      const seen: Array<Parameters<typeof orch.bootstrap>[0]> = [];
+      const seen: Parameters<typeof orch.bootstrap>[0][] = [];
       const orch = setup.bootstrapOrchestrator;
       orch.bootstrap = (opts) => {
         seen.push(opts);

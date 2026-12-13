@@ -7,7 +7,7 @@ import { ConfigStore } from "../config-store.js";
 import { formatHumanRefusal, parseSubprocessGuidedRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 
 type Row = Record<string, unknown>;
-type Reference = { seat: string; host: string };
+interface Reference { seat: string; host: string }
 export interface RosterMember extends Reference {
   capabilities: string[];
   engagement: string[];
@@ -140,7 +140,7 @@ export function enrichRosterMember(member: RosterMember, inventory: RosterInvent
   } };
 }
 
-type Deps = { folder?: () => string; inventory?: () => Promise<RosterInventory> };
+interface Deps { folder?: () => string; inventory?: () => Promise<RosterInventory> }
 export function rosterCommand(deps: Deps = {}): Command {
   const cmd = new Command("roster").description("Find recommended specialists across rigs and hosts (read-only)");
   cmd.addHelpText("after", "\nRosters are recommendations, not assignments or authority. Contact members through rig send or rig queue.\nFiles: <workspace.root>/rosters/*.json; --folder reads another folder without installing it.\nConfigured model is registry data; observed native model remains unknown.\n");
@@ -186,14 +186,14 @@ export function rosterCommand(deps: Deps = {}): Command {
       if (opts.json) console.log(JSON.stringify(result));
       else {
         if (result["error"]) console.error(result["error"]);
-        else if (verb === "list") for (const r of result["rosters"] as Array<Roster & { memberCount: number }>)
+        else if (verb === "list") for (const r of result["rosters"] as (Roster & { memberCount: number })[])
           console.log(`${r.id} — ${r.purpose}\n  Curator: ${r.curator.seat} (${r.curator.host}); ${r.memberCount} members`);
         else {
-          const members = (verb === "show" ? (result["roster"] as Row)["members"] : result["matches"]) as Array<ReturnType<typeof enrichRosterMember> & { roster?: { id: string } }>;
+          const members = (verb === "show" ? (result["roster"] as Row)["members"] : result["matches"]) as (ReturnType<typeof enrichRosterMember> & { roster?: { id: string } })[];
           if (verb === "show") { const r = result["roster"] as Roster; console.log(`${r.name} — ${r.purpose}\nCurator: ${r.curator.seat} (${r.curator.host})`); }
           for (const m of members) console.log(`${m.seat} (${m.host})${m.roster ? ` [${m.roster.id}]` : ""}\n  ${m.engagement.join(", ")}: ${m.capabilities.join(", ")}\n  When: ${m.use_when}\n  Why: ${m.why}${m.caveat ? `\n  Caveat: ${m.caveat}` : ""}\n  ${m.live.status}: runtime ${m.live.runtime ?? "unknown"}; configured model ${m.live.configuredModel ?? "unknown"}; observed model unknown\n  Activity: ${m.live.agentActivity.state}; sampled ${m.live.agentActivity.sampledAt ?? "unknown"}\n  ${m.live.reason}`);
           if (!members.length) console.log("No matching members.");
-          const obs = result["observations"] as { sources: Array<{ status?: string; scope?: string; warning?: string; error?: string }> };
+          const obs = result["observations"] as { sources: { status?: string; scope?: string; warning?: string; error?: string }[] };
           for (const source of obs.sources) if (source.status !== "ok") console.error(`Observation gap (${source.scope}): ${source.warning ?? source.error ?? source.status}`);
           console.log("Recommendations only; use rig send or rig queue to contact a member.");
         }

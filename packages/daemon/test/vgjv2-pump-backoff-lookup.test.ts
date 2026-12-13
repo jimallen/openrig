@@ -34,7 +34,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 const SEAT = "exec-cos@eztrack";
 const T0 = 1_700_000_000_000;
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
   for (const fn of cleanups.splice(0).reverse()) fn();
@@ -107,7 +107,7 @@ function setupWorld(opts?: {
   };
 
   let fate: SeatFate = { kind: "live", occupantGeneration: null };
-  const returned: Array<{ id: string; reason: string }> = [];
+  const returned: { id: string; reason: string }[] = [];
 
   const pump = new MessagePump({
     store: messages,

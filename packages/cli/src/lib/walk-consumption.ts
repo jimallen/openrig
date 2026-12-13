@@ -37,14 +37,14 @@ export function analyzeWalkSuffix(suffix: string, content: string, opts: { serve
         }).join("")
       : "";
   let consumed = false;
-  type Record = {
+  interface Record {
     type?: string; subtype?: string; uuid?: string; parentUuid?: string; isSidechain?: boolean; isMeta?: boolean;
     message?: { role?: string; content?: unknown };
     payload?: { type?: string; role?: string; content?: unknown; turn_id?: string };
     [PIECE_MATCH_FIELD]?: unknown;
-  };
-  const claudeRecords = new Map<string, Record>();
-  const matchedInputs = new Set<string>();
+  }
+  const claudeRecords: Map<string, Record> = new Map();
+  const matchedInputs: Set<string> = new Set();
   const isPrompt = (rec: Record) => rec.type === "user" && rec.message?.role === "user" && !rec.isMeta
     && !(Array.isArray(rec.message.content) && (rec.message.content as unknown[]).some((b) => Boolean(b && typeof b === "object" && (b as { type?: unknown }).type === "tool_result")));
   let activeTurn: string | undefined;
@@ -84,7 +84,7 @@ export function analyzeWalkSuffix(suffix: string, content: string, opts: { serve
   // Follow UUID ancestry after collecting the suffix; append order is not turn order.
   for (const closure of claudeRecords.values()) {
     if (closure.type !== "system" || closure.subtype !== "turn_duration") continue;
-    const visited = new Set<string>();
+    const visited: Set<string> = new Set();
     let parent = closure.parentUuid;
     let sawAssistant = false;
     while (parent && !visited.has(parent)) {

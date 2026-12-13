@@ -137,7 +137,7 @@ selection, not the agent@rig@host sugar.`)
       if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        const results = (res.data["results"] as Array<{ ok: boolean }> | undefined) ?? [];
+        const results = (res.data["results"] as { ok: boolean }[] | undefined) ?? [];
         if (isDaemonResponseError(res) || results.some((r) => !r.ok)) process.exitCode = 1;
         return;
       }
@@ -207,7 +207,7 @@ async function runCrossHostBroadcast(
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },
       result,
     }));
-    const results = ((result.data as Record<string, unknown> | undefined)?.["results"] as Array<{ ok: boolean }> | undefined) ?? [];
+    const results = ((result.data as Record<string, unknown> | undefined)?.["results"] as { ok: boolean }[] | undefined) ?? [];
     if (!result.ok || results.some((r) => !r.ok)) process.exitCode = 1;
     return;
   }
@@ -225,7 +225,7 @@ async function runCrossHostBroadcast(
  *  local route does, so per-target honesty prints identically. A partial
  *  fan-out sets a non-zero exit either way. */
 function renderBroadcastResults(data: Record<string, unknown>): void {
-  const results = (data["results"] as Array<{ sessionName: string; ok: boolean; error?: string }>) ?? [];
+  const results = (data["results"] as { sessionName: string; ok: boolean; error?: string }[]) ?? [];
   for (const r of results) {
     if (r.ok) {
       console.log(`${r.sessionName}: sent`);

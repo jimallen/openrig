@@ -68,7 +68,7 @@ export function excludeNewGeneratedFiles(
     };
     const canonicalCwd = hygieneFiles.realpathNative(cwd);
     const coreDirectories = corePluginDirectories.map(directory => path.join(path.relative(root, canonicalCwd), directory));
-    const resolvedFiles: Array<{ file: string; canonical: string }> = [];
+    const resolvedFiles: { file: string; canonical: string }[] = [];
     for (const file of files) {
       remaining();
       const canonical = hygieneFiles.realpathNative(file);
@@ -86,7 +86,7 @@ export function excludeNewGeneratedFiles(
     // Guidance also needs an exact tracked-file check, but never a directory-wide scan.
     const own = inventory(root, rootIgnoreCase, [...coreDirectories, ...resolvedFiles.map(({ canonical }) => path.relative(root, canonical))]);
     const ignored = repository.ignoredAmong(root, resolvedFiles.map(({ canonical }) => canonical), remaining());
-    const candidates: Array<{ file: string; relative: string }> = [];
+    const candidates: { file: string; relative: string }[] = [];
     for (const { file, canonical } of resolvedFiles) {
       remaining();
       const relative = path.relative(root, canonical);
@@ -103,7 +103,7 @@ export function excludeNewGeneratedFiles(
     }
     if (!candidates.length) return warnings;
     const peers = repository.worktreePaths(root, remaining());
-    const conflicts = new Set<string>();
+    const conflicts: Set<string> = new Set();
     for (const peer of peers) {
       remaining();
       const isRoot = hygieneFiles.realpathNative(peer) === root;

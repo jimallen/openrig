@@ -81,8 +81,8 @@ export function scanCredentialExposure(fileName: string, source: string): { exec
   };
 
   // The names this file binds from node:fs, so a local `open` (a theme painter, a URL opener) is not read as fs.open.
-  const fsBindings = new Map<string, string>();
-  const fsNamespaces = new Set<string>(["fs", "fsp", "nodeFs"]);
+  const fsBindings: Map<string, string> = new Map();
+  const fsNamespaces: Set<string> = new Set(["fs", "fsp", "nodeFs"]);
   for (const statement of sf.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.importClause) continue;
     if (!/^(node:)?fs(\/promises)?$/.test(statement.moduleSpecifier.text)) continue;

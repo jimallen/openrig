@@ -9,7 +9,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 });
 
 const refusal = { ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
-const rows: Array<{ name: string; args: string[]; path: string; json: boolean; exit?: number }> = [
+const rows: { name: string; args: string[]; path: string; json: boolean; exit?: number }[] = [
   { name: "status summary", args: ["status"], path: "/api/rigs/summary", json: false, exit: 1 },
   { name: "status kernel", args: ["status"], path: "/api/kernel/status", json: false, exit: 1 },
   { name: "snapshot create", args: ["snapshot", "r1"], path: "/api/rigs/r1/snapshots", json: false, exit: 1 },

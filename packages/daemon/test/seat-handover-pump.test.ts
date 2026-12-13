@@ -131,7 +131,7 @@ describe("handover packets through the pump", () => {
   }
 
   const packetRow = (): Record<string, unknown> => {
-    const rows = db.prepare("SELECT * FROM outbox_entries WHERE sender_session = 'handover@system'").all() as Array<Record<string, unknown>>;
+    const rows = db.prepare("SELECT * FROM outbox_entries WHERE sender_session = 'handover@system'").all() as Record<string, unknown>[];
     expect(rows).toHaveLength(1);
     return rows[0]!;
   };

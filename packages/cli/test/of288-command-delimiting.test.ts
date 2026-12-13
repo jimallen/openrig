@@ -19,7 +19,7 @@ import { shellArgv, setOffCommands, rigWords, closesCleanly } from "../../daemon
 const HOSTILE = ["my rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 const NAMES = ["workshop", ...HOSTILE];
 
-type Reply = { status: number; data: unknown };
+interface Reply { status: number; data: unknown }
 type Route = (method: "GET" | "POST", path: string, body?: unknown) => Reply | undefined;
 
 /** A daemon client answering from `route`; anything it does not answer is a 404. */

@@ -485,7 +485,7 @@ describe("workspaces-ob79.14: whoami --all-hosts and ps --all-hosts emit refusal
       expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
       expect(`${out.stdout}\n${out.stderr}`).toContain(expectedError);
       if (json) {
-        const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; hosts?: Array<{ host: string; ok: boolean; error?: string }> };
+        const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; hosts?: { host: string; ok: boolean; error?: string }[] };
         expect(parsed).toMatchObject({ ok: false, error: expectedError });
         expect(parsed.hosts?.find((h) => h.host === "good-host")?.ok).toBe(true);
         expect(parsed.hosts?.find((h) => h.host === "bad-host")?.error).toContain(expectedError);
@@ -532,7 +532,7 @@ describe("workspaces-ob79.14: whoami --all-hosts and ps --all-hosts emit refusal
       expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
       expect(`${out.stdout}\n${out.stderr}`).toContain(expectedError);
       if (json) {
-        const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; items?: unknown[]; hosts?: Array<{ hostId: string; status: string; error?: string }> };
+        const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; items?: unknown[]; hosts?: { hostId: string; status: string; error?: string }[] };
         expect(parsed).toMatchObject({ ok: false, error: expectedError });
         expect(parsed.items).toHaveLength(1);
         expect(parsed.hosts?.find((h) => h.hostId === "good-host")?.status).toBe("ok");
@@ -601,7 +601,7 @@ describe("workspaces-ob79.16: withheld_reason-only guidance is never truncated b
     const prog = new Command().addCommand(startCommand(deps));
     const out = await captureCli(() => prog.parseAsync(["node", "rig", "start", "--all", "--json"]).then(() => {}));
     expect(out.exitCode).toBe(1);
-    const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; previewErrors?: Array<{ what_to_do?: string }> };
+    const parsed = JSON.parse(out.stdout) as { ok?: boolean; error?: string; previewErrors?: { what_to_do?: string }[] };
     expect(parsed).toMatchObject({ ok: false, error: "seat_credential_required" });
     expect(parsed.previewErrors?.[0]?.what_to_do).toBe(WITHHELD_CROSS_ORIGIN_SENTENCE);
   });

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
+interface Answer { status: number; body: unknown }
 
 interface GroupIRow {
   name: string;
@@ -301,7 +301,7 @@ describe("ob79.2 Wave I (Deferred Slice C): requirements, restore-check, restore
       const fixtures = createFixtures(daemon.home);
       try {
         // Human-mode guided refusal across each Wave I command family
-        const humanChecks: Array<{ name: string; args: string[]; target: string; setup?: () => void }> = [
+        const humanChecks: { name: string; args: string[]; target: string; setup?: () => void }[] = [
           { name: "requirements", args: ["requirements", fixtures.specFile], target: "POST /api/bootstrap/plan" },
           { name: "restore-check", args: ["restore-check"], target: "GET /api/restore-check?compact=1" },
           {

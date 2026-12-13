@@ -26,8 +26,8 @@ function freshRoot(): string {
   return root;
 }
 
-function tree(root: string): Array<{ path: string; kind: "directory" | "file"; content?: string }> {
-  const out: Array<{ path: string; kind: "directory" | "file"; content?: string }> = [];
+function tree(root: string): { path: string; kind: "directory" | "file"; content?: string }[] {
+  const out: { path: string; kind: "directory" | "file"; content?: string }[] = [];
   const walk = (dir: string): void => {
     for (const name of readdirSync(dir).sort()) {
       const abs = join(dir, name);

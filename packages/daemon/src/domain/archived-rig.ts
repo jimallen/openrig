@@ -12,7 +12,7 @@ export interface ArchivedRigLookup {
 export interface ArchivedRigRefLookup {
   findRigByIdText(ref: string): { rig: Pick<Rig, "id" | "name">; archived: boolean } | null;
   findUnarchivedRigsByName(name: string): readonly unknown[];
-  findRigsByName(name: string): ReadonlyArray<Pick<Rig, "id" | "name">>;
+  findRigsByName(name: string): readonly Pick<Rig, "id" | "name">[];
 }
 
 /** An archived rig's refusal, in the one text every door returns (workspaces-43k2.5, 43k2.19). */

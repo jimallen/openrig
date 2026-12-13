@@ -17,8 +17,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function startPrivateListener(): Promise<{ port: number; received: Array<string | undefined>; close: () => Promise<void> }> {
-  const received: Array<string | undefined> = [];
+async function startPrivateListener(): Promise<{ port: number; received: (string | undefined)[]; close: () => Promise<void> }> {
+  const received: (string | undefined)[] = [];
   const server = http.createServer((req, res) => {
     const header = req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()];
     received.push(typeof header === "string" ? header : undefined);

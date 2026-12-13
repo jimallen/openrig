@@ -391,15 +391,15 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   messageHandOff?: import("../domain/seat-messaging/hand-off.js").MessageHandOff | undefined;
   /** The latest window listing, shared by the poll loops (OF-176): a read in flight is joined, a recent one reused. */
   private windowSnapshot: { at: number; settled: boolean; value: SessionWindowSnapshot | null; result: Promise<SessionWindowSnapshot | null> } | null = null;
-  private readonly freshProbes = new Map<string, string>();
+  private readonly freshProbes: Map<string, string> = new Map();
   /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
-  private readonly stagedLaunches = new Map<string, string>();
-  private readonly stagedLaunchPanes = new Map<string, string>();
-  private readonly screenResetLaunches = new Set<string>();
-  private readonly launchMarkers = new Map<string, string>();
-  private readonly screenOnlyLaunches = new Set<string>();
-  private readonly preLaunchAlternate = new Map<string, boolean | null>();
-  private readonly freshManaged = new Map<string, {nodeId: NodeId; pane: string}>();
+  private readonly stagedLaunches: Map<string, string> = new Map();
+  private readonly stagedLaunchPanes: Map<string, string> = new Map();
+  private readonly screenResetLaunches: Set<string> = new Set();
+  private readonly launchMarkers: Map<string, string> = new Map();
+  private readonly screenOnlyLaunches: Set<string> = new Set();
+  private readonly preLaunchAlternate: Map<string, boolean | null> = new Map();
+  private readonly freshManaged: Map<string, {nodeId: NodeId; pane: string}> = new Map();
 
   /** Only the private probes use this door: the metadata probe and `rig doctor`'s seat-shell probe. Success proves allocation,
    * never authority over a pre-existing or registry-managed target. */
@@ -1257,7 +1257,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try {
       const argv = ["tmux", "show-environment", "-t", sessionTarget];
       const out = await this.run(argv, posixJoinArgv(argv));
-      const values = new Map<string, string>();
+      const values: Map<string, string> = new Map();
       for (const line of out.split(/\r?\n/)) {
         const eq = line.indexOf("=");
         if (eq > 0 && keys.includes(line.slice(0, eq))) values.set(line.slice(0, eq), await this.unescapeShownValue(line.slice(eq + 1), sessionTarget));
@@ -1507,7 +1507,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   /** Scratch variables of probes that are running now in this process. The sweep leaves them alone: it removes what a failed
    *  unset or a crash left, not what another probe on the same session is still reading back. */
-  private readonly liveEscapeProbeKeys = new Set<string>();
+  private readonly liveEscapeProbeKeys: Set<string> = new Set();
 
   /** Remove every `OPENRIG_TMUX_ESCAPE_PROBE_*` variable from one session that no live probe of this adapter owns: what a failed unset or a crash mid-probe left. Reads
    *  names only (no value is kept or logged); best-effort, because the session may be gone. */
@@ -1615,7 +1615,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     const listing = shared && shared.sessions.size > 0 ? Promise.resolve(shared.sessions)
       : this.run(["tmux", "list-sessions", "-F", "#{session_name}"], "tmux list-sessions -F '#{session_name}'")
         .then((output) => new Set(output.split(/\r?\n/).filter(Boolean)), () => null);
-    const out = new Map<string, PaneCapture>();
+    const out: Map<string, PaneCapture> = new Map();
     let unlisted = false;
     /** Capture one chunk with a single chained tmux call into `out`; on failure, retry it without the unlisted targets
      *  or split it in half. */
@@ -1670,7 +1670,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         }
         return; // a single session that failed: read per target by the caller
       }
-      const segments: Array<string[] | null> = chunk.map(() => null);
+      const segments: (string[] | null)[] = chunk.map(() => null);
       let cur = -1;
       const outLines = output.split("\n");
       if (outLines.length && outLines[outLines.length - 1] === "") outLines.pop(); // the final newline, not a line
@@ -1898,9 +1898,9 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try {
       const format = ["#{window_active}", "#{window_activity}", "#{window_id}#{pane_id}", "#{session_name}"].join(TMUX_FIELD_SEPARATOR);
       const output = await this.run(["tmux", "list-windows", "-a", "-F", format], `tmux list-windows -a -F '${format}'`);
-      const sessions = new Set<string>();
-      const activity = new Map<string, number>();
-      const targets = new Map<string, string>();
+      const sessions: Set<string> = new Set();
+      const activity: Map<string, number> = new Map();
+      const targets: Map<string, string> = new Map();
       for (const line of output.split("\n")) {
         const first = line.indexOf(TMUX_FIELD_SEPARATOR), second = line.indexOf(TMUX_FIELD_SEPARATOR, first + 1);
         const third = second < 0 ? -1 : line.indexOf(TMUX_FIELD_SEPARATOR, second + 1);
@@ -1928,7 +1928,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try {
       const format = ["#{pane_id}", "#{pane_pid}", "#{pane_current_command}"].join(TMUX_FIELD_SEPARATOR);
       const output = await this.run(["tmux", "list-panes", "-a", "-F", format], `tmux list-panes -a -F '${format}'`);
-      const out = new Map<string, { pid: number; command: string | null }>();
+      const out: Map<string, { pid: number; command: string | null }> = new Map();
       for (const line of output.split("\n")) {
         const first = line.indexOf(TMUX_FIELD_SEPARATOR), second = line.indexOf(TMUX_FIELD_SEPARATOR, first + 1);
         if (first <= 0 || second < 0) continue;

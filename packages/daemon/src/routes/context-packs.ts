@@ -86,7 +86,7 @@ export function contextPacksRoutes(): Hono {
     try {
       const result = lib.composeFromFiles({
         outRef: body.outRef,
-        sources: body.sources as Array<{ path: string; label: string }>,
+        sources: body.sources as { path: string; label: string }[],
       });
       return c.json(result, 201);
     } catch (err) {
@@ -218,8 +218,8 @@ export function contextPacksRoutes(): Hono {
     const resolved = resolveByRef(lib, c.req.query("ref"));
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
     const entry = resolved.entry;
-    const pieces: Array<{ path: string; role: string; content: string }> = [];
-    const missingFiles: Array<{ path: string; role: string }> = [];
+    const pieces: { path: string; role: string; content: string }[] = [];
+    const missingFiles: { path: string; role: string }[] = [];
     for (const file of entry.files) {
       if (file.absolutePath === null) {
         missingFiles.push({ path: file.path, role: file.role });
@@ -391,7 +391,7 @@ export function contextPacksRoutes(): Hono {
     const roots: ProfileSourceRoots = {};
     let atoms: ContextPackAtom[] = manifest.atoms;
     const contextAtoms: Partial<Record<"project" | "mission" | "seat" | "slice", ContextPackAtom[]>> = {};
-    const workMeta = new Map<string, WorkPieceMeta>();
+    const workMeta: Map<string, WorkPieceMeta> = new Map();
     const warnings: string[] = [];
     const rig = c.req.query("rig");
     const seat = c.req.query("seat");
@@ -478,7 +478,7 @@ export function contextPacksRoutes(): Hono {
     try {
       // Byte provenance per read (r1 rider 1): the source label must be
       // CHECKABLE. Keyed by ref — every piece with that ref shares the read.
-      const readsByRef = new Map<string, SourceReadRecord>();
+      const readsByRef: Map<string, SourceReadRecord> = new Map();
       const composeInput: ComposeInput = {
         atoms,
         situation: situation,

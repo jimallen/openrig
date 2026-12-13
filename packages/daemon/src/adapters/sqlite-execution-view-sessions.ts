@@ -11,7 +11,7 @@ export class SqliteExecutionViewSessions implements ExecutionViewSessions {
   listDistinctSessionNames(): SessionName[] {
     const roster = this.db
       .prepare(`SELECT DISTINCT session_name FROM sessions`)
-      .all() as Array<{ session_name: SessionName }>;
+      .all() as { session_name: SessionName }[];
     return roster.map((row) => row.session_name);
   }
 }

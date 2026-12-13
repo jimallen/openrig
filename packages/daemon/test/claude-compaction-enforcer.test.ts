@@ -1105,7 +1105,7 @@ describe("ClaudeCompactionEnforcer", () => {
   // safety net before send: it MUST treat an out-of-contract
   // thresholdPercent as disabled (returns `invalid_policy`, no send).
   describe("BLOCKING-FIX: defense-in-depth on hand-edited bad policy values", () => {
-    const cases: Array<{ name: string; thresholdPercent: number }> = [
+    const cases: { name: string; thresholdPercent: number }[] = [
       { name: "0 (would trigger on every tick)", thresholdPercent: 0 },
       { name: "101 (above range)", thresholdPercent: 101 },
       { name: "-1 (below range)", thresholdPercent: -1 },
@@ -1600,7 +1600,7 @@ describe("ClaudeCompactionEnforcer", () => {
       for (let i = 0; i < 3; i++) await drainTick(enforcer);
       return send.mock.calls.map((c) => String(c[1]));
     }
-    const expected: Array<[string, string]> = [
+    const expected: [string, string][] = [
       ["pre-compact prep prompt (deliverPreparation)", "WRITEMAP[31m now"],
       ["/compact command (sendPreparedCompact)", "KEEPFOCUS please"],
       ["post-compact restore prompt", "RESTORENOTE here"],

@@ -167,7 +167,7 @@ presets:
     const { stagingDir, rigSpecPath } = stageConfiguration(tmp, rigPath, declared, allClaude);
     try {
       const staged = parseYaml(fs.readFileSync(rigSpecPath, "utf-8")) as {
-        pods: Array<{ members: Array<{ id: string; runtime: string; model?: string }> }>;
+        pods: { members: { id: string; runtime: string; model?: string }[] }[];
       };
       const review = staged.pods[0]!.members.find((m) => m.id === "review")!;
       expect(review.runtime).toBe("claude-code");
@@ -179,7 +179,7 @@ presets:
     // Staying on authored runtime preserves authored model
     const seatOnly = resolveConfiguration(declared, authoredMapping(rigPath), { seats: ["dev.build=codex"] });
     const transformed = parseYaml(applyDeclaredConfigurationToYaml(rigYaml, declared, seatOnly)) as {
-      pods: Array<{ members: Array<{ id: string; runtime: string; model?: string }> }>;
+      pods: { members: { id: string; runtime: string; model?: string }[] }[];
     };
     expect(transformed.pods[0]!.members.find((m) => m.id === "build")?.model).toBe("gpt-6-astra");
     expect(transformed.pods[0]!.members.find((m) => m.id === "review")?.model).toBe("gpt-6-astra");
@@ -188,7 +188,7 @@ presets:
     const starterDecl = readDeclaredConfigurations(STARTER_DIR)!;
     const starterClaude = resolveConfiguration(starterDecl, authoredMapping(STARTER_RIG), { preset: "all-claude" });
     const starterTransformed = parseYaml(applyDeclaredConfigurationToYaml(fs.readFileSync(STARTER_RIG, "utf-8"), starterDecl, starterClaude)) as {
-      pods: Array<{ members: Array<{ id: string; runtime: string; model?: string }> }>;
+      pods: { members: { id: string; runtime: string; model?: string }[] }[];
     };
     expect(starterTransformed.pods[0]!.members.find((m) => m.id === "review")?.runtime).toBe("claude-code");
     expect(starterTransformed.pods[0]!.members.find((m) => m.id === "review")?.model).toBeUndefined();
@@ -219,7 +219,7 @@ presets:
   all-codex: { dev.build: codex }
 `, "utf-8");
 
-    const postedBodies: Array<Record<string, unknown>> = [];
+    const postedBodies: Record<string, unknown>[] = [];
     const fakeClient = new DaemonClient("http://127.0.0.1:7373");
     vi.spyOn(fakeClient, "get").mockImplementation((path: string) => {
       if (path.startsWith("/api/specs/library")) {

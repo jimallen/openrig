@@ -9,7 +9,7 @@ it("classifies all nine daemon transport boundaries and has no outside direct fe
   const clientPath = join(root, "daemon-client.ts");
   const client = ts.createSourceFile(clientPath, readFileSync(clientPath, "utf8"), ts.ScriptTarget.Latest, true);
   const expected = ["openFleetEvents", "get", "post", "configBrowser", "readFile", "providerStatus", "usageAcrossHosts", "usageCost", "startupRequest"];
-  const counts = new Map<string, { fetch: number; classify: number }>();
+  const counts: Map<string, { fetch: number; classify: number }> = new Map();
   const visit = (node: ts.Node): void => {
     if (ts.isMethodDeclaration(node) && node.name && expected.includes(node.name.getText(client))) {
       const count = { fetch: 0, classify: 0 };

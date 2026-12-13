@@ -39,7 +39,7 @@ export function snapshotMatchesCurrentOccupants(
        FROM sessions s
        JOIN nodes n ON n.id = s.node_id
        WHERE n.rig_id = ?`
-  ).all(rig.rig.id) as Array<{
+  ).all(rig.rig.id) as {
     id: string;
     nodeId: NodeId;
     status: string;
@@ -49,7 +49,7 @@ export function snapshotMatchesCurrentOccupants(
     startupCompletedAt: string | null;
     freshStart: number | null;
     stopMark: number | null;
-  }>;
+  }[];
 
   const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
   // A clean down exits the fresh occupant without revoking its relation.
@@ -121,13 +121,13 @@ export function assessCurrentStateRehydrateEligibility(
        WHERE node_id IN (${rig.nodes.map(() => "?").join(",") || "NULL"})
          AND status NOT IN ('superseded', 'exited')
        ORDER BY id DESC`
-  ).all(...rig.nodes.map((node) => node.id)) as Array<{ node_id: NodeId; resume_token: string | null }>;
+  ).all(...rig.nodes.map((node) => node.id)) as { node_id: NodeId; resume_token: string | null }[];
 
   if (rig.nodes.length > 0 && sessions.length === 0) {
     blockers.push(NO_PERSISTED_SESSIONS);
   }
 
-  const sessionByNode = new Map<string, Array<{ resume_token: string | null }>>();
+  const sessionByNode: Map<string, { resume_token: string | null }[]> = new Map();
   for (const session of sessions) {
     const rows = sessionByNode.get(session.node_id) ?? [];
     rows.push(session);
@@ -141,7 +141,7 @@ export function assessCurrentStateRehydrateEligibility(
     `SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
             s.restore_policy AS restorePolicy, s.intentionally_stopped AS stopMark
        FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`,
-  ).all(rig.rig.id) as Array<{ id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }>;
+  ).all(rig.rig.id) as { id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }[];
   const stoppedIds = new Set(allRows.filter((row) => row.status === "exited" && row.stopMark === 1).map((row) => row.id));
   const occupantRows = markDeliberateStops(allRows, stoppedIds);
   const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);

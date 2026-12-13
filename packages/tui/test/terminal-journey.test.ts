@@ -15,7 +15,7 @@ import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.j
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 
 let snap: FleetSnapshot, view: ViewStateStore, client: DaemonClient, service: TerminalService;
-let effects: Array<{ method: string; params: unknown }>, requests: string[], alive: boolean, providerAlive: boolean, failPage: boolean;
+let effects: { method: string; params: unknown }[], requests: string[], alive: boolean, providerAlive: boolean, failPage: boolean;
 beforeEach(() => {
   effects = []; requests = []; alive = true; providerAlive = true; failPage = false;
   let seq = 0;
@@ -40,7 +40,7 @@ beforeEach(() => {
     { seat: "missing", tmuxSession: "missing" }, { seat: "remote-http", host: "http" },
   ] };
   service = new TerminalService({ resolveProvider: name => name === "herdr" ? provider : null, viewsStore: { get: id => id === "fixture" ? saved : null, list: () => [saved] }, listRigNames: () => ["fixture"], listRigSeats: name => name === "fixture" ? [{ canonicalSessionName: mintSessionName("derived"), tmuxSession: mintSessionName("member-1"), attachmentType: "tmux", rigName: "fixture", logicalId: mintLogicalId("derived") }] : null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "http", transport: "http", url: "http://fixture" }), hasSession: name => name !== "missing" && (alive || name !== "member-1") });
-  const app = new Hono<{ Variables: { terminalService: TerminalService } }>();
+  const app: Hono<{ Variables: { terminalService: TerminalService } }> = new Hono();
   app.use("*", async (c, next) => { c.set("terminalService", service); await next(); });
   app.get("/api/rigs/summary", c => c.json([]));
   app.route("/api/terminal", terminalRoutes());
@@ -139,7 +139,7 @@ describe("terminal browser → preview → explicit Open", () => {
     service = new TerminalService({ resolveProvider: () => provider, viewsStore: { get: () => remote, list: () => [remote] }, listRigNames: () => [], listRigSeats: () => null, listPodSeats: () => null, listScopeSeats: () => null, resolveHost: () => ({ id: "remote", transport: "ssh", target: "other.example", user: "viewer" }), hasSession: () => { throw new Error("remote is not a local session"); } });
     client = new DaemonClient({ baseUrl: "http://selected.example:7654", fetchImpl: (async (url, init) => {
       const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
-      const app = new Hono<{ Variables: { terminalService: TerminalService } }>(); app.use("*", async (c, next) => { c.set("terminalService", service); await next(); }); app.route("/api/terminal", terminalRoutes());
+      const app: Hono<{ Variables: { terminalService: TerminalService } }> = new Hono(); app.use("*", async (c, next) => { c.set("terminalService", service); await next(); }); app.route("/api/terminal", terminalRoutes());
       return app.request(u.pathname + u.search, init);
     }) });
     view.dispatch({ type: "terminal-preview", view: "saved:remote view" }); await refresh();

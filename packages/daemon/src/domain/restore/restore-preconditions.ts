@@ -116,7 +116,7 @@ export function validatePreRestore(
 
   // workspaces-dnec: the seats each resumed token would be resumed by. Two seats resuming one conversation would both write to it,
   // so such a snapshot is refused before any launch, naming the seats (keyed by resume type and token; the token is never shown).
-  const resumedBy = new Map<string, string[]>();
+  const resumedBy: Map<string, string[]> = new Map();
   for (const node of topology.intendedNodes) {
     const snapshotCtx = data.nodeStartupContext?.[node.id] ?? null;
     const gateInputs = opts.seatGateInputs?.(node);

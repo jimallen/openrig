@@ -73,7 +73,7 @@ describe("queue route reads require the queue aggregate", () => {
       const suffix = surface === "detail" ? "nodes/dev.impl" : "graph";
       const response = await setup.app.request(`/api/rigs/${rig.id}/${suffix}`);
       expect(response.status).toBe(200);
-      const json = await response.json() as { currentQitems?: Array<{ qitemId: string }>; nodes?: Array<{ data: { currentQitems?: Array<{ qitemId: string }> } }> };
+      const json = await response.json() as { currentQitems?: { qitemId: string }[]; nodes?: { data: { currentQitems?: { qitemId: string }[] } }[] };
       const items = surface === "detail" ? json.currentQitems : json.nodes?.flatMap((n) => n.data.currentQitems ?? []);
       expect(items).toEqual([expect.objectContaining({ qitemId: "q-from-port" })]);
       if (surface === "detail") expect(reader).toHaveBeenCalledWith(["dev-impl@queue-reader"], 3, new Map([["dev-impl@queue-reader", node.id]]));
@@ -92,7 +92,7 @@ describe("queue route reads require the queue aggregate", () => {
     try {
       const response = await setup.app.request(`/api/rigs/${rig.id}/nodes/dev.impl`);
       expect(response.status).toBe(200);
-      const body = await response.json() as { currentQitems: Array<{ qitemId: string; bodyExcerpt: string }> };
+      const body = await response.json() as { currentQitems: { qitemId: string; bodyExcerpt: string }[] };
       expect(body.currentQitems.map((item) => item.qitemId)).toEqual(["a", "b", "c"]);
       expect(read).toHaveBeenCalledWith(["dev-impl@queue-cap"], 3, new Map([["dev-impl@queue-cap", node.id]]));
       expect(body.currentQitems[0]?.bodyExcerpt).toBe(`${"x".repeat(80)}…`);
@@ -107,7 +107,7 @@ describe("queue route reads require the queue aggregate", () => {
     try {
       const response = await setup.app.request("/api/restore-check?noHooks=true");
       expect(response.status).toBe(200);
-      const body = await response.json() as { checks: Array<{ check: string; status: string; evidence: string }> };
+      const body = await response.json() as { checks: { check: string; status: string; evidence: string }[] };
       expect(body.checks.find((check) => check.check === "seat.dev.impl.queue-store")).toMatchObject({
         status: "yellow", evidence: "Daemon SQLite queue_items store could not be queried: fixture probe failure",
       });
@@ -122,7 +122,7 @@ describe("queue route reads require the queue aggregate", () => {
     const withoutQueue = createApp({ ...setup.appDependencies, queueRepo: undefined });
     const response = await withoutQueue.request("/api/restore-check?noHooks=true");
     expect(response.status).toBe(200);
-    const body = await response.json() as { checks: Array<{ check: string; status: string }> };
+    const body = await response.json() as { checks: { check: string; status: string }[] };
     expect(body.checks.find((check) => check.check === "seat.dev.impl.queue-store")?.status).toBe("yellow");
   });
 });

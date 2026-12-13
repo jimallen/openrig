@@ -76,7 +76,7 @@ export type SliceTemplateKind =
   | "backlog-tech-debt"
   | "release-feature"
   | "research";
-export const SLICE_TEMPLATE_KINDS: ReadonlyArray<SliceTemplateKind> = [
+export const SLICE_TEMPLATE_KINDS: readonly SliceTemplateKind[] = [
   "placeholder",
   "bug-fix",
   "backlog-deprecation",
@@ -86,13 +86,13 @@ export const SLICE_TEMPLATE_KINDS: ReadonlyArray<SliceTemplateKind> = [
 ];
 
 export type MissionTemplateKind = "placeholder" | "release";
-export const MISSION_TEMPLATE_KINDS: ReadonlyArray<MissionTemplateKind> = [
+export const MISSION_TEMPLATE_KINDS: readonly MissionTemplateKind[] = [
   "placeholder",
   "release",
 ];
 
 export type CloseReason = "wontfix" | "deferred" | "superseded" | "stale";
-export const CLOSE_REASONS: ReadonlyArray<CloseReason> = [
+export const CLOSE_REASONS: readonly CloseReason[] = [
   "wontfix",
   "deferred",
   "superseded",
@@ -110,7 +110,7 @@ export type Stage =
   | "canonical"
   | "superseded"
   | "retired";
-export const STAGE_VALUES: ReadonlyArray<Stage> = [
+export const STAGE_VALUES: readonly Stage[] = [
   "wip",
   "provisional",
   "established",

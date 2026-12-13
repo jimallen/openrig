@@ -125,7 +125,7 @@ export class SqliteRigEventLog implements RigEventLog {
   }
 
   recentAgentActivityPayloads(nodeId: NodeId, limit: number): string[] {
-    const rows = this.db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ?").all(nodeId, limit) as Array<{ payload: string }>;
+    const rows = this.db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ?").all(nodeId, limit) as { payload: string }[];
     return rows.map((row) => row.payload);
   }
 
@@ -135,9 +135,9 @@ export class SqliteRigEventLog implements RigEventLog {
     return row ? { payload: row.payload, createdAt: storedTimeOf(row.createdAt) } : undefined;
   }
 
-  freshLaunchEvents(rigId: RigId): Array<{ nodeId: NodeId | null; payload: string }> {
+  freshLaunchEvents(rigId: RigId): { nodeId: NodeId | null; payload: string }[] {
     return this.db.prepare("SELECT node_id AS nodeId, payload FROM events WHERE rig_id = ? AND type = 'seat.fresh_launched' ORDER BY seq")
-      .all(rigId) as Array<{ nodeId: NodeId | null; payload: string }>;
+      .all(rigId) as { nodeId: NodeId | null; payload: string }[];
   }
 
   restoreStartedEvent(seq: number): StoredEvent | undefined {
@@ -169,7 +169,7 @@ export class SqliteRigEventLog implements RigEventLog {
   damagedRestoreReconciliationSeqs(rigId: RigId, afterSeq: number, beforeSeq: number | undefined): number[] {
     const rows = this.db.prepare(
       `SELECT seq FROM events WHERE rig_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ?${beforeSeq !== undefined ? " AND seq < ?" : ""} ORDER BY seq`,
-    ).all(...(beforeSeq !== undefined ? [rigId, afterSeq, beforeSeq] : [rigId, afterSeq])) as Array<{ seq: number }>;
+    ).all(...(beforeSeq !== undefined ? [rigId, afterSeq, beforeSeq] : [rigId, afterSeq])) as { seq: number }[];
     return rows.map((row) => row.seq);
   }
 

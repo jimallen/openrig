@@ -45,8 +45,8 @@ export interface EnvReceipt {
   kind: "compose";
   composeFile: string;
   projectName: string;
-  services: Array<{ name: string; status: string; health?: string | null }>;
-  waitFor: Array<{ target: RigServicesWaitTarget; status: "healthy" | "unhealthy" | "pending"; detail?: string | null }>;
+  services: { name: string; status: string; health?: string | null }[];
+  waitFor: { target: RigServicesWaitTarget; status: "healthy" | "unhealthy" | "pending"; detail?: string | null }[];
   /** When the daemon read the compose state, off its own clock (workspaces-pocg.15.3). A stored receipt holds it as the text toISOString wrote. */
   capturedAt: Instant;
 }

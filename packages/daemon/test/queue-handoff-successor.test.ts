@@ -105,7 +105,7 @@ describe("planCrossHostHandoff: the cross-host custody decision", () => {
 });
 
 describe("QueueRepository.handoffAcrossHosts: successor first, source close second", () => {
-  const dbs: Array<{ close: () => void }> = [];
+  const dbs: { close: () => void }[] = [];
   afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
 
   async function seeded() {
@@ -122,7 +122,7 @@ describe("QueueRepository.handoffAcrossHosts: successor first, source close seco
 
   it.each(["handed-off", "done"] as const)("creates the successor with the decided id and fields, then closes the source %s toward its key", async (terminalState) => {
     const repo = await seeded();
-    const seen: Array<{ id: string; tier: string | null; sourceState: string | undefined }> = [];
+    const seen: { id: string; tier: string | null; sourceState: string | undefined }[] = [];
     const outcome = await repo.handoffAcrossHosts(input(terminalState), (successor) => {
       seen.push({ id: successor.qitemId, tier: successor.fields.tier, sourceState: repo.getById(qitemId("qitem-src"))?.state });
       return Promise.resolve({ ok: true, payload: { remote: "row" } });

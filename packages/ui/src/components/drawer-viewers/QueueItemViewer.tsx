@@ -20,7 +20,7 @@ export interface QueueItemViewerData {
   tags?: string[] | undefined;
   createdAt?: string | undefined;
   body?: string | undefined;
-  related?: Array<{ kind: "file" | "commit" | "slice" | "seat"; label: string; href?: string }>;
+  related?: { kind: "file" | "commit" | "slice" | "seat"; label: string; href?: string }[];
   // OPR.0.4.1.19 — Tier-3 drawer = the full queue-item detail: all fields + the
   // full chain. Optional + render-when-present so existing callsites are unaffected.
   updatedAt?: string | null;

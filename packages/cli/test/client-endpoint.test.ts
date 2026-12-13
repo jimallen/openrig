@@ -170,7 +170,7 @@ describe("default client endpoint selection", () => {
   });
 
   it("routes actual proof reads, intercepted judgments and parked to each selected home's server", async () => {
-    const received: Array<{ server: string; method: string; url: string; body: unknown; sender?: string | undefined }> = [];
+    const received: { server: string; method: string; url: string; body: unknown; sender?: string | undefined }[] = [];
     const start = async (name: string, port: number) => {
       const server = http.createServer((req, res) => { void (async () => {
         let text = "";

@@ -101,7 +101,7 @@ describe("a fixture directory's owner-death guard (workspaces-2l5)", () => {
     const lines: string[] = [];
     createInterface({ input: worker.stdout }).on("line", (l) => lines.push(l));
     const bound = waitBound(30_000);
-    type Ready = { pid: number; dir: string; guard: number; recorded: number; named: number; fake: number; bystander: number };
+    interface Ready { pid: number; dir: string; guard: number; recorded: number; named: number; fake: number; bystander: number }
     let ready: Ready | undefined;
     while (!ready) {
       const line = lines.find((l) => l.includes('"ready"'));

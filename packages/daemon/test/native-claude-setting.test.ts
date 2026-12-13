@@ -16,7 +16,7 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...actual, statSync: (...args: Parameters<typeof actual.statSync>) => fabricated.stat ?? actual.statSync(...args) };
 });
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0)) c(); delete process.env["OPENRIG_TRANSPORT_NATIVE_CLAUDE"]; });
 
 function scratch(): string {

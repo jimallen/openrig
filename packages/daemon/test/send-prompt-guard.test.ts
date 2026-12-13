@@ -141,8 +141,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     return { sendText, sendKeys };
   }
 
-  function overrideEvents(): Array<Record<string, unknown>> {
-    const rows = db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override' ORDER BY seq").all() as Array<{ payload: string }>;
+  function overrideEvents(): Record<string, unknown>[] {
+    const rows = db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override' ORDER BY seq").all() as { payload: string }[];
     return rows.map((r) => JSON.parse(r.payload) as Record<string, unknown>);
   }
 

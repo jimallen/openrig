@@ -1123,7 +1123,7 @@ describe("selected plugin skills", () => {
   function resolveWithPlugin(
     root: string,
     plugin: string,
-    skills: Array<{ id: string; path: string }>,
+    skills: { id: string; path: string }[],
     pluginSkills?: Record<string, string[]>,
     runtime = "claude-code",
   ) {

@@ -78,7 +78,7 @@ setInterval(() => {}, 1 << 30);`;
   children.push(child);
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-  const outcome = new Promise<{ kind: string; at: number }>((resolve, reject) => {
+  const outcome: Promise<{ kind: string; at: number }> = new Promise((resolve, reject) => {
     child.stdout.once("data", (chunk) => resolve(JSON.parse(String(chunk).trim()) as { kind: string; at: number }));
     child.once("exit", (code) => reject(new Error(`daemon-like child exited (${code}) before answering: ${stderr}`)));
   });

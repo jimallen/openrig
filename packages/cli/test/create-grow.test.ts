@@ -477,7 +477,7 @@ describe("rig grow --culture and --agent-ref", () => {
       get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
         : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
-      post: vi.fn((path: string, body: { member?: { id: string }; pod?: { members: Array<{ id: string }> } }) => Promise.resolve(path.endsWith("/expand")
+      post: vi.fn((path: string, body: { member?: { id: string }; pod?: { members: { id: string }[] } }) => Promise.resolve(path.endsWith("/expand")
         ? {
             status: 201,
             data: {
@@ -622,7 +622,7 @@ describe("rig grow --culture and --agent-ref", () => {
     const { exitCode } = await run(client, "reviewer", "qa", "--new-pod", "review", "--cwd", "/work", "--agent-ref", "path:/agents/reviewer", "--json");
 
     expect(exitCode).toBeUndefined();
-    const body = client.post.mock.calls[0]![1] as { pod: { members: Array<{ agent_ref: string }> } };
+    const body = client.post.mock.calls[0]![1] as { pod: { members: { agent_ref: string }[] } };
     expect(body.pod.members.map((m) => m.agent_ref)).toEqual(["path:/agents/reviewer", "path:/agents/reviewer"]);
     expect(client.post.mock.calls[0]![1]).not.toHaveProperty("cultureFile");
   });
@@ -646,7 +646,7 @@ describe("rig spec show", () => {
 
     expect(exitCode).toBeUndefined();
     expect(client.getText).toHaveBeenCalledWith("/api/rigs/rig-1/spec");
-    const template = JSON.parse(logs.join("\n")) as { name: string; pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const template = JSON.parse(logs.join("\n")) as { name: string; pods: { members: Record<string, unknown>[] }[] };
     expect(template.name).toBe("REPLACE-ME");
     expect(template.pods[0]!.members[0]).not.toHaveProperty("session_source");
     expect(template.pods[0]!.members[0]).not.toHaveProperty("starter_ref");

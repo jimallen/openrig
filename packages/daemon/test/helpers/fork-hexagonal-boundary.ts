@@ -91,7 +91,7 @@ export function scanImports(fileName: string, source: string): { edges: ImportEd
  */
 export function scanGlobalFetch(fileName: string, source: string): number[] {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
-  const lines = new Set<number>();
+  const lines: Set<number> = new Set();
   const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
   const visit = (node: ts.Node): void => {
     if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return; // a type position names no value
@@ -187,9 +187,9 @@ export const GLOBAL_REQUEST = "global:Request";
  */
 export function scanHttpMessageConstruction(fileName: string, source: string): { responseLines: number[]; requestLines: number[] } {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
-  const responseLines = new Set<number>();
-  const requestLines = new Set<number>();
-  const globalReceiverAliases = new Set<string>();
+  const responseLines: Set<number> = new Set();
+  const requestLines: Set<number> = new Set();
+  const globalReceiverAliases: Set<string> = new Set();
   const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
   const record = (name: "Response" | "Request", node: ts.Node): void => {
     if (name === "Response") responseLines.add(lineOf(node));
@@ -281,7 +281,7 @@ export const violationKey = (v: { file: string; target: string; kind: ImportKind
 /** The violations in one domain file's source. */
 export function violationsInSource(file: string, source: string): { violations: Violation[]; unresolved: UnresolvedImport[] } {
   const { edges, unresolved } = scanImports(file, source);
-  const byKey = new Map<string, Violation>();
+  const byKey: Map<string, Violation> = new Map();
   for (const edge of edges) {
     const hit = classifyEdge(file, edge.specifier);
     if (!hit) continue;
@@ -360,7 +360,7 @@ export function resolveCompiledTarget(target: string, compiled: ReadonlySet<stri
 }
 
 export interface DomainScan {
-  files: string[]; violations: Violation[]; unresolved: Array<UnresolvedImport & { file: string }>; statements: number;
+  files: string[]; violations: Violation[]; unresolved: (UnresolvedImport & { file: string })[]; statements: number;
   /** The perimeter modules (top-level src, src/lib) some domain file value-imports, resolved to compiled files, sorted. */
   perimeter: string[];
 }
@@ -368,7 +368,7 @@ export interface DomainScan {
 export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
   const files = listDomainFiles(daemonRoot);
   const compiled = new Set(compiledFilesUnder("src", daemonRoot));
-  const reachedBy = new Map<string, string[]>();
+  const reachedBy: Map<string, string[]> = new Map();
   const reachesOf = (module: string): string[] => {
     const known = reachedBy.get(module);
     if (known) return known;
@@ -379,13 +379,13 @@ export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
     return infra;
   };
   const violations: Violation[] = [];
-  const unresolved: Array<UnresolvedImport & { file: string }> = [];
-  const perimeter = new Set<string>();
+  const unresolved: (UnresolvedImport & { file: string })[] = [];
+  const perimeter: Set<string> = new Set();
   let statements = 0;
   for (const file of files) {
     const source = readFileSync(path.join(daemonRoot, file), "utf8");
     const result = violationsInSource(file, source);
-    const hops = new Map<string, Violation>();
+    const hops: Map<string, Violation> = new Map();
     for (const edge of scanImports(file, source).edges) {
       if (edge.kind !== "value" || !edge.specifier.startsWith(".") || classifyEdge(file, edge.specifier)) continue;
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), edge.specifier));
@@ -409,17 +409,17 @@ export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
 
 export const ADAPTERS_DIR = "src/adapters";
 
-export interface AdapterRouteScan { files: string[]; violations: Violation[]; unresolved: Array<UnresolvedImport & { file: string }> }
+export interface AdapterRouteScan { files: string[]; violations: Violation[]; unresolved: (UnresolvedImport & { file: string })[] }
 
 /**
  * The adapter imports the scan cannot read statically that are ALLOWED: a computed import(specifier) or require(specifier) could name a route, so it is a violation unless
  * listed here with the proof that it cannot (verify-qa F1, workspaces-pocg.16: fail closed). Every allowed case is named; today there is none, and the domain's equivalent is the
  * exact `unresolved` list its census pins.
  */
-export const ALLOWED_UNRESOLVED_ADAPTER_IMPORTS: ReadonlyArray<{ file: string; form: UnresolvedImport["form"]; why: string }> = [];
+export const ALLOWED_UNRESOLVED_ADAPTER_IMPORTS: readonly { file: string; form: UnresolvedImport["form"]; why: string }[] = [];
 
 /** The adapter imports a census cannot prove are not routes: every unresolved one that is not in ALLOWED_UNRESOLVED_ADAPTER_IMPORTS. */
-export function unprovenAdapterImports(scan: AdapterRouteScan): Array<UnresolvedImport & { file: string }> {
+export function unprovenAdapterImports(scan: AdapterRouteScan): (UnresolvedImport & { file: string })[] {
   return scan.unresolved.filter((u) => !ALLOWED_UNRESOLVED_ADAPTER_IMPORTS.some((a) => a.file === u.file && a.form === u.form));
 }
 
@@ -427,11 +427,11 @@ export function unprovenAdapterImports(scan: AdapterRouteScan): Array<Unresolved
 export function scanAdapterRouteImports(daemonRoot = DAEMON_ROOT): AdapterRouteScan {
   const files = compiledFilesUnder(ADAPTERS_DIR, daemonRoot);
   const violations: Violation[] = [];
-  const unresolved: Array<UnresolvedImport & { file: string }> = [];
+  const unresolved: (UnresolvedImport & { file: string })[] = [];
   for (const file of files) {
     const { edges, unresolved: computed } = scanImports(file, readFileSync(path.join(daemonRoot, file), "utf8"));
     unresolved.push(...computed.map((u) => ({ ...u, file })));
-    const byKey = new Map<string, Violation>();
+    const byKey: Map<string, Violation> = new Map();
     for (const edge of edges) {
       if (!edge.specifier.startsWith(".")) continue;
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), edge.specifier));
@@ -480,7 +480,7 @@ export const BASELINE_HEADER = [
   "# except that the sync command adds violations in code ported from upstream (tagged upstream). Never add a line by hand.",
 ];
 
-export function formatBaseline(entries: ReadonlyArray<Omit<BaselineEntry, "lineNo">>): string {
+export function formatBaseline(entries: readonly Omit<BaselineEntry, "lineNo">[]): string {
   const sorted = [...entries].sort((a, b) => violationKey(a).localeCompare(violationKey(b)));
   return [...BASELINE_HEADER, ...sorted.map((e) => `${e.file} ${e.target} ${e.kind} ${e.origin}`)].join("\n") + "\n";
 }
@@ -566,12 +566,12 @@ const KIND_RANK: Record<ImportKind, number> = { type: 0, value: 1 };
  * parser; no blame, so a reformatted or moved line still matches.
  */
 /** The upstream copies of a fork file: each with the path it has upstream, so its relative imports resolve from there. */
-export type UpstreamCopies = (file: string) => Array<{ path: string; text: string }>;
+export type UpstreamCopies = (file: string) => { path: string; text: string }[];
 
 export function attributeToUpstream(violations: readonly Violation[], ...upstreamSources: UpstreamCopies[]): { upstream: Violation[]; fork: Violation[] } {
   const upstream: Violation[] = [];
   const fork: Violation[] = [];
-  const cache = new Map<string, Violation[]>();
+  const cache: Map<string, Violation[]> = new Map();
   for (const v of violations) {
     if (!cache.has(v.file)) {
       cache.set(v.file, upstreamSources.flatMap((source) => source(v.file).flatMap((copy) => violationsInSource(copy.path, copy.text).violations)));
@@ -599,7 +599,7 @@ export function gitUpstreamSource(ref: string, repoRoot = REPO_ROOT): (file: str
  */
 export function gitRenames(from: string, to: string, repoRoot = REPO_ROOT): Map<string, string> {
   const out = execFileSync("git", ["-C", repoRoot, "diff", "-M", "--name-status", "--diff-filter=R", from, to, "--", "packages/daemon/src"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
-  const renames = new Map<string, string>();
+  const renames: Map<string, string> = new Map();
   for (const line of out.split("\n")) {
     const [status, oldPath, newPath] = line.split("\t");
     if (status?.startsWith("R") && oldPath && newPath) renames.set(oldPath.replace(/^packages\/daemon\//, ""), newPath.replace(/^packages\/daemon\//, ""));
@@ -629,7 +629,7 @@ export function gitUpstreamSources(sha: string, base: string, repoRoot = REPO_RO
 
 export interface SyncPlan {
   /** The baseline to write: kept lines, tightened lines and added upstream lines. */
-  entries: Array<Omit<BaselineEntry, "lineNo">>;
+  entries: Omit<BaselineEntry, "lineNo">[];
   pruned: BaselineEntry[];
   tightened: BaselineEntry[];
   added: Violation[];

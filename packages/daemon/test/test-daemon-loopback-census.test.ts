@@ -134,7 +134,7 @@ function tempDir(): string {
   tempDirs.push(dir);
   return dir;
 }
-const running: Array<() => void> = [];
+const running: (() => void)[] = [];
 afterEach(() => {
   for (const stop of running.splice(0)) stop();
   for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });

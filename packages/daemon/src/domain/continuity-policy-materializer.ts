@@ -261,7 +261,7 @@ export function materializeContinuityPolicy(
 export function armContinuityPolicy(
   input: ContinuityPolicyMaterializationInput,
   registrar: ContinuityJobsRegistrar,
-): Array<Pick<WatchdogJob, "jobId">> {
+): Pick<WatchdogJob, "jobId">[] {
   const plan = materializeContinuityPolicy(input);
   const existing = (registrar.listExactTuple?.(
     "context-usage-threshold",
@@ -335,7 +335,7 @@ export function armContinuityPolicy(
   }
 
   retireUnexpected(new Set());
-  const registered = new Map<string, Pick<WatchdogJob, "jobId">>();
+  const registered: Map<string, Pick<WatchdogJob, "jobId">> = new Map();
   for (const job of plan.jobs) {
     const requiresJobId = job.requiresKey
       ? registered.get(job.requiresKey)?.jobId ?? null
@@ -475,7 +475,7 @@ export class ContinuityPolicyMaterializer {
     this.resolveWatchedFilePath = resolveWatchedFilePath;
   }
 
-  arm(input: Omit<ContinuityPolicyMaterializationInput, "watchedFilePath"> & { sessionId: string }): Array<Pick<WatchdogJob, "jobId">> {
+  arm(input: Omit<ContinuityPolicyMaterializationInput, "watchedFilePath"> & { sessionId: string }): Pick<WatchdogJob, "jobId">[] {
     const watchedFilePath = materializesContinuityJobs(input)
       ? this.resolveWatchedFilePath(input)
       : null;

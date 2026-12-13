@@ -35,7 +35,7 @@ export class SqlitePiUsage implements PiUsage {
     if (!this.chargeColumns || entryIds.length === 0) return [];
     const charged = new Set((this.db.prepare(
       "SELECT entry_id FROM pi_usage_charges WHERE pi_session_id = ? AND status = 'charged'",
-    ).all(piSessionId) as Array<{ entry_id: string }>).map((row) => row.entry_id));
+    ).all(piSessionId) as { entry_id: string }[]).map((row) => row.entry_id));
     return entryIds.filter((id) => charged.has(id));
   }
 
@@ -126,7 +126,7 @@ export class SqlitePiUsage implements PiUsage {
     return { stored, duplicates: input.facts.length - stored };
   }
 
-  latestSessions(seatSession?: string): Array<{ seatSession: string; piSessionId: string }> {
+  latestSessions(seatSession?: string): { seatSession: string; piSessionId: string }[] {
     if (!this.holdsEntries()) return [];
     const rows = this.db.prepare(
       `WITH s AS (SELECT seat_session, pi_session_id, MIN(id) AS first_id FROM pi_usage_entries
@@ -134,7 +134,7 @@ export class SqlitePiUsage implements PiUsage {
        SELECT seat_session, pi_session_id FROM s
         WHERE first_id = (SELECT MAX(first_id) FROM s s2 WHERE s2.seat_session = s.seat_session)
         ORDER BY seat_session ASC`,
-    ).all(...(seatSession ? [seatSession] : [])) as Array<{ seat_session: string; pi_session_id: string }>;
+    ).all(...(seatSession ? [seatSession] : [])) as { seat_session: string; pi_session_id: string }[];
     return rows.map((r) => ({ seatSession: r.seat_session, piSessionId: r.pi_session_id }));
   }
 
@@ -143,11 +143,11 @@ export class SqlitePiUsage implements PiUsage {
       `SELECT id, seat_session, pi_session_id, entry_timestamp, kind, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
               cost_total, stop_reason, origin
          FROM pi_usage_entries WHERE seat_session = ? AND pi_session_id = ? ORDER BY entry_timestamp ASC, id ASC`,
-    ).all(seatSession, piSessionId) as Array<{
+    ).all(seatSession, piSessionId) as {
       id: number; seat_session: string; pi_session_id: string; entry_timestamp: string; kind: PiUsageFactKind; input_tokens: number;
       output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; cost_total: number | null; stop_reason: string | null;
       origin: PiUsageOrigin;
-    }>;
+    }[];
     return rows.map((r) => ({
       id: r.id, seatSession: r.seat_session, piSessionId: r.pi_session_id, entryTimestamp: storedTimeOf(r.entry_timestamp), kind: r.kind,
       inputTokens: r.input_tokens, outputTokens: r.output_tokens, cacheReadTokens: r.cache_read_tokens, cacheWriteTokens: r.cache_write_tokens,
@@ -166,9 +166,9 @@ export class SqlitePiUsage implements PiUsage {
          FROM pi_usage_entries e
          LEFT JOIN pi_usage_charges c ON c.pi_session_id = e.pi_session_id AND c.entry_id = e.entry_id
         WHERE e.seat_session = ? AND e.pi_session_id = ? AND e.origin = 'own' AND e.kind = 'assistant' AND e.provider = 'openrouter'`,
-    ).all(seatSession, piSessionId) as Array<{ kind: string; provider: string | null; api: string | null; response_id: string | null;
+    ).all(seatSession, piSessionId) as { kind: string; provider: string | null; api: string | null; response_id: string | null;
       cost_total: number | null; status: "charged" | "unavailable" | null; total_cost_usd: number | null; reason: string | null;
-      credential_source: string | null; workspace_id: string | null; is_byok: number | null; generation_id: string | null }>;
+      credential_source: string | null; workspace_id: string | null; is_byok: number | null; generation_id: string | null }[];
     return rows.map((r) => ({
       kind: r.kind, provider: r.provider, api: r.api, responseId: r.response_id, costTotal: r.cost_total, status: r.status,
       totalCostUsd: r.total_cost_usd, reason: r.reason, credentialSource: r.credential_source, workspaceId: r.workspace_id,

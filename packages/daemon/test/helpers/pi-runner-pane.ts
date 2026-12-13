@@ -29,7 +29,7 @@ export interface PanePi {
   /** The screen and `lines` of scrollback above it. */
   history(terminal: string, lines?: number): Promise<string[]>;
   /** The messages the fake Pi was given, in order: [command type, message]. */
-  received(): Array<[string, string]>;
+  received(): [string, string][];
   /** Press keys / type text without Enter (hc `terminal.keys`). */
   keys(terminal: string, keys: string[]): Promise<void>;
 }

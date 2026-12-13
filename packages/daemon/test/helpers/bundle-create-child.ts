@@ -11,7 +11,7 @@ import { bundleIo } from "./bundle-io.js";
 
 const tmpDir = process.argv[2]!;
 // The real route, mounted bare (no database): a refusal never reaches the parts of the handler that need one.
-const app = new Hono<{ Variables: Record<string, unknown> }>();
+const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
 app.use("*", async (c, next) => { c.set("bundleIo", bundleIo); await next(); });
 app.route("/api/bundles", bundleRoutes);
 const res = await app.request("/api/bundles/create", {

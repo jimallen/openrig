@@ -169,7 +169,7 @@ export interface ArbitratedSeatState {
   /** Monotonic arbitrated-state sequence (wait-after-seq consumes it). */
   seq: number;
   changedAt: string;
-  rungs: Array<{ rung: EvidenceRungId; sourceId: string; trust: RungTrust; lastEvidenceAt: string | null }>;
+  rungs: { rung: EvidenceRungId; sourceId: string; trust: RungTrust; lastEvidenceAt: string | null }[];
   /** The occupant swap is its OWN visible event, never an activity transition. */
   lastSwap: { generation: string; at: Instant } | null;
 }

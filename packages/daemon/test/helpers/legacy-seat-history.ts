@@ -29,7 +29,7 @@ export function rigHadSeat(db: Database.Database, rigId: RigId, seat: string): b
 }
 
 /** The unarchived rigs a seat name's rig part (after the last `@`) names. */
-export function liveRigsNamedBy(db: Database.Database, seat: string): Array<{ id: RigId; name: string }> {
+export function liveRigsNamedBy(db: Database.Database, seat: string): { id: RigId; name: string }[] {
   if (!seat.includes("@")) return [];
-  return db.prepare("SELECT id, name FROM rigs WHERE name = ? AND archived_at IS NULL").all(seat.slice(seat.lastIndexOf("@") + 1)) as Array<{ id: RigId; name: string }>;
+  return db.prepare("SELECT id, name FROM rigs WHERE name = ? AND archived_at IS NULL").all(seat.slice(seat.lastIndexOf("@") + 1)) as { id: RigId; name: string }[];
 }

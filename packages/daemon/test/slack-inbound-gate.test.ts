@@ -12,7 +12,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 // sender — or a registry that failed to load — is REFUSED (never a fabricated seat).
 
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
@@ -36,7 +36,7 @@ function makeRouter(resolveSender: (u: string) => { admitted: true; source: stri
       return Promise.resolve(mintQitemId("qitem-in-9"));
     },
   };
-  const dead = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clock);
   const router = new InboundRouter({ queue, seen: new SeenStore("/s.jsonl", fs, clock), deadLetter: dead, destination: "operator-agent@kernel", resolveSender, log: (m) => logs.push(m) });
   return { router, creates, logs, dead };
 }

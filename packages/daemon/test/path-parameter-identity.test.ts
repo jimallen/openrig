@@ -28,7 +28,7 @@ function fixture() {
   for (const name of ["dev.%", "dev.%20", "dev. ", "dev.%2F", "dev./", "dev.é", "dev.normal"]) {
     repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });
   }
-  const app = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; seatInventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: SqliteAppliedLaunchObservations; seatStatusService: SeatStatusService; queueRepo: { itemReads: SqliteQueueItems } } }>();
+  const app: Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; seatInventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: SqliteAppliedLaunchObservations; seatStatusService: SeatStatusService; queueRepo: { itemReads: SqliteQueueItems } } }> = new Hono();
   app.use("*", async (c, next) => { const eventLog = new SqliteRigEventLog(db); const inventory = inventoryOver(db); const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(db)); const launchObservations = new SqliteAppliedLaunchObservations(db); c.set("rigRepo", repo); c.set("eventBus", new EventBus(eventLog)); c.set("seatInventory", inventory); c.set("nativePermissions", nativePermissions); c.set("launchObservations", launchObservations); c.set("seatStatusService", new SeatStatusService({ rigRepo: repo, eventLog, inventory, nativePermissions, launchObservations })); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
   app.route("/seat", seatRoutes);
   app.route("/rigs/:rigId/nodes", nodesRoutes);

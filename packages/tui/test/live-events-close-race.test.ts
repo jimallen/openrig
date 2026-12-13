@@ -9,8 +9,8 @@ it("cancels an HTTP activity stream that finishes opening after subscription shu
   let respond!: () => void;
   let reportArrival!: () => void;
   let reportClose!: () => void;
-  const arrived = new Promise<void>((resolve) => { reportArrival = resolve; });
-  const closed = new Promise<void>((resolve) => { reportClose = resolve; });
+  const arrived: Promise<void> = new Promise((resolve) => { reportArrival = resolve; });
+  const closed: Promise<void> = new Promise((resolve) => { reportClose = resolve; });
   const server = http.createServer((_req, res) => {
     res.once("close", reportClose);
     respond = () => {

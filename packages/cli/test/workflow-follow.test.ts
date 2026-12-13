@@ -28,7 +28,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
  * file's.
  */
 
-function sseStream(events: Array<Record<string, unknown>>): ReadableStream<Uint8Array> {
+function sseStream(events: Record<string, unknown>[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -50,8 +50,8 @@ function droppedStream(): ReadableStream<Uint8Array> {
 }
 
 interface HarnessOpts {
-  traceResponses: Array<{ status: number; data: unknown }>;
-  streams: Array<ReadableStream<Uint8Array> | null>;
+  traceResponses: { status: number; data: unknown }[];
+  streams: (ReadableStream<Uint8Array> | null)[];
 }
 
 function makeHarness(opts: HarnessOpts) {

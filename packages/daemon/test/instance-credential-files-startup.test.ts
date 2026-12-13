@@ -46,7 +46,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     const { app, db } = await createDaemon({ dbPath });
     try {
       const read = (root: string, path: string) => app.request(`/api/files/read?root=${root}&path=${encodeURIComponent(path)}`);
-      const refused: Array<[string, string]> = [
+      const refused: [string, string][] = [
         ["home", "terminal-token"],
         ["home", "openrig.sqlite"],
         ["home", "codex-seats/impl@rig/auth.json"],

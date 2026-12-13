@@ -72,9 +72,9 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
 // The rows that pinned its delivery live on in events-route.test.ts, against /api/events.
 describe("workspaces-2ml: the activity relay GET /api/activity/events is retired", () => {
   it("is not served, and opens no subscription on the bus", async () => {
-    const subscribers = new Set<(e: unknown) => void>();
+    const subscribers: Set<(e: unknown) => void> = new Set();
     const bus = { subscribe: (cb: (e: unknown) => void) => { subscribers.add(cb); return () => { subscribers.delete(cb); }; } };
-    const app = new Hono<{ Variables: { eventBus: typeof bus } }>();
+    const app: Hono<{ Variables: { eventBus: typeof bus } }> = new Hono();
     app.use("*", async (c, next) => { c.set("eventBus", bus); await next(); });
     app.route("/api/activity", activityRoutes);
     const res = await app.request("/api/activity/events");

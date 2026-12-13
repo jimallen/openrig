@@ -95,7 +95,7 @@ refuses and lists them; name the rig instead.`);
       // selection = today exactly.
       opts.host = resolveEffectiveHost(opts.host);
       const deps = getDepsF();
-      const refuse = (fact: string, consequence: string, action: string, candidates?: Array<{ id: string; name: string; folder: string }>, refusalBody?: unknown) => {
+      const refuse = (fact: string, consequence: string, action: string, candidates?: { id: string; name: string; folder: string }[], refusalBody?: unknown) => {
         if (opts.json) {
           console.log(JSON.stringify({ error: { fact, consequence, action, ...(candidates ? { candidates } : {}) }, ...(refusalBody !== undefined ? { daemon_refusal: refusalBody } : {}) }));
         } else {
@@ -183,7 +183,7 @@ refuses and lists them; name the rig instead.`);
           refuse(`Could not tell which rig this folder belongs to: ${inferred.error}.`, "Nothing was torn down.", `Name the rig: ${setOff("rig down <rig>")} (list rigs with ${setOff("rig ps")})`, undefined, inferred.refusalBody);
           return;
         }
-        const listed = (rigs: Array<{ id: string; name: string; folder: string }>) =>
+        const listed = (rigs: { id: string; name: string; folder: string }[]) =>
           rigs.length === 0 ? "no rig records a project folder" : rigs.map((r) => `${r.name} (${r.id}) in ${r.folder}`).join("; ");
         if (inferred.kind === "none") {
           refuse(`No rig's project folder holds ${inferred.folder}.`, `Nothing was torn down. Rigs with a project folder: ${listed(inferred.known)}.`,

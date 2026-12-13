@@ -199,7 +199,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
   const SESSION = "verify-qa@eztrack";
   const SESSION_FILE = `${STATE_ROOT}/${SESSION}/sessions/s.jsonl`;
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
-    const dirs = new Set<string>();
+    const dirs: Set<string> = new Set();
     return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }

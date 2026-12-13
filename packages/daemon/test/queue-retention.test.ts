@@ -131,7 +131,7 @@ describe("queue-retention — pruneWatchdogHistory", () => {
     ins.run("a3", "jobA", "2026-01-03T00:00:00.000Z");
     const r = pruneWatchdogHistory(db, opts({ watchdogRetentionDays: 14, watchdogKeepPerJob: 2 }));
     expect(r.deletedRows).toBe(1); // only a1 (oldest, rank 3 > keep 2, older than 14d)
-    const remaining = (db.prepare("SELECT history_id FROM watchdog_history WHERE job_id='jobA' ORDER BY evaluated_at").all() as Array<{ history_id: string }>).map((x) => x.history_id);
+    const remaining = (db.prepare("SELECT history_id FROM watchdog_history WHERE job_id='jobA' ORDER BY evaluated_at").all() as { history_id: string }[]).map((x) => x.history_id);
     expect(remaining).toEqual(["a2", "a3"]);
   });
 
@@ -149,12 +149,12 @@ describe("queue-retention — pruneWatchdogHistory", () => {
       `SELECT wh.history_id AS id FROM watchdog_history wh
         WHERE wh.evaluated_at < ?
           AND (SELECT COUNT(*) FROM watchdog_history w2 WHERE w2.job_id = wh.job_id AND w2.evaluated_at > wh.evaluated_at) >= ?
-        ORDER BY wh.history_id`).all(cutoff, keep) as Array<{ id: string }>).map((r) => r.id);
+        ORDER BY wh.history_id`).all(cutoff, keep) as { id: string }[]).map((r) => r.id);
 
   function seedTies(db: Database.Database): void {
     const ins = insHist(db);
     // jobA: ties at the 2nd/3rd newest; jobB: all-equal timestamps; jobC: one row; jobD: fresh rows only.
-    const rows: Array<[string, string, string]> = [
+    const rows: [string, string, string][] = [
       ["a1", "jobA", "2026-01-01T00:00:00.000Z"], ["a2", "jobA", "2026-01-02T00:00:00.000Z"],
       ["a3", "jobA", "2026-01-02T00:00:00.000Z"], ["a4", "jobA", "2026-01-03T00:00:00.000Z"],
       ["a5", "jobA", "2026-01-04T00:00:00.000Z"], ["a6", "jobA", "2026-07-07T00:00:00.000Z"],
@@ -169,7 +169,7 @@ describe("queue-retention — pruneWatchdogHistory", () => {
     it(`deletes exactly the rows the correlated rule selects (keep ${keep}), in one batch and drained in batches of 2`, () => {
       const cutoff = "2026-06-08T00:00:00.000Z"; // NOW - 30 d
       const expected = (() => { const d = makeDb(); seedTies(d); return oracleStale(d, cutoff, keep); })();
-      const allIds = (d: Database.Database) => (d.prepare("SELECT history_id AS id FROM watchdog_history ORDER BY history_id").all() as Array<{ id: string }>).map((r) => r.id);
+      const allIds = (d: Database.Database) => (d.prepare("SELECT history_id AS id FROM watchdog_history ORDER BY history_id").all() as { id: string }[]).map((r) => r.id);
 
       const one = makeDb(); seedTies(one);
       const before = allIds(one);
@@ -255,7 +255,7 @@ describe("51-08 A2 — pruneUsageSamples", () => {
     const res = pruneUsageSamples(db, { nowIso: NOW });
     expect(res.deletedRows).toBe(1);
     expect(count(db)).toBe(2);
-    const seats = (db.prepare("SELECT seat_session AS s FROM usage_samples ORDER BY s").all() as Array<{ s: string }>).map((r) => r.s);
+    const seats = (db.prepare("SELECT seat_session AS s FROM usage_samples ORDER BY s").all() as { s: string }[]).map((r) => r.s);
     expect(seats).toEqual(["b@r", "c@r"]);
   });
 

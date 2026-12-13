@@ -294,7 +294,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
       instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo, ensureStuckExceptionItem: ensurer,
       reconcileStuckExceptions: () => runtime.reconcileStuckExceptions(),
     });
-    const exceptionRows = () => db.prepare("SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%'").all() as Array<{ qitem_id: string; tags: string }>;
+    const exceptionRows = () => db.prepare("SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%'").all() as { qitem_id: string; tags: string }[];
     return { sweep, lines, ensureLines, exceptionRows, queueRepo, packetId, addOverdueInstance, ensurer };
   }
   /** Rewrite the item the first sweep opened into the historical form: same tags, no recovery-for link. */
@@ -443,7 +443,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     log: (line: string) => lines.push(line),
   });
   const alerts = (states: string[]) => (db.prepare(`SELECT qitem_id, state FROM queue_items WHERE state IN (${states.map(() => "?").join(",")})
-    AND tags LIKE '%"wake-prompt-refusal"%'`).all(...states) as Array<{ qitem_id: string; state: string }>);
+    AND tags LIKE '%"wake-prompt-refusal"%'`).all(...states) as { qitem_id: string; state: string }[]);
   const OPEN = ["pending", "in-progress", "blocked"];
 
   it("control: an alert closed by hand with READABLE tags is not reopened for the same episode", async () => {

@@ -17,7 +17,7 @@ interface AuditBody {
   totalFindings: number;
   mirrorDriftError?: string;
   mirrorDriftSkipped?: string;
-  entries: Array<{ path: string; sourceKind: string; shadowed: boolean; bundledFrom: { plugin: string; version: string } | null; findings: unknown[] }>;
+  entries: { path: string; sourceKind: string; shadowed: boolean; bundledFrom: { plugin: string; version: string } | null; findings: unknown[] }[];
 }
 
 describe("GET /api/skills/audit on a clean-install fixture (#802)", () => {

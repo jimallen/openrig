@@ -11,7 +11,7 @@ import { createLibraryProfileSource } from "../src/adapters/library-profile-sour
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 
-type RoutesEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
+interface RoutesEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
 
 const ROOT = "/virtual/context-packs";
 const PACK_DIR = `${ROOT}/alpha`;
@@ -48,7 +48,7 @@ function appOver(shelf: ContextPackShelf): Hono<RoutesEnv> {
   // The profile route reads library atoms over the same shelf the library service holds; tree atoms through the node shelf.
   const library = new ContextPackLibraryService({ roots: [{ path: ROOT, sourceType: "user_file" }], shelf });
   library.scan();
-  const app = new Hono<RoutesEnv>();
+  const app: Hono<RoutesEnv> = new Hono();
   app.use("*", async (c, next) => {
     c.set("contextPackLibrary", library);
     c.set("libraryProfileSource", createLibraryProfileSource(shelf));
@@ -71,7 +71,7 @@ describe("context-pack routes read through the library's shelf", () => {
 
   it("pieces answers 200 with the shelf's member content", async () => {
     const response = await appOver(shelfHolding("SHELF_PIECE")).request("/api/context-packs/library/by-ref/pieces?ref=alpha");
-    const body = (await response.json()) as { pieces?: Array<{ path: string; content: string }>; missingFiles?: unknown[] };
+    const body = (await response.json()) as { pieces?: { path: string; content: string }[]; missingFiles?: unknown[] };
     expect(response.status).toBe(200);
     expect(body.pieces).toEqual([{ path: "a.md", role: "source", content: "SHELF_PIECE" }]);
     expect(body.missingFiles).toEqual([]);
@@ -94,7 +94,7 @@ describe("context-pack routes read through the library's shelf", () => {
   it("profile composes a library atom from the shelf", async () => {
     const manifest = `${MANIFEST}atoms:\n  - id: welcome\n    address: a.md\n    taxonomy: mission\n    situations: [fresh]\n    purpose: depth\n    order: 1\n    priority: core\n`;
     const response = await appOver(shelfHolding("SHELF_PROFILE_TEXT", manifest)).request("/api/context-packs/library/by-ref/profile?ref=alpha&situation=fresh&runtime=claude");
-    const body = await response.json() as { pieces?: Array<{ text: string }>; error?: string; message?: string };
+    const body = await response.json() as { pieces?: { text: string }[]; error?: string; message?: string };
     expect(response.status, JSON.stringify(body)).toBe(200);
     expect(body.pieces?.map((piece) => piece.text)).toEqual(["SHELF_PROFILE_TEXT"]);
   });
@@ -102,7 +102,7 @@ describe("context-pack routes read through the library's shelf", () => {
   it("control: a member the shelf does not hold is reported missing by pieces, not read from the host", async () => {
     const shelf: ContextPackShelf = { ...shelfHolding("x"), readFileText: () => { throw new Error("not on the shelf"); } };
     const response = await appOver(shelf).request("/api/context-packs/library/by-ref/pieces?ref=alpha");
-    const body = (await response.json()) as { pieces?: unknown[]; missingFiles?: Array<{ path: string }> };
+    const body = (await response.json()) as { pieces?: unknown[]; missingFiles?: { path: string }[] };
     expect(response.status).toBe(200);
     expect(body.pieces).toEqual([]);
     expect(body.missingFiles).toEqual([{ path: "a.md", role: "source" }]);

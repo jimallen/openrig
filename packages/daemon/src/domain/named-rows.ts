@@ -11,7 +11,7 @@ export function namedRows(ids: readonly string[], total: number = ids.length, li
 }
 
 const THROTTLE_MS = 10 * 60_000;
-const lastNamed = new Map<string, number>();
+const lastNamed: Map<string, number> = new Map();
 
 /** For tests only: forget what was logged. */
 export function resetNamedRowThrottle(): void {

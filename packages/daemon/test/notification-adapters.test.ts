@@ -4,7 +4,7 @@ import { WebhookNotificationAdapter } from "../src/adapters/notification-adapter
 
 describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
   it("POSTs to topic URL with title/click/tags headers + body", async () => {
-    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const calls: { url: string; init: RequestInit }[] = [];
     const fakeFetch: typeof fetch = (url, init) => {
       calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
       return Promise.resolve(new Response(null, { status: 200 }));
@@ -55,7 +55,7 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
   });
 
   it("sanitizes title (no newlines + max length 250)", async () => {
-    const calls: Array<Record<string, string>> = [];
+    const calls: Record<string, string>[] = [];
     const fakeFetch: typeof fetch = (_url, init) => {
       calls.push(init?.headers as Record<string, string>);
       return Promise.resolve(new Response(null, { status: 200 }));
@@ -74,7 +74,7 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
 
 describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
   it("POSTs JSON body to endpoint URL with stable schema", async () => {
-    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const calls: { url: string; init: RequestInit }[] = [];
     const fakeFetch: typeof fetch = (url, init) => {
       calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
       return Promise.resolve(new Response(null, { status: 200 }));
@@ -102,7 +102,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
   });
 
   it("includes extra headers when configured", async () => {
-    const calls: Array<Record<string, string>> = [];
+    const calls: Record<string, string>[] = [];
     const fakeFetch: typeof fetch = (_url, init) => {
       calls.push(init?.headers as Record<string, string>);
       return Promise.resolve(new Response(null, { status: 200 }));
@@ -153,7 +153,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
     });
 
     it("supports URLs with embedded credentials by stripping them from fetch URL and sending Authorization: Basic header", async () => {
-      const calls: Array<{ url: string; init: RequestInit }> = [];
+      const calls: { url: string; init: RequestInit }[] = [];
       const fakeFetch: typeof fetch = (url, init) => {
         calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
         return Promise.resolve(new Response(null, { status: 200 }));
@@ -181,7 +181,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
     });
 
     it("handles passwords with unescaped percent signs (like p%ss) without throwing URIError", async () => {
-      const calls: Array<{ url: string; init: RequestInit }> = [];
+      const calls: { url: string; init: RequestInit }[] = [];
       const fakeFetch: typeof fetch = (url, init) => {
         calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
         return Promise.resolve(new Response(null, { status: 200 }));

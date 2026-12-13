@@ -91,7 +91,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     const client = deps.clientFactory(getDaemonUrl(status));
 
     // Fetch summary, kernel readiness, and health sequentially so a refused lookup stops immediately.
-    const summaryRes = await client.get<Array<{ id: string; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null }>>("/api/rigs/summary");
+    const summaryRes = await client.get<{ id: string; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null }[]>("/api/rigs/summary");
     if (handleStatusGuidedRefusal(summaryRes)) return;
 
     const kernelRes = await client.get<{

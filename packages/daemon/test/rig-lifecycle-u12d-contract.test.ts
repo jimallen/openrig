@@ -174,7 +174,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     const callOrder: string[] = [];
     const commits: SessionDetachCommit[] = [];
     const notified: PersistedEvent[] = [];
-    const clearedTmuxOptions: Array<{ session: string; key: string; value: string }> = [];
+    const clearedTmuxOptions: { session: string; key: string; value: string }[] = [];
 
     const memoryLog = makeInMemoryEventLog();
     const eventBus = new EventBus(memoryLog.log);
@@ -251,8 +251,8 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }));
     let unblock!: () => void;
     let entered!: () => void;
-    const blocked = new Promise<void>((resolve) => { unblock = resolve; });
-    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const blocked: Promise<void> = new Promise((resolve) => { unblock = resolve; });
+    const started: Promise<void> = new Promise((resolve) => { entered = resolve; });
     let latest = "sess-1";
     let binding: string | null = "sess-1";
     let first = true;
@@ -287,8 +287,8 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }));
     let unblock!: () => void;
     let entered!: () => void;
-    const blocked = new Promise<void>((resolve) => { unblock = resolve; });
-    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const blocked: Promise<void> = new Promise((resolve) => { unblock = resolve; });
+    const started: Promise<void> = new Promise((resolve) => { entered = resolve; });
     let latest = "sess-1";
     const replacement = guard.lifecycle([baseClaimed.nodeId], async () => {
       entered();
@@ -598,7 +598,7 @@ describe("workspaces-pocg.9 (S28, U12d): createSqliteInPlaceRestartStore.persist
     const node = composedRigRepo.repository.addNode(rig.id, mintLogicalId("codex"), { runtime: "codex" });
     const eventBus = new EventBus(new SqliteRigEventLog(db));
 
-    const heard: Array<{ type: string; inTransaction: boolean }> = [];
+    const heard: { type: string; inTransaction: boolean }[] = [];
     eventBus.subscribe((ev) => { heard.push({ type: ev.type, inTransaction: db.inTransaction }); });
 
     const store = createSqliteInPlaceRestartStore(db);

@@ -66,7 +66,7 @@ function ProjectTreeRefreshHeader({ remoteReadonly }: { remoteReadonly: boolean 
   );
 }
 
-type GroupedMission = {
+interface GroupedMission {
   id: string;
   label: string;
   status: MissionStatus;
@@ -77,7 +77,7 @@ type GroupedMission = {
   // PROGRESS.md status fetcher knows where to read.
   fsRoot?: string;
   fsPath?: string;
-};
+}
 
 // VM-005 FR-1 (Q1 Option A, PIN Q1-P1): the PROGRESS.md live mission-status
 // override (LiveMissionStatusBadge / useMissionProgressStatus) is REMOVED —
@@ -136,7 +136,7 @@ export function ProjectTreeView(): JSX.Element {
 
   // Group slices by missionId first, then railItem for legacy flat roots.
   const slicesByMissionKey = useMemo(() => {
-    const buckets = new Map<string, ProjectSliceRow[]>();
+    const buckets: Map<string, ProjectSliceRow[]> = new Map();
     for (const s of sliceList) {
       const key = s.missionId ?? s.railItem ?? "unsorted";
       if (!buckets.has(key)) buckets.set(key, []);
@@ -150,7 +150,7 @@ export function ProjectTreeView(): JSX.Element {
   // Otherwise fall back to missionId/railItem grouping alone.
   const missions = useMemo<GroupedMission[]>(() => {
     if (!discovery.unavailable && discovery.missions.length > 0) {
-      const consumedKeys = new Set<string>();
+      const consumedKeys: Set<string> = new Set();
       const discovered: GroupedMission[] = discovery.missions.map((m: DiscoveredMission) => {
         const matchedSlices = slicesByMissionKey.get(m.name) ?? [];
         if (matchedSlices.length > 0) consumedKeys.add(m.name);

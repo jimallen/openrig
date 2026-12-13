@@ -166,7 +166,7 @@ export function validateRecord(raw: unknown): ValidationResult {
       );
     }
   }
-  const requiredSet = new Set<string>(REQUIRED_RECORD_FIELDS);
+  const requiredSet: Set<string> = new Set(REQUIRED_RECORD_FIELDS);
   for (const key of Object.keys(raw)) {
     if (!requiredSet.has(key)) {
       errors.push(

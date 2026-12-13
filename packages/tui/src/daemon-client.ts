@@ -58,7 +58,7 @@ async function eventRefusalBody(response: Response, timeoutMs: number): Promise<
       return JSON.parse(text) as unknown;
     } catch { return null; }
   };
-  const timeout = new Promise<null>(resolve => { timer = setTimeout(() => { cancel(); resolve(null); }, timeoutMs); });
+  const timeout: Promise<null> = new Promise(resolve => { timer = setTimeout(() => { cancel(); resolve(null); }, timeoutMs); });
   try { return await Promise.race([read(), timeout]); }
   finally { if (timer) clearTimeout(timer); }
 }
@@ -103,8 +103,8 @@ export interface RestoreFleetStatus {
   rollup: {
     counts: { fully_restored: number; partially_restored: number; failed: number; not_attempted: number };
     // workspaces-vvpq: rigName is the rig's name as the daemon built it; absent from an older daemon, so the id then stands in
-    sequence: Array<{ rigId: string; rigName?: string; outcome: string; reason?: string; remediation?: string }>;
-    attention_required: Array<{ rigId: string; rigName?: string; seat: string; need: string }>;
+    sequence: { rigId: string; rigName?: string; outcome: string; reason?: string; remediation?: string }[];
+    attention_required: { rigId: string; rigName?: string; seat: string; need: string }[];
   };
 }
 
@@ -112,8 +112,8 @@ export interface TerminalOpenResult {
   provider: string;
   ok: boolean;
   opened: string[];
-  absent: Array<{ seat: string; reason: string }>;
-  degraded: Array<{ seat: string; reason: string }>;
+  absent: { seat: string; reason: string }[];
+  degraded: { seat: string; reason: string }[];
   pages: number;
   error?: string;
   code?: string;
@@ -123,8 +123,8 @@ export interface TerminalOpenResult {
 export interface LaunchNodeResult {
   ok: boolean;
   code?: string;
-  launched?: Array<{ logicalId?: string }>;
-  alreadyRunning?: Array<{ logicalId?: string }>;
+  launched?: { logicalId?: string }[];
+  alreadyRunning?: { logicalId?: string }[];
   warnings?: string[];
 }
 
@@ -609,8 +609,8 @@ export class DaemonClient {
 
   // --- drive-structure writes (BR-8: EXISTING contracts only; the ONLY two) ---
   /** the web's TerminalLauncher contract: POST /api/terminal/open {view} */
-  async terminalViews(): Promise<{ saved: Array<{ id: string; name: string; members: Array<{ seat: string }> }>; rigs: string[] }> {
-    return await this.get("/api/terminal/views") as { saved: Array<{ id: string; name: string; members: Array<{ seat: string }> }>; rigs: string[] };
+  async terminalViews(): Promise<{ saved: { id: string; name: string; members: { seat: string }[] }[]; rigs: string[] }> {
+    return await this.get("/api/terminal/views") as { saved: { id: string; name: string; members: { seat: string }[] }[]; rigs: string[] };
   }
   /** The preview behind "Open terminals". That action opens through `rig terminal open --window`, which composes with
    *  Herdr's layout (without Herdr it stops: the tmux viewer is gone), so preview the same composition: its planId is the

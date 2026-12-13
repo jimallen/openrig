@@ -63,14 +63,14 @@ export interface RoleOrientation {
   reason?: string;
   recordedAt?: string;
   note?: string;
-  files: Array<{
+  files: {
     path: string;
     absolutePath: string;
     ownerRoot: string;
     resolvedPath: string;
     resolvedOwnerRoot: string;
     state: "present" | "missing" | "unknown";
-  }>;
+  }[];
 }
 
 /** Read the caller's explicit role bindings, not startup content or a guessed basename. */
@@ -89,8 +89,8 @@ export function deriveRole(
       || Array.isArray(entry) || ((entry as Record<string, unknown>)["orientation"] !== undefined && (entry as Record<string, unknown>)["orientation"] !== "role"))) {
       return unknown("malformed startup record");
     }
-    const marked = (entries as Array<Record<string, unknown>>).filter(entry => entry["orientation"] === "role");
-    const validMarked: Array<{ path: string; absolutePath: string; ownerRoot: string }> = [];
+    const marked = (entries as Record<string, unknown>[]).filter(entry => entry["orientation"] === "role");
+    const validMarked: { path: string; absolutePath: string; ownerRoot: string }[] = [];
     for (const entry of marked) {
       if (
         typeof entry["path"] !== "string" || !entry["path"].trim()
@@ -331,7 +331,7 @@ export function deriveCurrentWork(
   if (typed.length === 0) return refuse(NO_TYPED_IN_PROGRESS);
 
   // Resolve first, then count: different tag forms for one node must collapse to one node.
-  const byPath = new Map<string, Candidate>();
+  const byPath: Map<string, Candidate> = new Map();
   const failures: string[] = [];
   for (const { mission, slice, qitemId } of typed) {
     const resolved = resolveRow(missionsRoot, mission, slice, files);
@@ -398,9 +398,9 @@ export interface WorkCandidates {
   missionsRoot: string | null;
   candidates: WorkCandidate[];
   /** In-progress rows whose work the queue cannot name. */
-  unknown: Array<{ qitemId: QitemId | null; summary: string | null; reason: string }>;
-  next: Array<{ qitemId: QitemId | null; summary: string | null; missions: string[] }>;
-  held: Array<{ qitemId: QitemId | null; summary: string | null; blockedOn: string | null; continuation: string | null }>;
+  unknown: { qitemId: QitemId | null; summary: string | null; reason: string }[];
+  next: { qitemId: QitemId | null; summary: string | null; missions: string[] }[];
+  held: { qitemId: QitemId | null; summary: string | null; blockedOn: string | null; continuation: string | null }[];
   /** Mission directories on this host, bounded, so an agent can name one without guessing. */
   missionsOnHost: string[];
   missionsOnHostTruncated: boolean;
@@ -516,7 +516,7 @@ export function deriveWorkCandidates(
   const unknown: WorkCandidates["unknown"] = [];
   const next: WorkCandidates["next"] = [];
   const held: WorkCandidates["held"] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const add = (candidate: WorkCandidate) => {
     const key = `${candidate.kind}|${candidate.mission}|${candidate.slice ?? ""}|${candidate.workNodePath ?? ""}`;
     if (seen.has(key)) return;

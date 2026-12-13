@@ -57,7 +57,7 @@ const DialogContent: React.ForwardRefExoticComponent<DialogContentProps & React.
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 /** A plain layout section of a dialog (header or footer), carrying a React display name. */
-type DialogSection = {
+interface DialogSection {
   (props: React.HTMLAttributes<HTMLDivElement>): JSX.Element
   displayName: string
 }

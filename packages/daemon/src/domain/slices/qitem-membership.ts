@@ -31,8 +31,8 @@ export function inMissionView(scope: QitemScopeTags, missionId: string): boolean
  *  queue-tab's qitemIds) may carry the gated legacy substring fallback.
  *  Never promote a display-tier match into a signal. */
 export function parseScopeTags(rawTags: string | null | undefined): QitemScopeTags {
-  const slices = new Set<string>();
-  const missions = new Set<string>();
+  const slices: Set<string> = new Set();
+  const missions: Set<string> = new Set();
   if (rawTags == null) return { slices, missions };
 
   let parsed: unknown;

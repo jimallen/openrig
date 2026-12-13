@@ -127,7 +127,7 @@ function selectPack(checkout: string, pack: string, target: string, libraryRoot:
   const staging = join(history, `staging-${randomUUID()}`);
   mkdirSync(staging, { recursive: true });
   // Copy only the declared reader inputs, never .git or unrelated private data.
-  const manifest = parseYaml(readFileSync(join(source, "manifest.yaml"), "utf8")) as { files: Array<{ path: string }> };
+  const manifest = parseYaml(readFileSync(join(source, "manifest.yaml"), "utf8")) as { files: { path: string }[] };
   for (const file of ["manifest.yaml", ...manifest.files.map((f) => f.path)]) {
     const from = join(source, file);
     git(checkout, ["ls-files", "--error-unmatch", "--", relative(checkout, from)]);
@@ -175,7 +175,7 @@ export interface ContextCheckoutState {
 }
 /** A checkout that could not be read, and why: the path and the reason, with every field of the read state absent. */
 export type ContextCheckoutUnavailable =
-  { path: string; unavailable: string } & { [Field in Exclude<keyof ContextCheckoutState, "path" | "unavailable">]?: undefined };
+  { path: string; unavailable: string } & Partial<Record<Exclude<keyof ContextCheckoutState, "path" | "unavailable">, undefined>>;
 interface GitContextInspectionCommon { served: ServedContextSelection; remoteAvailability: string; consumption: string }
 /** `rig context inspect` for a git-sourced selection. Both availability fields stay UNVERIFIED by design. */
 export type GitContextInspection =

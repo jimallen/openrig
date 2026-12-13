@@ -5,7 +5,7 @@ import type { NodeId } from "../node-id.js";
 
 export interface SnapshotRestoreTopology {
   intendedNodes: SnapshotData["nodes"];
-  intendedRoster: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
+  intendedRoster: { nodeId: NodeId; logicalId: LogicalId }[];
   excludedNodes: RestoreExcludedNode[];
   invalidRosterIds: NodeId[];
 }

@@ -20,7 +20,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-type Seg = { from: string; to: string; loop: { since: string } | null; observed: boolean };
+interface Seg { from: string; to: string; loop: { since: string } | null; observed: boolean }
 // [seat, segments] — from drive.out (real tracker, real event order); relaunch gaps are unobserved (pending sidecar) for 60 s.
 const T = (s: string) => `2026-11-10T${s}.000Z`;
 const timeline: Record<string, Seg[]> = {
@@ -73,11 +73,11 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
       const observed = unobservedGaps ? seg.observed : true;
       return { observed, loop: seg.loop && observed ? { count: 3, total: 3, since: seg.from, lastAt: seg.from, lastError: "terminated" } : null, ...(observed ? { launchId } : {}) };
     };
-    const at: Array<{ t: string; id: string }> = [];
+    const at: { t: string; id: string }[] = [];
     const n = new SeatModelErrorLoopNotifier({ topology: new SqliteRigTopologyFacts(db), queue: { create: async (i) => { const r = await queue.create(i); at.push({ t: new Date(now).toISOString().slice(11, 19), id: r.qitemId }); return r; } },
       inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
     for (; now < Date.parse(T("10:00:00")); now += 30_000) await n.tick();
-    const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as Array<{ qitem_id: string; tags: string; body: string }>;
+    const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as { qitem_id: string; tags: string; body: string }[];
     const byId = new Map(rows.map((r) => [r.qitem_id, r]));
     expect(rows.length).toBe(new Set(at.map((a) => a.id)).size);
     return at.map((a) => { const r = byId.get(a.id)!; return `${a.t} ${r.tags.includes("state:recovered") ? "recovered" : "looping  "} ${r.body.split(" ")[0]}`; });

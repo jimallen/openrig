@@ -72,11 +72,11 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   return { app, rig, db };
 }
 
-type NodeRow = {
+interface NodeRow {
   canonicalSessionName?: string;
   agentActivity?: { state: string; reason: string; evidence: string | null };
   activityState?: { activity: string; display: string } | null;
-};
+}
 
 describe("OF-34 routes: a Stop-hook seat with a background shell", () => {
   it("GET /nodes: agentActivity AND the arbitrated activityState (rig ps / down / TUI) both read working", async () => {
@@ -102,7 +102,7 @@ describe("OF-34 routes: a Stop-hook seat with a background shell", () => {
     const { app, rig, db } = await seatWithStopHook(pane("⏵⏵ bypass permissions on · 1 shell"));
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     expect(res.status).toBe(200);
-    const graph = (await res.json()) as { nodes: Array<{ data?: { logicalId?: string; agentActivity?: { state: string; reason: string } | null } }> };
+    const graph = (await res.json()) as { nodes: { data?: { logicalId?: string; agentActivity?: { state: string; reason: string } | null } }[] };
     const seat = graph.nodes.find((n) => n.data?.logicalId === "dev.impl");
     expect(seat?.data?.agentActivity).toMatchObject({ state: "running", reason: "background_job" });
     db.close();

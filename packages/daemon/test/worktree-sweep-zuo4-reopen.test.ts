@@ -149,7 +149,7 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
   });
 
   it("F1 serialization recovery: on one shared darwinLsofCwds instance, a second call still runs and succeeds after (1) io.run rejection and (2) failed/timed-out ({ ok: false }) probe", async () => {
-    const script: Array<() => Promise<CommandRun>> = [];
+    const script: (() => Promise<CommandRun>)[] = [];
     const pushSuccessProbe = (): void => {
       script.push(
         () => Promise.resolve(ok("  400\n")),

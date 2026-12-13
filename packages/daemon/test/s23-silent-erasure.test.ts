@@ -85,7 +85,7 @@ describe("OPR.0.5.6.23 member (a) — codec round-trip preserves every optional 
     for (const input of arms) {
       const { yaml, member } = roundTripMember({ id: "impl", sessionSource: input });
       expect(member.sessionSource, `arm ${input.mode}`).toEqual(input);
-      const parsed = RigSpecCodec.parse(yaml) as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+      const parsed = RigSpecCodec.parse(yaml) as { pods: { members: Record<string, unknown>[] }[] };
       const rawRef = (parsed.pods[0]!.members[0]!["session_source"] as { ref: Record<string, unknown> }).ref;
       expect(Object.keys(rawRef).sort(), `arm ${input.mode}: no ref key may silently vanish`)
         .toEqual(Object.keys(input.ref).sort());
@@ -188,7 +188,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
       ok: true as const,
       result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: mintNodeId("n2"), status: "launched" as const, sessionName: mintSessionName("forked@dst") }, edges: [] },
     })));
-    const app = new Hono<{ Variables: { podInstantiator: PodRigInstantiator } }>();
+    const app: Hono<{ Variables: { podInstantiator: PodRigInstantiator } }> = new Hono();
     const podInstantiator = stubOf<PodRigInstantiator>({ addMemberToPod: addMember });
     app.use("*", async (c, next) => {
       c.set("podInstantiator", podInstantiator);

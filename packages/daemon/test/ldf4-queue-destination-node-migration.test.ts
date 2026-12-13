@@ -45,7 +45,7 @@ function readRow(db: ReturnType<typeof createDb>, qitemId: string): Record<strin
   return row;
 }
 
-const openDbs: Array<ReturnType<typeof createDb>> = [];
+const openDbs: ReturnType<typeof createDb>[] = [];
 function trackDb(path?: string): ReturnType<typeof createDb> {
   const db = createDb(path);
   openDbs.push(db);

@@ -40,7 +40,7 @@ function refuse(): never { throw new Error("hc stand-in: no exec"); }
 class HcHostStandIn extends TmuxAdapter {
   private readonly setResult: TmuxResult;
   override readonly hostKind = "hc" as const;
-  readonly options: Array<{ session: string; key: string; value: string }> = [];
+  readonly options: { session: string; key: string; value: string }[] = [];
   readonly kills: string[] = [];
   constructor(setResult: TmuxResult = { ok: true }) {
     super(() => Promise.resolve(refuse()), undefined, () => Promise.resolve(refuse()));

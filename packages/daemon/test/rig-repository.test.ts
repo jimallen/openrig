@@ -233,7 +233,7 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
   function seedSnapshot(
     rigId: string,
     snapshotId: string,
-    sessions: Array<{ nodeId: string; resumeToken: string | null }>,
+    sessions: { nodeId: string; resumeToken: string | null }[],
     createdAt?: string,
   ): void {
     const data = {

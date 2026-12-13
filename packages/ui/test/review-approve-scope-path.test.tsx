@@ -39,7 +39,7 @@ import { sliceScopePath } from "../src/components/review/review-actions.js";
 const MISSION = "flagship-mixed-state-78286a69";
 const SLICE = "fg1-06-review-not-green";
 
-let posted: Array<{ url: string; body: Record<string, unknown> | null }> = [];
+let posted: { url: string; body: Record<string, unknown> | null }[] = [];
 beforeEach(() => {
   posted = [];
   globalThis.fetch = asFetch(vi.fn((url: RequestInfo | URL, init?: RequestInit) => {

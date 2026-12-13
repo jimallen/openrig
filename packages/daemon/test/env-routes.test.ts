@@ -7,7 +7,7 @@ function createApp(deps: {
   captureReceipt?: (rigId: string) => unknown;
   teardown?: (rigId: string, opts?: unknown) => unknown;
 }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("rigRepo", { getServicesRecord: deps.getServicesRecord });
     const orchestrator = (deps.captureReceipt || deps.teardown)
@@ -73,11 +73,11 @@ describe("env routes", () => {
 
     const surfaces = body["surfaces"] as Record<string, unknown>;
     expect(surfaces).toBeDefined();
-    const urls = surfaces["urls"] as Array<{ name: string; url: string }>;
+    const urls = surfaces["urls"] as { name: string; url: string }[];
     expect(urls).toHaveLength(2);
     expect(urls[0]!.name).toBe("Vault UI");
     expect(urls[0]!.url).toBe("http://127.0.0.1:8200/ui");
-    const commands = surfaces["commands"] as Array<{ name: string; command: string }>;
+    const commands = surfaces["commands"] as { name: string; command: string }[];
     expect(commands).toHaveLength(1);
     expect(commands[0]!.name).toBe("Vault status");
   });

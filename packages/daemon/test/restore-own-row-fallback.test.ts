@@ -36,7 +36,7 @@ const SEAT = "dev.impl";
 
 // The 15 JSON-but-wrong-shape rows of the N-C4 agreement table, plus the not-JSON rows (N-C3) and the two runtime rows
 // (OF-39). `[column, value]`.
-const SHAPES: Array<[string, string, string]> = [
+const SHAPES: [string, string, string][] = [
   ["files is not a list", "resolved_files_json", "{}"],
   ["files is a string", "resolved_files_json", '"str"'],
   ["files is null", "resolved_files_json", "null"],
@@ -53,13 +53,13 @@ const SHAPES: Array<[string, string, string]> = [
   ["actions has a number member", "startup_actions_json", "[1]"],
   ["actions has an empty-object member", "startup_actions_json", "[{}]"],
 ];
-const NOT_JSON: Array<[string, string, string]> = [
+const NOT_JSON: [string, string, string][] = [
   ["files is not JSON", "resolved_files_json", "{not json"],
   ["projection is not JSON", "projection_entries_json", "not json"],
   ["actions is not JSON", "startup_actions_json", "["],
   ["files is the empty string", "resolved_files_json", ""],
 ];
-const RUNTIME: Array<[string, string, string]> = [
+const RUNTIME: [string, string, string][] = [
   ["runtime names another runtime", "runtime", "codex"],
   ["runtime is blank", "runtime", ""],
 ];
@@ -76,7 +76,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   }
   const copyOf = (snapshotId: string) => {
     const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data) as SnapshotContextBlob;
-    return Object.values(data.nodeStartupContext ?? {})[0] as { resolvedStartupFiles: Array<{ absolutePath: string }> };
+    return Object.values(data.nodeStartupContext ?? {})[0] as { resolvedStartupFiles: { absolutePath: string }[] };
   };
   /** What `rig down` writes for the rig as it is now (the teardown's own capture), without tmux in the way. */
   const downCapture = (rigId: string) => h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-pre-down").id;
@@ -350,7 +350,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
 
       const s2 = await h.down(seat.rigId);
       setCol(seat.nodeId, col, value);
-      for (const row of h.db.prepare("SELECT id FROM snapshots").all() as Array<{ id: string }>) {
+      for (const row of h.db.prepare("SELECT id FROM snapshots").all() as { id: string }[]) {
         const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(row.id) as { data: string }).data) as SnapshotContextBlob;
         for (const key of Object.keys(data.nodeStartupContext ?? {})) if (data.nodeStartupContext?.[key]) data.nodeStartupContext[key].resolvedStartupFiles = {};
         h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), row.id);
@@ -393,7 +393,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const s2 = await h.down(seat.rigId);
     const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s2) as { data: string }).data) as SnapshotContextBlob;
     for (const key of Object.keys(data.nodeStartupContext ?? {})) {
-      const files = data.nodeStartupContext![key]!.resolvedStartupFiles as Array<Record<string, unknown>>;
+      const files = data.nodeStartupContext![key]!.resolvedStartupFiles as Record<string, unknown>[];
       data.nodeStartupContext![key]!.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
     }
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s2);
@@ -439,7 +439,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       setCol(seat.nodeId, col, value);
       breakOnlyCopy(s1);
       breakOnlyCopy(s2);
-      for (const pre of h.db.prepare("SELECT id FROM snapshots WHERE kind = 'pre_restore'").all() as Array<{ id: string }>) breakOnlyCopy(pre.id);
+      for (const pre of h.db.prepare("SELECT id FROM snapshots WHERE kind = 'pre_restore'").all() as { id: string }[]) breakOnlyCopy(pre.id);
       const refused = await launchSeat(seat.rigId);
       const refusedNode = refused.ok ? refused.launched![0]! : null;
       expect(refusedNode?.status, JSON.stringify(refused)).toBe("failed");

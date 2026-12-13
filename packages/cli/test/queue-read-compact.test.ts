@@ -58,7 +58,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
       const data = row({ state: "blocked", blockedOn: "external:ci", closureReason: null }, { blocker: { ref: "external:ci", owner: null, state: null } });
       const out = JSON.parse(await run(["show", ID, "--json"], showRoute(data))) as {
         waiting: { blocker: unknown };
-        readView: { complete: boolean; omittedFields: Array<{ path: string; items: number }> };
+        readView: { complete: boolean; omittedFields: { path: string; items: number }[] };
       };
       for (const key of ["qitemId", "state", "destinationSession", "sourceSession", "summary", "priority", "tags", "tsCreated", "tsUpdated",
         "pickup", "waiting", "body", "bodyBytes", "bodyTruncated", "readView", "blockedOn"]) expect(out, key).toHaveProperty(key);

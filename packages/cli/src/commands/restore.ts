@@ -46,7 +46,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         // Pre-restore-started error path keeps the original payload shape.
         rigResult?: string;
         blockers?: RestoreBlocker[];
-        nodes?: Array<{
+        nodes?: {
           nodeId: string;
           logicalId: string;
           status: string;
@@ -60,7 +60,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
             notes: string[];
           } | null;
           cwd?: string | null;
-        }>;
+        }[];
         attachCommand?: string;
         warnings?: string[];
       }>(
@@ -149,7 +149,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         currentIntendedSetVerdict?: string;
         intendedRoster?: unknown[];
         excludedNodes?: unknown[];
-        unresolvedIntendedSeats?: Array<{ logicalId: string; status: string }>;
+        unresolvedIntendedSeats?: { logicalId: string; status: string }[];
       }>(`/api/rigs/${encodeURIComponent(opts.rig)}/restore/status/${encodeURIComponent(attemptId)}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
@@ -217,14 +217,14 @@ function printBlockers(blockers: RestoreBlocker[]): void {
 }
 
 function printRecoveryGuidance(
-  nodes: Array<{
+  nodes: {
     logicalId: string;
     status: string;
     canonicalSessionName?: string | null;
     tmuxAttachCommand?: string | null;
     recoveryGuidance?: { summary: string; commands: string[]; notes: string[] } | null;
     cwd?: string | null;
-  }>,
+  }[],
 ): void {
   const actionable = nodes.filter((node) =>
     (node.status === "fresh" || node.status === "failed") && node.recoveryGuidance

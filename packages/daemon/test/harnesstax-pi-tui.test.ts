@@ -117,7 +117,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
   it("AST pane-writes census: every console/stream write in pi-tui-runner.ts passes through sanitizeForPane", () => {
     const source = fs.readFileSync(TUI_RUNNER_SRC, "utf8");
     const sf = ts.createSourceFile("pi-tui-runner.ts", source, ts.ScriptTarget.Latest, true);
-    const writes: Array<{ line: number; callee: string; unsanitized: string[] }> = [];
+    const writes: { line: number; callee: string; unsanitized: string[] }[] = [];
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
         const callee = node.expression.getText(sf);
@@ -151,7 +151,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     process.env["OPENRIG_PI_SEAT_ROOT"] = tmp;
 
     try {
-      const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
+      const handlers: Map<string, (event: unknown, ctx: unknown) => unknown> = new Map();
       const fakePi = { on: (name: string, fn: (event: unknown, ctx: unknown) => unknown) => handlers.set(name, fn) };
       const mod = await import(pathToFileURL(BRIDGE_PATH).href) as { default: (pi: typeof fakePi) => void };
       mod.default(fakePi);
@@ -313,13 +313,13 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       }),
     ].join("\n") + "\n", "utf8");
 
-    const postedPayloads: Array<Record<string, unknown>> = [];
+    const postedPayloads: Record<string, unknown>[] = [];
     const fakeFetch: typeof fetch = (_url, init) => {
       const bodyText = typeof init?.body === "string" ? init.body : "{}";
       postedPayloads.push(JSON.parse(bodyText) as Record<string, unknown>);
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
     };
-    const postedIds = new Set<string>();
+    const postedIds: Set<string> = new Set();
     const first = await syncPiTuiUsageFacts({
       sessionFile,
       sessionName: "arch@openrig",
@@ -379,8 +379,8 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       "{broken-json-line",
     ].join("\n") + "\n", "utf8");
 
-    const payloads: Array<Record<string, unknown>> = [];
-    const chargeCalls: Array<{ piSessionId: string; count: number; charged: ReadonlySet<string> }> = [];
+    const payloads: Record<string, unknown>[] = [];
+    const chargeCalls: { piSessionId: string; count: number; charged: ReadonlySet<string> }[] = [];
     const okFetch: typeof fetch = (_url, init) => {
       payloads.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
       return Promise.resolve(new Response(JSON.stringify({ ok: true, charged: [] }), { status: 200 }));
@@ -475,7 +475,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       JSON.stringify({ type: "session", version: 3, id: "pi-m", timestamp: "2026-12-04T10:00:00.000Z" }),
       "{not-json",
     ].join("\n") + "\n", "utf8");
-    const mPayloads: Array<Record<string, unknown>> = [];
+    const mPayloads: Record<string, unknown>[] = [];
     const mState = createPiTuiUsageSyncState();
     await syncPiTuiUsageFacts({
       sessionFile: malformedOnlyFile,
@@ -587,7 +587,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     process.env["OPENRIG_PI_SIDECAR_PATH"] = sidecarPath;
     process.env["OPENRIG_PI_SEAT_ROOT"] = tmp;
     try {
-      const handlers = new Map<string, (ev: unknown, ctx?: unknown) => unknown>();
+      const handlers: Map<string, (ev: unknown, ctx?: unknown) => unknown> = new Map();
       const mod = await import(pathToFileURL(BRIDGE_PATH).href) as {
         default: (pi: { on: (name: string, fn: (ev: unknown, ctx?: unknown) => unknown) => void }) => void;
       };
@@ -857,7 +857,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
         resolveOccupantGeneration: (id) => (id === nId ? liveGen : null),
         isRegisteredOccupantGeneration: (id, gen) => id === nId && [priorGen, liveGen].includes(gen),
       });
-      const app = new Hono<{ Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string } }>();
+      const app: Hono<{ Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string } }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("agentActivityStore", store);
         c.set("activityHookToken", "tok-1609");
@@ -899,7 +899,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       process.env["OPENRIG_PI_LAUNCH_ID"] = "launch-1609";
       process.env["OPENRIG_PI_SEAT_ROOT"] = tmp;
 
-      const handlers = new Map<string, Array<(ev: Record<string, unknown>, ctx: Record<string, unknown>) => unknown>>();
+      const handlers: Map<string, ((ev: Record<string, unknown>, ctx: Record<string, unknown>) => unknown)[]> = new Map();
       const fakePi = {
         on(name: string, fn: (ev: Record<string, unknown>, ctx: Record<string, unknown>) => unknown) {
           const list = handlers.get(name) ?? [];
@@ -924,7 +924,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
           for (const fn of handlers.get(name) ?? []) fn(ev, ctx);
         };
         const syncState = createPiTuiActivitySyncState();
-        const postedPayloads: Array<Record<string, unknown>> = [];
+        const postedPayloads: Record<string, unknown>[] = [];
         const drain = () => syncPiTuiActivityLog({
           activityLogPath,
           launchId: "launch-1609",
@@ -1058,7 +1058,7 @@ const { pathToFileURL } = require("node:url");
       { mode: 0o700 },
     );
 
-    const received: Array<Record<string, unknown>> = [];
+    const received: Record<string, unknown>[] = [];
     const server = http.createServer((req, res) => {
       if (req.method === "POST" && req.url === "/api/activity/hooks") {
         let body = "";
@@ -1137,8 +1137,8 @@ const { pathToFileURL } = require("node:url");
     dirs.push(root);
     let closedCount = 0;
     let unrefCount = 0;
-    const listeners: Array<(eventType: string, filename: string | Buffer | null) => void> = [];
-    const posted: Array<Record<string, unknown>> = [];
+    const listeners: ((eventType: string, filename: string | Buffer | null) => void)[] = [];
+    const posted: Record<string, unknown>[] = [];
     const relay = startPiTuiActivityRelay({
       seatRoot: root,
       launchId: "launch-watch-1",
@@ -1183,7 +1183,7 @@ const { pathToFileURL } = require("node:url");
     dirs.push(tmp);
     const logPath = piTuiActivityLogPath(tmp);
     const syncState = createPiTuiActivitySyncState();
-    const posted: Array<Record<string, unknown>> = [];
+    const posted: Record<string, unknown>[] = [];
     const drain = () => syncPiTuiActivityLog({
       activityLogPath: logPath,
       launchId: "launch-oversized",
@@ -1267,7 +1267,7 @@ const { pathToFileURL } = require("node:url");
     expect(fs.lstatSync(logPath).size).toBeGreaterThan(Buffer.byteLength(shortValidLine));
 
     const syncState = createPiTuiActivitySyncState();
-    const posted: Array<Record<string, unknown>> = [];
+    const posted: Record<string, unknown>[] = [];
     const count = await syncPiTuiActivityLog({
       activityLogPath: logPath,
       launchId: "s",
@@ -1357,7 +1357,7 @@ const { pathToFileURL } = require("node:url");
         resolveOccupantGeneration: (id) => (id === nId ? liveGen : null),
         isRegisteredOccupantGeneration: (id, gen) => id === nId && [priorGen, liveGen].includes(gen),
       });
-      const app = new Hono<{ Variables: { agentActivityStore: AgentActivityStore } }>();
+      const app: Hono<{ Variables: { agentActivityStore: AgentActivityStore } }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("agentActivityStore", store);
         await next();

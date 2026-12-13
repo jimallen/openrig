@@ -22,7 +22,7 @@ describe("bounded event-stream refusal body", () => {
     const report = vi.fn();
     const cancel = vi.fn();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stream = new ReadableStream<Uint8Array>({ start(controller) {
+    const stream: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) {
       timer = setTimeout(() => { controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "denied", what_to_do: hint }))); controller.close(); }, 120);
     }, cancel() { if (timer) clearTimeout(timer); cancel(); } });
     const response = new Response(stream, { status: 503, headers: { "content-type": "application/json" } });
@@ -91,7 +91,7 @@ describe("bounded event-stream refusal body", () => {
   it("cancels an oversized JSON refusal without claiming a refusal", async () => {
     const report = vi.fn();
     const cancel = vi.fn();
-    const stream = new ReadableStream<Uint8Array>({ start(controller) {
+    const stream: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) {
       controller.enqueue(new TextEncoder().encode(JSON.stringify({ error: "denied", what_to_do: "x".repeat(65_536) })));
     }, cancel });
     const response = new Response(stream, { status: 503, headers: { "content-type": "application/json" } });

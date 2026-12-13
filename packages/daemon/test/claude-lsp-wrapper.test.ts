@@ -69,7 +69,7 @@ function createMarketplaceFixture(opts?: {
   enabledPlugins?: Record<string, boolean>;
   corruptSettings?: boolean;
   corruptMarketplace?: boolean;
-  extraPlugins?: Array<Record<string, unknown>>;
+  extraPlugins?: Record<string, unknown>[];
 }): Fixture {
   const root = makeTempDir();
   const repoDir = nodePath.join(root, "repo");
@@ -260,7 +260,7 @@ function makeTmuxRecorder() {
 }
 
 function makeManagedLaunchStub(seatConfigDir: string | null = null) {
-  const recordedArgvs: Array<readonly string[]> = [];
+  const recordedArgvs: (readonly string[])[] = [];
   const managed = stubOf<ClaudeManagedLaunch>({
     seatConfigDir: () => seatConfigDir,
     knownSeatHomes: () => (seatConfigDir ? [seatConfigDir] : []),
@@ -378,7 +378,7 @@ describe("workspaces-pszz: pure domain model (claude-lsp-wrapper)", () => {
   });
 
   it("buildClaudeLspWrapperPlan disambiguates colliding server names and sets workspaceFolder=<runDir>", () => {
-    const resolvedServersByPlugin = new Map<string, Record<string, ClaudeLspServerConfig>>([
+    const resolvedServersByPlugin: Map<string, Record<string, ClaudeLspServerConfig>> = new Map([
       ["a-lsp@mkt1", { shared: { command: "cmd-a1", extensionToLanguage: { ".a": "a" }, workspaceFolder: "/old" } }],
       ["a-lsp@mkt2", { shared: { command: "cmd-a2", extensionToLanguage: { ".a2": "a2" } } }],
       ["b-lsp@mkt1", { shared: { command: "cmd-b1", extensionToLanguage: { ".b": "b" } } }],
@@ -1036,7 +1036,7 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
     // Base (marketplace entry has no workspaceFolder -> server starts in seatCwd)
     const mkt = JSON.parse(
       fs.readFileSync(nodePath.join(fx.marketplaceDir, ".claude-plugin", "marketplace.json"), "utf-8"),
-    ) as { plugins: Array<{ name: string; lspServers?: Record<string, { command: string; args?: string[]; workspaceFolder?: string }> }> };
+    ) as { plugins: { name: string; lspServers?: Record<string, { command: string; args?: string[]; workspaceFolder?: string }> }[] };
     const baseServer = mkt.plugins.find((p) => p.name === "swift-lsp")!.lspServers!["sourcekit-lsp"]!;
     const baseObserved = runFakeLspInitialize(baseServer, fx.seatCwd);
     expect(baseObserved.cwd).toBe(fx.seatCwd);

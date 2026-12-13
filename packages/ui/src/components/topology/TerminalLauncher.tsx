@@ -184,7 +184,7 @@ export function buildLauncherViews(input: {
   });
 
   // By pod — group the rig's agents by pod namespace.
-  const pods = new Map<string, NodeInventoryEntry[]>();
+  const pods: Map<string, NodeInventoryEntry[]> = new Map();
   for (const n of agents) {
     const ns = n.podNamespace;
     if (!ns) continue;

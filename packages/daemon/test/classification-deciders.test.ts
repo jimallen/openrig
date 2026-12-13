@@ -20,7 +20,7 @@ function persisted(event: RigEvent, seq: number): PersistedEvent {
 }
 
 class FakeLeases implements ClassifierLeases {
-  readonly rows = new Map<string, ClassifierLease>();
+  readonly rows: Map<string, ClassifierLease> = new Map();
   readonly events: RigEvent[] = [];
   findActive(): ClassifierLease | null { return [...this.rows.values()].find((l) => l.state === "active") ?? null; }
   findById(id: string): ClassifierLease | null { return this.rows.get(id) ?? null; }
@@ -58,9 +58,9 @@ const key = (i: AttemptIdentity): string => [i.streamItemId, i.classifierVersion
 
 class FakeAttempts implements ClassificationAttempts {
   private readonly leases: FakeLeases;
-  readonly rows = new Map<string, ClassificationAttempt>();
-  readonly streamItems = new Set<string>(["item-1"]);
-  readonly classified = new Map<string, string>();
+  readonly rows: Map<string, ClassificationAttempt> = new Map();
+  readonly streamItems: Set<string> = new Set(["item-1"]);
+  readonly classified: Map<string, string> = new Map();
   writes = 0;
   decides = 0;
   lastQuery: EligibleQuery | null = null;
@@ -113,9 +113,9 @@ class FakeAttempts implements ClassificationAttempts {
 class FakeClassifications implements ProjectClassifications {
   private readonly leases: FakeLeases;
   private readonly attempts: FakeAttempts;
-  readonly rows = new Map<string, ProjectClassification>();
-  readonly streamItems = new Set<string>(["item-1", "item-2"]);
-  settled: Array<{ attemptId: string; at: string }> = [];
+  readonly rows: Map<string, ProjectClassification> = new Map();
+  readonly streamItems: Set<string> = new Set(["item-1", "item-2"]);
+  settled: { attemptId: string; at: string }[] = [];
   seq = 0;
   constructor(leases: FakeLeases, attempts: FakeAttempts) {
     this.leases = leases;
@@ -322,7 +322,7 @@ describe("ClassificationAttemptLedger decides over the facts its store reads", (
   it("fail schedules a doubling backoff capped at the maximum, and exhausts at the budget", () => {
     const w = world({ retryBudget: 4 });
     const lease = w.manager.acquire("c@rig");
-    const retries: Array<{ status: string; retryAfter: string | null }> = [];
+    const retries: { status: string; retryAfter: string | null }[] = [];
     let at = T0;
     for (let i = 0; i < 4; i += 1) {
       const a = begin(w, lease.leaseId);

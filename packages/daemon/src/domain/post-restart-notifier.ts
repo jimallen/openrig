@@ -109,7 +109,7 @@ export class PostRestartNotifier {
   private readonly retryEveryMs: number;
   private readonly windowMs: number;
   private readonly waitForIdleMs: number;
-  private readonly inFlight = new Set<string>();
+  private readonly inFlight: Set<string> = new Set();
 
   constructor(deps: PostRestartDeps) {
     this.deps = deps;

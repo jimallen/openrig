@@ -41,7 +41,7 @@ export interface CompiledProbeCases {
    *  caller must surface (no silent caps): a probe without expectedPatterns
    *  has no deterministic-door leg, and the bridge refuses both to fabricate
    *  a pattern from prose and to lose the atom silently. */
-  skipped: Array<{ atomId: string; reason: string }>;
+  skipped: { atomId: string; reason: string }[];
 }
 
 export function compileAtomProbesToEvalCases(manifest: ContextPackManifest, packRef: string): CompiledProbeCases {

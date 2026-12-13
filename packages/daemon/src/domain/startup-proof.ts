@@ -227,7 +227,7 @@ export function verifyStartupProof(
  * the current challenge was rejected; `n-a` = no active challenge, including
  * an explicitly lean fresh launch. NEVER derived from startup_status.
  */
-type OrientedEventRow = { type: string; payload: string; seq: number };
+interface OrientedEventRow { type: string; payload: string; seq: number }
 /** The events a startup challenge is read from, and every proof event the oriented fold reads (workspaces-4h0f E1: asked of the log). */
 const CHALLENGE_TYPES = ["node.startup_challenged", "node.startup_proof_skipped"] as const;
 const PROOF_TYPES = [...CHALLENGE_TYPES, "node.startup_proof_verified", "node.startup_proof_rejected"] as const;
@@ -277,7 +277,7 @@ export function deriveOriented(events: RigEventLog, nodeId: NodeId): NodeOriente
  */
 export function buildOrientedMap(events: RigEventLog): Map<string, NodeOriented> {
   const rows = events.eventsOfTypesByNode(PROOF_TYPES);
-  const byNode = new Map<string, OrientedEventRow[]>();
+  const byNode: Map<string, OrientedEventRow[]> = new Map();
   for (const r of rows) {
     // The key is the node column as stored, as the batched read keyed it before (a null column grouped under null then too).
     const key = r.nodeId as string;
@@ -285,7 +285,7 @@ export function buildOrientedMap(events: RigEventLog): Map<string, NodeOriented>
     if (!list) { list = []; byNode.set(key, list); }
     list.push({ type: r.type, payload: r.payload, seq: r.seq });
   }
-  const out = new Map<string, NodeOriented>();
+  const out: Map<string, NodeOriented> = new Map();
   for (const [nodeId, nodeRows] of byNode) out.set(nodeId, orientedFromRows(nodeRows));
   return out;
 }

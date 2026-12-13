@@ -48,7 +48,7 @@ describe("readComposer over a snapshot", () => {
 
 describe("HcComposerScreen", () => {
   const client = (answer: (method: string, params: unknown) => Promise<unknown>) => {
-    const calls: Array<{ method: string; params: unknown }> = [];
+    const calls: { method: string; params: unknown }[] = [];
     return { calls, impl: { call: <T,>(method: string, params?: unknown): Promise<T> => { calls.push({ method, params }); return answer(method, params) as Promise<T>; } } };
   };
 

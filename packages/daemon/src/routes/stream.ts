@@ -163,7 +163,7 @@ export function streamRoutes(): Hono {
 
     return streamSSE(c, async (stream) => {
       const initialDone = { value: false };
-      const pending: Array<{ id: string; data: string }> = [];
+      const pending: { id: string; data: string }[] = [];
 
       const unsubscribe = eventBus.subscribe((event) => {
         if (event.type !== "stream.emitted") return;
@@ -177,13 +177,13 @@ export function streamRoutes(): Hono {
         }
       });
 
-      const aborted = new Promise<void>((resolve) => {
+      const aborted: Promise<void> = new Promise((resolve) => {
         stream.onAbort(() => resolve());
       });
 
       try {
         const initial = store.list({ limit: 50 });
-        const sentIds = new Set<string>();
+        const sentIds: Set<string> = new Set();
         for (const item of initial) {
           await stream.writeSSE({ id: item.streamItemId, data: JSON.stringify(item) });
           sentIds.add(item.streamItemId);

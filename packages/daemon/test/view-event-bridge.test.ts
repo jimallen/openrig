@@ -72,7 +72,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     db.close();
   });
 
-  function viewChangedEvents(): Array<{ viewName: string; cause: string }> {
+  function viewChangedEvents(): { viewName: string; cause: string }[] {
     return captured
       .filter((e) => e.type === "view.changed")
       .map((e) => ({ viewName: (e as { viewName: string }).viewName, cause: (e as { cause: string }).cause }));

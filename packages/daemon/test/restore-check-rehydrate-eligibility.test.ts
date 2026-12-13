@@ -23,15 +23,15 @@ interface RestoreCheckResponse {
   verdict: string;
   readiness: { status: string; unknownRigCount: number };
   counts: { red: number; yellow: number };
-  checks: Array<{ check: string; status: string; evidence: string }>;
-  rigs: Array<{ rigId: string; status: string }>;
-  recovery: { status: string; actions: Array<{ command: string; safe: boolean }> };
+  checks: { check: string; status: string; evidence: string }[];
+  rigs: { rigId: string; status: string }[];
+  recovery: { status: string; actions: { command: string; safe: boolean }[] };
 }
 
 interface RigStatusResponse {
   status: string;
   recoverable: boolean;
-  perSeat: Array<{ intendedAction: string }>;
+  perSeat: { intendedAction: string }[];
 }
 
 describe("restore-check current-state eligibility correction", () => {

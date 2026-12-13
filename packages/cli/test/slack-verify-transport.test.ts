@@ -16,7 +16,7 @@ afterEach(() => { homes.splice(0).forEach((home) => rmSync(home, { recursive: tr
 function setup(injected?: SlackTransport) {
   const home = mkdtempSync(join(tmpdir(), "slack-verify-transport-"));
   homes.push(home);
-  const seen: Array<{ check: string; transport: unknown }> = [];
+  const seen: { check: string; transport: unknown }[] = [];
   const surfaceTransport: SlackTransport = slackTransportFromFetch(() => { return Promise.reject(new Error("the surface transport is a sentinel here")); });
   const deps: SlackDeps = {
     home,

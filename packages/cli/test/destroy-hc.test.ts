@@ -62,8 +62,8 @@ describe("killHcSeat: ends one seat's terminal and nothing else", () => {
 
   it("calls no method but terminal.get and terminal.kill: no tab, space, rm, stop or restart", async () => {
     const outcomes: HcSeatOutcome[] = [];
-    const seen = new Set<string>();
-    const scripts: Array<Record<string, Reply>> = [
+    const seen: Set<string> = new Set();
+    const scripts: Record<string, Reply>[] = [
       { "terminal.get": live("a@r"), "terminal.kill": finished("a@r") },
       { "terminal.get": notFound() },
       { "terminal.get": live("other@r") },
@@ -344,7 +344,7 @@ describe("hcCallOverSocket", () => {
   const hello = (id: number, generation = 1) => ({ jsonrpc: "2.0", id, result: { generation } });
 
   it("greets at generation 1, then sends the request and returns its result", async () => {
-    const seen: Array<{ method: string; params: unknown }> = [];
+    const seen: { method: string; params: unknown }[] = [];
     const path = serve((req, write) => {
       seen.push({ method: req.method, params: req.params });
       write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, result: { address: "t1" } });

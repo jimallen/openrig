@@ -87,7 +87,7 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
     expect(fs.readFileSync(registry(), "utf8")).toContain("synthetic-secret");
     const listed = await capture(() => run(["list", "--json"]));
     expect(listed.out.join("\n")).not.toContain("synthetic-secret");
-    expect((JSON.parse(listed.out.join("\n")) as Array<{ url: string }>)[0]?.url).toBe("https://host.invalid:7433/path");
+    expect((JSON.parse(listed.out.join("\n")) as { url: string }[])[0]?.url).toBe("https://host.invalid:7433/path");
   });
 
   it.each(["--bearer-env", "--bearer-file"])("add no longer accepts %s: commander refuses it and nothing is written", async (flag) => {
@@ -140,7 +140,7 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
 
     const json = await capture(() => run(["ls", "--json"]));
     expect(json.exitCode).toBeUndefined();
-    const rows = JSON.parse(json.out.join("")) as Array<{ id: string; selected: boolean; status: string }>;
+    const rows = JSON.parse(json.out.join("")) as { id: string; selected: boolean; status: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).toBe("vps-a");
     expect(rows[0]).toHaveProperty("selected");

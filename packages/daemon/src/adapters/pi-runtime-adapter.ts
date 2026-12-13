@@ -207,7 +207,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
-    const failed: Array<{ effectiveId: string; error: string }> = [];
+    const failed: { effectiveId: string; error: string }[] = [];
 
     for (const entry of plan.entries) {
       // The planner compares only SKILL.md for directory skills. Helpers can
@@ -264,7 +264,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
     const warnings: string[] = [];
     let delivered = 0;
-    const failed: Array<{ path: string; error: string }> = [];
+    const failed: { path: string; error: string }[] = [];
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 

@@ -21,7 +21,7 @@ const TOTAL_MIGRATIONS = SORTED_MIGRATIONS.length;
 // The console spy sees the message before the daemon entrypoint timestamps its stream.
 const MIGRATION_LOG_RE = /^\[startup\] migration applied: (.+)$/;
 
-function extractAppliedMigrationLogs(calls: ReadonlyArray<readonly unknown[]>): string[] {
+function extractAppliedMigrationLogs(calls: readonly (readonly unknown[])[]): string[] {
   const names: string[] = [];
   for (const args of calls) {
     const first = args[0];

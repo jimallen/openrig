@@ -31,9 +31,9 @@ function makeDeps(opts?: {
   routes?: Record<string, StubResponse>;
 }): {
   deps: WatchdogDeps;
-  calls: Array<{ method: string; path: string; body?: unknown }>;
+  calls: { method: string; path: string; body?: unknown }[];
 } {
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const calls: { method: string; path: string; body?: unknown }[] = [];
   const routes = opts?.routes ?? {};
   return {
     calls,
@@ -279,7 +279,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
     program.exitOverride();
     await program.parseAsync(["node", "rig", "watchdog", "list", "--json"]);
 
-    const result = JSON.parse(logs.at(-1)!) as Array<Record<string, unknown>>;
+    const result = JSON.parse(logs.at(-1)!) as Record<string, unknown>[];
     expect(result).toHaveLength(100);
     expect(result.every((job) => job["state"] === "active")).toBe(true);
     expect(result[0]).toEqual({

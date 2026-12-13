@@ -27,7 +27,7 @@ const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
 const SEAT = mintSessionName("worker@kpp-scrape");
 const STARTED = "2020-01-01T01:00:00Z";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0).reverse()) cleanup(); });
 
 /** A Claude seat handed over once on the same node: the retiree's superseded row holds PARENT, the successor's running row none. */

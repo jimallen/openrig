@@ -36,7 +36,7 @@ export interface TopologyMaterialization {
   workspace?: RigSpec["workspace"];
   managedBlocks?: RigSpec["managedBlocks"];
   rigPolicy?: RigPolicyPlan;
-  pods: Array<{ id: string; label: string; summary?: string | undefined; continuityPolicy?: RigSpecPod["continuityPolicy"]; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
+  pods: { id: string; label: string; summary?: string | undefined; continuityPolicy?: RigSpecPod["continuityPolicy"]; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }[];
   edges: RigSpec["edges"];
 }
 
@@ -69,12 +69,12 @@ export interface RigMaterializationStore {
     managedBlocks?: RigSpec["managedBlocks"];
     rigPolicy?: RigPolicyPlan;
     replacing?: { expected: RigId[]; archive: RigId[]; stillStopped: GenerationStillStopped };
-  }): { ok: true; rig: Rig; archived: Array<{ rigId: RigId; committed: Committed }> } | { ok: false; refusal: "generation_changed" };
+  }): { ok: true; rig: Rig; archived: { rigId: RigId; committed: Committed }[] } | { ok: false; refusal: "generation_changed" };
   createRigWithTopology(input: {
     name: string;
     nonInterruptive?: boolean;
-    nodes: Array<{ logicalId: LogicalId; options: NodeOptions }>;
-    edges: Array<{ from: string; to: string; kind: string }>;
+    nodes: { logicalId: LogicalId; options: NodeOptions }[];
+    edges: { from: string; to: string; kind: string }[];
   }): { rigId: RigId; nodeIds: Record<string, NodeId> };
 }
 import type { LogicalId } from "./logical-id.js";

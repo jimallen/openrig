@@ -25,7 +25,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 });
 
 interface FakeResponse<T = unknown> { status: number; data: T }
-type RecordedCall = { method: string; path: string; body?: unknown; options?: { headers?: Record<string, string> } | undefined };
+interface RecordedCall { method: string; path: string; body?: unknown; options?: { headers?: Record<string, string> } | undefined }
 
 function fakeClient(opts: {
   defaultsResponse?: FakeResponse;

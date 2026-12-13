@@ -408,7 +408,7 @@ export class ReviewGatherer {
   // home shared with the slice-detail projector; gather delegates to it.
 
   /** Markdown image/video refs across the composed sources (FR-5 defect scan). */
-  private collectMediaRefs(sources: Array<string | null>): string[] {
+  private collectMediaRefs(sources: (string | null)[]): string[] {
     return sources.flatMap((s) => extractMediaRefs(s));
   }
 
@@ -570,7 +570,7 @@ export class ReviewGatherer {
     const missionName = opts.missionName ?? null;
     if (!this.queueItems.reviewQueuePresent()) return [];
     const rows = this.queueItems.reviewHolderCandidates(ACTIVE_STATES).map(reviewAttentionCandidate);
-    const bySession = new Map<string, { rows: ReviewQueueCandidate[]; slices: Set<string> }>();
+    const bySession: Map<string, { rows: ReviewQueueCandidate[]; slices: Set<string> }> = new Map();
     for (const r of rows) {
       if (isHumanSeatSession(r.destinationSession)) continue;
       const scopes = parseScopeTags(r.tags);
@@ -630,7 +630,7 @@ export class ReviewGatherer {
     const todayStartMs = Date.parse(todayStartIso);
     const todays = rows.filter((r) => { const at = storedInstantMs(r.updatedAt); return at !== null && at >= todayStartMs; });
     const known = new Set(holders.map((h) => h.sessionName));
-    const recent = new Map<string, { latest: ReviewQueueCandidate; slices: Set<string> }>();
+    const recent: Map<string, { latest: ReviewQueueCandidate; slices: Set<string> }> = new Map();
     for (const r of todays) {
       if (isHumanSeatSession(r.destinationSession)) continue;
       if (known.has(r.destinationSession)) continue;

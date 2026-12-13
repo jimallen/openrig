@@ -79,7 +79,7 @@ export function createNodeProcessMemoryHeldReader(deps: ProcessMemoryHeldSystemD
 
   return {
     async readForPids(rows: readonly ProcessMemoryRow[]): Promise<ReadonlyMap<number, ProcessMemoryHeldSample>> {
-      const result = new Map<number, ProcessMemoryHeldSample>();
+      const result: Map<number, ProcessMemoryHeldSample> = new Map();
       const validRows = rows
         .filter((row) => Number.isInteger(row.pid) && row.pid > 0 && row.pid <= 2147483647)
         .slice(0, MAX_TARGET_PIDS);
@@ -106,7 +106,7 @@ export function createNodeProcessMemoryHeldReader(deps: ProcessMemoryHeldSystemD
       }
 
       if (platform === "darwin") {
-        const rowByPid = new Map<number, ProcessMemoryRow>();
+        const rowByPid: Map<number, ProcessMemoryRow> = new Map();
         for (const row of validRows) rowByPid.set(row.pid, row);
         let parsedJson: unknown;
         try {

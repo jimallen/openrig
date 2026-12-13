@@ -59,7 +59,7 @@ function mockAdapter(fsCheck?: AgentResolverFsOps): RuntimeAdapter {
     project: vi.fn(() => Promise.resolve({ projected: ["skill-a"], skipped: [], failed: [] })),
     deliverStartup: vi.fn((files: ResolvedStartupFile[]) => {
       // Validate paths if fsCheck provided
-      const failed: Array<{ path: string; error: string }> = [];
+      const failed: { path: string; error: string }[] = [];
       if (fsCheck) {
         for (const f of files) {
           if (!fsCheck.exists(f.absolutePath)) {

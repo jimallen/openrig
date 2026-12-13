@@ -70,7 +70,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
   });
 
   function podRowsForRig(rigId: string) {
-    return db.prepare("SELECT id, namespace FROM pods WHERE rig_id = ?").all(rigId) as Array<{ id: string; namespace: string }>;
+    return db.prepare("SELECT id, namespace FROM pods WHERE rig_id = ?").all(rigId) as { id: string; namespace: string }[];
   }
 
   it("creates the member under the EXISTING pod — no new pod is created", async () => {
@@ -91,7 +91,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(newNode!.podId).toBe(existingPodId);
 
     // Exactly one new node.added event for the added member.
-    const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as Array<{ payload: string }>;
+    const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as { payload: string }[];
     const addedLogicalIds = added.map((e) => (JSON.parse(e.payload) as { logicalId: string }).logicalId);
     expect(addedLogicalIds).toContain("infra.server2");
   });
@@ -206,7 +206,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   // Governance FM2: optional pod-local edges are PRESERVED, never silently dropped.
   function edgeRows(rigId: string) {
-    return db.prepare("SELECT source_id, target_id, kind FROM edges WHERE rig_id = ?").all(rigId) as Array<{ source_id: string; target_id: string; kind: string }>;
+    return db.prepare("SELECT source_id, target_id, kind FROM edges WHERE rig_id = ?").all(rigId) as { source_id: string; target_id: string; kind: string }[];
   }
 
   it("defaults to no edges when none are declared", async () => {

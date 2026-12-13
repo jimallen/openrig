@@ -22,7 +22,7 @@ export interface RunningSessionClassification {
  * A probe that throws fails closed: classified unknown so restore blocks.
  */
 export async function classifyRunningSessions(
-  sessions: ReadonlyArray<{ id: string; sessionName: SessionName; status: string }>,
+  sessions: readonly { id: string; sessionName: SessionName; status: string }[],
   probe: (sessionName: SessionName) => Promise<SessionLiveness>,
 ): Promise<RunningSessionClassification> {
   const live: string[] = [];

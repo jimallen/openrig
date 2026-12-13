@@ -245,7 +245,7 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
 
 /** OF-56: the seat's saved rows the daemon could not read. An empty startup list or package list on such a seat is
  *  damage, not "declared none", so it is said outright wherever the seat's state is shown. */
-export function savedRowDamageNotes(data: NodeDetailData): Array<{ key: string; label: string; reason: string; effect: string }> {
+export function savedRowDamageNotes(data: NodeDetailData): { key: string; label: string; reason: string; effect: string }[] {
   return [
     { key: "startup", label: "Saved startup setup", reason: data.startupUnreadable, effect: "The startup files and actions shown are empty because it cannot be read. Restore does not stop on it alone: a seat started fresh replays a snapshot's copy, and is refused when none is usable." },
     { key: "session-source", label: "Saved session source", reason: data.sessionSourceUnreadable, effect: "Restore, snapshot and export refuse until the row is repaired." },

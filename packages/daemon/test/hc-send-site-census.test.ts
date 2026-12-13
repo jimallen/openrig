@@ -16,7 +16,7 @@ type Class =
   | "typed-nothing"           // no text is typed (an Enter-only retry), so there is no message
   | "pump-owns-row";          // S4: on a gated seat the consumer commits the row and the pump carries it; the call counted here is the ungated path, until S5
 
-const SITES: Array<{ file: string; calls: number; class: Class; id: string; note: string }> = [
+const SITES: { file: string; calls: number; class: Class; id: string; note: string }[] = [
   { file: "routes/transport.ts", calls: 2, class: "transport-commits-row", id: "caller's (`rig send --id`), else minted once per request; a fan-out's is `<id>:<seat>`, the seat put into the marker alphabet (`markableIdPart`)", note: "/send and /broadcast" },
   { file: "startup.ts", calls: 6, class: "transport-commits-row", id: "sendVerify probe, native notice: minted, one attempt. post-restart: post-restart-<seq>-<node>. watchdog: guard-watchdog-<occurrence>, handed to the pump on a gated seat, which is `ok` at commit. model monitor: guard-model-<occurrence>-<target>, the target put into the marker alphabet (`markableIdPart`). native fallback: row-exists-first, its rows' ids", note: "sendVerify probe, post-restart wiring, native fallback (ownsOutboxRow), native notice, watchdog, model monitor" },
   { file: "domain/startup-orchestrator.ts", calls: 1, class: "typed-nothing", id: "none: submit-only, the text's row is the carried one", note: "submit-only Enter, empty text" },
@@ -29,7 +29,7 @@ const SITES: Array<{ file: string; calls: number; class: Class; id: string; note
 
 /** Text written past SessionTransport. Not S1's (Jim, via the lead, 2026-11-01): these 4 paths are what S4 leaves, and keep their own loops until
  *  then, with no row and no stable id. Census counts `.sendText(` in the file. */
-const DIRECT_TEXT: Array<{ file: string; kinds: string[]; sendText: number; stage: "S4" }> = [
+const DIRECT_TEXT: { file: string; kinds: string[]; sendText: number; stage: "S4" }[] = [
   // S4f: one shared paste, so one call. A seat the pump serves takes its packet through the pump; this is the ungated seat's path until S5.
   { file: "domain/seat-handover-service.ts", kinds: ["handover-rebuild", "handover-restore"], sendText: 1, stage: "S4" },
   // S4g: the four adapters' direct legs are gone, so this is the one startup paste, and it is the ungated seat's path until S5.
@@ -47,7 +47,7 @@ function sourceFiles(dir: string): string[] {
 /** Security F5: a writer that calls `submitText` or the core's `terminal.send` directly has no `.sendText(` for the tables above to count. Each is an
  *  implementation or the pump's input port; a new one fails here until it says how it meets the rules. */
 const DIRECT_WRITE = /\.submitText\(|"terminal\.send"/g;
-const DIRECT_WRITERS: Array<{ file: string; calls: number; note: string }> = [
+const DIRECT_WRITERS: { file: string; calls: number; note: string }[] = [
   { file: "adapters/hc-input.ts", calls: 2, note: "the implementation: terminal.send itself" },
   { file: "adapters/hc-adapter.ts", calls: 1, note: "delegates to hc-input" },
   { file: "adapters/hc-delivery.ts", calls: 1, note: "the transport's hc send, under its committed row" },
@@ -57,7 +57,7 @@ const DIRECT_WRITERS: Array<{ file: string; calls: number; note: string }> = [
 
 describe("every direct writer to a terminal is classified", () => {
   it("the census finds exactly these, file by file, and the population is not empty", () => {
-    const found = new Map<string, number>();
+    const found: Map<string, number> = new Map();
     for (const file of sourceFiles(SRC)) {
       const n = (readFileSync(file, "utf8").match(DIRECT_WRITE) ?? []).length;
       if (n > 0) found.set(relative(SRC, file), n);
@@ -68,7 +68,7 @@ describe("every direct writer to a terminal is classified", () => {
 });
 
 describe("every daemon send into SessionTransport is classified", () => {
-  const found = new Map<string, number>();
+  const found: Map<string, number> = new Map();
   for (const file of sourceFiles(SRC)) {
     const n = (readFileSync(file, "utf8").match(SEND_CALL) ?? []).length;
     if (n > 0) found.set(relative(SRC, file), n);
@@ -90,7 +90,7 @@ describe("every daemon send into SessionTransport is classified", () => {
   });
 
   it("only the native fallback says ownsOutboxRow: its rows exist, and the sweeper settles them", () => {
-    const owns = new Map<string, number>();
+    const owns: Map<string, number> = new Map();
     for (const file of sourceFiles(SRC)) {
       const n = (readFileSync(file, "utf8").match(/ownsOutboxRow: true/g) ?? []).length;
       if (n > 0) owns.set(relative(SRC, file), n);
@@ -161,7 +161,7 @@ describe("every daemon send into SessionTransport is classified", () => {
   });
 
   it("every retrying caller freezes its body, so a rebuilt stamp is not an identity conflict", () => {
-    const files: Array<[string, number]> = [["startup.ts", 2], ["domain/queue-repository.ts", 1], ["domain/post-restart-notifier.ts", 2], ["domain/claude-compaction-enforcer.ts", 3]];
+    const files: [string, number][] = [["startup.ts", 2], ["domain/queue-repository.ts", 1], ["domain/post-restart-notifier.ts", 2], ["domain/claude-compaction-enforcer.ts", 3]];
     for (const [file, n] of files) expect((readFileSync(join(SRC, file), "utf8").match(/freezeBody: true/g) ?? []).length, file).toBe(n);
   });
 

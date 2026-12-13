@@ -868,7 +868,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       }
     });
 
-    const fileReject: Array<{ name: string; written: unknown }> = [
+    const fileReject: { name: string; written: unknown }[] = [
       { name: "0", written: 0 },
       { name: "101", written: 101 },
       { name: "-1", written: -1 },
@@ -901,7 +901,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
   // break the trigger's safety contract (0 = compact every tick).
   describe("policies.claude_compaction.threshold_percent strict validation matrix", () => {
     const accept = ["1", "2", "50", "80", "99", "100"];
-    const reject: Array<{ raw: string; reason: RegExp }> = [
+    const reject: { raw: string; reason: RegExp }[] = [
       { raw: "0", reason: /must be in \[1, 100\]/ },
       { raw: "101", reason: /must be in \[1, 100\]/ },
       { raw: "-1", reason: /must be in \[1, 100\]/ },
@@ -1012,7 +1012,7 @@ describe("init-workspace runner", () => {
       console.log = origLog;
     }
 
-    const parsed = JSON.parse(logs.join("\n")) as { root: string; dryRun: boolean; subdirs: Array<{ name: string }> };
+    const parsed = JSON.parse(logs.join("\n")) as { root: string; dryRun: boolean; subdirs: { name: string }[] };
     expect(parsed.root).toBe(workspaceRoot);
     expect(parsed.dryRun).toBe(true);
     expect(parsed.subdirs.map((s) => s.name)).toEqual(["missions", "exhaust"]);
@@ -1042,7 +1042,7 @@ describe("init-workspace runner", () => {
       console.log = origLog;
     }
 
-    const parsed = JSON.parse(logs.join("\n")) as { root: string; dryRun: boolean; subdirs: Array<{ name: string }> };
+    const parsed = JSON.parse(logs.join("\n")) as { root: string; dryRun: boolean; subdirs: { name: string }[] };
     expect(parsed.root).toBe(workspaceRoot);
     expect(parsed.dryRun).toBe(true);
     expect(parsed.subdirs.map((s) => s.name)).toEqual(["missions", "exhaust"]);

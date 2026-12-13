@@ -4,7 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 type Resolver = (specifier: string, from: string) => string | undefined;
-type Dependency = { specifier: string | null; line: number };
+interface Dependency { specifier: string | null; line: number }
 
 /** Resolve the same module forms and tsconfig path aliases as the TypeScript compiler. */
 export function compilerResolver(options: ts.CompilerOptions, host: ts.ModuleResolutionHost): Resolver {

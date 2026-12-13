@@ -31,7 +31,7 @@ function daemon() {
   const app = new Hono();
   app.use("*", peerTrustGateMiddleware());
   app.all("*", (c) => c.json({ ok: true }));
-  const seen: Array<{ path: string; status: number }> = [];
+  const seen: { path: string; status: number }[] = [];
   const bodies: unknown[] = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
   const client = new DaemonClient("http://fixture", { ...fakeTransportProtection, fetchImpl: async (url, init) => {

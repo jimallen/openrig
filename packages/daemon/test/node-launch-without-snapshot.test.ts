@@ -21,7 +21,7 @@ const RIG = "stopped-review";
 
 function fixture(opts: { workerToken?: boolean } = {}) {
   const db = createFullTestDb(); databases.push(db);
-  const live = new Set<string>();
+  const live: Set<string> = new Set();
   // The terminal effects the rows assert on, kept as plain mocks (not read back off the adapter).
   const effects = {
     createSession: vi.fn((name: string) => { live.add(name); return Promise.resolve({ ok: true as const }); }),
@@ -93,7 +93,7 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
     expect(h.db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(h.other.node.id)).toEqual(otherBefore);
     // What the capture and the refused restore wrote: no session row changed; new events are the snapshot's and restore's own.
     expect(h.db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);
-    const written = (h.db.prepare("SELECT type FROM events WHERE seq > ? ORDER BY seq").all(eventsBefore) as Array<{ type: string }>).map((e) => e.type);
+    const written = (h.db.prepare("SELECT type FROM events WHERE seq > ? ORDER BY seq").all(eventsBefore) as { type: string }[]).map((e) => e.type);
     expect(written).toContain("snapshot.created");
     expect(written.every((type) => type.startsWith("snapshot.") || type.startsWith("restore."))).toBe(true);
   });

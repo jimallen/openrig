@@ -46,7 +46,7 @@ const T0 = Date.parse("2031-03-04T10:00:00.000Z");
 const MIN = 60_000;
 const TOKEN = "hook-token-" + "o9o56";
 
-type Questions = Array<{ question: string; header: string; options: Array<{ label: string; description: string }>; multiSelect: boolean }>;
+type Questions = { question: string; header: string; options: { label: string; description: string }[]; multiSelect: boolean }[];
 const ask = (question: string, header: string, recommended: string, other: string): Questions => [{
   question, header, multiSelect: false,
   options: [{ label: `${recommended} (Recommended)`, description: `${recommended} it is` }, { label: other, description: `${other} instead` }],

@@ -289,7 +289,7 @@ export interface FleetHostRollup {
   /** Counts computed FROM this host's deduped fleet rows (union math only). */
   needsYouCount?: number;
   /** ▲ counts grouped by the row's own kind string (kind-agnostic carry). */
-  exceptionsByKind?: Array<{ kind: string; count: number }>;
+  exceptionsByKind?: { kind: string; count: number }[];
   /** From the host's own composed agents band. */
   seatCount?: number;
   /** Distinct rig names across the host's agent rows (the BR-1 member@rig
@@ -307,7 +307,7 @@ export interface ComposedFleetRollup {
   needsYouCount: number;
   /** ▲ rows (source: "derived") across the deduped fleet union. */
   exceptionCount: number;
-  exceptionsByKind: Array<{ kind: string; count: number }>;
+  exceptionsByKind: { kind: string; count: number }[];
   /** Every fleet member in the payload (local + every registered host). */
   hostCount: number;
   /** Hosts whose status is not "ok" (their items are absent, not zero). */

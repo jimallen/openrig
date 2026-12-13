@@ -45,7 +45,7 @@ describe("queue destination advisory through CLI and route", () => {
           log.mockClear();
           await queueCommand(deps).parseAsync([...args, "--no-nudge", ...(json ? ["--json"] : [])], { from: "user" });
           const result = JSON.parse(log.mock.calls.map(call => call.join(" ")).join("\n")) as {
-            advisories: Array<{ code: string; availableDestinations: string[]; message: string }>;
+            advisories: { code: string; availableDestinations: string[]; message: string }[];
             created?: { qitemId: typeof original.qitemId; destinationSession: string };
             qitemId?: typeof original.qitemId;
             destinationSession?: string;

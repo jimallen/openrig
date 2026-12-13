@@ -9,7 +9,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 const SECRET = "xoxb-1-2-abc";
 
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },

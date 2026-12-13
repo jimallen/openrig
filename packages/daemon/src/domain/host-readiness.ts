@@ -102,7 +102,7 @@ export function parseShellFacts(text: string, nonce: string): ShellFacts | null 
   const end = lines.indexOf(`${FRAME_END} ${nonce}`);
   if (begin === -1 || end === -1 || end < begin) return null;
   const facts: ShellFacts = { shell: "", path: "", runtimes: [] };
-  const byBinary = new Map<string, RuntimeSighting>();
+  const byBinary: Map<string, RuntimeSighting> = new Map();
   for (const line of lines.slice(begin + 1, end)) {
     const [kind, ...rest] = line.split("\t");
     if (kind === "shell") facts.shell = rest.join("\t");
@@ -241,7 +241,7 @@ export function judgeSpecRoots(trust: SpecRootsTrust, io: PathJudgeIo): HostRead
   // The running install's own folder is judged as a launch judges it: an enclosing git tree does not count (o9o.91).
   const runningInstall = trust.runningInstall?.() ?? null;
   const problems: string[] = [];
-  const rules = new Set<UntrustedRule>();
+  const rules: Set<UntrustedRule> = new Set();
   let present = 0;
   for (const root of roots) {
     const judged = untrustedPathProblem(root, "the spec folder", { runningInstall }, io);

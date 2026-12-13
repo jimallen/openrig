@@ -67,8 +67,8 @@ describe("HarnessTax 3E.1 (U5 F1) — offline rig spec audit per-seat footprint 
     const cleanJson = JSON.parse(cleanRun.logs.join("\n")) as {
       clean: boolean;
       softBudgetTokens: number;
-      findings: Array<{ kind: string; message: string }>;
-      seatFootprints: Array<{ logicalId: string; totalEstimatedTokens: number; mcpEstimatedTokens: number | null; mcpUnbounded: boolean }>;
+      findings: { kind: string; message: string }[];
+      seatFootprints: { logicalId: string; totalEstimatedTokens: number; mcpEstimatedTokens: number | null; mcpUnbounded: boolean }[];
     };
     expect(cleanJson.softBudgetTokens).toBe(50000);
     expect(cleanJson.seatFootprints.map((s) => s.logicalId)).toEqual(["dev.build", "dev.review"]);
@@ -154,8 +154,8 @@ describe("HarnessTax 3E.1 (U5 F1) — offline rig spec audit per-seat footprint 
     const run = await runAudit([rigPath, "--json"], offlineDeps());
     expect(run.exitCode).toBeUndefined();
     const parsed = JSON.parse(run.logs.join("\n")) as {
-      findings: Array<{ kind: string; message: string }>;
-      seatFootprints: Array<{ logicalId: string; guidanceAndStartupTokens: number; unmeasuredFiles: string[] }>;
+      findings: { kind: string; message: string }[];
+      seatFootprints: { logicalId: string; guidanceAndStartupTokens: number; unmeasuredFiles: string[] }[];
     };
     expect(parsed.seatFootprints[0]?.guidanceAndStartupTokens).toBeLessThan(100);
     expect(parsed.findings.some((f) => f.kind === "prefix_file_unmeasured" && f.message.includes("escape.md"))).toBe(true);

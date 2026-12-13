@@ -42,7 +42,7 @@ import type { Instant } from "../src/domain/time-values.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const cleanup: Array<() => void> = [];
+const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
 const record = (mode: "human-led" | "delegated" | "focus", scope: OperatorContextScope) => ({
   ...RECOMMENDED_MODE_DEFAULTS[mode], scope, expiry_or_stale_rule: "none", evidence_citation: "explicit isolated operator choice",
@@ -66,7 +66,7 @@ async function setup() {
     await queue.create({ qitemId: mintQitemId(project), sourceSession: "author@demo", destinationSession: "owner@demo", body: "Scoped work", tags: ["project:" + project, "mission:release", "slice:work-1"], nudge: false });
   }
   await queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "author@demo", destinationSession: "owner@demo", body: "No authored linkage", nudge: false });
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => { c.set("rigModeStore", modes); c.set("operatingPosture", service); await next(); });
   app.route("/api/rig-mode", rigModeRoutes());
   const put = (mode: "human-led" | "delegated", scope: OperatorContextScope, qualifier: string) => app.request("/api/rig-mode/bindings/" + scope + "/" + encodeURIComponent(qualifier), {
@@ -217,7 +217,7 @@ it("does not select one project's authority for a mixed finding even when both p
 it("presents only unrelated delegated planning, keeps human-led and unknown findings inspectable, then quiets an existing occurrence without canceling it", async () => {
   const t = await diagnosisSetup();
   await t.put("delegated", "mission", "beta/release");
-  const list = (await (await t.app.request("/api/health")).json()) as { records: Array<{ operatingPosture: { posture: string } }> }; expect(list.records).toHaveLength(3);
+  const list = (await (await t.app.request("/api/health")).json()) as { records: { operatingPosture: { posture: string } }[] }; expect(list.records).toHaveLength(3);
   expect(list.records.map((r) => r.operatingPosture.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const workBefore = [t.queue.getById(mintQitemId("alpha")), t.queue.getById(mintQitemId("beta"))];
   const preview = await t.diagnosis.evaluate("system:health", false);

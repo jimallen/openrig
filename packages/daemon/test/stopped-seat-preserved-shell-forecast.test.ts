@@ -15,7 +15,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 /** Build isolated saved-seat history and terminal state for preserved-shell forecast checks. */
 function fixture(opts: { status?: string; noRow?: boolean; token?: string | null; policy?: string; kind?: Parameters<ReturnType<typeof createTestApp>["snapshotCapture"]["captureSnapshot"]>[1] } = {}) {
   const db = createFullTestDb(); databases.push(db);
-  const live = new Set<string>();
+  const live: Set<string> = new Set();
   const tmux = stubOf<TmuxAdapter>({
     hasSession: vi.fn((name: string) => Promise.resolve().then(() => live.has(name))),
     probeSession: vi.fn((name: string) => Promise.resolve().then(() => ({ state: live.has(name) ? ("present" as const) : ("absent" as const) }))),
@@ -69,7 +69,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     const endpoint=`/api/rigs/${h.rig.id}/nodes/launch-subset`;
     const body={seats:[h.node.logicalId],snapshotId:h.snapshot.id};
     const adviceResponse=await h.post(endpoint,body);
-    const advice=(await adviceResponse.json()) as {launched:Array<{status:string;error:string}>};
+    const advice=(await adviceResponse.json()) as {launched:{status:string;error:string}[]};
     expect(adviceResponse.status).toBe(409);
     expect(advice.launched[0]!.status).toBe("attention_required");
     expect(advice.launched[0]!.error).toMatch(/Session alive, agent not running/);
@@ -77,7 +77,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     // Emulate a successful stop's durable state, retaining the selected snapshot.
     forceSessionStatus(h.sessionRegistry, session.id,"exited");clearSeatBinding(h.sessionRegistry, h.node.id);h.live.delete(name);
     getPaneCommandSpy.mockResolvedValue("claude");
-    const applied=(await (await h.post(endpoint,body)).json()) as {launched:Array<{status:string}>};
+    const applied=(await (await h.post(endpoint,body)).json()) as {launched:{status:string}[]};
     const promised=advice.launched[0]!.error.includes("start a fresh conversation")?"fresh-primed":"awaiting-decision";
     expect(applied.launched[0]!.status,"advice must forecast the same pinned snapshot").toBe(promised);
   });
@@ -88,7 +88,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     const peer=h.rigRepo.addNode(h.rig.id,mintLogicalId("dev.newcomer"),{runtime:"claude-code",podId:"pod",cwd:"/tmp"});
     h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(peer.id);
     h.snapshotCapture.captureSnapshot(h.rig.id,"manual");
-    const up=(await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as {nodes:Array<{nodeId:string;status:string}>};
+    const up=(await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as {nodes:{nodeId:string;status:string}[]};
     expect(up.nodes.find((n)=>n.nodeId===h.node.id)?.status).toBe("awaiting-decision");
     expect(up.nodes.find((n)=>n.nodeId===peer.id)?.status).toBe("fresh-primed");
     const retry=await h.post("/api/up",{sourceRef:h.rig.name,existing:true,freshLogicalIds:[h.node.logicalId]});

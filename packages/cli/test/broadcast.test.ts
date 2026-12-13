@@ -178,7 +178,7 @@ describe("Broadcast CLI", () => {
 
   // Slice-03 Atom 6b — --context delivery flag on broadcast.
   it("broadcast --context resolves a ref and fans out the whole content", async () => {
-    const posts: Array<{ body: Record<string, unknown> }> = []; const gets: string[] = [];
+    const posts: { body: Record<string, unknown> }[] = []; const gets: string[] = [];
     const client = asDaemonClient({
       get: (p: string) => { gets.push(p); return Promise.resolve({ status: 200, data: { ref: "packs/fleet", text: "FLEET-UPDATE", bytes: 12, missingFiles: [] } }); },
       post: (_p: string, b: unknown) => { posts.push({ body: b as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }); },
@@ -217,8 +217,8 @@ describe("Broadcast CLI", () => {
   // path — same helper — wrapped. The fix ADDS body.envelopeSender via the single-origin helper. The
   // DaemonClient auto-stamps X-OpenRig-Session=origin env on the POST (client.ts:171), so the remote derives
   // the From: from the transport; the marker VALUE is ignored.
-  function crossHostBcast(): { posts: Array<{ path: string; body: Record<string, unknown> }>; deps: Parameters<typeof broadcastCommand>[0] } {
-    const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
+  function crossHostBcast(): { posts: { path: string; body: Record<string, unknown> }[]; deps: Parameters<typeof broadcastCommand>[0] } {
+    const posts: { path: string; body: Record<string, unknown> }[] = [];
     const client = asDaemonClient({
       get: (p: string) => { posts.push({ path: p, body: {} }); return Promise.resolve({ status: 200, data: {} }); },
       post: (p: string, b: unknown) => { posts.push({ path: p, body: (b ?? {}) as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }); },

@@ -39,7 +39,7 @@ describe("context-usage-threshold watchdog", () => {
   let tmp: string;
   let transcript: string;
   let generation: string;
-  let deliveries: Array<{ targetSession: string; message: string; continuityAction?: { body?: string; [key: string]: unknown } }>;
+  let deliveries: { targetSession: string; message: string; continuityAction?: { body?: string; [key: string]: unknown } }[];
 
   beforeEach(() => {
     db = createDb();
@@ -618,7 +618,7 @@ describe("context-usage-threshold registration", () => {
     const jobsRepo = new WatchdogJobsRepository(db, undefined, () => "gen-1");
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const historyLog = new WatchdogHistoryLog(db);
-    const app = new Hono<{ Variables: { eventBus: EventBus; watchdogJobsRepo: WatchdogJobsRepository; watchdogHistoryLog: WatchdogHistoryLog } }>();
+    const app: Hono<{ Variables: { eventBus: EventBus; watchdogJobsRepo: WatchdogJobsRepository; watchdogHistoryLog: WatchdogHistoryLog } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("eventBus", eventBus);
       c.set("watchdogJobsRepo", jobsRepo);

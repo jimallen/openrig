@@ -29,10 +29,10 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { activityTimeOf, instantOf } from "../src/domain/time-values.js";
 
-type SeatStateDouble = {
+interface SeatStateDouble {
   getSeatActivity: () => null;
   getSeatStateBySession: (sessionName: string) => unknown;
-};
+}
 
 describe("GET /api/attention: seats waiting on input", () => {
   let db: Database.Database;
@@ -55,7 +55,7 @@ describe("GET /api/attention: seats waiting on input", () => {
 
   function app(): (item?: string) => Promise<AttentionRead> {
     const queue = composeQueueRepository(db, eventBus);
-    const a = new Hono<{ Variables: Record<string, unknown> }>();
+    const a: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     a.use("*", async (c, next) => {
       c.set("queueRepo", queue);
       c.set("attentionBoard", new SqliteAttentionBoard(db));
@@ -223,7 +223,7 @@ describe("GET /api/attention: seats waiting on input", () => {
       entry = inventoryOver(db).ofRig(mintRigId(s0.rigId)).find((n) => n.nodeId === s0.nodeId)!;
     });
     const feedOf = (over: Partial<NodeInventoryEntry>) => seatsWaitingOnInput([{ ...entry, heldReason: REASON, ...over }], {}, new Date()).map((w) => [w.kind, w.reason]);
-    const rows: Array<[string, Partial<NodeInventoryEntry>, string]> = [
+    const rows: [string, Partial<NodeInventoryEntry>, string][] = [
       ["session failed", { sessionStatus: "failed" }, "held"],
       ["session stopped", { sessionStatus: "stopped" }, "held"],
       ["failed launch, session detached and confirmed missing", { startupStatus: "failed", storedStartupStatus: "failed", sessionStatus: "detached" }, "held"],

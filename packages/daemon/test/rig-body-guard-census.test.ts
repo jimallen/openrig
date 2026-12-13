@@ -72,7 +72,7 @@ describe("rig-body-guard census: every CLI file with text-carrying inputs is cov
   });
 
   it("no stale guard key: every guarded name is a command the CLI defines", () => {
-    const allNames = new Set<string>();
+    const allNames: Set<string> = new Set();
     for (const file of readdirSync(commandsDir).filter((f) => f.endsWith(".ts"))) {
       for (const m of readFileSync(join(commandsDir, file), "utf8").matchAll(/new Command\("([a-z-]+)"\)/g)) allNames.add(m[1]!);
     }

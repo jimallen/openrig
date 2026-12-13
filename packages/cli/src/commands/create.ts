@@ -12,12 +12,12 @@ interface CreateResult {
   rigId: string;
   specName: string;
   specVersion: string;
-  nodes: Array<{
+  nodes: {
     logicalId: string;
     status: "launched" | "failed" | "attention_required";
     sessionName?: string;
     error?: string;
-  }>;
+  }[];
   errors?: string[];
   message?: string;
   error?: string;

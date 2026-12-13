@@ -22,10 +22,10 @@ afterEach(() => {
 
 async function startPrivateListener(): Promise<{
   port: number;
-  received: Array<string | undefined>;
+  received: (string | undefined)[];
   close: () => Promise<void>;
 }> {
-  const received: Array<string | undefined> = [];
+  const received: (string | undefined)[] = [];
   const server = http.createServer((req, res) => {
     const header = req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()];
     received.push(typeof header === "string" ? header : undefined);
@@ -46,14 +46,14 @@ async function startPrivateListener(): Promise<{
  *  under event-loop starvation with zero busy-loop CPU load). */
 async function startDelayedAcceptDarwinListener(acceptDelayMs: number, ownerUid = 501): Promise<{
   port: number;
-  received: Array<string | undefined>;
+  received: (string | undefined)[];
   lsofCalls: () => number;
   ownership: ReturnType<typeof connectionOwnership>;
   close: () => Promise<void>;
 }> {
-  const received: Array<string | undefined> = [];
-  const acceptedPeers = new Map<number, number>(); // clientPort -> serverFd
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const received: (string | undefined)[] = [];
+  const acceptedPeers: Map<number, number> = new Map(); // clientPort -> serverFd
+  const timers: Set<ReturnType<typeof setTimeout>> = new Set();
   let nextFd = 30;
   let calls = 0;
 
@@ -197,7 +197,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     const listener = await startPrivateListener();
     const waitWord = new Int32Array(new SharedArrayBuffer(4));
     try {
-      const seenTimeouts: Array<number | undefined> = [];
+      const seenTimeouts: (number | undefined)[] = [];
       const simulatedLsofLatencyMs = 900;
       const ownership = connectionOwnership({
         platform: "darwin",
@@ -324,7 +324,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
   it("fails closed immediately with zero retries on foreign-UID or broken inspection results", async () => {
     const listener = await startPrivateListener();
     try {
-      const cases: Array<{ label: string; reason: string; inspectDarwin: (peer: { address: string; port: number }) => string }> = [
+      const cases: { label: string; reason: string; inspectDarwin: (peer: { address: string; port: number }) => string }[] = [
         {
           label: "uid-mismatch",
           reason: "uid-mismatch",

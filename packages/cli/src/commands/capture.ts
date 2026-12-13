@@ -72,7 +72,7 @@ function withExactLines<T>(data: T, n: number | undefined): T {
   };
   const payload = data as Record<string, unknown>;
   if (Array.isArray(payload["results"])) {
-    return { ...payload, results: (payload["results"] as Array<Record<string, unknown>>).map(cut) } as T;
+    return { ...payload, results: (payload["results"] as Record<string, unknown>[]).map(cut) } as T;
   }
   return cut(payload) as T;
 }
@@ -87,7 +87,7 @@ function renderCapture(data: Record<string, unknown>): void {
   };
 
   // Multi-target result
-  const results = data["results"] as Array<{ sessionName: string; content?: string; ok: boolean; error?: string; omittedLines?: number; lines?: number }> | undefined;
+  const results = data["results"] as { sessionName: string; content?: string; ok: boolean; error?: string; omittedLines?: number; lines?: number }[] | undefined;
   if (results) {
     for (const r of results) {
       console.log(`--- ${r.sessionName} ---`);

@@ -172,10 +172,10 @@ interface ManagedBlockSpan {
   end: number;
 }
 
-type ManagedBlockParseDefect = {
+interface ManagedBlockParseDefect {
   reason: "unbalanced_markers" | "mismatched_markers";
   detail: string;
-};
+}
 
 interface ParsedManagedBlocks {
   blocks: ManagedBlockSpan[];
@@ -331,7 +331,7 @@ export function isRigCultureBlockId(blockId: string): boolean {
 
 /** Complete rig culture overlay block IDs in `content` other than `activeBlockId`. */
 export function staleCultureBlockIds(content: string, activeBlockId: string): string[] {
-  const stale = new Set<string>();
+  const stale: Set<string> = new Set();
   const { blocks } = parseManagedBlockSpans(content);
   for (const block of blocks) {
     if (!block.id || block.id === activeBlockId || !isRigCultureBlockId(block.id)) continue;
@@ -366,8 +366,8 @@ export function isWorkspaceFileGitTracked(
 }
 
 export interface ActiveCwdGuidanceReadPort<TRigId = string> {
-  listRigs(): ReadonlyArray<{ id: TRigId }>;
-  getRig(rigId: TRigId): { nodes: ReadonlyArray<{ runtime?: string | null; cwd?: string | null }> } | null;
+  listRigs(): readonly { id: TRigId }[];
+  getRig(rigId: TRigId): { nodes: readonly { runtime?: string | null; cwd?: string | null }[] } | null;
   getRigManagedBlockDestination(rigId: TRigId, runtime: "codex" | "pi"): AgentsManagedBlockDestination | null;
 }
 

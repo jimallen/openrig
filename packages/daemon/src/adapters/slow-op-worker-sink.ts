@@ -86,7 +86,7 @@ export class SlowOpWorkerSink implements SlowOpSink {
   readonly rotationCount: number;
   private readonly worker: Worker;
   private readonly logPath: string;
-  private readonly pending = new Map<string, PendingEntry>();
+  private readonly pending: Map<string, PendingEntry> = new Map();
   private observer?: SlowOpSinkObserver;
   private closed = false;
   private terminalReason: string | null = null;

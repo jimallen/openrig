@@ -212,7 +212,7 @@ describe("A3 Claude shell sampling", () => {
   it("fences a stop during the early command observation before process sampling or publication", async () => {
     const f = fixture();
     let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
+    const gate: Promise<void> = new Promise(resolve => { release = resolve; });
     vi.mocked(f.tmux.getPaneCommand).mockImplementationOnce(async () => { await gate; return "sh"; });
     const pending = f.rec.reconcileAll();
     await new Promise(resolve => setImmediate(resolve));
@@ -478,7 +478,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 describe("seat_identity_verdicts schema (migration 046)", () => {
   it("the table exists with the expected columns", () => {
     const db = createFullTestDb();
-    const cols = (db.pragma("table_info(seat_identity_verdicts)") as Array<{ name: string }>).map((c) => c.name);
+    const cols = (db.pragma("table_info(seat_identity_verdicts)") as { name: string }[]).map((c) => c.name);
     expect(cols).toEqual(
       expect.arrayContaining([
         "node_id", "verdict", "evidence_source", "reason", "registered_pane",
@@ -518,8 +518,8 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 42 }, paneCommand: { "%1": "zsh" } });
     let releaseList!: () => void;
     let releaseCommand!: () => void;
-    const listGate = new Promise<void>((resolve) => { releaseList = resolve; });
-    const commandGate = new Promise<void>((resolve) => { releaseCommand = resolve; });
+    const listGate: Promise<void> = new Promise((resolve) => { releaseList = resolve; });
+    const commandGate: Promise<void> = new Promise((resolve) => { releaseCommand = resolve; });
     vi.mocked(tmux.listSessions).mockImplementationOnce(async () => {
       await listGate;
       return [{ name: "s1@rig", windows: 1, created: "", attached: false }];
@@ -561,7 +561,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     const tmux = makeTmux({ sessions: ["c1@rig"], panePid: { "%1": 10 }, paneCommand: { "%1": "codex" } });
     const rows = [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex", startedAt: "Sat Jan  1 12:00:00 2000" }];
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate: Promise<void> = new Promise((resolve) => { release = resolve; });
     const listProcesses = vi.fn(() => Promise.resolve(rows)).mockImplementationOnce(async () => { await gate; return rows; });
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses });
     const store = new SeededSeatIdentityStore(db);

@@ -20,7 +20,7 @@ const noTasks: SeatTasks = { source: "command", tasksRepresenting: () => Promise
 function fakes() {
   let seats: SupervisedSeat[] = [];
   const filed: UnrepresentedSeatPrompt[] = [];
-  const ended = new Set<string>();
+  const ended: Set<string> = new Set();
   /** When set, recording an end throws (the queue write failed); `attempts` counts every call. */
   const marking = { fail: false, attempts: 0 };
   const ports: UnrepresentedSeatPorts = {

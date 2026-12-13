@@ -40,7 +40,7 @@ const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
 
 function v2HostInfraDeclaration(overrides?: {
   daemonEvidencePaths?: string[];
-  supportingInfra?: Array<Record<string, unknown>>;
+  supportingInfra?: Record<string, unknown>[];
 }): string {
   return JSON.stringify({
     schemaVersion: 2,
@@ -79,8 +79,8 @@ function claudeNode(overrides?: Partial<NodeInventoryEntry> & { cwd?: string | n
 function startupContextProbe(options?: {
   status?: "ok" | "missing" | "malformed" | "probe_error";
   evidence?: string;
-  resolvedStartupFiles?: Array<{ absolutePath: string; required: boolean; path?: string; deliveryHint?: string; ownerRoot?: string }>;
-  projectionEntries?: Array<{ absolutePath: string; effectiveId?: string; category?: string; sourcePath?: string; resourceType?: string }>;
+  resolvedStartupFiles?: { absolutePath: string; required: boolean; path?: string; deliveryHint?: string; ownerRoot?: string }[];
+  projectionEntries?: { absolutePath: string; effectiveId?: string; category?: string; sourcePath?: string; resourceType?: string }[];
   runtime?: string;
 }): StartupContextProbeResult {
   if (options?.status && options.status !== "ok") {
@@ -917,7 +917,7 @@ describe("RestoreCheckService", () => {
     const asked: string[] = [];
     const host = { openrigHome: () => "/host/home", statePath: (name: string) => { asked.push(name); return path.join("/host/state", name); } };
     const looked: string[] = [];
-    const result = new RestoreCheckService(mockDeps({ host, exists: (p) => { looked.push(p); return true; } })).check({ noQueue: true, noHooks: true }) as { checks: Array<{ check: string; evidence: string }> };
+    const result = new RestoreCheckService(mockDeps({ host, exists: (p) => { looked.push(p); return true; } })).check({ noQueue: true, noHooks: true }) as { checks: { check: string; evidence: string }[] };
     expect(asked).toEqual(expect.arrayContaining(["", "host-infra.json"]));
     expect(looked).toContain(path.join("/host/state", "host-infra.json"));
     expect(result.checks.find((c) => c.check === "host.state-dir-writable")?.evidence).toContain("/host/state");
@@ -1890,7 +1890,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noHooks: true });
-    const packet = result.repairPacket as Array<{ step: number; command: string; blocking: boolean }> | null;
+    const packet = result.repairPacket as { step: number; command: string; blocking: boolean }[] | null;
 
     expect(packet).not.toBeNull();
     expect(packet?.map((entry) => entry.step)).toEqual([1, 2]);

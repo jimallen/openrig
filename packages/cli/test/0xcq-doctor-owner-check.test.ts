@@ -65,7 +65,7 @@ function deps(fetchHostRows: DoctorDeps["fetchHostRows"]): DoctorDeps {
   };
 }
 
-async function runDoctor(d: DoctorDeps): Promise<Array<{ name: string; status: string; message: string }>> {
+async function runDoctor(d: DoctorDeps): Promise<{ name: string; status: string; message: string }[]> {
   const logs: string[] = []; const orig = console.log; const exit = process.exitCode;
   console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
   try { const p = new Command(); p.exitOverride(); p.addCommand(doctorCommand(d)); await p.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]); }
@@ -263,7 +263,7 @@ describe("workspaces-0xcq review R1: rig doctor's own wiring runs the owner chec
 // before the host request; forwarding a no-op probe gives none.
 describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its host rows", () => {
   it("opens the probe's own connection (no request on it) before the host-rows request", async () => {
-    const requestsOn = new Map<object, number>(); const order: string[] = [];
+    const requestsOn: Map<object, number> = new Map(); const order: string[] = [];
     const server = http.createServer((req, res) => {
       requestsOn.set(req.socket, (requestsOn.get(req.socket) ?? 0) + 1);
       order.push(`${req.method} ${req.url}`);

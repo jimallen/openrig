@@ -285,9 +285,9 @@ describe("judgeIdleSeat", () => {
 });
 
 /** An in-memory world: seats with histories, queue work, orchestrators, a ledger of raised alerts, and a count of every port call. */
-function world(seats: Array<{ seat: IdleSeat; history: AgentActivity[]; work?: number; orchestrator?: string | null; live?: LiveSeatState; jobs?: number | null }>) {
+function world(seats: { seat: IdleSeat; history: AgentActivity[]; work?: number; orchestrator?: string | null; live?: LiveSeatState; jobs?: number | null }[]) {
   const calls = { activityHistory: [] as string[], ownedWorkCount: [] as string[], orchestratorOf: [] as string[], liveState: [] as string[], backgroundJobs: [] as string[] };
-  const raisedIds = new Set<string>();
+  const raisedIds: Set<string> = new Set();
   const raised: IdleSeatAlert[] = [];
   const byName = new Map(seats.map((s) => [s.seat.sessionName, s]));
   const ports: IdleSeatPorts = {

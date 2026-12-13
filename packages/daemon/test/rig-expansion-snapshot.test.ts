@@ -95,7 +95,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     await setup.restoreOrchestrator.restore(snapshot.id);
 
     // Pod namespace should still be "custom-ns"
-    const pods = db.prepare("SELECT namespace FROM pods WHERE rig_id = ?").all(rig.id) as Array<{ namespace: string }>;
+    const pods = db.prepare("SELECT namespace FROM pods WHERE rig_id = ?").all(rig.id) as { namespace: string }[];
     expect(pods.some((p) => p.namespace === "custom-ns")).toBe(true);
 
     // Node logical ID should still use authored namespace

@@ -78,7 +78,7 @@ describe("deliberate full reads", () => {
     const original = [diagnosis(true)];
     const { logs } = await run("health", ["diagnosis", "list", "--json"], original);
     expect(JSON.parse(logs[0]!)).toHaveLength(1);
-    expect((JSON.parse(logs[0]!) as Array<{ readView: { fullCommand: string } }>)[0]!.readView.fullCommand).toContain("show 'q-1' --full --json");
+    expect((JSON.parse(logs[0]!) as { readView: { fullCommand: string } }[])[0]!.readView.fullCommand).toContain("show 'q-1' --full --json");
     const full = await run("health", ["diagnosis", "list", "--full", "--json"], original);
     expect(JSON.parse(full.logs[0]!)).toEqual(original);
   });

@@ -70,7 +70,7 @@ describe("batched tmux reads", () => {
   });
 });
 
-function seed(db: Database.Database, seats: Array<[string, string, string, string?]>) {
+function seed(db: Database.Database, seats: [string, string, string, string?][]) {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
   for (const [node, session, pane, runtime] of seats) {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, 'rig-1', ?, ?, '/tmp')").run(node, `p.${node}`, runtime ?? "claude-code");
@@ -78,7 +78,7 @@ function seed(db: Database.Database, seats: Array<[string, string, string, strin
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane) VALUES (?, ?, 'tmux', ?, ?)").run(`b-${node}`, node, session, pane);
   }
 }
-const SEATS: Array<[string, string, string, string?]> = [["n1", "s1@rig", "%1"], ["n2", "s2@rig", "%2"], ["n3", "s3@rig", "%3"], ["n4", "s4@rig", "%9"], ["n5", "gone@rig", "%5"]];
+const SEATS: [string, string, string, string?][] = [["n1", "s1@rig", "%1"], ["n2", "s2@rig", "%2"], ["n3", "s3@rig", "%3"], ["n4", "s4@rig", "%9"], ["n5", "gone@rig", "%5"]];
 const NOW = () => new Date(1790000102 * 1000);
 
 describe("batched tmux reads: the separator inside a session name or a command", () => {
@@ -142,7 +142,7 @@ describe("SeatIdentityReconciler with the batch", () => {
   it.each([1, 25, 100])("%i direct Claude seats use one batch and no per-seat/native reads", async count => {
     const db = createFullTestDb();
     try {
-      const seats: Array<[string, string, string]> = Array.from({ length: count }, (_, i) => [`n${i}`, `s${i}@rig`, `%${i}`]);
+      const seats: [string, string, string][] = Array.from({ length: count }, (_, i) => [`n${i}`, `s${i}@rig`, `%${i}`]);
       seed(db, seats);
       // Saved tokens do not turn a direct Claude label into a wrapper-probe need.
       db.prepare("UPDATE sessions SET resume_token = 'saved' WHERE node_id = 'n0'").run();

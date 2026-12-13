@@ -19,11 +19,11 @@ export interface FailureScript {
 }
 
 export class FakeFileIo implements FileIo {
-  readonly entries = new Map<string, Entry>();
-  readonly links = new Map<string, string>();
-  readonly directories = new Set<string>();
+  readonly entries: Map<string, Entry> = new Map();
+  readonly links: Map<string, string> = new Map();
+  readonly directories: Set<string> = new Set();
   /** Paths that exist but may not be read (a permission-denied file). */
-  readonly unreadable = new Set<string>();
+  readonly unreadable: Set<string> = new Set();
   readonly everCreatedTemps: string[] = [];
   fail: FailureScript = {};
   private clock = Date.UTC(2026, 10, 26, 0, 0, 0);
@@ -43,7 +43,7 @@ export class FakeFileIo implements FileIo {
       if (this.entries.has(p) && !this.directories.has(p)) return { kind: "unreadable", message: `ENOTDIR: not a directory, scandir '${p}'`, absent: false, code: "ENOTDIR" };
       if (!this.directories.has(p)) return { kind: "unreadable", message: `ENOENT: no such file or directory, scandir '${p}'`, absent: true, code: "ENOENT" };
       const prefix = p.endsWith("/") ? p : `${p}/`;
-      const seen = new Map<string, "file" | "directory">();
+      const seen: Map<string, "file" | "directory"> = new Map();
       for (const [path, entry] of this.entries) {
         if (!path.startsWith(prefix)) continue;
         const rest = path.slice(prefix.length);

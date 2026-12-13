@@ -132,15 +132,15 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
     expect(await run("--json", "--all-peers")).toBe(todaysCompact(served as ReturnType<typeof response>));
   });
 
-  type CompactWhoami = {
+  interface CompactWhoami {
     resolvedBy: string;
     identity: Record<string, unknown>;
-    peers: Array<{ logicalId: string; sessionName: string; runtime: string }>;
+    peers: { logicalId: string; sessionName: string; runtime: string }[];
     peersNote: string;
     peersOmitted?: number;
     edges: Record<string, unknown>;
     transcript: Record<string, unknown>;
-  };
+  }
   const parseCompact = (s: string): CompactWhoami => JSON.parse(s) as CompactWhoami;
 
   it("switch on, large rig: 8 peers, edge peers (both directions) first, then the seat's pod, then roster order", async () => {

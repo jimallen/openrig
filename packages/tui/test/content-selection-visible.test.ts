@@ -52,7 +52,7 @@ const DOWN = "\x1b[B", RIGHT = "\x1b[C", ENTER = "\r";
  *  drawing uses the same "┃" glyph, so the first "┃" is not the divider). */
 const contentPart = (screen: Screen, line: string) => line.slice(screen.explorerWidth + 1);
 /** The rendered body lines (between the top rule and the bottom rule) that carry a content-pane marker, with their 1-based row. */
-function markedRows(screen: Screen): Array<{ y: number; text: string }> {
+function markedRows(screen: Screen): { y: number; text: string }[] {
   const top = screen.lines.findIndex((l) => l.includes("╋"));
   const bottom = screen.lines.findIndex((l, i) => i > top && l.includes("╋"));
   return screen.lines.slice(top + 1, bottom).map((l, i) => ({ y: top + 2 + i, text: contentPart(screen, l) })).filter((r) => r.text.includes("›"));

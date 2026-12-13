@@ -10,7 +10,7 @@ export const SHRINK_POD_TIMEOUT_MS = 120_000;
 /** Fleet node listing that settles which seats were removed if even the long deadline passes (`rig shrink` takes a rig id). */
 const SHRINK_POD_RECHECK = "rig ps --nodes -A";
 
-type ShrinkResponse = {
+interface ShrinkResponse {
   ok: boolean;
   status?: "ok" | "partial";
   rigId?: string;
@@ -22,7 +22,7 @@ type ShrinkResponse = {
   reroutedQitemIds?: string[];
   pendingMessageIds?: string[];
   heldMessageIds?: string[];
-  nodes?: Array<{
+  nodes?: {
     logicalId: string;
     nodeId: string;
     status: "removed" | "failed";
@@ -30,9 +30,9 @@ type ShrinkResponse = {
     sessionKeptFor?: string;
     warnings?: string[];
     error?: string;
-  }>;
+  }[];
   error?: string;
-};
+}
 
 /** OF-211 + workspaces-k5id: the seat messages still open for the removed members, as `rig remove` reports them. */
 function reportWaitingMessages(data: ShrinkResponse): void {

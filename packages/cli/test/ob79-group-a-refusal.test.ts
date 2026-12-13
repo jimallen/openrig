@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type Row = { name: string; args: string[]; target: string; responses?: Record<string, Answer>; host?: boolean };
+interface Answer { status: number; body: unknown }
+interface Row { name: string; args: string[]; target: string; responses?: Record<string, Answer>; host?: boolean }
 const summary = "GET /api/rigs/summary?includeArchived=true";
 const rigList = { status: 200, body: [{ id: "ob79", name: "ob79" }] };
 const remoteSummary = "GET /api/ps?includeArchived=true";
@@ -62,7 +62,7 @@ it("keeps inherited rig variables out of the private child", async () => {
   } finally { await daemon.close(); vi.unstubAllEnvs(); }
 });
 
-const guided2xxFolderRows: Array<{ name: string; target: string; responses: Record<string, Answer> }> = [
+const guided2xxFolderRows: { name: string; target: string; responses: Record<string, Answer> }[] = [
   { name: "summary", target: summary, responses: {} },
   { name: "nodes", target: "GET /api/rigs/ob79/nodes", responses: { [summary]: rigList } },
 ];

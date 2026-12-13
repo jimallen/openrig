@@ -61,7 +61,7 @@ const until = async (cond: () => boolean, what: string, ms: number) => {
   }
 };
 // A red run must not leave a fake server behind (a lingering one never exits on its own): every recorded server still alive is killed.
-const servers: Array<() => number[]> = [];
+const servers: (() => number[])[] = [];
 afterEach(() => {
   for (const read of servers.splice(0)) for (const pid of read()) if (alive(pid)) process.kill(pid, "SIGKILL");
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });

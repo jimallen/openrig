@@ -13,7 +13,7 @@ export interface AbsorbedQueueItemSpec {
   readonly evidenceRef: string;
 }
 
-type InboxRefusal = { kind: "refuse"; code: string; message: string };
+interface InboxRefusal { kind: "refuse"; code: string; message: string }
 export type InboxAbsorptionDecision = InboxRefusal | { kind: "already_absorbed"; entry: StoredInboxEntry; qitemId: QitemId }
   | { kind: "absorb"; entry: StoredInboxEntry; queueItem: AbsorbedQueueItemSpec };
 export type InboxDenialDecision = InboxRefusal | { kind: "deny"; entry: StoredInboxEntry };

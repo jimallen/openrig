@@ -36,8 +36,8 @@ afterEach(async () => {
 });
 
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
-async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string | undefined; path?: string | undefined }> }> {
-  const received: Array<{ method?: string | undefined; path?: string | undefined }> = [];
+async function droppingDaemon(): Promise<{ url: string; received: { method?: string | undefined; path?: string | undefined }[] }> {
+  const received: { method?: string | undefined; path?: string | undefined }[] = [];
   const server = createServer((req) => {
     req.resume();
     req.on("end", () => {
@@ -93,7 +93,7 @@ describe("o9o.169: the client marks a write it may have delivered as an unknown 
 
   // The whole rule, cause by cause: only a connection that was never made proves nothing was sent. Codes the kernel can also
   // report on a socket that already sent the request (route loss, an interface going down, a firewall change) do not.
-  const cases: Array<[string | undefined, "unknown" | undefined]> = [
+  const cases: [string | undefined, "unknown" | undefined][] = [
     ["ECONNREFUSED", undefined], ["ENOTFOUND", undefined], ["EAI_AGAIN", undefined], ["EADDRNOTAVAIL", undefined],
     ["UND_ERR_CONNECT_TIMEOUT", undefined], ["ERR_INVALID_URL", undefined],
     ["ECONNRESET", "unknown"], ["UND_ERR_SOCKET", "unknown"], ["EPIPE", "unknown"], ["EHOSTUNREACH", "unknown"],
@@ -127,7 +127,7 @@ describe("o9o.169: the client marks a write it may have delivered as an unknown 
 
 describe("o9o.169: every queue write verb on one item says UNKNOWN and names the re-read when the connection drops", () => {
   const ID = "qitem-20261118-o169";
-  const verbs: Array<[string, string[]]> = [
+  const verbs: [string, string[]][] = [
     ["claim", ["claim", ID]],
     ["unclaim", ["unclaim", ID]],
     ["update", ["update", ID, "--state", "done", "--closure-reason", "no-follow-on"]],
@@ -216,7 +216,7 @@ describe("o9o.169: every rig health write names its re-read when its reply is lo
     writeFileSync(file, "{}");
     return file;
   }
-  const writes: Array<[string, () => string[], string]> = [
+  const writes: [string, () => string[], string][] = [
     ["policy --file", () => ["policy", "--file", jsonFile(), "--json"], "rig health policy --json"],
     ["checkpoint --file", () => ["checkpoint", "--file", jsonFile(), "--json"], "rig health checkpoint --json"],
     ["diagnose --apply", () => ["diagnose", "--apply", "--json"], "rig health diagnosis list --json"],

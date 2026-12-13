@@ -18,7 +18,7 @@ export function claudeRigBodyGuardRefusal(scriptPath: string = claudeRigBodyGuar
   return exists(scriptPath) ? null : `the rig-body guard hook script is missing (${scriptPath}); not launching Claude without it`;
 }
 
-interface HookGroup { matcher?: string; hooks?: Array<{ type?: string; command?: string }> }
+interface HookGroup { matcher?: string; hooks?: { type?: string; command?: string }[] }
 
 /** Seconds the wrapper gives the guard before it stops it and falls to the degraded check. Shorter than the hook timeout below (Claude Code runs the command unguarded on a hook timeout). */
 export const RIG_BODY_GUARD_WATCHDOG_SECONDS = 3;
@@ -162,7 +162,7 @@ deg "the guard failed or timed out, exit $rc"`.split("@@{").join("${").split("SU
 /** The guard's PreToolUse group: a blocking command hook on Bash. `onFailure: "block"` (measured on Claude Code 2.1.317 and 2.1.319, OF-251 round 2) makes a hook that fails to run block the tool call as well: a wrapper that cannot start
  *  (a missing /bin/sh, a bad exit, a timeout, a kill) refuses every Bash call until the seat is relaunched, instead of letting the command run unguarded.  It runs RIG_BODY_GUARD_WRAPPER with the daemon's own node (process.execPath, quoted, like the team hook: a bare `node`
  *  fails open on a seat whose PATH has no node, OF-250 review F-1) and the guard script. */
-export function claudeRigBodyGuardGroup(scriptPath: string, options: { nodePath?: string; watchdogSeconds?: number } = {}): { matcher: string; hooks: Array<{ type: string; command: string; timeout: number; onFailure: "block" }> } {
+export function claudeRigBodyGuardGroup(scriptPath: string, options: { nodePath?: string; watchdogSeconds?: number } = {}): { matcher: string; hooks: { type: string; command: string; timeout: number; onFailure: "block" }[] } {
   const node = options.nodePath ?? process.execPath;
   const watchdog = options.watchdogSeconds ?? RIG_BODY_GUARD_WATCHDOG_SECONDS;
   // workspaces-o9o.131: Code Mode's REPL tool as well as Bash (the guard reads tool_input.code for it).

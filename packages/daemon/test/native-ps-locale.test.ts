@@ -44,7 +44,7 @@ function installLocaleAwarePs(): string {
   return envLog;
 }
 
-const INHERITED_LOCALES: Array<{ name: string; LC_ALL?: string; LC_TIME?: string; LANG?: string }> = [
+const INHERITED_LOCALES: { name: string; LC_ALL?: string; LC_TIME?: string; LANG?: string }[] = [
   { name: "LANG=de_DE.UTF-8", LANG: "de_DE.UTF-8" },
   { name: "LC_TIME=fr_FR.UTF-8 over LANG=en_US.UTF-8", LC_TIME: "fr_FR.UTF-8", LANG: "en_US.UTF-8" },
   { name: "LC_ALL=ja_JP.UTF-8", LC_ALL: "ja_JP.UTF-8" },

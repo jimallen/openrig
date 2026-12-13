@@ -26,7 +26,7 @@ import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-stor
 import { slicesRoutes } from "../src/routes/slices.js";
 
 function buildApp(indexer: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", indexer);
     c.set("missionStatusStore", nodeMissionStatusStore);
@@ -278,7 +278,7 @@ describe("POST /api/missions/:missionId/complete", () => {
 // covers the daemon's OWN write path only (no watchers, no write-through).
 // ---------------------------------------------------------------------------
 
-type SidecarBody = { missions: Record<string, { authoredStatus: string | null; readiness: unknown }> };
+interface SidecarBody { missions: Record<string, { authoredStatus: string | null; readiness: unknown }> }
 
 const legacyReadiness = {
   name: "relx", state: "legacy", historicalStatus: null, slices: [], issues: [],
@@ -286,7 +286,7 @@ const legacyReadiness = {
 };
 
 function buildAppWithSlices(ix: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", ix);
     c.set("missionStatusStore", nodeMissionStatusStore);

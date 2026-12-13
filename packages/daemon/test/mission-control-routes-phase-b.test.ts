@@ -83,7 +83,7 @@ function buildApp(opts: {
       adapter,
     });
   }
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.bus);
     c.set("missionControlDestinations", new SqliteMissionControlDestinations(db));
@@ -214,7 +214,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
       actionLog.record({ actionVerb: "approve", qitemId: a.qitemId, actorSession: "x@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
       actionLog.record({ actionVerb: "approve", qitemId: b.qitemId, actorSession: "x@r", actedAt: parseInstant("2026-05-04T05:01:00.000Z") });
       const res = await app.request(`/api/mission-control/audit?qitem_id=${a.qitemId}`);
-      const body = (await res.json()) as { rows: Array<{ qitemId: string }> };
+      const body = (await res.json()) as { rows: { qitemId: string }[] };
       expect(body.rows).toHaveLength(1);
       expect(body.rows[0]!.qitemId).toBe(a.qitemId);
     });
@@ -283,7 +283,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
       const res = await app.request("/api/mission-control/destinations");
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
-        destinations: Array<{ sessionName: string; source: string; label: string }>;
+        destinations: { sessionName: string; source: string; label: string }[];
       };
       expect(body.destinations.some((d) => d.sessionName === "velocity.qa@openrig-velocity")).toBe(true);
       expect(body.destinations.some((d) => d.sessionName === "human-operator@kernel")).toBe(true);

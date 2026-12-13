@@ -39,7 +39,7 @@ interface ProofViewResponse {
   preparedEvidence?: unknown[];
   sourceObservation?: { state: string; revision: string };
   project?: { id: string; root: string };
-  missions?: Array<{ name: string; slices: Array<{ readiness: ProofReadiness }> }>;
+  missions?: { name: string; slices: { readiness: ProofReadiness }[] }[];
   error?: string;
 }
 
@@ -49,9 +49,9 @@ interface JudgeResponse {
 }
 
 interface ScopesListResponse {
-  slices: Array<{ readiness: ProofReadiness }>;
-  readiness: { slices: Array<{ readiness: ProofReadiness }> };
-  missions: Array<{ slices: Array<{ readiness: ProofReadiness }> }>;
+  slices: { readiness: ProofReadiness }[];
+  readiness: { slices: { readiness: ProofReadiness }[] };
+  missions: { slices: { readiness: ProofReadiness }[] }[];
 }
 
 interface ScopeDetailResponse {
@@ -80,7 +80,7 @@ function fixture(alphaMissions = "missions") {
   const beta = project(join(workspace, "beta"), "beta", "judge@rig");
   // The daemon's single selected slices root is a different (legacy) project.
   const legacy = project(join(workspace, "legacy"), "legacy", "judge@rig");
-  const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; proofSourceWatch: { observation: () => { state: string; revision: string } }; settingsStore: { resolveOne: (key: string) => { value: string } } } }>();
+  const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; proofSourceWatch: { observation: () => { state: string; revision: string } }; settingsStore: { resolveOne: (key: string) => { value: string } } } }> = new Hono();
   app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", { isReady: () => true, slicesRoot: legacy.missions, invalidate: () => {} });
@@ -256,7 +256,7 @@ describe("project-qualified proof scope (#132)", () => {
     write(join(slice, "SPEC.md"), "---\nid: 01-t001\n---\n# x\n\n## Proof contract\n- [ ] Prove it.\n");
     write(join(slice, "proof", "evidence.md"), "Observed.\n");
     const sibling = join(ws, "other-project", "secret.md"); write(sibling, "not this project's evidence\n");
-    const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }>();
+    const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }> = new Hono();
     app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
       c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(root, "missions"), invalidate: () => {} });
@@ -299,7 +299,7 @@ describe("project-qualified proof scope (#132)", () => {
     };
     const slice = mission(join(ws, "readme-only"), { proofPolicy: { judges: ["judge@rig"] } });
     mission(join(ws, "bare"), {});   // no policy anywhere under its own root
-    const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }>();
+    const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }> = new Hono();
     app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
       c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(ws, "missions"), invalidate: () => {} });

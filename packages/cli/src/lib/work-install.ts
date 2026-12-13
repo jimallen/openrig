@@ -179,7 +179,7 @@ function resolveExplicitSlice(
 ): { root: string; name: string } | WorkInstallFailure {
   const slicesRoot = join(missionRoot, "slices");
   const available: string[] = [];
-  const matches: Array<{ root: string; name: string }> = [];
+  const matches: { root: string; name: string }[] = [];
   if (existsSync(slicesRoot)) {
     for (const entry of readdirSync(slicesRoot, { withFileTypes: true })) {
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
@@ -355,7 +355,7 @@ export function resolveWorkPosition(opts: {
   for (const [address, source] of [
     [projectIntent, projectIntentSource],
     ...projectContext.map((address): [string, WorkInstallSource] => [address, "manifest"]),
-  ] as Array<[string, WorkInstallSource]>) {
+  ] as [string, WorkInstallSource][]) {
     const planned = piece("project", `project:${address}`, projectRoot, source);
     if ("error" in planned) return planned;
     pieces.push(planned);

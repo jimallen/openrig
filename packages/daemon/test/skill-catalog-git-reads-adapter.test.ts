@@ -24,7 +24,7 @@ const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8" }).trim();
 
 /** The adapter, through the core (workspaces-jda9: the test-only fallback it was once compared with is gone). */
-const contracts: Array<[string, (root: string) => ReturnType<typeof catalogGitDirs>]> = [
+const contracts: [string, (root: string) => ReturnType<typeof catalogGitDirs>][] = [
   ["the adapter", (root) => catalogGitDirs(root, NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS)],
 ];
 

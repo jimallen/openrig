@@ -75,7 +75,7 @@ function dbWithRunningSeats(names: string[], runtime = "claude-code") {
 describe("the shared window snapshot (TmuxAdapter)", () => {
   it("callers in flight share one list-windows, a recent one is reused, an older one reads again", async () => {
     let open: () => void = () => {};
-    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const gate: Promise<void> = new Promise((resolve) => { open = resolve; });
     const t = fakeTmux([{ session: "a@r", active: true, stamp: "100" }], { gate: () => gate });
     const both = Promise.all([t.adapter.readSessionWindowSnapshot(0), t.adapter.readSessionWindowSnapshot(0)]);
     open();
@@ -169,8 +169,8 @@ describe("SeatStructuralActivityService sweep: idle panes cost no capture", () =
     let clock = 1_000_500;
     /** How long a capture takes: the batch's own capturedAt is stamped when tmux returns, this much later. */
     let captureMs = 0;
-    const stamps = new Map<string, number>();
-    const targets = new Map<string, string>();
+    const stamps: Map<string, number> = new Map();
+    const targets: Map<string, string> = new Map();
     const windows = () => [...stamps].map(([session, s]) => ({ session, active: true, stamp: String(s) }));
     const captured: string[][] = [];
     const tmux = {

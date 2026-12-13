@@ -83,7 +83,7 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
   const read = async (path: string, caller: string | null) => {
     const res = await app.request(path, caller === null ? {} : { headers: { "X-OpenRig-Session": caller } });
     const text = await res.text();
-    return { status: res.status, text, rows: JSON.parse(text) as Array<Record<string, unknown>> };
+    return { status: res.status, text, rows: JSON.parse(text) as Record<string, unknown>[] };
   };
 
   it.each(routes)("$name returns the body to the seat the list is about", async ({ path }) => {

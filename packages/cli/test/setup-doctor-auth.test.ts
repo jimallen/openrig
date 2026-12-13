@@ -108,7 +108,7 @@ describe("setup and doctor provider facts", () => {
     expect(process.exitCode).toBe(1);
     const output = logs.join("\n");
     if (json) {
-      const value = JSON.parse(output) as { healthy: boolean; checks: Array<{ name: string; status: string }> };
+      const value = JSON.parse(output) as { healthy: boolean; checks: { name: string; status: string }[] };
       expect(value.healthy).toBe(false);
       expect(value.checks.filter((check) => authNames.includes(check.name)).map((check) => check.status)).toEqual(["fail", "fail"]);
     } else {

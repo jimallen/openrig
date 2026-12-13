@@ -235,7 +235,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
               process.exitCode = 1;
               return;
             }
-            const replay = new ReadableStream<Uint8Array>({
+            const replay: ReadableStream<Uint8Array> = new ReadableStream({
               start(controller) {
                 if (rawBody.length > 0) controller.enqueue(new TextEncoder().encode(rawBody));
                 controller.close();

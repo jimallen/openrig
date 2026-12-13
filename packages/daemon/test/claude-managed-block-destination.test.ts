@@ -384,7 +384,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const restored = await orch.restore(snap.id, { adapters: { "claude-code": s2.claude }, ...(withResumeToken ? {} : { freshLogicalIds: [mintLogicalId("dev.impl")] }) });
     expect(restored, JSON.stringify(restored)).toMatchObject({ ok: true });
     db2.close();
-    return { f, restored: restored as { ok: true; result: { nodes: Array<{ status: string }> } } };
+    return { f, restored: restored as { ok: true; result: { nodes: { status: string }[] } } };
   }
 
   it("restore with a fresh-primed relaunch replays the blocks into CLAUDE.local.md only", { timeout: 30000 }, async () => {

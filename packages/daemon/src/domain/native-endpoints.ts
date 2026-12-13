@@ -36,5 +36,5 @@ export interface NativeEndpoints {
   get(nodeId: NodeId): NativeEndpointSnapshot | null;
   upsert(endpoint: NativeEndpointWrite): void;
   repairProbe(input: NativeEndpointProbeRepair): void;
-  sessions(): Array<{ seat: SessionName; transcript: string | null }>;
+  sessions(): { seat: SessionName; transcript: string | null }[];
 }

@@ -152,7 +152,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => {
         if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });
@@ -265,7 +265,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
   /** The seat's entry in the last restore.completed event: what anything reading events sees. */
   const eventSeat = () => {
     const row = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    return ((JSON.parse(row.payload) as { result: { nodes: Array<{ logicalId: string; startupSource?: unknown }> } }).result.nodes).find((n) => n.logicalId === "dev.impl")!;
+    return ((JSON.parse(row.payload) as { result: { nodes: { logicalId: string; startupSource?: unknown }[] } }).result.nodes).find((n) => n.logicalId === "dev.impl")!;
   };
   const specB = () => ({ kind: "spec", specSource: linkSpec, specPath: path.join(root, "releases", "bbbbbbb", "rigs", "team", "rig.yaml"), previousSpecVersion: "1.0.0", specVersion: "2.0.0" });
   const seatResult = (outcome: Awaited<ReturnType<RestoreOrchestrator["restore"]>>) => {
@@ -553,7 +553,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     expect(releaseOf(delivered.flat())).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
     // OF-36: the warning names the snapshot whose copy is replayed (here the restored one: it was taken before the break).
     expect(outcome.ok && outcome.result.warnings.some((w) => w.includes("dev.impl") && w.includes("cannot be used") && w.includes(`replays the copy of its startup files saved in snapshot ${snapshotId}`))).toBe(true);
-    expect((JSON.parse((db.prepare("SELECT projection_entries_json AS e FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { e: string }).e) as Array<{ category: string }>)
+    expect((JSON.parse((db.prepare("SELECT projection_entries_json AS e FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { e: string }).e) as { category: string }[])
       .some((e) => e.category === "memory")).toBe(false);
   });
 
@@ -569,7 +569,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
 
   // N-C2, review of f55023a1: the advice depends on what the refusal knows. Restated here independently of the source.
   // One row per way the saved context can be unreadable (the five `malformedStartupContext` shape sites, plus not JSON).
-  const SHAPE_VARIANTS: Array<[string, string, string]> = [
+  const SHAPE_VARIANTS: [string, string, string][] = [
     ["bad projection entry", "projection_entries_json", JSON.stringify([{ category: "memory" }])],
     ["R1 not-array projection entries", "projection_entries_json", "{}"],
     ["R1 not-array resolved files", "resolved_files_json", "{}"],
@@ -580,7 +580,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     ["R3 bad startup action (D5)", "startup_actions_json", JSON.stringify([{ type: "x" }])],
     ["bad startup proof", "startup_actions_json", JSON.stringify([{ type: "startup_proof", value: "bogus", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }])],
   ];
-  const JSON_VARIANTS: Array<[string, string, string]> = [
+  const JSON_VARIANTS: [string, string, string][] = [
     ["not JSON", "resolved_files_json", "{not json"],
     ["empty string", "projection_entries_json", ""],
   ];
@@ -913,7 +913,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
   });
 
   // --- OF-36 Q2 (Jim, 2026-10-20): `--startup-from snapshot:<id>` names a snapshot's copy explicitly ----------------
-  const sessionIds = (nodeId: string) => (db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id").all(nodeId) as Array<{ id: string }>).map((r) => r.id);
+  const sessionIds = (nodeId: string) => (db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id").all(nodeId) as { id: string }[]).map((r) => r.id);
   const snapshotWith = (rigId: string) => snapshotCapture.captureSnapshot(mintRigId(rigId), "manual").id;
 
   it("Q2 rig seat launch --fresh --startup-from snapshot:<id>: replays that snapshot's copy, saves it, reports it", async () => {
@@ -936,7 +936,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     ["the snapshot's copy names another runtime", (rigId: string, nodeId: string) => { corrupt(nodeId, "runtime", "codex"); const id = snapshotWith(rigId); corrupt(nodeId, "runtime", "claude-code"); return id; }, "it names runtime 'codex', not the seat's runtime 'claude-code'"],
     ["the snapshot does not hold the seat", (rigId: string) => {
       const id = snapshotWith(rigId);
-      const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(id) as { data: string }).data) as { nodes: Array<{ logicalId: string }> };
+      const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(id) as { data: string }).data) as { nodes: { logicalId: string }[] };
       for (const n of data.nodes) n.logicalId = "dev.other";
       db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), id);
       return id;

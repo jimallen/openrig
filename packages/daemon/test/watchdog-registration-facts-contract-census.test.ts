@@ -26,7 +26,7 @@ function walkTsFiles(dir: string): string[] {
 function inspectSource(filePath: string): { imports: string[]; identifiers: Set<string>; newCount: number } {
   const sf = ts.createSourceFile(filePath, readFileSync(filePath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const imports: string[] = [];
-  const identifiers = new Set<string>();
+  const identifiers: Set<string> = new Set();
   let newCount = 0;
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
@@ -40,7 +40,7 @@ function inspectSource(filePath: string): { imports: string[]; identifiers: Set<
 
 interface Seed { id: string; created: string; candidate: WatchdogCoverageCandidate }
 class FakeFacts implements WatchdogRegistrationFacts {
-  rigs = new Map<NodeId, string | null>();
+  rigs: Map<NodeId, string | null> = new Map();
   rows: Seed[] = [];
   rigNameOfSeat(node: NodeId): string | null { return this.rigs.get(node) ?? null; }
   coverageCandidates(): WatchdogCoverageCandidate[] {

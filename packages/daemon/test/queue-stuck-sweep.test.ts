@@ -130,7 +130,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     makeOverdue(row.qitemId);
 
-    const emitted: Array<{ type: string; [k: string]: unknown }> = [];
+    const emitted: { type: string; [k: string]: unknown }[] = [];
     bus.subscribe((e) => emitted.push(e));
 
     // First sweep emits qitem.closure_overdue and records transition note
@@ -621,7 +621,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(result.findings.some((f) => f.action === "refreshed")).toBe(true);
     const transitions = db
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts")
-      .all(findings[0]!.qitemId) as Array<{ transition_note: string | null }>;
+      .all(findings[0]!.qitemId) as { transition_note: string | null }[];
     expect(transitions.some((t) => /refresh/i.test(t.transition_note ?? ""))).toBe(false);
   });
 
@@ -694,7 +694,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     failNudge(row.qitemId);
     let arrivals = 0;
     let release!: () => void;
-    const barrier = new Promise<void>((resolve) => { release = resolve; });
+    const barrier: Promise<void> = new Promise((resolve) => { release = resolve; });
     const origCreate = repo.create.bind(repo);
     const createSpy = vi.spyOn(repo, "create").mockImplementation(async (...args) => {
       arrivals += 1;
@@ -1489,7 +1489,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       await runSweep();
       const sql = prepare.mock.calls.find(([query]) => query.includes("WITH custody_candidates"))?.[0];
       expect(sql).toBeDefined();
-      const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(new Date().toISOString(), "[]") as Array<{ detail: string }>;
+      const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(new Date().toISOString(), "[]") as { detail: string }[];
       expect(plan.some(row => row.detail.includes("idx_queue_items_ts_updated (ts_updated>?)"))).toBe(true);
       expect(plan.some(row => row.detail.includes("(qitem_id=?)"))).toBe(true);
       expect(plan.some(row => row.detail.startsWith("SCAN queue_items"))).toBe(false);

@@ -54,7 +54,7 @@ describe("whoami routes", () => {
   function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }, credentialAnswer?: SeatCredentialAnswer) {
     const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
     const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
-    const app = new Hono<{ Variables: { whoamiService: WhoamiService; permissionDriftObserver: typeof permissionDriftObserver; seatCredentialAnswer: SeatCredentialAnswer | undefined } }>();
+    const app: Hono<{ Variables: { whoamiService: WhoamiService; permissionDriftObserver: typeof permissionDriftObserver; seatCredentialAnswer: SeatCredentialAnswer | undefined } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("whoamiService", svc);
       c.set("permissionDriftObserver", permissionDriftObserver);

@@ -68,7 +68,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     return { nodeId: node.id, olderId: older.id, newerId: newer.id };
   }
   const killed = () => killSession.mock.calls.map((c) => c[0]);
-  const detachedEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'session.detached' ORDER BY seq").all() as Array<{ payload: string }>)
+  const detachedEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'session.detached' ORDER BY seq").all() as { payload: string }[])
     .map((r) => (JSON.parse(r.payload) as { sessionName: string }).sessionName);
 
   it("kills the older live row's session as well as the newest row's, and records both detaches", async () => {

@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 /** A rig with one agent seat per entry: its latest session's status (null: no session) and, optionally, startup status. */
-function rigOf(name: string, seats: Array<{ status: string | null; startup?: StartupStatus }>) {
+function rigOf(name: string, seats: { status: string | null; startup?: StartupStatus }[]) {
   const rig = repo.createRig(name);
   seats.forEach(({ status, startup }, i) => {
     const node = repo.addNode(rig.id, mintLogicalId(`dev.w${i}`), { runtime: "codex" });
@@ -46,13 +46,13 @@ function rigOf(name: string, seats: Array<{ status: string | null; startup?: Sta
 async function presence(): Promise<Map<string, unknown>> {
   const res = await app.request("/api/rigs/summary");
   expect(res.status).toBe(200);
-  const rows = (await res.json()) as Array<{ name: string; hasLiveAgents: unknown }>;
+  const rows = (await res.json()) as { name: string; hasLiveAgents: unknown }[];
   return new Map(rows.map((r) => [r.name, r.hasLiveAgents]));
 }
 
 describe("workspaces-qtwx: a rig's agent presence by its seats' session status", () => {
   // bead table: session status / startup status, one agent seat per rig.
-  const ROWS: Array<[string, string | null, StartupStatus | undefined, boolean | null]> = [
+  const ROWS: [string, string | null, StartupStatus | undefined, boolean | null][] = [
     ["running", "running", "ready", true],
     ["running-attention", "running", "attention_required", true],
     ["idle", "idle", undefined, true],

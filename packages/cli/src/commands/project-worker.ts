@@ -8,13 +8,13 @@ import { formatHumanRefusal, isDaemonResponseOk, isGuidedRedirect } from "../dae
 
 type Client = Pick<DaemonClient, "get" | "post">;
 export interface WakeOptions { project: string; taxonomy: string; classifierVersion: string; evidenceEpoch: string; decisions?: string; limit?: string; json?: boolean }
-type SourceSnapshot = {
+interface SourceSnapshot {
   occupant: { session: string; nodeId: string; generation: string; rigId: string };
   version: string; observedAt: string; unavailable: string[];
   sources: { project: unknown; scopes: {id: string; source: string; hash: string}[];
     roster: {session: string; nodeId: string; generation: string}[];
     recent: {streamItemId: string; body: string; evidenceRef: string}[] };
-};
+}
 const hash = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 function localText(file: string): string {
   if (fs.statSync(file).size > 1024 * 1024) throw Error("worker input exceeds 1 MiB");

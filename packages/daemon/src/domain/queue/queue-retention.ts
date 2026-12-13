@@ -127,7 +127,7 @@ export type RetentionTransitions = Pick<QueueTransitions, "retentionCandidates" 
 /** One archivable qitem and its transitions, as the count reads them. */
 interface ArchivableQitem {
   qitemId: QitemId;
-  transitions: Array<{ transitionId: number; ts: string; at: number }>;
+  transitions: { transitionId: number; ts: string; at: number }[];
 }
 
 /**
@@ -135,7 +135,7 @@ interface ArchivableQitem {
  * Instant is before the cutoff. A transition time the mint cannot read keeps its qitem: the pass cannot show the qitem has aged out, and a
  * move is not undone by a later read. Returns the trail with its Instants when it has aged out, else null.
  */
-function agedOutTrail(trail: ReadonlyArray<{ transitionId: number; ts: string }>, cutoffMs: number): ArchivableQitem["transitions"] | null {
+function agedOutTrail(trail: readonly { transitionId: number; ts: string }[], cutoffMs: number): ArchivableQitem["transitions"] | null {
   const aged: ArchivableQitem["transitions"] = [];
   for (const row of trail) {
     const at = storedInstantMs(row.ts);

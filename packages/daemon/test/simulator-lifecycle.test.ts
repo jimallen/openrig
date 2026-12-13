@@ -194,7 +194,7 @@ describe("OF-208 SimulatorLifecycle", () => {
   const make = (fake: ReturnType<typeof fakeSimctl>, capGb?: () => number, platform = "darwin", claimDirs?: () => string[]) =>
     composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb, claimDirs, platform, log: (l) => log.push(l) });
 
-  const events = () => (db.prepare("SELECT rig_id, node_id, payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as Array<{ rig_id: string; node_id: string; payload: string }>)
+  const events = () => (db.prepare("SELECT rig_id, node_id, payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as { rig_id: string; node_id: string; payload: string }[])
     .map((r) => ({ ...r, p: JSON.parse(r.payload) as Record<string, unknown> }));
 
   /** One rig "eztrack" with the seats the existing devices are named for, minus whatever the test removes. */
@@ -932,7 +932,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
     { udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 8 * GB },
     { udid: U(2), name: "impl-duo-271", state: "Shutdown", dataPathSize: 9 * GB },
   ];
-  const reasons = (d: Database.Database) => (d.prepare("SELECT payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as Array<{ payload: string }>)
+  const reasons = (d: Database.Database) => (d.prepare("SELECT payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as { payload: string }[])
     .map((r) => (JSON.parse(r.payload) as { reason: string }).reason);
   const settle = (fake: ReturnType<typeof fakeSimctl>, n: number) => vi.waitFor(() => expect(fake.erased().length).toBe(n));
 

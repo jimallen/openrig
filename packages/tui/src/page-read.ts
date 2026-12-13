@@ -9,8 +9,8 @@ import { DaemonRefusalError } from "./refusal.js";
 export class PageRead {
   private now: () => number;
   private denied: (url: string) => void;
-  private values = new Map<string, { body: string; status: number; headers: Headers; at: number }>();
-  private seen = new Set<string>();
+  private values: Map<string, { body: string; status: number; headers: Headers; at: number }> = new Map();
+  private seen: Set<string> = new Set();
   errors: string[] = [];
   retainedAt: number | undefined;
   /** workspaces-2d1: whether any read of this pass got a response (any status), and the first read that got none. */

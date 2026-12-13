@@ -43,17 +43,13 @@ export interface ValidationResult {
   };
 }
 
-export interface SeatLivenessCheckFn {
-  (sessionRef: string): { alive: boolean; reason?: string };
-}
+export type SeatLivenessCheckFn = (sessionRef: string) => { alive: boolean; reason?: string };
 
 /** OPR.0.4.6.WF2 FR-3: host-registry membership probe. Injected by the
  *  runtime (built on the daemon hosts-registry reader) so the validator
  *  stays pure; absent (bare unit tests) skips the membership check —
  *  the production validate/instantiate path always injects it. */
-export interface HostRegistryLookupFn {
-  (hostId: string): { registered: boolean; registeredIds: string[] };
-}
+export type HostRegistryLookupFn = (hostId: string) => { registered: boolean; registeredIds: string[] };
 
 export class WorkflowValidator {
   validate(
@@ -93,7 +89,7 @@ export class WorkflowValidator {
       });
     }
 
-    const seenStepIds = new Set<string>();
+    const seenStepIds: Set<string> = new Set();
     const allowedExitsInvariant = spec.invariants?.allowed_exits;
     spec.steps.forEach((step, idx) => {
       const fieldBase = `workflow.steps[${idx}]`;
@@ -268,7 +264,7 @@ export class WorkflowValidator {
         return out;
       };
       // Reachability: BFS from the authoritative entry (steps[0]).
-      const reachable = new Set<string>();
+      const reachable: Set<string> = new Set();
       const queue: string[] = [spec.steps[0]!.id];
       while (queue.length > 0) {
         const id = queue.shift()!;
@@ -279,7 +275,7 @@ export class WorkflowValidator {
       }
       const findCycle = (successors: (step: WorkflowStepSpec) => string[], roots: string[]): string[] | null => {
         let cyclePath: string[] | null = null;
-        const color = new Map<string, "gray" | "black">();
+        const color: Map<string, "gray" | "black"> = new Map();
         const stack: string[] = [];
         const dfs = (id: string): boolean => {
           color.set(id, "gray");

@@ -27,7 +27,7 @@ import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-
 const fixtureDirs: string[] = [];
 /** workspaces-2l5: each fixture directory's owner-death guard. A worker killed outright runs no afterEach; the guard then stops what the
  *  directory's processes left, with the same proof as the after-row cleanup (test/helpers/fixture-dir-guard.ts). */
-const fixtureGuards = new Map<string, FixtureDirGuard>();
+const fixtureGuards: Map<string, FixtureDirGuard> = new Map();
 function fixtureDir(prefix: string): string {
   const dir = mkTemp(path.join(os.tmpdir(), prefix));
   fixtureDirs.push(dir);
@@ -50,7 +50,7 @@ const record = (pid) => { const t = __tok(pid); if (t) require("node:fs").append
 `;
 
 /** The identities a fixture directory's processes recorded at spawn. */
-function recordedIdentities(dir: string): Array<{ pid: number; token: string }> {
+function recordedIdentities(dir: string): { pid: number; token: string }[] {
   let text: string;
   try { text = fs.readFileSync(path.join(dir, "ids"), "utf8"); } catch { return []; }
   return text.split("\n").map((l) => /^(\d+) (.+)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
@@ -91,7 +91,7 @@ function signalIfProven(dir: string, pid: number, signal: NodeJS.Signals = "SIGK
  * anything, and a TERM-proof fixture child outlived its run. The buffer is sized for the listing, not the default.
  */
 const PS_LISTING_MAX_BYTES = 256 * 1024 * 1024;
-const processArgs = (): Array<{ pid: number; args: string }> =>
+const processArgs = (): { pid: number; args: string }[] =>
   execFileSync("ps", ["-A", "-o", "pid=,args="], { maxBuffer: PS_LISTING_MAX_BYTES }).toString().split("\n")
     .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
     .map((m) => ({ pid: Number(m[1]), args: m[2]! }));
@@ -111,10 +111,10 @@ const STOP_PASSES = 20;
  * selected is never selected again, signalled or refused: a refusal stands. Returns the pids signalled, each once.
  */
 function stopFixtureProcesses(dir: string, readToken: TokenReader = realToken): number[] {
-  const signalled = new Set<number>();
-  const seen = new Set<number>();
+  const signalled: Set<number> = new Set();
+  const seen: Set<number> = new Set();
   for (let pass = 0; pass < STOP_PASSES; pass++) {
-    const selected = new Map<number, { token: string; recorded: boolean }>();
+    const selected: Map<number, { token: string; recorded: boolean }> = new Map();
     for (const { pid, token } of recordedIdentities(dir)) {
       if (pid !== process.pid && !seen.has(pid) && readToken(pid) === token) selected.set(pid, { token, recorded: true });
     }
@@ -180,7 +180,7 @@ const overheadMs = (): number => 1_000 * loadScale(hostLoad());
 /** The probe's own wording of a bound, as ProbeTimeoutError writes it. */
 const withinText = (ms: number): string => `${Math.round(ms / 1000)} s`;
 
-const starts = (log: string): Array<{ arg: string; pids: number[]; pgid: number }> =>
+const starts = (log: string): { arg: string; pids: number[]; pgid: number }[] =>
   fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { arg: string; pids: number[]; pgid: number }) : [];
 
 // A killed process keeps its pid until it is reaped (orphans by init, or launchd on macOS): every recorded pid and
@@ -342,7 +342,7 @@ describe("a directory whose cleanup failed keeps its guard armed (workspaces-2l5
   it("the guard of a directory whose stop threw stays armed; the next directory's is disarmed; the failure is still thrown", async () => {
     const failing = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-keep-"));
     const passing = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-drop-"));
-    const guards = new Map<string, FixtureDirGuard>([[failing, armFixtureDirGuard(failing)], [passing, armFixtureDirGuard(passing)]]);
+    const guards: Map<string, FixtureDirGuard> = new Map([[failing, armFixtureDirGuard(failing)], [passing, armFixtureDirGuard(passing)]]);
     const kept = { pid: guards.get(failing)!.pid, token: realToken(guards.get(failing)!.pid) };
     const dropped = { pid: guards.get(passing)!.pid, token: realToken(guards.get(passing)!.pid) };
     try {
@@ -410,7 +410,7 @@ describe("a row that fails before its own last lines still leaves nothing behind
     const dir = fixtureDir("runtime-probe-bound-reuse-");
     // A process that does not name the directory: only its record could select it.
     const other = spawn("sleep", ["60"], { stdio: "ignore" });
-    const exited = new Promise<string | null>((resolve) => other.once("exit", (_code, signal) => resolve(signal)));
+    const exited: Promise<string | null> = new Promise((resolve) => other.once("exit", (_code, signal) => resolve(signal)));
     const token = realToken(other.pid!);
     expect(token, "positive control: its start token is readable").not.toBe("");
     fs.writeFileSync(path.join(dir, "ids"), `${other.pid} ${token}\n`);
@@ -427,7 +427,7 @@ describe("a row that fails before its own last lines still leaves nothing behind
     const dir = fixtureDir("runtime-probe-bound-flip-");
     // Named by its arguments (the directory), not recorded: only the check right before the signal can refuse it.
     const named = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", dir], { stdio: "ignore" });
-    const exited = new Promise<string | null>((resolve) => named.once("exit", (_code, signal) => resolve(signal)));
+    const exited: Promise<string | null> = new Promise((resolve) => named.once("exit", (_code, signal) => resolve(signal)));
     const token = realToken(named.pid!);
     expect(token, "positive control: its start token is readable").not.toBe("");
     let reads = 0;

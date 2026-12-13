@@ -25,10 +25,10 @@ afterEach(() => {
 
 async function startPrivateListener(): Promise<{
   port: number;
-  received: Array<string | undefined>;
+  received: (string | undefined)[];
   close: () => Promise<void>;
 }> {
-  const received: Array<string | undefined> = [];
+  const received: (string | undefined)[] = [];
   const server = http.createServer((req, res) => {
     const header = req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()];
     received.push(typeof header === "string" ? header : undefined);
@@ -190,11 +190,11 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
     }
   });
 
-  const persistentTransientCases: Array<{
+  const persistentTransientCases: {
     label: string;
     expectedReason: "no-matching-socket" | "inspection-timeout";
     inspectDarwin: () => string;
-  }> = [
+  }[] = [
     {
       label: "persistent no-matching-socket",
       expectedReason: "no-matching-socket",

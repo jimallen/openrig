@@ -45,7 +45,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
 
   /** A pending baton refused at an interactive prompt (the persisted shape prompt-blocked-alert.test.ts uses), one refusal per entry of
    *  `refusals`, each stored with the given text; the seat is blocked until `observed` says otherwise. */
-  async function refusedWork(refusals: Array<{ key: string; storedTs: string }>) {
+  async function refusedWork(refusals: { key: string; storedTs: string }[]) {
     const source = await repo.create({ sourceSession: "sender@fixture", destinationSession: "relay@fixture", body: "same work", nudge: false });
     const id = (await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@fixture", toSession: seat, nudge: false })).created.qitemId;
     for (const { key, storedTs } of refusals) {

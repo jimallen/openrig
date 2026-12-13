@@ -99,10 +99,10 @@ export interface UsageAllowanceGroup {
 export interface UsageAcrossHosts extends AggregatedPayload<UsageAllowanceGroup> {
   hosts: UsageHostStatus[];
   /** Registry entries that name this daemon itself, so not read twice. */
-  skipped: Array<{ hostId: string; reason: string }>;
+  skipped: { hostId: string; reason: string }[];
   registry: { state: "read" | "absent" | "unreadable"; note?: string };
   /** Each host's configured seat accounts, verbatim; never linked to an allowance. */
-  seatAccounts: Array<{ hostId: string; seats: SeatConfiguredAccount[] }>;
+  seatAccounts: { hostId: string; seats: SeatConfiguredAccount[] }[];
   asOf: string;
 }
 
@@ -137,7 +137,7 @@ function idLabel(row: ProviderUsageAllowance): string {
 
 /** Fresh observations of one window from different hosts whose resets are more than the clock tolerance apart. */
 function conflicts(observations: UsageObservation[]): string[] {
-  const byWindow = new Map<string, Array<{ hostId: string; resetsAt: string; ms: number }>>();
+  const byWindow: Map<string, { hostId: string; resetsAt: string; ms: number }[]> = new Map();
   for (const o of observations) {
     for (const w of o.row.windows) {
       const ms = w.resetsAt === null ? NaN : Date.parse(w.resetsAt);
@@ -158,7 +158,7 @@ function conflicts(observations: UsageObservation[]): string[] {
 
 export function groupUsageAcrossHosts(observations: UsageObservation[]): UsageAllowanceGroup[] {
   const unlinked: UsageAllowanceGroup[] = [];
-  const linked = new Map<string, { key: string; observations: UsageObservation[] }>();
+  const linked: Map<string, { key: string; observations: UsageObservation[] }> = new Map();
   for (const o of observations) {
     const key = allowanceKey(o.row);
     if (key === null) {
@@ -171,7 +171,7 @@ export function groupUsageAcrossHosts(observations: UsageObservation[]): UsageAl
     linked.set(link, group);
   }
   // Groups that share an allowance key but not a link key: the same id under different logins on different hosts.
-  const linksPerKey = new Map<string, Array<{ key: string; observations: UsageObservation[] }>>();
+  const linksPerKey: Map<string, { key: string; observations: UsageObservation[] }[]> = new Map();
   for (const g of linked.values()) linksPerKey.set(g.key, [...(linksPerKey.get(g.key) ?? []), g]);
 
   const groups: UsageAllowanceGroup[] = [];
@@ -493,7 +493,7 @@ export async function readUsageAcrossHosts(
   const now = deps.now ?? (() => new Date().toISOString());
   const asOf = now();
   const remotes = selection.remotes;
-  const reads = new Array<HostRead | undefined>(remotes.length);
+  const reads: (HostRead | undefined)[] = new Array<HostRead | undefined>(remotes.length);
   const deadlineMs = deps.viewDeadlineMs ?? USAGE_HOSTS_VIEW_DEADLINE_MS;
   let expired = false;
   let next = 0;
@@ -587,8 +587,8 @@ export function remoteRefreshLeg(res: RemoteHostAnswer, provider: ProviderKind, 
  */
 export class UsageRefreshLegs {
   private readonly opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string };
-  private readonly inflight = new Map<string, Promise<UsageRefreshLeg>>();
-  private readonly last = new Map<string, Partial<Record<ProviderKind, UsageRefreshLeg>>>();
+  private readonly inflight: Map<string, Promise<UsageRefreshLeg>> = new Map();
+  private readonly last: Map<string, Partial<Record<ProviderKind, UsageRefreshLeg>>> = new Map();
 
   constructor(opts: { deadlineMs?: Partial<Record<ProviderKind, number>>; now?: () => string } = {}) {
     this.opts = opts;

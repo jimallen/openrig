@@ -61,7 +61,7 @@ export function prefixRigData<
  *  Returns rig-internal-relative coordinates (the top-left node at
  *  origin); the outer offset is added by packRigGroups. */
 export function computeBounds(
-  nodes: ReadonlyArray<{ position: { x: number; y: number }; initialWidth?: number; initialHeight?: number }>,
+  nodes: readonly { position: { x: number; y: number }; initialWidth?: number; initialHeight?: number }[],
 ): { width: number; height: number; minX: number; minY: number } {
   if (nodes.length === 0) {
     return { width: COLLAPSED_RIG_WIDTH, height: COLLAPSED_RIG_HEIGHT, minX: 0, minY: 0 };

@@ -92,7 +92,7 @@ int main(int argc, char **argv) {
 `;
 
 const sessions: string[] = [];
-const pids = new Set<number>();
+const pids: Set<number> = new Set();
 afterAll(async () => {
   if (!runnable) return;
   for (const name of sessions) await host().killSession(name).catch(() => {});
@@ -368,12 +368,12 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     await poll();
     const client = seatHost.client;
     const original = client.call.bind(client);
-    const events: Array<{ kind: string; held: boolean; reasons?: Array<string | null> }> = [];
+    const events: { kind: string; held: boolean; reasons?: (string | null)[] }[] = [];
     const patched = async (method: string, params?: Record<string, unknown>, options?: Parameters<typeof original>[2]) => {
       const labelled = method === "terminal.run" && (params?.["labels"] as Record<string, string> | undefined)?.[SEAT_LABEL] === seat;
       if (labelled) {
         // The terminal is about to be made: it is absent now.
-        const reasons: Array<string | null> = [];
+        const reasons: (string | null)[] = [];
         for (let i = 0; i < 4; i++) reasons.push(await poll());
         events.push({ kind: "gap-before-run", held: guard.lifecycleHeld(nodeId), reasons });
       }

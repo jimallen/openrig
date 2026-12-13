@@ -40,7 +40,7 @@ const DAEMON = resolve(import.meta.dirname, "..");
 /** A queue that records what the write adapter asked it to stage as the successor's wake intent. */
 class StagingSpyQueue extends QueueRepository {
   private readonly backingDb: Database.Database;
-  readonly staged: Array<Parameters<QueueRepository["stageWakeIntent"]>> = [];
+  readonly staged: Parameters<QueueRepository["stageWakeIntent"]>[] = [];
   constructor(backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
     super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), opts);
     this.backingDb = backingDb;
@@ -105,8 +105,8 @@ async function withMoveBeforeTransaction<T>(db: Database.Database, move: () => v
 function collectIdentifiersAndCalls(filePath: string): { identifiers: Set<string>; calls: Map<string, number> } {
   const sourceText = readFileSync(filePath, "utf8");
   const sf = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);
-  const identifiers = new Set<string>();
-  const calls = new Map<string, number>();
+  const identifiers: Set<string> = new Set();
+  const calls: Map<string, number> = new Map();
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) identifiers.add(node.text);
     if (ts.isCallExpression(node)) {
@@ -435,7 +435,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("structurally, each apply method reads the source only after its db.transaction has opened", () => {
       const text = readFileSync(join(DAEMON, "src/adapters/sqlite-mission-control-write-store.ts"), "utf8");
       const body = (name: string, next: string | null): string => text.slice(text.indexOf(`  ${name}(`), next ? text.indexOf(`  ${next}(`) : undefined);
-      const methods: Array<[string, string | null, string]> = [["applyClosure", "applyAnnotation", ".transaction("], ["applyAnnotation", "applyResolution", ".transaction("], ["applyResolution", null, ".transaction("]];
+      const methods: [string, string | null, string][] = [["applyClosure", "applyAnnotation", ".transaction("], ["applyAnnotation", "applyResolution", ".transaction("], ["applyResolution", null, ".transaction("]];
       for (const [name, next, opener] of methods) {
         const code = body(name, next);
         expect(code.length, name).toBeGreaterThan(100);
@@ -605,7 +605,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     });
 
     it("INVARIANT (atomic rollback with 0 notifications): inner trigger abort on applyClosure, applyAnnotation, and applyResolution emits 0 notifications and leaves DB byte-identical", async () => {
-      const seen: Array<{ type: string; inTransaction: boolean }> = [];
+      const seen: { type: string; inTransaction: boolean }[] = [];
       bus.subscribe((e) => seen.push({ type: e.type, inTransaction: db.inTransaction }));
 
       const closureItem = await pending();
@@ -663,7 +663,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     });
 
     it("INVARIANT (committed-before-heard under outer rollback): applyClosure, applyAnnotation, and applyResolution deliver 0 notifications when an outer SQLite transaction rolls back", async () => {
-      const seen: Array<{ type: string; inTransaction: boolean }> = [];
+      const seen: { type: string; inTransaction: boolean }[] = [];
       bus.subscribe((e) => seen.push({ type: e.type, inTransaction: db.inTransaction }));
       const store = storeOn();
 

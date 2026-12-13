@@ -134,7 +134,7 @@ export function HostMultiRigGraph(): JSX.Element {
     type RawN = Node & { data?: Record<string, unknown>; initialWidth?: number; initialHeight?: number };
     type RawE = Edge & { source: string; target: string; data?: Record<string, unknown>; label?: unknown };
 
-    const perRig: Array<{
+    const perRig: {
       rigId: string;
       rigName: string;
       status: "running" | "partial" | "stopped";
@@ -148,7 +148,7 @@ export function HostMultiRigGraph(): JSX.Element {
       childEdges: Edge[];
       width: number;
       height: number;
-    }> = [];
+    }[] = [];
 
     for (let i = 0; i < rigList.length; i++) {
       const rig = rigList[i]!;

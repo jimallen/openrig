@@ -134,7 +134,7 @@ describe("the local origin's launch record is a daemon.json that passes the rule
     vi.stubEnv("OPENRIG_URL", "http://forwarded-endpoint:7433");
     vi.stubEnv("OPENRIG_SESSION_NAME", "rig-admin@ops");
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    const sent: Array<Record<string, string>> = [];
+    const sent: Record<string, string>[] = [];
     const client = new DaemonClient("http://127.0.0.1:12345", { fetchImpl: ((url, init) => {
       sent.push(Object.fromEntries(new Headers(init?.headers).entries()));
       const href = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;

@@ -117,7 +117,7 @@ export function mergeAttentionIntoFeed(
   eventDerived: FeedCard[],
   queueDerived: FeedCard[],
 ): FeedCard[] {
-  const queueQitemIds = new Set<string>();
+  const queueQitemIds: Set<string> = new Set();
   for (const card of queueDerived) {
     const qitemId = qitemIdFromCard(card);
     if (qitemId) queueQitemIds.add(qitemId);

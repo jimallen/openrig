@@ -50,8 +50,8 @@ export function validateMissionComposition(
   }
   const missionDir = resolve(missionPath, "..");
   const missionReal = files.realpath(missionDir);
-  const refs = new Set<string>();
-  const orders = new Set<number>();
+  const refs: Set<string> = new Set();
+  const orders: Set<number> = new Set();
   let priorOrder = Number.NEGATIVE_INFINITY;
   return mission["composition"]["slices"].map((raw, index) => {
     if (!isMapping(raw)) {

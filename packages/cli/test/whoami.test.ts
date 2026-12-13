@@ -88,7 +88,7 @@ describe("Whoami CLI", () => {
     expect(paths).toContain(`/api/${failed}`);
     expect(result.exitCode).toBe(3);
     if (json) {
-      expect((JSON.parse(result.stdout.join("\n")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain(body.what_to_do);
+      expect((JSON.parse(result.stdout.join("\n")) as { hosts: { error: string }[] }).hosts[0]?.error).toContain(body.what_to_do);
       expect(result.stderr.join("\n")).toContain(body.what_to_do);
     } else expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
@@ -382,7 +382,7 @@ describe("Whoami CLI", () => {
     });
     const parsed = JSON.parse(logs.join("\n")) as {
       peersNote: string;
-      peers: Array<Record<string, unknown>>;
+      peers: Record<string, unknown>[];
       roster?: unknown;
       podRoster?: unknown;
     };
@@ -468,7 +468,7 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-1", "--json"]);
     });
-    type WhoamiPayload = {
+    interface WhoamiPayload {
       resolvedBy?: string;
       identity: {
         rigName?: string;
@@ -478,21 +478,21 @@ describe("Whoami CLI", () => {
         agentRef?: string;
         rigId?: string;
       };
-      peers: Array<{
+      peers: {
         sessionName?: string;
         logicalId?: string;
         reachable?: boolean;
         podId?: string;
         memberId?: string;
-      }>;
+      }[];
       peersNote?: string;
-      edges: { outgoing: Array<{ to: { sessionName?: string } }> };
+      edges: { outgoing: { to: { sessionName?: string } }[] };
       transcript: { path: string };
       contextUsage?: unknown;
       commands?: unknown;
       workspace?: unknown;
       runtimeContext?: unknown;
-    };
+    }
     const json = JSON.parse(logs.join("")) as WhoamiPayload;
     // identity = EXACTLY the 8 recovery keys.
     expect(Object.keys(json.identity).sort()).toEqual(
@@ -524,7 +524,7 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-3", "--json"]);
     });
-    const json = JSON.parse(logs.join("")) as { peers: Array<{ logicalId: string; reachable: boolean }> };
+    const json = JSON.parse(logs.join("")) as { peers: { logicalId: string; reachable: boolean }[] };
     expect(json.peers.map((p) => [p.logicalId, p.reachable])).toEqual([["dev.live", true], ["dev.starting", false]]);
   });
 
@@ -555,7 +555,7 @@ describe("Whoami CLI", () => {
     const json = JSON.parse(logs.join("")) as {
       commands?: unknown;
       identity: { cwd?: string; agentRef?: string; rigId?: string };
-      peers: Array<{ podId?: string }>;
+      peers: { podId?: string }[];
     };
     expect(json.commands).toBeDefined();
     expect(json.identity.cwd).toBe("/tmp");

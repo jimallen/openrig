@@ -67,7 +67,7 @@ describe("Codex app server socket", () => {
     expect((await new CodexAppServerSocket(() => path).look("seat")).kind).toBe("unreachable");
   });
   it("sends queue and steer with their required protocol fields", async () => {
-    const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+    const calls: { method: string; params: Record<string, unknown> }[] = [];
     const path = await fake((method, params) => {
       calls.push({ method, params });
       return method === "thread/queue/add" ? { queuedSubmission: { id: "queued" } } : { turnId: "turn" };

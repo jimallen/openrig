@@ -36,9 +36,9 @@ interface Page {
     };
     coverage: {
         status: string;
-        gaps: Array<{
+        gaps: {
             code: string;
-        }>;
+        }[];
         gapCount: number;
     };
 }

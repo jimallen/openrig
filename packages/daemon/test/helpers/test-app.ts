@@ -403,7 +403,7 @@ export function createTestApp(
     permissionDriftObserver?: {
       diagnose(nodeId: string): import("../../src/domain/permission-drift.js").PermissionDriftDiagnostic | null;
     };
-    listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
+    listProcesses?: () => Promise<{ pid: number; ppid: number; command: string }[]>;
     /** workspaces-o9o.71: one seat lease store for the restore orchestrator and the seat routes, as startup.ts wires it. */
     seatLeases?: import("../../src/adapters/seat-lease-store.js").SeatLeaseStore;
     /** OF-208: wire a SimulatorLifecycle (with a fake simctl) into removal; omitted, removal touches no simulator. */

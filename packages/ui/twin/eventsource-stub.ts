@@ -20,7 +20,7 @@ class TwinEventSource implements EventSource {
   onmessage: ((this: EventSource, ev: MessageEvent) => unknown) | null = null;
   onerror: ((this: EventSource, ev: Event) => unknown) | null = null;
 
-  private listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+  private listeners: Map<string, Set<EventListenerOrEventListenerObject>> = new Map();
   private closed = false;
 
   constructor(url: string | URL, eventSourceInitDict?: EventSourceInit) {

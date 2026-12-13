@@ -69,7 +69,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
   }
   const row = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
   const retainedOf = (nodeId: string) => ({ env: rigRepo.getNodeEnvPassthrough(mintNodeId(nodeId)), models: rigRepo.getNodeModelOverrides(mintNodeId(nodeId)), link: rigRepo.getNodeLinkOperatorModels(mintNodeId(nodeId)) });
-  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
+  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied' ORDER BY seq").all() as { payload: string }[]).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
   const changes = () => (db.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
   const apply = (ref: string, extra: Partial<Parameters<SeatLifecycleService["applySpec"]>[0]> = {}) => service.applySpec({ seatRef: ref, yes: false, actor: null, ...extra });
 

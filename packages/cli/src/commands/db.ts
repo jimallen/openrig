@@ -104,7 +104,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
 
       const { counts, lanesEnabled, evaluatedAt } = res.data;
       write(`Storage retention dry-run at ${evaluatedAt} (no rows deleted):`);
-      const rows: Array<[string, LaneCount, boolean]> = [
+      const rows: [string, LaneCount, boolean][] = [
         ["queue_transitions (archive)", counts.queueTransitions, lanesEnabled["queueTransitions"] === true],
         ["watchdog_history (general)", counts.watchdogHistory, lanesEnabled["watchdogHistory"] === true],
         ["watchdog_history (quiet skips 24h)", counts.watchdogQuietSkips, lanesEnabled["watchdogQuietSkips"] === true],

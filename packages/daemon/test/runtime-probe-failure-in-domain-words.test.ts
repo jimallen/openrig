@@ -15,7 +15,7 @@ const pi = stubOf<RigSpec>({ pods: [stubOf<RigSpecPod>({ members: [stubOf<RigSpe
 const src = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
 
 describe("a failed runtime probe, described once by the node adapter", () => {
-  const rows: Array<[string, unknown, { detail: string; executableMissing: boolean; noSuchProgram: boolean }]> = [
+  const rows: [string, unknown, { detail: string; executableMissing: boolean; noSuchProgram: boolean }][] = [
     ["ENOENT", coded("ENOENT"), { detail: "ENOENT", executableMissing: true, noSuchProgram: true }],
     ["ENOENT on a plain object", { code: "ENOENT" }, { detail: "ENOENT", executableMissing: true, noSuchProgram: true }],
     ["EACCES", coded("EACCES"), { detail: "EACCES", executableMissing: false, noSuchProgram: false }],
@@ -101,7 +101,7 @@ describe("the domain files of this slice read no platform code", () => {
 });
 
 describe("every production site wires the node pair (wiring census)", () => {
-  const SITES: Array<[string, RegExp, number]> = [
+  const SITES: [string, RegExp, number][] = [
     ["startup.ts", /nodeRuntimeProbeExec\(opts\?\.tmuxExec \?\? execPreflightCommand\)/g, 2],
     ["startup.ts", /preflightExec: nodeRuntimeProbeExec\(createNodePreflightExec\("bootstrap\.plan\.preflight"\)\)/g, 1],
     ["startup.ts", /describeProbeFailure: describeRuntimeProbeFailure,/g, 1],

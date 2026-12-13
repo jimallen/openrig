@@ -67,7 +67,7 @@ export function nodeLines(node: GraphNode): { glyph: StatusGlyph; title: string;
 }
 
 function rankNodes(agents: GraphNode[], edges: GraphEdge[]): Map<string, number> {
-  const rank = new Map<string, number>();
+  const rank: Map<string, number> = new Map();
   const delegates = edges.filter((e) => e.label === "delegates_to");
   const hasIncoming = new Set(delegates.map((e) => e.target));
   const roots = agents.filter((n) => !hasIncoming.has(n.id));
@@ -130,10 +130,10 @@ export function detourEdges(layout: Pick<GraphLayout, "placed" | "byId" | "edges
 export function layoutGraph(graph: RigGraph, maxWidth: number, rigName = ""): GraphLayout {
   const agents = agentNodes(graph);
   const rank = rankNodes(agents, graph.edges);
-  const podLabel = new Map<string, string>(
+  const podLabel: Map<string, string> = new Map(
     graph.nodes.filter((n) => n.type === "podGroup").map((n) => [n.id, n.data.podNamespace ?? n.data.logicalId]),
   );
-  const pods = new Map<string, GraphNode[]>();
+  const pods: Map<string, GraphNode[]> = new Map();
   for (const n of agents) {
     const key = (n.parentId && podLabel.get(n.parentId)) ?? n.data.podNamespace ?? "(no pod)";
     pods.set(key, [...(pods.get(key) ?? []), n]);
@@ -145,7 +145,7 @@ export function layoutGraph(graph: RigGraph, maxWidth: number, rigName = ""): Gr
   });
 
   const placed: PlacedNode[] = [];
-  const byId = new Map<string, PlacedNode>();
+  const byId: Map<string, PlacedNode> = new Map();
   const containers: GraphContainer[] = [];
   const rigX = MARGIN_X;
   const rigY = 1;

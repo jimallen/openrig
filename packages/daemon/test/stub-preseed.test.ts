@@ -89,7 +89,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
 
 describe("the stub adapter preseeds under the daemon's HOME before the runner starts", () => {
   function launch(daemonHome: string | undefined) {
-    const files = new Map<string, string>([["/r.js", ""]]);
+    const files: Map<string, string> = new Map([["/r.js", ""]]);
     const order: string[] = [];
     const cwd = "/work";
     const tmux = Object.assign(mockTmuxAdapter(), {

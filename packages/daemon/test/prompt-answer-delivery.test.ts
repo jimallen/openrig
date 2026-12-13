@@ -169,7 +169,7 @@ describe("explicit prompt answer delivery", () => {
   // Next-menu and unknown-border controls exercise the real CLI dispatch path.
   async function viaCli(f: ReturnType<typeof fixture>, answer: string, fanout: boolean, options: { json?: boolean; omitDisposition?: boolean; override?: boolean } = {}) {
     const { json = true, omitDisposition = false, override = true } = options;
-    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const calls: { path: string; body: Record<string, unknown> }[] = [];
     const logs: string[] = [];
     const previousExit = process.exitCode;
     process.exitCode = undefined;
@@ -216,7 +216,7 @@ describe("explicit prompt answer delivery", () => {
       expect(f.state.received).toEqual(["3"]);
       expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
-      const output = JSON.parse(r.logs[0]!) as { results?: Array<Record<string, unknown>>; [key: string]: unknown };
+      const output = JSON.parse(r.logs[0]!) as { results?: Record<string, unknown>[]; [key: string]: unknown };
       expect(fanout ? output.results?.[0] : output).toMatchObject({ ok: true,
         promptInteraction: "unverified", verified: false, outcome: "rendered-unconfirmed" });
       expect(r.logs.join("\n")).not.toContain("staged-not-consumed");
@@ -279,7 +279,7 @@ describe("explicit prompt answer delivery", () => {
       expect(f.state.submitted).toEqual(["green please"]);
       expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
-      const output = JSON.parse(r.logs[0]!) as { results?: Array<{ promptInteraction?: string }>; promptInteraction?: string };
+      const output = JSON.parse(r.logs[0]!) as { results?: { promptInteraction?: string }[]; promptInteraction?: string };
       expect((fanout ? output.results?.[0] : output)?.promptInteraction).toBe("enter-sent");
     });
   });

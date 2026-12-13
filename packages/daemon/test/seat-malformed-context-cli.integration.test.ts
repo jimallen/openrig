@@ -42,9 +42,9 @@ function useRig(opts: { recordSpec: boolean }) {
   };
   const seatStatuses = async () => {
     const ps = await rig(["ps", "--nodes", "--rig", rigName, "--json"]);
-    return Object.fromEntries((JSON.parse(ps.stdout) as Array<{ logicalId: string; sessionStatus: string }>).map((s) => [s.logicalId, s.sessionStatus]));
+    return Object.fromEntries((JSON.parse(ps.stdout) as { logicalId: string; sessionStatus: string }[]).map((s) => [s.logicalId, s.sessionStatus]));
   };
-  const rigId = async () => (JSON.parse((await rig(["ps", "--json"])).stdout) as Array<{ rigId: string; rigName: string }>).find((r) => r.rigName === rigName)!.rigId;
+  const rigId = async () => (JSON.parse((await rig(["ps", "--json"])).stdout) as { rigId: string; rigName: string }[]).find((r) => r.rigName === rigName)!.rigId;
   beforeAll(async () => {
     ctx.core = startHcScratch();
     ctx.scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
@@ -72,7 +72,7 @@ const storedLaunch = (t: ReturnType<typeof useRig>) =>
 
 describe.runIf(findHc() !== null)("N-C2 spec recorded: the named `rig seat launch --fresh --stop` heals every kind of unreadable row", () => {
   const t = useRig({ recordSpec: true });
-  const variants: Array<[string, string, string]> = [
+  const variants: [string, string, string][] = [
     ["bad projection entry", "projection_entries_json", JSON.stringify([{ category: "memory" }])],
     ["R1 not-array resolved files", "resolved_files_json", "{}"],
     ["R3 bad startup action (D5)", "startup_actions_json", JSON.stringify([{ type: "x" }])],

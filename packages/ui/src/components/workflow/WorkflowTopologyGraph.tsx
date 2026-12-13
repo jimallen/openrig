@@ -60,13 +60,13 @@ const H_OUT_SIDE = "out-side";
  *  ORDER. So the same map drives both node positions (byte-identity) AND the
  *  Q-B handle classification (permutation-invariance) with no conflict. */
 export function computeStepDepths(topology: Topology): Map<string, number> {
-  const adj = new Map<string, string[]>();
+  const adj: Map<string, string[]> = new Map();
   for (const e of topology.edges) {
     if (!adj.has(e.fromStepId)) adj.set(e.fromStepId, []);
     adj.get(e.fromStepId)!.push(e.toStepId);
   }
-  const depth = new Map<string, number>();
-  const queue: Array<{ id: string; d: number }> = [];
+  const depth: Map<string, number> = new Map();
+  const queue: { id: string; d: number }[] = [];
   for (const n of topology.nodes) {
     if (n.isEntry) {
       depth.set(n.stepId, 0);
@@ -202,13 +202,13 @@ export function WorkflowTopologyGraph({
     const depth = computeStepDepths(topology);
 
     // Group by depth → x by index within depth (unchanged from shipped).
-    const byDepth = new Map<number, string[]>();
+    const byDepth: Map<number, string[]> = new Map();
     for (const n of topology.nodes) {
       const d = depth.get(n.stepId) ?? 0;
       if (!byDepth.has(d)) byDepth.set(d, []);
       byDepth.get(d)!.push(n.stepId);
     }
-    const positions = new Map<string, { x: number; y: number }>();
+    const positions: Map<string, { x: number; y: number }> = new Map();
     for (const [d, ids] of byDepth) {
       ids.forEach((id, idx) => positions.set(id, { x: idx * WF_H_SPACING, y: d * WF_V_SPACING }));
     }

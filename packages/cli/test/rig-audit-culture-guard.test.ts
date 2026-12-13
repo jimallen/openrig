@@ -27,7 +27,7 @@ describe("rig spec audit: the culture file is read through the culture-file guar
   });
   afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
-  async function audit(): Promise<{ findings: Array<{ kind: string; message: string }> }> {
+  async function audit(): Promise<{ findings: { kind: string; message: string }[] }> {
     const logs: string[] = [];
     const origLog = console.log; const origErr = console.error; const origExit = process.exitCode;
     console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
@@ -37,9 +37,9 @@ describe("rig spec audit: the culture file is read through the culture-file guar
       program.addCommand(rigCommand());
       await program.parseAsync(["node", "rig", "spec", "audit", path.join(dir, "rig.yaml"), "--json"]);
     } finally { console.log = origLog; console.error = origErr; process.exitCode = origExit; }
-    return JSON.parse(logs.join("\n")) as { findings: Array<{ kind: string; message: string }> };
+    return JSON.parse(logs.join("\n")) as { findings: { kind: string; message: string }[] };
   }
-  const kinds = (r: { findings: Array<{ kind: string }> }) => r.findings.map((f) => f.kind);
+  const kinds = (r: { findings: { kind: string }[] }) => r.findings.map((f) => f.kind);
 
   it("CONTROL: a regular single-link culture file is read (its stale seat id is found, no unreadable finding)", async () => {
     fs.writeFileSync(path.join(dir, "CULTURE.md"), `# culture\n${MARKER} see \`dev.gone\`\n`);

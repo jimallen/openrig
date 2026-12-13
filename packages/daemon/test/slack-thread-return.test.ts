@@ -17,7 +17,7 @@ import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gatew
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
@@ -58,8 +58,8 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
     map.open({ threadTs: "T-ROOT", channel: "C1", human: "human-founder@external", seat: "orch-lead@v-openrig-build", conversationId: "q-root" });
     const port = mirrorQueuePort();
     const fs = memFs();
-    const dead = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);
-    const resolutions: Array<{ qitemId: string; actorSession: string; decision: string }> = [];
+    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clock);
+    const resolutions: { qitemId: string; actorSession: string; decision: string }[] = [];
     const router = new InboundRouter({
       queue: port,
       seen: new SeenStore("/s.jsonl", fs, clock),
@@ -87,9 +87,9 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
     const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
     map.open({ threadTs: "T-ROOT", channel: "C1", human: "human-founder@external", seat: "orch-lead@v-openrig-build", conversationId: "q-root" });
     const fs = memFs();
-    const dead = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);
+    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clock);
     const seen = new SeenStore("/s.jsonl", fs, clock);
-    const created = new Set<string>();
+    const created: Set<string> = new Set();
     let creates = 0;
     let resolves = 0;
     const router = new InboundRouter({

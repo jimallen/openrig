@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const hasColumnCache = new WeakMap<Database.Database, boolean>();
+const hasColumnCache: WeakMap<Database.Database, boolean> = new WeakMap();
 
 /** Fixtures that list their migrations by hand may stop before 121 (production always has it). Without the column an hc row cannot register a pane. */
 export function hasTerminalAddress(db: Database.Database): boolean {

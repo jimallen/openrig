@@ -33,7 +33,7 @@ function literalsHolding(vector: readonly string[]): string[] {
   return found;
 }
 
-const VECTORS: Array<[name: string, value: readonly string[]]> = [
+const VECTORS: [name: string, value: readonly string[]][] = [
   ["REV_PARSE_SHOW_TOPLEVEL", REV_PARSE_SHOW_TOPLEVEL],
   ["REV_PARSE_HEAD", REV_PARSE_HEAD],
   ["REV_PARSE_GIT_DIRECTORIES", REV_PARSE_GIT_DIRECTORIES],
@@ -54,7 +54,7 @@ describe("the three duplicated git rev-parse vectors are defined once", () => {
 
   it.each(["adapters/node-workspace-repository.ts", "adapters/skill-catalog-git-reads.ts"])("%s uses all three constants", (rel) => {
     const { source } = files.find((f) => f.rel === rel)!;
-    const used = new Set<string>();
+    const used: Set<string> = new Set();
     const visit = (n: ts.Node): void => { if (ts.isIdentifier(n) && n.text.startsWith("REV_PARSE_")) used.add(n.text); ts.forEachChild(n, visit); };
     // the import statement names them too; count only uses outside imports
     for (const st of source.statements) if (!ts.isImportDeclaration(st)) visit(st);

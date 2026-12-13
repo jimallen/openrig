@@ -77,7 +77,7 @@ export type DestinationClassifier = (destinationSession: string, target: TargetN
  * change, so build one per synchronous listing and never keep it across requests.
  */
 export function listingDestinationClassifier(classify: DestinationClassifier): DestinationClassifier {
-  const verdicts = new Map<string, DestinationNodeStatus>();
+  const verdicts: Map<string, DestinationNodeStatus> = new Map();
   return (destinationSession, target) => {
     if (target.kind === "unrecorded") return classify(destinationSession, target);
     const key = JSON.stringify([destinationSession, target.kind === "node" ? target.nodeId : null]);

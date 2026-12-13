@@ -77,7 +77,7 @@ const SPEC = `workflow:
 `;
 
 function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.eventBus);
     c.set("workflowRuntime", opts.runtime);
@@ -145,7 +145,7 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     const instanceId = await instantiate();
     const app = readerAppAt(0);
 
-    const list = await (await app.request("/api/workflow/list")).json() as Array<Record<string, unknown>>;
+    const list = await (await app.request("/api/workflow/list")).json() as Record<string, unknown>[];
     const row = list.find((r) => r["instanceId"] === instanceId);
     expect(row?.["deadline"]).toEqual({ state: "healthy", evidence: null });
 
@@ -175,9 +175,9 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     expect(ev?.["ageSeconds"]).toBeGreaterThanOrEqual(WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS);
 
     // list carries the identical classification (same evaluator, same read).
-    const list = await (await app.request("/api/workflow/list?status=active")).json() as Array<{
+    const list = await (await app.request("/api/workflow/list?status=active")).json() as {
       instanceId: string; deadline: { state: string };
-    }>;
+    }[];
     expect(list.find((r) => r.instanceId === instanceId)?.deadline.state).toBe("overdue-unclaimed");
 
     // DERIVED, NEVER STORED: a reader at the present clock still says healthy.

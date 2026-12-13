@@ -52,7 +52,7 @@ function terminal(capture?:ShadowCapture) {
 describe("disabled-by-default production observer ports",()=>{
   it("stop disables capture immediately, flushes the retained active and queued rows once, and preserves ordinary send",async()=>{
     const rows:Observation[]=[];let release!:()=>void, entered!:()=>void, closes=0;
-    const started=new Promise<void>(r=>{entered=r;});
+    const started: Promise<void>=new Promise(r=>{entered=r;});
     const shadow=new ShadowCapture(config,()=>Promise.resolve({append:async text=>{if(!rows.length){entered();await new Promise<void>(r=>{release=r;});} rows.push(JSON.parse(text) as Observation);},close:()=>{closes++; return Promise.resolve();}}));
     const f=terminal(shadow);await f.transport.send("seat@rig","hello world",{verify:true});
     const draining=shadow.drain();await started;
@@ -108,7 +108,7 @@ describe("disabled-by-default production observer ports",()=>{
   });
   it.each(["slow","error","full","bytes"])("%s sink cannot delay or decide send; losses stay counted",async(kind)=>{
     let release!:()=>void, entered!:()=>void;
-    const started=new Promise<void>(resolve=>{entered=resolve;});
+    const started: Promise<void>=new Promise(resolve=>{entered=resolve;});
     const shadow=new ShadowCapture({...config,capacity:2,maxRecords:kind==="full"?1:10,maxObservationBytes:kind==="bytes"?10:10000},()=>Promise.resolve({
       append:async()=>{entered();if(kind==="error")throw Error("sink failed");if(kind==="slow")await new Promise<void>(resolve=>{release=resolve;});},close:async()=>{}}));
     const f=terminal(shadow);await f.transport.send("seat@rig","hello world",{verify:true});

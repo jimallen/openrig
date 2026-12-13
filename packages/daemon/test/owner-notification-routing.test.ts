@@ -53,7 +53,7 @@ const registry = {
 
 function ensureFinalColumns(db: Database.Database): void {
   for (const table of ["queue_transitions", "queue_transitions_archive"]) {
-    const names = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((r) => r.name));
+    const names = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((r) => r.name));
     if (!names.has("owner_notification_kind")) db.exec(`ALTER TABLE ${table} ADD COLUMN owner_notification_kind TEXT`);
     if (!names.has("owner_notification_level")) db.exec(`ALTER TABLE ${table} ADD COLUMN owner_notification_level TEXT`);
   }
@@ -87,7 +87,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     expect(levels()).toEqual(["RECORD", "NOTICE", "ALERT"]);
     expect(ALL_MIGRATIONS.map(({ name }) => name)).toContain("076_owner_notification_levels.sql");
     for (const table of ["queue_transitions", "queue_transitions_archive"]) {
-      const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((r) => r.name);
+      const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((r) => r.name);
       expect(columns).toContain("owner_notification_kind");
       expect(columns).toContain("owner_notification_level");
     }
@@ -281,7 +281,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,

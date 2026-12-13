@@ -263,7 +263,7 @@ describe("RECENT queue transition projection", () => {
 
     const response = await app.request("/api/queue/recent-transitions?scope=instance&limit=20");
     expect(response.status).toBe(200);
-    const rows = await response.json() as Array<{ qitemId: string; rig: string; change: string }>;
+    const rows = await response.json() as { qitemId: string; rig: string; change: string }[];
     expect(rows).toEqual([
       expect.objectContaining({ qitemId: "q-a", rig: "rig-a", change: "claimed" }),
       expect.objectContaining({ qitemId: "q-b", rig: "rig-b", change: "claimed" }),

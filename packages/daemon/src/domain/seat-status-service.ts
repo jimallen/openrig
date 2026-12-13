@@ -51,7 +51,7 @@ export interface SeatStatus {
 export type SeatStatusResult =
   | { ok: true; status: SeatStatus }
   | { ok: false; code: "seat_ref_required" | "seat_not_found"; message: string; guidance: string }
-  | { ok: false; code: "seat_ambiguous"; message: string; guidance: string; matches: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }> };
+  | { ok: false; code: "seat_ambiguous"; message: string; guidance: string; matches: { rig_name: string; logical_id: LogicalId; current_occupant: string | null }[] };
 
 interface SeatMatch {
   entry: NodeInventoryEntry;

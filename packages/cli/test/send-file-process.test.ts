@@ -46,7 +46,7 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, feed?: (st
 describe("rig send --file - in a real child process (no readStdin seam)", () => {
   let server: http.Server;
   let port: number;
-  let requests: Array<{ url: string; body: string }> = [];
+  let requests: { url: string; body: string }[] = [];
   let env: NodeJS.ProcessEnv;
 
   beforeEach(async () => {

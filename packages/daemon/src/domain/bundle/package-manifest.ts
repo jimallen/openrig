@@ -61,8 +61,8 @@ export interface McpExport {
 }
 
 export interface PackageRequirements {
-  cliTools?: Array<{ name: string; requiredFor?: string[] | undefined; installHints?: Record<string, string> | undefined }> | undefined;
-  systemPackages?: Array<{ name: string }> | undefined;
+  cliTools?: { name: string; requiredFor?: string[] | undefined; installHints?: Record<string, string> | undefined }[] | undefined;
+  systemPackages?: { name: string }[] | undefined;
 }
 
 export interface InstallPolicy {
@@ -168,8 +168,8 @@ export function validateManifest(raw: unknown): ValidationResult {
     errors.push("exports is required and must be an object");
   } else {
     // Collect export names for role validation
-    const skillNames = new Set<string>();
-    const guidanceNames = new Set<string>();
+    const skillNames: Set<string> = new Set();
+    const guidanceNames: Set<string> = new Set();
 
     // skills
     if (Array.isArray(exports["skills"])) {
@@ -246,7 +246,7 @@ export function validateManifest(raw: unknown): ValidationResult {
     }
 
     // agents
-    const agentNames = new Set<string>();
+    const agentNames: Set<string> = new Set();
     if (Array.isArray(exports["agents"])) {
       for (const a of exports["agents"] as Record<string, unknown>[]) {
         if (!a["source"] || typeof a["source"] !== "string") {

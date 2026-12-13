@@ -55,7 +55,7 @@ function parse(fileName: string, source: string): ts.SourceFile {
 
 /** exported name -> the module behind it, as "hosts/<path from hosts/>" (normalised, so ./x/fanout-contract.js stays x/). */
 function hostsPortsReExports(): Map<string, string> {
-  const map = new Map<string, string>();
+  const map: Map<string, string> = new Map();
   for (const statement of parse(HOSTS_PORTS, readFileSync(HOSTS_PORTS, "utf-8")).statements) {
     if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;

@@ -49,13 +49,13 @@ function isWriteUse(node: ts.PropertyAccessExpression | ts.ElementAccessExpressi
   return (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) && parent.initializer === node;
 }
 
-function writeUses(file: string): Array<{ line: number; method: string }> {
+function writeUses(file: string): { line: number; method: string }[] {
   return writeUsesOf(file, readFileSync(file, "utf8"));
 }
 
-function writeUsesOf(file: string, text: string): Array<{ line: number; method: string }> {
+function writeUsesOf(file: string, text: string): { line: number; method: string }[] {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const hits: Array<{ line: number; method: string }> = [];
+  const hits: { line: number; method: string }[] = [];
   const visit = (node: ts.Node): void => {
     const at = (n: ts.Node, method: string): void => { hits.push({ line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, method }); };
     if (ts.isPropertyAccessExpression(node) && SESSION_ROW_WRITES.has(node.name.text) && isWriteUse(node)) at(node.name, node.name.text);
@@ -77,7 +77,7 @@ function writeUsesOf(file: string, text: string): Array<{ line: number; method: 
 
 describe("seat session-row writes go through the seat writer (workspaces-3lrr)", () => {
   const files = sourceFiles(SRC);
-  const byFile = new Map<string, string[]>();
+  const byFile: Map<string, string[]> = new Map();
   for (const file of files) {
     const uses = writeUses(file);
     if (uses.length > 0) byFile.set(relative(SRC, file), uses.map((u) => `${u.line}:${u.method}`));

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
 const GUIDED_OK = { ok: true, ...GUIDED_REFUSAL } as const;
 const SUMMARY_ARCHIVED = "GET /api/rigs/summary?includeArchived=true";
@@ -31,7 +31,7 @@ function expectHumanRefusal(
 }
 
 describe("workspaces-ob79.10 Slice 2: early-wave human-mode guided-2xx refusal parity (22 files)", () => {
-  type Row = {
+  interface Row {
     name: string;
     args: string[];
     target: string;
@@ -41,7 +41,7 @@ describe("workspaces-ob79.10 Slice 2: early-wave human-mode guided-2xx refusal p
     fileContent?: string;
     allowStdout?: boolean;
     forbidAfter?: string[];
-  };
+  }
 
   const rows: Row[] = [
     {

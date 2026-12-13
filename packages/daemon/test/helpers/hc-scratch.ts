@@ -121,7 +121,7 @@ export function overlayProcessEnv(values: Partial<Record<OverlayKey, string | un
   saved: ReadonlyMap<OverlayKey, string | undefined>;
   restore: () => void;
 } {
-  const saved = new Map<OverlayKey, string | undefined>();
+  const saved: Map<OverlayKey, string | undefined> = new Map();
   for (const key of OVERLAY_KEYS) {
     if (!Object.hasOwn(values, key)) continue;
     saved.set(key, process.env[key]);
@@ -400,7 +400,7 @@ function statusPids(run: HcScratch["run"]): number[] | null {
   const out = run(["server", "status", "--json"], { timeoutMs: 10_000 });
   if (out.status !== 0) return null;
   try {
-    const parsed = JSON.parse(out.stdout) as { pid?: unknown; holders?: Array<{ pid?: unknown }> };
+    const parsed = JSON.parse(out.stdout) as { pid?: unknown; holders?: { pid?: unknown }[] };
     const pids = [parsed.pid, ...(parsed.holders ?? []).map((h) => h.pid)].filter((p): p is number => typeof p === "number");
     return pids;
   } catch {

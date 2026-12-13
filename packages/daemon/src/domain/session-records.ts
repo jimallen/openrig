@@ -201,7 +201,7 @@ export interface SessionRecords {
   /** Live rows for the selected seats in the restore-preview base query order. */
   previewSessionsOfNodes(seats: readonly NodeId[]): PreviewStoredSession[];
   /** Each current occupant generation in this rig. */
-  currentGenerationsOfRig(rig: RigId): Array<{ nodeId: NodeId; generation: string }>;
+  currentGenerationsOfRig(rig: RigId): { nodeId: NodeId; generation: string }[];
   /** The seat's NEWEST session row (by id alone), whatever its status; null for a seat that never ran. */
   latestSessionOf(seat: NodeId): LatestNodeSession | null;
   /** Every session row of the seat, whatever its status: ordered by id, or by creation time then id ("creation"). */

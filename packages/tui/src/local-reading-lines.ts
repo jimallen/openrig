@@ -16,9 +16,9 @@ export interface LocalReadingState {
   request: LocalRequest; busy: boolean; selected: number; scroll: number; result: LocalResult;
 }
 
-export function localLines(s: LocalReadingState, timeZone: string = hostTimeZone()): Array<{ text: string; action?: Action }> {
+export function localLines(s: LocalReadingState, timeZone: string = hostTimeZone()): { text: string; action?: Action }[] {
   const r = s.result;
-  const lines: Array<{ text: string; action?: Action }> = [
+  const lines: { text: string; action?: Action }[] = [
     { text: "LOCAL READING · this machine's configured sources" },
     { text: "Disk snapshot only. Live queue, execution and topology are unavailable here." },
     { text: "r re-reads disk · Esc Back · ↑↓ choose/scroll · Enter read" },

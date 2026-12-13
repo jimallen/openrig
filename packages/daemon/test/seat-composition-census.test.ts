@@ -16,7 +16,7 @@ const legacyFirstDotExceptions = [{ file: "packages/daemon/src/domain/seat-desti
 function handBuilt(source: string, file: string): string[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const findings: string[] = [];
-  const counts = new Map<string, number>();
+  const counts: Map<string, number> = new Map();
   const report = (node: ts.Node): void => {
     const digest = createHash("sha256").update(node.getText(sf)).digest("hex").slice(0, 16);
     const key = `${file}:${digest}`;
@@ -37,7 +37,7 @@ function handBuilt(source: string, file: string): string[] {
   };
   const logicalName = /^(?:logical_?id|logicalId)$/i;
   const scan = (scope: ts.Node): void => {
-    const tainted = new Set<string>();
+    const tainted: Set<string> = new Set();
     const taints = (node: ts.Node): boolean => {
       let found = false;
       const visit = (n: ts.Node): void => {

@@ -62,13 +62,13 @@ interface DestCols {
 /** AST scanner for threat line: every INSERT INTO queue_items and recordFallbackRoute UPDATE in sqlite-queue-items.ts
  *  must mention both destination_node_id and destination_node_recorded (positive/negative controls included). */
 function scanQueueItemDestinationNodeWriters(sourceText: string): {
-  insertSites: Array<{ method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }>;
-  fallbackUpdates: Array<{ method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }>;
+  insertSites: { method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }[];
+  fallbackUpdates: { method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }[];
 } {
   const sf = ts.createSourceFile("sqlite-queue-items.ts", sourceText, ts.ScriptTarget.Latest, true);
-  const insertSites: Array<{ method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }> = [];
-  const fallbackUpdates: Array<{ method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }> = [];
-  const methodBodies = new Map<string, string>();
+  const insertSites: { method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }[] = [];
+  const fallbackUpdates: { method: string; hasDestNodeId: boolean; hasDestNodeRecorded: boolean }[] = [];
+  const methodBodies: Map<string, string> = new Map();
 
   function walk(node: ts.Node, currentMethod = "<top>"): void {
     if (ts.isMethodDeclaration(node)) {
@@ -109,7 +109,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
   let queueRepo: ComposedQueueRepository;
   let outbox: OutboxCustody;
   let lifecycle: RigLifecycleService;
-  let sentWakes: Array<{ session: string; text: string; expectedNodeId?: NodeId | undefined }>;
+  let sentWakes: { session: string; text: string; expectedNodeId?: NodeId | undefined }[];
   let liveSeats: Set<string>;
 
   function readDestCols(qitemId: string): DestCols {
@@ -487,7 +487,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.
     await new Promise<void>((resolve) => setImmediate(resolve));
 
-    const drained: Array<{ session: string; expectedNodeId?: NodeId | undefined }> = [];
+    const drained: { session: string; expectedNodeId?: NodeId | undefined }[] = [];
     noTransportRepo.attachTransport({
       send: (session, _text, opts) => {
         drained.push({ session, expectedNodeId: opts?.expectedNodeId });
@@ -520,7 +520,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.
     await new Promise<void>((resolve) => setImmediate(resolve));
 
-    const drained: Array<{ session: string; expectedNodeId?: NodeId | undefined }> = [];
+    const drained: { session: string; expectedNodeId?: NodeId | undefined }[] = [];
     noTransportRepo.attachTransport({
       send: (session, _text, opts) => {
         drained.push({ session, expectedNodeId: opts?.expectedNodeId });

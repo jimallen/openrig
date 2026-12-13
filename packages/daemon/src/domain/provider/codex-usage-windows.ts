@@ -63,7 +63,7 @@ export function normalizeCodexUsage(account: unknown, rateLimits: unknown, obser
   const source: UsageAllowanceIdentity["source"] = accountId !== null
     ? "account/rateLimits/read accountId"
     : workspaceId !== null ? "account/read workspace routing" : "unresolved";
-  const buckets: Array<[string, unknown]> = isRecord(rateLimits["rateLimitsByLimitId"])
+  const buckets: [string, unknown][] = isRecord(rateLimits["rateLimitsByLimitId"])
     ? Object.entries(rateLimits["rateLimitsByLimitId"])
     : isRecord(rateLimits["rateLimits"])
       ? [[stringOrNull(rateLimits["rateLimits"]["limitId"]) ?? "codex", rateLimits["rateLimits"]]]

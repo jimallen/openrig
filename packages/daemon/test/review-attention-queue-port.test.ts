@@ -27,7 +27,7 @@ function rows(db: ReturnType<typeof createDb>) {
       ('h','t','u','human@host','in-progress',NULL,NULL,'["slice:alpha"]',NULL,NULL),
       ('i','t','u','agent@rig','pending',NULL,'human-gate','["slice:alpha"]',NULL,NULL);`);
 }
-const ids = (facts: Array<{ qitemId: string }>) => facts.map(x => x.qitemId);
+const ids = (facts: { qitemId: string }[]) => facts.map(x => x.qitemId);
 describe("review attention Queue reads", () => {
   it("returns tagged attention prefilter facts in row order, including legacy tags", () => {
     const { db, items } = fixture(); rows(db);

@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL("../../..", import.meta.url));
 describe("passive ceremony source construction", () => {
   it("supplies SQLite ceremony evidence at every tracked construction, including replay scripts", () => {
     const files = execFileSync("git", ["ls-files", "-z", "--", "*.ts", "*.mts", "*.js", "*.mjs"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
-    const sites: Array<{ file: string; argument: string }> = [];
+    const sites: { file: string; argument: string }[] = [];
     for (const file of files) {
       const text = readFileSync(resolve(root, file), "utf8");
       if (!text.includes("PassiveCeremonySource")) continue;

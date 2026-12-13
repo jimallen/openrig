@@ -56,7 +56,7 @@ describe("activity stream header deadline", () => {
 describe("temporary activity stream opening failures", () => {
   it("reconnects after a slow daemon exceeds the header deadline and delivers its next event", async () => {
     let calls = 0;
-    const late = new Set<ReturnType<typeof setTimeout>>();
+    const late: Set<ReturnType<typeof setTimeout>> = new Set();
     const server = createServer((_req, res) => {
       calls++;
       const answer = () => {

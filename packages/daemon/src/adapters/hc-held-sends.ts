@@ -43,7 +43,7 @@ export class HeldSends {
   private readonly now: () => number;
   private readonly capMs: number;
   private readonly max: number;
-  private readonly entries = new Map<string, Entry>();
+  private readonly entries: Map<string, Entry> = new Map();
 
   constructor(
     now: () => number = Date.now,

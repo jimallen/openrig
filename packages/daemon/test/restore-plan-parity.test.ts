@@ -34,8 +34,8 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   const exists = (p: string) => fs.existsSync(p);
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
   interface EditableSnapshotData {
-    nodes: Array<{ id: string; logicalId: string }>;
-    sessions: Array<{ id: string; nodeId: string; sessionName?: string; [key: string]: unknown }>;
+    nodes: { id: string; logicalId: string }[];
+    sessions: { id: string; nodeId: string; sessionName?: string; [key: string]: unknown }[];
     nodeStartupContext: Record<string, { runtime?: string; [key: string]: unknown }>;
     activeOccupantsByNode?: Record<string, unknown>;
     activeSessionIdByNode?: Record<string, string | null>;
@@ -178,7 +178,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
 
   // N4: the no-snapshot path. `rig up --existing --plan` with no usable snapshot forecasts from the live rows an auto-rehydrate
   // capture WOULD copy; apply captures that snapshot and restores it. Same gates, so the same answers.
-  const LIVE_ROWS: Array<{ name: string; prepare(seat: { rigId: string; nodeId: string }): void; expected: "launched" | "skipped" | "awaiting-decision"; action?: "resume-original" | "fresh-primed" }> = [
+  const LIVE_ROWS: { name: string; prepare(seat: { rigId: string; nodeId: string }): void; expected: "launched" | "skipped" | "awaiting-decision"; action?: "resume-original" | "fresh-primed" }[] = [
     { name: "L0 control: resumable seat", prepare: () => undefined, expected: "launched", action: "resume-original" },
     { name: "L1 policy checkpoint_only starts fresh", prepare: (s) => policyFresh(s.nodeId), expected: "launched", action: "fresh-primed" },
     { name: "L2 resume_if_possible with no token", prepare: (s) => DROP_TOKEN(s.nodeId), expected: "awaiting-decision" },

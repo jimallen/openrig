@@ -468,7 +468,7 @@ describe("WatchdogJobsRepository — W2c exact-tuple auto-registration", () => {
       } catch (error) {
         expect(error).toBeInstanceOf(WatchdogJobsError);
         expect((error as WatchdogJobsError).code).toBe("auto_registration_ambiguous");
-        const details = (error as WatchdogJobsError).details as { targetSession: string; rows: Array<{ jobId: string; state: string }> };
+        const details = (error as WatchdogJobsError).details as { targetSession: string; rows: { jobId: string; state: string }[] };
         expect(details.targetSession).toBe(scenario.target);
         expect(details.rows).toEqual(expect.arrayContaining(rows.map((row) => ({ jobId: row.jobId, state: row.state }))));
       }
@@ -498,7 +498,7 @@ describe("WatchdogJobsRepository — W2c exact-tuple auto-registration", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(WatchdogJobsError);
       expect((error as WatchdogJobsError).code).toBe("auto_registration_ambiguous");
-      const details = (error as WatchdogJobsError).details as { targetSession: string; rows: Array<{ jobId: string; state: string }> };
+      const details = (error as WatchdogJobsError).details as { targetSession: string; rows: { jobId: string; state: string }[] };
       expect(details.targetSession).toBe("new-seat@rig");
       expect(details.rows).toEqual(expect.arrayContaining([
         { jobId: old.jobId, state: "active" },

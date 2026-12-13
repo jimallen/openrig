@@ -210,7 +210,7 @@ function* pruneLockSteps(sqlite: () => typeof DatabaseConstructor, root: () => s
   const now = Date.now();
   const removed: string[] = [];
   const busy: string[] = [];
-  const skipped: Array<{ name: string; reason: string }> = [];
+  const skipped: { name: string; reason: string }[] = [];
   const names = fs.readdirSync(dir).sort();
   const present = new Set(names);
   for (const name of names) {

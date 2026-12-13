@@ -57,7 +57,7 @@ interface ForkBody {
   keepImage?: boolean;
   imageName?: string;
   imageVersion?: string;
-  edges?: Array<{ from: string; to: string; kind: string }>;
+  edges?: { from: string; to: string; kind: string }[];
   /** workspaces-gy8r: the task the forked seat is added for (`rig fork --task`). */
   task?: unknown;
 }
@@ -435,9 +435,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const targets = force ? protections : evictable;
     const deleted: string[] = [];
     // workspaces-p646: each error carries the refusal's message and details, as the single-image routes do, so a shared id's error names its roots.
-    const errors: Array<{ imageId: string; error: string; message: string; details: Record<string, unknown> | null }> = [];
+    const errors: { imageId: string; error: string; message: string; details: Record<string, unknown> | null }[] = [];
     // workspaces-p646: list() holds every copy, so an id two roots hold appears twice; it is tried once, and discard refuses it.
-    const tried = new Set<string>();
+    const tried: Set<string> = new Set();
     for (const t of targets) {
       if (tried.has(t.imageId)) continue;
       tried.add(t.imageId);

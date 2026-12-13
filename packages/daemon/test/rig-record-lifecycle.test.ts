@@ -46,7 +46,7 @@ const seat = (lifecycleState: RigSeatState["lifecycleState"], storedSessionStatu
 
 describe("the archive precondition", () => {
   it("a running or degraded rig is refused unless forced; every other rig state proceeds", () => {
-    const table: Array<[RigLifecycleState, boolean, string]> = [
+    const table: [RigLifecycleState, boolean, string][] = [
       ["running", false, "live_rig"], ["degraded", false, "live_rig"], ["running", true, "proceed"], ["degraded", true, "proceed"],
       ["stopped", false, "proceed"], ["recoverable", false, "proceed"], ["attention_required", false, "proceed"],
     ];

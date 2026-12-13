@@ -18,7 +18,7 @@ async function waitUntil(predicate: () => boolean, output: () => string) {
 }
 async function stop(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited = new Promise<void>(resolveExit => child.once("exit", () => resolveExit()));
+  const exited: Promise<void> = new Promise(resolveExit => child.once("exit", () => resolveExit()));
   child.kill("SIGTERM");
   await exited;
 }
@@ -29,7 +29,7 @@ for (const runner of ["stub", "pi"] as const) {
   // older launch env is never sent.
   it.runIf(process.platform === "linux")(`${runner} runner reports with no credential, even with /proc/net/tcp unreadable`, async () => {
     const home = mkdtempSync(join(tmpdir(), `qdlz-${runner}-`));
-    const seen: Array<string | undefined> = [];
+    const seen: (string | undefined)[] = [];
     const server = http.createServer((req, res) => { seen.push(req.headers.authorization); res.end("{}"); });
     await new Promise<void>((resolveListen, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolveListen));
     const address = server.address();

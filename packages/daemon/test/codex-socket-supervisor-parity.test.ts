@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { codexSocketSeatCommand, codexSocketSupervisorSh } from "../src/adapters/codex-socket-supervisor-sh.js";
 import { codexSocketSupervisorPlan } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
 
-type Baseline = {
+interface Baseline {
   name: string;
   entry: string;
   input: { seatHome: string; sock: string; log: string; cwd: string; serverArgs: string; tuiArgs: string; fallbackArgs: string | null };
   script: string;
   command: string;
-};
+}
 
 // Captured at f733dc807 before moving the renderer. These rows cover both
 // fallback modes and preserve every byte, including quoting and newlines.

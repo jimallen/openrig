@@ -195,7 +195,7 @@ describe("the control socket does not report a pending address as done", () => {
   }
 
   it("replies that it switched to Topology and is resolving; state then reports the result", async () => {
-    type SocketReply = { screen?: string; resolving?: string; notice?: string; state?: { ok?: boolean; resolving?: string; drill?: string[] } };
+    interface SocketReply { screen?: string; resolving?: string; notice?: string; state?: { ok?: boolean; resolving?: string; drill?: string[] } }
     const { view, read } = await viewOn("terminals");
     open = await createControlSocket({ socketPath: path.join(os.tmpdir(), `tui-a-${process.pid}-${Math.floor(Math.random() * 1e6)}.sock`), view });
     const [reply, state] = (await ask(open.path, ["rig workshop", "state"])).map((line) => JSON.parse(line) as SocketReply);

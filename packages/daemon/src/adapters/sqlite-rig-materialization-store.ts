@@ -159,7 +159,7 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
   createRigGeneration(input: Parameters<RigMaterializationStore["createRigGeneration"]>[0]): ReturnType<RigMaterializationStore["createRigGeneration"]> {
     try {
       const rig = this.db.transaction(() => {
-        const archived: Array<{ rigId: RigId; committed: Committed }> = [];
+        const archived: { rigId: RigId; committed: Committed }[] = [];
         if (input.replacing) {
           const current = this.rigs.findUnarchivedRigsByName(input.name).map((rig) => rig.id).sort();
           if (current.join(",") !== [...input.replacing.expected].sort().join(",")) throw new GenerationSetChanged();

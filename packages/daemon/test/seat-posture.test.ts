@@ -76,7 +76,7 @@ describe("deriveSeatPosture", () => {
 
   it("evidence of a dead tenure or an unresolvable generation says unknown, even when the retained event was a tool start", () => {
     // workspaces-9cx: the line gives the reason in words; the token stays the machine field (activity.reason).
-    const cases: Array<[string, string]> = [["generation_mismatch", "generation mismatch"], ["generation_unresolvable", "generation unresolvable"],
+    const cases: [string, string][] = [["generation_mismatch", "generation mismatch"], ["generation_unresolvable", "generation unresolvable"],
       ["generation_unverifiable", "generation unverifiable"], ["generation_resolver_error", "generation resolver error"]];
     for (const [reason, words] of cases) {
       const p = deriveSeatPosture(hook({ state: "unknown", reason, stale: true }), "pi", at(1));
@@ -189,7 +189,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
     ["working with no start time", { live: true, status: "working", sinceMs: null }],
     ["working with a start time in the future (clock skew)", { live: true, status: "working", sinceMs: T0 + 3 * 3_600_000 }],
     ["working with a non-finite start time", { live: true, status: "working", sinceMs: Number.NaN }],
-  ] as Array<[string, SeatTerminalStatus]>)("%s keeps the hook answer", async (_n, status) => {
+  ] as [string, SeatTerminalStatus][])("%s keeps the hook answer", async (_n, status) => {
     expect(await refineSeatPosture(open(), "pi", "s", () => Promise.resolve(status), at(66))).toEqual(open());
   });
 
@@ -493,7 +493,7 @@ describe("workspaces-yys2: Codex hc terminal status clears an answered Permissio
     ["missing sinceMs", { live: true, status: "working", sinceMs: null }],
     ["non-finite sinceMs", { live: true, status: "working", sinceMs: Number.NaN }],
     ["future-skewed sinceMs", { live: true, status: "working", sinceMs: at(1).getTime() + 120_000 }],
-  ] as Array<[string, SeatTerminalStatus]>)("keeps needs_input when hc status is %s", async (_label, status) => {
+  ] as [string, SeatTerminalStatus][])("keeps needs_input when hc status is %s", async (_label, status) => {
     const prompt = codexPrompt();
     expect(await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve(status), at(1))).toEqual(prompt);
   });

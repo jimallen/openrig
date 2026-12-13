@@ -24,7 +24,7 @@ export type PackEntry = "link-to-nothing" | "absent" | "directory" | "present";
 export type NamespaceSegment = "absent" | "directory" | "link-or-other";
 
 export interface PackPlan {
-  readonly members: ReadonlyArray<{ readonly relativePath: string; readonly content: Buffer }>;
+  readonly members: readonly { readonly relativePath: string; readonly content: Buffer }[];
   /** Discovery marker: written only after every member is in place. */
   readonly manifestText: string;
 }

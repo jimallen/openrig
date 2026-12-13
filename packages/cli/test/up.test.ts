@@ -1247,7 +1247,7 @@ describe("Up CLI", () => {
   ] as const)("first-project routing: %s", async (_label, active, archived, existing, exit, input) => {
     const originalListeners = server.listeners("request").slice();
     server.removeAllListeners("request");
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const requests: string[] = [];
     server.on("request", (req, res) => {
       requests.push(req.url ?? "");
@@ -1869,13 +1869,13 @@ edges: []
       // Parse it and verify the starter content reached plan output.
       const parsed = JSON.parse(output) as {
         status: string;
-        stages: Array<{ stage: string; status: string; detail?: Record<string, unknown> }>;
+        stages: { stage: string; status: string; detail?: Record<string, unknown> }[];
       };
       expect(parsed.status).toBe("planned");
       const resolveStarter = parsed.stages.find((s) => s.stage === "resolve_starter");
       expect(resolveStarter, "expected resolve_starter stage to surface in plan output").toBeDefined();
       expect(resolveStarter!.status).toBe("ok");
-      const starterContent = (resolveStarter!.detail as { starterContent?: Array<Record<string, unknown>> })?.starterContent;
+      const starterContent = (resolveStarter!.detail as { starterContent?: Record<string, unknown>[] })?.starterContent;
       expect(starterContent, "expected resolved starter contents in plan output").toBeDefined();
       expect(Array.isArray(starterContent)).toBe(true);
       expect(starterContent!.length).toBeGreaterThan(0);

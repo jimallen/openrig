@@ -50,8 +50,8 @@ const EXISTS_MESSAGE = 'This project already has a stopped rig named "eztrack". 
 describe("rig up — project rig with an existing stopped rig", () => {
   let server: http.Server;
   let port: number;
-  let bodies: Array<Record<string, unknown>> = [];
-  let seatPosts: Array<{ path: string; body: Record<string, unknown> }> = [];
+  let bodies: Record<string, unknown>[] = [];
+  let seatPosts: { path: string; body: Record<string, unknown> }[] = [];
   let ambiguous = false;
   let awaiting = false;
   let refuseRetry = false;

@@ -19,7 +19,7 @@ import { SectionHeader } from "../ui/section-header.js";
 import { useSettings, useSetSetting } from "../../hooks/useSettings.js";
 import type { JSX } from "react";
 
-type FormState = {
+interface FormState {
   enabled: boolean;
   thresholdPercent: string;
   preCompactInstruction: string;
@@ -27,7 +27,7 @@ type FormState = {
   messageInline: string;
   messageFilePath: string;
   postRestoreAuditInstruction: string;
-};
+}
 
 const KEY_ENABLED = "policies.claude_compaction.enabled" as const;
 const KEY_THRESHOLD = "policies.claude_compaction.threshold_percent" as const;
@@ -121,7 +121,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
     }
     setThresholdError(null);
 
-    const updates: Array<{ key: Parameters<typeof setSetting.mutateAsync>[0]["key"]; value: string }> = [
+    const updates: { key: Parameters<typeof setSetting.mutateAsync>[0]["key"]; value: string }[] = [
       { key: KEY_ENABLED, value: form.enabled ? "true" : "false" },
       { key: KEY_THRESHOLD, value: String(thresholdValue) },
       { key: KEY_PRE_COMPACT_INSTRUCTION, value: form.preCompactInstruction },

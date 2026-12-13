@@ -56,7 +56,7 @@ export interface ResolvedAgentSpec {
 export interface ResourceCollision {
   category: string;
   resourceId: string;
-  sources: Array<{ specName: string; qualifiedId: string }>;
+  sources: { specName: string; qualifiedId: string }[];
 }
 
 export interface ShippableSubstanceSource {
@@ -135,7 +135,7 @@ export function resolveImports(
  * answer is structural: private shared-docs paths and taxonomy: lore.
  */
 export function assertShippableSubstance(sources: readonly ShippableSubstanceSource[]): void {
-  const findings: Array<{ path: string; kind: "internal-path" | "lore-class"; detail: string }> = [];
+  const findings: { path: string; kind: "internal-path" | "lore-class"; detail: string }[] = [];
   for (const source of sources) {
     const normalizedPath = source.path.replaceAll("\\", "/");
     const text = Buffer.from(source.bytes).toString("utf8");
@@ -243,7 +243,7 @@ function resolveWithImports(
   importRoot?: string,
 ): ResolveResult {
   const resolvedImports: ResolvedAgentSpec[] = [];
-  const importNames = new Set<string>();
+  const importNames: Set<string> = new Set();
 
   for (const imp of base.spec.imports) {
     // Remote sources already rejected by AS-T01 validation, but double-check at resolve time
@@ -330,10 +330,10 @@ function detectCollisions(base: ResolvedAgentSpec, imports: ResolvedAgentSpec[])
 
   for (const category of RESOURCE_CATEGORIES) {
     // Build a map of resourceId -> sources
-    const idSources = new Map<string, Array<{ specName: string; qualifiedId: string }>>();
+    const idSources: Map<string, { specName: string; qualifiedId: string }[]> = new Map();
 
     // Base spec resources (unqualified id)
-    const baseResources = base.spec.resources[category] as Array<{ id: string }>;
+    const baseResources = base.spec.resources[category] as { id: string }[];
     for (const r of baseResources) {
       const sources = idSources.get(r.id) ?? [];
       sources.push({ specName: base.spec.name, qualifiedId: r.id });
@@ -342,7 +342,7 @@ function detectCollisions(base: ResolvedAgentSpec, imports: ResolvedAgentSpec[])
 
     // Imported spec resources (qualified id)
     for (const imp of imports) {
-      const importResources = imp.spec.resources[category] as Array<{ id: string }>;
+      const importResources = imp.spec.resources[category] as { id: string }[];
       for (const r of importResources) {
         const sources = idSources.get(r.id) ?? [];
         sources.push({ specName: imp.spec.name, qualifiedId: `${imp.spec.name}:${r.id}` });

@@ -20,7 +20,7 @@ const SRC = join(__dirname, "..", "src");
 
 type SiteClass = "GATED" | "GUARDED" | "SHARED" | "REPORTED" | "STORE";
 
-const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
+const CALL_SHAPES: readonly { name: string; re: RegExp }[] = [
   { name: "addNode", re: /\.addNode\(/ },
   { name: "insertNode", re: /\.insertNode\(/ },
   { name: "createMemberNode", re: /\.createMemberNode\(/ },
@@ -76,7 +76,7 @@ function holderOf(lines: string[], index: number): string {
 
 function census(): { files: number; sites: Map<string, number> } {
   const files = tsFiles(SRC);
-  const sites = new Map<string, number>();
+  const sites: Map<string, number> = new Map();
   for (const file of files) {
     const lines = readFileSync(file, "utf-8").split("\n");
     lines.forEach((line, i) => {

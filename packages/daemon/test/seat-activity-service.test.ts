@@ -208,7 +208,7 @@ describe("SeatActivityService", () => {
 
         // Gate the per-seat read so the FIRST sweep stays in flight while we fire a second.
         let release!: () => void;
-        const gate = new Promise<void>((r) => { release = r; });
+        const gate: Promise<void> = new Promise((r) => { release = r; });
         let reads = 0;
         const tmux = stubOf<TmuxAdapter>({
           readPaneLastActivity: vi.fn(async () => { reads += 1; await gate; return FIXED_NOW_EPOCH - 1; }),

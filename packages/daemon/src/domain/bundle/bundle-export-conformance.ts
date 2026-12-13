@@ -19,7 +19,7 @@ export interface LiveRigTopology {
    * which is not drift (authoring a NEW rig is not drift). A failed read THROWS: enforcement must not turn a comparison that never
    * happened into "no drift" (that is the fail-open this guard exists to remove). Callers fail closed.
    */
-  liveLogicalIds(rigName: string): ReadonlyArray<string | null> | null;
+  liveLogicalIds(rigName: string): readonly (string | null)[] | null;
 }
 
 /**

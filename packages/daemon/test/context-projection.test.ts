@@ -90,7 +90,7 @@ describe("Context Usage Projection", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/graph`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      nodes: Array<{
+      nodes: {
         data?: {
           logicalId?: string;
           contextAvailability?: string;
@@ -98,7 +98,7 @@ describe("Context Usage Projection", () => {
           contextTotalInputTokens?: number;
           contextTotalOutputTokens?: number;
         };
-      }>;
+      }[];
     };
     const graphNode = body.nodes.find((n) => n.data?.logicalId === "dev.impl");
     expect(graphNode?.data?.contextAvailability).toBe("known");

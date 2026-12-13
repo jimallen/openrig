@@ -20,7 +20,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   };
 });
 
-const posted: Array<{ path: string; body: Record<string, unknown> }> = [];
+const posted: { path: string; body: Record<string, unknown> }[] = [];
 
 vi.mock("../src/client.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/client.js");

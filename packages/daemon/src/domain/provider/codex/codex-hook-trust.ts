@@ -170,13 +170,13 @@ export function codexManagedHookGroupIndex(
  * `keySource` (the config path the reading Codex loaded). The command is read back from the
  * managed block, so the records always match the block on disk. Empty when there is no block.
  */
-export function codexActivityHookTrustRecords(content: string, keySource: string): Array<{ key: string; hash: string }> {
+export function codexActivityHookTrustRecords(content: string, keySource: string): { key: string; hash: string }[] {
   const begin = content.indexOf(OPENRIG_ACTIVITY_HOOKS_BEGIN);
   const end = content.indexOf(OPENRIG_ACTIVITY_HOOKS_END, begin);
   if (begin === -1 || end === -1) return [];
   const literal = /^command = '([^']*)'$/m.exec(content.slice(begin, end));
   if (!literal) return [];
-  const records: Array<{ key: string; hash: string }> = [];
+  const records: { key: string; hash: string }[] = [];
   for (const event of OPENRIG_ACTIVITY_HOOK_EVENTS) {
     // Positional: a user's own hook for the same event ahead of our block shifts our group.
     // Writing 0:0 then would overwrite the user's trust for THEIR hook and leave ours untrusted.

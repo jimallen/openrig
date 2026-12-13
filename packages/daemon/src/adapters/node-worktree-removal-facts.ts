@@ -247,7 +247,7 @@ async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> 
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${files.code}` };
   const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
   if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${dirs.code}` };
-  const verifiedCache = new Map<string, boolean>();
+  const verifiedCache: Map<string, boolean> = new Map();
   try {
     for (const f of files.stdout.split("\0")) {
       if (!f || !looksSecret(f)) continue;

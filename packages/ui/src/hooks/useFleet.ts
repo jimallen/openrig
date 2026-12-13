@@ -40,7 +40,7 @@ export interface FleetHostRollup {
   kind: "local" | "remote";
   status: AttentionHostStatus;
   needsYouCount?: number;
-  exceptionsByKind?: Array<{ kind: string; count: number }>;
+  exceptionsByKind?: { kind: string; count: number }[];
   seatCount?: number;
   rigCount?: number;
   topLine?: string;
@@ -49,7 +49,7 @@ export interface FleetHostRollup {
 export interface ComposedFleetRollup {
   needsYouCount: number;
   exceptionCount: number;
-  exceptionsByKind: Array<{ kind: string; count: number }>;
+  exceptionsByKind: { kind: string; count: number }[];
   hostCount: number;
   unreachableCount: number;
 }

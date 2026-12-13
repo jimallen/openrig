@@ -219,7 +219,7 @@ describe("workspaces-pocg.9.57 (S14, U12d Slice 3): AST/source census", () => {
 
 describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory NodeLauncherStorage", () => {
   function setupPureLauncher(opts?: {
-    panes?: Array<{ id: string; windowIndex: number; paneIndex: number; active: boolean; currentCommand: string; pid: number }>;
+    panes?: { id: string; windowIndex: number; paneIndex: number; active: boolean; currentCommand: string; pid: number }[];
     commitError?: Error;
   }) {
     const rigDb = createLaunchDb();
@@ -231,7 +231,7 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
     const commits: NodeLaunchCommit[] = [];
     const notified: PersistedEvent[] = [];
     const killedSessions: string[] = [];
-    const abandonedGenerations: Array<string | null> = [];
+    const abandonedGenerations: (string | null)[] = [];
     let verdictSnapshot: { seatId: unknown; identity: unknown } | null = null;
 
     const memoryLog = makeInMemoryEventLog();

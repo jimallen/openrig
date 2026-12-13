@@ -267,7 +267,7 @@ export interface RunnerIo {
   postUsageFacts?(payload: Record<string, unknown>): Promise<boolean | { charged: string[]; rejected?: number } | { refused: string }>;
   /** OPR.0.7.0.2 K4 (only with --openrouter-charge): queue OpenRouter charge lookups for facts the daemon stored;
    *  `charged` already have a charge there. */
-  enqueueChargeLookups?(piSessionId: string, items: Array<{ fact: PiUsageFact; provenance: ChargeProvenance }>, charged: ReadonlySet<string>): void;
+  enqueueChargeLookups?(piSessionId: string, items: { fact: PiUsageFact; provenance: ChargeProvenance }[], charged: ReadonlySet<string>): void;
   /** OPR.0.7.0.2 K4: Pi's OpenRouter credential metadata now (taken at start and at every refresh). */
   credentialEvidence?(): PiCredentialEvidence;
   /** The first line of a Pi session file (its header), or null when it can't be read. */
@@ -347,7 +347,7 @@ export async function readPiSessionEntryIds(
     const text = buffer.subarray(0, length).toString("utf8");
     if (!text.endsWith("\n")) return null; // Pi ends every entry with a newline: a torn or partial write
     const lines = text.slice(0, -1).split("\n");
-    const ids = new Set<string>();
+    const ids: Set<string> = new Set();
     for (const [index, line] of lines.entries()) {
       const entry = JSON.parse(line) as unknown; // a malformed line throws: incomplete, so null
       if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return null;
@@ -397,24 +397,24 @@ export class RunnerCore {
   private lastCredentialEvidence: PiCredentialEvidence | null = null;
   /** Sticky for this process: what an observation showed Pi may have loaded (see credentialTaint). */
   private credentialTainted: string | null = null;
-  private readonly chargeProvenance = new Map<string, ChargeProvenance>();
+  private readonly chargeProvenance: Map<string, ChargeProvenance> = new Map();
   /** OPR.0.7.0.2: a fork parent read is under way (at most one at a time). */
   private parentReadInFlight = false;
   /** OPR.0.7.0.2: the last get_entries batch reported, replayed when a parent read completes. */
   private latestUsageEntries: unknown[] = [];
   /** Entry ids the daemon has accepted with a known origin. Anything else is sent again on the next refresh;
    *  the daemon stores each (session, entry) once regardless. */
-  private readonly postedUsageEntryIds = new Set<string>();
+  private readonly postedUsageEntryIds: Set<string> = new Set();
   /** OF-105: a usage post loop is running, and a refresh arrived while it ran (reported again when it settles). */
   private usagePostInFlight = false;
   private usagePostRerun = false;
-  private readonly loggedUnsafeCountEntryIds = new Set<string>();
-  private readonly unhandledEventTypes = new Set<string>();
+  private readonly loggedUnsafeCountEntryIds: Set<string> = new Set();
+  private readonly unhandledEventTypes: Set<string> = new Set();
   /** S2: what a killed runner left open is settled once the session is known; marked blocks wait for that. */
   private gateSettled = false;
   private gateWaiting: string[] = [];
   /** S2: the RPC id of each marked command Pi has not answered yet. */
-  private readonly gateSends = new Map<string, GateIntent>();
+  private readonly gateSends: Map<string, GateIntent> = new Map();
   private gateSendCount = 0;
   /** OF-286: failed model requests per window; its flag is carried in the sidecar (modelErrorLoop). Never touches activity or attention. */
   private readonly modelErrorLoop: ModelErrorLoopTracker;
@@ -1547,7 +1547,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   // o9o.13: a Pi seat's child can be replaced once per launch (restartChild below); everything that talks to it reads this binding.
   let child = spawnChild(childArgs);
   /** Children stopped on purpose by restartChild: their exit is not the runner's, and their late output is not the seat's. */
-  const replaced = new WeakSet<ChildProcessWithoutNullStreams>();
+  const replaced: WeakSet<ChildProcessWithoutNullStreams> = new WeakSet();
   /** Set below for a Pi seat, once the child's exit handling exists. */
   let restartPi: (sessionFile: string) => void = () => {};
 
@@ -1606,7 +1606,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
       }).then(interpretUsageFactsReply, () => false /* best-effort: a later refresh re-sends what wasn't stored */).finally(() => clearTimeout(timeout));
     },
     ...(args.openRouterCharge === true ? {
-      enqueueChargeLookups: (piSessionId: string, items: Array<{ fact: PiUsageFact; provenance: ChargeProvenance }>, charged: ReadonlySet<string>) =>
+      enqueueChargeLookups: (piSessionId: string, items: { fact: PiUsageFact; provenance: ChargeProvenance }[], charged: ReadonlySet<string>) =>
         chargeLookup.enqueue(piSessionId, items, charged),
       credentialEvidence,
     } : {}),

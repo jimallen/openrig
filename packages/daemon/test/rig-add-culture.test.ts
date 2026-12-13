@@ -139,7 +139,7 @@ async function runningRig() {
   const startupPaths = (logicalId: string): string[] => {
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId) as { id: string }).id;
     const row = db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
-    return (JSON.parse(row.resolved_files_json) as Array<{ path: string }>).map((f) => f.path);
+    return (JSON.parse(row.resolved_files_json) as { path: string }[]).map((f) => f.path);
   };
   return { db, root, rigRoot, rigId, tmux, inst, member, read, addCwd, startupPaths };
 }

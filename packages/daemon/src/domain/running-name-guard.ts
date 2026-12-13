@@ -46,7 +46,7 @@ export type RunningNameGuardVerdict =
 
 export interface RunningNameGuardDeps {
   /** The repo's existing plural-aware name lookup (ORDER BY created_at). */
-  findRigsByName(name: string): Array<{ id: RigId; name: string }>;
+  findRigsByName(name: string): { id: RigId; name: string }[];
   /** Count of sessions rows with status='running' belonging to the rig's nodes. */
   countRunningSessions(rigId: RigId): number;
 }

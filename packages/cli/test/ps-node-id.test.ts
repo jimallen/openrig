@@ -127,7 +127,7 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("compact --json carries each seat's nodeId next to its logicalId", async () => {
     servedNodes = NODES;
-    const rows = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
+    const rows = JSON.parse((await run("--json")).join("")) as Record<string, unknown>[];
     expect(rows.map((r) => [r["logicalId"], r["nodeId"]])).toEqual([
       ["exec.em", NODE_ID_EM],
       ["build.impl", NODE_ID_IMPL],
@@ -136,7 +136,7 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("compact --json keeps every existing key, in its existing relative order", async () => {
     servedNodes = NODES;
-    const [row] = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
+    const [row] = JSON.parse((await run("--json")).join("")) as Record<string, unknown>[];
     expect(row).toBeDefined();
     if (!row) throw new Error("expected compact node row");
     const keys = Object.keys(row).filter((k) => k !== "nodeId");
@@ -152,7 +152,7 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("an older daemon that serves no nodeId yields null, not a fabricated id", async () => {
     servedNodes = NODES_NO_NODE_ID;
-    const [row] = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
+    const [row] = JSON.parse((await run("--json")).join("")) as Record<string, unknown>[];
     expect(row).toBeDefined();
     if (!row) throw new Error("expected compact node row");
     expect(row["nodeId"]).toBeNull();
@@ -161,7 +161,7 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("--full --json still carries nodeId (the raw record)", async () => {
     servedNodes = NODES;
-    const rows = JSON.parse((await run("--json", "--full")).join("")) as Array<Record<string, unknown>>;
+    const rows = JSON.parse((await run("--json", "--full")).join("")) as Record<string, unknown>[];
     expect(rows.map((r) => r["nodeId"])).toEqual([NODE_ID_EM, NODE_ID_IMPL]);
   });
 
@@ -191,7 +191,7 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("shows credential readiness in compact JSON and both human tables", async () => {
     servedNodes = [{ ...NODES[0], seatCredentialReady: true }, { ...NODES[1], seatCredentialReady: false }];
-    const rows = JSON.parse((await run("--json")).join("")) as Array<{ seatCredentialReady: boolean | null }>;
+    const rows = JSON.parse((await run("--json")).join("")) as { seatCredentialReady: boolean | null }[];
     expect(rows.map((row) => row.seatCredentialReady)).toEqual([true, false]);
     for (const args of [[], ["--full"]]) {
       const text = (await run(...args)).join("\n");

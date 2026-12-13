@@ -90,14 +90,14 @@ describe("kox5 F1 re-review: rig ps --nodes shows a failed last restart with its
 
   it("--json (compact) carries lastRestart on a seat whose restart failed, and not on one that succeeded or never restarted", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const rows = JSON.parse(lines.join("\n")) as Array<{ logicalId: string; lastRestart?: unknown }>;
+    const rows = JSON.parse(lines.join("\n")) as { logicalId: string; lastRestart?: unknown }[];
     const by = Object.fromEntries(rows.map((r) => [r.logicalId, r.lastRestart ?? "absent"]));
     expect(by).toEqual({ "lab.server": FAILED, "lab.cwd": CWD, "lab.nocause": NOCAUSE, "lab.ok": "absent", "lab.never": "absent" });
   });
 
   it("--fields lastRestart is allowed and carries every seat's value", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "logicalId,lastRestart"]); });
-    const rows = (JSON.parse(lines.join("\n")) as { entries: Array<{ logicalId: string; lastRestart?: unknown }> }).entries;
+    const rows = (JSON.parse(lines.join("\n")) as { entries: { logicalId: string; lastRestart?: unknown }[] }).entries;
     expect(rows.find((r) => r.logicalId === "lab.ok")?.lastRestart).toEqual(OK);
     expect(rows.find((r) => r.logicalId === "lab.server")?.lastRestart).toEqual(FAILED);
   });

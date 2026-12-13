@@ -20,7 +20,7 @@ import { vendoredRealPathOf } from "./node-vendored-read-answers.js";
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
 export const nodeGuardedReadOps: GuardedReadOps = guardedReadOpsFrom(fs);
 
-type GuardHooks = { beforeOpen?: () => void; afterRead?: () => void };
+interface GuardHooks { beforeOpen?: () => void; afterRead?: () => void }
 
 /** Any guarded file (spec, plugin JSON, culture) through the guarded reader: the shared procedure over node:fs. */
 export function checkGuardedFile(kind: GuardedFileKind, requested: string, resolvedPath: string, hooks?: GuardHooks): GuardedFileCheck {

@@ -450,7 +450,7 @@ describe("RunnerCore assistant reply mirror", () => {
 // real is every number the usage reader consumes. Per assistant turn:
 // [input, output, cacheRead, reasoning, totalTokens, cost.total, stopReason, durationMs]; cacheWrite was 0 on every
 // turn, and cost components other than the total are elided (only the total is read).
-const PI13_TURNS: ReadonlyArray<readonly [number, number, number, number, number, number, "toolUse" | "stop", number]> = [
+const PI13_TURNS: readonly (readonly [number, number, number, number, number, number, "toolUse" | "stop", number])[] = [
   [34413, 75, 0, 0, 34488, 0.0034788000000000006, "toolUse", 2481],
   [777, 36, 34304, 0, 35117, 0.00043874, "toolUse", 1323],
   [257, 35, 34944, 0, 35236, 0.00039264000000000004, "toolUse", 1888],

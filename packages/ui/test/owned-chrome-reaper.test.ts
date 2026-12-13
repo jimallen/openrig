@@ -43,7 +43,7 @@ describe("the owner-death reaper (owned-chrome.ts reap-when-gone)", () => {
     // The stand-in Chrome carries no profile flag: only the identity on stdin names it.
     const chrome = spawn("sleep", ["120"], { stdio: "ignore" });
     started.push(chrome);
-    const exited = new Promise<string | null>((resolve) => chrome.once("exit", (_c, sig) => resolve(sig)));
+    const exited: Promise<string | null> = new Promise((resolve) => chrome.once("exit", (_c, sig) => resolve(sig)));
     const chromeStart = startToken(chrome.pid!);
     expect(chromeStart, "positive control: the stand-in's start token is readable").not.toBe("");
     const owner = deadOwner();

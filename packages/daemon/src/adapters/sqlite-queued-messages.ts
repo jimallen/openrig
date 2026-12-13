@@ -39,7 +39,7 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
     return this.db.transaction((): { rows: QueuedRow[]; total: number } => {
       const ids = openMessageIdsFor(this.db, [seat]);
       if (ids.length === 0) return { rows: [], total: 0 };
-      const hasFarBinding = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "far_binding_mode");
+      const hasFarBinding = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "far_binding_mode");
       const rows = this.db.prepare(`SELECT ${hasFarBinding ? "far_binding_mode" : "NULL AS far_binding_mode"}, outbox_id AS id, sender_session AS sender, ts_dispatched AS recorded_at, message_state AS state, attempts,
           lane, message_pause_reason AS pause_reason, message_last_refusal AS last_refusal, next_attempt_at, message_previous_occupant AS previous_occupant, message_redelivery_of AS redelivery_of, body
         FROM outbox_entries WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY ${DELIVERY_ORDER} LIMIT ?`)

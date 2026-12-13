@@ -37,7 +37,7 @@ export function referenceAction(origin: FileTarget, href: string): Action {
 
 export function referenceLines(text: string, origin: FileTarget): ContentLine[] {
   const links: ContentLine[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const match of text.matchAll(/\[([^\]\n]+)\]\(<?([^\s)>]+)>?(?:\s+"[^"\n]*")?\)/g)) {
     const href = match[2]!;
     if (seen.has(href)) continue;
@@ -66,7 +66,7 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
   const sourceRows = result.content.split(/\r\n|\r|\n/);
   let start = 0;
   if (target.anchor) {
-    const slugs = new Map<string, number>();
+    const slugs: Map<string, number> = new Map();
     let fence: { marker: string; length: number } | null = null;
     const found = sourceRows.findIndex((row) => {
       const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(row);

@@ -14,7 +14,7 @@ interface RefPiecesWire {
   ref: string;
   text?: string;
   bytes?: number;
-  missingFiles?: Array<{ path: string; role?: string }>;
+  missingFiles?: { path: string; role?: string }[];
   error?: string;
   message?: string;
 }

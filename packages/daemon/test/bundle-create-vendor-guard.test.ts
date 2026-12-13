@@ -44,7 +44,7 @@ describe("bundle create: files copied out of author folders go through the vendo
   let tmpDir: string;
   let persona: string;
   let outside: string;
-  const writers: Array<ReturnType<typeof spawn>> = [];
+  const writers: ReturnType<typeof spawn>[] = [];
 
   beforeEach(() => {
     db = createDb();

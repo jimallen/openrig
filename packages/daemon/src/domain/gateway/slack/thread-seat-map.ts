@@ -37,7 +37,7 @@ export function formatPostedStamp(m: { threadTs: string; messageTs: string; chan
 /** Parse a posted stamp (null when the note is not one). Field order is not significant. */
 export function parsePostedStamp(note: string): { threadTs: string; messageTs: string; channel: string; human: string; seat: string; conversationId: string } | null {
   if (!note.startsWith(SLACK_POSTED_STAMP_PREFIX + " ")) return null;
-  const fields = new Map<string, string>();
+  const fields: Map<string, string> = new Map();
   for (const token of note.slice(SLACK_POSTED_STAMP_PREFIX.length + 1).split(/\s+/)) {
     const eq = token.indexOf("=");
     if (eq > 0) fields.set(token.slice(0, eq), token.slice(eq + 1));

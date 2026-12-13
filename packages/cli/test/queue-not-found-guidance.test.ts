@@ -24,7 +24,7 @@ const verbs = [
 
 function setup(response = { status: 404, data: { error: "qitem_not_found", message: "original detail" } },
   health: unknown = { status: 200, data: { selfHostId: "selected-host" } }) {
-  const calls: Array<{ path: string; options?: unknown }> = [];
+  const calls: { path: string; options?: unknown }[] = [];
   const client = {
     baseUrl: "http://selected-daemon:7433",
     get: vi.fn((path: string, options?: unknown) => {

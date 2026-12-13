@@ -17,13 +17,13 @@ export class SqlitePluginCopyClaims implements PluginCopyClaims {
     const prefix = under(dir);
     return (this.db
       .prepare(`SELECT target_path FROM plugin_copy_claims WHERE owner_node_id = ? AND substr(target_path, 1, ?) = ? ORDER BY target_path`)
-      .all(owner, prefix.length, prefix) as Array<{ target_path: string }>).map((row) => row.target_path);
+      .all(owner, prefix.length, prefix) as { target_path: string }[]).map((row) => row.target_path);
   }
 
   claimants(targetPath: string): string[] {
     return (this.db
       .prepare(`SELECT owner_node_id FROM plugin_copy_claims WHERE target_path = ? ORDER BY owner_node_id`)
-      .all(targetPath) as Array<{ owner_node_id: string }>).map((row) => row.owner_node_id);
+      .all(targetPath) as { owner_node_id: string }[]).map((row) => row.owner_node_id);
   }
 
   setClaims(dir: string, owner: string, targets: ReadonlySet<string>, at: Instant): void {

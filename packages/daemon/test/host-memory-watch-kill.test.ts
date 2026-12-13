@@ -203,7 +203,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
         startedAt: formatPsLstart(NOW_MS - 60_000),
       }),
     ];
-    const held = new Map<number, ProcessMemoryHeldSample>([
+    const held: Map<number, ProcessMemoryHeldSample> = new Map([
       [3002, { memoryHeldBytes: 208 * GiB, metric: "phys_footprint", physFootprintBytes: 208 * GiB }],
       [3003, { memoryHeldBytes: 17 * GiB, metric: "vm_rss_plus_swap", vmRssBytes: 2 * GiB, vmSwapBytes: 15 * GiB }],
     ]);
@@ -233,8 +233,8 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
   });
 
   it("enforces every never-kill category and vetoes the ENTIRE candidate subtree when a descendant is protected", () => {
-    const protectedSet = new Set<number>([100, 101, 200]);
-    const neverKillSamples: Array<[string, string | undefined, string]> = [
+    const protectedSet: Set<number> = new Set([100, 101, 200]);
+    const neverKillSamples: [string, string | undefined, string][] = [
       ["omlx-server", "/usr/local/bin/omlx-server", "never_kill_omlx_server"],
       ["Simulator", "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/Contents/MacOS/Simulator", "never_kill_simulator"],
       ["simctl", "/usr/bin/simctl", "never_kill_simulator"],
@@ -454,7 +454,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
   });
 
   it("aborts SIGTERM and SIGKILL when startedAt or executable changes (PID reused) or live read fails", async () => {
-    const sent: Array<{ pid: number; signal: string }> = [];
+    const sent: { pid: number; signal: string }[] = [];
     const origStart = formatPsLstart(NOW_MS - 20 * 60_000);
     const reusedStart = formatPsLstart(NOW_MS - 5_000);
     const target: KillTargetPid = {
@@ -746,7 +746,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     let fakeNow = NOW_MS;
     let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     const filed: HostMemoryNotice[] = [];
-    const signalCalls: Array<{ pid: number; signal: string }> = [];
+    const signalCalls: { pid: number; signal: string }[] = [];
     const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
     const psRaw = [
       "PID PPID UID RSS UCOMM STARTED",
@@ -817,7 +817,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     const filed: HostMemoryNotice[] = [];
     const logged: HostMemoryWatchReport[] = [];
     let alertState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
-    const calls: Array<{ pid: number; signal: string }> = [];
+    const calls: { pid: number; signal: string }[] = [];
     let pollCount = 0;
 
     const fakeSignaler: VerifiedProcessSignaler = {
@@ -1004,7 +1004,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
 
       const realSignaler = createNodeVerifiedProcessSignaler({
         executablePathsOf: (reqPids) => {
-          const map = new Map<number, string>();
+          const map: Map<number, string> = new Map();
           for (const p of reqPids) {
             try { map.set(p, readlinkSync(`/proc/${p}/exe`)); } catch { /* exited */ }
           }

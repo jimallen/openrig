@@ -55,10 +55,10 @@ import { FocusedTerminal } from "../src/components/terminal/FocusedTerminal.js";
 const PREAMBLE =
   "[review:slice-x qitem-abc] Standing contract: record the outcome on the qitem. user message begins here: ";
 
-function textFrames(ws: MockWS): Array<{ type: string; text?: string }> {
+function textFrames(ws: MockWS): { type: string; text?: string }[] {
   return ws.sent.map((s) => JSON.parse(s) as { type: string; text?: string }).filter((f) => f.type === "text");
 }
-function keysFrames(ws: MockWS): Array<{ type: string }> {
+function keysFrames(ws: MockWS): { type: string }[] {
   return ws.sent.map((s) => JSON.parse(s) as { type: string }).filter((f) => f.type === "keys");
 }
 

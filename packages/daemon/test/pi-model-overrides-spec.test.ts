@@ -155,7 +155,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
   const SESSION_FILE = `${STATE_ROOT}/${SESSION}/sessions/s.jsonl`;
   const FLAG = `--model-overrides '{"openai-codex":{"gpt-6-luna":{"contextWindow":820000}}}'`;
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
-    const dirs = new Set<string>();
+    const dirs: Set<string> = new Set();
     return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }

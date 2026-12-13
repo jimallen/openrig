@@ -45,7 +45,7 @@ function activity(state: AgentActivity["state"], atMs: number, reason = "turn bo
   };
 }
 
-const closeDbs: Array<() => void> = [];
+const closeDbs: (() => void)[] = [];
 afterEach(() => { for (const close of closeDbs.splice(0)) close(); });
 
 function makeApp(clock: { now: number }) {

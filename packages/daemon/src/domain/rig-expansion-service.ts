@@ -53,7 +53,7 @@ export class RigExpansionService {
     // A declared Codex MCP server is read by `rig seat set-mcp` from the rig's recorded spec file, which an
     // expansion fragment never reaches; accepting it here would record a declaration nothing can use.
     // Check both raw expansion members and overlay-resolved members (when `hosts:` overlays are supplied).
-    const withMcp = new Set<string>(
+    const withMcp: Set<string> = new Set(
       pod.members.filter((m) => "mcpServers" in m && m.mcpServers !== undefined).map((m) => m.id),
     );
     if (request.hosts !== undefined) {
@@ -271,7 +271,7 @@ export interface ExpansionNodeOutcome {
 export interface ExpansionRequest {
   rigId: RigId;
   pod: ExpansionPodFragment;
-  crossPodEdges?: Array<{ from: string; to: string; kind: string }> | undefined;
+  crossPodEdges?: { from: string; to: string; kind: string }[] | undefined;
   rigRoot?: string | undefined;
   /** workspaces-gy8r: the open task every seat this expansion adds is for (`rig expand --task`, `rig grow --new-pod --task`). Unchecked here: admission validates it. */
   task?: unknown;
@@ -289,7 +289,7 @@ export interface ExpansionPodFragment {
   id: string;
   label: string;
   summary?: string | undefined;
-  members: Array<{
+  members: {
     id: string;
     runtime: string;
     agentRef?: unknown;
@@ -344,6 +344,6 @@ export interface ExpansionPodFragment {
      * preserved so the canonical validator rejects malformed shapes as `rig up` does.
      */
     starterRef?: unknown;
-  }>;
-  edges: Array<{ from: string; to: string; kind: string }>;
+  }[];
+  edges: { from: string; to: string; kind: string }[];
 }

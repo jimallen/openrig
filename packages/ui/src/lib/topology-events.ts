@@ -23,8 +23,8 @@ interface CachedTopologyEvent {
 
 class TopologyEventHub {
   private eventSource: EventSource | null = null;
-  private eventListeners = new Set<TopologyEventListener>();
-  private statusListeners = new Set<TopologyStatusListener>();
+  private eventListeners: Set<TopologyEventListener> = new Set();
+  private statusListeners: Set<TopologyStatusListener> = new Set();
   private replayEvents: CachedTopologyEvent[] = [];
   private connected = false;
   private reconnecting = false;

@@ -43,7 +43,7 @@ const ULID_OLD = "01ARZ3NDEKTSV4RRFFQ69G5AAA";
 const ULID_NEW = "01ARZ3NDEKTSV4RRFFQ69G5ZZZ";
 const ULID_GONE = "01ARZ3NDEKTSV4RRFFQ69G5XXX";
 
-type FixtureRow = { id: string; status: string; token: string | null; type?: string | null };
+interface FixtureRow { id: string; status: string; token: string | null; type?: string | null }
 
 function sessionRow(nodeId: string, r: FixtureRow): Session {
   return {

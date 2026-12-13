@@ -31,7 +31,7 @@ describe("SqliteRigRepositoryRecords translates the nodes table into the port's 
   const set = (column: string, value: unknown): void => { db.prepare(`UPDATE nodes SET ${column} = ? WHERE id = ?`).run(value, node); };
 
   it("each storable declaration is answered by its own column", () => {
-    for (const [declaration, column] of Object.entries(DECLARATIONS) as Array<[StorableSeatDeclaration, string]>) {
+    for (const [declaration, column] of Object.entries(DECLARATIONS) as [StorableSeatDeclaration, string][]) {
       expect(records.canStore(declaration), declaration).toBe(true);
       db.exec(`ALTER TABLE nodes DROP COLUMN ${column}`);
       expect(records.canStore(declaration), `${declaration} after dropping ${column}`).toBe(false);

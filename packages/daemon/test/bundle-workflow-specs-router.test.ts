@@ -9,7 +9,7 @@ import { routeWorkflowSpecs, type WorkflowSpecsRouterFsOps, type RouteWorkflowSp
 // "workflows/" prefix and YAML file content shapes.
 
 function mockFs(initialFiles: Record<string, string> = {}): WorkflowSpecsRouterFsOps & { _written: Map<string, string>; _mkdirpCalls: string[] } {
-  const written = new Map<string, string>(Object.entries(initialFiles));
+  const written: Map<string, string> = new Map(Object.entries(initialFiles));
   const mkdirpCalls: string[] = [];
   return {
     _written: written,

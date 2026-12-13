@@ -8,7 +8,7 @@ export class SqliteArchivedRigFacts implements ArchivedRigFacts {
     this.db = db;
   }
   archivedRigIds(): ReadonlySet<RigId> {
-    const rows = this.db.prepare("SELECT id FROM rigs WHERE archived_at IS NOT NULL").all() as Array<{ id: RigId }>;
+    const rows = this.db.prepare("SELECT id FROM rigs WHERE archived_at IS NOT NULL").all() as { id: RigId }[];
     return new Set(rows.map((row) => row.id));
   }
 }

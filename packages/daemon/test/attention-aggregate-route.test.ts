@@ -18,7 +18,7 @@ const REGISTRY: HostRegistry = {
 
 const LOCAL_ATTENTION_ROW = { qitemId: "q-1", priority: "urgent", tier: "human-gate", destinationSession: "human-founder@external" };
 
-function makeApp(opts: { subscriptions?: Array<{ hostId: string; enabled: boolean }>; withStore?: boolean } = {}) {
+function makeApp(opts: { subscriptions?: { hostId: string; enabled: boolean }[]; withStore?: boolean } = {}) {
   const attentionCalls: unknown[] = [];
   const repo = {
     listAttention: (query: unknown) => {
@@ -66,7 +66,7 @@ describe("GET /api/queue/attention-aggregate", () => {
   it("a subscribed host flows through the aggregator (ssh entry → structured unsupported-transport, local intact)", async () => {
     const { app } = makeApp({ subscriptions: [{ hostId: "vps-b", enabled: true }] });
     const res = await app.request("/api/queue/attention-aggregate");
-    const data = (await res.json()) as { items: Array<Record<string, unknown>>; hosts: Array<Record<string, unknown>> };
+    const data = (await res.json()) as { items: Record<string, unknown>[]; hosts: Record<string, unknown>[] };
     expect(data.items.map((i) => i["qitemId"])).toEqual(["q-1"]);
     expect(data.hosts).toHaveLength(2);
     expect(data.hosts[1]).toMatchObject({ hostId: "vps-b", status: "unsupported-transport" });

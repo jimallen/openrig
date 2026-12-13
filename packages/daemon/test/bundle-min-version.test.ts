@@ -51,7 +51,7 @@ describe("bundle minimum versions are enforced on every apply path", () => {
     return archive;
   }
 
-  type Route = { label: string; url: string; body: (archive: string, extra: Record<string, unknown>) => Record<string, unknown> };
+  interface Route { label: string; url: string; body: (archive: string, extra: Record<string, unknown>) => Record<string, unknown> }
   const target = () => path.join(root, "target");
   const ROUTES: Route[] = [
     { label: "POST /api/up apply", url: "/api/up", body: (a, x) => ({ sourceRef: a, targetRoot: target(), ...x }) },

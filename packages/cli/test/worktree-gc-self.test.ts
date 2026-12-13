@@ -128,7 +128,7 @@ function makeFixture(): Fixture {
   };
 }
 
-type CliRun = { exitCode: number; stdout: string; stderr: string; report: GcRunReport | null };
+interface CliRun { exitCode: number; stdout: string; stderr: string; report: GcRunReport | null }
 
 // workspaces-6jlyp: vitest does not stop a test that timed out; its pending runCli kept going and, when it finished, put back the
 // console.log it had saved while a later test's run was capturing, so that run's JSON went to the real console and its report was
@@ -175,7 +175,7 @@ async function runCliAlone(args: string[], inventory?: WorktreeSeatInventory): P
 const verdictOf = (report: GcRunReport | null, treePath: string) =>
   report?.repos[0]?.worktrees.find((w) => w.path === treePath);
 
-const codes = (v: { reasons: Array<{ code: string }> } | undefined) => (v ? v.reasons.map((r) => r.code) : []);
+const codes = (v: { reasons: { code: string }[] } | undefined) => (v ? v.reasons.map((r) => r.code) : []);
 
 describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merged trees)", () => {
   const NODE_LIVE_2 = "01J00000000000000000000002";

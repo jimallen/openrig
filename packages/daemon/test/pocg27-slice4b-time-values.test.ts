@@ -112,7 +112,7 @@ describe("workspaces-pocg.27 Slice 4b: Classifier Leases & RigEvent.lastHeartbea
     const w = makeWorld({ now: () => new Date("2026-11-23T10:00:00.000Z") });
     const acquired = w.manager.acquire("alice@rig");
 
-    const cases: Array<{ raw: string; expectedAt: string | null }> = [
+    const cases: { raw: string; expectedAt: string | null }[] = [
       { raw: "2026-11-23T10:00:00.250Z", expectedAt: "2026-11-23T10:00:00.250Z" },
       { raw: "2026-11-23 10:00:00", expectedAt: "2026-11-23T10:00:00.000Z" },
       { raw: "not-a-date", expectedAt: null },

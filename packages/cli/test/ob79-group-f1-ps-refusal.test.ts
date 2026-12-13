@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
 const SAMPLE_RIG = {
   rigId: "rig-1",
@@ -85,7 +85,7 @@ function assertSingleJsonRefusal(stdout: string, stderr: string, exit: number | 
   return isRecord(parsed) ? parsed : {};
 }
 
-async function writeHostsYaml(home: string, hosts: Array<{ id: string; url: string }>): Promise<void> {
+async function writeHostsYaml(home: string, hosts: { id: string; url: string }[]): Promise<void> {
   const lines = ["hosts:"];
   for (const h of hosts) {
     lines.push(`  - id: ${h.id}`);
@@ -97,7 +97,7 @@ async function writeHostsYaml(home: string, hosts: Array<{ id: string; url: stri
 
 describe("ob79.2 F1: rig ps --json guided refusal contract", () => {
   it("ps, ps --nodes, ps --resources emit one JSON refusal document on stdout + hint on stderr for guided 200/307/403/503 and keep unguided 200 & human mode unchanged", async () => {
-    const cases: Array<{ args: string[]; target: string; responses?: Record<string, Answer> }> = [
+    const cases: { args: string[]; target: string; responses?: Record<string, Answer> }[] = [
       { args: ["ps"], target: "GET /api/ps?includeArchived=true" },
       { args: ["ps", "--nodes", "-A"], target: "GET /api/ps" },
       {
@@ -260,13 +260,13 @@ describe("ob79.2 F1: rig ps --json guided refusal contract", () => {
     20_000,
   );
 
-  const fanOutRows: Array<{
+  const fanOutRows: {
     mode: "rigs" | "nodes";
     args: string[];
     failTarget: string;
     failPrefix?: Record<string, Answer>;
     okResponses: Record<string, Answer>;
-  }> = [
+  }[] = [
     { mode: "rigs", args: ["ps", "--all-hosts"], failTarget: "GET /api/ps", okResponses: { "GET /api/ps": { status: 200, body: [SAMPLE_RIG_GOOD] } } },
     {
       mode: "nodes",

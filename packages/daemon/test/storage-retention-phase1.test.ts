@@ -144,7 +144,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const summary = await service.runSweep(policy, NOW);
       expect(summary.eventsOtherEphemeralDeleted).toBe(1);
 
-      const remaining = db.prepare("SELECT type, created_at FROM events ORDER BY seq").all() as Array<{ type: string; created_at: string }>;
+      const remaining = db.prepare("SELECT type, created_at FROM events ORDER BY seq").all() as { type: string; created_at: string }[];
       expect(remaining).toEqual([
         { type: "view.changed", created_at: "2031-03-02 22:00:00" },
         { type: "view.changed", created_at: "2031-03-02 23:00:00" },
@@ -215,7 +215,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const summary = await service.runSweep(policy, NOW);
       expect(summary.watchdogQuietSkipsDeleted).toBe(2);
 
-      const remainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(stale24h) as Array<{ history_id: string }>).map((r) => r.history_id);
+      const remainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(stale24h) as { history_id: string }[]).map((r) => r.history_id);
       expect(remainingOld).toEqual(["h-blind", "h-brake", "h-budget", "h-newly-blind"]);
     } finally {
       db.close();
@@ -290,7 +290,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const summary = await service.runSweep(policy, NOW);
       expect(summary.watchdogDeleted).toBe(2);
 
-      const remaining = (db.prepare("SELECT history_id FROM watchdog_history ORDER BY history_id").all() as Array<{ history_id: string }>).map((r) => r.history_id);
+      const remaining = (db.prepare("SELECT history_id FROM watchdog_history ORDER BY history_id").all() as { history_id: string }[]).map((r) => r.history_id);
       expect(remaining).toEqual(["h-blind-3d", "h-brake-3d", "h-budget-3d", "h-newly-blind-3d"]);
     } finally {
       db.close();
@@ -350,7 +350,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
 
       // Every unreadable row (at 3d, 15d, and empty evaluated_at) plus valid newlyBlind survived; only the 2 valid ordinary rows were deleted.
       const remainingNonFresh = (
-        db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at <> ? ORDER BY history_id").all(fresh) as Array<{ history_id: string }>
+        db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at <> ? ORDER BY history_id").all(fresh) as { history_id: string }[]
       ).map((r) => r.history_id);
       expect(remainingNonFresh).toEqual([
         "h-blank-skip-reason-3d",
@@ -380,7 +380,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       expect(quietSummary.watchdogDeleted).toBe(0);
       expect(quietSummary.watchdogQuietSkipsDeleted).toBe(1);
       const remainingAfterQuiet = (
-        db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at <> ? ORDER BY history_id").all(fresh) as Array<{ history_id: string }>
+        db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at <> ? ORDER BY history_id").all(fresh) as { history_id: string }[]
       ).map((r) => r.history_id);
       expect(remainingAfterQuiet).toEqual(remainingNonFresh);
     } finally {
@@ -412,7 +412,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
 
       const summary = await service.runSweep(policy, NOW);
       expect(summary.usageSamplesDeleted).toBe(3);
-      const remainingIds = (db.prepare("SELECT id FROM usage_samples ORDER BY id").all() as Array<{ id: number }>).map((r) => r.id);
+      const remainingIds = (db.prepare("SELECT id FROM usage_samples ORDER BY id").all() as { id: number }[]).map((r) => r.id);
       expect(remainingIds).toEqual([cA2, cB2, p2, p3, p4].sort((a, b) => a - b));
     } finally {
       db.close();
@@ -496,7 +496,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       })();
 
       // Intercept EVERY SQL statement SqliteStorageRetentionAdapter prepares and executes.
-      const captured = new Map<string, unknown[]>();
+      const captured: Map<string, unknown[]> = new Map();
       const origPrepare = db.prepare.bind(db);
       const wrapStatement = <T extends object>(sql: string, stmt: T): T => {
         const rec = (args: unknown[]) => {
@@ -553,7 +553,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       expect([...captured.keys()].some((sql) => /FROM watchdog_history WHERE job_id = \? ORDER BY/i.test(sql))).toBe(true);
 
       for (const [sql, params] of captured.entries()) {
-        const plan = (explainDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>)
+        const plan = (explainDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[])
           .map((r) => r.detail)
           .join(" | ");
         expect(plan, `TEMP B-TREE in real adapter SQL:\n${sql}\nplan: ${plan}`).not.toMatch(/TEMP B-TREE/i);
@@ -632,8 +632,8 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const evActivity = (db.prepare("SELECT count(*) c FROM events WHERE type='agent.activity'").get() as { c: number }).c;
       const evView = (db.prepare("SELECT count(*) c FROM events WHERE type='view.changed'").get() as { c: number }).c;
       const evDurable = (db.prepare("SELECT count(*) c FROM events WHERE type='restore.completed'").get() as { c: number }).c;
-      const wdRemainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(threeDaysAgo) as Array<{ history_id: string }>).map((r) => r.history_id);
-      const usageRemaining = (db.prepare("SELECT captured_at FROM usage_samples ORDER BY id").all() as Array<{ captured_at: string }>).map((r) => r.captured_at);
+      const wdRemainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(threeDaysAgo) as { history_id: string }[]).map((r) => r.history_id);
+      const usageRemaining = (db.prepare("SELECT captured_at FROM usage_samples ORDER BY id").all() as { captured_at: string }[]).map((r) => r.captured_at);
       expect(evActivity).toBe(ACTIVITY_SCAN_ROWS);
       expect(evView).toBe(0);
       expect(evDurable).toBe(1);
@@ -765,7 +765,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       expect(swept.archivedRows).toBe(dry.counts.queueTransitions.prunable);
       expect(swept.eventsOtherEphemeralDeleted).toBe(dry.counts.eventsOtherEphemeral.prunable);
       // Confirm only-seat@r1 survived keep-latest protection.
-      const remainingSeats = (db.prepare("SELECT seat_session FROM usage_samples ORDER BY seat_session").all() as Array<{ seat_session: string }>).map((r) => r.seat_session);
+      const remainingSeats = (db.prepare("SELECT seat_session FROM usage_samples ORDER BY seat_session").all() as { seat_session: string }[]).map((r) => r.seat_session);
       expect(remainingSeats).toEqual(["only-seat@r1", "two-rows@r1"]);
     } finally {
       db.close();

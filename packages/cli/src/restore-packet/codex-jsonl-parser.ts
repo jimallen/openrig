@@ -88,7 +88,7 @@ interface CodexRecord {
  */
 export function parseCodexJsonl(content: string): StructuredTranscript {
   const messages: ExtractedMessage[] = [];
-  const pathCounts = new Map<string, number>();
+  const pathCounts: Map<string, number> = new Map();
   const typeCounts: TypeCounts = {};
   const omittedCounter = new OmittedCounter();
   let sessionMeta: SessionMeta | null = null;

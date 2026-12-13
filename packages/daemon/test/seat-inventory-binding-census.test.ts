@@ -21,7 +21,7 @@ const portNames = [
 
 const activityNames = ["nodeId", "sessionName", "runtime", "attachmentType"];
 
-type PortCensus = { inventory: string[]; activity: string[]; port: string[]; columnFields: string[] };
+interface PortCensus { inventory: string[]; activity: string[]; port: string[]; columnFields: string[] }
 function census(source: string): PortCensus {
   const sf = ts.createSourceFile("seat-inventory-facts.ts", source, ts.ScriptTarget.Latest, true);
   const inventory = sf.statements.find((n): n is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(n) && n.name.text === "SeatInventoryFact");

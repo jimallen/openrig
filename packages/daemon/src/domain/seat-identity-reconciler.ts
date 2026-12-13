@@ -132,7 +132,7 @@ function seatOfRow(row: RunningSeat): SeatId {
   return seatId(rigId(row.rigId), logicalId(row.logicalId));
 }
 
-type PaneObservation = { pid: number | null; command: string | null };
+interface PaneObservation { pid: number | null; command: string | null }
 
 export interface SeatIdentityReconcilerDeps {
   runningSeats: SeatIdentityRunningSeats;
@@ -178,9 +178,9 @@ export class SeatIdentityReconciler {
   private reconciling = false;
   private generation = 0;
   /** OF-205 (b): the seats whose session read missing on the previous poll, with the session name read (a seat is lost only once two polls in a row say so). */
-  private readonly missingSeen = new Map<NodeId, string>();
+  private readonly missingSeen: Map<NodeId, string> = new Map();
   /** OF-235: per seat, the observation time (ms) of the first poll that found a lifecycle lease holding it; cleared by the first poll that does not. */
-  private readonly heldSince = new Map<NodeId, number>();
+  private readonly heldSince: Map<NodeId, number> = new Map();
   private readonly lifecycleHeld: ((nodeId: NodeId) => boolean) | undefined;
   private readonly lifecycleHeldCount: (() => number) | undefined;
   private readonly readinessTimeoutMs: (() => number) | undefined;

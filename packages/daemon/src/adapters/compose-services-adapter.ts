@@ -199,7 +199,7 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
     // Try JSON array first
     if (trimmed.startsWith("[")) {
       try {
-        const arr = JSON.parse(trimmed) as Array<Record<string, unknown>>;
+        const arr = JSON.parse(trimmed) as Record<string, unknown>[];
         return arr.map((obj) => this.mapServiceStatus(obj));
       } catch { /* fall through to line-by-line */ }
     }

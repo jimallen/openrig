@@ -9,7 +9,7 @@ import { resolveRemoteRigId, runRemoteHttpOp, type RemoteHostDeps } from "../src
 import { sharedTuiTarget } from "../src/shared-tui.js";
 import { worktreeSeatInventory } from "../src/worktree-seat-inventory.js";
 
-type Answer = { status: number; body: unknown };
+interface Answer { status: number; body: unknown }
 const GUIDED_OK = { ok: true, ...GUIDED_REFUSAL };
 const HINT_LINE = `what to do: ${GUIDED_REFUSAL.what_to_do}`;
 const REMOTE_PS = "GET /api/ps?includeArchived=true";

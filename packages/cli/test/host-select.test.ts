@@ -21,7 +21,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   let restoreEnv: () => void;
   let server: http.Server;
   let port: number;
-  let writes: Array<{ method: string; url: string; body: string }>;
+  let writes: { method: string; url: string; body: string }[];
   let refusal = false;
 
   beforeEach(async () => {

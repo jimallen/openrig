@@ -44,7 +44,7 @@ describe("a spec's provenance reads in words (workspaces-0q2g, render.ts provena
   });
 });
 
-function startupWith(seatsServed: Array<[state: string, intendedAction: string]>) {
+function startupWith(seatsServed: [state: string, intendedAction: string][]) {
   const seats: StartupSeat[] = seatsServed.map(([state, intendedAction], i) => ({
     nodeId: `n${i}`, logicalId: `dev.s${i}`, runtime: "claude-code", model: null, revision: `rev${i}`, hasHistory: true,
     intendedAction, freshRequired: false, tokenState: "present",

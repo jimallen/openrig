@@ -50,7 +50,7 @@ function artifact(over: Partial<ProofArtifact> & { artifactType: ProofArtifact["
 
 function fullGate(overrides: Partial<Record<"guard" | "qa" | "rev1-r1" | "rev1-r2", ProofArtifact["verdict"] | undefined>> = {}): ProofArtifact[] {
   const base = { guard: "CLEAR", qa: "PASS", "rev1-r1": "CLEAR", "rev1-r2": "CLEAR" } as const;
-  return (Object.keys(base) as Array<keyof typeof base>)
+  return (Object.keys(base) as (keyof typeof base)[])
     .filter((r) => overrides[r] !== undefined ? overrides[r] !== null : true)
     .map((r) => artifact({ artifactType: r, verdict: overrides[r] ?? base[r] }));
 }

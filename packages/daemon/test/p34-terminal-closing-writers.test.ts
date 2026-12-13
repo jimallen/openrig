@@ -241,7 +241,7 @@ describe("P34 RED 1 — the CURRENT MISS: terminal close + successor create stag
     // select the wrong one.
     const exceptionItems = h.db
       .prepare(`SELECT qitem_id FROM queue_items WHERE tags LIKE '%workflow-exception%'`)
-      .all() as Array<{ qitem_id: string }>;
+      .all() as { qitem_id: string }[];
     expect(exceptionItems).toHaveLength(1);
 
     expect(intentFor(h, exceptionItems[0]!.qitem_id)).not.toBeNull();
@@ -381,7 +381,7 @@ describe("P34 RED 4b — NO-FALSE-POSITIVE: a TERMINAL CLOSE with NO SUCCESSOR r
     });
     const exceptionIds = (
       h.db.prepare(`SELECT qitem_id FROM queue_items WHERE tags LIKE '%workflow-exception%'`)
-        .all() as Array<{ qitem_id: string }>
+        .all() as { qitem_id: string }[]
     ).map((r) => r.qitem_id);
     expect(exceptionIds.length).toBeGreaterThan(0);
 
@@ -390,7 +390,7 @@ describe("P34 RED 4b — NO-FALSE-POSITIVE: a TERMINAL CLOSE with NO SUCCESSOR r
     // true is that terminally CLOSING it adds no new one: the close has no
     // successor, so there is nothing to wake.
     const idsBefore = new Set(
-      (h.db.prepare(`SELECT outbox_id FROM outbox_entries`).all() as Array<{ outbox_id: string }>)
+      (h.db.prepare(`SELECT outbox_id FROM outbox_entries`).all() as { outbox_id: string }[])
         .map((r) => r.outbox_id),
     );
 
@@ -403,7 +403,7 @@ describe("P34 RED 4b — NO-FALSE-POSITIVE: a TERMINAL CLOSE with NO SUCCESSOR r
       expect(h.repo.getById(mintQitemId(id))?.state).toBe("done");
     }
     const idsAfter = (
-      h.db.prepare(`SELECT outbox_id FROM outbox_entries`).all() as Array<{ outbox_id: string }>
+      h.db.prepare(`SELECT outbox_id FROM outbox_entries`).all() as { outbox_id: string }[]
     ).map((r) => r.outbox_id);
     const added = idsAfter.filter((id) => !idsBefore.has(id));
 

@@ -24,12 +24,12 @@ import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 
-type IdentityFixture = { enforce: boolean; answer: unknown };
+interface IdentityFixture { enforce: boolean; answer: unknown }
 
-type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null; identity?: IdentityFixture } | null): Hono<Vars> {
-  const app = new Hono<Vars>();
+  const app: Hono<Vars> = new Hono();
   app.use("*", async (c, next) => {
     if (opts) {
       c.set("filesAllowlist", opts.allowlist);
@@ -94,7 +94,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     it("returns the configured roots", async () => {
       const res = await app.request("/api/files/roots");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { roots: Array<{ name: string; path: string }> };
+      const body = (await res.json()) as { roots: { name: string; path: string }[] };
       expect(body.roots).toEqual([{ name: "workspace", path: realpathSync(join(tempDir, "workspace")) }]);
     });
   });
@@ -103,7 +103,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     it("lists root directory entries with type + size + mtime", async () => {
       const res = await app.request("/api/files/list?root=workspace&path=");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { entries: Array<{ name: string; type: string }> };
+      const body = (await res.json()) as { entries: { name: string; type: string }[] };
       const names = body.entries.map((e) => e.name).sort();
       expect(names).toContain("STEERING.md");
       expect(names).toContain("subdir");
@@ -112,7 +112,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
 
     it("sorts directories before files", async () => {
       const res = await app.request("/api/files/list?root=workspace&path=");
-      const body = (await res.json()) as { entries: Array<{ name: string; type: string }> };
+      const body = (await res.json()) as { entries: { name: string; type: string }[] };
       const types = body.entries.map((e) => e.type);
       // First N entries are dirs.
       const dirCount = types.findIndex((t) => t !== "dir");
@@ -258,7 +258,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
       { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
       { name: "a stale bearer is ignored", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
       { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
-    ] as Array<{ name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }>)("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
+    ] as { name: string; enforce: boolean; answer: { kind: string; sessionName?: string }; headers: Record<string, string>; status: number; actor: string | null; omitActor?: boolean }[])("credential boundary: $name", async ({ enforce, answer, headers, status, actor, omitActor }) => {
       const target = join(tempDir, "workspace", "STEERING.md");
       const before = readFileSync(target, "utf8");
       const secured = buildApp({ allowlist, writeService, identity: { enforce, answer } });

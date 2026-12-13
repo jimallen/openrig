@@ -49,7 +49,7 @@ describe("the tests that do not test the resume settle name a short one", () => 
   });
 
   it("every construction in these files names settleMs or sleep (population printed)", () => {
-    const seen: Array<{ file: string; call: string }> = [];
+    const seen: { file: string; call: string }[] = [];
     for (const f of FILES) {
       const text = readFileSync(fileURLToPath(new URL(`./${f}.test.ts`, import.meta.url)), "utf8");
       for (const call of constructions(text)) seen.push({ file: f, call });

@@ -30,7 +30,7 @@ export function row(over: Row = {}, waiting: Row = {}): Row {
   };
 }
 
-export function makeDeps(routes: Record<string, { status: number; data: unknown } | Array<{ status: number; data: unknown }>>): QueueDeps {
+export function makeDeps(routes: Record<string, { status: number; data: unknown } | { status: number; data: unknown }[]>): QueueDeps {
   const pick = (key: string, fallback: { status: number; data: unknown }) => {
     const r = routes[key];
     return (Array.isArray(r) ? r.shift() : r) ?? fallback;

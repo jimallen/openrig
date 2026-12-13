@@ -62,7 +62,7 @@ describe("workspaces-09u: the gateway readiness route hands the domain the produ
     const home = mkdtempSync(join(tmpdir(), "09u-gateway-route-"));
     homes.push(home);
     const { gatewayRoutes } = await import("../src/routes/gateway.js");
-    const app = new Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }>();
+    const app: Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("gatewaySubsystem", { status: () => ({ state: "active" }) });
       await next();

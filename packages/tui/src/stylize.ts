@@ -8,7 +8,7 @@ import type { Screen } from "./types.js";
 import type { Style } from "./theme.js";
 import { reducedMotion } from "./motion.js";
 
-const STATUS_TOKENS: Array<[RegExp, "ok" | "warn" | "error" | "dim"]> = [
+const STATUS_TOKENS: [RegExp, "ok" | "warn" | "error" | "dim"][] = [
   [/\b(running|active|ready|verified|working)\b/g, "ok"],
   [/\b(needs-attention|attention_required|needs you|recoverable|detached|blocked|parked|degraded|stalled|stalled-after-claim|INDETERMINATE|undetermined)\b/g, "warn"],
   [/\b(failed|launch_blocked|down|unreachable|crashed|rejected)\b/g, "error"],

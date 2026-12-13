@@ -125,7 +125,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   function markersOf(qitemId: string, prefix: string): string[] {
     const rows = db
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid")
-      .all(qitemId) as Array<{ transition_note: string | null }>;
+      .all(qitemId) as { transition_note: string | null }[];
     return rows.map((r) => r.transition_note ?? "").filter((n) => n.startsWith(prefix));
   }
 
@@ -391,7 +391,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   it("uses injected handed-off candidates and fails the tick if their read fails", async () => {
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux", 10);
-    const candidates = vi.fn((): Array<typeof baton.qitemId> => []);
+    const candidates = vi.fn((): typeof baton.qitemId[] => []);
     overrideItemReads({ pendingHandedOffWakeCandidates: candidates });
     expect((await tick()).actions).toEqual([]);
     expect(candidates).toHaveBeenCalled();
@@ -533,7 +533,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(await escalationRowsFor("worker@r")).toHaveLength(1);
     const refreshNotes = db
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?")
-      .all(escRows[0]!.qitemId) as Array<{ transition_note: string | null }>;
+      .all(escRows[0]!.qitemId) as { transition_note: string | null }[];
     expect(refreshNotes.some((n) => /refresh/i.test(n.transition_note ?? ""))).toBe(false);
   });
 
@@ -1262,7 +1262,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   it("S23 (workspaces-pocg.9): domain/queue-wake-ladder.ts holds zero runInTransaction identifiers and uses WakeLadderStorage.appendEscalationMembers", () => {
     const full = fileURLToPath(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url));
     const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    const ids = new Set<string>();
+    const ids: Set<string> = new Set();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) ids.add(node.text);
       ts.forEachChild(node, visit);
@@ -1292,7 +1292,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       closureTarget: "claim-blocker-1",
       transitionNote: "claim with gate",
     });
-    const recorded: Array<{ includeRetainedClaimBlocker: boolean }> = [];
+    const recorded: { includeRetainedClaimBlocker: boolean }[] = [];
     storage.appendEscalationMembers(
       {
         qitemId: esc.qitemId,

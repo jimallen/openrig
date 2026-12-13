@@ -19,7 +19,7 @@ const EXTRACTED_SYMBOLS = [
   "PluginResource",
   "ProfileSpec",
 ] as const;
-const EXTRACTED_SET = new Set<string>(EXTRACTED_SYMBOLS);
+const EXTRACTED_SET: Set<string> = new Set(EXTRACTED_SYMBOLS);
 
 /** Collect every exported symbol name (direct declarations and re-exports, including `export *`) from a TypeScript file. */
 function exportedSymbolsOf(file: string, text: string): string[] {

@@ -8,7 +8,7 @@ export function inspectBundleBehaviour(
   archiveRoot: string,
   input: Omit<DescribeBundleInput, "files" | "omittedFiles">,
 ): BundleBehaviour {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   const omittedFiles: string[] = [];
   // Description is diagnostic, so oversized/binary files are unknown, not a new install refusal.
   let remainingBytes = 8 * 1024 * 1024;

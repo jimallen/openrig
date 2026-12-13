@@ -39,14 +39,14 @@ interface AgentImageEntryWire {
   updatedAt: string;
   manifestEstimatedTokens: number | null;
   derivedEstimatedTokens: number;
-  files: Array<{
+  files: {
     path: string;
     role: string;
     summary: string | null;
     absolutePath: string | null;
     bytes: number | null;
     estimatedTokens: number | null;
-  }>;
+  }[];
   sourceResumeToken: string;
   stats: {
     forkCount: number;
@@ -65,16 +65,16 @@ interface PreviewWire extends Omit<AgentImageEntryWire, "sourcePath" | "libraryR
 interface PruneWire {
   dryRun: boolean;
   forced?: boolean;
-  protected?: Array<{
+  protected?: {
     imageId: string;
     imageName: string;
     imageVersion: string;
     reasons: string[];
     references: string[];
-  }>;
-  evictable?: Array<{ imageId: string; imageName: string; imageVersion: string }>;
+  }[];
+  evictable?: { imageId: string; imageName: string; imageVersion: string }[];
   deleted?: string[];
-  errors?: Array<{ imageId: string; error: string; message?: string }>;
+  errors?: { imageId: string; error: string; message?: string }[];
 }
 
 class GuidedDaemonRefusalError extends Error {
@@ -463,7 +463,7 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.post<{ count: number; errors: Array<{ source: string; error: string }>; entries: AgentImageEntryWire[] }>(
+        const res = await client.post<{ count: number; errors: { source: string; error: string }[]; entries: AgentImageEntryWire[] }>(
           "/api/agent-images/library/sync",
         );
         throwIfGuidedRefusal(res);

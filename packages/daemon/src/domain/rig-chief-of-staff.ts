@@ -88,8 +88,8 @@ export function rigChiefOfStaff(topology: RigTopologyFacts, rigId: RigId): RigCh
       node = byAgent[0]!;
       basis = "agent_ref";
     } else {
-      const delegatesOut = new Set<NodeId>();
-      const delegatesIn = new Set<NodeId>();
+      const delegatesOut: Set<NodeId> = new Set();
+      const delegatesIn: Set<NodeId> = new Set();
       for (const edge of rig.delegatesToEdges) {
         delegatesOut.add(edge.sourceId);
         delegatesIn.add(edge.targetId);

@@ -19,7 +19,7 @@ const TERMINAL = ["bootstrap.completed", "bootstrap.partial", "bootstrap.failed"
 function bootstrapEventTypes(db: Database.Database, runId: string): string[] {
   const rows = db
     .prepare("SELECT type, payload FROM events WHERE type LIKE 'bootstrap.%' ORDER BY seq")
-    .all() as Array<{ type: string; payload: string }>;
+    .all() as { type: string; payload: string }[];
   return rows.filter((row) => (JSON.parse(row.payload) as { runId?: string }).runId === runId).map((row) => row.type);
 }
 

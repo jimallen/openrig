@@ -42,7 +42,7 @@ export function expensiveRouteLabel(method: string, path: string): string | null
 }
 
 export class RouteTimingRecorder {
-  private readonly timings = new Map<string, RouteTiming>();
+  private readonly timings: Map<string, RouteTiming> = new Map();
 
   record(label: string, durationMs: number): void {
     const existing = this.timings.get(label);

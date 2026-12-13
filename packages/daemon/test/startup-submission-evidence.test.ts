@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { inspectStartupStagedText, startupOwnCollapsedPaste } from "../src/domain/startup-submission-evidence.js";
 
 // Composer-only crops from Claude Code 2.1.289; no transcript or seat identity.
-const frames = JSON.parse(readFileSync(new URL("./fixtures/claude-startup-paste-2.1.289.json", import.meta.url), "utf8")) as Array<{
+const frames = JSON.parse(readFileSync(new URL("./fixtures/claude-startup-paste-2.1.289.json", import.meta.url), "utf8")) as {
   name: string; pane: string; expected: "clear" | "unverified";
-}>;
+}[];
 const expected = "the expected startup prompt";
 const composer = (body: string, footer = "paste again to expand") => `❯ ${body}\n────────────────────\n  ${footer}\n`;
 

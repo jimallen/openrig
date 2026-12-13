@@ -360,7 +360,7 @@ Examples:
           sourcePath?: string;
           sourceState?: string;
           guidance?: string[];
-          pods?: Array<{ id: string; members: Array<{ id: string; runtime: string }> }>;
+          pods?: { id: string; members: { id: string; runtime: string }[] }[];
           [key: string]: unknown;
         }
         const res = await client.get<SpecReviewResponse>(`/api/specs/library/${encodeURIComponent(entry.id)}/review`);

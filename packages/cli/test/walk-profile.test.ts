@@ -103,7 +103,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   it("IDENTITY EQUALITY: the delivered report equals the profile's piece identity list, in order, never hand-authored", async () => {
     const { logs, exitCode, transportPayloads } = await runWalk(ARGS);
     expect(exitCode ?? 0).toBe(0);
-    const report = JSON.parse(logs[logs.length - 1]!) as { delivered: Array<{ atomId: string; address: string }> };
+    const report = JSON.parse(logs[logs.length - 1]!) as { delivered: { atomId: string; address: string }[] };
     expect(report.delivered).toEqual([
       { atomId: "welcome", address: "walk.md#welcome" },
       { atomId: "recap", address: "seat:RECAP.md#recent-decisions" },
@@ -152,7 +152,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
     expect(exitCode).toBe(1);
     const err = errLogs.join("\n");
     expect(err).toContain("recap"); // the aborted piece named by identity
-    const report = JSON.parse(logs[logs.length - 1]!) as { delivered: Array<{ atomId: string }>; expected: Array<{ atomId: string }> };
+    const report = JSON.parse(logs[logs.length - 1]!) as { delivered: { atomId: string }[]; expected: { atomId: string }[] };
     expect(report.delivered.map((d) => d.atomId)).toEqual(["welcome"]);
     expect(report.expected.map((d) => d.atomId)).toEqual(["welcome", "recap"]);
   });

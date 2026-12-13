@@ -31,7 +31,7 @@ function decodeDestinationTarget(row: { destination_node_id: string | null; dest
 
 function tableHasDestinationNodeColumns(db: Database.Database): boolean {
   try {
-    const cols = new Set((db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map((row) => row.name));
+    const cols = new Set((db.prepare("PRAGMA table_info(queue_items)").all() as { name: string }[]).map((row) => row.name));
     return cols.has("destination_node_id") && cols.has("destination_node_recorded");
   } catch {
     return false;
@@ -59,11 +59,11 @@ export function sqliteOpenQueueRows(db: Database.Database, seatDirectory?: SeatD
             ? (target) => classifyDestinationNodeViaDirectory(seatDirectory, destinationSession, target)
             : null;
         if (classify !== null) {
-          const rows = selectWithNode.all(destinationSession, ...ACTIVE_QUEUE_STATES) as Array<{
+          const rows = selectWithNode.all(destinationSession, ...ACTIVE_QUEUE_STATES) as {
             qitem_id: string;
             destination_node_id: string | null;
             destination_node_recorded: number;
-          }>;
+          }[];
           const out: string[] = [];
           for (const row of rows) {
             if (!isPriorNodeDestination(classify(decodeDestinationTarget(row)))) {
@@ -74,7 +74,7 @@ export function sqliteOpenQueueRows(db: Database.Database, seatDirectory?: SeatD
           return out;
         }
       }
-      return (selectLegacy.all(destinationSession, ...ACTIVE_QUEUE_STATES, limit) as Array<{ qitem_id: string }>).map((r) => r.qitem_id);
+      return (selectLegacy.all(destinationSession, ...ACTIVE_QUEUE_STATES, limit) as { qitem_id: string }[]).map((r) => r.qitem_id);
     },
   };
 }

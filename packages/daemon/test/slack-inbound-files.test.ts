@@ -26,7 +26,7 @@ const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 9, 9, 9]);
 const MEDIA_DIR = "/media/slack-inbound";
 
 function memFs() {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     files,
     readFileIfPresent: (p: string) => files.get(p) ?? null,
@@ -63,7 +63,7 @@ function harness(opts?: {
   const fs = memFs();
   const rows: Landed[] = [];
   const logs: string[] = [];
-  const media = new Map<string, Uint8Array>();
+  const media: Map<string, Uint8Array> = new Map();
   const { transport, seenAuth } = stubFetch(opts?.routes ?? {});
   const filePort = makeInboundFilePort({
     token: "xox" + "b-test-token",

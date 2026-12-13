@@ -185,7 +185,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
   let launcher: NodeLauncher;
   let rigId: string;
   let homes: string;
-  let probes: Array<{ at: string; running: boolean; anyRowRunning: boolean }>;
+  let probes: { at: string; running: boolean; anyRowRunning: boolean }[];
   let duringGap: () => void;
 
   const anyRowRunning = (): boolean =>

@@ -110,14 +110,14 @@ declare const session: SessionName;
 `;
 
 /** Every id brand on this base (each a string with its own unique-symbol tag), by the name its source module exports: the matrix below crosses each with both time brands, each way. */
-const ID_BRANDS: ReadonlyArray<{ brand: string; value: string }> = [
+const ID_BRANDS: readonly { brand: string; value: string }[] = [
   { brand: "LogicalId", value: "logical" },
   { brand: "RigId", value: "rigId" },
   { brand: "NodeId", value: "nodeBrand" },
   { brand: "QitemId", value: "qitem" },
   { brand: "SessionName", value: "session" },
 ];
-const TIME_BRANDS: ReadonlyArray<{ brand: string; value: string; port: (arg: string) => string }> = [
+const TIME_BRANDS: readonly { brand: string; value: string; port: (arg: string) => string }[] = [
   { brand: "Instant", value: "at", port: (arg) => `lifecycle.recordHeartbeat(${arg});` },
   { brand: "BootEpoch", value: "epoch", port: (arg) => `lifecycle.recordStop(${arg}, at);` },
 ];

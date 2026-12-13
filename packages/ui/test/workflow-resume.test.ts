@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("WF-4 guard blocker 1: web Resume sends a structured actorSession", () => {
   it("POSTs a JSON body carrying actorSession (the shipped route 400s without it)", async () => {
-    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const calls: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       calls.push({ url, init });
       return Promise.resolve({ ok: true, status: 200 } as Response);

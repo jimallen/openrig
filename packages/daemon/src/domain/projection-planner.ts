@@ -240,7 +240,7 @@ function checkAmbiguity(selected: ResolvedResources, collisions: ResourceCollisi
   const errors: string[] = [];
 
   // Check each category separately — collisions are category-scoped
-  const categoryEntries: Array<{ category: string; resources: QualifiedResource[] }> = [
+  const categoryEntries: { category: string; resources: QualifiedResource[] }[] = [
     { category: "skills", resources: selected.skills },
     { category: "guidance", resources: selected.guidance },
     { category: "subagents", resources: selected.subagents },

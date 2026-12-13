@@ -56,7 +56,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   const cosSession = sessions.registerSession(cos.id, mintSessionName("exec-cos@openrig"));
   forceSessionStatus(sessions, cosSession.id, "running");
   forceStartupStatus(sessions, cosSession.id, "ready", iso(-600));
-  const nodes = new Map<string, string>([["exec.cos", cos.id]]);
+  const nodes: Map<string, string> = new Map([["exec.cos", cos.id]]);
   for (const spec of seats) {
     const node = rigs.addNode(rig.id, mintLogicalId(spec.logicalId), { runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName(`${spec.logicalId.replace(".", "-")}@openrig`));
@@ -67,7 +67,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   }
 
   // The fake tracker: by default it knows no task for any seat (every seat reads unrepresented unless the queue represents it).
-  const tracker = new Map<string, TrackerAnswer>();
+  const tracker: Map<string, TrackerAnswer> = new Map();
   const asked = { tracker: 0, inventory: 0 };
   const trackerSource: SeatTasks = {
     source: "command",
@@ -106,14 +106,14 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   });
   let current = notifier();
   const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
-    .all(`%"${UNREPRESENTED_SEAT_PROMPT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
+    .all(`%"${UNREPRESENTED_SEAT_PROMPT_TAG}"%`) as { qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }[];
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await current.tick(); };
   /** A daemon restart: a new notifier over the same database (its spells, which live in memory, are gone). */
   const restart = () => { current = notifier(); };
   const settle = (qitemId: string) => queue.update({ qitemId: mintQitemId(qitemId), actorSession: "exec-cos@openrig", state: "done", closureReason: "no-follow-on" });
   const nodeExists = (logicalId: string) => db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(nodes.get(logicalId)!) !== undefined;
   /** The queue's own HTTP update route, as `rig queue update --note` reaches it. */
-  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", queue); await next(); });
   app.route("/api/queue", queueRoutes());
   const noteThroughRoute = (qitemId: string, note: string, who: { header?: string; bodyActor?: string }) => app.request(`/api/queue/${qitemId}/update`, {

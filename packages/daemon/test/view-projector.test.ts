@@ -169,7 +169,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("show pod-load groups counts by destination_session", () => {
     const result = projector.show("pod-load");
     expect(result.rowCount).toBe(2); // planning@... and delivery@...
-    const podMap = new Map<string, number>(result.rows.map((r) => [String(r["pod"]), Number(r["active_count"])]));
+    const podMap: Map<string, number> = new Map(result.rows.map((r) => [String(r["pod"]), Number(r["active_count"])]));
     expect(podMap.get("planning@product-lab")).toBe(2);
     expect(podMap.get("delivery@product-lab")).toBe(1);
   });
@@ -241,7 +241,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
       exact.push((await queueRepo.create({ sourceSession, destinationSession, body: "exact rig", nudge: false })).qitemId);
     }
     await queueRepo.create({ sourceSession: "alice@devXteam", destinationSession: "bob@dev-other-team", body: "different rig", nudge: false });
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("viewProjector", projector);
       c.set("eventBus", bus);
@@ -252,7 +252,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     for (const lens of ["recently-active", "activity"]) {
       const response = await app.request(`/api/views/${lens}?rig=${encodeURIComponent(rig)}`);
       expect(response.status).toBe(200);
-      const result = (await response.json()) as { rows: Array<{ qitem_id: string }>; rowCount: number };
+      const result = (await response.json()) as { rows: { qitem_id: string }[]; rowCount: number };
       expect(result.rows.map((row: { qitem_id: string }) => row.qitem_id).sort()).toEqual(exact.sort());
       expect(result.rowCount).toBe(2);
     }

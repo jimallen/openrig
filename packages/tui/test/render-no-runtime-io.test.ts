@@ -53,7 +53,7 @@ export function workspaceSource(spec: string, read: (rel: string) => string): st
 /** Every module `entry` reaches by value imports (the TUI's own, and the workspace packages' sources behind `@openrig/*`), and every I/O reach on the way (a
  *  builtin that is not on the pure list, or one of IO_MODULES), each with its first chain. */
 export function reachIo(entry: string, read: (rel: string) => string): Reach {
-  const seen = new Map<string, string>();
+  const seen: Map<string, string> = new Map();
   const hits: string[] = [];
   const walk = (rel: string, chain: string): void => {
     if (seen.has(rel)) return;

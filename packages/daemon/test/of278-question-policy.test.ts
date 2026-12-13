@@ -89,7 +89,7 @@ describe("SeatQuestionService", () => {
   let db: Database.Database;
   let rigId: string; let nodeId: NodeId; let sessionName: string;
   let clock: number;
-  let events: unknown[]; let told: Array<{ qitemId: string; seat: string; body: string; summary: string }>;
+  let events: unknown[]; let told: { qitemId: string; seat: string; body: string; summary: string }[];
   let activity: AgentActivityStore; let store: SeatQuestionStore;
 
   const asked = (over: Record<string, unknown> = {}) => ({ requestId: "req-aaaaaaaa", sessionName, nodeId, generation: "gen-1", toolInput: single(), askedAtMs: T0, ...over });
@@ -400,7 +400,7 @@ describe("SeatQuestionService", () => {
       const sess = new SessionRegistry(new SqliteSessionRecords(db)); forceSessionStatus(sess, sess.registerSession(other.id, mintSessionName("dev-qa@qrig")).id, "running");
       activity.recordHookEvent({ runtime: "claude-code", sessionName: "dev-qa@qrig", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: new Date(clock).toISOString(), generation: "gen-1" });
       dialogOpens();
-      const releases: Array<() => void> = []; let open = true;
+      const releases: (() => void)[] = []; let open = true;
       const svc = build(5 * MIN, { maxWaitsPerSeat: 2, maxWaitsTotal: 3, sleep: async (ms) => { if (open) await new Promise<void>((r) => releases.push(r)); clock += ms; } });
       const a1 = svc.wait(asked({ requestId: "req-00000001" })); const a2 = svc.wait(asked({ requestId: "req-00000002" }));
       expect(await refusal(svc.wait(asked({ requestId: "req-00000003" })))).toMatchObject({ status: 429, code: "too_many_question_waits" });     // per seat
@@ -428,7 +428,7 @@ describe("SeatQuestionService", () => {
     const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
     const sess = new SessionRegistry(new SqliteSessionRecords(db)); forceSessionStatus(sess, sess.registerSession(other.id, mintSessionName("dev-qa@qrig")).id, "running");
     dialogOpens();
-    const releases: Array<() => void> = []; let open = true;
+    const releases: (() => void)[] = []; let open = true;
     const svc = build(5 * MIN, { maxWaitsPerSeat: 2, maxWaitsTotal: 2, sleep: async (ms) => { if (open) await new Promise<void>((r) => releases.push(r)); clock += ms; } });
     const a1 = svc.wait(asked({ requestId: "req-00000001" })); const a2 = svc.wait(asked({ requestId: "req-00000002" }));
     const rowsBefore = db.prepare("SELECT count(*) AS n FROM seat_questions").get(); const activityBefore = db.prepare("SELECT count(*) AS n FROM events WHERE type = 'agent.activity'").get();

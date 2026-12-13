@@ -15,7 +15,7 @@ const FIXED_TEMP_ROOTS = ["/tmp", "/private/tmp", "/var/folders", "/private/var/
 /** The fixed roots and the host's temp directory, as written and resolved. Named from the HostEnvironment, never from TMPDIR, TMP or TEMP. */
 export function pathJudgeTempRoots(host: Pick<HostEnvironment, "tempDir"> | null): string[] {
   const roots = [...FIXED_TEMP_ROOTS, ...(host ? [host.tempDir()] : [])].filter(Boolean);
-  const out = new Set<string>();
+  const out: Set<string> = new Set();
   for (const r of roots) {
     out.add(nodePath.resolve(r));
     try { out.add(osRealPath(r)); } catch { /* absent on this host */ }

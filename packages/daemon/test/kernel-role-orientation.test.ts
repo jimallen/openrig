@@ -35,7 +35,7 @@ function configFor(id: string, sharedRole = false) {
     const old = parse(text) as {
       resources?: Record<string, unknown>;
       profiles: { default: { uses: Record<string, unknown> } };
-      startup: { files: Array<{ orientation?: unknown }> };
+      startup: { files: { orientation?: unknown }[] };
     };
     old.resources = { ...old.resources, guidance: [{ id: "role", path: "guidance/role.md", target: id === "advisor.lead" ? "CLAUDE.md" : "AGENTS.md", merge: "managed_block" }] };
     old.profiles.default.uses["guidance"] = ["role"];

@@ -33,8 +33,8 @@ export function readSeatLastRestart(payload: string | null | undefined): SeatLas
 
 /** Each seat's newest restart result from its finished events, oldest first (a later one replaces an earlier); a damaged newest one
  *  leaves that seat with none, never an older result shown as its last. */
-export function lastRestartBySeat(rows: ReadonlyArray<{ nodeId: string; payload: string }>): Map<string, SeatLastRestart> {
-  const out = new Map<string, SeatLastRestart>();
+export function lastRestartBySeat(rows: readonly { nodeId: string; payload: string }[]): Map<string, SeatLastRestart> {
+  const out: Map<string, SeatLastRestart> = new Map();
   for (const row of rows) {
     const result = readSeatLastRestart(row.payload);
     if (result) out.set(row.nodeId, result); else out.delete(row.nodeId);

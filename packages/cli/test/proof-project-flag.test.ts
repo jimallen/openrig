@@ -1,7 +1,7 @@
 // #132 — rig proof show/judge carry a catalog project to the daemon (--project or a <project>: prefix).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = [];
+const calls: { method: string; url: string; body?: Record<string, unknown> }[] = [];
 let readExtra: Record<string, unknown> = {};
 let refused: "get" | "post" | null = null;
 vi.mock("../src/client.js", () => ({

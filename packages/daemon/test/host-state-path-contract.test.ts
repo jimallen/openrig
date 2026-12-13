@@ -27,7 +27,7 @@ afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-const implementations: ReadonlyArray<readonly [string, () => HostEnvironment]> = [
+const implementations: readonly (readonly [string, () => HostEnvironment])[] = [
   ["the node adapter", () => createNodeHostEnvironment(() => "tmux")],
   ["the test fake", () => fixedHostEnvironment({ openrigHome: join(scratch, "instance") })],
 ];

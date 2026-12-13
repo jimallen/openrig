@@ -133,7 +133,7 @@ function unexpected(method: string): never {
 }
 
 function makeInMemoryQueueRig() {
-  const records = new Map<string, FullQueueListRecord>();
+  const records: Map<string, FullQueueListRecord> = new Map();
   const transitions: QueueTransition[] = [];
   let nextTransitionId = 1;
   let nextSeq = 1;
@@ -143,7 +143,7 @@ function makeInMemoryQueueRig() {
   let envelopeCalls = 0;
   const recordedEvents: PersistedEvent[] = [];
   const publishedEvents: PersistedEvent[] = [];
-  const listeners = new Set<(event: PersistedEvent) => void>();
+  const listeners: Set<(event: PersistedEvent) => void> = new Set();
 
   const toPersisted = (event: RigEvent): PersistedEvent => ({
     ...event,
@@ -859,7 +859,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       blockedOn: blocker.qitemId,
       transitionNote: "waiting on blocker",
     });
-    const receivedDuringClose: Array<{ event: PersistedEvent; inTransaction: boolean; visible: number }> = [];
+    const receivedDuringClose: { event: PersistedEvent; inTransaction: boolean; visible: number }[] = [];
     const unsubscribeClose = bus.subscribe((ev) => {
       const row = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(ev.seq);
       receivedDuringClose.push({ event: ev, inTransaction: db.inTransaction, visible: row?.n ?? 0 });
@@ -892,7 +892,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       body: "committed wake return",
       nudge: false,
     });
-    const heardWake: Array<{ event: PersistedEvent; inTransaction: boolean; visible: number }> = [];
+    const heardWake: { event: PersistedEvent; inTransaction: boolean; visible: number }[] = [];
     freshBus.subscribe((ev) => {
       const row = other.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(ev.seq);
       heardWake.push({ event: ev, inTransaction: other.inTransaction, visible: row?.n ?? 0 });
@@ -1033,8 +1033,8 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
   it("S30 (workspaces-pocg.9 Path A) AST boundary: adapters/sqlite-queue-ports.ts invokes zero transitional EventBus seams and persists via appendEventInTransaction", () => {
     const adapterPath = nodePath.join(SRC, "adapters/sqlite-queue-ports.ts");
     const sf = ts.createSourceFile(adapterPath, readFileSync(adapterPath, "utf8"), ts.ScriptTarget.Latest, true);
-    const identifiers = new Set<string>();
-    const calls = new Map<string, number>();
+    const identifiers: Set<string> = new Set();
+    const calls: Map<string, number> = new Map();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) identifiers.add(node.text);
       if (ts.isCallExpression(node)) {

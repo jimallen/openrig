@@ -149,7 +149,7 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
   });
   let effects = 0;
   const seen: string[] = [];
-  const built: Array<{ server: Server; port: number; db: Database.Database }> = [];
+  const built: { server: Server; port: number; db: Database.Database }[] = [];
   async function start() {
     const db = createFullTestDb();
     const app = createTestApp(db, {

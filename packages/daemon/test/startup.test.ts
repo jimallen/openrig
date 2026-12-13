@@ -316,11 +316,11 @@ describe("createDaemon startup composition", () => {
       daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
       const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
       expect(response.status).toBe(200);
-      const body = await response.json() as Array<{ logicalId: string; personaRelease: { state: string } }>;
+      const body = await response.json() as { logicalId: string; personaRelease: { state: string } }[];
       expect(body.find(entry => entry.logicalId === "dev.worker")?.personaRelease.state).toBe("unknown");
       const health = await daemon.app.request("/api/health");
       expect(health.status).toBe(200);
-      const healthBody = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+      const healthBody = await health.json() as { coverage: { source: string; reason?: string }[] };
       expect(healthBody.coverage.find(row => row.source === "seat-persona-release")?.reason).toContain("dev.worker@persona-test");
     } finally { daemon.db.close(); }
   });
@@ -353,17 +353,17 @@ describe("createDaemon startup composition", () => {
       const piSession = daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName(name));
       daemon.db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(record, piSession.id);
       const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
-      const nodes = await response.json() as Array<{ conversationSize: unknown }>;
+      const nodes = await response.json() as { conversationSize: unknown }[];
       expect(nodes[0]?.conversationSize).toEqual({ state: "known", bytes: 5 });
       const health = await daemon.app.request("/api/health");
-      const body = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+      const body = await health.json() as { coverage: { source: string; reason?: string }[] };
       expect(body.coverage.find(row => row.source === "seat-conversation-size")?.reason).toContain("dev.size@conversation-fixture: 5 bytes (large)");
       const oldRig = daemon.deps.rigRepo.createRig("old-conversation-fixture");
       const oldNode = daemon.deps.rigRepo.addNode(oldRig.id, mintLogicalId("dev.old"), { runtime: "pi" });
       daemon.deps.sessionRegistry.registerSession(oldNode.id, mintSessionName(name));
       expect(daemon.deps.rigRepo.archiveRig(oldRig.id)).toBe(true);
       const oldResponse = await daemon.app.request(`/api/rigs/${oldRig.id}/nodes`);
-      const oldSeats = await oldResponse.json() as Array<{ conversationSize: unknown }>;
+      const oldSeats = await oldResponse.json() as { conversationSize: unknown }[];
       expect(oldSeats[0]?.conversationSize).toEqual({ state: "unknown", reason: "no record path" });
       const claude = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code" });
       const claudeName = mintSessionName("dev-claude@conversation-fixture");
@@ -374,7 +374,7 @@ describe("createDaemon startup composition", () => {
       daemon.db.prepare("INSERT INTO seat_native_endpoints (node_id, session_name, generation, transcript_path, registered_at) VALUES (?, ?, ?, ?, ?)").run(claude.id, claudeName, generation, record, "2031-02-03T00:00:00.000Z");
       const readClaude = async () => {
         const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
-        return (await res.json() as Array<{ logicalId: string; conversationSize: unknown }>).find(entry => entry.logicalId === "dev.claude")?.conversationSize;
+        return (await res.json() as { logicalId: string; conversationSize: unknown }[]).find(entry => entry.logicalId === "dev.claude")?.conversationSize;
       };
       expect(await readClaude()).toEqual({ state: "known", bytes: 5 });
       daemon.db.prepare("UPDATE seat_native_endpoints SET generation = 'old-generation' WHERE node_id = ?").run(claude.id);
@@ -385,7 +385,7 @@ describe("createDaemon startup composition", () => {
       const codexSession = daemon.deps.sessionRegistry.registerSession(codex.id, mintSessionName("dev-codex@conversation-fixture"));
       daemon.db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("private-thread", codexSession.id);
       const codexResponse = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
-      const codexSeats = await codexResponse.json() as Array<{ logicalId: string; conversationSize: unknown }>;
+      const codexSeats = await codexResponse.json() as { logicalId: string; conversationSize: unknown }[];
       expect(codexSeats.find(entry => entry.logicalId === "dev.codex")?.conversationSize).toEqual({ state: "known", bytes: 5 });
       const oldRuntimeRig = daemon.deps.rigRepo.createRig("old-runtime-conversation");
       const oldClaude = daemon.deps.rigRepo.addNode(oldRuntimeRig.id, mintLogicalId("dev.oldclaude"), { runtime: "claude-code" });
@@ -394,7 +394,7 @@ describe("createDaemon startup composition", () => {
       daemon.deps.sessionRegistry.registerSession(oldCodex.id, mintSessionName("dev-codex@conversation-fixture"));
       expect(daemon.deps.rigRepo.archiveRig(oldRuntimeRig.id)).toBe(true);
       const oldRuntimeResponse = await daemon.app.request(`/api/rigs/${oldRuntimeRig.id}/nodes`);
-      const oldRuntimeSeats = await oldRuntimeResponse.json() as Array<{ logicalId: string; conversationSize: unknown }>;
+      const oldRuntimeSeats = await oldRuntimeResponse.json() as { logicalId: string; conversationSize: unknown }[];
       for (const logicalId of ["dev.oldclaude", "dev.oldcodex"]) {
         expect(oldRuntimeSeats.find(entry => entry.logicalId === logicalId)?.conversationSize).toEqual({ state: "unknown", reason: "no record path" });
       }
@@ -433,13 +433,13 @@ describe("createDaemon startup composition", () => {
       writer.recordDelivered(node.id, "nonce-test", { occupantGeneration: generation.generation_uuid, roleRealpath: path.join(a, "role.md"), releaseId: "release-a", relativePath: "role.md", digest: createHash("sha256").update("old role").digest("hex") });
       const readNode = async () => {
         const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
-        return (await response.json() as Array<{ personaRelease: { state: string } }>)[0]?.personaRelease.state;
+        return (await response.json() as { personaRelease: { state: string } }[])[0]?.personaRelease.state;
       };
       expect(await readNode()).toBe("current");
       fs.unlinkSync(current); fs.symlinkSync(b, current);
       expect(await readNode()).toBe("drifted");
       const health = await daemon.app.request("/api/health");
-      const body = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+      const body = await health.json() as { coverage: { source: string; reason?: string }[] };
       expect(body.coverage.find(row => row.source === "seat-persona-release")?.reason).toContain("dev.worker@persona-live-fixture");
     } finally { daemon.db.close(); fs.rmSync(releases, { recursive: true, force: true }); }
   });

@@ -10,12 +10,12 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface UpPlanBody {
   mutated: boolean;
-  nodes: Array<{ logicalId: string; wouldRefuse?: string }>;
+  nodes: { logicalId: string; wouldRefuse?: string }[];
   refusalPredictionError?: string;
 }
 
 interface RestoreCheckBody {
-  checks: Array<{ check: string; status: string; evidence: string }>;
+  checks: { check: string; status: string; evidence: string }[];
 }
 
 interface RigStatusBody {
@@ -23,7 +23,7 @@ interface RigStatusBody {
 }
 
 interface SnapshotDataShape {
-  nodeStartupContext: Record<string, { resolvedStartupFiles: Array<string | null> }>;
+  nodeStartupContext: Record<string, { resolvedStartupFiles: (string | null)[] }>;
 }
 
 describe("refusal prediction through the routes", () => {
@@ -84,7 +84,7 @@ describe("refusal prediction through the routes", () => {
     const listed = (await (await setup.app.request("/api/restore-check?rig=pred-rig&noQueue=true&noHooks=true&fresh=worker")).json()) as RestoreCheckBody;
     const plain = (await (await setup.app.request("/api/restore-check?rig=pred-rig&noQueue=true&noHooks=true")).json()) as RestoreCheckBody;
 
-    const pre = (result: { checks: Array<{ check: string; status: string; evidence: string }> }) => result.checks.find((c) => c.check === "rig.pred-rig.restore-preconditions")!;
+    const pre = (result: { checks: { check: string; status: string; evidence: string }[] }) => result.checks.find((c) => c.check === "rig.pred-rig.restore-preconditions")!;
     expect(pre(listed).status).toBe("red");
     expect(pre(listed).evidence).toContain("fresh_start_refused: Fresh start refused for worker:");
     expect(pre(listed).evidence).toContain("the file (or a link on its path) no longer exists");

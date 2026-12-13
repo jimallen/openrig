@@ -81,7 +81,7 @@ async function run(): Promise<void> {
   // as named readErrors in the status line, never fabricated content).
   let snapshot: FleetSnapshot = demo ? demoSnapshot() : emptySnapshot();
   let timeReadWarning = false;
-  const timeSetting = new Promise<unknown>((resolve) => {
+  const timeSetting: Promise<unknown> = new Promise((resolve) => {
     execFile(cliExecutable, cliArgs(["config", "get", "ui.timezone", "--json"]), { timeout: 5000, maxBuffer: 8192 }, (err, stdout, stderr) => {
       timeReadWarning = !!err || stderr.includes("ui.timezone");
       if (err) return resolve(null);

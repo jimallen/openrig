@@ -78,7 +78,7 @@ async function post(seatRuntime: string | null, claim: Runtime | "terminal" | nu
       headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
       body: JSON.stringify({ eventFamily: "session_identity", sessionName: "dev-worker@of91", runtime: spelling ?? claim, generation, ...c }),
     });
-    const identityRuntimes = (db.prepare("SELECT payload FROM events WHERE type = 'agent.session_identity' ORDER BY seq").all() as Array<{ payload: string }>)
+    const identityRuntimes = (db.prepare("SELECT payload FROM events WHERE type = 'agent.session_identity' ORDER BY seq").all() as { payload: string }[])
       .map((r) => (JSON.parse(r.payload) as { runtime?: unknown }).runtime);
     return { status: res.status, body: await res.json() as Record<string, unknown>, before, after: row(), eventsAdded: events() - eventsBefore, identityRuntimes };
   } finally {
@@ -112,7 +112,7 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
   });
 
   // Every off-diagonal cell: a body-claimed runtime that is not the seat's stored runtime.
-  const offDiagonal: Array<[string, Runtime | "terminal"]> = [];
+  const offDiagonal: [string, Runtime | "terminal"][] = [];
   for (const seat of SEAT_RUNTIMES) for (const claim of [...CLAIMS, "terminal" as const]) {
     if (seat !== claim) offDiagonal.push([seat, claim]);
   }
@@ -143,7 +143,7 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     codex: ["Codex", "CODEX", " codex ", "codex\n", "\tcodex"],
     pi: ["Pi", "PI", " pi ", "pi\n"],
   };
-  const variantRows: Array<[Runtime, string]> = [];
+  const variantRows: [Runtime, string][] = [];
   for (const [rt, spellings] of Object.entries(SPELLINGS)) for (const s of spellings) variantRows.push([rt as Runtime, s]);
   it.each(variantRows)("%s seat, hook claims its own runtime spelled %j: not the own-runtime claim, refused 409, nothing written", async (rt, spelling) => {
     const r = await post(rt, rt, spelling);

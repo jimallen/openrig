@@ -79,7 +79,7 @@ it("shows multiple marked entries and distinguishes absence from malformed answe
   const answer = JSON.parse(env["ANSWER"]!) as {
     currentWork: { workNodePath: string } | null;
     currentWorkBasis?: string;
-    role: { state: string; files: Array<Record<string, unknown>> };
+    role: { state: string; files: Record<string, unknown>[] };
   };
   answer.role.files.push({ ...answer.role.files[0], state: "missing", resolvedPath: "/seat/a/second.md" }); answer.role.state = "missing";
   const text = context(run("codex", "UserPromptSubmit", { OPENRIG_REFOCUS_NOW: "1", ANSWER: JSON.stringify(answer) }));

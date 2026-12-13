@@ -5,7 +5,7 @@ import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import type { CeremonyEvidence, CeremonyLineageMember, CeremonyWorkflowReceipt } from "../domain/health/ceremony-evidence.js";
 
-type Trail = { trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null };
+interface Trail { trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null }
 
 export class SqliteCeremonyEvidence implements CeremonyEvidence {
   private readonly db: Database.Database;

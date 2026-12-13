@@ -57,9 +57,9 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     return rig;
   }
   const eventRows = (type: string) => db.prepare("SELECT seq, type, rig_id, created_at, payload FROM events WHERE type = ? ORDER BY seq").all(type) as
-    Array<{ seq: number; type: string; rig_id: string; created_at: string; payload: string }>;
+    { seq: number; type: string; rig_id: string; created_at: string; payload: string }[];
 
-  const DELETE_SITES: Array<[string, (rigId: string) => Promise<void>]> = [
+  const DELETE_SITES: [string, (rigId: string) => Promise<void>][] = [
     ["DELETE /api/rigs/:id", async (rigId) => { expect((await setup.app.request(`/api/rigs/${rigId}`, { method: "DELETE" })).status).toBe(204); }],
     ["the teardown orchestrator with delete", async (rigId) => { expect((await setup.teardownOrchestrator.teardown(mintRigId(rigId), { delete: true })).deleted).toBe(true); }],
     ["the lifecycle service's release with delete", async (rigId) => { expect(await setup.rigLifecycleService.releaseRig(mintRigId(rigId), { delete: true })).toMatchObject({ ok: true, deleted: true }); }],

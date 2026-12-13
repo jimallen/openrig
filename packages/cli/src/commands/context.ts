@@ -73,14 +73,14 @@ interface ContextPackEntryWire {
   updatedAt: string;
   manifestEstimatedTokens: number | null;
   derivedEstimatedTokens: number;
-  files: Array<{
+  files: {
     path: string;
     role: string;
     summary: string | null;
     absolutePath: string | null;
     bytes: number | null;
     estimatedTokens: number | null;
-  }>;
+  }[];
 }
 
 /** Exact retry commands for a failed project selection, one per candidate id. */
@@ -122,8 +122,8 @@ interface PreviewWire {
   bundleText: string;
   bundleBytes: number;
   estimatedTokens: number;
-  files: Array<{ path: string; role: string; bytes: number; estimatedTokens: number }>;
-  missingFiles: Array<{ path: string; role: string }>;
+  files: { path: string; role: string; bytes: number; estimatedTokens: number }[];
+  missingFiles: { path: string; role: string }[];
 }
 
 const SAFE_REF_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -177,7 +177,7 @@ async function installPackFromUrl(
     const { text: manifestText, finalUrl: finalManifestUrl } = await fetchTextOrThrow(manifestUrl, "manifest");
     writeFileSync(join(staging, "manifest.yaml"), manifestText);
     validateContextPackManifestForInstall(join(staging, "manifest.yaml"));
-    const manifest = parseYaml(manifestText) as { name: string; files: Array<{ path: string }> };
+    const manifest = parseYaml(manifestText) as { name: string; files: { path: string }[] };
     const installName = overrideName ?? manifest.name;
     assertSafeInstallRef(installName);
     assertDestinationNamespaceContained(targetRoot, installName);
@@ -798,10 +798,10 @@ Examples:
         if (opts.slice !== undefined) params.set("slice", opts.slice);
         const res = await client.get<{
           profileId?: string;
-          phases?: Array<{ id: string; kind: string; sources?: string[]; estimatedTokens: number }>;
-          pieces?: Array<{ atomId: string; address: string; sourceKind: string; text: string; estimatedTokens: number; writtenAt?: string }>;
+          phases?: { id: string; kind: string; sources?: string[]; estimatedTokens: number }[];
+          pieces?: { atomId: string; address: string; sourceKind: string; text: string; estimatedTokens: number; writtenAt?: string }[];
           totalEstimatedTokens?: number;
-          budget?: { limitTokens: number; overageTokens: number; dropCandidates: Array<{ atomId: string; priority: string; estimatedTokens: number }> };
+          budget?: { limitTokens: number; overageTokens: number; dropCandidates: { atomId: string; priority: string; estimatedTokens: number }[] };
           warnings?: string[];
           provenanceWarnings?: string[];
           message?: string;
@@ -895,7 +895,7 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.post<{ count: number; errors: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>(
+        const res = await client.post<{ count: number; errors: { source: string; error: string }[]; entries: ContextPackEntryWire[] }>(
           "/api/context-packs/library/sync",
         );
         throwIfGuidedRefusal(res);
@@ -1063,7 +1063,7 @@ Examples:
         }
         // Sync the daemon library so the new pack appears immediately.
         const client = await getClient(true);
-        const syncRes = await client.post<{ count: number; errors?: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
+        const syncRes = await client.post<{ count: number; errors?: { source: string; error: string }[]; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
         if (isGuidedRedirect(syncRes) || isDaemonRefusal(syncRes)) {
           const partial: Record<string, unknown> = { installedAt: targetDir, ...(gitSelection ? { gitSource: gitSelection } : {}) };
           if (opts.json && printJsonRefusal(syncRes.data, partial)) {
@@ -1122,7 +1122,7 @@ Examples:
           if (entry.sourceType === "builtin") throw new Error("Builtin context is not a writable Git selection.");
           const result = operation === "inspect" ? inspectGitContext(entry.sourcePath) : updateGitContext(entry.sourcePath);
           if (operation === "update") {
-            const sync = await client.post<{ errors?: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
+            const sync = await client.post<{ errors?: { source: string; error: string }[]; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
             if (isGuidedRedirect(sync) || isDaemonRefusal(sync)) {
               if (opts.json && printJsonRefusal(sync.data, { updated: true, sourcePath: entry.sourcePath, result })) {
                 const code = daemonResponseExitCode(sync);

@@ -83,18 +83,16 @@ export function formatWatchdogDeliveryMessage(
   return inertStartupText(`[OpenRig watchdog scheduler · policy: ${source.policy} · job: ${source.jobId}]\n${message}`);
 }
 
-export interface PolicyContextParser {
-  /**
+/**
    * Parse the operator-supplied spec_yaml into the structured fields the
    * engine needs. Returns the top-level `target` (object), top-level
    * `message` (string), and the `context:` block (Record).
    */
-  (specYaml: string): {
+export type PolicyContextParser = (specYaml: string) => {
     target: { session: string } | null;
     message: string | null;
     context: Record<string, unknown>;
   };
-}
 
 /** What the file-reading built-in policies (artifact-pool-ready, edge-artifact-required, context-usage-threshold) read the disk through. */
 export interface WatchdogPolicySources {
@@ -157,7 +155,7 @@ function unwiredSource(source: string): never {
   throw Object.assign(new Error(`watchdog policy source not wired: ${source}`), { code: "policy_source_unwired", source });
 }
 
-function phaseCBuiltinPolicies(sources: WatchdogPolicySources): ReadonlyArray<Policy> {
+function phaseCBuiltinPolicies(sources: WatchdogPolicySources): readonly Policy[] {
   return [
     periodicReminderPolicy,
     makeArtifactPoolReadyPolicy(sources.artifactPools),

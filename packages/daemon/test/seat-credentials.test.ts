@@ -27,7 +27,7 @@ it("upgrades a database with the far-binding migration to seat credentials witho
   expect(db.prepare("SELECT name FROM schema_migrations WHERE name IN (?, ?) ORDER BY name").all("136_outbox_far_binding.sql", "137_seat_credentials.sql"))
     .toEqual([{ name: "136_outbox_far_binding.sql" }, { name: "137_seat_credentials.sql" }]);
   expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'seat_credentials'").get()).toEqual({ name: "seat_credentials" });
-  expect((db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((column) => column.name)).toContain("far_binding_mode");
+  expect((db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).map((column) => column.name)).toContain("far_binding_mode");
 });
 
 /** A counting source: each value is distinct, well formed and predictable. */

@@ -21,14 +21,14 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
  */
 const THIS_HOST = "100.64.0.5";
 /** Where a connection came from: the remote address and the listener address it arrived on, as @hono/node-server hands them (env.incoming). */
-type Peer = { remote: string; local: string };
-const PEERS: Array<[string, Peer | undefined]> = [
+interface Peer { remote: string; local: string }
+const PEERS: [string, Peer | undefined][] = [
   ["in-process (no listener)", undefined],
   ["this host, through the tailnet address", { remote: THIS_HOST, local: THIS_HOST }],
   ["another tailnet host", { remote: "100.64.0.9", local: THIS_HOST }],
   ["the test listener, loopback", { remote: "127.0.0.1", local: "127.0.0.1" }],
 ];
-const OUTSIDE: Array<[string, Peer, Record<string, string>]> = [
+const OUTSIDE: [string, Peer, Record<string, string>][] = [
   ["a LAN address on the tailnet listener", { remote: "192.168.1.20", local: THIS_HOST }, {}],
   ["a tailnet peer whose request carries a proxy mark", { remote: "100.64.0.9", local: THIS_HOST }, { "x-forwarded-for": "100.64.0.9" }],
 ];
@@ -55,7 +55,7 @@ const errorOf = async (res: Response) => ((await res.json().catch(() => ({}))) a
 
 // D1: every route that decides by the actor, with the body field that names it. Bodies carry what each route checks before the
 // identity (scope tier and path, the judgment's shape, the stream item), so the identity decision is what the row reaches.
-const A_ROWS: Array<[string, string, Record<string, unknown>, string]> = [
+const A_ROWS: [string, string, Record<string, unknown>, string][] = [
   ["queue claim", "/api/queue/qitem-kzjz/claim", { destinationSession: "worker@test" }, "destinationSession"],
   ["queue unclaim", "/api/queue/qitem-kzjz/unclaim", { destinationSession: "worker@test" }, "destinationSession"],
   ["queue update", "/api/queue/qitem-kzjz/update", { actorSession: "worker@test", note: "n" }, "actorSession"],

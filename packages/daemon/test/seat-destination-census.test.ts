@@ -36,7 +36,7 @@ function oldTopologyDestinationAdvisory(db: Database.Database, rigRepo: RigRepos
   const names = rigs.flatMap((rig) => db.prepare(`SELECT n.logical_id, s.session_name
       FROM nodes n LEFT JOIN sessions s ON s.id =
         (SELECT id FROM sessions WHERE node_id = n.id ORDER BY id DESC LIMIT 1)
-      WHERE n.rig_id = ?`).all(rig.id) as Array<{ logical_id: string; session_name: string | null }>);
+      WHERE n.rig_id = ?`).all(rig.id) as { logical_id: string; session_name: string | null }[]);
   const canonicalName = (logicalId: string) => {
     const dot = logicalId.indexOf(".");
     if (dot < 0) return `${logicalId}@${parsed.rig}`;
@@ -148,7 +148,7 @@ describe("the new path answers what the old closure answered, byte for byte", ()
 });
 
 describe("findUnmatchedDestination through a fake directory (no database)", () => {
-  function fake(rigs: Record<string, Array<{ id: string; sessions?: string[]; seats: Array<{ logicalId: string; latest?: string | null }> }>>): LocalSeatDirectory & { reads: string[] } {
+  function fake(rigs: Record<string, { id: string; sessions?: string[]; seats: { logicalId: string; latest?: string | null }[] }[]>): LocalSeatDirectory & { reads: string[] } {
     const reads: string[] = [];
     const all = Object.values(rigs).flat();
     return {

@@ -26,14 +26,14 @@ export interface AgentImageEntry {
   updatedAt: string;
   manifestEstimatedTokens: number | null;
   derivedEstimatedTokens: number;
-  files: Array<{
+  files: {
     path: string;
     role: string;
     summary: string | null;
     absolutePath: string | null;
     bytes: number | null;
     estimatedTokens: number | null;
-  }>;
+  }[];
   /** Always "(redacted)" over the wire — UI never sees real tokens. */
   sourceResumeToken: string;
   stats: {

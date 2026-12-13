@@ -105,7 +105,7 @@ describe("through fetchWithTimeout and DaemonClient, for a budget that needs it"
     void FetchTimeoutError;
   });
   it("the route taken is observable: a budget past 300 s goes out on its own connection (Connection: close), a shorter one on the global fetch's keep-alive", async () => {
-    const connections: Array<string | undefined> = [];
+    const connections: (string | undefined)[] = [];
     const base = await serve((req, res) => { connections.push(req.headers.connection); res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
     await new DaemonClient(base).post("/x", {}, { timeoutMs: 5_000 });
     await new DaemonClient(base).post("/x", {}, { timeoutMs: 400_000 });

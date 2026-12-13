@@ -87,7 +87,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
       const res = await client.post<{
         packageName: string;
         packageVersion: string;
-        entries: Array<{
+        entries: {
           exportType: string;
           exportName: string;
           classification: string;
@@ -95,7 +95,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
           deferred: boolean;
           deferReason?: string;
           conflict?: { existingPath: string; reason: string };
-        }>;
+        }[];
         actionable: number;
         deferred: number;
         conflicts: number;
@@ -153,15 +153,15 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         installId?: string;
         packageId?: string;
         packageName?: string;
-        applied?: Array<{ exportType: string; action: string; targetPath: string; classification: string; status: string }>;
-        deferred?: Array<{ exportType: string; exportName: string; deferReason?: string }>;
-        conflicts?: Array<{ existingPath: string; reason: string }>;
+        applied?: { exportType: string; action: string; targetPath: string; classification: string; status: string }[];
+        deferred?: { exportType: string; exportName: string; deferReason?: string }[];
+        conflicts?: { existingPath: string; reason: string }[];
         verification?: { passed: boolean };
-        policyRejected?: Array<{ entry: { exportType: string; exportName: string }; reason: string }>;
+        policyRejected?: { entry: { exportType: string; exportName: string }; reason: string }[];
         error?: string;
         errors?: string[];
         code?: string;
-        rejected?: Array<{ entry: { exportType: string; exportName: string }; reason: string }>;
+        rejected?: { entry: { exportType: string; exportName: string }; reason: string }[];
       }>("/api/packages/install", {
         sourceRef: sourcePath,
         cwd: process.cwd(),
@@ -277,7 +277,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
       const client = await getClient(deps);
       if (!client) { process.exitCode = 1; return; }
 
-      const res = await client.get<Array<{
+      const res = await client.get<{
         id: string;
         name: string;
         version: string;
@@ -285,7 +285,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         sourceRef: string;
         summary: string | null;
         createdAt: string;
-      }>>("/api/packages");
+      }[]>("/api/packages");
 
       if (handlePackageGuidedRefusal(res)) return;
 

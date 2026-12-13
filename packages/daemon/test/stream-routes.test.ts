@@ -144,12 +144,12 @@ describe("stream routes", () => {
 
     const res = await app.request("/api/stream/list?sourceSession=alice@rig");
     expect(res.status).toBe(200);
-    const data = (await res.json()) as Array<{ body: string }>;
+    const data = (await res.json()) as { body: string }[];
     expect(data).toHaveLength(2);
     expect(data.map((i) => i.body)).toEqual(["1", "3"]);
 
     const filtered = await app.request("/api/stream/list?hintDestination=bob@rig");
-    const filteredData = (await filtered.json()) as Array<{ body: string }>;
+    const filteredData = (await filtered.json()) as { body: string }[];
     expect(filteredData).toHaveLength(2);
   });
 
@@ -160,13 +160,13 @@ describe("stream routes", () => {
 
     const first = await app.request("/api/stream/list?limit=5&direction=latest");
     expect(first.status).toBe(200);
-    expect(((await first.json()) as Array<{ body: string }>).map((item) => item.body)).toEqual([
+    expect(((await first.json()) as { body: string }[]).map((item) => item.body)).toEqual([
       "item-3", "item-4", "item-5", "item-6", "item-7",
     ]);
 
     store.archive(items[6]!.streamItemId);
     const afterArchive = await app.request("/api/stream/list?limit=5&direction=latest");
-    expect(((await afterArchive.json()) as Array<{ body: string }>).map((item) => item.body)).toEqual([
+    expect(((await afterArchive.json()) as { body: string }[]).map((item) => item.body)).toEqual([
       "item-2", "item-3", "item-4", "item-5", "item-6",
     ]);
   });
@@ -193,7 +193,7 @@ describe("stream routes", () => {
       "/api/stream/list?sourceSession=alice%40rig&hintTag=context&since=2026-08-03T11%3A00%3A00%2B02%3A00&until=2026-08-03T06%3A00%3A00-04%3A00",
     );
     expect(res.status).toBe(200);
-    expect(((await res.json()) as Array<{ body: string }>).map((item) => item.body)).toEqual(["lower", "upper"]);
+    expect(((await res.json()) as { body: string }[]).map((item) => item.body)).toEqual(["lower", "upper"]);
   });
 
   it("GET /api/stream/list rejects invalid time windows", async () => {

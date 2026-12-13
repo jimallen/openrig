@@ -42,7 +42,7 @@ export interface RigEventLog {
   /** The node's newest seat.skills_drift_observed event (payload text and the time it was recorded), or undefined. */
   latestSeatSkillsDriftObservation(nodeId: NodeId): { payload: string; createdAt: StoredTime } | undefined;
   /** The rig's seat.fresh_launched events, oldest first: the node column and the payload text. */
-  freshLaunchEvents(rigId: RigId): Array<{ nodeId: NodeId | null; payload: string }>;
+  freshLaunchEvents(rigId: RigId): { nodeId: NodeId | null; payload: string }[];
   /** The restore.started event with exactly this seq, or undefined. */
   restoreStartedEvent(seq: number): StoredEvent | undefined;
   /** The seq of the rig's first restore.started event after `afterSeq`, or undefined. */

@@ -254,7 +254,7 @@ describe("rig edge add / list", () => {
 
   describe("HTTP", () => {
     function app(rigEdges: Pick<RigEdgeService, "add"> = service) {
-      const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords; rigEdges: Pick<RigEdgeService, "add"> } }>();
+      const a: Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords; rigEdges: Pick<RigEdgeService, "add"> } }> = new Hono();
       a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); c.set("rigEdges", rigEdges); await next(); });
       a.route("/api/rigs", rigsRoutes);
       return a;

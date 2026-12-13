@@ -324,7 +324,7 @@ describe("terminal WebSocket lifecycle (session death)", () => {
     sessionAlive = true;
     stopPipePaneCalls.length = 0;
 
-    const closePromise = new Promise<{ code: number; reason: string }>((resolve) => {
+    const closePromise: Promise<{ code: number; reason: string }> = new Promise((resolve) => {
       const ws = new WebSocket(`ws://127.0.0.1:${LIFECYCLE_PORT}/api/terminal/death-test`);
       ws.onopen = () => {
         sessionAlive = false;
@@ -353,7 +353,7 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
   let BROKER_PORT = 0; // assigned by the kernel once the server listens
   let brokerServer: ServerType;
   const startPipePaneCalls: string[] = [];
-  const resizeWindowCalls: Array<{ cols: number; rows: number }> = [];
+  const resizeWindowCalls: { cols: number; rows: number }[] = [];
   let capturedOutputPath: string | null = null;
 
   beforeAll(async () => {
@@ -510,7 +510,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
   let EARLY_PORT = 0; // assigned by the kernel once the server listens
   let earlyServer: ServerType;
   const sentTexts: string[] = [];
-  const earlyOutputPaths = new Map<string, string>();
+  const earlyOutputPaths: Map<string, string> = new Map();
   const earlyStopped: string[] = [];
 
   beforeAll(async () => {
@@ -561,7 +561,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
   it("caps pre-attach buffering instead of accepting unbounded early frames", async () => {
     sentTexts.length = 0;
     const ws = new WebSocket(`ws://127.0.0.1:${EARLY_PORT}/api/terminal/early-overflow`);
-    const closed = new Promise<{ code: number }>((resolve) => { ws.onclose = (evt) => resolve({ code: evt.code }); });
+    const closed: Promise<{ code: number }> = new Promise((resolve) => { ws.onclose = (evt) => resolve({ code: evt.code }); });
     ws.onopen = () => {
       for (let i = 0; i < 40; i++) {
         ws.send(JSON.stringify({ type: "text", text: `early-${i}` }));
@@ -634,7 +634,7 @@ describe("terminal WebSocket attach rejection", () => {
       viewers.push(retry);
       const frame = await new Promise<MessageEvent>((resolve) => { retry.onmessage = resolve; });
       expect(String(frame.data)).toContain("ready");
-      const retryClosed = new Promise<void>((resolve) => { retry.onclose = () => resolve(); });
+      const retryClosed: Promise<void> = new Promise((resolve) => { retry.onclose = () => resolve(); });
       retry.close();
       await retryClosed;
     } finally {

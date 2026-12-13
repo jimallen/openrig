@@ -679,7 +679,7 @@ const ROWS: Row[] = [
  * Guards no construction can reach with a foreign handle, each with the reason and the structural row that proves it. A mismatch row for one
  * would have to bypass the earlier check that already refuses the same handle, which pins nothing.
  */
-const UNREACHABLE: Array<{ site: string; text: string; reason: string }> = [];
+const UNREACHABLE: { site: string; text: string; reason: string }[] = [];
 
 async function refusal(row: Row): Promise<{ message: string; code: unknown }> {
   const db = database();
@@ -727,7 +727,7 @@ interface Vocabulary {
   guardFunctions: Map<string, { textAt: number; questions: number }>;
 }
 
-type NamedFunction = { name: string; fn: ts.FunctionLikeDeclaration };
+interface NamedFunction { name: string; fn: ts.FunctionLikeDeclaration }
 
 function functionName(node: ts.Node): string | undefined {
   if ((ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)) return node.name.text;
@@ -846,7 +846,7 @@ const firstThrow = (then: ts.Statement): ts.Statement | undefined =>
 
 function deriveVocabulary(sources: readonly ts.SourceFile[]): Vocabulary {
   const fns = sources.flatMap(namedFunctions);
-  const questions = new Set<string>();
+  const questions: Set<string> = new Set();
   for (let grew = true; grew;) {
     grew = false;
     for (const { name, fn } of fns) {
@@ -858,8 +858,8 @@ function deriveVocabulary(sources: readonly ts.SourceFile[]): Vocabulary {
       }
     }
   }
-  const throwers = new Map<string, number>();
-  const guardFunctions = new Map<string, { textAt: number; questions: number }>();
+  const throwers: Map<string, number> = new Map();
+  const guardFunctions: Map<string, { textAt: number; questions: number }> = new Map();
   for (const { name, fn } of fns) {
     const params = parameterNames(fn);
     if (fn.body && ts.isBlock(fn.body)) {
@@ -908,7 +908,7 @@ function constInitializer(id: ts.Identifier): ts.Expression | undefined {
  */
 function guardsInSource(source: ts.SourceFile, site: string, vocab: Vocabulary): { guards: Guard[]; ifsRead: number; unclassified: string[] } {
   const guards: Guard[] = [];
-  const classified = new Set<ts.Node>();
+  const classified: Set<ts.Node> = new Set();
   let ifsRead = 0;
   const line = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
   for (const { name, fn } of namedFunctions(source)) {
@@ -988,11 +988,11 @@ function guardsInSrc(): { guards: Guard[]; filesRead: number; ifsRead: number; u
 }
 
 /** The census arithmetic: each guard wants one row per question it asks; a row with no guard to name is stray. */
-function rowGaps(guards: readonly Guard[], rows: ReadonlyArray<{ site: string; text: string }>): { missing: string[]; stray: string[] } {
+function rowGaps(guards: readonly Guard[], rows: readonly { site: string; text: string }[]): { missing: string[]; stray: string[] } {
   const key = (g: { site: string; text: string }) => `${g.site} | ${g.text}`;
-  const want = new Map<string, number>();
+  const want: Map<string, number> = new Map();
   for (const g of guards) want.set(key(g), (want.get(key(g)) ?? 0) + g.questions);
-  const have = new Map<string, number>();
+  const have: Map<string, number> = new Map();
   for (const r of rows) have.set(key(r), (have.get(key(r)) ?? 0) + 1);
   const missing = [...want].filter(([k, n]) => (have.get(k) ?? 0) < n).map(([k, n]) => `${k} (wants ${n}, has ${have.get(k) ?? 0})`);
   const stray = [...have].filter(([k, n]) => (want.get(k) ?? 0) < n).map(([k, n]) => `${k} (has ${n}, census ${want.get(k) ?? 0})`);

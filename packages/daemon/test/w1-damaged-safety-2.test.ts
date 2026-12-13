@@ -94,7 +94,7 @@ const NOT_JSON = "{not json";
 describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it does not fail the ladder tick for every destination", () => {
   let db: Database.Database;
   let repo: ComposedQueueRepository;
-  let calls: Array<{ qitemId: string; target: string }>;
+  let calls: { qitemId: string; target: string }[];
   let lines: string[];
 
   beforeEach(() => {
@@ -122,7 +122,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
     db.prepare(`UPDATE queue_items SET ${column} = ? WHERE qitem_id = ?`).run(text, qitemId);
   const rawTags = (qitemId: string): string => (db.prepare("SELECT tags FROM queue_items WHERE qitem_id = ?").get(qitemId) as { tags: string }).tags;
   const markers = (qitemId: string, prefix: string): string[] =>
-    (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid").all(qitemId) as Array<{ transition_note: string | null }>)
+    (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid").all(qitemId) as { transition_note: string | null }[])
       .map((row) => row.transition_note ?? "").filter((note) => note.startsWith(prefix));
 
   async function mkBaton(dest: string): Promise<QueueItem> {
@@ -144,7 +144,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   const aggregatesFor = (dest: string): QueueItem[] => repo.list({ limit: 500 }).filter((row) => (row.tags ?? []).includes(escalationDedupTag(dest)));
 
   describe("the wake-escalation aggregate (ensureEscalationRow / refreshEscalationRowIfExists)", () => {
-    const DAMAGE: Array<[string, string, (aggregateId: string) => string]> = [
+    const DAMAGE: [string, string, (aggregateId: string) => string][] = [
       ["chain_of_record", "chain_of_record", () => NOT_JSON],
       ["human_questions", "human_questions", () => NOT_JSON],
       ["tags of a truncated list that still carries the dedup tag", "tags", () => JSON.stringify(["wake-escalation", escalationDedupTag("worker@r")]).slice(0, -1)],
@@ -201,7 +201,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   });
 
   describe("the shared usage-limit blocker (ensureUsageLimitBlocker)", () => {
-    const blockerRows = () => db.prepare("SELECT qitem_id FROM queue_items WHERE tags LIKE ?").all(`%"${USAGE_LIMIT_BLOCKER_TAG}"%`) as Array<{ qitem_id: string }>;
+    const blockerRows = () => db.prepare("SELECT qitem_id FROM queue_items WHERE tags LIKE ?").all(`%"${USAGE_LIMIT_BLOCKER_TAG}"%`) as { qitem_id: string }[];
 
     it.each([["chain_of_record"], ["tags"]])("an existing blocker whose %s cannot be read is named: the tick is not failed, no second blocker is opened, and the seat waits for the repair", async (column) => {
       const now = new Date();
@@ -558,7 +558,7 @@ describe("workflow readers", () => {
       hono.route("/api/workflow", workflowRoutes());
       const res = await hono.request("/api/workflow/list");
       expect(res.status).toBe(200);
-      const rows = await res.json() as Array<{ instanceId: string; deadline: { state: string } }>;
+      const rows = await res.json() as { instanceId: string; deadline: { state: string } }[];
       expect(rows.find((row) => row.instanceId === bad.instanceId)!.deadline.state).toBe("unknown");
     });
   });
@@ -615,7 +615,7 @@ describe("workflow readers", () => {
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
     const write = (content: string) => { writeFileSync(file, content); tick += 10; utimesSync(file, base + tick, base + tick); };
     const scan = () => scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null, files: nodeWorkflowFolderScannerFiles });
-    const specRows = () => db.prepare("SELECT spec_id, status FROM workflow_specs").all() as Array<{ spec_id: string; status: string }>;
+    const specRows = () => db.prepare("SELECT spec_id, status FROM workflow_specs").all() as { spec_id: string; status: string }[];
 
     it("a vanished file whose cached row cannot say which version it holds is left in place and named: it is neither deleted nor retained on a guess", () => {
       write(SPEC);

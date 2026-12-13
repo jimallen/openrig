@@ -540,7 +540,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(onlyOpenRig.content).toContain("rigged body");
 
     const makePort = (
-      nodes: Array<{ runtime?: string | null; cwd?: string | null }>,
+      nodes: { runtime?: string | null; cwd?: string | null }[],
       dests: Partial<Record<"codex" | "pi", AgentsManagedBlockDestination | null>> = {},
     ): ActiveCwdGuidanceReadPort<string> => ({
       listRigs: () => [{ id: "rig-1" }],

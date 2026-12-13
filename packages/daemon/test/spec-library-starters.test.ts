@@ -109,14 +109,14 @@ function expectSelectedWorkEntry(content: string): void {
 
 
 function assertAcyclicLaunchDependencyGraph(file: string, parsed: Record<string, unknown>): void {
-  const pods = (parsed["pods"] as Array<Record<string, unknown>> | undefined) ?? [];
+  const pods = (parsed["pods"] as Record<string, unknown>[] | undefined) ?? [];
   const allIds: string[] = [];
   const inDegree: Record<string, number> = {};
   const adjacency: Record<string, string[]> = {};
 
   for (const pod of pods) {
     const podId = String(pod["id"]);
-    const members = (pod["members"] as Array<Record<string, unknown>> | undefined) ?? [];
+    const members = (pod["members"] as Record<string, unknown>[] | undefined) ?? [];
     for (const member of members) {
       const qid = `${podId}.${String(member["id"])}`;
       allIds.push(qid);
@@ -147,13 +147,13 @@ function assertAcyclicLaunchDependencyGraph(file: string, parsed: Record<string,
 
   for (const pod of pods) {
     const podId = String(pod["id"]);
-    const edges = (pod["edges"] as Array<Record<string, unknown>> | undefined) ?? [];
+    const edges = (pod["edges"] as Record<string, unknown>[] | undefined) ?? [];
     for (const edge of edges) {
       addEdge(edge, (id) => `${podId}.${id}`);
     }
   }
 
-  const edges = (parsed["edges"] as Array<Record<string, unknown>> | undefined) ?? [];
+  const edges = (parsed["edges"] as Record<string, unknown>[] | undefined) ?? [];
   for (const edge of edges) {
     addEdge(edge);
   }
@@ -231,14 +231,14 @@ describe("Starter specs", () => {
   it("secrets-manager rig uses canonical vault.specialist topology", () => {
     const yaml = readFileSync(join(SPECS_ROOT, "rigs/launch/secrets-manager/rig.yaml"), "utf-8");
     const parsed = parseYaml(yaml) as Record<string, unknown>;
-    const pods = parsed["pods"] as Array<Record<string, unknown>>;
+    const pods = parsed["pods"] as Record<string, unknown>[];
     expect(pods).toHaveLength(1);
 
     const pod = pods[0]!;
     expect(pod["id"]).toBe("vault");
     expect(pod["label"]).toBeDefined();
 
-    const members = pod["members"] as Array<Record<string, unknown>>;
+    const members = pod["members"] as Record<string, unknown>[];
     expect(members).toHaveLength(1);
     expect(members[0]!["id"]).toBe("specialist");
     expect(members[0]!["agent_ref"]).toContain("vault-specialist");
@@ -323,7 +323,7 @@ describe("Starter specs", () => {
 
       // Check resources.guidance has a role entry
       const resources = (raw["resources"] ?? {}) as Record<string, unknown>;
-      const guidance = resources["guidance"] as Array<{ path: string }> | undefined;
+      const guidance = resources["guidance"] as { path: string }[] | undefined;
       expect(guidance).toBeDefined();
       expect(guidance!.length).toBeGreaterThan(0);
 
@@ -336,7 +336,7 @@ describe("Starter specs", () => {
 
       // Check guidance/role.md is also wired through startup.files as required
       const startup = (raw["startup"] ?? {}) as Record<string, unknown>;
-      const startupFiles = (startup["files"] as Array<{ path: string; required?: boolean; delivery_hint?: string }>) ?? [];
+      const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[]) ?? [];
       const startupRoleEntry = startupFiles.find((f) => f.path.includes("role.md"));
       expect(startupRoleEntry).toBeDefined();
       expect(startupRoleEntry!.required).toBe(true);
@@ -384,7 +384,7 @@ describe("Starter specs", () => {
     const sharedYaml = readFileSync(join(SPECS_ROOT, SHARED_AGENT_SPEC), "utf-8");
     const sharedRaw = parseAgentSpec(sharedYaml);
     const sharedResources = (sharedRaw["resources"] ?? {}) as Record<string, unknown>;
-    const sharedSkills = (sharedResources["skills"] as Array<{ id: string; path: string }>) ?? [];
+    const sharedSkills = (sharedResources["skills"] as { id: string; path: string }[]) ?? [];
     const expectedSharedSkills = [
       // Slice 29 deletions removed: claude-compact-in-place,
       // containerized-e2e, control-plane-queue, intake-routing,
@@ -420,7 +420,7 @@ describe("Starter specs", () => {
       ).toBe(true);
     }
 
-    const sharedRuntimeResources = (sharedResources["runtime_resources"] as Array<{ id: string; path: string; type: string }>) ?? [];
+    const sharedRuntimeResources = (sharedResources["runtime_resources"] as { id: string; path: string; type: string }[]) ?? [];
     for (const resourceId of ["claude-default-settings", "claude-default-mcp", "codex-default-config"]) {
       const resource = sharedRuntimeResources.find((entry) => entry.id === resourceId);
       expect(resource).toBeDefined();
@@ -441,7 +441,7 @@ describe("Starter specs", () => {
     // Slice 29: claude-compact-in-place skill DELETED (was mis-imported as a
     // skill; its content remains in skill-spec docs not under skills/).
 
-    const expectedAgentSkills = new Map<string, string[]>([
+    const expectedAgentSkills: Map<string, string[]> = new Map([
       [
         "agents/conveyor/lead/agent.yaml",
         ["orchestration-team", "backlog-capture", "verification-before-completion"],
@@ -483,7 +483,7 @@ describe("Starter specs", () => {
     for (const file of AGENT_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
       const raw = parseAgentSpec(yaml);
-      const imports = (raw["imports"] as Array<{ ref: string }> | undefined) ?? [];
+      const imports = (raw["imports"] as { ref: string }[] | undefined) ?? [];
       expect(imports.some((imp) => imp.ref === "local:../../shared")).toBe(true);
 
       const profiles = (raw["profiles"] as Record<string, Record<string, unknown>> | undefined) ?? {};
@@ -517,10 +517,10 @@ describe("Starter specs", () => {
       readFileSync(join(SPECS_ROOT, SHARED_AGENT_SPEC), "utf-8"),
     ) as {
       resources?: {
-        plugins?: Array<{
+        plugins?: {
           id: string;
           source: { kind: string; path: string };
-        }>;
+        }[];
       };
     };
 
@@ -743,7 +743,7 @@ describe("Starter specs", () => {
 
     // Startup includes guidance/role.md and startup/context.md
     const startup = (raw["startup"] ?? {}) as Record<string, unknown>;
-    const startupFiles = (startup["files"] as Array<{ path: string; required?: boolean; delivery_hint?: string }>) ?? [];
+    const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[]) ?? [];
     const roleStartup = startupFiles.find((f) => f.path.includes("role.md"));
     expect(roleStartup).toBeDefined();
     expect(roleStartup!.required).toBe(true);
@@ -755,7 +755,7 @@ describe("Starter specs", () => {
 
     // Guidance references role.md
     const resources = (raw["resources"] ?? {}) as Record<string, unknown>;
-    const guidance = resources["guidance"] as Array<{ path: string }> | undefined;
+    const guidance = resources["guidance"] as { path: string }[] | undefined;
     expect(guidance).toBeDefined();
     const roleGuidance = guidance!.find((g) => g.path.includes("role.md"));
     expect(roleGuidance).toBeDefined();

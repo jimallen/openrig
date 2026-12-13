@@ -32,7 +32,7 @@ describe("the daemon's doctor host check judges the configured skill catalog roo
     try {
       const res = await app.request("/api/doctor/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seatShell: false }) });
       expect(res.status).toBe(200);
-      const { rows } = (await res.json()) as { rows: Array<{ name: string; status: string; reason?: string }> };
+      const { rows } = (await res.json()) as { rows: { name: string; status: string; reason?: string }[] };
       const row = rows.find((r) => r.name === "skill_catalog_root");
       expect(row, JSON.stringify(rows.map((r) => r.name))).toBeDefined();
       expect(row).toMatchObject({ status: "fail" });
@@ -50,7 +50,7 @@ describe("the daemon's doctor host check judges the configured skill catalog roo
     const { app, db } = await createDaemon({ tmuxExec: () => Promise.resolve("") });
     try {
       const res = await app.request("/api/doctor/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seatShell: false }) });
-      const { rows } = (await res.json()) as { rows: Array<{ name: string; status: string; message: string }> };
+      const { rows } = (await res.json()) as { rows: { name: string; status: string; message: string }[] };
       expect(rows.find((r) => r.name === "skill_catalog_root")).toMatchObject({
         status: "pass", message: `The managed skill catalog root ${skills} is inside the OpenRig home, which OpenRig keeps private to you at every daemon start.`,
       });

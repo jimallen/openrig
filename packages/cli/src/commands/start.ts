@@ -214,7 +214,7 @@ async function defaultPromptYesNo(question: string): Promise<boolean> {
 }
 
 /** Minimal spacebar multi-select picker for TTY (NET-NEW, lightweight). */
-async function multiSelectPicker(items: Array<{ label: string; value: string; checked: boolean }>): Promise<string[]> {
+async function multiSelectPicker(items: { label: string; value: string; checked: boolean }[]): Promise<string[]> {
   const readline = await import("node:readline");
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   rl.close();
@@ -493,7 +493,7 @@ Examples:
           if (classified.kind === "candidate") {
             let lastActivity: string | null = null;
             try {
-              const rigDetail = await client.get<{ sessions?: Array<{ lastSeenAt?: string | null }> }>(`/api/rigs/${rig.id}`);
+              const rigDetail = await client.get<{ sessions?: { lastSeenAt?: string | null }[] }>(`/api/rigs/${rig.id}`);
               const sessions = rigDetail.data?.sessions ?? [];
               const dates = sessions.map((s) => s.lastSeenAt).filter((d): d is string => !!d).sort();
               lastActivity = dates.length > 0 ? dates[dates.length - 1]! : null;
@@ -632,7 +632,7 @@ Examples:
       // ---- PHASE 5: restore each selected rig via id-based route (compose slice-02 path) ----
       if (!opts.json) console.log(`\nRestoring ${selectedCandidates.length} rig(s)...\n`);
 
-      const results: Array<{ rigName: string; status: string; nodes: Array<{ logicalId: string; status: string; error?: string }>; what_to_do?: string; freshSeatOutcomes?: FreshSeatOutcome[] }> = [];
+      const results: { rigName: string; status: string; nodes: { logicalId: string; status: string; error?: string }[]; what_to_do?: string; freshSeatOutcomes?: FreshSeatOutcome[] }[] = [];
       let forbiddenRestore = false;
 
       for (const candidate of selectedCandidates) {
@@ -697,7 +697,7 @@ Examples:
             if (!opts.json) {
               if (code === "pre_restore_validation_failed") {
                 console.error(`  ${rigName}: restore blocked (pre-validation failed)`);
-                const blockers = (res.data["blockers"] as Array<{ message: string; remediation: string }>) ?? [];
+                const blockers = (res.data["blockers"] as { message: string; remediation: string }[]) ?? [];
                 for (const b of blockers) {
                   console.error(`    ${b.message}`);
                   console.error(`      fix: ${b.remediation}`);
@@ -713,7 +713,7 @@ Examples:
           }
 
           const resStatus = res.data["status"] as string;
-          const nodes = (res.data["nodes"] as Array<{ logicalId: string; status: string; error?: string; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string } }>) ?? [];
+          const nodes = (res.data["nodes"] as { logicalId: string; status: string; error?: string; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string } }[]) ?? [];
           const rigResult = res.data["rigResult"] as string | undefined;
 
           if (!opts.json) {

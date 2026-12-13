@@ -114,15 +114,15 @@ export class PodBundleAssembler {
     // 2. Collect all files
     const collectedFiles: string[] = [];
     const agentEntries: PodBundleAgentEntry[] = [];
-    const resolvedAgentPaths = new Set<string>();
-    const unresolvedSkills = new Set<string>();
+    const resolvedAgentPaths: Set<string> = new Set();
+    const unresolvedSkills: Set<string> = new Set();
 
     // 2a. Rig spec — written after ref rewriting (deferred to step 4)
     this.fs.mkdirp(opts.outputDir);
     collectedFiles.push("rig.yaml");
 
     // Track ref rewrites: originalRef -> vendored local: ref
-    const refRewrites = new Map<string, string>();
+    const refRewrites: Map<string, string> = new Map();
 
     // 2b. Culture file
     // A shipped: culture_file (workspaces-o9o.52) names the installing host's own OpenRig specs: it is portable as written, so the
@@ -333,7 +333,7 @@ export class PodBundleAssembler {
 
   private vendorDirectory(srcDir: string, destDir: string, collected: string[], relPrefix: string, onUnreadable?: (path: string, reason: VendoredFileUnavailableReason) => boolean): void {
     const files = this.fs.listFiles(srcDir, onUnreadable);
-    const sources: Array<{ file: string; content: Uint8Array; mode: number | undefined }> = [];
+    const sources: { file: string; content: Uint8Array; mode: number | undefined }[] = [];
     // listFiles does not follow symlinks (a link to a directory is listed as one entry and refused below), but
     // reading a listed entry does, so every read is held to the folder's REAL root and the guarded reader.
     const deps = typeof this.fs.readVendoredFile === "function" ? this.vendoredReadDeps() : undefined;
@@ -380,7 +380,7 @@ export class PodBundleAssembler {
   private rewriteAgentYamlImportRefs(
     vendoredAgentYamlPath: string,
     agentVendorDir: string,
-    importMappings: Array<{ originalRef: string; vendoredPath: string }>,
+    importMappings: { originalRef: string; vendoredPath: string }[],
   ): void {
     if (!this.fs.exists(vendoredAgentYamlPath)) return;
     const content = this.fs.readFile(vendoredAgentYamlPath);
@@ -398,10 +398,10 @@ export class PodBundleAssembler {
   private rewriteRigSpecRefs(originalYaml: string, refRewrites: Map<string, string>): string {
     // Parse as raw object, rewrite agent_ref values, re-serialize
     const raw = RigSpecCodec.parse(originalYaml) as Record<string, unknown>;
-    const pods = raw["pods"] as Array<Record<string, unknown>> | undefined;
+    const pods = raw["pods"] as Record<string, unknown>[] | undefined;
     if (pods) {
       for (const pod of pods) {
-        const members = pod["members"] as Array<Record<string, unknown>> | undefined;
+        const members = pod["members"] as Record<string, unknown>[] | undefined;
         if (members) {
           for (const member of members) {
             const originalRef = member["agent_ref"] as string;

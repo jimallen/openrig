@@ -61,7 +61,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   }
 
   it("approve closes qitem with closure_reason=no-follow-on + records audit + emits event", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const qitemId = await seedQitem();
     const result = await writeContract.act({
@@ -261,7 +261,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
   let queueRepo: ComposedQueueRepository;
   let actionLog: MissionControlActionLog;
   let writeContract: MissionControlWriteContract;
-  let sentNudges: Array<{ session: string; text: string }>;
+  let sentNudges: { session: string; text: string }[];
   let failTransport: boolean;
 
   beforeEach(() => {
@@ -307,7 +307,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
   }
 
   it("happy path: one transaction — blocked->in-progress, decision in transition_note + actor, audit row, events, owner nudge with decision text; NON-CLOSURE", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const qitemId = await parkedQitem();
     const decision = "Ship it with the 2-regime rule; timing per option B";

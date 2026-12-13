@@ -287,7 +287,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
 
     const events = db
       .prepare(`SELECT type, payload FROM events WHERE type = 'workflow_spec.removed'`)
-      .all() as Array<{ type: string; payload: string }>;
+      .all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
     const payload = JSON.parse(events[0]!.payload) as { type: string; sourcePath: string; reason: string };
     expect(payload.type).toBe("workflow_spec.removed");
@@ -311,7 +311,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
 
     const events = db
       .prepare(`SELECT payload FROM events WHERE type = 'workflow_spec.removed' ORDER BY seq`)
-      .all() as Array<{ payload: string }>;
+      .all() as { payload: string }[];
     expect(events).toHaveLength(2);
     const paths = events.map((e) => (JSON.parse(e.payload) as { sourcePath: string }).sourcePath).sort();
     expect(paths).toEqual([join(folder, "a.yaml"), join(folder, "b.yaml")]);
@@ -373,7 +373,7 @@ describe("scanWorkflowSpecFolder: parse error and repair with several cached ver
   };
   const rowsForFile = () => db
     .prepare(`SELECT spec_id, version, status FROM workflow_specs WHERE source_path = ? ORDER BY rowid`)
-    .all(file) as Array<{ spec_id: string; version: string; status: string }>;
+    .all(file) as { spec_id: string; version: string; status: string }[];
 
   beforeEach(() => {
     db = createDb();

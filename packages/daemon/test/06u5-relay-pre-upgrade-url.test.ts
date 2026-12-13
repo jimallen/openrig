@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const RELAY = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
 const relay = createRequire(import.meta.url)(RELAY) as { resolveEndpoint: (env: Record<string, string | undefined>) => { baseUrl?: string } };
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
 
 function home(recorded?: string): string {
@@ -54,8 +54,8 @@ describe("06u5 R2: the relay resolves a pre-upgrade loopback OPENRIG_URL", () =>
 });
 
 describe("06u5 R2: a pre-upgrade seat's relay process acks a native delivery at the recorded address", () => {
-  async function listener(): Promise<{ server: Server; port: number; seen: Array<{ url: string; host: string }> }> {
-    const seen: Array<{ url: string; host: string }> = [];
+  async function listener(): Promise<{ server: Server; port: number; seen: { url: string; host: string }[] }> {
+    const seen: { url: string; host: string }[] = [];
     const server = createServer((req, res) => {
       req.resume();
       req.on("end", () => {

@@ -45,8 +45,8 @@ describe("the credential-file surface", () => {
   });
 
   it("reaches five files and only node:fs and node:crypto (the rule itself imports nothing)", () => {
-    const seen = new Set<string>();
-    const external = new Set<string>();
+    const seen: Set<string> = new Set();
+    const external: Set<string> = new Set();
     const walk = (file: string): void => {
       if (seen.has(file)) return;
       seen.add(file);

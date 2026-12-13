@@ -38,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-type SliceRowFixture = {
+interface SliceRowFixture {
   name: string;
   missionId: string | null;
   displayName: string;
@@ -48,7 +48,7 @@ type SliceRowFixture = {
   qitemCount: number;
   hasProofPacket: boolean;
   lastActivityAt: string | null;
-};
+}
 
 function sliceRow(over: Partial<SliceRowFixture>): SliceRowFixture {
   return {

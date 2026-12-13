@@ -47,7 +47,7 @@ function makeFixtureRepo(prefix: string): string {
 function makeService(repoDir: string) {
   const id = rigId("rig-weaq");
   const filed: SweepNotice[] = [];
-  const ledger = new Map<typeof id, string>();
+  const ledger: Map<typeof id, string> = new Map();
   const rigs: SweepRig[] = [{ rigId: id, rigName: "weaq", seatCwds: [path.join(repoDir, ".workspaces", "exec-cos")] }];
   const emptySeats: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
   const procs: ProcessCwds = { ok: true, cwds: [], processes: [] };

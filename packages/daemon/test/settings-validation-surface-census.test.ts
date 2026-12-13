@@ -44,7 +44,7 @@ describe("@openrig/daemon/settings-validation surface", () => {
   it("transitive value-import graph never eagerly loads better-sqlite3 before CLI checkNodeRuntime (workspaces-vxhz)", () => {
     const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
     const entry = resolve(srcDir, "settings-validation-surface.ts");
-    const visited = new Set<string>();
+    const visited: Set<string> = new Set();
     const sqliteHits: string[] = [];
     const queue: string[] = [entry];
 

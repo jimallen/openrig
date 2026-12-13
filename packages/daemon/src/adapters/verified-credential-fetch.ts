@@ -21,7 +21,7 @@ import { carriesGuidance } from "../domain/refusal-guidance.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
 
 /** A 401 answered to a request whose credential was withheld on the way, with the reason (workspaces-clkz). */
-const withheldResponses = new WeakMap<Response, WithheldReason>();
+const withheldResponses: WeakMap<Response, WithheldReason> = new WeakMap();
 export function responseWithheldReason(response: Response): WithheldReason | undefined { return withheldResponses.get(response); }
 
 /** Send credentials only after the server side of this very connection is proven to be ours. */

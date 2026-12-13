@@ -31,7 +31,7 @@ export interface ClaudeAuthFacts {
   subscriptionType: string | null;
 }
 
-export type ClaudeAuthAnswer = { auth: ClaudeAuthFacts };
+export interface ClaudeAuthAnswer { auth: ClaudeAuthFacts }
 export type ClaudeAuthReader = () => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
 
 export interface ClaudeAuthReaderOptions {

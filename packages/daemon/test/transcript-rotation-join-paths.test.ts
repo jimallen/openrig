@@ -50,8 +50,8 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
 
   it("a session the batch marked missing is read alone next time, with joinWrappedLines", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "o9o28-join-"));
-    const batched: Array<{ joinWrappedLines?: boolean } | undefined> = [];
-    const single: Array<{ name: string; opts: { joinWrappedLines?: boolean } | undefined }> = [];
+    const batched: ({ joinWrappedLines?: boolean } | undefined)[] = [];
+    const single: { name: string; opts: { joinWrappedLines?: boolean } | undefined }[] = [];
     const host: TranscriptHost = {
       capturePaneContent: (name, _lines, opts) => { single.push({ name, opts }); return Promise.resolve("pane text\n"); },
       capturePanesContent: (targets, _lines, _now, opts) => {

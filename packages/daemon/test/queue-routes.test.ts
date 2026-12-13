@@ -307,7 +307,7 @@ describe("queue routes", () => {
     expect(wake?.wake_kind).toBe("timer");
     const transitions = await app.request(`/api/queue/${row.qitemId}/transitions`);
     expect(transitions.status).toBe(200);
-    expect((await transitions.json() as Array<{ wake?: { kind: string; ref: string } }>).at(-1)?.wake)
+    expect((await transitions.json() as { wake?: { kind: string; ref: string } }[]).at(-1)?.wake)
       .toMatchObject({ kind: "timer", ref: wake?.wake_ref });
     const job = wake
       ? db.prepare("SELECT target_session, interval_seconds, state FROM watchdog_jobs WHERE job_id = ?").get(wake.wake_ref)
@@ -362,7 +362,7 @@ describe("queue routes", () => {
     queueRepo.recordNudgeAttempt(delivered.qitemId, "verified");
     const res = await app.request("/api/queue/undelivered");
     expect(res.status).toBe(200);
-    const items = (await res.json()) as Array<{ qitemId: string; deliveryFailureClass: string | null }>;
+    const items = (await res.json()) as { qitemId: string; deliveryFailureClass: string | null }[];
     const ids = items.map((i) => i.qitemId);
     expect(ids, "the failed-nudge strand is surfaced").toContain(failed.qitemId);
     expect(ids, "V1-only: a delivered row is not surfaced").not.toContain(delivered.qitemId);
@@ -1079,7 +1079,7 @@ describe("queue routes", () => {
 
     const transitions = await app.request(`/api/queue/${item.qitemId}/transitions`);
     expect(transitions.status).toBe(200);
-    const tlist = (await transitions.json()) as Array<{ state: string }>;
+    const tlist = (await transitions.json()) as { state: string }[];
     expect(tlist).toHaveLength(1);
     expect(tlist[0]!.state).toBe("pending");
   });
@@ -1152,7 +1152,7 @@ describe("queue routes", () => {
     // workspaces-4lga: the bodies of a sender's outbox list go only to that sender, so the round trip reads it as a@r.
     const list = await app.request("/api/queue/outbox/list?senderSession=a@r", { headers: { "X-OpenRig-Session": "a@r" } });
     expect(list.status).toBe(200);
-    const data = (await list.json()) as Array<{ body: string }>;
+    const data = (await list.json()) as { body: string }[];
     expect(data).toHaveLength(1);
     expect(data[0]!.body).toBe("fyi");
   });
@@ -1210,7 +1210,7 @@ describe("queue routes", () => {
       });
       const res = await app.request("/api/queue/list?attention=1");
       expect(res.status).toBe(200);
-      const data = (await res.json()) as Array<{ tier: string | null; body: string }>;
+      const data = (await res.json()) as { tier: string | null; body: string }[];
       expect(data).toHaveLength(0);
     });
 
@@ -1220,7 +1220,7 @@ describe("queue routes", () => {
       queueRepo.listAttention = () => [queueRepo.getById(agent.qitemId)!, queueRepo.getById(human.qitemId)!];
       const res = await app.request("/api/queue/list?attention=1");
       expect(res.status).toBe(200);
-      const data = (await res.json()) as Array<{ qitemId: string }>;
+      const data = (await res.json()) as { qitemId: string }[];
       expect(data.map((q) => q.qitemId)).toEqual([human.qitemId]);
     });
 
@@ -1237,7 +1237,7 @@ describe("queue routes", () => {
         }),
       });
       const res = await app.request("/api/queue/list?attention=1");
-      const data = (await res.json()) as Array<{ destinationSession: string }>;
+      const data = (await res.json()) as { destinationSession: string }[];
       expect(data).toHaveLength(1);
       expect(data[0]!.destinationSession).toBe("human-bob@kernel");
     });
@@ -1349,7 +1349,7 @@ describe("queue routes", () => {
         });
       }
       const res = await app.request("/api/queue/list?attention=1");
-      const data = (await res.json()) as Array<{ tier: string | null }>;
+      const data = (await res.json()) as { tier: string | null }[];
       // Attention item still present despite 110 routine qitems written
       // after it.
       expect(data.length).toBeGreaterThanOrEqual(1);
@@ -1403,7 +1403,7 @@ describe("queue routes", () => {
       });
 
       const res = await app.request("/api/queue/list?attention=1&destinationSession=human-alice@kernel");
-      const data = (await res.json()) as Array<{ destinationSession: string; body: string }>;
+      const data = (await res.json()) as { destinationSession: string; body: string }[];
       expect(data.length).toBeGreaterThanOrEqual(1);
       for (const item of data) {
         expect(item.destinationSession).toBe("human-alice@kernel");
@@ -1436,7 +1436,7 @@ describe("queue routes", () => {
         }),
       });
       const res = await app.request("/api/queue/list?attention=1&sourceSession=advisor-a@r");
-      const data = (await res.json()) as Array<{ sourceSession: string }>;
+      const data = (await res.json()) as { sourceSession: string }[];
       expect(data.length).toBeGreaterThanOrEqual(1);
       for (const item of data) {
         expect(item.sourceSession).toBe("advisor-a@r");
@@ -1525,7 +1525,7 @@ describe("queue routes", () => {
         });
       }
       const res = await app.request("/api/queue/list?attention=1&limit=100");
-      const data = (await res.json()) as Array<{ destinationSession: string; body: string }>;
+      const data = (await res.json()) as { destinationSession: string; body: string }[];
       // Valid item must surface — it is the ONLY row matching the
       // strict regex. Malformed rows must NOT appear.
       const valid = data.find((q) => q.destinationSession === "human-alice@kernel");
@@ -1572,7 +1572,7 @@ describe("queue routes", () => {
         }),
       });
       const res = await app.request("/api/queue/list?attention=1&targetRepo=repo-a");
-      const data = (await res.json()) as Array<{ targetRepo: string | null; body: string }>;
+      const data = (await res.json()) as { targetRepo: string | null; body: string }[];
       expect(data.length).toBeGreaterThanOrEqual(1);
       for (const item of data) {
         expect(item.targetRepo).toBe("repo-a");
@@ -1609,7 +1609,7 @@ describe("queue routes", () => {
         });
       }
       const res = await app.request("/api/queue/list?attention=1&targetRepo=repo-X");
-      const data = (await res.json()) as Array<{ targetRepo: string | null; body: string }>;
+      const data = (await res.json()) as { targetRepo: string | null; body: string }[];
       expect(data.length).toBe(1);
       expect(data[0]!.targetRepo).toBe("repo-X");
       expect(data[0]!.body).toBe("repo-X attention");
@@ -1644,7 +1644,7 @@ describe("queue routes", () => {
         });
       }
       const res = await app.request("/api/queue/list?attention=1");
-      const data = (await res.json()) as Array<{ tier: string | null; body: string }>;
+      const data = (await res.json()) as { tier: string | null; body: string }[];
       expect(data.length).toBeGreaterThanOrEqual(1);
       const found = data.find((q) => q.tier === "human-gate");
       expect(found).toBeDefined();
@@ -1866,7 +1866,7 @@ describe("queue routes", () => {
       expect(plain).not.toHaveProperty("workCandidates");
       const asked = await app.request("/api/queue/whoami?session=bob@r&candidates=1");
       expect(asked.status).toBe(200);
-      const body = (await asked.json()) as { workCandidates: { next: Array<{ missions: string[] }>; candidates: unknown[]; held: unknown[] } };
+      const body = (await asked.json()) as { workCandidates: { next: { missions: string[] }[]; candidates: unknown[]; held: unknown[] } };
       expect(body.workCandidates.next).toEqual([expect.objectContaining({ missions: ["m"] })]);
       expect(body.workCandidates.candidates).toEqual([]);
       expect(counts()).toEqual(before);
@@ -1891,7 +1891,7 @@ describe("queue routes", () => {
       const res = await app.request("/api/queue/whoami?session=bob@r&candidates=1");
       expect(res.status).toBe(200);
       const { workCandidates } = (await res.json()) as { workCandidates: {
-        held: Array<{ qitemId: string; blockedOn: string }>; next: unknown[];
+        held: { qitemId: string; blockedOn: string }[]; next: unknown[];
         heldTruncated: boolean; nextTruncated: boolean; heldAndNextTruncated: boolean } };
       expect(workCandidates.held).toEqual([expect.objectContaining({ qitemId: parked, blockedOn: "external:gate" })]);
       expect(workCandidates.next).toHaveLength(50);

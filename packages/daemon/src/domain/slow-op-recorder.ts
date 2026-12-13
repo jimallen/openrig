@@ -114,7 +114,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   private readonly rotationCount: number;
   private readonly slowThresholdMs: number;
   private readonly barrierTimeoutMs: number;
-  private readonly pending = new Map<string, number>();
+  private readonly pending: Map<string, number> = new Map();
   private degraded: SlowOperationSnapshot = { healthy: true };
   private degradedHandler?: (snapshot: Required<Pick<SlowOperationSnapshot, "reason" | "site">>) => void;
   private closed = false;
@@ -128,7 +128,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   // durability is lost, so flush()/close() must refuse to report a clean drain.
   private acknowledgedWriteFailure = false;
 
-  private diagnosticIds = new Set<string>();
+  private diagnosticIds: Set<string> = new Set();
   private diagnostic = { offered: 0, enqueued: 0, dropped: 0, acknowledged: 0, failed: 0 };
 
   constructor(options: SlowOpRecorderOptions) {

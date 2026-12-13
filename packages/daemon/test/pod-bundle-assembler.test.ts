@@ -13,7 +13,7 @@ import type { RigSpec } from "../src/domain/rigspec-types.js";
 function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string, number> = {}): PodAssemblerFsOps & { _written: Record<string, string | Uint8Array>; _writtenModes: Record<string, number> } {
   const written: Record<string, string | Uint8Array> = {};
   const writtenModes: Record<string, number> = {};
-  const dirs = new Set<string>();
+  const dirs: Set<string> = new Set();
   const read = (p: string): string | Uint8Array => {
     if (p in files) return files[p]!;
     if (p in written) return written[p]!;
@@ -906,11 +906,11 @@ describe("PodBundleManifest validation", () => {
 
     // Verify agent entry round-trips
     const m = parsed as Record<string, unknown>;
-    const agents = m["agents"] as Array<Record<string, unknown>>;
+    const agents = m["agents"] as Record<string, unknown>[];
     expect(agents).toHaveLength(1);
     expect(agents[0]!["name"]).toBe("impl");
     expect(agents[0]!["hash"]).toBe("def456");
-    const imports = agents[0]!["import_entries"] as Array<Record<string, unknown>>;
+    const imports = agents[0]!["import_entries"] as Record<string, unknown>[];
     expect(imports).toHaveLength(1);
     expect(imports[0]!["name"]).toBe("lib");
   });
@@ -1113,7 +1113,7 @@ describe("PodBundleManifest validation", () => {
     const validation = validatePodBundleManifest(parsed);
     expect(validation.valid).toBe(true);
     const m = parsed as Record<string, unknown>;
-    const ps = m["plugins"] as Array<Record<string, unknown>>;
+    const ps = m["plugins"] as Record<string, unknown>[];
     expect(ps).toHaveLength(1);
     expect(ps[0]!["id"]).toBe("gstack");
     expect((ps[0]!["source"] as Record<string, unknown>)["path"]).toBe("plugins/gstack");
@@ -1240,7 +1240,7 @@ describe("PodBundleManifest validation", () => {
     const m = parsed as Record<string, unknown>;
     expect(m["skills"]).toEqual(["skills/co-test/SKILL.md"]);
     expect(m["workflow_specs"]).toEqual(["workflows/co-flow.yaml"]);
-    const ps = m["plugins"] as Array<Record<string, unknown>>;
+    const ps = m["plugins"] as Record<string, unknown>[];
     expect(ps[0]!["id"]).toBe("co-plugin");
   });
 
@@ -1514,7 +1514,7 @@ describe("PodBundleSourceResolver", () => {
       expect(m["schema_version"]).toBe(2);
       expect(m["name"]).toBe("resolver-test");
       expect(m["agents"]).toHaveLength(1);
-      const agents = m["agents"] as Array<Record<string, unknown>>;
+      const agents = m["agents"] as Record<string, unknown>[];
       expect(agents[0]!["name"]).toBe("impl");
 
       // Verify specPath exists

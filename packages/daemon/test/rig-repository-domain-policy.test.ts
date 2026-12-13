@@ -21,7 +21,7 @@ const RIG = mintRigId("rig-a");
 const OTHER = mintRigId("rig-b");
 const NODE = mintNodeId("node-1");
 
-interface Calls { insertNode: number; upserts: Array<{ rigId: RigId; record: ServicesRecordWrite }>; insertRig: Array<{ id: RigId; name: string; installRoot?: string | undefined }> }
+interface Calls { insertNode: number; upserts: { rigId: RigId; record: ServicesRecordWrite }[]; insertRig: { id: RigId; name: string; installRoot?: string | undefined }[] }
 
 function fake(over: Partial<RigRepositoryRecords> = {}): { records: RigRepositoryRecords; calls: Calls } {
   const calls: Calls = { insertNode: 0, upserts: [], insertRig: [] };
@@ -37,7 +37,7 @@ function fake(over: Partial<RigRepositoryRecords> = {}): { records: RigRepositor
   return { records, calls };
 }
 
-function snapshotWith(sessions: Array<{ nodeId: string; resumeToken: string | null }>): Snapshot {
+function snapshotWith(sessions: { nodeId: string; resumeToken: string | null }[]): Snapshot {
   return partial<Snapshot>({
     id: "snap-1",
     rigId: RIG,

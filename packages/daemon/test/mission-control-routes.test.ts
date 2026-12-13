@@ -34,14 +34,14 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-type MissionControlVars = {
+interface MissionControlVars {
   Variables: {
     eventBus: EventBus;
     missionControlReadLayer: MissionControlReadLayer;
     missionControlWriteContract: MissionControlWriteContract;
     missionControlFleetCliCapability: MissionControlFleetCliCapability;
   };
-};
+}
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -49,7 +49,7 @@ function buildApp(opts: {
   writeContract: MissionControlWriteContract;
   fleetCli: MissionControlFleetCliCapability;
 }): Hono<MissionControlVars> {
-  const app = new Hono<MissionControlVars>();
+  const app: Hono<MissionControlVars> = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.eventBus);
     c.set("missionControlReadLayer", opts.readLayer);
@@ -320,7 +320,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
 
     const viewRes = await capabilityApp.request("/api/mission-control/views/fleet");
     expect(viewRes.status).toBe(200);
-    const view = await viewRes.json() as { rows: Array<{ confidenceFreshness: string }>; meta: Record<string, unknown> };
+    const view = await viewRes.json() as { rows: { confidenceFreshness: string }[]; meta: Record<string, unknown> };
     expect(view.rows[0]?.confidenceFreshness).toBe(testCase.version);
     expect(view.meta).toEqual({
       rowCount: 1, rigsRunningStaleCli: testCase.stale,

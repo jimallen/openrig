@@ -95,7 +95,7 @@ describe("spec-vs-live conformance", () => {
   });
 
   it("message is non-null EXACTLY when conforms is false", () => {
-    const cases: Array<[Topology, Topology]> = [
+    const cases: [Topology, Topology][] = [
       [SPEC_3_8, SPEC_3_8],
       [SPEC_3_8, LIVE_5_14],
       [{ pods: [], seats: [] }, { pods: [], seats: [] }],

@@ -33,7 +33,7 @@ export const KNOWN_KINDS = [
 
 export type KindName = typeof KNOWN_KINDS[number];
 
-const KIND_SET = new Set<string>(KNOWN_KINDS);
+const KIND_SET: Set<string> = new Set(KNOWN_KINDS);
 
 /** Pull a known `kind:` value out of the frontmatter. Returns null when
  *  the frontmatter is absent, the field is missing, or the value is
@@ -53,7 +53,7 @@ export function extractKind(frontmatter: Record<string, string> | null): KindNam
 export const FENCED_BLOCK_LANGUAGES = ["timeline", "stats", "risk-table", "compare", "slate"] as const;
 export type FencedBlockLanguage = typeof FENCED_BLOCK_LANGUAGES[number];
 
-const FENCED_BLOCK_SET = new Set<string>(FENCED_BLOCK_LANGUAGES);
+const FENCED_BLOCK_SET: Set<string> = new Set(FENCED_BLOCK_LANGUAGES);
 
 export function isFencedBlockLanguage(language: string | null | undefined): language is FencedBlockLanguage {
   return typeof language === "string" && FENCED_BLOCK_SET.has(language);
@@ -62,7 +62,7 @@ export function isFencedBlockLanguage(language: string | null | undefined): lang
 // --- timeline -----
 
 export type TimelineStatus = "success" | "warning" | "danger" | "info" | "muted";
-const TIMELINE_STATUSES = new Set<TimelineStatus>(["success", "warning", "danger", "info", "muted"]);
+const TIMELINE_STATUSES: Set<TimelineStatus> = new Set(["success", "warning", "danger", "info", "muted"]);
 
 export interface TimelineEntry {
   time: string;
@@ -137,7 +137,7 @@ export function parseStatsBlock(body: string): StatsParseResult {
 // --- risk-table -----
 
 export type RiskLevel = "low" | "med" | "high";
-const RISK_LEVELS = new Set<RiskLevel>(["low", "med", "high"]);
+const RISK_LEVELS: Set<RiskLevel> = new Set(["low", "med", "high"]);
 
 export interface RiskTableEntry {
   risk: string;

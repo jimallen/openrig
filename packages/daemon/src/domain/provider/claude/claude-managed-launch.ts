@@ -154,7 +154,7 @@ export class ClaudeManagedLaunch {
     const context = this.context(cwd, seatHome, head);
     // This is the existing managed session channel, not arbitrary shell variables.
     // Filter out the explicit capability environment and overwrite launch identity.
-    const excludedFromInherited = new Set<string>(["PATH", "HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", ...SEAT_GIT_EDITOR_KEYS]);
+    const excludedFromInherited: Set<string> = new Set(["PATH", "HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", ...SEAT_GIT_EDITOR_KEYS]);
     const inherited = Object.keys(this.sessionEnv).filter(key => this.sessionEnv[key] !== undefined && !excludedFromInherited.has(key));
     if (inherited.some(key => !/^[A-Z_][A-Z0-9_]*$/.test(key))) throw new Error("Invalid managed environment key.");
     const assertCurrent = () => {

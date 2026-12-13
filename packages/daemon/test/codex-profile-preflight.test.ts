@@ -85,7 +85,7 @@ describe("verifyCodexProfileLoads", () => {
 });
 
 describe("verifyCodexProfiles (rigspec integration)", () => {
-  function makeSpec(members: Array<{ id: string; runtime: string; codexConfigProfile?: string }>): PodRigSpec {
+  function makeSpec(members: { id: string; runtime: string; codexConfigProfile?: string }[]): PodRigSpec {
     return stubOf<PodRigSpec>({
       name: "test-rig",
       version: "0.2",

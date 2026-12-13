@@ -64,7 +64,7 @@ const CLASSIFIER_FILES = [
   { cli: "packages/cli/src/lib/scope/logical-checkbox.ts", daemon: "packages/daemon/src/domain/scope/logical-checkbox.ts" },
 ];
 
-const SHARED_FIXTURES: Array<{ label: string; input: ScopeAuditInput }> = [
+const SHARED_FIXTURES: { label: string; input: ScopeAuditInput }[] = [
   {
     label: "present: valid id + PROGRESS.md",
     input: { id: null, path: "/fix/mission", readmeFrontmatterRaw: "id: OPR.0.4.0", progressFileExists: true, readmeOnlyMarker: false, isActiveRelease: true, level: "mission" },

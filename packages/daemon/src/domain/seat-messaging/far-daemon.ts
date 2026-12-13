@@ -71,8 +71,8 @@ export class FarDaemons {
   private readonly deps: FarDaemonsDeps;
   private readonly clock: () => number;
   private readonly capabilityTtlMs: number;
-  private readonly capabilities = new Map<string, { capable: boolean; readAtMs: number }>();
-  private readonly urgentAcknowledgements = new Set<string>();
+  private readonly capabilities: Map<string, { capable: boolean; readAtMs: number }> = new Map();
+  private readonly urgentAcknowledgements: Set<string> = new Set();
 
   constructor(deps: FarDaemonsDeps) {
     this.deps = deps;

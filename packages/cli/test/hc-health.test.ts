@@ -60,7 +60,7 @@ describe("probeHcInstall (hc --version alone)", () => {
 });
 
 describe("classifyHcCore", () => {
-  const cases: Array<[string, HcHelloOutcome, { code: string; available: boolean }]> = [
+  const cases: [string, HcHelloOutcome, { code: string; available: boolean }][] = [
     ["pinned version, this generation", { kind: "hello", generation: 1, version: "0.1.16" }, { code: "available", available: true }],
     ["another generation", { kind: "hello", generation: 2, version: "0.1.16" }, { code: "unsupported_generation", available: false }],
     ["generation 0", { kind: "hello", generation: 0, version: "0.1.16" }, { code: "unsupported_generation", available: false }],

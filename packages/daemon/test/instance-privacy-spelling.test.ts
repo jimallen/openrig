@@ -20,8 +20,8 @@ beforeEach(() => {
 });
 afterEach(() => { rmSync(scratch, { recursive: true, force: true }); });
 
-function recordingPort(): { port: InstancePrivacyPort; chmods: Array<{ path: string; mode: number }> } {
-  const chmods: Array<{ path: string; mode: number }> = [];
+function recordingPort(): { port: InstancePrivacyPort; chmods: { path: string; mode: number }[] } {
+  const chmods: { path: string; mode: number }[] = [];
   const port = { ...nodeInstancePrivacy({ userHome: join(scratch, "user-home") }), chmod: (path: string, mode: number) => { chmods.push({ path, mode }); } };
   return { port, chmods };
 }

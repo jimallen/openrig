@@ -14,7 +14,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-type Row = { sendText: number; send: number; cls: string };
+interface Row { sendText: number; send: number; cls: string }
 const CLASSIFIED: Record<string, Row> = {
   "adapters/tmux.ts": { sendText: 2, send: 0, cls: "shell (+ sendMessage, the domain verb, delegating to sendText)" },
   "domain/claude-compaction-enforcer.ts": { sendText: 0, send: 5, cls: "stripped (4 prompts) + constant (turn boundary)" },

@@ -75,14 +75,14 @@ interface RenderTreeOpts {
   workspaceRoot: string | null;
   settingsAvailable?: boolean;
   // Files API mocks.
-  roots?: Array<{ name: string; path: string }>;
+  roots?: { name: string; path: string }[];
   // Map "<root>:<path>" → directory entries.
-  listings?: Record<string, Array<{ name: string; type: "dir" | "file" }>>;
+  listings?: Record<string, { name: string; type: "dir" | "file" }[]>;
   // Map "<root>:<path>" → file content.
   reads?: Record<string, { content: string; mtime?: string }>;
   // useSlices response.
   // mission, slicePath, missionPath: wire fields the daemon payload carries that SliceListEntry does not model.
-  slices?: Array<{ name: string; missionId?: string | null; mission?: string; slicePath?: string; missionPath?: string; displayName: string; railItem: string | null; status: string; rawStatus: string | null; qitemCount: number; hasProofPacket: boolean; lastActivityAt: string | null }>;
+  slices?: { name: string; missionId?: string | null; mission?: string; slicePath?: string; missionPath?: string; displayName: string; railItem: string | null; status: string; rawStatus: string | null; qitemCount: number; hasProofPacket: boolean; lastActivityAt: string | null }[];
 }
 
 function setupFetch(opts: RenderTreeOpts) {

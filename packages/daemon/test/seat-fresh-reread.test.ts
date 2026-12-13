@@ -156,7 +156,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     killSessionSpy = vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); panes.delete(name); return Promise.resolve({ ok: true }); });
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => Promise.resolve().then(() => {
@@ -569,7 +569,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       const node = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "dev.impl2")!;
       return { node, surgeDir, sessionName: "dev-impl2@team" };
     }
-    const identityAction = (nodeId: string) => (JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { startup_actions_json: string }).startup_actions_json) as Array<{ builtin?: string; value: string }>)
+    const identityAction = (nodeId: string) => (JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { startup_actions_json: string }).startup_actions_json) as { builtin?: string; value: string }[])
       .find((a) => a.builtin === "session_identity")!.value;
 
     it("a fresh launch reads its base member's persona from the spec and keeps the surge seat's own name, folder, skills owner and model", async () => {
@@ -681,7 +681,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("renamed-in-spec"));
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const actions = JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(seat.node.id) as { startup_actions_json: string }).startup_actions_json) as Array<{ builtin?: string; value: string }>;
+    const actions = JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(seat.node.id) as { startup_actions_json: string }).startup_actions_json) as { builtin?: string; value: string }[];
     const identity = actions.find((a) => a.builtin === "session_identity")!.value;
     expect(identity).toContain("- rig: team");
     expect(identity).not.toContain("renamed-in-spec");

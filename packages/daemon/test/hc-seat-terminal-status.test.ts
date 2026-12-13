@@ -11,7 +11,7 @@ import { instantOf } from "../src/domain/time-values.js";
 const nameOf = (seat: string) => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
 function fakeClient(reply: (params: Record<string, unknown>) => unknown) {
-  const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
   return {
     calls,
     call: async <T>(method: string, params: Record<string, unknown> = {}): Promise<T> => { calls.push({ method, params }); return (await reply(params)) as T; },

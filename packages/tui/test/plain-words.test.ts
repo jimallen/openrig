@@ -35,7 +35,7 @@ const SNAKE = /\b[a-z]+(?:_[a-z]+)+\b/;
 
 // hydrateAs: the section the snapshot is read for. The specs section reads no consumers (hydrate readingOnly); Connections
 // reads them, so a spec page with its consumers is the specs page drawn from that snapshot.
-type Where = { drill: ViewState["drill"]; viewTab?: string; section?: string; runningOf?: string; hydrateAs?: string };
+interface Where { drill: ViewState["drill"]; viewTab?: string; section?: string; runningOf?: string; hydrateAs?: string }
 async function hydrated(where: Where, rigs: string[]) {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });

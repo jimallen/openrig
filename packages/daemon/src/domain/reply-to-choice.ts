@@ -44,7 +44,7 @@ export function formatReplyToChoice(choice: ReplyToChoice): string {
 /** Parse a choice note (null when the note is not one). Callers check the actor. */
 export function parseReplyToChoice(note: string): ReplyToChoice | null {
   if (!note.startsWith(REPLY_TO_CHOICE_PREFIX + " ")) return null;
-  const fields = new Map<string, string>();
+  const fields: Map<string, string> = new Map();
   for (const token of note.slice(REPLY_TO_CHOICE_PREFIX.length + 1).split(/\s+/)) {
     const eq = token.indexOf("=");
     if (eq > 0) fields.set(token.slice(0, eq), token.slice(eq + 1));

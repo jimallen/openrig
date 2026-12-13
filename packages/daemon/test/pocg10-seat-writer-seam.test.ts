@@ -91,7 +91,7 @@ function makeFakeHarness(): SeamHarness {
 
 function makeSqliteHarness(): SeamHarness {
   const db = createFullTestDb();
-  const seededRigs = new Set<RigId>();
+  const seededRigs: Set<RigId> = new Set();
   return {
     kind: "sqlite",
     reader: new SqliteSeatReader(db),

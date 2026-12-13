@@ -234,7 +234,7 @@ describe("workspaces-qygj: seat representation excludes prior-node open queue ro
 
     const prompts = db
       .prepare("SELECT qitem_id, destination_session, body FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
-      .all(`%"${UNREPRESENTED_SEAT_PROMPT_TAG}"%`) as Array<{ qitem_id: string; destination_session: string; body: string }>;
+      .all(`%"${UNREPRESENTED_SEAT_PROMPT_TAG}"%`) as { qitem_id: string; destination_session: string; body: string }[];
     expect(prompts).toHaveLength(1);
     expect(prompts[0]!.destination_session).toBe("exec-cos@openrig");
     expect(prompts[0]!.body).toContain("Seat: build-impl@openrig");

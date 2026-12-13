@@ -29,7 +29,7 @@ import { instantOf, parseInstant, timeTextOf } from "../src/domain/time-values.j
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
 async function setup() {
   const home = mkdtempSync(join(tmpdir(), "health-ceremony-"));

@@ -15,7 +15,7 @@ vi.mock("node:fs", async importOriginal => {
 });
 
 interface ScopesMissionItem {
-  slices: Array<{ readiness: ReturnType<typeof readSliceReadiness> }>;
+  slices: { readiness: ReturnType<typeof readSliceReadiness> }[];
   readiness: ReturnType<typeof readMissionReadiness>;
 }
 
@@ -44,7 +44,7 @@ function fixture() {
     write(path.join(dir, "slice.yaml"), { metadata: { id: path.basename(dir) } });
     write(path.join(dir, "SPEC.md"), "# Outcome\n\n## Proof contract\n- [ ] Observed outcome.\n");
   }
-  const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string } } }>();
+  const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string } } }> = new Hono();
   app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: missions }); await next(); });
   app.route("/api/scopes", scopesRoutes());
   const get = async (): Promise<ScopesMissionItem> => {

@@ -187,8 +187,8 @@ skills: [system-skill]
   });
 
   describe("selection without --project", () => {
-    type Plan = { position: { projectId: string; projectRoot: string; selectedBy: string }; warnings: string[] };
-    type Failure = { ok: false; error: { code: string; message: string; candidates?: string[] } };
+    interface Plan { position: { projectId: string; projectRoot: string; selectedBy: string }; warnings: string[] }
+    interface Failure { ok: false; error: { code: string; message: string; candidates?: string[] } }
     const run = (...args: string[]) => captureLogs(async () => {
       await makeCommand().parseAsync(["node", "rig", "context", "work-install", ...args]);
     });
@@ -419,7 +419,7 @@ ${worlds}`);
     expect(alpha.exitCode).toBeUndefined();
     const alphaPlan = JSON.parse(alpha.logs.join("")) as {
       position: { projectId: string; projectRoot: string; mission: string; slice: string; frontier: string };
-      pieces: Array<{ altitude: string; address: string; path: string; exists: boolean; source: string }>;
+      pieces: { altitude: string; address: string; path: string; exists: boolean; source: string }[];
       skills: string[];
     };
     expect(alphaPlan.position).toMatchObject({
@@ -452,7 +452,7 @@ ${worlds}`);
     expect(beta.exitCode).toBeUndefined();
     const betaPlan = JSON.parse(beta.logs.join("")) as {
       position: { projectId: string; projectRoot: string; mission: string; slice: null; frontier: string };
-      pieces: Array<{ altitude: string; address: string; path: string; exists: boolean; source: string }>;
+      pieces: { altitude: string; address: string; path: string; exists: boolean; source: string }[];
     };
     expect(betaPlan.position).toMatchObject({
       projectId: "beta",
@@ -482,9 +482,9 @@ ${worlds}`);
     const first = await run();
     expect(first.exitCode).toBeUndefined();
     const installed = JSON.parse(first.logs.join("")) as {
-      pieces: Array<{ address: string; exists: boolean }>;
-      skillLoadout: { entries: Array<{ id: string; selectedBy: string[] }> };
-      skillProjection: { ok: boolean; applied: boolean; receipts: Array<{ id: string; status: string }> };
+      pieces: { address: string; exists: boolean }[];
+      skillLoadout: { entries: { id: string; selectedBy: string[] }[] };
+      skillProjection: { ok: boolean; applied: boolean; receipts: { id: string; status: string }[] };
     };
     expect(installed.pieces).toEqual(expect.arrayContaining([expect.objectContaining({ address: "project:SPEC.md", exists: true })]));
     expect(installed.skillLoadout.entries.map((entry) => [entry.id, entry.selectedBy])).toEqual([
@@ -515,10 +515,10 @@ ${worlds}`);
         ...topology, "--apply-skills", "--json",
       ]);
     });
-    type Output = {
-      skillLoadout: { entries: Array<{ id: string }>; skipped: Array<{ id: string; selectedBy: string[]; message: string }> };
+    interface Output {
+      skillLoadout: { entries: { id: string }[]; skipped: { id: string; selectedBy: string[]; message: string }[] };
       skillProjection: { ok: boolean; applied: boolean };
-    };
+    }
 
     const unselected = await run();
     expect(unselected.exitCode).toBeUndefined();
@@ -577,7 +577,7 @@ ${worlds}`);
     const result = await run();
     const repeated = await run();
     const output = JSON.parse(result.logs.join("")) as {
-      skillProjection: { ok: boolean; applied: boolean; errors: Array<{ code: string }> };
+      skillProjection: { ok: boolean; applied: boolean; errors: { code: string }[] };
     };
     const repeatedOutput = JSON.parse(repeated.logs.join("")) as typeof output;
 
@@ -613,7 +613,7 @@ ${worlds}`);
 
     expect(delivered.exitCode).toBeUndefined();
     const delivery = JSON.parse(delivered.logs.join("")) as {
-      pieces: Array<{ altitude: string; address: string; path: string; exists: boolean; content?: string }>;
+      pieces: { altitude: string; address: string; path: string; exists: boolean; content?: string }[];
     };
     expect(delivery.pieces.map(({ path, content }) => ({ path, content }))).toEqual(
       delivery.pieces.map(({ path }) => ({ path, content: readFileSync(path, "utf8") })),
@@ -631,7 +631,7 @@ ${worlds}`);
       ]);
     });
     const missingDelivery = JSON.parse(missing.logs.join("")) as {
-      pieces: Array<{ altitude: string; address: string; path: string; exists: boolean; content?: string }>;
+      pieces: { altitude: string; address: string; path: string; exists: boolean; content?: string }[];
     };
     expect(missingDelivery.pieces.map((piece) => ({
       address: piece.address,
@@ -688,7 +688,7 @@ ${worlds}`);
       expect(result.exitCode).toBeUndefined();
       const body = JSON.parse(result.logs.join("")) as {
         position: { slice: string; sliceRoot: string; frontier: string };
-        pieces: Array<{ address: string }>;
+        pieces: { address: string }[];
       };
       expect(body.position).toMatchObject({
         slice: "01-live-work",

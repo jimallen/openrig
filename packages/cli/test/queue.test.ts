@@ -36,8 +36,8 @@ interface StubResponse {
 
 function makeDeps(opts?: {
   routes?: Record<string, StubResponse | StubResponse[]>;
-}): { deps: QueueDeps; calls: Array<{ method: string; path: string; body?: unknown }> } {
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+}): { deps: QueueDeps; calls: { method: string; path: string; body?: unknown }[] } {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
   const routes = opts?.routes ?? {};
   return {
     calls,
@@ -147,7 +147,7 @@ describe("rig queue CLI", () => {
 
   // OF-84: --actor/--from/--sender/--destination are deprecated and IGNORED on these verbs, so the
   // refusal must not tell a person to pass the option; it must name what works (the seat env).
-  const SEAT_ONLY_VERBS: Array<{ argv: string[]; option: string }> = [
+  const SEAT_ONLY_VERBS: { argv: string[]; option: string }[] = [
     { argv: ["claim", "q-1"], option: "destination" },
     { argv: ["unclaim", "q-1"], option: "destination" },
     { argv: ["update", "q-1"], option: "actor" },
@@ -470,7 +470,7 @@ describe("rig queue CLI", () => {
   describe("--verify for a terminal destination", () => {
     const ROW = { qitemId: "qitem-t", state: "pending", claimedAt: null, lastNudgeResult: null, deliveryOutcome: null, pickup: { state: "unclaimed" } };
     // Each poll reads the next row; the last row repeats. The caller's array is not mutated.
-    function rowsClient(rows: Array<Record<string, unknown>>) {
+    function rowsClient(rows: Record<string, unknown>[]) {
       let reads = 0;
       return {
         get reads() { return reads; },
@@ -485,7 +485,7 @@ describe("rig queue CLI", () => {
       let now = 0;
       return { timeoutMs, intervalMs: 1, sleep: (ms: number) => { now += ms;  return Promise.resolve(); }, now: () => now };
     }
-    const verify = (rows: Array<Record<string, unknown>>, target: { destinationSession?: string; nudge?: boolean } = { destinationSession: "bob@rig" }) => {
+    const verify = (rows: Record<string, unknown>[], target: { destinationSession?: string; nudge?: boolean } = { destinationSession: "bob@rig" }) => {
       const client = rowsClient(rows);
       return waitForDeliveryOutcome(client, "qitem-t", boundedDeps(), target).then((result) => ({ result, reads: client.reads }));
     };

@@ -41,7 +41,7 @@ describe("DS-T00: Discovery schema", () => {
 
   // T1: discovered_sessions table created with all columns
   it("discovered_sessions table has all columns", () => {
-    const cols = db.pragma("table_info(discovered_sessions)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(discovered_sessions)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("id");
     expect(names).toContain("tmux_session");
@@ -67,7 +67,7 @@ describe("DS-T00: Discovery schema", () => {
     ).run("ds-1", "my-session", "%0", "claude-code");
 
     const rows = db.prepare("SELECT * FROM discovered_sessions WHERE status = ?")
-      .all("active") as Array<{ id: string; runtime_hint: string }>;
+      .all("active") as { id: string; runtime_hint: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).toBe("ds-1");
     expect(rows[0]!.runtime_hint).toBe("claude-code");
@@ -88,7 +88,7 @@ describe("DS-T00: Discovery schema", () => {
 
   // T4: sessions.origin column added with default 'launched'
   it("sessions table has origin column with default launched", () => {
-    const cols = db.pragma("table_info(sessions)") as Array<{ name: string; dflt_value: string | null }>;
+    const cols = db.pragma("table_info(sessions)") as { name: string; dflt_value: string | null }[];
     const originCol = cols.find((c) => c.name === "origin");
     expect(originCol).toBeDefined();
     expect(originCol!.dflt_value).toBe("'launched'");
@@ -139,7 +139,7 @@ describe("DS-T00: Discovery schema", () => {
     ).run("ds-2", "sess", "%0", "2026-03-26 11:00:00");
 
     const rows = db.prepare("SELECT * FROM discovered_sessions WHERE tmux_session = ? AND tmux_pane = ?")
-      .all("sess", "%0") as Array<{ id: string; last_seen_at: string }>;
+      .all("sess", "%0") as { id: string; last_seen_at: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).toBe("ds-2");
     expect(rows[0]!.last_seen_at).toBe("2026-03-26 11:00:00");

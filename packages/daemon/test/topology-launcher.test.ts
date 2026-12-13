@@ -55,7 +55,7 @@ describe("MultiRigLauncher — staged walk (FR-3)", () => {
   it("concurrency 1: strictly sequential — entry 2 does not START until entry 1's leaf returns", async () => {
     const events: string[] = [];
     let releaseFirst!: () => void;
-    const gate = new Promise<void>((r) => (releaseFirst = r));
+    const gate: Promise<void> = new Promise((r) => (releaseFirst = r));
     const launcher = new MultiRigLauncher(
       deps({
         launchLocal: async (source) => {
@@ -225,9 +225,9 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
   });
 
   it("F1: same-file alias entries CONFLICT under concurrency — the resolved key is the lock domain", async () => {
-    const held = new Set<string>();
+    const held: Set<string> = new Set();
     let releaseFirst!: () => void;
-    const gate = new Promise<void>((r) => (releaseFirst = r));
+    const gate: Promise<void> = new Promise((r) => (releaseFirst = r));
     const launcher = new MultiRigLauncher({
       resolveLocalRef: (s) => `/mdir/${s.replace(/^\.\//, "")}`,
       tryAcquire: (ref) => {

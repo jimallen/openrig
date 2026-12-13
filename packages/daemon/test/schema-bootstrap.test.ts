@@ -24,7 +24,7 @@ describe("P5-T00: Bootstrap schema", () => {
 
   // T1: bootstrap_runs table has all columns
   it("bootstrap_runs table has all columns", () => {
-    const cols = db.pragma("table_info(bootstrap_runs)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(bootstrap_runs)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("id");
     expect(names).toContain("source_kind");
@@ -46,7 +46,7 @@ describe("P5-T00: Bootstrap schema", () => {
 
   // T3: runtime_verifications table has all columns
   it("runtime_verifications table has all columns", () => {
-    const cols = db.pragma("table_info(runtime_verifications)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(runtime_verifications)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("id");
     expect(names).toContain("runtime");
@@ -59,7 +59,7 @@ describe("P5-T00: Bootstrap schema", () => {
 
   // T4: package_installs has bootstrap_id column
   it("package_installs has bootstrap_id column", () => {
-    const cols = db.pragma("table_info(package_installs)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(package_installs)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("bootstrap_id");
   });
@@ -94,7 +94,7 @@ describe("P5-T00: Bootstrap schema", () => {
 
     const rows = db.prepare(
       "SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq ASC"
-    ).all("bs-1") as Array<{ id: string; seq: number; action_kind: string; subject_name: string }>;
+    ).all("bs-1") as { id: string; seq: number; action_kind: string; subject_name: string }[];
 
     expect(rows).toHaveLength(2);
     expect(rows[0]!.seq).toBe(1);
@@ -157,7 +157,7 @@ describe("P5-T00: Bootstrap schema", () => {
     try {
       const tables = daemonDb.prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-      ).all() as Array<{ name: string }>;
+      ).all() as { name: string }[];
 
       const tableNames = tables.map((t) => t.name);
       expect(tableNames).toContain("bootstrap_runs");
@@ -165,7 +165,7 @@ describe("P5-T00: Bootstrap schema", () => {
       expect(tableNames).toContain("runtime_verifications");
 
       // package_installs has bootstrap_id column
-      const cols = daemonDb.pragma("table_info(package_installs)") as Array<{ name: string }>;
+      const cols = daemonDb.pragma("table_info(package_installs)") as { name: string }[];
       expect(cols.map((c) => c.name)).toContain("bootstrap_id");
     } finally {
       daemonDb.close();

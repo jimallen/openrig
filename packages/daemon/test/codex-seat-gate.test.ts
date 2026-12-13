@@ -15,7 +15,7 @@ import { HookSeenStore, seatGateRoot } from "../src/adapters/hook-seen-store.js"
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { CRASH_PRELOAD, NONCE, RELAY, SEAT, brokenRelay, codexHookEnv, codexSessionStart, marker, rolloutUserLine, stubCodexSeat, submitToCodex, type StubCodexSeat } from "./helpers/stub-codex-hook.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 
 function seat(): StubCodexSeat {
@@ -117,7 +117,7 @@ describe("the gate on a Codex prompt, daemon stopped", () => {
 });
 
 describe("a crash in the hook: the prompt is in the rollout with no seen record", () => {
-  const crashes: Array<[string, (dir: string) => { relay?: string; nodeArgs?: string[]; env?: Record<string, string> }]> = [
+  const crashes: [string, (dir: string) => { relay?: string; nodeArgs?: string[]; env?: Record<string, string> }][] = [
     ["a relay that cannot load", (dir) => ({ relay: brokenRelay(dir) })],
     ["SIGKILL before the record", () => ({ nodeArgs: ["--require", CRASH_PRELOAD], env: { RELAY_CRASH: "before" } })],
   ];

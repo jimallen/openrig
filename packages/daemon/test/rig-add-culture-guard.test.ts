@@ -139,7 +139,7 @@ async function runningRig() {
   const startupPaths = (logicalId: string): string[] => {
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId) as { id: string }).id;
     const row = db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
-    return (JSON.parse(row.resolved_files_json) as Array<{ path: string }>).map((f) => f.path);
+    return (JSON.parse(row.resolved_files_json) as { path: string }[]).map((f) => f.path);
   };
   const outside = fs.mkdtempSync(nodePath.join(os.tmpdir(), "or-rigadd-outside-"));
   tmpDirs.push(outside);
@@ -214,7 +214,7 @@ describe("rig add --culture: no folder allowlist (the API caller is trusted)", (
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get("dev.mgr") as { id: string }).id;
     const row = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
-    const entry = (JSON.parse(row.resolved_files_json) as Array<{ path: string; absolutePath: string; guardedRead?: boolean }>).find((e) => e.path === "LINK.md")!;
+    const entry = (JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; guardedRead?: boolean }[]).find((e) => e.path === "LINK.md")!;
     expect(entry.absolutePath).toBe(fs.realpathSync(real));
     expect(entry.guardedRead).toBe(true);
     f.db.close();
@@ -231,7 +231,7 @@ describe("the terminal-seat startup builder persists the resolved path and the g
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get("dev.term") as { id: string }).id;
     const row = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
-    const entry = (JSON.parse(row.resolved_files_json) as Array<{ path: string; absolutePath: string; guardedRead?: boolean }>).find((e) => e.path === "TLINK.md")!;
+    const entry = (JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; guardedRead?: boolean }[]).find((e) => e.path === "TLINK.md")!;
     expect(entry.absolutePath).toBe(fs.realpathSync(real));
     expect(entry.guardedRead).toBe(true);
     f.db.close();
@@ -358,7 +358,7 @@ describe("delivery and restore read the culture overlay through the shared guard
     listFiles: (dir: string) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir) : []),
     homedir: home,
   });
-  type Deliver = { name: string; make: (cwd: string) => { deliverStartup: (files: ResolvedStartupFile[], binding: NodeBinding) => Promise<{ delivered: number; failed: Array<{ path: string; error: string }> }> }; guidance: string };
+  interface Deliver { name: string; make: (cwd: string) => { deliverStartup: (files: ResolvedStartupFile[], binding: NodeBinding) => Promise<{ delivered: number; failed: { path: string; error: string }[] }> }; guidance: string }
   const adapters: Deliver[] = [
     { name: "claude-code", guidance: "CLAUDE.md", make: (cwd) => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {}, sessionIdFactory: () => "s" }) },
     { name: "codex", guidance: "AGENTS.md", make: (cwd) => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {} }) },

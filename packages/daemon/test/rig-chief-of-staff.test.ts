@@ -24,9 +24,9 @@ describe("rigChiefOfStaff", () => {
   afterEach(() => db.close());
 
   /** A rig with these seats (each with a session named `<member>@<rig>`) and these delegates_to edges. */
-  function rig(name: string, seats: Array<string | { id: string; role?: string; agentRef?: string; session?: false }>, edges: Array<[string, string]> = []) {
+  function rig(name: string, seats: (string | { id: string; role?: string; agentRef?: string; session?: false })[], edges: [string, string][] = []) {
     const r = rigs.createRig(name);
-    const nodes = new Map<string, string>();
+    const nodes: Map<string, string> = new Map();
     for (const seat of seats) {
       const { id, role, agentRef, session } = typeof seat === "string" ? { id: seat, role: undefined, agentRef: undefined, session: undefined } : seat;
       const node = rigs.addNode(r.id, mintLogicalId(id), { runtime: "claude-code", ...(role ? { role } : {}), ...(agentRef ? { agentRef } : {}) });

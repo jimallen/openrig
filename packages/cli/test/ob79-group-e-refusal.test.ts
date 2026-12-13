@@ -4,14 +4,14 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type Row = {
+interface Answer { status: number; body: unknown }
+interface Row {
   name: string;
   args: string[];
   target: string;
   responses?: Record<string, Answer | Answer[]>;
   appendJson?: boolean;
-};
+}
 
 const rigSummary = "GET /api/rigs/summary";
 const rigSummaryBody = { status: 200, body: [{ id: "ob79", name: "ob79", nodeCount: 1 }] };
@@ -183,7 +183,7 @@ it("queue create keeps plain unguided indeterminate 503 output unchanged", async
   } finally { await daemon.close(); }
 }, 20_000);
 
-const unguided2xxControls: Array<{
+const unguided2xxControls: {
   name: string;
   args: string[];
   target: string;
@@ -191,7 +191,7 @@ const unguided2xxControls: Array<{
   body: unknown;
   responses?: Record<string, Answer>;
   appendJson?: boolean;
-}> = [
+}[] = [
   { name: "chatroom history unguided 200", args: ["chatroom", "history", "ob79"], target: "GET /api/rigs/ob79/chat/history?limit=50", status: 200, body: [{ sender: "a", body: "hi" }], responses: { [rigSummary]: rigSummaryBody } },
   { name: "project shadow-status unguided 200", args: ["project", "shadow-status"], target: "GET /api/projects/shadow", status: 200, body: { enabled: false }, appendJson: false },
   { name: "project lease-show unguided 200", args: ["project", "lease-show"], target: "GET /api/projects/lease", status: 200, body: { lease: null } },
@@ -216,13 +216,13 @@ it.each(unguided2xxControls)(
   20_000,
 );
 
-const humanInvarianceRows: Array<{
+const humanInvarianceRows: {
   name: string;
   args: string[];
   target: string;
   responses?: Record<string, Answer>;
   expectStderrContains: string;
-}> = [
+}[] = [
   { name: "chatroom history resolve human 403", args: ["chatroom", "history", "ob79"], target: rigSummary, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "chatroom history human 403", args: ["chatroom", "history", "ob79"], target: "GET /api/rigs/ob79/chat/history?limit=50", responses: { [rigSummary]: rigSummaryBody }, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "chatroom wait human 403", args: ["chatroom", "wait", "ob79", "--after", "01", "--timeout", "2"], target: "GET /api/rigs/ob79/chat/history?after=01", responses: { [rigSummary]: rigSummaryBody }, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },

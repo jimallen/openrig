@@ -14,8 +14,8 @@ function entry(id: string, time: string, destinationSession = "owner@rig"): Inbo
   return { inboxId: id, destinationSession, senderSession: "sender@rig", body: id, tags: ["work"], urgency: "routine",
     tsDropped: parseInstant(time), auditPointer: null, identityProvenance: null };
 }
-type Fixture = { entries: InboxEntries; close(): void; drop(): void; failPromotion(): void };
-const cases: Array<[string, () => Fixture]> = [
+interface Fixture { entries: InboxEntries; close(): void; drop(): void; failPromotion(): void }
+const cases: [string, () => Fixture][] = [
   ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => entries.close(), drop: () => entries.dropTable(), failPromotion: () => entries.failPromotion() }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]); const bus = new EventBus(new SqliteRigEventLog(db));
     let allowPromotion = true;

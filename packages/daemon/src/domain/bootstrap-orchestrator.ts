@@ -159,7 +159,7 @@ function actionKey(actionKind: string, subjectType: string | null, subjectName: 
 export class BootstrapOrchestrator {
   private deps: BootstrapOrchestratorDeps;
   readonly bundleInstallFacts: BundleInstallFacts;
-  private activeLocks = new Set<string>();
+  private activeLocks: Set<string> = new Set();
 
   /** Try to acquire the lock for a sourceRef. Returns false if already locked. */
   tryAcquire(sourceRef: string): boolean {
@@ -497,7 +497,7 @@ export class BootstrapOrchestrator {
     const { mode, autoApprove, approvedActionKeys } = opts;
 
     // --- Stage 2: RESOLVE_PACKAGES ---
-    const packageRefs = new Set<string>();
+    const packageRefs: Set<string> = new Set();
     for (const node of spec.nodes) {
       if (node.packageRefs) {
         for (const ref of node.packageRefs) {
@@ -546,7 +546,7 @@ export class BootstrapOrchestrator {
     stages.push({ stage: "resolve_packages", status: "ok", detail: { resolved: [...resolvedPackages.keys()] } });
 
     // --- Stage 3: VERIFY_RUNTIMES ---
-    const runtimes = new Set<string>(["hc"]);
+    const runtimes: Set<string> = new Set(["hc"]);
     for (const node of spec.nodes) {
       if (node.runtime) runtimes.add(node.runtime);
     }
@@ -592,7 +592,7 @@ export class BootstrapOrchestrator {
     });
 
     // --- Stage 4: PROBE_REQUIREMENTS ---
-    const requirementMap = new Map<string, RequirementSpec>();
+    const requirementMap: Map<string, RequirementSpec> = new Map();
     for (const [, resolved] of resolvedPackages) {
       const manifest = resolved.resolved.manifest;
       if (manifest.requirements?.cliTools) {
@@ -722,7 +722,7 @@ export class BootstrapOrchestrator {
     // --- Stage 7: INSTALL_PACKAGES ---
     let packageInstallFailed = false;
     for (const [ref, resolved] of resolvedPackages) {
-      const runtimesForRef = new Set<string>();
+      const runtimesForRef: Set<string> = new Set();
       for (const node of spec.nodes) {
         if (node.packageRefs?.includes(ref) && node.runtime) {
           runtimesForRef.add(node.runtime);

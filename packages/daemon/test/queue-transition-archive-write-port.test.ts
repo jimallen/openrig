@@ -24,7 +24,7 @@ function seed(db: Database.Database, id: string, n: number, state = "done", ts =
     .run(n, id, ts, state, `note:${id}:\u0000é`, "a@rig", "no-follow-on", "");
 }
 const rows = (db: Database.Database, table: string) => {
-  const columns = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(column => column.name));
+  const columns = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(column => column.name));
   const optional = ["identity_provenance", "owner_notification_kind", "owner_notification_level"].filter(column => columns.has(column)).map(column => `,hex(CAST(${column} AS BLOB)) AS ${column}_hex`).join("");
   return db.prepare(`SELECT transition_id,qitem_id,ts,state,hex(CAST(transition_note AS BLOB)) AS note_hex,actor_session,closure_reason,closure_target${optional} FROM ${table} ORDER BY transition_id`).all();
 };

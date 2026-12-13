@@ -65,7 +65,7 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; e
 
 /** Measure only the added readiness field so the original compact-size budget still covers the other fields. */
 function readinessBytes(output: string): number {
-  const rows = JSON.parse(output) as Array<Record<string, unknown>>;
+  const rows = JSON.parse(output) as Record<string, unknown>[];
   return rows.reduce((total, row) => total + JSON.stringify(row).length - JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => key !== "seatCredentialReady"))).length, 0);
 }
 
@@ -202,7 +202,7 @@ const RIG_C_NODES = [
 const ALL_NODES = [...RIG_A_NODES, ...RIG_B_NODES, ...RIG_C_NODES];
 const TOTAL_NODE_COUNT = ALL_NODES.length; // 15
 
-const PS_DATA: Array<Record<string, unknown> & { rigId: string; name: string; archivedAt?: string | null; isArchived?: boolean }> = [
+const PS_DATA: (Record<string, unknown> & { rigId: string; name: string; archivedAt?: string | null; isArchived?: boolean })[] = [
   { rigId: "rig-a", name: "openrig-build", rigName: "openrig-build", nodeCount: 7, runningCount: 7, status: "running", lifecycleState: "attention_required", uptime: "2h", latestSnapshot: null },
   { rigId: "rig-b", name: "openrig-comms", rigName: "openrig-comms", nodeCount: 5, runningCount: 5, status: "running", lifecycleState: "running", uptime: "1h", latestSnapshot: null },
   { rigId: "rig-c", name: "openrig-velocity", rigName: "openrig-velocity", nodeCount: 3, runningCount: 3, status: "running", lifecycleState: "running", uptime: "30m", latestSnapshot: null },
@@ -510,7 +510,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "rigName,canonicalSessionName"]);
     });
-    const parsed = JSON.parse(logs.join("")) as { entries: Array<Record<string, unknown>> };
+    const parsed = JSON.parse(logs.join("")) as { entries: Record<string, unknown>[] };
     // --fields triggers envelope
     const entries = parsed.entries;
     expect(entries.length).toBe(TOTAL_NODE_COUNT);
@@ -524,7 +524,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
         "canonicalSessionName,assignedWorkCount,pendingWorkCount,inProgressWorkCount,blockedWorkCount",
       ]);
     });
-    const entries = (JSON.parse(logs.join("")) as { entries: Array<Record<string, unknown>> }).entries;
+    const entries = (JSON.parse(logs.join("")) as { entries: Record<string, unknown>[] }).entries;
     const assigned = entries.find((entry) =>
       entry["canonicalSessionName"] === "dev1-design@openrig-build");
     expect(assigned).toEqual({
@@ -619,7 +619,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
       const output = logs.join("\n");
       if (mode === "json") {
         // JSON escapes the command's quotes: read the served field itself.
-        const rows = JSON.parse(output) as Array<{ canonicalSessionName?: string; latestError?: string }>;
+        const rows = JSON.parse(output) as { canonicalSessionName?: string; latestError?: string }[];
         expect(rows.find((r) => r.canonicalSessionName === node.canonicalSessionName)?.latestError).toContain(command);
       } else {
         expect(output).toContain(command);

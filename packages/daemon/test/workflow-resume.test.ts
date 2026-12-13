@@ -171,7 +171,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     const trailBefore = trailCount(instanceId);
     const excBefore = db
       .prepare(`SELECT qitem_id, state FROM queue_items WHERE tags LIKE '%workflow-exception%'`)
-      .all() as Array<{ qitem_id: string; state: string }>;
+      .all() as { qitem_id: string; state: string }[];
     expect(excBefore.filter((r) => r.state === "pending")).toHaveLength(1);
 
     const r = await runtime.resume({
@@ -201,7 +201,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     // occurrence closed
     const excAfter = db
       .prepare(`SELECT state FROM queue_items WHERE tags LIKE '%workflow-exception%'`)
-      .all() as Array<{ state: string }>;
+      .all() as { state: string }[];
     expect(excAfter.every((x) => x.state === "done")).toBe(true);
   });
 
@@ -348,7 +348,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     }
     const items = db
       .prepare(`SELECT qitem_id, state, tags FROM queue_items WHERE tags LIKE '%workflow-exception%' ORDER BY ts_created`)
-      .all() as Array<{ qitem_id: string; state: string; tags: string }>;
+      .all() as { qitem_id: string; state: string; tags: string }[];
     expect(items).toHaveLength(2);
     const open = items.filter((x) => x.state === "pending");
     expect(open).toHaveLength(1);

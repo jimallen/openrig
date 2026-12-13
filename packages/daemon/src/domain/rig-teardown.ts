@@ -44,9 +44,9 @@ export interface RigTeardownStorage {
   stopSessionRow(sessionId: string, sessions: SessionRecords): void;
   /** SEAT-INV-4's compensation: put back a row ended early when the kill of its name failed. */
   restoreSessionRow(sessionId: string, status: string, sessions: SessionRecords): void;
-  unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }>;
-  otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }>;
-  distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }>;
+  unstoppedLatestEndedSessionsOfRig(rigId: RigId): { id: string; nodeId: NodeId; sessionName: SessionName }[];
+  otherActiveRigNodeCwds(rigId: RigId): { rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }[];
+  distinctNodeCwdsOfRig(rigId: RigId): { runtime: string | null; cwd: string | null; sessionName: SessionName | null }[];
 }
 
 export interface RigTeardownFiles {
@@ -130,7 +130,7 @@ interface TeardownRun {
    *  newest row's name) follow the first row's outcome instead of killing, or reporting a failure, a second time. */
   handledNames: Map<string, "ended" | "failed">;
   /** Duplicate rows ended before the snapshot with no kill of their own (their name is a kept row's): put back if that kill fails. */
-  rowsEndedEarly: Array<{ sessionId: string; sessionName: SessionName; status: string }>;
+  rowsEndedEarly: { sessionId: string; sessionName: SessionName; status: string }[];
   /** Per node, the tmux names of its live adopted (`claimed`) rows. */
   claimedNames: ReadonlyMap<string, ReadonlySet<string>>;
   currentLiveGuidanceTargets: () => Set<string>;
@@ -218,7 +218,7 @@ export class RigTeardownOrchestrator {
     const supersededDuplicates = this.sessionRecords.supersededLiveSessionsOfRig(rigId);
     if (supersededDuplicates.length > 0) {
       const duplicateIds = new Set(supersededDuplicates.map(session => session.sessionId));
-      const keptNames = new Map<string, Set<string>>();
+      const keptNames: Map<string, Set<string>> = new Map();
       for (const kept of [...liveSessions, ...olderLiveSessions]) {
         if (duplicateIds.has(kept.sessionId)) continue;
         let names = keptNames.get(kept.nodeId);
@@ -440,7 +440,7 @@ export class RigTeardownOrchestrator {
 
   private liveGuidanceTargets(rigId: RigId): Set<string> {
     const rows = this.deps.storage.otherActiveRigNodeCwds(rigId);
-    const targets = new Set<string>();
+    const targets: Set<string> = new Set();
     for (const row of rows) {
       for (const target of this.guidanceTargetPaths(row.rigId, row.runtime, row.cwd, row.sessionName)) {
         targets.add(this.guidancePathKey(target.path));
@@ -463,7 +463,7 @@ export class RigTeardownOrchestrator {
     }
   }
 
-  private guidanceTargetPaths(rigId: RigId, runtime: string | null, cwd: string | null, sessionName?: SessionName | null): Array<{ path: string; isSeatHome: boolean }> {
+  private guidanceTargetPaths(rigId: RigId, runtime: string | null, cwd: string | null, sessionName?: SessionName | null): { path: string; isSeatHome: boolean }[] {
     if (!runtime) return [];
     // #25 + #64 (U6 F2): clean ONLY the rig's selected managed-block destination.
     // A legacy-destination rig (`AGENTS.md` or null) NEVER touches `<seat_home>/AGENTS.md`

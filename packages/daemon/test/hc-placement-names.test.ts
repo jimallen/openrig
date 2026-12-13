@@ -145,7 +145,7 @@ describe("restorePlacementNames (OF-281)", () => {
     it("an app call that never answers is cut at the bound, and the step does not touch the app afterwards", async () => {
       const app = new FakeApp([madeAgain()]);
       let release!: () => void;
-      const hung = new Promise<void>((resolve) => { release = resolve; });
+      const hung: Promise<void> = new Promise((resolve) => { release = resolve; });
       const realLs = app.layout.bind(app);
       app.layout = async () => { await hung; return realLs(); };
       const started = Date.now();
@@ -159,7 +159,7 @@ describe("restorePlacementNames (OF-281)", () => {
     it("a rename that never answers is cut at the bound, and the tab rename is not sent after it", async () => {
       const app = new FakeApp([madeAgain()]);
       let release!: () => void;
-      const hung = new Promise<void>((resolve) => { release = resolve; });
+      const hung: Promise<void> = new Promise((resolve) => { release = resolve; });
       const realRename = app.renameSpace.bind(app);
       app.renameSpace = async (space, name) => { await hung; return realRename(space, name); };
       const outcome = await restorePlacementNames(app, ADDRESS, NAMES, { timeoutMs: 50 });

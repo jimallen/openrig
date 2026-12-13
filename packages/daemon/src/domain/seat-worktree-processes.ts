@@ -34,13 +34,13 @@ export async function seatWorktreeWarnings(input: {
   const processes = await input.processCwds();
   if (!processes.ok) warnings.push(`Could not inspect all seat worktree processes: ${processes.reason}`);
   else if (!processes.processes) warnings.push("Could not inspect seat worktree process identities.");
-  const seen = new Set<string>();
-  const found = new Set<number>();
-  const resolvedParents = new Map<string, boolean>();
+  const seen: Set<string> = new Set();
+  const found: Set<number> = new Set();
+  const resolvedParents: Map<string, boolean> = new Map();
   const candidates: string[] = [...new Set(input.cwds)];
   // A seat can create a worktree in another repository; discover its repo from live processes inside .rig-worktrees,
   // collapsing sibling worktrees under the same <repo>/.rig-worktrees root to one repoOf(parent) probe first.
-  const processTreeByParent = new Map<string, string[]>();
+  const processTreeByParent: Map<string, string[]> = new Map();
   for (const p of processes.processes ?? []) {
     const parent = rigWorktreesParentOf(p.cwd);
     if (!parent) continue;

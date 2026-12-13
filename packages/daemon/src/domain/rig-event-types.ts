@@ -30,7 +30,7 @@ export type RigEvent =
       pinnedModel: string;
       effectiveModel: string;
       diagnosis: string | null;
-      channels: Array<{ channel: string; target: string | null; status: string; detail?: string }>;
+      channels: { channel: string; target: string | null; status: string; detail?: string }[];
     }
   | { type: "rig.deleted"; rigId: RigId }
   | { type: "node.added"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId }
@@ -58,9 +58,9 @@ export type RigEvent =
   // OF-283 (rig seat apply-spec): a seat's retained spec fields rewritten from the spec, on an explicit apply (a Pi seat's three, a
   // Claude Code seat's remote_control, ask_in_modal and code_mode). Names only: never an environment value. `fields` are the ones that changed;
   // envAdded and envRemoved are empty for a Claude Code seat.
-  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills" | "remote_control" | "ask_in_modal" | "code_mode" | "chrome">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: ("env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills" | "remote_control" | "ask_in_modal" | "code_mode" | "chrome")[]; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
       // agent_ref / profile realigned to the spec member, old -> new (present only when one changed). A ref is a path, never a secret.
-      identity?: Array<{ field: "agent_ref" | "profile"; from: string | null; to: string | null }>;
+      identity?: { field: "agent_ref" | "profile"; from: string | null; to: string | null }[];
       // A surge seat (<member><N>): the spec member it was read from. Its own per-seat fields are not rewritten.
       surgeOf?: string }
   | { type: "node.permissions_changed"; rigId: RigId; nodeId: NodeId; from: unknown; to: unknown; actor: string; reason: string; source: "seat_selection"; effect: "future_launches_only" }
@@ -78,7 +78,7 @@ export type RigEvent =
   | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string;
       /** kox5 F1 re-review: why the restart failed, when its socket wrapper recorded it; null otherwise. */
       cause: "cwd_failed" | "app_server_failed" | "unknown" | null; causeDetail: string | null }
-  | { type: "seat.fresh_launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
+  | { type: "seat.fresh_launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: ("lease" | "children")[]; status: "ready" | "attention_required" }
   /** workspaces-o9o.30: a fresh launch compared a seat's recorded skill selection with its spec's. A replay of saved
    *  startup files (which never reconciles skills) records every drift it finds, with the `fix`; a launch that finds the
    *  skills in line (a spec launch reconciled them, or a replay found no drift) records empty lists, only while a drift
@@ -86,7 +86,7 @@ export type RigEvent =
   | { type: "seat.skills_drift_observed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
   | { type: "seat.fresh_launch_failed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
   | { type: "snapshot.created"; rigId: RigId; snapshotId: string; kind: string }
-  | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection | undefined; intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>; excludedNodes?: RestoreExcludedNode[] }
+  | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection | undefined; intendedRoster?: { nodeId: NodeId; logicalId: LogicalId }[]; excludedNodes?: RestoreExcludedNode[] }
   | { type: "restore.completed"; rigId: RigId; snapshotId: string; result: RestoreResult }
   | { type: "restore.subset_completed"; rigId: RigId; snapshotId: string; result: RestoreResult }
   | { type: "node.held"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; reason: string }
@@ -108,7 +108,7 @@ export type RigEvent =
   // (`reconcile_capture`). NEVER carries the raw token (credential-class);
   // `redacted: true` marks that the token value is intentionally omitted.
   /** pda L2a: an operator asked a pda seat's runner to retry its held message (ids and codes only, never content). */
-  | { type: "seat.question_auto_answered"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; takenAt: string; waitedMs: number; waitConfiguredMs: number; questions: Array<{ question: string; chosen: string }> }
+  | { type: "seat.question_auto_answered"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; takenAt: string; waitedMs: number; waitConfiguredMs: number; questions: { question: string; chosen: string }[] }
   | { type: "seat.question_held"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; reason: string }
   | { type: "seat.pda_release_requested"; rigId: RigId; nodeId: NodeId; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }
   | { type: "session.resume_token_set"; rigId: RigId; nodeId: NodeId; sessionName: string; sessionId: string; resumeType: string; previousProvenance: "hook" | "scrape" | "operator" | "adoption" | null; newProvenance: "operator" | "scrape"; source: "operator_set" | "reconcile_capture"; reason?: string; operator?: string;
@@ -156,7 +156,7 @@ export type RigEvent =
        *  fork provenance, or rebuild's exact primed set / gaps / empty-chain reason. */
       sourceOutcome?:
         | { mode: "fork"; forkedFrom: string; forkId?: "captured" | "pending"; limit?: string }
-        | { mode: "rebuild"; primedArtifacts: Array<{ address: string; label: string }>; gaps: string[]; emptyChainReason?: string } }
+        | { mode: "rebuild"; primedArtifacts: { address: string; label: string }[]; gaps: string[]; emptyChainReason?: string } }
   // Bundle events (cross-rig)
   | { type: "bundle.created"; bundleName: string; bundleVersion: string; archiveHash: string }
   // Teardown events
@@ -190,11 +190,11 @@ export type RigEvent =
   // reach ready / partial_ready within the configurable degraded-timer
   // window (default 90s). Observability signal that healthz bound cleanly
   // but the kernel itself is stuck — operator triage with `rig ps --rig kernel`.
-  | { type: "kernel.agent.degraded"; agents: Array<{ sessionName: SessionName; runtime: string; startupStatus: string }>; firstUnreadySince: string | null; detail: string | null }
+  | { type: "kernel.agent.degraded"; agents: { sessionName: SessionName; runtime: string; startupStatus: string }[]; firstUnreadySince: string | null; detail: string | null }
   // Chat events
   | { type: "chat.message"; rigId: RigId; messageId: string; sender: string; kind: string; body: string; topic?: string | undefined }
   // Expansion events
-  | { type: "rig.expanded"; rigId: RigId; podId: string; podNamespace: string; nodes: Array<{ logicalId: LogicalId; status: string }>; status: string }
+  | { type: "rig.expanded"; rigId: RigId; podId: string; podNamespace: string; nodes: { logicalId: LogicalId; status: string }[]; status: string }
   // Coordination primitive (PL-004 Phase A) — stream / queue / inbox.
   // Host-scoped; rigId is left null because items reference seats by string
   // (`<member>@<rig>`) and can cross rigs.

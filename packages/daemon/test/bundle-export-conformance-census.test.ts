@@ -20,7 +20,7 @@ const POD_SPEC = { name: "r", pods: [{ id: "orch", members: [{ id: "lead" }] }, 
 const LEGACY_SPEC = { name: "r", nodes: [{ id: "lead" }, { id: "driver" }] };
 
 /** a fake port: rigs by name; a name mapped to `new Error` throws on read */
-function fakeLive(rigs: Record<string, ReadonlyArray<string | null> | Error>): LiveRigTopology & { asked: string[] } {
+function fakeLive(rigs: Record<string, readonly (string | null)[] | Error>): LiveRigTopology & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,

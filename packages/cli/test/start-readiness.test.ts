@@ -7,7 +7,7 @@ import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 
 type PlanNode = NonNullable<StartCandidate["preview"]>["nodes"][number];
 
-function candidate(nodes: Array<Partial<PlanNode>>): StartCandidate {
+function candidate(nodes: Partial<PlanNode>[]): StartCandidate {
   return {
     rigId: "r1", rigName: "r", lifecycleState: "stopped", nodeCount: nodes.length, lastActivity: null,
     preview: { status: "plan", mode: "restore", rigId: "r1", rigName: "r", snapshot: null, wouldCaptureCurrentState: false, mutated: false, nodes: nodes.map((n) => stubOf<PlanNode>(n)) },

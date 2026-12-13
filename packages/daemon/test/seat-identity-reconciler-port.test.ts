@@ -16,7 +16,7 @@ const NOW = () => new Date("2026-11-24T12:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
 
 function recordingWriter() {
-  const verdicts: Array<{ id: unknown; verdict: SeatIdentity }> = [];
+  const verdicts: { id: unknown; verdict: SeatIdentity }[] = [];
   const kept: unknown[][] = [];
   const unused = () => { throw new Error("the reconciler uses only the identity verbs"); };
   const writer: SeatWriter = {

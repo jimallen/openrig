@@ -22,8 +22,8 @@ import { storedTimeOf, type Instant } from "../src/domain/time-values.js";
 import type { NewThreadMapping, StoredThreadMapping, ThreadPartMapping, ThreadSeatMappings } from "../src/domain/gateway/slack/thread-seat-mappings.js";
 
 class MemoryThreadSeatMappings implements ThreadSeatMappings {
-  private readonly roots = new Map<string, StoredThreadMapping>();
-  private readonly parts = new Map<string, ThreadPartMapping>();
+  private readonly roots: Map<string, StoredThreadMapping> = new Map();
+  private readonly parts: Map<string, ThreadPartMapping> = new Map();
   open(mapping: NewThreadMapping, openedAt: Instant): void {
     if (!this.roots.has(mapping.threadTs)) this.roots.set(mapping.threadTs, { ...mapping, state: "open", openedAt: storedTimeOf(openedAt), closedAt: null });
   }

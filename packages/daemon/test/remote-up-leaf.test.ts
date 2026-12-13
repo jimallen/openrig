@@ -11,7 +11,7 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 
 /** workspaces-o9o.161: each row still names the transport it wants (fetch, deadline); it reaches remoteUpLeaf through
  *  the domain's port, as the real HTTP client built over that transport. */
-type Transport = { fetchImpl?: typeof fetch; timeoutMs?: number };
+interface Transport { fetchImpl?: typeof fetch; timeoutMs?: number }
 const upLeaf = (body: Parameters<typeof remoteUpLeaf>[0], host: HttpHostEntry, t: Transport) => remoteUpLeaf(body, host, {
   remoteDaemons: new HttpRemoteDaemonClient({ ...(t.fetchImpl ? { fetchImpl: t.fetchImpl, protection: fakeCredentialProtection } : {}) }),
   ...(t.timeoutMs !== undefined ? { timeoutMs: t.timeoutMs } : {}),

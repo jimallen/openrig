@@ -314,7 +314,7 @@ describe("getTranscriptRotationOptionsFromEnv — env override + defaults", () =
 describe("startTranscriptRotation — generation guard (r2 HIGH-2: in-flight tick after stop)", () => {
   it("does NOT resurrect liveness or write when a tick is in-flight during stop", async () => {
     let resolveCapture!: (v: string) => void;
-    const deferred = new Promise<string>((res) => {
+    const deferred: Promise<string> = new Promise((res) => {
       resolveCapture = res;
     });
     const adapter = { capturePaneContent: vi.fn(() => deferred) };
@@ -340,7 +340,7 @@ describe("startTranscriptRotation — generation guard (r2 HIGH-2: in-flight tic
   it("a replaced start waits for the old capture to settle and never publishes its stale bytes", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     let release!: (v: string) => void;
-    const firstCapture = new Promise<string>((resolve) => { release = resolve; });
+    const firstCapture: Promise<string> = new Promise((resolve) => { release = resolve; });
     const adapterA = { capturePaneContent: vi.fn(() => firstCapture) };
     const adapterB = makeFakeAdapter("new-gen\n");
     const outputPath = path.join(tmpDir, "s.log");
@@ -372,7 +372,7 @@ describe("startTranscriptRotation — bounded polling", () => {
   it("holds at most one capture per delayed session without blocking another session", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const gate: Promise<void> = new Promise((resolve) => { release = resolve; });
     const adapter = { capturePaneContent: vi.fn(async (session: string) => {
       if (session !== "fast@rig") await gate;
       return session;

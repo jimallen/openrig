@@ -130,7 +130,7 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
     return { ok: false, error: `host registry at ${sourcePath}: 'hosts' must be an array` };
   }
 
-  const seenIds = new Set<string>();
+  const seenIds: Set<string> = new Set();
   const validated: HostEntry[] = [];
   for (let i = 0; i < hosts.length; i++) {
     const raw: unknown = hosts[i];

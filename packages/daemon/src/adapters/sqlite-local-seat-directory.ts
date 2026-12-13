@@ -14,7 +14,7 @@ export class SqliteLocalSeatDirectory implements LocalSeatDirectory {
     this.rigRepo = rigRepo;
   }
 
-  unarchivedRigsNamed(rigName: string): ReadonlyArray<{ readonly id: string }> {
+  unarchivedRigsNamed(rigName: string): readonly { readonly id: string }[] {
     return this.rigRepo.findUnarchivedRigsByName(rigName);
   }
 
@@ -24,14 +24,14 @@ export class SqliteLocalSeatDirectory implements LocalSeatDirectory {
   }
 
   logicalIds(rigId: string): readonly string[] {
-    return (this.db.prepare(`SELECT logical_id FROM nodes WHERE rig_id = ?`).all(rigId) as Array<{ logical_id: string }>).map((row) => row.logical_id);
+    return (this.db.prepare(`SELECT logical_id FROM nodes WHERE rig_id = ?`).all(rigId) as { logical_id: string }[]).map((row) => row.logical_id);
   }
 
-  seatNames(rigId: string): ReadonlyArray<{ readonly logicalId: string; readonly latestSessionName: SessionName | null }> {
+  seatNames(rigId: string): readonly { readonly logicalId: string; readonly latestSessionName: SessionName | null }[] {
     const rows = this.db.prepare(`SELECT n.logical_id, s.session_name
       FROM nodes n LEFT JOIN sessions s ON s.id =
         (SELECT id FROM sessions WHERE node_id = n.id ORDER BY id DESC LIMIT 1)
-      WHERE n.rig_id = ?`).all(rigId) as Array<{ logical_id: string; session_name: SessionName | null }>;
+      WHERE n.rig_id = ?`).all(rigId) as { logical_id: string; session_name: SessionName | null }[];
     return rows.map((row) => ({ logicalId: row.logical_id, latestSessionName: row.session_name }));
   }
 }

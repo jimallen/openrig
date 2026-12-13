@@ -57,7 +57,7 @@ describe("bundle create: refusal bodies and precedence are the HTTP contract", (
     return specPath;
   }
 
-  function writeLegacySpec(name: string, nodes: Array<{ id: string; refs?: string[] }>): string {
+  function writeLegacySpec(name: string, nodes: { id: string; refs?: string[] }[]): string {
     const lines = ["schema_version: 1", `name: ${name}`, 'version: "1.0"', "nodes:"];
     for (const node of nodes) {
       lines.push(`  - id: ${node.id}`, "    runtime: claude-code");

@@ -14,13 +14,13 @@ export interface AttentionItem {
 export interface AttentionDetail {
   item: AttentionItem;
   lines: string[];
-  files: Array<{ label: string; path: string }>;
+  files: { label: string; path: string }[];
 }
 export interface AttentionRead {
   scope: "instance";
   readAt: string;
   items: AttentionItem[];
-  sources: Array<{ source: string; state: "available" | "unavailable" | "partial"; detail: string }>;
+  sources: { source: string; state: "available" | "unavailable" | "partial"; detail: string }[];
   detail: AttentionDetail | null;
   detailError: string | null;
 }

@@ -539,8 +539,8 @@ export const ACTIVITY_SCAN_ROWS = 200;
 /** workspaces-o9o.4 F2: the calls of the current turn that started and have not ended, oldest first, from the rows that carry a call id
  *  (rows without one are left to the newest-event rule). The rows newer than the last turn boundary in the newest generation are read
  *  whole before deciding, because an async start can arrive after its own end. A start stamped before the boundary is not counted. */
-export function openToolCallsIn(newestFirst: Array<{ activity?: AgentActivity } | null>): OpenToolCall[] {
-  const seen = new Set<string>();
+export function openToolCallsIn(newestFirst: ({ activity?: AgentActivity } | null)[]): OpenToolCall[] {
+  const seen: Set<string> = new Set();
   const calls: OpenToolCall[] = [];
   for (const a of turnCalls(newestFirst).open) {
     // An AskUserQuestion call is a question to the human, reported by its PermissionRequest; it is never the running tool.
@@ -556,7 +556,7 @@ export function openToolCallsIn(newestFirst: Array<{ activity?: AgentActivity } 
 }
 
 /** workspaces-o9o.4 F3: the AskUserQuestion calls of the current turn (the same turn the open-call read uses), by call id. */
-export function questionCallsIn(newestFirst: Array<{ activity?: OrderingActivity } | null>): QuestionCalls {
+export function questionCallsIn(newestFirst: ({ activity?: OrderingActivity } | null)[]): QuestionCalls {
   const { turn, started, open } = turnCalls(newestFirst);
   const ids = (rows: OrderingActivity[]) => new Set(rows.filter((a) => a.rawSubtype === QUESTION_DIALOG_TOOL).map((a) => a.toolCallId!));
   const asked = turn.filter((a) => a.rawEvent === "PermissionRequest" && a.rawSubtype === QUESTION_DIALOG_TOOL);
@@ -577,8 +577,8 @@ export function questionCallsIn(newestFirst: Array<{ activity?: OrderingActivity
  *  and counts only beyond them. The result is the smallest count the records allow: a stale "waiting" (an overcount) is the worse failure,
  *  and only keyless records can undercount. */
 function questionsAsked(asked: OrderingActivity[]): number {
-  const relay = new Map<string, number>();
-  const hold = new Map<string, number>();
+  const relay: Map<string, number> = new Map();
+  const hold: Map<string, number> = new Map();
   let relayKeyless = 0;
   let holdKeyless = 0;
   for (const a of asked) {
@@ -602,7 +602,7 @@ function questionsAsked(asked: OrderingActivity[]): number {
 
 /** The tool starts with a call id in the current turn (rows newer than the last turn boundary, in the newest generation, read whole,
  *  because an async start can arrive after its own end; a start stamped before the boundary is not counted), and those not yet ended. */
-function turnCalls<A extends OrderingActivity>(newestFirst: Array<{ activity?: A } | null>): { turn: A[]; started: A[]; open: A[] } {
+function turnCalls<A extends OrderingActivity>(newestFirst: ({ activity?: A } | null)[]): { turn: A[]; started: A[]; open: A[] } {
   const rows = newestFirst.map((r) => r?.activity).filter((a): a is A => !!a);
   if (rows.length === 0) return { turn: [], started: [], open: [] };
   const generation = rows[0]!.generation ?? null;

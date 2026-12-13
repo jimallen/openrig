@@ -279,7 +279,7 @@ describe("deciding a start", () => {
       expect(launch).toHaveBeenCalledTimes(1);
     });
     it("decides the launch outcome: resumed and fresh-primed are ok, anything else is not, and the refresh always follows the launch", async () => {
-      const outcome = async (launched: Array<{ status: string; error?: string }> | undefined, ok = true) => {
+      const outcome = async (launched: { status: string; error?: string }[] | undefined, ok = true) => {
         const f = fixture({ history: 1, resume: { ok: true, intendedAction: "resume-original", freshRequired: false, reason: null, launch: () => later({ ok, ...(launched ? { launched } : {}) }) } });
         return { r: await f.run("resume"), f };
       };

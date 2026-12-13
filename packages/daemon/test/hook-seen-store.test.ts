@@ -8,7 +8,7 @@ import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { NONCE, SEAT, marker, sessionStart, stubSeat, submit, type StubSeat } from "./helpers/stub-claude-hook.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 
 function seat(): StubSeat {

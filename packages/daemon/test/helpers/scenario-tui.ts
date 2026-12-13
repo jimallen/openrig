@@ -145,7 +145,7 @@ export function spawnShippedTui(tuiBin: string, env: Record<string, string | und
     stdio: ["ignore", "ignore", "ignore"],
   });
   let exited = false;
-  const exitedPromise = new Promise<number | null>((resolve) => {
+  const exitedPromise: Promise<number | null> = new Promise((resolve) => {
     child.on("exit", (code) => { exited = true; resolve(code); });
     child.on("error", () => { exited = true; resolve(null); });
   });

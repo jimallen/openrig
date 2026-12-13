@@ -56,7 +56,7 @@ describe("restoreHeldSeatNotifier", () => {
   afterEach(() => db.close());
 
   function queue() {
-    const rows = new Map<string, QueueCreateInput>();
+    const rows: Map<string, QueueCreateInput> = new Map();
     return { rows, create: vi.fn((input: QueueCreateInput) => { rows.set(input.qitemId as string, input); return Promise.resolve({}); }), getById: (id: string) => rows.get(id) };
   }
   function eztrack() {
@@ -138,7 +138,7 @@ describe("RestoreOrchestrator hands a finished restore to notifyHeldSeats", () =
       expect(seen).toHaveLength(1);
       expect(seen[0]!.nodes.map((x) => x.status)).toContain("awaiting-decision");
       // the attempt id the notifier is given is the persisted restore.started event seq, and a second restore of the same snapshot is a new attempt
-      const started = () => (db.prepare("SELECT seq FROM events WHERE type = 'restore.started' ORDER BY seq").all() as Array<{ seq: number }>).map((e) => e.seq);
+      const started = () => (db.prepare("SELECT seq FROM events WHERE type = 'restore.started' ORDER BY seq").all() as { seq: number }[]).map((e) => e.seq);
       expect(attempts).toEqual(started());
       await setup.restoreOrchestrator.restore(snapshot.id, { adapters: {} });
       expect(started()).toHaveLength(2);

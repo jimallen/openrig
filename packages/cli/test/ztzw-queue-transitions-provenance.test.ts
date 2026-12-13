@@ -79,7 +79,7 @@ describe("workspaces-ztzw: rig queue transitions relayed provenance notice", () 
       { ...transition(6, "done", "s6"), actorSession: "peer-op@peer-rig@sparky", identityProvenance: "relay:v1" },
     ];
     const { stdout, stderr } = await run(["transitions", ID, "--json"], rows);
-    const parsed = JSON.parse(stdout) as Array<{ transitionId: number }>;
+    const parsed = JSON.parse(stdout) as { transitionId: number }[];
     expect(parsed.at(-1)?.transitionId).toBe(6);
     expect(stderr).toContain("relayed, unverified");
     expect(stderr).toContain("peer-op@peer-rig@sparky");
@@ -107,7 +107,7 @@ describe("workspaces-ztzw: rig queue transitions relayed provenance notice", () 
       identityProvenance: "relay:v1",
     };
     const guidedArray = Object.assign([relayedRow], { what_to_do: "Use the peer daemon URL." });
-    const cases: Array<{ status: number; body: unknown; expectedExit: number }> = [
+    const cases: { status: number; body: unknown; expectedExit: number }[] = [
       { status: 403, body: { ok: false, error: "unauthorized", what_to_do: "Authenticate first." }, expectedExit: 1 },
       { status: 403, body: [relayedRow], expectedExit: 1 },
       { status: 500, body: [relayedRow], expectedExit: 2 },

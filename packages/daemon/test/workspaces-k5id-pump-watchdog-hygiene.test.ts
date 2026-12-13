@@ -82,7 +82,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
   let nodeId: string;
   let firstGen: string;
   let hop: RecordingHop;
-  let returned: Array<{ id: string; sender: string; reason: string; evidence?: string | undefined }>;
+  let returned: { id: string; sender: string; reason: string; evidence?: string | undefined }[];
   let now: number;
 
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>;
@@ -496,7 +496,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
   }, 60_000);
 
   it("domain reconcileParkedOwnerJobs leaves non-parked-owner active jobs untouched and skips already-registered running rigs", () => {
-    const terminated: Array<[string, string]> = [];
+    const terminated: [string, string][] = [];
     const registered: string[] = [];
     const activeJobs: WatchdogJob[] = [
       stubOf<WatchdogJob>({ jobId: "other-1", policy: "periodic-reminder", targetSession: "dev@stopped-rig", state: "active" }),

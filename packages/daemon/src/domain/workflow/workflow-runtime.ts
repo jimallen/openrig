@@ -329,7 +329,7 @@ export class WorkflowRuntime {
   exceptionObligations(instanceId: string): ExceptionObligation[] {
     const instanceTag = `instance:${instanceId}`;
     const inspectCommand = (qitemId: QitemId) => "rig queue show " + qitemId + " --full --json";
-    const entries: Array<{ tsCreated: string | null; qitemId: QitemId; entry: ExceptionObligation }> = [];
+    const entries: { tsCreated: string | null; qitemId: QitemId; entry: ExceptionObligation }[] = [];
     const readable = this.queueRepo.itemReads.workflowExceptionObligationCandidates(instanceId);
     for (const row of readable) {
       try {
@@ -720,11 +720,11 @@ export class WorkflowRuntime {
     // business). ONE aggregated advisory per unique unknown target,
     // naming every declaring step/role pair.
     {
-      const unknownTargets = new Map<
+      const unknownTargets: Map<
         string,
-        { rig: string; declaredBy: Array<{ stepId: string; role: string }> }
-      >();
-      const seenPairs = new Set<string>();
+        { rig: string; declaredBy: { stepId: string; role: string }[] }
+      > = new Map();
+      const seenPairs: Set<string> = new Set();
       const probeRoleTargets = (roleName: string, stepId: string): void => {
         for (const target of specRow.spec.roles?.[roleName]?.preferred_targets ?? []) {
           if (isHumanSeatSession(target)) continue;
@@ -933,7 +933,7 @@ export class WorkflowRuntime {
   reconcileStuckExceptions(instanceId?: string): number {
     let closedCount = 0;
     const persisted = this.runtimeCommitter.commitStuckExceptionClosures(() => {
-      const closures: Array<{ qitemId: QitemId; actorSession: string; transitionNote: string }> = [];
+      const closures: { qitemId: QitemId; actorSession: string; transitionNote: string }[] = [];
       const rows = this.queueRepo.itemReads.workflowStuckExceptionCandidates(instanceId);
       // OF-159: a stuck-exception item whose saved tags are damaged cannot be rechecked (its instance and packet live there). It is
       // named every pass and left open, never skipped as if it were not an item.
@@ -1002,7 +1002,7 @@ export class WorkflowRuntime {
 
   inspect(instanceId: string): {
     instance: WorkflowInstance;
-    frontier: Array<{
+    frontier: {
       packetId: QitemId;
       stepId: string | null;
       ownerSession: string | null;
@@ -1015,8 +1015,8 @@ export class WorkflowRuntime {
       receiptRequired: boolean;
       deadline: WorkflowDeadlineVerdict;
       waiting: import("../queue/ports.js").WaitingView | null;
-    }>;
-    failures: Array<WorkflowFailureOccurrence & { targetedAction: "resume" | "none" }>;
+    }[];
+    failures: (WorkflowFailureOccurrence & { targetedAction: "resume" | "none" })[];
     unknowns: string[];
     boundaryObligations: LifecycleObligation[];
   } {
@@ -1078,7 +1078,7 @@ export class WorkflowRuntime {
         const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
         const bindingByPacket = new Map(this.instanceStore.listFrontierBindings(instance.instanceId).map((binding) => [binding.packetId, binding]));
         const closedAt = instantOf(this.now());
-        const packets: Array<{ packetId: QitemId; stepId: string; stepRole: string }> = [];
+        const packets: { packetId: QitemId; stepId: string; stepRole: string }[] = [];
         for (const packetId of instance.currentFrontier) {
           const packet = this.queueRepo.getById(packetId);
           if (!packet) throw new WorkflowProjectorError("packet_not_found", `frontier packet ${packetId} not found`, { instanceId: instance.instanceId, packetId });
@@ -1326,7 +1326,7 @@ export class WorkflowRuntime {
     failedPacketId: QitemId,
     stepId: string,
     input: { actorSession: string; decision?: string | undefined },
-  ): Array<{ qitemId: QitemId; transitionNote: string }> {
+  ): { qitemId: QitemId; transitionNote: string }[] {
     const openItems = this.queueRepo.itemReads.workflowFailureExceptionIds(instanceId, failedPacketId);
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
     // occurrence's); it is named and left open, so the redrive does not report the occurrence cleared while it hides.

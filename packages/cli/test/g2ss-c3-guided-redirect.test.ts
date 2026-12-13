@@ -14,7 +14,7 @@ const FULL_GUIDED_REFUSAL = {
 const guidedBody = { ...FULL_GUIDED_REFUSAL, ...defaults, binding, bindings: [], posture: "unknown_posture", effective: null, removed: true };
 const defaultsTarget = "GET /api/rig-mode/defaults";
 const setTarget = "PUT /api/rig-mode/bindings/global_host";
-const rows: Array<{ name: string; args: string[]; target: string; prefix: string[]; humanOnly?: boolean }> = [
+const rows: { name: string; args: string[]; target: string; prefix: string[]; humanOnly?: boolean }[] = [
   { name: "defaults pre-read", args: ["mode", "set", "desk", "--scope", "global_host", "--confirm"], target: defaultsTarget, prefix: [] },
   { name: "set", args: ["mode", "set", "desk", "--scope", "global_host", "--confirm"], target: setTarget, prefix: [defaultsTarget] },
   { name: "show", args: ["mode", "show"], target: "GET /api/rig-mode/bindings", prefix: [] },

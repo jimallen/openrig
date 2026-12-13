@@ -388,12 +388,12 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
         .get(nodeId) as { resolved_files_json: string } | undefined;
 
       expect(row, "expected node_startup_context row to exist after launch").toBeDefined();
-      const persisted = JSON.parse(row!.resolved_files_json) as Array<{
+      const persisted = JSON.parse(row!.resolved_files_json) as {
         path: string;
         ownerRoot: string;
         appliesOn: string[];
         deliveryHint: string;
-      }>;
+      }[];
       expect(Array.isArray(persisted)).toBe(true);
       expect(persisted.length).toBeGreaterThan(0);
       // STARTER layer must be at index 0 (resolver result, ownerRoot =

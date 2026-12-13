@@ -3,10 +3,10 @@ import type { CustomView, CustomViewSaveMode, CustomViewWrite, CustomViews } fro
 
 /** In-memory fixture for storage and the explicitly supplied query recipe, not a SQL interpreter. */
 export class FakeCustomViews implements CustomViews {
-  private readonly views = new Map<string, CustomView>();
+  private readonly views: Map<string, CustomView> = new Map();
   private closed = false;
   private missing = false;
-  readonly executed: Array<{ definition: string; limit: number }> = [];
+  readonly executed: { definition: string; limit: number }[] = [];
   close(): void { this.closed = true; }
   dropTable(): void { this.missing = true; }
   private check(): void { if (this.closed || this.missing) throw new Error("custom views unavailable"); }

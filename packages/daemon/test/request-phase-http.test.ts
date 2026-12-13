@@ -23,11 +23,11 @@ function setContextValue(c: { set(key: string, value: unknown): void }, key: str
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
 const dirs: string[] = [];
-const cleanups: Array<() => unknown> = [];
+const cleanups: (() => unknown)[] = [];
 afterEach(async () => { for (const f of cleanups.splice(0).reverse()) await f(); vi.restoreAllMocks(); for (const p of dirs.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
-const deferred = () => { let resolve!: () => void; const promise = new Promise<void>(r => { resolve = r; }); return { promise, resolve }; };
+const deferred = () => { let resolve!: () => void; const promise: Promise<void> = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 function scratch() { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "inventory-observer-")); dirs.push(dir); return dir; }
-function recorder() { const records: Array<Record<string, unknown>> = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
+function recorder() { const records: Record<string, unknown>[] = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
 async function listen(app: Pick<Hono, "fetch">, observer: RequestPhaseObserver) {
   const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
   const server = createServer((req, res) => { void listener(req, res); });
@@ -43,7 +43,7 @@ function database(file = ":memory:") {
 }
 it("observes actual root handler and SQLite boundaries, response finish, and normal close separately", async () => {
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
-  const app = new Hono<{ Variables: { rigRepo: RigRepository } }>(); app.use("*", requestPhaseMiddleware(observer));
+  const app: Hono<{ Variables: { rigRepo: RigRepository } }> = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   const db = createFullTestDb();
   cleanups.push(() => { if (db.open) db.close(); });
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
@@ -87,7 +87,7 @@ it("places a real private SQLite lock wait inside the root query span", async ()
   const file = path.join(scratch(), "locked.sqlite"); const handle = database(file); const repo = new RigRepository(new SqliteRigRepositoryRecords(handle));
   const worker = new Worker(`const {parentPort,workerData}=require('node:worker_threads'); const DB=require(workerData.module); const db=new DB(workerData.file); db.exec('BEGIN EXCLUSIVE'); parentPort.postMessage('locked'); setTimeout(()=>{db.exec('COMMIT');db.close();},200);`, { eval: true, workerData: { file, module: createRequire(import.meta.url).resolve("better-sqlite3") } });
   cleanups.push(() => worker.terminate()); await once(worker, "message");
-  const phases: Array<{ phase: string; at: number }> = [];
+  const phases: { phase: string; at: number }[] = [];
   expect(repo.listRigs(undefined, phase => phases.push({ phase, at: performance.now() }))[0]?.name).toBe("fixture");
   expect(phases.map(p => p.phase)).toEqual(["begin", "end"]);
   expect(phases[1]!.at - phases[0]!.at).toBeGreaterThan(75);

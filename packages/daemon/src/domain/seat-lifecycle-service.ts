@@ -162,9 +162,9 @@ export function handOverSinceInstant(text: string): string | null {
 }
 
 function rawMemberOf(raw: Record<string, unknown>, podId: string, memberId: string): Record<string, unknown> | undefined {
-  const pods = Array.isArray(raw["pods"]) ? (raw["pods"] as Array<Record<string, unknown>>) : [];
+  const pods = Array.isArray(raw["pods"]) ? (raw["pods"] as Record<string, unknown>[]) : [];
   const pod = pods.find((p) => p["id"] === podId);
-  const members = pod && Array.isArray(pod["members"]) ? (pod["members"] as Array<Record<string, unknown>>) : [];
+  const members = pod && Array.isArray(pod["members"]) ? (pod["members"] as Record<string, unknown>[]) : [];
   return members.find((m) => m["id"] === memberId);
 }
 
@@ -233,7 +233,7 @@ export interface SeatRefusal {
   message: string;
   guidance?: string;
   previewMessage?: string;
-  matches?: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }>;
+  matches?: { rig_name: string; logical_id: LogicalId; current_occupant: string | null }[];
 }
 
 /** OF-38: how a refused fresh re-read names the stored escape: the `--startup-from stored` flag (the caller can pass it) or the CLI command that does (it cannot). */
@@ -317,7 +317,7 @@ export type SetEffortResult =
  *  session's name is ended by that session's kill, so it is `killed:false, staleCleanup:false`. */
 export interface OlderSessionEnded { sessionId: string; sessionName: SessionName; killed: boolean; staleCleanup: boolean }
 
-type OlderPlan = Array<{ row: LatestSessionRow; kill: boolean; covered: boolean }>;
+type OlderPlan = { row: LatestSessionRow; kill: boolean; covered: boolean }[];
 
 export type StopSeatResult =
   | {
@@ -369,9 +369,9 @@ export type FreshLaunchPlanRefusal = Omit<SeatRefusal, "previewMessage"> & { pla
 export interface FreshLaunchPlan {
   ok: true; planOnly: true; complete: boolean; launchable: boolean | null;
   seat: SeatDescriptor; sessionName: SessionName; currentOccupant: string; stopRequired: boolean | null; wouldStop: boolean | null;
-  blockers: Array<{ code: string; message: string; guidance?: string | undefined }>;
+  blockers: { code: string; message: string; guidance?: string | undefined }[];
   warnings: string[];
-  siblings: Array<{ logicalId: LogicalId; sessionName: SessionName | null; effect: "unchanged" }>;
+  siblings: { logicalId: LogicalId; sessionName: SessionName | null; effect: "unchanged" }[];
   relaunchChecks?: RelaunchChecks;
   startup: { source: FreshStartupSource; projectionCount: number; fileCount: number; actionCount: number };
 }
@@ -398,7 +398,7 @@ export interface LaunchHandOver {
   /** workspaces-o9o.94: when that handover file was last written, so the CLI can name it when an explicit --hand-over-since won. */
   handoverFileWrittenAt?: string;
   /** Re-deliveries: new rows for messages the old occupant took from `since` on. */
-  carried: Array<{ id: string; original: string; gateRecordedAt: string }>;
+  carried: { id: string; original: string; gateRecordedAt: string }[];
   /** Open messages already attempted on the old occupant, going again under a new nonce. */
   reissued: string[];
   /** Messages the old occupant took from `since` on that nothing can carry (the pump does not serve this seat). */
@@ -858,7 +858,7 @@ export class SeatLifecycleService {
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
       const problems = validatePiRetainedMemberFields(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
       if (problems.length > 0) return { ok: false, code: "apply_spec_fields_refused", message: `The spec ${specPath} states these fields in a way the spec load refuses, so nothing was changed: ${problems.join("; ")}` };
-      const unreadable = new Set<RetainedFieldName>();
+      const unreadable: Set<RetainedFieldName> = new Set();
       const retained: RetainedPiFields = {
         envPassthrough: this.rigRepo.getNodeEnvPassthrough(seat.nodeId),
         modelOverrides: (() => { try { return this.rigRepo.getNodeModelOverrides(seat.nodeId); } catch { unreadable.add("model_overrides"); return undefined; } })(),
@@ -1275,7 +1275,7 @@ export class SeatLifecycleService {
 
   /** `gone` is a kill that found no tmux session (it vanished between the probe and the kill): nothing was killed. */
   private async killOlder(plan: OlderPlan): Promise<Map<string, { ok: boolean; message?: string; gone?: boolean }>> {
-    const results = new Map<string, { ok: boolean; message?: string; gone?: boolean }>();
+    const results: Map<string, { ok: boolean; message?: string; gone?: boolean }> = new Map();
     for (const { row, kill } of plan) {
       if (!kill) continue;
       const result = await this.tmuxAdapter.killSession(row.sessionName);
@@ -1623,7 +1623,7 @@ export class SeatLifecycleService {
     if ("code" in prepared) return refusal(prepared);
     const { seat, rig, node, startup, canonicalSessionName } = prepared;
     const seatSettings = this.relaunchCheckPort ? this.seatRelaunchSettings(seat, node) : { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS };
-    const blockers: Array<{ code: string; message: string; guidance?: string | undefined }> = [];
+    const blockers: { code: string; message: string; guidance?: string | undefined }[] = [];
     const warnings = ["Snapshot only; execution resolves and validates again. Native readiness is not checked.", ...startup.sourceWarnings];
     let complete = true;
     let tmuxUnknown = false;
@@ -2269,7 +2269,7 @@ export class SeatLifecycleService {
     // workspaces-ulss: a file written more than a day before the launch is named, not used: a tenure can last days, and its window then
     // re-delivered days of messages.
     const fileBeyondReach = handoverFile !== null && handOverSince === undefined && handoverFileBeyondReach(handoverFile.modifiedAt, launchBeganAt);
-    const defaults: Array<{ at: string; source: LaunchHandOver["sinceSource"] }> = [
+    const defaults: { at: string; source: LaunchHandOver["sinceSource"] }[] = [
       { at: launchBeganAt, source: "launch_began" },
       ...(handoverFile && !fileBeyondReach ? [{ at: handoverFile.modifiedAt, source: "handover_file" as const }] : []),
     ];

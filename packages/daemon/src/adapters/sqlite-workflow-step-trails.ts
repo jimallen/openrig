@@ -91,12 +91,12 @@ export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
 
   /** Empty ONLY when the trail table is absent (a store without the migration maps nothing: the story's events stay untagged). Any other
    *  failure (a locked or corrupt table) throws: a read that failed is not "no trail" (pocg9-rules: a fallback never pretends). */
-  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: QitemId; stepId: string }> {
+  listPriorPacketSteps(instanceId: string): { priorQitemId: QitemId; stepId: string }[] {
     const present = this.db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflow_step_trails'`).get() !== undefined;
     if (!present) return [];
     const rows = this.db
       .prepare(`SELECT step_id, prior_qitem_id FROM workflow_step_trails WHERE instance_id = ?`)
-      .all(instanceId) as Array<{ step_id: string; prior_qitem_id: string }>;
+      .all(instanceId) as { step_id: string; prior_qitem_id: string }[];
     return rows.map((row) => ({ priorQitemId: qitemId(row.prior_qitem_id), stepId: row.step_id }));
   }
 

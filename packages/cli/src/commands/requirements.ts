@@ -71,10 +71,10 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      const stages = (res.data["stages"] as Array<{ stage: string; status: string; detail: unknown }>) ?? [];
+      const stages = (res.data["stages"] as { stage: string; status: string; detail: unknown }[]) ?? [];
       const reqStage = stages.find((s) => s.stage === "probe_requirements");
       const planStage = stages.find((s) => s.stage === "build_install_plan");
-      const detail = reqStage?.detail as { probed: number; results?: Array<{ name: string; kind: string; status: string; detectedPath: string | null }> } | undefined;
+      const detail = reqStage?.detail as { probed: number; results?: { name: string; kind: string; status: string; detectedPath: string | null }[] } | undefined;
 
       if (opts.json) {
         const results = detail?.results ?? [];

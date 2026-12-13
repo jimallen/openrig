@@ -134,7 +134,7 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
     expect(OUTSIDE.length).toBe(SOURCES.length - 1);
   });
   it("each predicate matches a sample of the shape it bans, and not a clean line (positive and negative control)", () => {
-    const cases: Array<[string, RegExp, string]> = [
+    const cases: [string, RegExp, string][] = [
       ["alias", ALIAS, 'export type SkillRuntime = "claude-code" | "codex";'],
       ["alias, vendor spelling", ALIAS, 'export type ProviderKind = "claude" | "codex";'],
       ["inline union", INLINE_UNION, "  runtime: \"claude-code\" | \"codex\","],
@@ -194,7 +194,7 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
   // template; comments are not nodes, so they never match. A value is the vendor spelling when it is exactly claude, or a template part holds claude
   // as the whole of one chunk of a template (`claude${x}`, `${a}claude${b}`); prose and command lines that merely mention the program in a longer
   // template chunk ("claude --resume", "no claude process") are messages, not values compared or returned, and the spawn censuses pin the commands.
-  type VendorHit = { file: string; line: number; form: string; text: string };
+  interface VendorHit { file: string; line: number; form: string; text: string }
   const vendorFormOf = (node: ts.Node): string => {
     const parent = node.parent;
     if (ts.isBinaryExpression(parent) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(parent.operatorToken.kind)) return "compared";
@@ -243,13 +243,13 @@ describe("no second spelling of the runtime outside runtime.ts (workspaces-pocg.
     expect([...seen].sort(), "each form the census claims is one it actually finds").toEqual([...KNOWN].sort());
   });
   it("every string form of the spelling is found, and nothing that only looks like it (controls: single quote, double quote, template, and the clean cases)", () => {
-    const forms: Array<[string, string]> = [
+    const forms: [string, string][] = [
       ["double quoted", 'export const a = "claude";'], ["single quoted", "export const a = 'claude';"], ["template, no substitution", "export const a = `claude`;"],
       ["template head", "export const a = `claude${x}`;"], ["template tail", "export const a = `${x}claude`;"], ["template middle", "export const a = `${x}claude${y}`;"],
       ["returned, single quoted", "export function f() { return 'claude'; }"], ["compared, single quoted", "export const g = (v: string) => v === 'claude';"],
     ];
     for (const [name, text] of forms) expect(vendorHitsIn("control.ts", text).length, name).toBeGreaterThan(0);
-    const clean: Array<[string, string]> = [
+    const clean: [string, string][] = [
       ["the runtime spelling", 'export const a = "claude-code";'], ["a comment", '// "claude" and \'claude\' here\nexport const a = 1;'], ["a block comment", "/* `claude` */ export const a = 1;"],
       ["a longer string", 'export const a = "claude --help";'], ["prose in a template", "export const a = `no claude process under ${x}`;"], ["a command line in a template", "export const a = `${p}claude --resume ${t}`;"], ["a path", "export const a = `${home}/.claude/settings.json`;"], ["an identifier", "export const claude = 1;"],
     ];

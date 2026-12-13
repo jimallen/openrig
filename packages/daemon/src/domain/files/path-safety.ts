@@ -60,7 +60,7 @@ export class FilePathSafetyError extends Error {
  */
 export function decodeAllowlist(raw: string, resolution: Pick<PathResolution, "realPath">): AllowlistRoot[] {
   if (!raw.trim()) return [];
-  const out = new Map<string, string>();
+  const out: Map<string, string> = new Map();
   for (const pair of raw.split(",")) {
     const trimmed = pair.trim();
     if (!trimmed) continue;

@@ -52,8 +52,8 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; e
 describe("rig start (OPR.0.3.4.1)", () => {
   let server: http.Server;
   let port: number;
-  let upBodies: Array<Record<string, unknown>> = [];
-  let seatPosts: Array<{ path: string; body: Record<string, unknown> }> = [];
+  let upBodies: Record<string, unknown>[] = [];
+  let seatPosts: { path: string; body: Record<string, unknown> }[] = [];
   let seatAnswer: { status: number; data: Record<string, unknown> } = { status: 200, data: { ok: true } };
   let summaryRefusal: Record<string, unknown> | null = null;
   let seatAnswerForPath: ((path: string) => { status: number; data: Record<string, unknown> }) | undefined;
@@ -429,7 +429,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     if (json) {
       const output = logs.find((line) => line.startsWith("{"));
       expect(output).toBeDefined();
-      const parsed = JSON.parse(output!) as { restoredRigs: Array<{ freshSeatOutcomes: Array<{ refusalBody: unknown }> }> };
+      const parsed = JSON.parse(output!) as { restoredRigs: { freshSeatOutcomes: { refusalBody: unknown }[] }[] };
       expect(parsed.restoredRigs[0]?.freshSeatOutcomes[0]?.refusalBody).toMatchObject(refusal);
     } else expect(logs.join("\n")).toContain(refusal.what_to_do);
   });
@@ -452,7 +452,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(seatPosts).toHaveLength(2);
     const output = logs.find((line) => line.startsWith("{"));
     expect(output).toBeDefined();
-    const parsed = JSON.parse(output!) as { restoredRigs: Array<{ freshSeatOutcomes: Array<{ logicalId: string; ok: boolean }> }> };
+    const parsed = JSON.parse(output!) as { restoredRigs: { freshSeatOutcomes: { logicalId: string; ok: boolean }[] }[] };
     expect(parsed.restoredRigs[0]?.freshSeatOutcomes.map((o) => [o.logicalId, o.ok]))
       .toEqual([["dev.impl", false], ["dev.qa", true]]);
   });
@@ -809,7 +809,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(jsonLine).toBeDefined();
     const parsed = JSON.parse(jsonLine!) as {
       status: string;
-      previewErrors: Array<{ rigName: string; code: string }>;
+      previewErrors: { rigName: string; code: string }[];
       candidates: unknown[];
     };
     expect(parsed.status).toBe("started_with_errors");
@@ -852,8 +852,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(jsonLine).toBeDefined();
     const parsed = JSON.parse(jsonLine!) as {
       status: string;
-      previewErrors: Array<{ rigName: string }>;
-      restoredRigs: Array<{ rigName: string }>;
+      previewErrors: { rigName: string }[];
+      restoredRigs: { rigName: string }[];
     };
     expect(parsed.status).toBe("started_with_errors");
     expect(parsed.previewErrors).toBeDefined();
@@ -985,7 +985,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(jsonLine).toBeDefined();
     const parsed = JSON.parse(jsonLine!) as {
       status: string;
-      restoredRigs: Array<{ rigName: string }>;
+      restoredRigs: { rigName: string }[];
     };
     expect(parsed.status).toBe("started");
     expect(parsed.restoredRigs).toBeDefined();

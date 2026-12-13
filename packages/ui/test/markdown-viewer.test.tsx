@@ -209,7 +209,7 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
 // ---------------------------------------------------------------------------
 
 describe("qitem-markdown-bare-marker-loop — parser terminates on a bare list marker", () => {
-  const children: Array<{ kill: (signal: NodeJS.Signals) => boolean }> = [];
+  const children: { kill: (signal: NodeJS.Signals) => boolean }[] = [];
   afterEach(() => { for (const child of children.splice(0)) child.kill("SIGKILL"); });
 
   it("RED: an isolated render of a bare-marker document terminates within the bound and degrades visibly", async () => {

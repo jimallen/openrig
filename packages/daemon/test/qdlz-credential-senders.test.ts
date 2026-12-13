@@ -6,7 +6,7 @@ import { remoteRawRequest } from "../src/adapters/remote-daemon-http.js";
 
 afterEach(() => vi.restoreAllMocks());
 async function listener() {
-  const requests: Array<string | undefined> = [];
+  const requests: (string | undefined)[] = [];
   const server = http.createServer((req, res) => { requests.push(req.headers.authorization); res.end("{}"); });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const address = server.address();

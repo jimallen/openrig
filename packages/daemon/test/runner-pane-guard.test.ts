@@ -156,7 +156,7 @@ function randomText(next: () => number): string {
   return s;
 }
 function randomSplits(text: string, next: () => number): string[] {
-  const cuts = new Set<number>(); const k = 1 + Math.floor(next() * 5);
+  const cuts: Set<number> = new Set(); const k = 1 + Math.floor(next() * 5);
   for (let i = 0; i < k; i++) cuts.add(Math.floor(next() * (text.length + 1)));
   const sorted = [...cuts].sort((a, b) => a - b);
   const out: string[] = []; let prev = 0;

@@ -67,7 +67,7 @@ function assertGrant(command: string, runtime: string) {
     expect(command).toContain(args.map(arg => ` ${shellQuote(arg)}`).join(""));
     const settings = JSON.parse(args[1]!) as {
       permissions: { allow: string[] };
-      hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string }> }> };
+      hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
     };
     expect(Object.keys(settings)).toEqual(["permissions", "hooks"]);
     expect(Object.keys(settings.permissions)).toEqual(["allow"]); // no reset of user ask/deny
@@ -91,7 +91,7 @@ describe("kernel operational launch default", () => {
     it(`${variant} ${mode}: all shipped agent seats reach the real command builder without shared permission writes`, async () => {
       const spec = parse(readFileSync(join(__dirname, "../specs/rigs/launch/kernel", variant), "utf8")) as {
         name: string;
-        pods: Array<{ members: Array<{ runtime: string }> }>;
+        pods: { members: { runtime: string }[] }[];
       };
       for (const pod of spec.pods) for (const member of pod.members) {
         if (member.runtime === "terminal") continue;

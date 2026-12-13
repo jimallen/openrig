@@ -16,7 +16,7 @@ const CLASSIFIER_EXPORTS = new Set([
   "reportGuidedRedirect",
 ]);
 
-const INEQUALITY_OPERATORS = new Set<ts.SyntaxKind>([
+const INEQUALITY_OPERATORS: Set<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.GreaterThanEqualsToken,
   ts.SyntaxKind.LessThanToken,
   ts.SyntaxKind.LessThanEqualsToken,

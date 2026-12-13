@@ -186,7 +186,7 @@ describe("RigSpec services contract", () => {
     const { db } = await createDaemon({ dbPath: ":memory:" });
 
     try {
-      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>;
+      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
       expect(tables.map((t) => t.name)).toContain("rig_services");
     } finally {
       db.close();

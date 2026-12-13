@@ -53,8 +53,8 @@ async function listen(handler: Parameters<typeof createServer>[1]): Promise<stri
 }
 
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
-async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string | undefined; path?: string | undefined }> }> {
-  const received: Array<{ method?: string | undefined; path?: string | undefined }> = [];
+async function droppingDaemon(): Promise<{ url: string; received: { method?: string | undefined; path?: string | undefined }[] }> {
+  const received: { method?: string | undefined; path?: string | undefined }[] = [];
   const url = await listen((req) => {
     req.resume();
     req.on("end", () => {
@@ -66,8 +66,8 @@ async function droppingDaemon(): Promise<{ url: string; received: Array<{ method
 }
 
 /** A daemon that answers reads (the rig lookup a tool does before writing) and drops every write after reading it in full. */
-async function droppingWritesDaemon(): Promise<{ url: string; received: Array<{ method?: string | undefined; path?: string | undefined }> }> {
-  const received: Array<{ method?: string | undefined; path?: string | undefined }> = [];
+async function droppingWritesDaemon(): Promise<{ url: string; received: { method?: string | undefined; path?: string | undefined }[] }> {
+  const received: { method?: string | undefined; path?: string | undefined }[] = [];
   const url = await listen((req, res) => {
     req.resume();
     req.on("end", () => {
@@ -265,7 +265,7 @@ describe("o9o.169 (2): every write path keeps UNKNOWN and names its exact re-rea
     await mcp.connect(clientTransport);
     try {
       const result = await mcp.callTool({ name, arguments: args });
-      const content = result.content as Array<{ type: string; text?: string }>;
+      const content = result.content as { type: string; text?: string }[];
       return content.map((c) => c.text ?? "").join("\n");
     } finally {
       await mcp.close();

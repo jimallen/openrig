@@ -60,7 +60,7 @@ describe("Down CLI", () => {
   // When null, GET /api/rigs/summary returns 404 -> down falls back to today's
   // id-only behavior (so every pre-existing id-based test passes unchanged).
   // When set, the summary is served at 200 to exercise name resolution.
-  let summaryOverride: Array<{ id: string; name: string; archivedAt?: string | null; lifecycleState?: string }> | null;
+  let summaryOverride: { id: string; name: string; archivedAt?: string | null; lifecycleState?: string }[] | null;
   // Count POST /api/down calls so the AC-3 discriminator can assert that an
   // ambiguous name reaches teardown ZERO times (fail-safe).
   let downCallCount: number;

@@ -10,7 +10,7 @@ const rigB = rigId("rig-b");
 const nodeA = nodeId("node-a");
 const nodeB = nodeId("node-b");
 const nodeC = nodeId("node-c");
-type Session = { id: string; nodeId: typeof nodeA; name: string; status: string };
+interface Session { id: string; nodeId: typeof nodeA; name: string; status: string }
 const sessions: Session[] = [
   { id: "01", nodeId: nodeA, name: "old", status: "running" },
   { id: "03", nodeId: nodeA, name: "shared", status: "exited" },

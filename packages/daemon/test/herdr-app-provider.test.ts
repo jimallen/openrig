@@ -13,7 +13,7 @@ import type { ComposedPane, ComposedView } from "../src/domain/terminal/terminal
 
 // Restated, not imported: rig-here's `balanced_splits` (~/.agents/scripts/rig-here, measured there on herdr-app 0.1.10),
 // run for 1..8 panes. [pane to split, direction, new pane].
-const RIG_HERE_SPLITS: Record<number, Array<[number, string, number]>> = {
+const RIG_HERE_SPLITS: Record<number, [number, string, number][]> = {
   1: [], 2: [[0, "right", 1]], 3: [[0, "right", 1], [1, "down", 2]],
   4: [[0, "right", 2], [0, "down", 1], [2, "down", 3]],
   5: [[0, "right", 2], [0, "down", 1], [2, "down", 4], [2, "right", 3]],
@@ -47,7 +47,7 @@ const settle = <T,>(run: () => T): Promise<T> => new Promise((resolve) => { reso
 
 /** An AppPort that behaves like the app for the operations the provider uses, and records every call under the port's own method name. */
 function fakeApp(opts: { down?: boolean; failDo?: (command: string, args: Record<string, unknown>, n: number) => boolean } = {}) {
-  const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
+  const calls: { command: string; args: Record<string, unknown> }[] = [];
   // A window that already shows something else: the new terminal must be found by its own address, not by being first.
   const spaces: AppLayout["spaces"] = [{ id: "sp0", name: "someone else's", tabs: [{ id: "tb0", name: "t", terminals: [{ terminal: "t0", pane: "pn0" }] }] }];
   let seq = 0;
@@ -205,11 +205,11 @@ describe("createHerdrAppCli bounds each call (OF-281)", () => {
 
 describe("createHerdrAppCli (the process boundary, exec injected)", () => {
   /** A successful exit that prints `stdout`; the calls it receives are recorded in `seen`. */
-  const replying = (stdout: string, seen: Array<[string, string[]]> = []): HerdrAppExec => (file, args) => { seen.push([file, args]); return Promise.resolve({ code: 0, stdout, stderr: "" }); };
-  const exec = (answer: Awaited<ReturnType<HerdrAppExec>>, seen: Array<[string, string[]]> = []): HerdrAppExec => (file, args) => { seen.push([file, args]); return Promise.resolve(answer); };
+  const replying = (stdout: string, seen: [string, string[]][] = []): HerdrAppExec => (file, args) => { seen.push([file, args]); return Promise.resolve({ code: 0, stdout, stderr: "" }); };
+  const exec = (answer: Awaited<ReturnType<HerdrAppExec>>, seen: [string, string[]][] = []): HerdrAppExec => (file, args) => { seen.push([file, args]); return Promise.resolve(answer); };
 
   it("layout: `herdr-app ls`, mapped to the domain layout; a non-zero exit is 'not running', a missing binary is 'not installed'", async () => {
-    const seen: Array<[string, string[]]> = [];
+    const seen: [string, string[]][] = [];
     await expect(createHerdrAppCli("/opt/herdr-app", exec({ code: 0, stdout: '{"spaces":[]}', stderr: "" }, seen)).layout()).resolves.toEqual({ spaces: [], unreadableTerminals: 0 });
     expect(seen).toEqual([["/opt/herdr-app", ["ls"]]]);
     await expect(createHerdrAppCli("h", exec({ code: 1, stdout: "", stderr: "no window" })).layout()).rejects.toThrow(/not running/);
@@ -226,7 +226,7 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
     const firstSpace = (w: Wire): WireSpace => w.spaces![0]!;
     const firstTab = (w: Wire): WireTab => firstSpace(w).tabs![0]!;
     const read = (w: Wire): Promise<unknown> => createHerdrAppCli("h", exec({ code: 0, stdout: JSON.stringify(w), stderr: "" })).layout();
-    const mapped = (...terminals: Array<{ terminal: string; pane: string }>) => ({ spaces: [{ id: "sp1", name: "rig:a", tabs: [{ id: "tb1", name: "lead", terminals }] }] });
+    const mapped = (...terminals: { terminal: string; pane: string }[]) => ({ spaces: [{ id: "sp1", name: "rig:a", tabs: [{ id: "tb1", name: "lead", terminals }] }] });
     const both = [{ terminal: "t1", pane: "pn1" }, { terminal: "t2", pane: "pn2" }];
 
     it("keeps the space, tab and terminal ids and names and nothing else of the tool's answer", async () => {
@@ -240,7 +240,7 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
     const failsRead = (stdout: string): Promise<void> => expect(readRaw(stdout)).rejects.toThrow(/herdr-app ls answered something unreadable/);
 
     it.each([5, { x: 1 }, ["a"], true, null])("a space or tab name that is not a string (%j) reaches the domain as a string", async (bad) => {
-      const got = (await readRaw(rawAnswer({ name: bad }, { name: bad }))) as { spaces: Array<{ name: unknown; tabs: Array<{ name: unknown }> }> };
+      const got = (await readRaw(rawAnswer({ name: bad }, { name: bad }))) as { spaces: { name: unknown; tabs: { name: unknown }[] }[] };
       expect(got.spaces[0]!.name).toBe("");
       expect(got.spaces[0]!.tabs[0]!.name).toBe("");
     });
@@ -308,7 +308,7 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
   });
 
   it("the port's operations are `herdr-app do <verb> <json>` with the tool's own verb and argument names; an {error} answer or a non-zero exit is a command error", async () => {
-    const seen: Array<[string, string[]]> = [];
+    const seen: [string, string[]][] = [];
     const split = { direction: "right" as const, pane: "p1", argv: ["sh", "-c", "x"] };
     await expect(createHerdrAppCli("h", exec({ code: 0, stdout: '{"pane":"p2"}', stderr: "" }, seen)).splitPane(split)).resolves.toEqual({ pane: "p2" });
     expect(seen).toEqual([["h", ["do", "pane.split", '{"direction":"right","pane":"p1","argv":["sh","-c","x"]}']]]);
@@ -318,7 +318,7 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
   });
 
   it("every operation maps to its verb and wire arguments, pinned one by one", async () => {
-    const seen: Array<[string, string[]]> = [];
+    const seen: [string, string[]][] = [];
     const app = createHerdrAppCli("h", replying("{}", seen));
     await app.openSpace({ name: "view:d", firstTabName: "view", argv: ["a"] });
     await app.openTab({ space: "sp1", name: "view 2", argv: ["b"] });

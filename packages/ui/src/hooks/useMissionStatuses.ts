@@ -38,7 +38,7 @@ export function useMissionStatuses(missionIds: string[]): UseMissionStatusesResu
   });
 
   return useMemo(() => {
-    const statuses = new Map<string, string | null>();
+    const statuses: Map<string, string | null> = new Map();
     let isLoading = false;
     for (let i = 0; i < missionIds.length; i++) {
       const id = missionIds[i]!;

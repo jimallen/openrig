@@ -25,7 +25,7 @@ interface Report { dir: string; child: number; token: string; guard: number; gua
 const same = (pid: number, token: string): boolean => token !== "" && startToken(pid, source) === token;
 
 /** What a row started, by identity: afterEach signals a pid only while it is still that process. */
-const owned: Array<{ pid: number; token: string }> = [];
+const owned: { pid: number; token: string }[] = [];
 const runners: ChildProcess[] = [];
 afterEach(() => {
   for (const r of runners.splice(0)) if (r.exitCode === null && r.signalCode === null) r.kill("SIGKILL");

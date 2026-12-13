@@ -13,7 +13,7 @@ describe("migration 067 — I3 era-stamp: identity_provenance on the queue-spine
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     for (const table of ["queue_transitions", "inbox_entries", "outbox_entries", "stream_items"]) {
-      const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; notnull: number }>;
+      const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; notnull: number }[];
       const col = cols.find((c) => c.name === "identity_provenance");
       expect(col, `${table} must carry the identity_provenance era-stamp`).toBeTruthy();
       // NULLABLE is load-bearing: absence IS the claimed-era marker (never backfilled/re-labeled).

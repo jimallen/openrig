@@ -32,7 +32,7 @@ function forgedLift(store: object, forged: unknown): boolean {
 }
 
 describe("a01a: nothing but the resume-proof rule lifts the unproven mark", () => {
-  const forgeries: ReadonlyArray<readonly [string, unknown]> = [
+  const forgeries: readonly (readonly [string, unknown])[] = [
     ["the session id itself", "s1"],
     ["a look-alike object", { sessionId: "s1", id: "s1" }],
     ["nothing", undefined],

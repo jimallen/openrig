@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 
 // One row for each of the 39 /api calls through the shared GET/POST wrappers.
-const callers: Array<[string, (client: DaemonClient) => Promise<unknown>]> = [
+const callers: [string, (client: DaemonClient) => Promise<unknown>][] = [
   ["humanUpdates", c => c.humanUpdates()],
   ["connections", c => c.connections()],
   ["slackManifest", c => c.slackManifest()],

@@ -15,13 +15,13 @@ import type { StatusDeps } from "../src/commands/status.js";
 import { projectRigSlug as cliSlug } from "../src/rig-folder.js";
 import { projectRigSlug as daemonSlug } from "../../daemon/src/domain/project-rig.js";
 
-interface FakeRig { id: string; name: string; archivedAt?: string | null; seats: Array<string | null> | "unreadable" | "dropped" }
+interface FakeRig { id: string; name: string; archivedAt?: string | null; seats: (string | null)[] | "unreadable" | "dropped" }
 
 let root: string;
 let server: http.Server;
 let port: number;
 let rigs: FakeRig[];
-let downBodies: Array<Record<string, unknown>>;
+let downBodies: Record<string, unknown>[];
 
 beforeAll(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of173-")));

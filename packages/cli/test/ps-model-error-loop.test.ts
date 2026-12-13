@@ -98,7 +98,7 @@ describe("OF-286: rig ps marks a seat looping on model errors", () => {
 
   it("--json (compact) carries modelErrorLoop whole on the seat that has it and leaves the key off every other row; the activity state stays running", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; modelErrorLoop?: unknown; agentActivity: Record<string, string> }>;
+    const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; modelErrorLoop?: unknown; agentActivity: Record<string, string> }[];
     const looping = nodes.find((n) => n.canonicalSessionName === "lab-looping@q-rig")!;
     expect(looping.modelErrorLoop).toEqual(LOOP);
     expect(looping.agentActivity["state"]).toBe("running");
@@ -109,7 +109,7 @@ describe("OF-286: rig ps marks a seat looping on model errors", () => {
 
   it("--fields modelErrorLoop selects it", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,modelErrorLoop"]); });
-    const envelope = JSON.parse(lines.join("")) as { entries: Array<{ canonicalSessionName: string; modelErrorLoop?: unknown }> };
+    const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; modelErrorLoop?: unknown }[] };
     expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-looping@q-rig")!.modelErrorLoop).toEqual(LOOP);
   });
 });

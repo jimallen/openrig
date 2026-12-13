@@ -24,7 +24,7 @@ describe("page heading one (o9o.157)", () => {
   // one of several states, and each state has its own h1 (the loading and error states a screen-reader one, since the
   // twin measured those three pages in them): RigAgentsPage and FleetPage 3 (loading, error, page), PackageList 4
   // (loading, error, empty, page), PackageDetail 4 (loading, package error, history error, page).
-  const pages: Array<[string, number[], number]> = [
+  const pages: [string, number[], number][] = [
     ["components/BundleInspector.tsx", [1, 2], 1],
     ["components/BundleInstallFlow.tsx", [1, 2], 1],
     ["components/PackageList.tsx", [1, 2], 4],

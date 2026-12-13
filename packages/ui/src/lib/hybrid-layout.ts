@@ -46,7 +46,7 @@ interface PodLayout {
   width: number;
   height: number;
   position: { x: number; y: number };
-  members: Array<{ node: HybridRawNode; position: { x: number; y: number } }>;
+  members: { node: HybridRawNode; position: { x: number; y: number } }[];
 }
 
 interface StandaloneLayout {
@@ -131,7 +131,7 @@ export function layoutHybridRig(input: HybridRigLayoutInput): HybridRigLayoutRes
   }
 
   const podIds = new Set(input.nodes.filter(isHybridPodNode).map((node) => node.id));
-  const membersByPod = new Map<string, HybridRawNode[]>();
+  const membersByPod: Map<string, HybridRawNode[]> = new Map();
   const standaloneNodes: HybridRawNode[] = [];
 
   for (const node of input.nodes) {
@@ -362,7 +362,7 @@ function layoutPod(node: HybridRawNode, members: HybridRawNode[], edges: HybridR
 }
 
 function buildEntityLookup(pods: PodLayout[], standalone: StandaloneLayout[]): Map<string, string> {
-  const lookup = new Map<string, string>();
+  const lookup: Map<string, string> = new Map();
   for (const pod of pods) {
     lookup.set(pod.node.id, pod.node.id);
     for (const member of pod.members) {
@@ -376,7 +376,7 @@ function buildEntityLookup(pods: PodLayout[], standalone: StandaloneLayout[]): M
 }
 
 function dedupeEdges(edges: LayoutEdge[]): LayoutEdge[] {
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const result: LayoutEdge[] = [];
   for (const edge of edges) {
     const key = `${edge.source}->${edge.target}`;
@@ -436,7 +436,7 @@ function resolveDagrePositions(
   rankdir: "TB" | "LR",
   options: { nodesep: number; ranksep: number },
 ): Map<string, { x: number; y: number }> {
-  const positions = new Map<string, { x: number; y: number }>();
+  const positions: Map<string, { x: number; y: number }> = new Map();
   let degenerate = false;
   for (const item of items) {
     const node = lookup(item.id);
@@ -465,7 +465,7 @@ function deterministicFallbackPositions(
   rankdir: "TB" | "LR",
   options: { nodesep: number; ranksep: number },
 ): Map<string, { x: number; y: number }> {
-  const positions = new Map<string, { x: number; y: number }>();
+  const positions: Map<string, { x: number; y: number }> = new Map();
   let cursor = 0;
   for (const item of items) {
     if (rankdir === "LR") {
@@ -505,7 +505,7 @@ function normalizeLayout(
     return { positions: new Map(), width: 0, height: 0 };
   }
 
-  const positions = new Map<string, { x: number; y: number }>();
+  const positions: Map<string, { x: number; y: number }> = new Map();
   for (const item of items) {
     const center = centers.get(item.id) ?? { x: 0, y: 0 };
     positions.set(item.id, {

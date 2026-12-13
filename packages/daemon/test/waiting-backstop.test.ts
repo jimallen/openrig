@@ -113,7 +113,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     const id = await handoff();
     queue.recordNudgeAttempt(id, "delivered-ack-pending");
     const row = queue.getById(mintQitemId(id));
-    const pickupNotesOf = vi.fn((item: ReturnType<typeof mintQitemId>): Array<string | null> => item === id ? ["created", "handoff", "wake-attempt: 1", "delivery-termination: done"] : []);
+    const pickupNotesOf = vi.fn((item: ReturnType<typeof mintQitemId>): (string | null)[] => item === id ? ["created", "handoff", "wake-attempt: 1", "delivery-termination: done"] : []);
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
       hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),

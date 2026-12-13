@@ -22,7 +22,7 @@ export function askInModalGuardScriptPath(adaptersDir: string = import.meta.dirn
 export const ASK_IN_MODAL_GUARD_TIMEOUT_SECONDS = 5;
 
 /** The guard's Stop group. The daemon's own node runs it by absolute path (a bare `node` would fail on a seat whose PATH has none). */
-export function askInModalGuardGroup(scriptPath: string = askInModalGuardScriptPath(), nodePath: string = process.execPath): { hooks: Array<{ type: "command"; command: string; timeout: number }> } {
+export function askInModalGuardGroup(scriptPath: string = askInModalGuardScriptPath(), nodePath: string = process.execPath): { hooks: { type: "command"; command: string; timeout: number }[] } {
   return { hooks: [{ type: "command", command: `${shellQuote(nodePath)} ${shellQuote(scriptPath)}`, timeout: ASK_IN_MODAL_GUARD_TIMEOUT_SECONDS }] };
 }
 
@@ -54,7 +54,7 @@ export function withAskInModalGuard(args: string[], scriptPath: string = askInMo
   const hooks = { ...((rawHooks ?? {}) as Record<string, unknown>) };
   const rawStop = hooks["Stop"];
   if (rawStop !== undefined && !Array.isArray(rawStop)) throw new Error("the --settings hooks.Stop of a Claude launch is not an array; not launching Claude without the ask-in-modal guard");
-  const existing = (rawStop ?? []) as Array<{ hooks?: Array<{ command?: string }> }>;
+  const existing = (rawStop ?? []) as { hooks?: { command?: string }[] }[];
   const already = existing.some((g) => !!g && typeof g === "object" && Array.isArray(g.hooks) && g.hooks.some((h) => !!h && h.command === group.hooks[0]!.command));
   hooks["Stop"] = already ? existing : [...existing, group];
   const json = JSON.stringify({ ...settings, hooks });

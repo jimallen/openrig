@@ -29,7 +29,7 @@ export class SqliteCompactionStageStore implements CompactionStageStore {
 
   loadAll(): PersistedCompactionSeat[] {
     if (!this.available) return [];
-    const rows = this.db.prepare("SELECT session_name, state FROM compaction_stages").all() as Array<{ session_name: SessionName; state: string }>;
+    const rows = this.db.prepare("SELECT session_name, state FROM compaction_stages").all() as { session_name: SessionName; state: string }[];
     return rows.flatMap((row) => {
       try {
         return [JSON.parse(row.state) as PersistedCompactionSeat];

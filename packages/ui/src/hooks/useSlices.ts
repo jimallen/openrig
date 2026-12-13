@@ -15,7 +15,7 @@ import type { UseMutationResult } from "@tanstack/react-query";
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
 export type SliceFilter = "all" | "active" | "done" | "blocked";
 
-export interface ProofReadiness { state: string; revision: string; configured?: boolean; historicalStatus?: string | null; slices?: Array<{ readiness: { configured: boolean } }> }
+export interface ProofReadiness { state: string; revision: string; configured?: boolean; historicalStatus?: string | null; slices?: { readiness: { configured: boolean } }[] }
 
 export interface SliceListEntry {
   readiness?: ProofReadiness;
@@ -177,7 +177,7 @@ export interface CurrentStepPayload {
   role: string;
   objective: string | null;
   allowedExits: string[];
-  allowedNextSteps: Array<{ stepId: string; role: string; reason: "next_hop" }>;
+  allowedNextSteps: { stepId: string; role: string; reason: "next_hop" }[];
   hopCount: number;
   instanceStatus: string;
 }
@@ -250,7 +250,7 @@ export interface DocsTreeEntry {
 export interface ProofPacketRendered {
   dirName: string;
   primaryMarkdown: { relPath: string; content: string } | null;
-  additionalMarkdown: Array<{ relPath: string; content: string }>;
+  additionalMarkdown: { relPath: string; content: string }[];
   screenshots: string[];
   videos: string[];
   traces: string[];
@@ -347,7 +347,7 @@ export function useSliceDetails(names: string[]): SliceDetailsMapResult {
   });
 
   return useMemo(() => {
-    const itemsByName = new Map<string, SliceDetail>();
+    const itemsByName: Map<string, SliceDetail> = new Map();
     const missingNames: string[] = [];
     uniqueNames.forEach((name, idx) => {
       const item = queries[idx]?.data;
@@ -458,7 +458,7 @@ export function useQueueItemMap(qitemIds: string[]): QueueItemMapResult {
   });
 
   return useMemo(() => {
-    const itemsById = new Map<string, QueueItemDetail>();
+    const itemsById: Map<string, QueueItemDetail> = new Map();
     const missingIds: string[] = [];
     uniqueIds.forEach((qitemId, idx) => {
       const item = queries[idx]?.data;

@@ -17,14 +17,14 @@ const HEADER = JSON.stringify({ type: "session", version: 3, id: "0197a2f0", tim
 
 function gatedRunner() {
   const posts: string[][] = [];
-  const releases: Array<() => void> = [];
+  const releases: (() => void)[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
   const io: RunnerIo = {
     sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
     sessionFileExists: () => true, now: () => new Date(BASE).toISOString(), readFirstLine: () => HEADER,
     postUsageFacts: async (payload) => {
-      posts.push((payload as { facts: Array<{ entryId: string }> }).facts.map((f) => f.entryId));
+      posts.push((payload as { facts: { entryId: string }[] }).facts.map((f) => f.entryId));
       inFlight += 1; maxInFlight = Math.max(maxInFlight, inFlight);
       await new Promise<void>((resolve) => releases.push(resolve));
       inFlight -= 1;

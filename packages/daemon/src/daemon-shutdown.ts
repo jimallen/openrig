@@ -11,7 +11,7 @@ export interface DaemonShutdownReceipt {
   completedAt: string;
   outcome: "clean" | "failed" | "timed-out";
   phase: string;
-  failures: Array<{ phase: string; error: string }>;
+  failures: { phase: string; error: string }[];
 }
 
 interface ServerShutdownHandle {
@@ -34,12 +34,12 @@ interface UpgradedSocket {
   once(event: "close", listener: () => void): unknown;
 }
 
-const activeResponses = new WeakMap<object, {
+const activeResponses: WeakMap<object, {
   responses: Set<{ response: StreamResponse; contentType?: string; label: RequestLabel }>;
   upgrades: Set<{ socket: UpgradedSocket; label: RequestLabel }>;
   endLateStream?: (response: StreamResponse) => void;
   endLateUpgrade?: (socket: UpgradedSocket) => void;
-}>();
+}> = new WeakMap();
 
 function pathOf(target: string): string {
   try { return new URL(target, "http://request.invalid").pathname; } catch { return "?"; }
@@ -58,8 +58,8 @@ export function trackHttpServerResponses(server: {
   prependListener(event: "upgrade", listener: (request: unknown, socket: UpgradedSocket) => void): unknown;
 }, observeRequest?: (request: unknown, response: unknown) => void): void {
   if (activeResponses.has(server)) return;
-  const responses = new Set<{ response: StreamResponse; contentType?: string; label: RequestLabel }>();
-  const upgrades = new Set<{ socket: UpgradedSocket; label: RequestLabel }>();
+  const responses: Set<{ response: StreamResponse; contentType?: string; label: RequestLabel }> = new Set();
+  const upgrades: Set<{ socket: UpgradedSocket; label: RequestLabel }> = new Set();
   const state: NonNullable<ReturnType<typeof activeResponses.get>> = { responses, upgrades };
   activeResponses.set(server, state);
   // An upgraded connection (the terminal WebSocket) is a stream like SSE: server.close() waits for its socket, so shutdown
@@ -153,7 +153,7 @@ export function closeHttpServer(server: ServerShutdownHandle, graceMs: number = 
  * ponytail: this bounds asynchronous shutdown only; a synchronous event-loop
  * wedge still needs identity-checked operator recovery, not another supervisor. */
 export function createDaemonShutdown(options: {
-  phases: Array<[string, () => unknown]>;
+  phases: [string, () => unknown][];
   markClean: () => void;
   receiptPath: string;
   timeoutMs?: number | undefined;

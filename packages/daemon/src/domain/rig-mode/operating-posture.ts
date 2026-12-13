@@ -40,7 +40,7 @@ export interface OperatingPosture {
   binding: { id: string; scope: OperatorContextScope; setAt: string; evidence: string } | null;
   reason: string;
   grantsAuthority: false;
-  members?: Array<{ qitemId: QitemId; posture: string; source: string; bindingId: string | null }>;
+  members?: { qitemId: QitemId; posture: string; source: string; bindingId: string | null }[];
 }
 
 const segment = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;

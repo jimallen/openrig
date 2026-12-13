@@ -137,7 +137,7 @@ describe("WhoamiService", () => {
     // A peer mid-start (session row registered, never marked running), a peer whose session exited, and a
     // peer whose binding still names an exited session all carry a session NAME. Handing that name to
     // `rig send` / `rig capture` as a ready example points the agent at a seat that cannot answer.
-    function seedPeer(logicalId: string, rigId: string, rows: Array<{ name: string; status: string }>, bindTmux?: string) {
+    function seedPeer(logicalId: string, rigId: string, rows: { name: string; status: string }[], bindTmux?: string) {
       const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       for (const row of rows) {
         const sess = sessionRegistry.registerSession(node.id, mintSessionName(row.name));
@@ -291,7 +291,7 @@ describe("WhoamiService", () => {
 
       it("stays reachable on verdicts that do not prove the session gone (verified, tmux_unavailable, mismatch)", () => {
         const { rig, self } = seedSelfWithRig();
-        const kinds: Array<[string, Partial<SeatIdentityVerdict>]> = [
+        const kinds: [string, Partial<SeatIdentityVerdict>][] = [
           ["ok", { verdict: "verified", reason: null, evidenceSource: null }],
           ["blip", { verdict: "tmux_unavailable", reason: "tmux_unavailable", evidenceSource: null }],
           ["squat", { verdict: "mismatch", reason: "process_identity_mismatch", evidenceSource: "pane_process" }],
@@ -332,7 +332,7 @@ describe("WhoamiService", () => {
 
       it("stays reachable on every pane-level verdict that leaves the session alive (pane_pid_gone, binding_pane_missing, pane_ambiguous)", () => {
         const { rig, self } = seedSelfWithRig();
-        const kinds: Array<[string, Partial<SeatIdentityVerdict>]> = [
+        const kinds: [string, Partial<SeatIdentityVerdict>][] = [
           ["pidgone", { verdict: "pane_missing", reason: "pane_pid_gone", evidenceSource: "pane_process" }],
           ["nobind", { verdict: "binding_absent", reason: "binding_pane_missing" }],
           ["ambig", { verdict: "mismatch", reason: "pane_ambiguous", evidenceSource: "pane_process" }],

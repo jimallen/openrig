@@ -15,7 +15,7 @@ it("INVARIANT (committed-before-heard & atomic rollback): startup degradation st
   });
   try {
     expect(captured).toBeTypeOf("function");
-    const heard: Array<{ type: string; inTransaction: boolean; streamCount: number }> = [];
+    const heard: { type: string; inTransaction: boolean; streamCount: number }[] = [];
     deps.eventBus.subscribe((event) => {
       const row = db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM stream_items WHERE body LIKE '%private-probe%'").get();
       heard.push({ type: event.type, inTransaction: db.inTransaction, streamCount: row?.n ?? 0 });

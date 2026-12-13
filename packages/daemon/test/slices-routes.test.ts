@@ -38,10 +38,10 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { objectOf, objectsOf, stringOf } from "./helpers/json-values.js";
 
-type SlicesVars = { Variables: { sliceIndexer: SliceIndexer; sliceDetailProjector: SliceDetailProjector } };
+interface SlicesVars { Variables: { sliceIndexer: SliceIndexer; sliceDetailProjector: SliceDetailProjector } }
 
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector }): Hono<SlicesVars> {
-  const app = new Hono<SlicesVars>();
+  const app: Hono<SlicesVars> = new Hono();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", opts.indexer);
     c.set("sliceDetailProjector", opts.projector);
@@ -118,7 +118,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     it("lists both mission and name pairs without collapsing either", async () => {
       twoMissions();
       const response = await app.request("/api/slices");
-      const body = await response.json() as { slices: Array<{ name: string; missionId: string | null }> };
+      const body = await response.json() as { slices: { name: string; missionId: string | null }[] };
       expect(body.slices.map(({ name, missionId }) => [missionId, name]).sort()).toEqual([["one", "shared"], ["two", "shared"]]);
     });
 
@@ -128,7 +128,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       fs.mkdirSync(path.join(dogfoodRoot, "shared-proof"));
       fs.mkdirSync(path.join(dogfoodRoot, "unique-proof"));
       const response = await app.request("/api/slices");
-      const body = await response.json() as { slices: Array<{ name: string; hasProofPacket: boolean; proofAmbiguity?: { reason: string; missions: string[] } }> };
+      const body = await response.json() as { slices: { name: string; hasProofPacket: boolean; proofAmbiguity?: { reason: string; missions: string[] } }[] };
       const duplicates = body.slices.filter((slice) => slice.name === "shared");
       expect(duplicates).toHaveLength(2);
       for (const slice of duplicates) expect(slice).toMatchObject({ hasProofPacket: false, proofAmbiguity: { reason: "proof_ambiguous_across_missions", missions: ["one", "two"] } });
@@ -214,7 +214,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       writeSlice(slicesRoot, "beta", { "README.md": "---\nstatus: shipped\n---\n# B" });
       const res = await app.request("/api/slices");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { slices: Array<{ name: string; status: string }>; totalCount: number; filter: string };
+      const body = (await res.json()) as { slices: { name: string; status: string }[]; totalCount: number; filter: string };
       expect(body.totalCount).toBe(2);
       expect(body.filter).toBe("all");
       expect(body.slices.map((s) => s.name).sort()).toEqual(["alpha", "beta"]);
@@ -225,7 +225,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       writeSlice(slicesRoot, "shipped-1", { "README.md": "---\nstatus: shipped\n---\n" });
       const res = await app.request("/api/slices?filter=active");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { slices: Array<{ name: string }> };
+      const body = (await res.json()) as { slices: { name: string }[] };
       expect(body.slices.map((s) => s.name)).toEqual(["active-1"]);
     });
 
@@ -233,7 +233,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       writeSlice(slicesRoot, "parked", { "README.md": "---\nstatus: parked-with-evidence\n---\n" });
       writeSlice(slicesRoot, "active", { "README.md": "---\nstatus: active\n---\n" });
       const res = await app.request("/api/slices?filter=blocked");
-      const body = (await res.json()) as { slices: Array<{ name: string }> };
+      const body = (await res.json()) as { slices: { name: string }[] };
       expect(body.slices.map((s) => s.name)).toEqual(["parked"]);
     });
 
@@ -292,7 +292,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
          VALUES (?, 'approve', 'q-mc-1', 'human@r', '2026-05-04T01:00:00.000Z', '{"state":"pending"}', '{"state":"closed"}', NULL, 'looks good')`
       ).run("01HXX0000000000000000ACTID");
       const res = await app.request("/api/slices/mc-action-test");
-      const body = (await res.json()) as { decisions: { rows: Array<{ verb: string; actor: string; reason: string }> } };
+      const body = (await res.json()) as { decisions: { rows: { verb: string; actor: string; reason: string }[] } };
       expect(body.decisions.rows).toHaveLength(1);
       expect(body.decisions.rows[0]!.verb).toBe("approve");
       expect(body.decisions.rows[0]!.actor).toBe("human@r");
@@ -324,7 +324,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       ins.run("01HXX0000000000000000OLDER", "annotate", "2026-05-04T01:00:00.000Z", "first");
       ins.run("01HXX0000000000000000NEWER", "approve", "2026-05-04T02:00:00.000Z", "second");
       const res = await app.request("/api/slices/mc-order-test");
-      const body = (await res.json()) as { decisions: { rows: Array<{ actionId: string; verb: string }> } };
+      const body = (await res.json()) as { decisions: { rows: { actionId: string; verb: string }[] } };
       expect(body.decisions.rows.map((r) => r.verb)).toEqual(["approve", "annotate"]);
       db.exec("DROP TABLE mission_control_actions");
       const bare = await app.request("/api/slices/mc-order-test");
@@ -339,7 +339,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       insertQitem(db, { qitemId: "q-1", body: "topo-test", sourceSession: "alpha@rig-a", destinationSession: "beta@rig-a" });
       insertQitem(db, { qitemId: "q-2", body: "topo-test", sourceSession: "alpha@rig-a", destinationSession: "gamma@rig-b" });
       const res = await app.request("/api/slices/topo-test");
-      const body = (await res.json()) as { topology: { affectedRigs: Array<{ rigName: string; sessionNames: string[] }>; totalSeats: number } };
+      const body = (await res.json()) as { topology: { affectedRigs: { rigName: string; sessionNames: string[] }[]; totalSeats: number } };
       expect(body.topology.totalSeats).toBe(3);
       const byRig = new Map(body.topology.affectedRigs.map((r) => [r.rigName, r.sessionNames]));
       expect(byRig.get("rig-a")?.sort()).toEqual(["alpha@rig-a", "beta@rig-a"]);
@@ -365,7 +365,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       const res = await app.request("/api/slices/proof-badge-slice");
       const body = (await res.json()) as {
         tests: {
-          proofPackets: Array<{ passFailBadge: string }>;
+          proofPackets: { passFailBadge: string }[];
           aggregate: { passCount: number; failCount: number };
         };
       };
@@ -522,14 +522,14 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       writeSlice(slicesRoot, "before-slice", { "README.md": "---\n---\n" });
       // Prime the cache via a list call
       const first = await app.request("/api/slices");
-      const firstList = (await first.json()) as { slices: Array<{ name: string }> };
+      const firstList = (await first.json()) as { slices: { name: string }[] };
       expect(firstList.slices.map((s) => s.name)).toEqual(["before-slice"]);
 
       // Add another slice on disk AFTER cache primed
       writeSlice(slicesRoot, "after-slice", { "README.md": "---\n---\n" });
       // Without refresh, the cached list should still be stale
       const stale = await app.request("/api/slices");
-      const staleList = (await stale.json()) as { slices: Array<{ name: string }> };
+      const staleList = (await stale.json()) as { slices: { name: string }[] };
       expect(staleList.slices.map((s) => s.name).sort()).toEqual(["before-slice"]);
 
       // Trigger refresh
@@ -540,7 +540,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
 
       // Now the list call picks up the new slice
       const fresh = await app.request("/api/slices");
-      const freshList = (await fresh.json()) as { slices: Array<{ name: string }> };
+      const freshList = (await fresh.json()) as { slices: { name: string }[] };
       expect(freshList.slices.map((s) => s.name).sort()).toEqual(["after-slice", "before-slice"]);
     });
 
@@ -556,16 +556,16 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     it("drops the listing cache before returning the list", async () => {
       writeSlice(slicesRoot, "before-slice", { "README.md": "---\n---\n" });
       const first = await app.request("/api/slices");
-      const firstList = (await first.json()) as { slices: Array<{ name: string }> };
+      const firstList = (await first.json()) as { slices: { name: string }[] };
       expect(firstList.slices.map((s) => s.name)).toEqual(["before-slice"]);
 
       writeSlice(slicesRoot, "after-slice", { "README.md": "---\n---\n" });
       const stale = await app.request("/api/slices");
-      const staleList = (await stale.json()) as { slices: Array<{ name: string }> };
+      const staleList = (await stale.json()) as { slices: { name: string }[] };
       expect(staleList.slices.map((s) => s.name)).toEqual(["before-slice"]);
 
       const fresh = await app.request("/api/slices?refresh=1");
-      const freshList = (await fresh.json()) as { slices: Array<{ name: string }> };
+      const freshList = (await fresh.json()) as { slices: { name: string }[] };
       expect(freshList.slices.map((s) => s.name).sort()).toEqual(["after-slice", "before-slice"]);
     });
   });
@@ -621,7 +621,7 @@ describe("qitem-render-driver #3 — GET /api/slices qitemCount does not leak mi
   it("RED: the zero-typed target's qitemCount is 0 in the /api/slices response, while the typed sibling keeps its own count", async () => {
     const res = await app.request("/api/slices?filter=all");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { slices: Array<{ name: string; qitemCount: number }> };
+    const body = (await res.json()) as { slices: { name: string; qitemCount: number }[] };
     const byName = new Map(body.slices.map((s) => [s.name, s.qitemCount]));
     expect(byName.get("02-placeholder"), "the number the sidebar badge renders for the placeholder slice").toBe(0);
     // Sibling semantics preserved: typed membership still counted, and the

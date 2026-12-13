@@ -237,10 +237,10 @@ export function mcpServerPlacementProblem(
  * hold under any spelling of the ancestors.
  */
 function deniedLocation(paths: string[], file: string, what: string, roots: { seatCwd?: string | null; specDir?: string | null; runningInstall?: string | null }, io: PathJudgeIo): string | null {
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   for (const p of paths) for (const id of ancestorIdentities(p, io)) ids.add(id);
   const chooses = what === "its command" ? "the program" : "what runs";
-  const named: Array<[string, string | null | undefined]> = [["the seat's working directory", roots.seatCwd], ["the rig spec's directory", roots.specDir]];
+  const named: [string, string | null | undefined][] = [["the seat's working directory", roots.seatCwd], ["the rig spec's directory", roots.specDir]];
   for (const [label, root] of named) {
     if (!root) continue;
     const id = identityOf(root, io);
@@ -572,7 +572,7 @@ export function codexConfigLayerFiles(input: { sharedCodexHome: string; seatCwd:
  *  parsed and only the keys of its `mcp_servers` table are kept; no value is returned, logged or stored. A
  *  file that exists but cannot be read or parsed is an error: a same-named server cannot be ruled out. */
 export function codexConfigServerNames(files: string[], io: PathJudgeIo): { ok: true; names: Map<string, string> } | { ok: false; error: string } {
-  const names = new Map<string, string>();
+  const names: Map<string, string> = new Map();
   for (const file of files) {
     if (!io.exists(file)) continue;
     let table: unknown;

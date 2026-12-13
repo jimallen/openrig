@@ -3,7 +3,7 @@ import type { NodeId } from "../../src/domain/node-id.js";
 import { storedTimeOf } from "../../src/domain/time-values.js";
 
 export class FakeContextUsageRecords implements ContextUsageRecords {
-  private readonly rows = new Map<NodeId, ContextUsageRecord>();
+  private readonly rows: Map<NodeId, ContextUsageRecord> = new Map();
   private usable = true;
   close(): void { this.usable = false; }
   dropTable(): void { this.usable = false; }

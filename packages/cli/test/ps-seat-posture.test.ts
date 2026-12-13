@@ -129,7 +129,7 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
 
   it("--json (compact) carries seatPosture whole for a busy or open-turn seat and leaves the key off every other row (token budget)", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; seatPosture?: unknown }>;
+    const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; seatPosture?: unknown }[];
     const of = (s: string) => nodes.find((n) => n.canonicalSessionName === s)!;
     expect(of("lab-open@pi-rig").seatPosture).toEqual(POSTURE.open);
     expect(of("lab-busy@pi-rig").seatPosture).toEqual(POSTURE.busy);
@@ -140,14 +140,14 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
 
   it("--full --json carries seatPosture on every row the daemon served it for", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--full", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; seatPosture?: unknown }>;
+    const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; seatPosture?: unknown }[];
     expect(nodes.find((n) => n.canonicalSessionName === "lab-idle@pi-rig")!.seatPosture).toEqual(POSTURE.idle);
     expect(nodes.find((n) => n.canonicalSessionName === "lab-open@pi-rig")!.seatPosture).toEqual(POSTURE.open);
   });
 
   it("--fields seatPosture selects it", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,seatPosture"]); });
-    const envelope = JSON.parse(lines.join("")) as { entries: Array<{ canonicalSessionName: string; seatPosture?: unknown }> };
+    const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; seatPosture?: unknown }[] };
     expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-open@pi-rig")!.seatPosture).toEqual(POSTURE.open);
   });
   it("shows a retired runtime as unsupported in compact and full node views", async () => {
@@ -158,10 +158,10 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
       const full = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--full"]); });
       expect(line(full, "lab-legacy@pi-rig")).toContain("unsupported");
       const json = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-      const nodes = JSON.parse(json.join("")) as Array<{ canonicalSessionName: string; runtime: string; runtimeSupport?: string }>;
+      const nodes = JSON.parse(json.join("")) as { canonicalSessionName: string; runtime: string; runtimeSupport?: string }[];
       expect(nodes.find((node) => node.canonicalSessionName === "lab-legacy@pi-rig")).toMatchObject({ runtime: "pda", runtimeSupport: "unsupported" });
       const selected = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,runtimeSupport"]); });
-      const envelope = JSON.parse(selected.join("")) as { entries: Array<{ canonicalSessionName: string; runtimeSupport?: string }> };
+      const envelope = JSON.parse(selected.join("")) as { entries: { canonicalSessionName: string; runtimeSupport?: string }[] };
       expect(envelope.entries.find((node) => node.canonicalSessionName === "lab-legacy@pi-rig")?.runtimeSupport).toBe("unsupported");
     } finally { NODES.pop(); }
   });

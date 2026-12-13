@@ -101,7 +101,7 @@ function isProcessExpression(expr: ts.Expression, processAliases: ReadonlySet<st
 /** workspaces-3q47: TypeScript AST scan for ambient process-env reads (replaces regex scan). */
 function countProcessEnvReads(source: string, fileName = "domain.ts"): number {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const processAliases = new Set<string>();
+  const processAliases: Set<string> = new Set();
   let count = 0;
 
   const collectAliases = (node: ts.Node): void => {

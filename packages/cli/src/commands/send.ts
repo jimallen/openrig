@@ -1561,10 +1561,10 @@ async function runFanOutSend(params: {
     return;
   }
 
-  let effects: Array<{ sessionName: string; effect: EffectCheck }> | undefined;
+  let effects: { sessionName: string; effect: EffectCheck }[] | undefined;
   if (opts.verify && isDaemonResponseOk(res)) {
     effects = [];
-    const okRecipients = ((res.data["results"] as Array<{ sessionName: string; ok: boolean; outcome?: string; promptInteraction?: unknown }> | undefined) ?? []).filter((r) => r.ok && r.outcome !== "retained" && r.sessionName);
+    const okRecipients = ((res.data["results"] as { sessionName: string; ok: boolean; outcome?: string; promptInteraction?: unknown }[] | undefined) ?? []).filter((r) => r.ok && r.outcome !== "retained" && r.sessionName);
     let stoppedAfterRefusal = false;
     for (const r of okRecipients) {
       const effect: EffectCheck = stoppedAfterRefusal
@@ -1580,7 +1580,7 @@ async function runFanOutSend(params: {
   if (opts.json) {
     // Round-2 F1: ONE verdict per recipient — a staged-unresolved recipient's
     // row is not a delivery claim in any encoding.
-    const rawResults = (res.data["results"] as Array<{ sessionName: string; ok: boolean; outcome?: string }> | undefined) ?? [];
+    const rawResults = (res.data["results"] as { sessionName: string; ok: boolean; outcome?: string }[] | undefined) ?? [];
     const encodedResults = rawResults.map((r) => {
       const effect = effectBySeat.get(r.sessionName);
       if (!effectUnresolved(effect)) return r;
@@ -1614,7 +1614,7 @@ async function runFanOutSend(params: {
   }
 
   const data = res.data;
-  const results = (data["results"] as Array<{ sessionName: string; ok: boolean; error?: string; outcome?: string; reason?: string }>) ?? [];
+  const results = (data["results"] as { sessionName: string; ok: boolean; error?: string; outcome?: string; reason?: string }[]) ?? [];
   // Round-2 F1 (desk-binding): ONE verdict line per recipient. A
   // staged-unresolved recipient gets its staged verdict INSTEAD of "sent" —
   // the false delivery claim is suppressed entirely, not qualified.

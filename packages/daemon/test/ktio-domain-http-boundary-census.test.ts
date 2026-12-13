@@ -185,7 +185,7 @@ describe("workspaces-ktio: AST census of all Hono route sub-apps under packages/
     const files = fs.readdirSync(ROUTES_DIR).filter((f) => f.endsWith(".ts")).sort();
     expect(files.length).toBeGreaterThanOrEqual(80);
 
-    const customSet = new Set<string>(CUSTOM_ON_ERROR_ROUTE_FILES);
+    const customSet: Set<string> = new Set(CUSTOM_ON_ERROR_ROUTE_FILES);
     const unexpectedBareNewHono: string[] = [];
     const missingCustomOnError: string[] = [];
     let createRouteAppCount = 0;
@@ -291,7 +291,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       });
     }
 
-    const bareChecks: Array<[string, Response | Promise<Response>]> = [
+    const bareChecks: [string, Response | Promise<Response>][] = [
       ["seatRoutes", mountSub("/api/seat", seatRoutes, { seatStatusService: { getStatus: () => { throw DG(); } } }).request("/api/seat/status/dev@r")],
       ["upRoutes", mountSub("/api/up", upRoutes, {
         seatInventory: { getRigInventory: () => { throw DG(); } },
@@ -398,7 +398,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const attentionSub = attentionRoutes();
     attentionSub.get("/__probe-ur", () => { throw UR("queue_items", "att-bad", ["tags"]); });
 
-    const bareChecks: Array<[string, Response | Promise<Response>, string]> = [
+    const bareChecks: [string, Response | Promise<Response>, string][] = [
       ["rigModeRoutes", mountSub("/api/rig-mode", rigModeRoutes(), {
         rigModeStore: { listBindings: () => { throw UR("rig_mode_bindings", "rm-bad", ["constraints_json"]); } },
       }).request("/api/rig-mode/bindings"), expectedUrBody("rig_mode_bindings", "rm-bad", ["constraints_json"])],

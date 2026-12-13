@@ -66,7 +66,7 @@ export interface InstancePrivacyResult {
   /** "refused" when the root is the user's home or an ancestor of it, "missing" when it is not a directory. */
   status: "secured" | "refused" | "missing";
   tightened: number;
-  failures: Array<{ path: string; error: string }>;
+  failures: { path: string; error: string }[];
 }
 
 /** Group and other bits. */

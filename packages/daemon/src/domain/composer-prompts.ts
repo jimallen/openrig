@@ -91,7 +91,7 @@ export function stripComposerPromptGlyph(line: string, promptClass: string = COM
  * unrelated first line that precedes them.
  */
 export function composerGlyphKindsInBlock(lines: string[], inputIndex: number): Set<string> {
-  const kinds = new Set<string>();
+  const kinds: Set<string> = new Set();
   for (let i = inputIndex; i >= 0; i--) {
     const first = lines[i]!.trimStart()[0];
     if (first !== undefined && (COMPOSER_PROMPT_CHARS as readonly string[]).includes(first)) kinds.add(first);

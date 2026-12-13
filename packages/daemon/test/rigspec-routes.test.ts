@@ -23,7 +23,7 @@ import type { RigId } from "../src/domain/rig-id.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-type RigSpecJson = {
+interface RigSpecJson {
   rigId: RigId;
   name: string;
   specName: string;
@@ -34,7 +34,7 @@ type RigSpecJson = {
   code: string;
   error: string;
   message: string;
-};
+}
 
 const VALID_YAML = `
 schema_version: 1

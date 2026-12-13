@@ -65,11 +65,11 @@ export class HcStreamSession {
   readonly sessionName: SessionName;
   private readonly host: BrokerStreamHost;
   private readonly onEmpty: ((sessionName: SessionName) => void) | undefined;
-  private readonly seats = new Map<TerminalSubscriber, Seat>();
+  private readonly seats: Map<TerminalSubscriber, Seat> = new Map();
   // Subscribers whose view is still opening, not yet in `seats` (workspaces-8cq1, the rule 6pvj gave the tmux broker). A detach
   // of one withdraws it here; when its open resumes it is never added, its view is closed, and the session ends if nobody else
   // is live or still attaching. Before, a detach mid-open did nothing and the attach then added the gone subscriber's view.
-  private readonly attaching = new Map<TerminalSubscriber, Seat>();
+  private readonly attaching: Map<TerminalSubscriber, Seat> = new Map();
   private inputQueue: Promise<void> = Promise.resolve();
   private torndown = false;
   /** The honest reason a subscriber that resumes after teardown is closed with. */

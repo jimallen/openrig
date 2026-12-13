@@ -33,8 +33,8 @@ export class HcAdapter extends TmuxAdapter {
   /** What the seats' terminals were made with, shared by the host that makes them and the lifecycle that respawns them (OF-200); it outlives a rewire. */
   private readonly launches = new SeatLaunchRecords();
   /** 0: a new shell has not had a launch sent; 1: its first launch, or a direct respawn, has no predecessor scrollback. */
-  private readonly freshTerminalLaunch = new Map<string, 0 | 1>();
-  private readonly preLaunchModes = new Map<string, TerminalModes | null>();
+  private readonly freshTerminalLaunch: Map<string, 0 | 1> = new Map();
+  private readonly preLaunchModes: Map<string, TerminalModes | null> = new Map();
   private wired?: { guard: SeatDeliveryGuard | undefined; host: HcHost; input: HcInput; lifecycle: HcLifecycle; viewer: HcViewer };
 
   /** OF-281: puts a relaunched seat's Herdr space and tab names back. Absent without an app port. */

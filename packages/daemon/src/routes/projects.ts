@@ -198,7 +198,7 @@ export function projectsRoutes(): Hono {
 
   // POST /project — project a stream item (idempotent on stream_item_id).
   app.post("/project", async (c) => {
-    type ProjectBody = {
+    interface ProjectBody {
       streamItemId?: string;
       classifierSession?: string;
       leaseId?: string;
@@ -217,7 +217,7 @@ export function projectsRoutes(): Hono {
       classifierVersion?: string;
       taxonomyVersion?: string;
       candidateSetVersion?: string;
-    };
+    }
     const body = await c.req.json<ProjectBody>().catch((): ProjectBody => ({}));
     if (!body.streamItemId) return c.json({ error: "streamItemId is required" }, 400);
     const actor = sender(c, body.classifierSession);

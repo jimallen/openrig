@@ -122,7 +122,7 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
 // the input row at 200x40, resized to 31x20. The input row (2 + 120 = 122 columns) reflows to 5 rows (14 characters, then 15 per row), not
 // ceil(122 / 31) = 4, so counting 4 left one rule row on the screen (row 9). Clean at 32 columns and with ASCII input at base too: the odd
 // width is what makes a wide character straddle the edge.
-function typedLineAcrossResizes(title: string, typed: string, mark: string, first: readonly [number, number], then: ReadonlyArray<readonly [number, number]>) {
+function typedLineAcrossResizes(title: string, typed: string, mark: string, first: readonly [number, number], then: readonly (readonly [number, number])[]) {
 describe.skipIf(!findHc())(title, () => {
   let scratch: HcScratch;
   let attachment: HcAttachment;

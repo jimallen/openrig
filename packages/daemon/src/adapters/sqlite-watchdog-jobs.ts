@@ -134,9 +134,9 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
       .get(jobId) as { c: string | null } | undefined)?.c ?? null;
   }
 
-  activePeriodicReminders(): Array<{ jobId: string; specYaml: string }> {
+  activePeriodicReminders(): { jobId: string; specYaml: string }[] {
     const rows = this.db.prepare("SELECT job_id, spec_yaml FROM watchdog_jobs WHERE state = 'active' AND policy = 'periodic-reminder'")
-      .all() as Array<{ job_id: string; spec_yaml: string }>;
+      .all() as { job_id: string; spec_yaml: string }[];
     return rows.map((row) => ({ jobId: row.job_id, specYaml: row.spec_yaml }));
   }
 

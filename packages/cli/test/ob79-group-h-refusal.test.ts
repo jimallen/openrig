@@ -5,15 +5,15 @@ import { describe, expect, it } from "vitest";
 import { addHumanFragment } from "@openrig/daemon/gateway-human-registry";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type GroupHRow = {
+interface Answer { status: number; body: unknown }
+interface GroupHRow {
   name: string;
   args: (home: string) => string[];
   target: string;
   prereqs?: Record<string, Answer>;
   forbidAfterTarget?: string;
   expectPartial?: (doc: Record<string, unknown>) => void;
-};
+}
 
 const GUIDED_STATUSES = [200, 201, 307, 403, 503] as const;
 
@@ -243,14 +243,14 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
       const daemon = await guidedRefusalDaemon({ responses: () => responses });
       try {
         await seedWaveHFixtures(daemon.home);
-        const okControls: Array<{
+        const okControls: {
           name: string;
           args: string[];
           prereqs?: Record<string, Answer>;
           target: string;
           body: unknown;
           assertOk: (parsed: unknown) => void;
-        }> = [
+        }[] = [
           {
             name: "env status ok",
             args: ["env", "status", "rig-1"],
@@ -302,7 +302,7 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
           expect(result.stderr, control.name).not.toContain("what to do:");
         }
 
-        const humanControls: Array<{ name: string; args: string[]; target: string }> = [
+        const humanControls: { name: string; args: string[]; target: string }[] = [
           { name: "env status human", args: ["env", "status", "rig-1"], target: "GET /api/rigs/summary" },
           { name: "gateway human list human", args: ["gateway", "human", "list"], target: "GET /api/gateway/human/mike/readiness" },
           { name: "health --seat human", args: ["health", "--seat", "node-1"], target: "GET /api/health?scope_type=seat&scope_id=node-1&limit=100" },

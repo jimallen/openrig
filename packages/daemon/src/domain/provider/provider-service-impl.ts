@@ -40,7 +40,7 @@ export interface ProviderServiceImplDeps {
   /** The host, for the home a seat's accounts are read under when the environment names none. */
   host: Pick<HostEnvironment, "homeDir">;
   /** The rig universe (rigRepo.listRigs()) — each rig's node-inventory contributes seats. */
-  listRigs: () => Array<{ id: RigId }>;
+  listRigs: () => { id: RigId }[];
   /** Slice-04 C3: the Claude statusline provider_usage signal source (undefined → signals []). */
   collectClaudeSignals?: () => ProviderSignal[];
   /** Slice-04 C4: the shipped structured activity detector. Undefined keeps the reactive lane empty. */
@@ -61,7 +61,7 @@ export interface ProviderServiceImplDeps {
 export class ProviderServiceImpl implements ProviderService {
   private readonly deps: ProviderServiceImplDeps;
   /** The last explicit refresh's login per seat-owned Claude home, in memory (a read never starts a native probe). */
-  private readonly claudeHomeLogins = new Map<string, ClaudeHomeLogin>();
+  private readonly claudeHomeLogins: Map<string, ClaudeHomeLogin> = new Map();
 
   constructor(deps: ProviderServiceImplDeps) {
     this.deps = deps;

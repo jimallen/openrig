@@ -22,7 +22,7 @@ export interface CachedCapture<T> {
 export class PreviewRateLimiter<T> {
   private readonly windowMs: number;
   private readonly now: () => number;
-  private readonly cache = new Map<string, CachedCapture<T>>();
+  private readonly cache: Map<string, CachedCapture<T>> = new Map();
 
   constructor(
     windowMs: number,

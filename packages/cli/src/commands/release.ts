@@ -61,8 +61,8 @@ Notes:
         return;
       }
 
-      const released = Array.isArray(res.data["released"]) ? res.data["released"] as Array<Record<string, unknown>> : [];
-      const failed = Array.isArray(res.data["failed"]) ? res.data["failed"] as Array<Record<string, unknown>> : [];
+      const released = Array.isArray(res.data["released"]) ? res.data["released"] as Record<string, unknown>[] : [];
+      const failed = Array.isArray(res.data["failed"]) ? res.data["failed"] as Record<string, unknown>[] : [];
       const status = res.data["status"];
 
       if (status === "partial") {

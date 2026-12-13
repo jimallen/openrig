@@ -48,7 +48,7 @@ export class MissionControlNotificationDispatcher {
   private readonly now: () => Date;
   private unsubscribe: (() => void) | null = null;
   /** Per-(qitem_id, mechanism) drop set for once-per-qitem dedup. */
-  private readonly dispatchedKeys = new Set<string>();
+  private readonly dispatchedKeys: Set<string> = new Set();
 
   constructor(deps: NotificationDispatcherDeps) {
     this.queueItems = deps.queueItems;

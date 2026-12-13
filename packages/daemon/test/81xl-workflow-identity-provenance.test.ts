@@ -37,7 +37,7 @@ import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const fn of cleanups.splice(0)) fn();
 });
@@ -148,14 +148,14 @@ function setupWorld(options?: { migrations?: typeof ALL_MIGRATIONS; now?: () => 
     answer: { kind: "absent" },
   };
 
-  const app = new Hono<{
+  const app: Hono<{
     Variables: {
       workflowRuntime: typeof runtime;
       eventBus: typeof bus;
       seatCredentialEnforce: ReadonlySet<SeatActingRoute>;
       seatCredentialAnswer: SeatCredentialAnswer;
     };
-  }>();
+  }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("workflowRuntime", runtime);
     c.set("eventBus", bus);
@@ -181,7 +181,7 @@ function setupWorld(options?: { migrations?: typeof ALL_MIGRATIONS; now?: () => 
   const transitionsFor = (qitemId: string) =>
     db
       .prepare(`SELECT state, actor_session, identity_provenance, transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id ASC`)
-      .all(qitemId) as Array<{ state: string; actor_session: string; identity_provenance: string | null; transition_note: string | null }>;
+      .all(qitemId) as { state: string; actor_session: string; identity_provenance: string | null; transition_note: string | null }[];
 
   const trailsFor = (instanceId: string) => new WorkflowStepTrailLog(new SqliteWorkflowStepTrails(db)).listForInstanceInAppendOrder(instanceId);
 
@@ -674,7 +674,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
     expect(abortRes.status).toBe(200);
     const traceRes = await w.app.request(`/api/workflow/${relBody.instance.instanceId}/trace`);
     expect(traceRes.status).toBe(200);
-    const traceJson = (await traceRes.json()) as { instance: Record<string, unknown>; trail: Array<Record<string, unknown>> };
+    const traceJson = (await traceRes.json()) as { instance: Record<string, unknown>; trail: Record<string, unknown>[] };
     expect(traceJson.instance["createdByProvenance"]).toBe("relay:v1");
     expect(traceJson.trail).toHaveLength(1);
     expect(traceJson.trail[0]?.["identityProvenance"]).toBe("origin-unknown:v1");

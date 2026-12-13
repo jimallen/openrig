@@ -67,7 +67,7 @@ describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
   });
 
   it("the alignment validator is the CLI/daemon TWIN — both agree verdict-for-verdict on self-id shapes", () => {
-    const SELF_ID_SHAPES: Array<{ id: string; ok: boolean }> = [
+    const SELF_ID_SHAPES: { id: string; ok: boolean }[] = [
       { id: "mars-01", ok: true },
       { id: "vm-a.local", ok: true },
       { id: "host-ab12cd34", ok: true },

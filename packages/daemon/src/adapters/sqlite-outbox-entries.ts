@@ -120,7 +120,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   private hasColumn(name: string): boolean {
-    return (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === name);
+    return (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((col) => col.name === name);
   }
 
   atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
@@ -138,7 +138,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const claim = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'sending'${details}${clearLabel}
       WHERE outbox_id = ? AND ${allowed}${native}${pump}`);
     const rejected = new Error("delivery custody unavailable");
-    const previous: Array<DeliveryCustody["previous"][number]> = [];
+    const previous: DeliveryCustody["previous"][number][] = [];
     try {
       this.db.transaction(() => {
         for (const id of ids) {
@@ -181,7 +181,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return `CASE WHEN message_pump_owned = 1 THEN NULL ELSE ? END`;
   }
 
-  private labelSet(label: OutboxOutcomeLabel | undefined, guardPumpRetry = false): { sql: string; values: Array<string | null> } {
+  private labelSet(label: OutboxOutcomeLabel | undefined, guardPumpRetry = false): { sql: string; values: (string | null)[] } {
     if (!label || !this.hasOutcomeLabelColumns) return { sql: "", values: [] };
     const path = this.deliveryPathSql(guardPumpRetry);
     return { sql: `, delivery_path = ${path}, ack_evidence = ?, ack_detail = ?`, values: [label.path, label.evidence, label.detail ?? null] };
@@ -211,7 +211,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     if (input.farRequestedSeat && !this.columnFlags().farBinding) throw new Error("Cannot persist the far request on this database");
     const targetColumns = (this.hasTargetNodeColumns ? ", target_node_id, target_node_recorded" : "") + (this.columnFlags().farBinding ? ", far_binding_mode, far_requested_seat" : "");
     const targetPlaceholders = (this.hasTargetNodeColumns ? ", ?, ?" : "") + (this.columnFlags().farBinding ? ", ?, ?" : "");
-    const targetValues: Array<string | number | null> = this.hasTargetNodeColumns
+    const targetValues: (string | number | null)[] = this.hasTargetNodeColumns
       ? [target.kind === "node" ? target.nodeId : null, target.kind === "unrecorded" ? 0 : 1]
       : [];
     if (input.farBindingMode && !this.columnFlags().farBinding) throw new Error("Cannot record the far_unbound compatibility mode on this database");
@@ -328,7 +328,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     // (reading it as absent admitted new held messages past a quota it may already fill) and a refusal names it.
     const unassigned = this.db.prepare(`SELECT outbox_id, length(CAST(body AS BLOB)) AS bytes FROM outbox_entries
       WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL}) IS NULL ORDER BY ts_dispatched,outbox_id`)
-      .all() as Array<{ outbox_id: string; bytes: number }>;
+      .all() as { outbox_id: string; bytes: number }[];
     const unassignedBytes = unassigned.reduce((sum, row) => sum + row.bytes, 0);
     const size = Buffer.byteLength(body, "utf8");
     if (!heldMessageQuotaAllows({ assignedCount: usage.count, assignedBytes: usage.bytes,
@@ -393,7 +393,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL})=? ORDER BY ts_dispatched,outbox_id LIMIT ? OFFSET ?`)
       .all(nodeId, limit, offset) as OutboxEntryRow[];
     const unreadableHeld = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
-      WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL}) IS NULL ORDER BY ts_dispatched,outbox_id`).all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+      WHERE delivery_state='retained' AND (${HELD_BINDING_NODE_SQL}) IS NULL ORDER BY ts_dispatched,outbox_id`).all() as { outbox_id: string }[]).map((r) => r.outbox_id);
     return { items: rows.map(r => this.rowToEntry(r, "mark")), total, limit, offset, truncated: offset + rows.length < total, unreadableHeld };
   }
 
@@ -447,7 +447,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     })();
   }
 
-  releaseNativeClaims(claims: ReadonlyArray<{ id: string; created: boolean }>): void {
+  releaseNativeClaims(claims: readonly { id: string; created: boolean }[]): void {
     this.db.transaction(() => { for (const claim of claims) this.releaseNativeClaim(claim.id, claim.created); })();
   }
 
@@ -576,20 +576,20 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   private isPumpOwned(outboxId: string): boolean {
-    this.pumpOwnedColumn ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "message_pump_owned");
+    this.pumpOwnedColumn ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "message_pump_owned");
     return this.pumpOwnedColumn && this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND message_pump_owned = 1").get(outboxId) !== undefined;
   }
   private pumpOwnedColumn: boolean | undefined;
 
   private hasMessageStateColumn(): boolean {
-    this.messageStateColumn ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "message_state");
+    this.messageStateColumn ??= (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "message_state");
     return this.messageStateColumn;
   }
   private messageStateColumn: boolean | undefined;
 
   private hasNativeColumns(): boolean {
     if (this.nativeColumns === undefined) {
-      this.nativeColumns = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "native_nonce");
+      this.nativeColumns = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "native_nonce");
     }
     return this.nativeColumns;
   }
@@ -800,7 +800,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           `SELECT * FROM outbox_entries WHERE sender_session = ? ORDER BY ts_dispatched DESC, rowid DESC LIMIT ?`
         )
         .all(senderSession, limit) as OutboxEntryRow[];
-      const heads = new Map<string, OpenHeadSnapshot | null>();
+      const heads: Map<string, OpenHeadSnapshot | null> = new Map();
       if (this.hasMessagePauseColumns) {
         for (const r of rows) {
           if (isRowOpenForPump(r) && parseMessagePauseReason(r.message_pause_reason) === null && !heads.has(r.destination_session)) {
@@ -879,13 +879,13 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     if (!this.hasTargetNodeColumns) throw new Error("Cannot establish replacement wake identity without target node columns");
     return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE audit_pointer = ? AND target_node_id = ? AND target_node_recorded = 1 AND outbox_id <> ?
       AND substr(outbox_id, 1, ?) = ? AND retired_at IS NULL AND delivery_state IN ('pending', 'sending', 'retained')`)
-      .all(qitemId, nodeId, excluding, WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX) as Array<{ id: string }>).map((row) => row.id);
+      .all(qitemId, nodeId, excluding, WAKE_INTENT_PREFIX.length, WAKE_INTENT_PREFIX) as { id: string }[]).map((row) => row.id);
   }
 
   pumpedNudgesFor(qitemId: string): PumpedNudge[] {
     const rows = this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
       FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`)
-      .all(qitemId) as Array<Omit<PumpedNudge, "at"> & { at: string }>;
+      .all(qitemId) as (Omit<PumpedNudge, "at"> & { at: string })[];
     return rows.map((row) => ({ ...row, at: storedTimeOf(row.at) }));
   }
 
@@ -898,18 +898,18 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const carrying = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
           WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
           AND json_valid(outbox_entries.tags) AND EXISTS (SELECT 1 FROM json_each(outbox_entries.tags) WHERE value = ?)
-          ORDER BY outbox_id`).all(destinationSession, idPrefix.length, idPrefix, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+          ORDER BY outbox_id`).all(destinationSession, idPrefix.length, idPrefix, correlation) as { outbox_id: string }[]).map((r) => r.outbox_id);
     const unreadableTags = (this.db.prepare(`SELECT outbox_id FROM outbox_entries
           WHERE delivery_state = 'pending' AND destination_session = ? AND substr(outbox_id, 1, ?) = ?${notPumped}
           AND tags IS NOT NULL AND NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0 ORDER BY outbox_id`)
-      .all(destinationSession, idPrefix.length, idPrefix, correlation) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+      .all(destinationSession, idPrefix.length, idPrefix, correlation) as { outbox_id: string }[]).map((r) => r.outbox_id);
     return { carrying, unreadableTags };
   }
 
-  abandonedWakeClaims(idPrefix: string): Array<{ id: string; seat: string }> {
+  abandonedWakeClaims(idPrefix: string): { id: string; seat: string }[] {
     return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat FROM outbox_entries
       WHERE delivery_state = 'sending' AND message_state IS NULL AND delivery_path IS NOT 'native' AND substr(outbox_id, 1, ?) = ?`)
-      .all(idPrefix.length, idPrefix) as Array<{ id: string; seat: string }>;
+      .all(idPrefix.length, idPrefix) as { id: string; seat: string }[];
   }
 
   bindGuardIfUnbound(outboxId: string, binding: object): void {
@@ -938,7 +938,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         sum(CASE WHEN tags IS NOT NULL AND NOT json_valid(tags) THEN 1 ELSE 0 END) AS damaged
       FROM outbox_entries WHERE retired_at IS NULL AND message_state IS NULL
         AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tags) THEN tags ELSE '[]' END) WHERE value = ?)
-      GROUP BY prov, state, band`).all(lookbackFrom, staleBefore, OUTBOX_ORIGIN_MANUAL_RECORD_TAG) as Array<{
+      GROUP BY prov, state, band`).all(lookbackFrom, staleBefore, OUTBOX_ORIGIN_MANUAL_RECORD_TAG) as {
         prov: string;
         state: string;
         band: string;
@@ -948,7 +948,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         first_seen: string;
         last_seen: string;
         damaged: number;
-      }>;
+      }[];
     return rows.map((row) => ({
       prov: row.prov,
       state: row.state,
@@ -963,7 +963,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   unreadableTagRows(): string[] {
-    return (this.db.prepare("SELECT outbox_id FROM outbox_entries WHERE retired_at IS NULL AND tags IS NOT NULL AND NOT json_valid(tags) ORDER BY rowid").all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+    return (this.db.prepare("SELECT outbox_id FROM outbox_entries WHERE retired_at IS NULL AND tags IS NOT NULL AND NOT json_valid(tags) ORDER BY rowid").all() as { outbox_id: string }[]).map((r) => r.outbox_id);
   }
 
   /** OF-117: "refuse" (default; every read a delivery or guard decision rests on) throws UnreadableRowError for a damaged
@@ -1144,7 +1144,7 @@ type SupersessionRow = Record<string, string | number> & Partial<Record<
 export class MessageStore implements SeatMessages {
   private readonly db: Database.Database;
   /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
-  private readonly firstWrites = new Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }>();
+  private readonly firstWrites: Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }> = new Map();
   private readonly outbox: OutboxHandler;
   private gateFamilyColumnPresent = false;
   constructor(db: Database.Database) {
@@ -1196,7 +1196,7 @@ export class MessageStore implements SeatMessages {
     const scope = { id, sender, seat, key };
     const evidenceColumns = RECORDED_DEPARTURES.map((marker, i) => `(${DEPARTURE_EVIDENCE[marker]}) AS e${i}`).join(", ");
     const rows: SupersessionRow[] = this.db.prepare(`SELECT outbox_id, message_state, message_pause_reason IS NOT NULL AS paused, attempts, ${evidenceColumns}
-      FROM outbox_entries WHERE ${IN_KEY_SCOPE} AND ${OPEN} ORDER BY rowid`).all(scope) as Array<Record<string, string | number>>;
+      FROM outbox_entries WHERE ${IN_KEY_SCOPE} AND ${OPEN} ORDER BY rowid`).all(scope) as Record<string, string | number>[];
     const candidates: SupersessionCandidate[] = rows.map((row) => ({
       id: messageId(String(row.outbox_id)),
       state: row.message_state === "attempting" ? "attempting" : "accepted",
@@ -1217,7 +1217,7 @@ export class MessageStore implements SeatMessages {
 
   /** Every seat with an open message, each once. */
   seatsWithOpenMessages(): string[] {
-    return (this.db.prepare(`SELECT DISTINCT destination_session AS seat FROM outbox_entries WHERE ${OPEN}`).all() as Array<{ seat: string }>).map((r) => r.seat);
+    return (this.db.prepare(`SELECT DISTINCT destination_session AS seat FROM outbox_entries WHERE ${OPEN}`).all() as { seat: string }[]).map((r) => r.seat);
   }
 
   /** The seat's next open message: the only one the pump may attempt (invariant 5). */
@@ -1291,7 +1291,7 @@ export class MessageStore implements SeatMessages {
   /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
   openRedeliveries(seat: string): MessageId[] {
     return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND message_redelivery_of IS NOT NULL AND ${OPEN} ORDER BY rowid`)
-      .all(seat) as Array<{ id: string }>).map((row) => messageId(row.id));
+      .all(seat) as { id: string }[]).map((row) => messageId(row.id));
   }
 
   senderOf(id: MessageId): string | null {
@@ -1431,7 +1431,7 @@ export class MessageStore implements SeatMessages {
 
   private hasGateFamilyColumn(): boolean {
     if (!this.gateFamilyColumnPresent) {
-      const columns = this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>;
+      const columns = this.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[];
       this.gateFamilyColumnPresent = columns.some((column) => column.name === "message_gate_family");
     }
     return this.gateFamilyColumnPresent;
@@ -1528,7 +1528,7 @@ export class MessageStore implements SeatMessages {
   handOverFromRetiringOccupant(seat: string, sinceIso: Instant, retiringTag: string, target: TargetNode): RetiringOccupantHandOver {
     return this.db.transaction(() => {
       const taken = this.takenSince(seat, sinceIso);
-      const carried: Array<RetiringOccupantHandOver["carried"][number]> = [];
+      const carried: RetiringOccupantHandOver["carried"][number][] = [];
       for (const row of taken) {
         const id = carryIdOf(row.id, retiringTag);
         if (this.outbox.getById(id)) continue;
@@ -1541,7 +1541,7 @@ export class MessageStore implements SeatMessages {
         carried.push({ id, original: messageId(row.id), gateRecordedAt: storedTimeOf(row.gateAt) });
       }
       const attempted = (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND native_nonce IS NOT NULL
-          AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`).all(seat) as Array<{ id: string }>).map((r) => messageId(r.id));
+          AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`).all(seat) as { id: string }[]).map((r) => messageId(r.id));
       const reissue = this.db.prepare(`UPDATE outbox_entries SET native_nonce = ?, message_socket_written_ms = NULL, next_attempt_at = NULL, message_pause_reason = NULL,
           message_parts_done = CASE WHEN message_parts IS NULL THEN message_parts_done ELSE 0 END WHERE outbox_id = ? AND ${OPEN}`);
       for (const id of attempted) reissue.run(randomBytes(16).toString("hex"), id);
@@ -1555,12 +1555,12 @@ export class MessageStore implements SeatMessages {
   }
 
   /** The one rule for what a hand-over carries: content and nudges the seat's occupant took (its gate recorded them) from `sinceIso` on. */
-  private takenSince(seat: string, sinceIso: Instant): Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }> {
+  private takenSince(seat: string, sinceIso: Instant): { id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }[] {
     const sinceMs = Date.parse(sinceIso);
     if (!Number.isFinite(sinceMs)) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
     return (this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class, audit_pointer AS auditPointer FROM outbox_entries
         WHERE destination_session = ? AND message_state = 'received' AND gate_recorded_at IS NOT NULL AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
-      .all(seat) as Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }>)
+      .all(seat) as { id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }[])
       .filter((row) => Date.parse(row.gateAt) >= sinceMs);
   }
 
@@ -1569,16 +1569,16 @@ export class MessageStore implements SeatMessages {
     const sinceMs = Date.parse(sinceIso);
     return (this.db.prepare(`SELECT outbox_id AS id, coalesce(gate_recorded_at, delivered_at) AS at FROM outbox_entries
         WHERE destination_session = ? AND delivery_state = 'delivered' AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
-      .all(seat) as Array<{ id: string; at: string | null }>)
+      .all(seat) as { id: string; at: string | null }[])
       .filter((row) => row.at !== null && Date.parse(row.at) >= sinceMs).map((row) => messageId(row.id));
   }
 
   /** Held rows still the guard's, oldest first. A binding that is not JSON reads as null: the seat is on the row. A command is not a
    *  message, so it stays with its owner. */
-  listHeld(): Array<{ id: MessageId; seat: string; binding: HeldBinding | null }> {
+  listHeld(): { id: MessageId; seat: string; binding: HeldBinding | null }[] {
     const rows = this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, CASE WHEN json_valid(guard_binding) THEN guard_binding END AS binding FROM outbox_entries
       WHERE delivery_state = 'retained' AND message_hold_released_at IS NULL AND class IS NOT 'command' ORDER BY rowid`)
-      .all() as Array<{ id: string; seat: string; binding: string | null }>;
+      .all() as { id: string; seat: string; binding: string | null }[];
     return rows.map((r) => ({ id: messageId(r.id), seat: r.seat, binding: r.binding === null ? null : JSON.parse(r.binding) as HeldBinding }));
   }
 
@@ -1614,7 +1614,7 @@ export class MessageStore implements SeatMessages {
         min(rowid) OVER (PARTITION BY destination_session) AS first_row,
         row_number() OVER (PARTITION BY destination_session ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, outbox_id ASC) AS rn
       FROM outbox_entries WHERE ${OPEN}
-    ) WHERE rn = 1 ORDER BY first_row`).all() as Array<{ seat: string; open: number; oldest: string; far_unbound_count: number }>;
+    ) WHERE rn = 1 ORDER BY first_row`).all() as { seat: string; open: number; oldest: string; far_unbound_count: number }[];
     return rows.map((r) => {
       const head = this.headOf(r.seat)!;
       // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine
@@ -1627,13 +1627,13 @@ export class MessageStore implements SeatMessages {
 
   sendersWaiting(seat: string): string[] {
     const rows = this.db.prepare(`SELECT sender_session AS sender FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND sender_session IS NOT NULL
-      GROUP BY sender_session ORDER BY min(rowid)`).all(seat) as Array<{ sender: string }>;
+      GROUP BY sender_session ORDER BY min(rowid)`).all(seat) as { sender: string }[];
     return rows.map((row) => row.sender);
   }
 
   openMessageIds(seat: string): MessageId[] {
     const rows = this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN}
-      ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, rowid ASC`).all(seat) as Array<{ id: string }>;
+      ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, rowid ASC`).all(seat) as { id: string }[];
     return rows.map((row) => messageId(row.id));
   }
 
@@ -1650,10 +1650,10 @@ export class MessageStore implements SeatMessages {
   }
 
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
-  unreturnedSince(sinceIso: Instant): Array<{ id: string; seat: string; reason: string | null }> {
+  unreturnedSince(sinceIso: Instant): { id: string; seat: string; reason: string | null }[] {
     return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, message_closed_reason AS reason FROM outbox_entries
       WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced', 'far_unbound') AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
-      .all(sinceIso) as Array<{ id: string; seat: string; reason: string | null }>;
+      .all(sinceIso) as { id: string; seat: string; reason: string | null }[];
   }
 
   private read(id: string): MessageRow | undefined {

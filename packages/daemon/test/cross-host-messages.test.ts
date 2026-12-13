@@ -83,7 +83,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(FAR_SEAT)).id, "running");
   seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
   const hopCalls: string[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve((seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" })) };
   const hop: LastHop = { attempt: (m) => { hopCalls.push(m.ids[0]); if (opts.seatTakes !== false) seen.add(m.ids[0]); return Promise.resolve({ kind: "sent" }); } };
   const store = new MessageStore(db);

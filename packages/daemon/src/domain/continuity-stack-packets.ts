@@ -44,7 +44,7 @@ export function renderRung1IncumbentNotice(seat: ContinuitySeatIdentity): string
 export interface Rung2Baton {
   destination: string;
   template: string;
-  custodyTable: Array<{ duty: string; holder: string; effectReceipt: string }>;
+  custodyTable: { duty: string; holder: string; effectReceipt: string }[];
 }
 
 export function renderRung2Baton(seat: ContinuitySeatIdentity): Rung2Baton {

@@ -87,7 +87,7 @@ describe("retired target integration", () => {
     }
     expect(store.outcomeOf(messageId("maybe"))).toBe("unverifiable");
     expect(store.outcomeOf(messageId("absent"))).toBe("undeliverable");
-    const items = db.prepare("SELECT qitem_id, body FROM queue_items WHERE destination_session = 'lead@rig'").all() as Array<{ qitem_id: string; body: string }>;
+    const items = db.prepare("SELECT qitem_id, body FROM queue_items WHERE destination_session = 'lead@rig'").all() as { qitem_id: string; body: string }[];
     expect(items).toHaveLength(1);
     expect(items[0]!.body).toContain("May have arrived (no evidence either way):\nmaybe:\nuncertain text");
     expect(items[0]!.body).toContain("Not delivered:\nabsent:\nabsent text");

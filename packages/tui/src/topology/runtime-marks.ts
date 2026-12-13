@@ -12,7 +12,7 @@
 import type { Token } from "../theme.js";
 
 /** the RuntimeMark.tsx rect list, transcribed (x, y, w, h) */
-const CLAWD_BODY_RECTS: Array<[number, number, number, number]> = [
+const CLAWD_BODY_RECTS: [number, number, number, number][] = [
   [3, 2, 10, 8], // body
   [1, 5, 2, 3], // left arm
   [13, 5, 2, 3], // right arm
@@ -20,7 +20,7 @@ const CLAWD_BODY_RECTS: Array<[number, number, number, number]> = [
   [7, 10, 2, 3],
   [10, 10, 2, 3],
 ];
-const CLAWD_EYE_RECTS: Array<[number, number, number, number]> = [
+const CLAWD_EYE_RECTS: [number, number, number, number][] = [
   [5, 4, 1, 2],
   [10, 4, 1, 2],
 ];

@@ -46,8 +46,8 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; e
 describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
   let server: http.Server;
   let port: number;
-  let upBodies: Array<Record<string, unknown>> = [];
-  let seatPosts: Array<{ path: string; body: Record<string, unknown> }> = [];
+  let upBodies: Record<string, unknown>[] = [];
+  let seatPosts: { path: string; body: Record<string, unknown> }[] = [];
   let seatAnswer: (path: string) => { status: number; data: Record<string, unknown>; raw?: string };
   /** Per-test response factory keyed on the freshLogicalIds in the request. */
   let respond: (body: Record<string, unknown>) => Record<string, unknown>;
@@ -737,7 +737,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
     const jsonLine = logs.find((l) => l.startsWith("{"));
     expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!) as { nodes: Array<{ status: string }> };
+    const parsed = JSON.parse(jsonLine!) as { nodes: { status: string }[] };
     const statuses = parsed.nodes.map((n) => n.status);
     expect(statuses).toContain("resumed");
     expect(statuses).toContain("fresh-primed");

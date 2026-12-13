@@ -18,10 +18,10 @@ export interface ExceptionReadiness {
   scope: "future-occurrences";
   posture: "advisory";
   selection: { state: "missing" | "selected" | "undeclared"; role: string | null; source: string; entryRole: string | null };
-  routes: Array<{
+  routes: {
     exceptionClass: string; state: string; roleResolution: string; destinationSession: string | null;
     position: string | null; resolvedVia: string | null; identity: string; message: string;
-  }>;
+  }[];
   nextAction: string;
 }
 

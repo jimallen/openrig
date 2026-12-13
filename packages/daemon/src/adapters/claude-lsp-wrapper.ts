@@ -176,7 +176,7 @@ function resolveInstalledPluginPath(
   if (!isPlainObject(plugins)) return null;
   const records = plugins[pluginId];
   if (!Array.isArray(records)) return null;
-  const valid: Array<{ installPath: string; projectPath: unknown; scope: unknown }> = [];
+  const valid: { installPath: string; projectPath: unknown; scope: unknown }[] = [];
   for (const r of records) {
     if (!isPlainObject(r)) continue;
     const installPath = r["installPath"];
@@ -234,7 +234,7 @@ export function prepareClaudeSeatLspWrapper(
       return { active: false, warning: `claude LSP wrapper skipped: ${collected.error}` };
     }
 
-    const enabledMarketplaceIds = new Set<string>();
+    const enabledMarketplaceIds: Set<string> = new Set();
     for (const id of collected.enabled) {
       if (parseMarketplacePluginId(id) !== null) enabledMarketplaceIds.add(id);
     }
@@ -252,7 +252,7 @@ export function prepareClaudeSeatLspWrapper(
       nodePath.join(pluginsRoot, "installed_plugins.json"),
     );
 
-    const marketplaceCatalogCache = new Map<string, Record<string, unknown> | null>();
+    const marketplaceCatalogCache: Map<string, Record<string, unknown> | null> = new Map();
     const loadMarketplaceCatalog = (installLocation: string): Record<string, unknown> | null => {
       if (marketplaceCatalogCache.has(installLocation)) {
         return marketplaceCatalogCache.get(installLocation) ?? null;
@@ -266,7 +266,7 @@ export function prepareClaudeSeatLspWrapper(
     };
 
     const warnings: string[] = [];
-    const resolvedServersByPlugin = new Map<string, Record<string, ClaudeLspServerConfig>>();
+    const resolvedServersByPlugin: Map<string, Record<string, ClaudeLspServerConfig>> = new Map();
     for (const pluginId of [...enabledMarketplaceIds].sort()) {
       const parsedId = parseMarketplacePluginId(pluginId);
       if (!parsedId) continue;
@@ -329,7 +329,7 @@ export function prepareClaudeSeatLspWrapper(
 
       // N2a: wrap ONLY plugins whose sole component is lspServers; disabling a multi-component
       // plugin would drop its hooks/skills/commands/agents/MCP servers in the seat.
-      const nonLspComponents = new Set<string>([
+      const nonLspComponents: Set<string> = new Set([
         ...findNonLspPluginManifestComponents(marketplaceEntry),
         ...findNonLspPluginManifestComponents(pluginManifest),
         ...(pluginRoot ? findNonLspPluginDirComponents(opts.fsOps, pluginRoot) : []),
@@ -391,7 +391,7 @@ export function prepareClaudeSeatLspWrapper(
     const manifestPath = nodePath.join(manifestDir, "plugin.json");
     const lspConfigPath = nodePath.join(wrapperDir, ".lsp.json");
 
-    const safetyChecks: Array<[string, "directory" | "file"]> = [
+    const safetyChecks: [string, "directory" | "file"][] = [
       [opts.lspWrapperRoot, "directory"],
       [wrapperDir, "directory"],
       [manifestDir, "directory"],

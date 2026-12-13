@@ -81,7 +81,7 @@ export interface ListViewsResult {
   saved: SavedView[];
   /** Rig names openable as per-rig derived views (live from the inventory). */
   rigs: string[];
-  catalog?: Array<{ view: string; name: string; kind: "saved" | "derived"; members: string[]; ready: number; absent: number; degraded: number; pages: number }>;
+  catalog?: { view: string; name: string; kind: "saved" | "derived"; members: string[]; ready: number; absent: number; degraded: number; pages: number }[];
 }
 
 /** One provider's doctor line for `rig terminal status`. */
@@ -374,7 +374,7 @@ export class TerminalService {
     const kernelLayout = runtimesKnown ? (singleRuntime ? "single-runtime" : "dual-runtime") : "runtime layout unverified; TUI, advisor and operator";
     // One full-width conversation per page; the operator is the first populated page when ready.
     // Panes and tabs are named for what the person sees there, not by logical id.
-    const roles: Array<[string, string]> = [["operator.agent", "operator"], ["operator.human", "dashboard"], ["advisor.lead", "advisor"]];
+    const roles: [string, string][] = [["operator.agent", "operator"], ["operator.human", "dashboard"], ["advisor.lead", "advisor"]];
     const members = roles.map(([logicalId, label]) => {
       const row = rows.find(row => row.logicalId === logicalId);
       const bound = row && deriveViewMembers([row])[0];

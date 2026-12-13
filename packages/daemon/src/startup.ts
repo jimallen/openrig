@@ -1484,7 +1484,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const userPacksRoot = openSettingsStore().resolveOne("context.root").value as string;
     const [contextRoot, systemPacksRoot] = openRigContextLibraryRoots(userPacksRoot);
     try { fs.mkdirSync(systemPacksRoot, { recursive: true }); } catch { /* best-effort */ }
-    const roots: Array<{ path: string; sourceType: "builtin" | "user_file" | "workspace" }> = [
+    const roots: { path: string; sourceType: "builtin" | "user_file" | "workspace" }[] = [
       { path: contextRoot, sourceType: "user_file" },
       { path: systemPacksRoot, sourceType: "user_file" },
     ];
@@ -1514,7 +1514,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const agentImageRootBuilder = () => {
     const userImagesRoot = getDefaultOpenRigPath("agent-images");
     try { fs.mkdirSync(userImagesRoot, { recursive: true }); } catch { /* best-effort */ }
-    const roots: Array<{ path: string; sourceType: "builtin" | "user_file" | "workspace" }> = [
+    const roots: { path: string; sourceType: "builtin" | "user_file" | "workspace" }[] = [
       { path: userImagesRoot, sourceType: "user_file" },
     ];
     try {
@@ -1856,7 +1856,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { seatWorktreeWarnings } = await import("./domain/seat-worktree-processes.js");
   const openrigSeatRootPids = async (): Promise<ReadonlySet<number>> => {
-    const pids = new Set<number>([process.pid]);
+    const pids: Set<number> = new Set([process.pid]);
     const panes = await tmuxAdapter.readAllPaneProcesses();
     if (panes) {
       for (const entry of panes.values()) pids.add(entry.pid);
@@ -2021,8 +2021,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return { sessions, nodeIds };
     },
     existingSeats: () => {
-      const sessions = new Set<string>();
-      const nodeIds = new Set<string>();
+      const sessions: Set<string> = new Set();
+      const nodeIds: Set<string> = new Set();
       for (const rig of rigRepo.listRigs({ includeArchived: true })) {
         const detail = rigRepo.getRig(rig.id);
         if (!detail) throw new Error(`rig ${rig.id} disappeared while listing seats`);
@@ -2082,7 +2082,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         const seats: import("./domain/host-memory-watch.js").SeatOwnerRecord[] = [];
         const worktrees: import("./domain/host-memory-watch.js").WorktreeOwnerRecord[] = [];
         const repoRoots: import("./domain/host-memory-watch.js").RigRepoRootRecord[] = [];
-        const seenRepos = new Set<string>();
+        const seenRepos: Set<string> = new Set();
         for (const rigSummary of rigRepo.listRigs()) {
           const detail = rigRepo.getRig(rigSummary.id);
           if (!detail) continue;
@@ -2549,7 +2549,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       try { fs.mkdirSync(userSpecsRoot, { recursive: true }); } catch { /* best-effort */ }
       // From src/ or dist/, ../specs points to packages/daemon/specs/
       const builtinSpecsRoot = nodePath.resolve(import.meta.dirname, "../specs");
-      const roots: Array<{ path: string; sourceType: "builtin" | "user_file" }> = [
+      const roots: { path: string; sourceType: "builtin" | "user_file" }[] = [
         { path: userSpecsRoot, sourceType: "user_file" },
       ];
       if (legacySpecsRoot !== userSpecsRoot && fs.existsSync(legacySpecsRoot)) {

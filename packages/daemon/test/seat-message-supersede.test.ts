@@ -292,7 +292,7 @@ describe("the ReplaceKey value and the Supersession policy (domain, no store)", 
 describe("rule 5: a replace key is honoured where the pump accepts, and refused everywhere else (SessionTransport)", () => {
   let db: Database.Database;
   let typed: string[];
-  let handed: Array<{ replaceKey?: ReplaceKey }>;
+  let handed: { replaceKey?: ReplaceKey }[];
 
   function transport(pumped: boolean): SessionTransport {
     const handOff: Pick<MessageHandOff, "takes" | "accept"> = {

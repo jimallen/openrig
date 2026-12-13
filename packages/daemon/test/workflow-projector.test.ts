@@ -145,7 +145,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
   });
 
   it("instantiate creates an instance + entry qitem in same transaction; emits workflow.instantiated + queue.created", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const result = await runtime.instantiate({
       specPath,
@@ -166,7 +166,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
   // closure metadata (closure_reason, closure_target, handed_off_to) +
   // appends queue_transitions row + emits queue.updated event.
   it("project(handoff) persists Phase A queue closure metadata + transition row + queue.updated event", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const inst = await runtime.instantiate({
       specPath,
@@ -189,7 +189,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     // queue_transitions row appended.
     const transitions = db
       .prepare(`SELECT * FROM queue_transitions WHERE qitem_id = ? ORDER BY ts DESC`)
-      .all(inst.entryQitemId) as Array<{ state: string; closure_reason: string | null; closure_target: string | null }>;
+      .all(inst.entryQitemId) as { state: string; closure_reason: string | null; closure_target: string | null }[];
     expect(transitions.find((t) => t.state === "handed-off")).toBeDefined();
     expect(transitions.find((t) => t.state === "handed-off")?.closure_reason).toBe("handed_off_to");
     // queue.updated event emitted.
@@ -206,7 +206,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       rootObjective: "x",
       createdBySession: "ops@rig",
     });
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     await runtime.project({
       instanceId: inst.instance.instanceId,
@@ -241,7 +241,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
   });
 
   it("project(handoff) closes current packet AND creates next-step packet IN ONE TRANSACTION; emits step_closed + next_qitem_projected", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const inst = await runtime.instantiate({
       specPath,
@@ -636,7 +636,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     const beforeFrontier = inst.instance.currentFrontier;
     const beforeStepId = inst.instance.currentStepId;
     const beforeTrailCount = runtime.trailLog.countForInstance(inst.instance.instanceId);
-    const eventsBefore: Array<{ type: string }> = [];
+    const eventsBefore: { type: string }[] = [];
     bus.subscribe((e) => eventsBefore.push(e));
 
     // done is NOT in produce.allowed_exits — must throw.
@@ -674,7 +674,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
   // R1 fix (guard blocker 2a): exit=failed sets workflow status=failed
   // (not completed) AND emits workflow.failed (not workflow.completed).
   it("project(failed) sets workflow status=failed AND emits workflow.failed (NOT completed)", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const inst = await runtime.instantiate({
       specPath: permissiveSpecPath,

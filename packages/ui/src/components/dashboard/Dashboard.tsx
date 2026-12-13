@@ -185,7 +185,7 @@ function FieldEnvironment({
   // decorative DECLINATION rows were dropped; RIGS and AGENTS are split onto
   // their own lines as single live counts; VERSION is the running daemon
   // version. The vintage mono / dotted-leader treatment is unchanged.
-  const rows: Array<{ k: string; v: string }> = [
+  const rows: { k: string; v: string }[] = [
     { k: "STATION ID", v: station },
     { k: "OPERATOR ID", v: operatorId },
     { k: "RIGS", v: pad2(rigs) },
@@ -258,7 +258,7 @@ function LauncherCard({ dest }: { dest: Destination }) {
 function DashboardFooter() {
   // Semi-random drafting "artifacts" — fixed scatter (deterministic so the
   // surface is stable across renders), per the locked twin.
-  const arts: Array<{ left: number; top: number; w: number; h: number }> = [
+  const arts: { left: number; top: number; w: number; h: number }[] = [
     { left: 6, top: 14, w: 4, h: 1 },
     { left: 16, top: 9, w: 1, h: 1 },
     { left: 24, top: 16, w: 3, h: 1 },

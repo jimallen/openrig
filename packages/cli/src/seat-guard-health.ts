@@ -60,7 +60,7 @@ export function buildSeatGuardCheck(
     return { name, status: "skipped", message: "Seat guard not checked: process command lines are read from /proc, which this platform does not have." };
   }
   const home = path.resolve(openrigHome);
-  const seats = new Map<string, string[]>();
+  const seats: Map<string, string[]> = new Map();
   for (const p of processes) {
     if (p.home === null || path.resolve(p.home) !== home) continue;
     const paths = guardPathsFromArgv(p.argv ?? []);

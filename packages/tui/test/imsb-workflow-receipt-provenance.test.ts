@@ -27,7 +27,7 @@ function inspectWorkflowModelProvenanceImports(src: string): {
   const importedFromWords: string[] = [];
   const localCopies: string[] = [];
   const inlineLiterals: string[] = [];
-  const forbiddenNames = new Set<string>(REQUIRED_WORDS_IMPORTS);
+  const forbiddenNames: Set<string> = new Set(REQUIRED_WORDS_IMPORTS);
   const forbiddenLiteral = /relayed,\s*unverified|asserted by a relaying host/i;
 
   const visit = (node: ts.Node): void => {

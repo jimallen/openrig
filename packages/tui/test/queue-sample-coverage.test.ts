@@ -22,7 +22,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(rig = "selected", seat = "dev.worker") {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());
   let sequence = 0;

@@ -170,8 +170,8 @@ export class ClaudeUsageWindows {
   private readonly deps: { readIdentity: ClaudeAuthReader; listSamples: () => ClaudeWindowSample[]; now?: () => string };
   private readonly now: () => string;
   private current: Snapshot | null = null;
-  private readonly frozen = new Map<string, Snapshot & { supersededAt: Instant }>();
-  private frozenUnresolved: Array<Snapshot & { supersededAt: Instant }> = [];
+  private readonly frozen: Map<string, Snapshot & { supersededAt: Instant }> = new Map();
+  private frozenUnresolved: (Snapshot & { supersededAt: Instant })[] = [];
   private unresolvedDropped = 0;
   private lastRefresh: UsageRefreshOutcome | null = null;
   private inflight: Promise<UsageRefreshOutcome> | null = null;

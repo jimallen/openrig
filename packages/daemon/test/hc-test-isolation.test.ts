@@ -103,10 +103,10 @@ describe("where a trusted scaffold is made", () => {
   // The production trust check refuses every temp location, so a run that names no base and whose HOME is a temp fixture has to put its
   // scaffolds outside temp. They used to be made straight in the account's real home (~/.of103-e2e-XXXXXX, ~/.of102-e2e-XXXXXX): a
   // test run left them there. The default is now ONE run root, made on first use and removed when the process exits, holding every scaffold.
-  const withFakeAccount = (run: (home: string, exitHooks: Array<() => void>) => void) => {
+  const withFakeAccount = (run: (home: string, exitHooks: (() => void)[]) => void) => {
     // Outside every temp location (the run root refuses a temp account home), and not the real home: beside this file.
     const home = realpathSync(mkdtempSync(join(import.meta.dirname, ".iso-acct-")));
-    const hooks: Array<() => void> = [];
+    const hooks: (() => void)[] = [];
     try { run(home, hooks); } finally { rmSync(home, { recursive: true, force: true }); }
   };
 
@@ -264,7 +264,7 @@ describe("census: no test reaches the account's real home or a hard-coded scratc
   });
 
   it("every private-core maker takes its base from hcScratchBase, at the line that makes the folder", () => {
-    const makers: Array<[string, RegExp]> = [
+    const makers: [string, RegExp][] = [
       ["packages/daemon/test/helpers/hc-scratch.ts", /mkdtempSync\(join\(options\.baseDir \?\? hcScratchBase\(scratchRootEnv\(baseEnv\)\), "hcs-"\)\)/],
       ["packages/daemon/test/helpers/hc-private-core.ts", /mkdtempSync\(join\(hcScratchBase\(process\.env, hcScratchFallback\(tmpdir\(\)\)\), "hcp-"\)\)/],
       ["packages/daemon/test/hc-placement.real.test.ts", /mkdtempSync\(join\(hcScratchBase\(process\.env, hcScratchFallback\(tmpdir\(\)\)\), "hcp-"\)\)/],

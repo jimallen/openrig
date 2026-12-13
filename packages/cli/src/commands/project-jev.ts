@@ -8,7 +8,7 @@ export const JEV_MODEL = "typesafe/jev-1.13";
 const MAX_REQUEST = 24 * 1024, MAX_RESPONSE = 256 * 1024;
 export interface ExperimentConfig { enabled: boolean; maxRequests: number; timeoutMs: number }
 export const DEFAULT_EXPERIMENT: ExperimentConfig = { enabled: false, maxRequests: 3, timeoutMs: 10_000 };
-export type ChoiceQuestion = { type: "choice"; instructions: string; criteria: Record<string, string> };
+export interface ChoiceQuestion { type: "choice"; instructions: string; criteria: Record<string, string> }
 type Answers = Record<string, { type: "choice"; choice: string; confidence: number; probabilities: Record<string, number> }>;
 export type JevResult = { status: "answered"; answers: Answers; model: string } | { status: "unavailable"; reason: string };
 /** What `rig project jev status` reports: the experiment's configuration and its fixed request bounds. */

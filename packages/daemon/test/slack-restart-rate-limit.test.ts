@@ -37,7 +37,7 @@ describe("restart inside the rate-limit wait", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let repo: ComposedQueueRepository;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-restart-rl-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);

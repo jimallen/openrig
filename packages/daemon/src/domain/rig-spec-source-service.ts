@@ -24,7 +24,7 @@ export type SpecSourceRefusalCode =
   /** The rig records port is not wired: the change cannot be committed, so nothing is changed. */
   | "rig_records_unavailable";
 
-export type SpecSourceShow = {
+export interface SpecSourceShow {
   ok: true; rigId: RigId; rigName: string;
   /** As recorded, spelling kept (a link stays a link); null when none was recorded. */
   specSource: string | null;
@@ -34,7 +34,7 @@ export type SpecSourceShow = {
   unavailable: string | null;
   /** workspaces-j6qm: host overlay key active for this host when the recorded spec loads; null when none matches or unavailable. */
   hostOverlay: string | null;
-};
+}
 
 export type SpecSourceSetResult =
   | { ok: true; rigId: RigId; rigName: string; from: string | null; to: string; changed: boolean; resolvedPath: string; hostOverlay: string | null; effect: string;
@@ -49,7 +49,7 @@ const EFFECT = "Only the recorded spec source changed. No seat, session or saved
 
 export type OperatorIdentity = "transport:v1" | "claimed:v1";
 
-type Declared = { runtime: string | null; agentRef: string | null; profile: string | null };
+interface Declared { runtime: string | null; agentRef: string | null; profile: string | null }
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
 type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; matchedHost: string | null; declared: (logicalId: LogicalId) => Declared | null }
   | { ok: false; code: "spec_unreadable" | "spec_invalid" | "spec_host_ambiguous" | "spec_host_identity_unavailable"; message: string };

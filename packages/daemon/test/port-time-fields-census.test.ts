@@ -71,9 +71,9 @@ const PENDING_OWNER = "workspaces-pocg.27";
 const PENDING_LENGTH = 0;
 const PENDING: readonly string[] = [];
 
-type Sources = { adapters: Record<string, string>; domain: Record<string, string> };
-type Decl = { file: string; name: string; members: ts.NodeArray<ts.TypeElement>; bases: string[] };
-type Measure = { ports: string[]; reach: string[]; offenders: string[] };
+interface Sources { adapters: Record<string, string>; domain: Record<string, string> }
+interface Decl { file: string; name: string; members: ts.NodeArray<ts.TypeElement>; bases: string[] }
+interface Measure { ports: string[]; reach: string[]; offenders: string[] }
 
 const TIME_NAME = /((At|Time|Timestamp|Iso|Epoch|Heartbeat)|(_at|_time|_timestamp|_iso|_epoch)|Cutoff[A-Za-z0-9]*|_cutoff[a-z0-9_]*)$|^(at|since|until|mtime|timestamp|lastHeartbeat|evidenceEpoch)$/;
 
@@ -118,7 +118,7 @@ function referencedNames(node: ts.Node): string[] {
 }
 
 function measure(sources: Sources): Measure {
-  const implemented = new Set<string>();
+  const implemented: Set<string> = new Set();
   for (const [file, text] of Object.entries(sources.adapters)) {
     const visit = (n: ts.Node): void => {
       if (ts.isClassDeclaration(n)) {
@@ -131,11 +131,11 @@ function measure(sources: Sources): Measure {
     };
     visit(parse(file, text));
   }
-  const decls = new Map<string, Decl[]>();
+  const decls: Map<string, Decl[]> = new Map();
   for (const [file, text] of Object.entries(sources.domain)) {
     const source = parse(file, text);
-    const aliases = new Map<string, string>();
-    const namespaces = new Set<string>();
+    const aliases: Map<string, string> = new Map();
+    const namespaces: Set<string> = new Set();
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.moduleSpecifier.text.startsWith(".")) continue;
       const bindings = statement.importClause?.namedBindings;
@@ -169,7 +169,7 @@ function measure(sources: Sources): Measure {
   }
   const ports = [...implemented].filter((n) => decls.has(n)).sort();
   // Port interfaces AND every base interface they extend carry port method contracts (params + returns).
-  const portHierarchy = new Set<string>(ports);
+  const portHierarchy: Set<string> = new Set(ports);
   const portQueue = [...ports];
   for (let name = portQueue.pop(); name !== undefined; name = portQueue.pop()) {
     for (const d of decls.get(name) ?? []) {
@@ -201,7 +201,7 @@ function measure(sources: Sources): Measure {
       }
     }
   }
-  const offenders = new Set<string>();
+  const offenders: Set<string> = new Set();
   for (const name of [...reach].sort()) {
     const isPortContract = portHierarchy.has(name);
     for (const d of decls.get(name) ?? []) {

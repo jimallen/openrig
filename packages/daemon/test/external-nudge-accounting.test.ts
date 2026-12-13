@@ -24,7 +24,7 @@ const FOUNDER = "human-founder@external";
 describe("external-nudge accounting (gateway-owned, never tmux)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let sends: Array<{ session: string; text: string }>;
+  let sends: { session: string; text: string }[];
   let repo: ComposedQueueRepository;
 
   beforeEach(() => {

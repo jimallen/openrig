@@ -12,7 +12,7 @@ const ROOT = "/inst/topology";
 
 function memFs(initial: Record<string, string>): { ops: TopologyDefaultsFsOps; files: Record<string, string>; dirs: Set<string> } {
   const files = { ...initial };
-  const dirs = new Set<string>();
+  const dirs: Set<string> = new Set();
   const isDir = (p: string) => dirs.has(p) || Object.keys(files).some((f) => f.startsWith(p + "/"));
   return {
     files,

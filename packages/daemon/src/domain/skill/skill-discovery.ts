@@ -142,7 +142,7 @@ export function discoverSkillsForRuntime(paths: SkillDiscoveryPaths, files: Skil
   const scanRoots = listScanRoots(paths);
   const skills: SkillResource[] = [];
   const rejected: SkillRejection[] = [];
-  const seenIds = new Set<string>();
+  const seenIds: Set<string> = new Set();
 
   for (const root of scanRoots) {
     if (!files.pathExists(root)) continue;
@@ -244,7 +244,7 @@ export function discoverSkillsWithProvenance(paths: SkillDiscoveryPaths, files: 
   const scanRoots = listScanRoots(paths);
   const skills: SkillProvenanceEntry[] = [];
   const rejected: SkillRejection[] = [];
-  const seenIds = new Set<string>();
+  const seenIds: Set<string> = new Set();
 
   for (const root of scanRoots) {
     if (!files.pathExists(root)) continue;

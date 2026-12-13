@@ -81,7 +81,7 @@ interface DuplicateInsertContract {
 }
 
 class InMemoryDuplicateInsertItems implements DuplicateInsertContract {
-  private readonly ids = new Set<QitemId>();
+  private readonly ids: Set<QitemId> = new Set();
 
   insertCreatedItem(item: QueueItemCreation): void {
     if (this.ids.has(item.id)) throw new QueueItemDuplicateIdError(item.id);

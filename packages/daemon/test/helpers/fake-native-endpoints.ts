@@ -7,7 +7,7 @@ import { storedTimeOf, timeTextOf } from "../../src/domain/time-values.js";
 /** An in-memory endpoint store for domain and adapter contract tests. */
 export class FakeNativeEndpoints implements NativeEndpoints {
   private hasTable: boolean;
-  private readonly rows = new Map<string, NativeEndpointSnapshot>();
+  private readonly rows: Map<string, NativeEndpointSnapshot> = new Map();
   private closed = false;
   constructor(hasTable = true) {
     this.hasTable = hasTable;
@@ -34,7 +34,7 @@ export class FakeNativeEndpoints implements NativeEndpoints {
       this.rows.set(input.nodeId, { ...row, execPath: input.execPath, claudeVersion: input.version, probeResult: "pass", nameEnvelope: input.nameEnvelope });
     }
   }
-  sessions(): Array<{ seat: SessionName; transcript: string | null }> {
+  sessions(): { seat: SessionName; transcript: string | null }[] {
     this.checkTable();
     return [...this.rows.values()].flatMap((row) => row.sessionName === null ? [] : [{ seat: row.sessionName, transcript: row.transcriptPath }]);
   }

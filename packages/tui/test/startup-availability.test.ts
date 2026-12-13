@@ -9,7 +9,7 @@ import { createViewState, emptySnapshot } from "../src/state.js";
 
 it.each(["down", "unverified"])("keeps Help, local reading and skip usable before and after %s, with no effects", async (state) => {
   let finish!: (value: string) => void;
-  const probe = new Promise<string>((resolve) => { finish = resolve; });
+  const probe: Promise<string> = new Promise((resolve) => { finish = resolve; });
   const fetchImpl = vi.fn(() => Promise.reject(new Error("read unavailable"))); const startDaemon = vi.fn(); const onWork = vi.fn(); const onHelp = vi.fn();
   const controller = new StartupController({ client: new DaemonClient({ fetchImpl }), home: "/fixture", probe: () => probe,
     startDaemon, onWork, onHelp, onChange: () => {}, readLocal: () => Promise.resolve({ entries: [], source: "/fixture/workspace", readAt: "now" }) });

@@ -137,7 +137,7 @@ function plusMs(ms: number | null, offsetMs: number): number | null {
  */
 export function evaluateStepDeadline(
   instance: DeadlineInstanceView,
-  packets: Array<DeadlinePacketView | null | undefined>,
+  packets: (DeadlinePacketView | null | undefined)[],
   now: Date,
 ): WorkflowDeadlineVerdict {
   if (instance.status !== "active" && instance.status !== "waiting") {

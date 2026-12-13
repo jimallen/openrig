@@ -19,7 +19,7 @@ export interface SqliteBusyScope {
   observed: boolean;
 }
 
-const busyScopes = new AsyncLocalStorage<SqliteBusyScope>();
+const busyScopes: AsyncLocalStorage<SqliteBusyScope> = new AsyncLocalStorage();
 
 export function runInSqliteBusyScope<T>(scope: SqliteBusyScope, fn: () => T): T {
   return busyScopes.run(scope, fn);
@@ -61,7 +61,7 @@ type BusyReport = (err: unknown) => void;
 function busyReporter(counter: SqliteBusyCounter | undefined): BusyReport {
   // One error propagates through every observed layer it crosses (the statement that raised it, then the transaction function around it):
   // it is one event, counted once. Measured on a private daemon: a write under a held lock counted 2 before this.
-  const seen = new WeakSet<object>();
+  const seen: WeakSet<object> = new WeakSet();
   return (err) => {
     if (!isSqliteBusyError(err)) return;
     if (seen.has(err)) return;

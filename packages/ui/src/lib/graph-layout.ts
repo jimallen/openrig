@@ -60,7 +60,7 @@ export function applyTreeLayout(
       .map((node) => node.id)
   );
 
-  const membersByGroup = new Map<string, LayoutNode[]>();
+  const membersByGroup: Map<string, LayoutNode[]> = new Map();
   for (const node of nodes) {
     if (typeof node.parentId !== "string" || !groupedNodeIds.has(node.parentId)) {
       continue;
@@ -73,7 +73,7 @@ export function applyTreeLayout(
   }
 
   const entities: LayoutEntity[] = [];
-  const containerByNodeId = new Map<string, string>();
+  const containerByNodeId: Map<string, string> = new Map();
 
   for (const node of nodes) {
     if (isPodContainer(node)) {
@@ -117,7 +117,7 @@ export function applyTreeLayout(
   const layoutEdges = selectLayoutEdges(edges, containerByNodeId);
   const entityPositions = layoutSingleColumn(entities, layoutEdges);
 
-  const laidOutById = new Map<string, LayoutNode>();
+  const laidOutById: Map<string, LayoutNode> = new Map();
   for (const node of nodes) {
     laidOutById.set(node.id, { ...node });
   }
@@ -165,7 +165,7 @@ export function applyTreeLayout(
 function selectLayoutEdges(
   edges: LayoutEdge[],
   containerByNodeId: Map<string, string>
-): Array<{ source: string; target: string }> {
+): { source: string; target: string }[] {
   const hierarchyEdges = buildContainerEdges(
     edges.filter((edge) => HIERARCHY_EDGE_KINDS.has(getEdgeKind(edge))),
     containerByNodeId
@@ -181,8 +181,8 @@ function selectLayoutEdges(
 function buildContainerEdges(
   edges: LayoutEdge[],
   containerByNodeId: Map<string, string>
-): Array<{ source: string; target: string }> {
-  const uniqueEdges = new Map<string, { source: string; target: string }>();
+): { source: string; target: string }[] {
+  const uniqueEdges: Map<string, { source: string; target: string }> = new Map();
 
   for (const edge of edges) {
     const source = containerByNodeId.get(edge.source);
@@ -230,13 +230,13 @@ function getEdgeKind(edge: LayoutEdge): string {
 
 function layoutSingleColumn(
   entities: LayoutEntity[],
-  edges: Array<{ source: string; target: string }>,
+  edges: { source: string; target: string }[],
 ): Map<string, { x: number; y: number }> {
   const entityById = new Map(entities.map((entity) => [entity.id, entity]));
-  const outgoing = new Map<string, Set<string>>();
-  const indegree = new Map<string, number>();
+  const outgoing: Map<string, Set<string>> = new Map();
+  const indegree: Map<string, number> = new Map();
   const orderedIds: string[] = [];
-  const visited = new Set<string>();
+  const visited: Set<string> = new Set();
 
   for (const entity of entities) {
     outgoing.set(entity.id, new Set());
@@ -308,7 +308,7 @@ function layoutSingleColumn(
 
   orderedIds.push(...remainingIds);
 
-  const positions = new Map<string, { x: number; y: number }>();
+  const positions: Map<string, { x: number; y: number }> = new Map();
   let nextY = 0;
   for (const entityId of orderedIds) {
     const entity = entityById.get(entityId);

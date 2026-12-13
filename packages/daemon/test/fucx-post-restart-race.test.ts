@@ -67,10 +67,10 @@ describe("fucx real keep-open producer", () => {
         .mockImplementation(() => { writes.push("direct"); return Promise.resolve({ ok: true, sessionName: seat, sent: true, verified: true, path: "tmux" }); });
       Object.defineProperty(transport, "attempt", { value: direct });
       let resumeRetry!: () => void; let waiting!: () => void;
-      const retryWaiting = new Promise<void>((resolve) => { waiting = resolve; });
-      const waitRetry = new Promise<void>((resolve) => { resumeRetry = resolve; });
-      let releaseFinal!: () => void; const finalWait = new Promise<void>((resolve) => { releaseFinal = resolve; });
-      let gotSecond!: () => void; const secondSeen = new Promise<void>((resolve) => { gotSecond = resolve; });
+      const retryWaiting: Promise<void> = new Promise((resolve) => { waiting = resolve; });
+      const waitRetry: Promise<void> = new Promise((resolve) => { resumeRetry = resolve; });
+      let releaseFinal!: () => void; const finalWait: Promise<void> = new Promise((resolve) => { releaseFinal = resolve; });
+      let gotSecond!: () => void; const secondSeen: Promise<void> = new Promise((resolve) => { gotSecond = resolve; });
       const results: SendResult[] = []; let sleeps = 0;
       const notifier = new PostRestartNotifier({
         enabled: () => true, sessionOf: () => ({ name: seat, startedAt: "2026-01-01T00:00:00.000Z" }), rigNameOf: () => "qa-a",
@@ -85,8 +85,8 @@ describe("fucx real keep-open producer", () => {
       expect(db.prepare("SELECT coalesce(message_pump_owned, 0) AS owned FROM outbox_entries WHERE outbox_id = ?").get(id)).toMatchObject({ owned: 0 });
       const generation = ports.outbox.getById(id)!.occupantGeneration ?? null;
       let finish!: (value: LastHopResult) => void; let started!: () => void;
-      const began = new Promise<void>((resolve) => { started = resolve; });
-      const pending = new Promise<LastHopResult>((resolve) => { finish = resolve; });
+      const began: Promise<void> = new Promise((resolve) => { started = resolve; });
+      const pending: Promise<LastHopResult> = new Promise((resolve) => { finish = resolve; });
       const gate = { version: 3, lookup: () => Promise.resolve({ kind: "not_seen" as const }) };
       const pump = new MessagePump({ store, ports: { gateFor: () => gateAvailable ? gate : null, hopFor: () => ({ attempt: () => { started(); return pending.then((r) => { writes.push("pump"); return r; }); } }) }, directory: { fate: () => ({ kind: "live" as const, occupantGeneration: generation }) }, held: { status: () => "lifted" as const }, senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: qitemId("fixture") }) }, log: () => undefined });
       gateAvailable = true; const inflight = pump.tick(); await began; gateAvailable = false;

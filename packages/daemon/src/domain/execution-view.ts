@@ -289,7 +289,7 @@ interface WaveMapData {
 }
 
 interface ArrangementSlice {
-  plannedOwners: Array<{ component: string; owner: string; source: string }>;
+  plannedOwners: { component: string; owner: string; source: string }[];
   path: string;
   order: number;
   wave?: string;
@@ -325,7 +325,7 @@ type ArrangementData =
       missionPath: string;
       byId: Map<string, ArrangementSlice>;
       byDir: Map<string, ArrangementSlice>;
-      guidance: Array<{ label: string; text: string; source: string; wave?: string }>;
+      guidance: { label: string; text: string; source: string; wave?: string }[];
       integrationRef?: string;
     };
 
@@ -364,9 +364,9 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, files: ExecutionViewFiles, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, files: ExecutionViewFiles, mission: string, project?: string): Record<string, unknown>[] {
   const instances = workflowInstances.listLifecycleBound();
-  const output: Array<Record<string, unknown>> = [];
+  const output: Record<string, unknown>[] = [];
   for (const instance of instances) {
     const binding = isRecord(instance.lifecycleBinding) ? instance.lifecycleBinding : {};
     const identity = isRecord(binding["identity"]) ? binding["identity"] : {};
@@ -498,9 +498,9 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
       }
     }
     const compositionMembers = validateMissionComposition(manifest, missionPath, files);
-    const waveReview = new Map<string, string>();
-    const waveBySlice = new Map<string, string>();
-    const guidance: Array<{ label: string; text: string; source: string; wave?: string }> = [];
+    const waveReview: Map<string, string> = new Map();
+    const waveBySlice: Map<string, string> = new Map();
+    const guidance: { label: string; text: string; source: string; wave?: string }[] = [];
     const addGuidance = (label: string, value: unknown, field: string, wave?: string) => {
       if (typeof value === "string" && value.trim()) guidance.push({
         label, text: value.trim().replace(/\s+/g, " "), source: `${missionPath}#arrangement.${field}`,
@@ -552,8 +552,8 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
           addGuidance(label, rawWave[key], `waves[${index}].${key}`, rawWave["id"]);
       }
     }
-    const byId = new Map<string, ArrangementSlice>();
-    const byDir = new Map<string, ArrangementSlice>();
+    const byId: Map<string, ArrangementSlice> = new Map();
+    const byDir: Map<string, ArrangementSlice> = new Map();
     for (const member of compositionMembers) {
       if (!member.active) continue;
       const ref = member.ref;
@@ -730,7 +730,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   }
 
   const slices = missionsRoot && mission !== INDETERMINATE ? readMissionSlices(missionsRoot, mission, deps.files) : [];
-  const depCache = new Map<string, SliceFacts | null>();
+  const depCache: Map<string, SliceFacts | null> = new Map();
 
   // ---- queue rows bound to this mission (tag or body mention, per the binding law) ----
   const missionLikes = mission === INDETERMINATE
@@ -899,7 +899,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
 
   // ---- Q4 ladder (also feeds Q2's deps-folded) ----
   const rigsRoot = deps.rigsRoot();
-  const commitCache = new Map<string, string | null>();
+  const commitCache: Map<string, string | null> = new Map();
   const orderedCandidateIds = deps.queueItems.executionMissionCandidateIds(missionLikes);
   const ladderOf = async (facts: SliceFacts): Promise<Record<string, unknown>> => {
     const fm = facts.frontmatter;
@@ -998,7 +998,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     return { slice_id: facts.id, dir: facts.dir, locked, built, reviewed, folded, adopted };
   };
 
-  const ladderCache = new Map<string, Record<string, unknown>>();
+  const ladderCache: Map<string, Record<string, unknown>> = new Map();
   const ladderFor = async (facts: SliceFacts): Promise<Record<string, unknown>> => {
     const key = facts.specPath;
     if (!ladderCache.has(key)) ladderCache.set(key, await ladderOf(facts));

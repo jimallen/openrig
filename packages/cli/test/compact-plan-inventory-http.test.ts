@@ -69,7 +69,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   let status = 503;
   let malformedNodes = false;
   let malformedRigs = false;
-  const requests: Array<{ method: string; path: string }> = [];
+  const requests: { method: string; path: string }[] = [];
   const candidate = {
     rigId: "rig-a", rigName: "alpha", logicalId: "orch.lead", canonicalSessionName: "orch-lead@alpha",
     runtime: "claude-code", sessionStatus: "running", startupStatus: "ready",
@@ -107,7 +107,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
           expect.soft(error.mock.calls.flat().join(" ")).toContain(`HTTP ${code}`);
           expect.soft(log).not.toHaveBeenCalled();
         } else if (output.length) {
-          const plan = JSON.parse(String(log.mock.calls[0]?.[0] ?? "{}")) as { incompleteRigs?: unknown; candidates?: Array<{ session?: string }> };
+          const plan = JSON.parse(String(log.mock.calls[0]?.[0] ?? "{}")) as { incompleteRigs?: unknown; candidates?: { session?: string }[] };
           expect.soft(plan.incompleteRigs).toEqual([{ rig: "beta", status: code }]);
           expect.soft(plan.candidates?.[0]?.session).toBe("orch-lead@alpha");
         } else {
@@ -137,7 +137,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   expect(error.mock.calls.flat().join(" ")).toContain("HTTP 503");
   status = 0; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
-  const partial = JSON.parse(String(log.mock.calls[0]![0])) as { incompleteRigs: unknown; candidates: Array<{ session: string }> };
+  const partial = JSON.parse(String(log.mock.calls[0]![0])) as { incompleteRigs: unknown; candidates: { session: string }[] };
   expect(process.exitCode).toBe(1);
   expect(partial.incompleteRigs).toEqual([{ rig: "beta", status: "request_failed" }]);
   expect(partial.candidates[0]!.session).toBe("orch-lead@alpha");

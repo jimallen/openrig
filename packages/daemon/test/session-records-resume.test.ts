@@ -202,11 +202,11 @@ describe("recordResumeAttempt", () => {
     const blank = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "  " }); };
     const r = parity(blank, (w) => w.records.recordResumeAttempt("a1", "claude_id", "new"), (w) => w.registry.recordResumeAttempt("a1", "claude_id", "new"));
     expect(r.port).toBe(true);
-    expect((r.rows as Array<Record<string, unknown>>).find((x) => x["id"] === "a1")!["resume_token"]).toBe("new");
+    expect((r.rows as Record<string, unknown>[]).find((x) => x["id"] === "a1")!["resume_token"]).toBe("new");
   });
 
   it("writes nothing into a row that holds an id, has provenance, a freshness stamp or a probe status (a stronger write wins)", () => {
-    const strong: Array<Record<string, string | null>> = [{ resume_type: "claude_id", resume_token: "kept" }, { resume_provenance: "hook" }, { resume_last_probe_status: "resumable" }, { resume_last_verified: "2020-01-01 00:00:00" }];
+    const strong: Record<string, string | null>[] = [{ resume_type: "claude_id", resume_token: "kept" }, { resume_provenance: "hook" }, { resume_last_probe_status: "resumable" }, { resume_last_verified: "2020-01-01 00:00:00" }];
     for (const cols of strong) {
       const r = parity((w) => put(w, "a1", cols), (w) => w.records.recordResumeAttempt("a1", "claude_id", "new"), (w) => w.registry.recordResumeAttempt("a1", "claude_id", "new"));
       expect(r.port, JSON.stringify(cols)).toBe(false);
@@ -230,7 +230,7 @@ describe("the proof state: markResumeUnproven, confirmResumeProven, markResumePr
     expect(r.port).toBe(true);
     const w = world(); claude(w); w.records.markResumeUnproven("a1");
     expect(row(w, "a1")).toMatchObject({ resume_last_probe_status: "unproven", verified: 0 });
-    const unmarked: Array<Record<string, string | null>> = [{ resume_type: "codex_id", resume_token: "t" }, { resume_type: "claude_id", resume_token: "  " }, { resume_type: "claude_id", resume_token: null }];
+    const unmarked: Record<string, string | null>[] = [{ resume_type: "codex_id", resume_token: "t" }, { resume_type: "claude_id", resume_token: "  " }, { resume_type: "claude_id", resume_token: null }];
     for (const cols of unmarked) {
       expect(parity((x) => put(x, "a1", cols), (x) => x.records.markResumeUnproven("a1"), (x) => x.registry.markResumeUnproven("a1")).port, JSON.stringify(cols)).toBe(false);
     }
@@ -450,7 +450,7 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
   it("a hook after a resume launch rotates: the new id is written, the launch is consumed, the old token and process are kept", () => {
     const { port, rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV()));
     expect(port).toBe(true);
-    const a1 = (rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!;
+    const a1 = (rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!;
     expect(a1["resume_token"]).toBe("T2");
     expect(a1["resume_launch_token"]).toBeNull();
     expect(a1["resume_rotated_from"]).toBe("T1");
@@ -458,35 +458,35 @@ describe("resumeIdentityFacts and applyResumeIdentityWrite (the Claude hook writ
   });
   it("not the current generation: the launch stays armed and nothing rotates", () => {
     const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV({ currentGeneration: false })));
-    const a1 = (rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!;
+    const a1 = (rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!;
     expect(a1["resume_launch_token"]).toBe("T1");
     expect(a1["resume_rotated_from"]).toBeNull();
   });
   it("the process table unreadable and no launched process: the launch stays armed (o9o.72)", () => {
     const ev = EV({ launchedProcess: null, launchedProcessUnknown: true });
     const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", ev));
-    expect((rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!["resume_launch_token"]).toBe("T1");
+    expect((rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!["resume_launch_token"]).toBe("T1");
   });
   it("source is not resume: the launch is consumed but no rotation is recorded", () => {
     const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV({ source: "startup" })));
-    const a1 = (rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!;
+    const a1 = (rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!;
     expect(a1["resume_launch_token"]).toBeNull();
     expect(a1["resume_rotated_from"]).toBeNull();
   });
   it("the same id as the launched one: consumed, no rotation", () => {
     const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T1", EV()));
-    expect((rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!["resume_rotated_from"]).toBeNull();
+    expect((rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!["resume_rotated_from"]).toBeNull();
   });
   it("the launch marker the hook names differs from the armed one: consumed, no rotation", () => {
     const { rows } = alone(seedArmed, (w) => claudeViaPort(w, "T2", EV({ resumeLaunch: "OTHER" })));
-    expect((rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!["resume_rotated_from"]).toBeNull();
+    expect((rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!["resume_rotated_from"]).toBeNull();
   });
   it("a write the rank refuses leaves the armed launch consumed but no rotation (written=false)", () => {
     const seed = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "T1", resume_provenance: "operator", resume_launch_token: "T1" }); };
     const { port, rows } = alone(seed, (w) => claudeViaPort(w, "T2", EV()));
     expect(port).toBe(false);
-    expect((rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!["resume_token"]).toBe("T1");
-    expect((rows as Array<Record<string, unknown>>).find((r) => r["id"] === "a1")!["resume_rotated_from"], "a refused write rotates nothing").toBeNull();
+    expect((rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!["resume_token"]).toBe("T1");
+    expect((rows as Record<string, unknown>[]).find((r) => r["id"] === "a1")!["resume_rotated_from"], "a refused write rotates nothing").toBeNull();
   });
   it("facts: the armed launch is read trimmed; a blank or absent one is null", () => {
     const w = world();

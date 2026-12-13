@@ -35,7 +35,7 @@ function makeTmux(overrides: Partial<AgyTmuxSurface> = {}): AgyTmuxSurface {
 }
 
 function makeMemFs(initial: Record<string, string> = {}): AgyAdapterFsOps & { files: Map<string, string> } {
-  const files = new Map<string, string>(Object.entries(initial));
+  const files: Map<string, string> = new Map(Object.entries(initial));
   return {
     files,
     readFile: (p) => {
@@ -48,7 +48,7 @@ function makeMemFs(initial: Record<string, string> = {}): AgyAdapterFsOps & { fi
     mkdirp: () => {},
     readdir: (dir) => {
       const prefix = dir.endsWith("/") ? dir : `${dir}/`;
-      const children = new Set<string>();
+      const children: Set<string> = new Set();
       for (const k of files.keys()) {
         if (!k.startsWith(prefix)) continue;
         const rest = k.slice(prefix.length);
@@ -2158,7 +2158,7 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
       launchId: "l1",
       sessionName: "s",
       nodeExecPath: "/usr/bin/node",
-    })) as Record<string, Record<string, Array<{ type: string; command: string }>>>;
+    })) as Record<string, Record<string, { type: string; command: string }[]>>;
     expect(Object.keys(json["openrig-status"]!)).toEqual(["SessionStart", "PreInvocation", "PostInvocation", "Stop"]);
     expect(json["openrig-status"]!["SessionStart"]![0]!.command).toContain("agy-status-hook.mjs");
     expect(json["openrig-status"]!["SessionStart"]![0]!.command).toContain("--state-root '/state/agy'");

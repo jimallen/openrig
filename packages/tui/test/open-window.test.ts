@@ -23,7 +23,7 @@ function child(result: unknown, exit = 0) {
   writeFileSync(entry, `import {appendFileSync} from 'node:fs';
 appendFileSync(${JSON.stringify(calls)},JSON.stringify({args:process.argv.slice(2),url:process.env.OPENRIG_URL})+'\\n');
 console.log(${JSON.stringify(JSON.stringify(result))});process.exitCode=${exit};`);
-  return { entry, calls: (): Array<{ args: string[]; url?: string }> => readFileSync(calls, "utf8").trim().split("\n").map(line => JSON.parse(line) as { args: string[]; url?: string }) };
+  return { entry, calls: (): { args: string[]; url?: string }[] => readFileSync(calls, "utf8").trim().split("\n").map(line => JSON.parse(line) as { args: string[]; url?: string }) };
 }
 const opened = { provider: "tmux", ok: true, opened: ["advisor", "operator"], absent: [], degraded: [], pages: 1 };
 

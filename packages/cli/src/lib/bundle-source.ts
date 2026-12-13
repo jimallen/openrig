@@ -56,7 +56,7 @@ export function parseGitHubBundleLink(input: string): { repository: string; refA
 /** Resolve longest named ref, so branch names containing '/' do not become folder names. */
 export function selectGitHubBundleSource(input: string, refs: string): BundleSource {
   const { repository, refAndFolder } = parseGitHubBundleLink(input);
-  const named = new Map<string, string>();
+  const named: Map<string, string> = new Map();
   for (const line of refs.split("\n")) {
     const [sha, name] = line.split(/\s+/);
     if (!/^[a-f0-9]{40}$/.test(sha ?? "") || !name) continue;
@@ -130,7 +130,7 @@ export async function bundleGit(cwd: string, args: string[]): Promise<string> {
 /** The link path must not vendor files from the installing host through repository symlinks. */
 function checkGitHubBundleSymlinks(checkoutDir: string): void {
   const root = realpathSync(checkoutDir);
-  const visited = new Set<string>();
+  const visited: Set<string> = new Set();
   const walk = (file: string): void => {
     if (lstatSync(file).isSymbolicLink()) {
       file = realpathSync(file);
@@ -179,15 +179,15 @@ function checkGitHubBundleRefs(folder: string, checkoutDir: string, retainedChec
     if (!dir) throw new Error();
     const real = contained(dir);
     if (ancestors.has(real)) throw new Error();
-    const spec = parseYaml(readGuardedPersonaFile(contained(path.join(dir, "agent.yaml")))) as { imports?: Array<{ ref?: unknown }> };
+    const spec = parseYaml(readGuardedPersonaFile(contained(path.join(dir, "agent.yaml")))) as { imports?: { ref?: unknown }[] };
     const next = new Set(ancestors).add(real);
     // Keep the lexical directory: resolving it first would change relative imports through an alias.
     for (const imp of spec.imports ?? []) agent(imp.ref, dir, next);
   };
   try {
     const spec = parseYaml(readFileSync(path.join(folder, "rig.yaml"), "utf8")) as {
-      pods?: Array<{ members?: Array<{ agent_ref?: unknown }> }>;
-      nodes?: Array<{ package_refs?: unknown[] }>;
+      pods?: { members?: { agent_ref?: unknown }[] }[];
+      nodes?: { package_refs?: unknown[] }[];
     };
     if (Array.isArray(spec.pods)) {
       for (const pod of spec.pods) for (const member of pod.members ?? []) agent(member.agent_ref, folder);

@@ -135,7 +135,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     expect(created.instance.currentStepId).toBe("plan");
 
     let packetId = created.entryQitemId;
-    const forward: Array<[string, string, string]> = [
+    const forward: [string, string, string][] = [
       // [actor, expected nextStep, expected next owner]
       ["plan-planner@factory-rsi", "implement", "build-implementer@factory-rsi"],
       ["build-implementer@factory-rsi", "qa_check", "check-qa@factory-rsi"],

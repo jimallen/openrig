@@ -40,11 +40,11 @@ it("uses the current Codex seat home even when the shared home has a conflicting
     daemon.db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("qa-thread", current.id);
     const read = async () => {
       const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
-      return (await res.json() as Array<{ conversationSize: unknown }>)[0]?.conversationSize;
+      return (await res.json() as { conversationSize: unknown }[])[0]?.conversationSize;
     };
     expect(await read()).toEqual({ state: "known", bytes: 7 });
     const health = await daemon.app.request("/api/health");
-    const body = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+    const body = await health.json() as { coverage: { source: string; reason?: string }[] };
     expect(body.coverage.find(row => row.source === "seat-conversation-size")?.reason).toContain("7 bytes");
     const otherRecord = path.join(sharedHome, "other.jsonl");
     fs.writeFileSync(otherRecord, "different shared data");
@@ -82,7 +82,7 @@ it("does not assign a predecessor Pi sidecar to a fresh session", async () => {
     daemon.db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(record, prior.id);
     const read = async () => {
       const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
-      return (await res.json() as Array<{ conversationSize: { state: string; bytes?: number } }>)[0]?.conversationSize;
+      return (await res.json() as { conversationSize: { state: string; bytes?: number } }[])[0]?.conversationSize;
     };
     expect(await read()).toEqual({ state: "known", bytes: 8 });
     forceSessionStatus(daemon.deps.sessionRegistry, prior.id, "exited");
@@ -91,7 +91,7 @@ it("does not assign a predecessor Pi sidecar to a fresh session", async () => {
     expect(current.id).not.toBe(prior.id);
     expect((await read())?.state).toBe("unknown");
     const health = await daemon.app.request("/api/health");
-    const body = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+    const body = await health.json() as { coverage: { source: string; reason?: string }[] };
     expect(body.coverage.find(row => row.source === "seat-conversation-size")?.reason).toContain("unknown");
     // Adoption derives its token from the same name-keyed sidecar, so it is not independent proof.
     daemon.db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'adoption' WHERE id = ?").run(record, current.id);

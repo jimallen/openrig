@@ -33,7 +33,7 @@ const MIN = 60_000;
 
 class StubGate implements SeatGate {
   readonly version = 3;
-  readonly seen = new Map<string, GateRecord>();
+  readonly seen: Map<string, GateRecord> = new Map();
   lookups = 0;
   answer: GateLookup | "throw" | null = null;
   record(id: MessageId, nonce: string | null = null): void { this.seen.set(id, gateRecordAt(id, "1970-01-01T02:00:00.000Z", nonce)); }
@@ -64,13 +64,13 @@ class World {
   now = T0;
   readonly gate = new StubGate();
   readonly hop = new StubHop();
-  readonly fates = new Map<string, SeatFate>();
-  readonly holds = new Map<string, HoldStatus>();
-  readonly returned: Array<{ id: string; sender: string; reason: string }> = [];
+  readonly fates: Map<string, SeatFate> = new Map();
+  readonly holds: Map<string, HoldStatus> = new Map();
+  readonly returned: { id: string; sender: string; reason: string }[] = [];
   returnResult: SenderReturnResult | "throw" = { kind: "returned", qitemId: mintQitemId("qitem-back") };
-  ungated = new Set<string>();
+  ungated: Set<string> = new Set();
   readonly directory: SeatDirectory = { fate: (seat) => this.fates.get(seat) ?? { kind: "live", occupantGeneration: null } };
-  readonly seatHolds = new Map<string, HoldStatus>();
+  readonly seatHolds: Map<string, HoldStatus> = new Map();
   readonly held: HeldMessages = { status: (binding, seat) => (binding ? this.holds.get(binding.nodeId) : this.seatHolds.get(seat)) ?? "held" };
   readonly senders: SenderReturn = {
     returnToSender: (m, reason) => {
@@ -1537,7 +1537,7 @@ describe("the S4 review's pump rows", () => {
 
   it("QA F5 (probe P2): a part that needed a repeat is tidied before the next part, and names itself", async () => {
     const { store, w, pump } = world();
-    const tidied: Array<number | undefined> = [];
+    const tidied: (number | undefined)[] = [];
     w.hop.afterReceived = (m) => { tidied.push(m.part); return Promise.resolve(); };
     store.accept({ messageClass: "content", id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     store.markParts(messageId("L1"), 3);

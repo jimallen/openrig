@@ -36,7 +36,7 @@ interface RemovePodResponse {
   fallbackDestination?: string;
   reroutedQitemIds?: string[];
   sessionsKilled?: number;
-  nodes?: Array<{ logicalId: string; status: string; sessionsKilled: number; error?: string }>;
+  nodes?: { logicalId: string; status: string; sessionsKilled: number; error?: string }[];
 }
 
 describe("Rig lifecycle routes", () => {
@@ -160,7 +160,7 @@ describe("Rig lifecycle routes", () => {
     const rigState = setup.rigRepo.getRig(rig.id);
     expect(rigState?.nodes.find((candidate) => candidate.logicalId === "infra.server")).toBeUndefined();
 
-    const events = db.prepare("SELECT type FROM events WHERE type = 'node.removed'").all() as Array<{ type: string }>;
+    const events = db.prepare("SELECT type FROM events WHERE type = 'node.removed'").all() as { type: string }[];
     expect(events).toHaveLength(1);
     const roster = db.prepare(
       "SELECT payload FROM events WHERE rig_id = ? AND type = 'topology.roster_recorded' ORDER BY seq DESC LIMIT 1",
@@ -546,12 +546,12 @@ describe("Rig lifecycle routes", () => {
     expect(body.namespace).toBe("dev");
     expect(body.removedLogicalIds).toEqual(["dev.impl", "dev.qa"]);
 
-    const podRows = db.prepare("SELECT id FROM pods WHERE rig_id = ?").all(rig.id) as Array<{ id: string }>;
+    const podRows = db.prepare("SELECT id FROM pods WHERE rig_id = ?").all(rig.id) as { id: string }[];
     expect(podRows).toHaveLength(0);
     const rigState = setup.rigRepo.getRig(rig.id);
     expect(rigState?.nodes).toHaveLength(0);
 
-    const podEvents = db.prepare("SELECT type FROM events WHERE type = 'pod.deleted'").all() as Array<{ type: string }>;
+    const podEvents = db.prepare("SELECT type FROM events WHERE type = 'pod.deleted'").all() as { type: string }[];
     expect(podEvents).toHaveLength(1);
   });
 
@@ -732,10 +732,10 @@ describe("Rig lifecycle routes", () => {
     const rigState = setup.rigRepo.getRig(rig.id);
     expect(rigState?.nodes.map((node) => node.logicalId)).toEqual(["dev.qa"]);
 
-    const podRows = db.prepare("SELECT namespace FROM pods WHERE rig_id = ?").all(rig.id) as Array<{ namespace: string }>;
+    const podRows = db.prepare("SELECT namespace FROM pods WHERE rig_id = ?").all(rig.id) as { namespace: string }[];
     expect(podRows.map((pod) => pod.namespace)).toEqual(["dev"]);
 
-    const podEvents = db.prepare("SELECT type FROM events WHERE type = 'pod.deleted'").all() as Array<{ type: string }>;
+    const podEvents = db.prepare("SELECT type FROM events WHERE type = 'pod.deleted'").all() as { type: string }[];
     expect(podEvents).toHaveLength(0);
   });
 });

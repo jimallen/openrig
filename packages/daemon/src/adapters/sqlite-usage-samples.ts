@@ -11,7 +11,7 @@ import { storedTimeOf, type Instant, type TimeText } from "../domain/time-values
 /** Whether migration 105's cost columns exist (a database built from 062 alone has none). */
 function hasClientCostColumns(db: Database): boolean {
   try {
-    const cols = db.prepare("PRAGMA table_info(usage_samples)").all() as Array<{ name: string }>;
+    const cols = db.prepare("PRAGMA table_info(usage_samples)").all() as { name: string }[];
     return cols.some((c) => c.name === "client_cost_estimate_usd") && cols.some((c) => c.name === "native_session_id");
   } catch {
     return false;
@@ -131,7 +131,7 @@ export class SqliteUsageSamples implements UsageSamples {
           ORDER BY captured_at ASC, id ASC
           ${complete ? "" : "LIMIT ?"}`,
       )
-      .all(...params, ...(complete ? [] : [limit])) as Array<Record<string, unknown>>;
+      .all(...params, ...(complete ? [] : [limit])) as Record<string, unknown>[];
     return rows.map((r) => ({
       id: r.id as number,
       lane: r.lane as string,
@@ -152,7 +152,7 @@ export class SqliteUsageSamples implements UsageSamples {
   }
 
   seatsWithSamples(): string[] {
-    return (this.db.prepare(`SELECT DISTINCT seat_session AS s FROM usage_samples`).all() as Array<{ s: string }>).map((r) => r.s);
+    return (this.db.prepare(`SELECT DISTINCT seat_session AS s FROM usage_samples`).all() as { s: string }[]).map((r) => r.s);
   }
 
   contextCostSamples(seatSession?: string): ContextCostSample[] {
@@ -163,10 +163,10 @@ export class SqliteUsageSamples implements UsageSamples {
          FROM usage_samples
         WHERE lane = 'context'${seatSession ? " AND seat_session = ?" : ""}
         ORDER BY seat_session ASC, id ASC`,
-    ).all(...(seatSession ? [seatSession] : [])) as Array<{
+    ).all(...(seatSession ? [seatSession] : [])) as {
       id: number; seat_session: string; source: string | null; sampled_at: string | null; captured_at: string;
       total_input_tokens: number | null; total_output_tokens: number | null; native_session_id: string | null; client_cost_estimate_usd: number | null;
-    }>;
+    }[];
     return rows.map((r) => ({
       id: r.id, seatSession: r.seat_session, source: r.source, sampledAt: r.sampled_at === null ? null : storedTimeOf(r.sampled_at), capturedAt: storedTimeOf(r.captured_at),
       totalInputTokens: r.total_input_tokens, totalOutputTokens: r.total_output_tokens,
@@ -193,7 +193,7 @@ export class SqliteUsageSamples implements UsageSamples {
        SELECT seat_session, window, window_used_percent, resets_at, sampled_at
        FROM usage_samples
        WHERE id IN (SELECT id FROM latest WHERE id IS NOT NULL)`,
-    ).all() as Array<{ seat_session: string; window: string; window_used_percent: number | null; resets_at: string | null; sampled_at: string | null }>;
+    ).all() as { seat_session: string; window: string; window_used_percent: number | null; resets_at: string | null; sampled_at: string | null }[];
     const out: ClaudeWindowSample[] = [];
     for (const r of rows) {
       if ((r.window !== "five_hour" && r.window !== "weekly") || r.window_used_percent === null || r.sampled_at === null) continue;

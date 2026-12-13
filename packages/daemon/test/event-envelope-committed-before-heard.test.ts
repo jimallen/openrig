@@ -14,7 +14,7 @@ const event = (name: string): RigEvent => ({ type: "view.changed", viewName: nam
 describe("committed-before-heard", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let seen: Array<{ event: PersistedEvent; inTransaction: boolean; rows: number }>;
+  let seen: { event: PersistedEvent; inTransaction: boolean; rows: number }[];
   beforeEach(() => {
     db = createFullTestDb();
     bus = new EventBus(new SqliteRigEventLog(db));

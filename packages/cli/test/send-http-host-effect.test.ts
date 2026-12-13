@@ -187,7 +187,7 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
   // and JSON ok false with the same verdict. One row per producer of an unchecked effect on this path (classifyDeliveryEffect
   // and detectStagedAtPrompt): the capture unreadable (an error status; no connection) or paneless,
   // and explicit interaction by the flag or by either disposition the remote reports.
-  const UNCHECKED: Array<[string, string, string[], RegExp]> = [
+  const UNCHECKED: [string, string, string[], RegExp][] = [
     ["a capture the remote answers with an error", "unreadable-capture", [], /\(capture failed: pane gone\)/],
     ["a remote unreachable for the capture", "unreachable-capture", [], /\(capture on vps-b: .*ECONNREFUSED.*\)/],
     ["a capture answer with no pane", "paneless-capture", [], /\(capture on vps-b: no pane in the answer\)/],

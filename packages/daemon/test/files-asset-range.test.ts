@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 
-type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 describe("GET /api/files/asset — Range + render opt-in", () => {
   let root: string;

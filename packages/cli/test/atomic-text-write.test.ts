@@ -80,7 +80,7 @@ it.skipIf(process.platform === "win32")("writes content to a native FIFO without
     process.send({ content });
     process.disconnect();
   `, target], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
-  const messages = new Promise<string>((resolve, reject) => {
+  const messages: Promise<string> = new Promise((resolve, reject) => {
     reader.on("message", (message) => {
       if (typeof message === "object" && message && "content" in message) resolve(String(message.content));
     });

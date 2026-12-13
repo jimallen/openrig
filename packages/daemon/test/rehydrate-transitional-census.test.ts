@@ -11,7 +11,7 @@ function calls(text: string): string[] {
   const source = ts.createSourceFile("source.ts", text, ts.ScriptTarget.Latest, true);
   const found: string[] = [];
   const aliases = new Map([...names].map((name) => [name, name]));
-  const namespaces = new Set<string>();
+  const namespaces: Set<string> = new Set();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || !statement.moduleSpecifier.text.endsWith("/rehydrate-eligibility.js")) continue;
     const bindings = statement.importClause?.namedBindings;

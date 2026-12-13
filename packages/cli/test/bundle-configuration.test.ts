@@ -98,7 +98,7 @@ describe("bundle configurations", () => {
     staged.push(stagingDir);
 
     expect(fs.readFileSync(nodePath.join(rigDir, "rig.yaml"), "utf-8")).toBe(RIG);
-    const spec = parseYaml(fs.readFileSync(rigSpecPath, "utf-8")) as { pods: Array<{ members: Array<{ id: string; runtime: string; profile: string }> }> };
+    const spec = parseYaml(fs.readFileSync(rigSpecPath, "utf-8")) as { pods: { members: { id: string; runtime: string; profile: string }[] }[] };
     expect(spec.pods.flatMap((p) => p.members.map((m) => `${m.id}:${m.runtime}:${m.profile}`))).toEqual(["lead:pi:lead-pi", "impl:pi:implementer-pi", "review:pi:reviewer-pi", "qa:pi:qa-pi"]);
     expect(fs.existsSync(nodePath.join(stagingDir, "agents", "dev", "agent.yaml"))).toBe(true);
     expect(authoredMapping(rigSpecPath)).toEqual(chosen.mapping);

@@ -180,18 +180,18 @@ export class TerminalSessionBroker {
   private readonly maxHistoryBytes: number;
   private readonly onEmpty: ((sessionName: SessionName) => void) | undefined;
 
-  private readonly subscribers = new Set<TerminalSubscriber>();
+  private readonly subscribers: Set<TerminalSubscriber> = new Set();
   // Subscribers whose attach is still in flight (awaiting the pipe open or their seed), not yet in `subscribers` (workspaces-6pvj).
   // A detach of one removes it here, and the attach, when it resumes, finds it gone: it never joins the fanout, and the broker
   // tears down if nobody else is live or still attaching. Without this a detach mid-attach did nothing and the attach then added
   // the gone subscriber, keeping its timers and the openrig-term-* directory with no viewer.
-  private readonly attaching = new Set<TerminalSubscriber>();
+  private readonly attaching: Set<TerminalSubscriber> = new Set();
   // OPR.0.4.0.39: per-subscriber scroll-back offset (lines above the live bottom).
   // 0/absent = live. A scrolled subscriber is PAINTED a tmux history window and is
   // SKIPPED by the live fanout (so live output doesn't yank it back); read-only on
   // the pane (capture-pane), so every viewer scrolls independently and nobody else's
   // live view is disturbed (multi-subscriber-safe scrollback - vs pane-global copy-mode).
-  private readonly scrollOffsets = new Map<TerminalSubscriber, number>();
+  private readonly scrollOffsets: Map<TerminalSubscriber, number> = new Map();
   // Broker-owned recent-output ring (AC-5): raw fanned-out bytes, bounded,
   // replayed to late subscribers so their scrollback matches the earlier ones.
   private history: string[] = [];
@@ -673,7 +673,7 @@ export class TerminalSessionBroker {
 export class TerminalBrokerRegistry {
   private readonly tmux: BrokerTmux | BrokerStreamHost;
   private readonly opts: BrokerOptions;
-  private readonly brokers = new Map<string, TerminalSessionBroker>();
+  private readonly brokers: Map<string, TerminalSessionBroker> = new Map();
 
   constructor(tmux: BrokerTmux | BrokerStreamHost, opts: BrokerOptions = {}) {
     this.tmux = tmux;

@@ -122,7 +122,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   /** A real SqliteSeatWriter that records each identity verdict handed to it, then behaves as the real one (or throws, when told to). */
   class RecordingWriter extends SqliteSeatWriter {
-    readonly verdicts: Array<{ id: SeatId; identity: SeatIdentity }> = [];
+    readonly verdicts: { id: SeatId; identity: SeatIdentity }[] = [];
     failWith: Error | null = null;
     override recordIdentityVerdict(id: SeatId, identity: SeatIdentity): ReturnType<SqliteSeatWriter["recordIdentityVerdict"]> {
       this.verdicts.push({ id, identity });

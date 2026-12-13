@@ -95,7 +95,7 @@ describe("RestoreConductor — Atom B core", () => {
   });
 
   it("r1-root: emits onRigDone per rig AS IT COMPLETES (the progress stream), in order", async () => {
-    const streamed: Array<{ rigId: string; outcome: PerRigOutcome }> = [];
+    const streamed: { rigId: string; outcome: PerRigOutcome }[] = [];
     const c = new RestoreConductor({
       listRigsInOrder: rigsInOrder,
       restoreRig: (rigId) => Promise.resolve({ outcome: rigId === "alpha" ? "failed" : "fully_restored" }),
@@ -143,7 +143,7 @@ describe("RestoreConductor carries each rig's name beside its id (workspaces-vvp
   });
 
   it("the progress stream (onRigDone) carries the name too", async () => {
-    const streamed: Array<[string, string]> = [];
+    const streamed: [string, string][] = [];
     const c = new RestoreConductor({ listRigsInOrder: rigsInOrder, restoreRig: () => Promise.resolve({ outcome: "fully_restored" }) });
     await c.restoreFleet({ onRigDone: (r) => streamed.push([r.rigId, r.rigName]) });
     expect(streamed).toEqual([["kernel", "kernel"], ["alpha", "Alpha Rig"], ["beta", "Beta Rig"]]);

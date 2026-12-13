@@ -16,7 +16,7 @@ vi.mock("../src/config-store.js", () => ({ ConfigStore: class {
 vi.mock("node:net", async () => {
   const actual = await vi.importActual<typeof import("node:net")>("node:net");
   class Socket {
-    handlers = new Map<string, () => void>();
+    handlers: Map<string, () => void> = new Map();
     setTimeout() {}
     on(event: string, fn: () => void) { this.handlers.set(event, fn); }
     connect() { this.handlers.get("error")?.(); }
@@ -49,12 +49,12 @@ afterEach(() => {
 describe("doctor default executor", () => {
   it("keeps existing probes unbounded while bounding only the new provider calls", async () => {
     await new Command().addCommand(doctorCommand()).parseAsync(["node", "rig", "doctor", "--json"]);
-    const body = JSON.parse(vi.mocked(console.log).mock.calls[0]![0] as string) as { checks: Array<{ name: string; status: string }> };
+    const body = JSON.parse(vi.mocked(console.log).mock.calls[0]![0] as string) as { checks: { name: string; status: string }[] };
     expect(body.checks.find((check) => check.name === "hc")?.status).toBe("pass");
     expect(body.checks.find((check) => check.name === "hc_core")?.status).toBe("pass");
     // rig doctor's own deps ask for the whole host (no root, no pids): the scan a test is never allowed to make (workspaces-o9o.185).
     expect(fixture.readSeatProcesses.mock.calls).toEqual([[]]);
-    const calls = fixture.exec.mock.calls as Array<[string, { timeout?: number }]>;
+    const calls = fixture.exec.mock.calls as [string, { timeout?: number }][];
     const prior = calls.filter(([command]) => !/^(claude|codex) /.test(command));
     expect(prior.some(([command]) => command === "hc --version")).toBe(true);
     // A health check names no tmux, and no hc command that would start a core.

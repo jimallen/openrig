@@ -11,13 +11,13 @@ export interface RigEnvData {
     kind: "compose";
     composeFile: string;
     projectName: string;
-    services: Array<{ name: string; status: string; health?: string | null }>;
-    waitFor: Array<{ target: Record<string, unknown>; status: string; detail?: string | null }>;
+    services: { name: string; status: string; health?: string | null }[];
+    waitFor: { target: Record<string, unknown>; status: string; detail?: string | null }[];
     capturedAt: string;
   };
   surfaces?: {
-    urls?: Array<{ name: string; url: string }>;
-    commands?: Array<{ name: string; command: string }>;
+    urls?: { name: string; url: string }[];
+    commands?: { name: string; command: string }[];
   };
 }
 

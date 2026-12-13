@@ -39,15 +39,15 @@ describe("#192 channel map through the real Slack wire", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let repo: ComposedQueueRepository;
-  let posts: Array<Record<string, unknown>>;
+  let posts: Record<string, unknown>[];
   // Fake Slack failure modes for the next chat.postMessage: "failed" = refused, nothing landed;
   // "landed" = the message landed but the response was lost (an ambiguous attempt).
   let nextPost: "ok" | "failed" | "landed" = "ok";
-  let landed: Array<{ channel: string; ts: string; text: string }>;
+  let landed: { channel: string; ts: string; text: string }[];
   let historyChannels: string[];
   let sockets: WsLike[];
   let wire: ReturnType<typeof buildSlackGatewayWire>;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "channel-map-wire-"));
@@ -89,7 +89,7 @@ describe("#192 channel map through the real Slack wire", () => {
     stops.push(() => wire.stop()); wire.startServices?.();
   }
 
-  const alerts = new Map<string, unknown>();
+  const alerts: Map<string, unknown> = new Map();
   async function deliver(qitemId: string): Promise<Record<string, unknown>> {
     const before = posts.length;
     const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === qitemId);

@@ -68,7 +68,7 @@ function snapshot(): FleetSnapshot {
   return snap;
 }
 
-const text = (lines: Array<{ text: string }>) => lines.map((line) => line.text).join("\n");
+const text = (lines: { text: string }[]) => lines.map((line) => line.text).join("\n");
 
 describe("workspaces-5n0: System HEALTH prints no daemon snake_case token", () => {
   it.each([70, 120])("every HEALTH page at width %i shows exactly the one kept key as snake_case", (width) => {

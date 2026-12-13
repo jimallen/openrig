@@ -172,11 +172,11 @@ describe("coordination integration — stream → queue → inbox handoff chain"
 
     // 7. Verify the audit trail spans the whole chain via transitions
     const transitionsRes = await app.request(`/api/queue/${absorbed.qitemId}/transitions`);
-    const transitions = (await transitionsRes.json()) as Array<{ state: string }>;
+    const transitions = (await transitionsRes.json()) as { state: string }[];
     expect(transitions.map((t) => t.state)).toEqual(["pending", "in-progress", "handed-off"]);
 
     const newTransitionsRes = await app.request(`/api/queue/${newQitem}/transitions`);
-    const newTransitions = (await newTransitionsRes.json()) as Array<{ state: string }>;
+    const newTransitions = (await newTransitionsRes.json()) as { state: string }[];
     expect(newTransitions.map((t) => t.state)).toEqual(["pending", "in-progress", "done"]);
   });
 
@@ -202,7 +202,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
   });
 
   it("event-bus emits the full coordination event sequence", async () => {
-    const captured: Array<{ type: string }> = [];
+    const captured: { type: string }[] = [];
     bus.subscribe((e) => captured.push({ type: e.type }));
 
     await app.request("/api/stream/emit", {

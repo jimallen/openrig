@@ -63,7 +63,7 @@ class FakeActionStore implements MissionControlActionStore {
 }
 
 class FakeBindingStore implements RigModeBindingStore {
-  readonly rows = new Map<string, OperatorContextModeBinding>();
+  readonly rows: Map<string, OperatorContextModeBinding> = new Map();
   upserts = 0;
   upsert(b: { id: string; scope: OperatorContextScope; qualifier: string | null; mode: OperatorContextMode; record: OperatorContextModeRecord; setAt: string }): void {
     this.upserts += 1;
@@ -176,7 +176,7 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
 });
 
 describe("one contract table over the fake and the SQLite adapter", () => {
-  const stores: Array<[string, () => { actions: MissionControlActionStore; bindings: RigModeBindingStore; search: MissionControlAuditSearch | null }]> = [
+  const stores: [string, () => { actions: MissionControlActionStore; bindings: RigModeBindingStore; search: MissionControlAuditSearch | null }][] = [
     ["fake", () => ({ actions: new FakeActionStore(), bindings: new FakeBindingStore(), search: null })],
     ["sqlite", () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]);
       for (const id of ["q-1", "q-2"]) { // the audit rows reference queue_items by key

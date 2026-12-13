@@ -26,7 +26,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The production state list drives the matrix: a newly added state is tested without updating this fixture.
-const STATES: Array<[string, string, string | null, string | null]> = [
+const STATES: [string, string, string | null, string | null][] = [
   ...OUTBOX_DELIVERY_STATES.map((state): [string, string, string, string] => [state, state, "native_unconfirmed", "write_partial"]),
   ["tmux delivered", "delivered", "render_verified", null],
   ["tmux verified before settlement", "sending", "render_verified", null],

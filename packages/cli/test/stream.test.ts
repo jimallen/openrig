@@ -27,8 +27,8 @@ interface StubResponse {
 
 function makeDeps(opts?: {
   routes?: Record<string, StubResponse>;
-}): { deps: StreamDeps; calls: Array<{ method: string; path: string; body?: unknown }> } {
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+}): { deps: StreamDeps; calls: { method: string; path: string; body?: unknown }[] } {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
   const routes = opts?.routes ?? {};
   return {
     calls,
@@ -260,7 +260,7 @@ describe("rig stream CLI", () => {
       start = cut;
     }
     chunks.push(bytes.slice(start));
-    const body = new ReadableStream<Uint8Array>({
+    const body: ReadableStream<Uint8Array> = new ReadableStream({
       start(controller) {
         for (const chunk of chunks) controller.enqueue(chunk);
         controller.close();

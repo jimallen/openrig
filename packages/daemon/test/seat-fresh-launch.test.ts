@@ -122,8 +122,8 @@ describe("SeatLifecycleService.launchFresh", () => {
   let harnessResult: Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
   let paneCommand: string;
   let adapter: RuntimeAdapter;
-  let invalidations: Array<Record<string, unknown>>;
-  let activitySwaps: Array<{ nodeId: string; generation: string }>;
+  let invalidations: Record<string, unknown>[];
+  let activitySwaps: { nodeId: string; generation: string }[];
   let service: SeatLifecycleService;
   let listProcesses: NativeProcessLister;
 
@@ -1141,7 +1141,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   // workspaces-o9o.35: the launch's pane tail (o9o.3) rides the seat launch response, transiently: no store gains it.
   const PANE_TAIL = "$ claude --settings x | zsh: command not found: claude-o9o35";
   function storedRowsContaining(text: string): string[] {
-    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
     return tables.filter((table) => (db.prepare(`SELECT * FROM "${table}"`).all()).some((row) => JSON.stringify(row).includes(text)));
   }
 
@@ -1194,7 +1194,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       { path: "CULTURE-default.md", absolutePath: "/project/CULTURE-default.md", ownerRoot: "/project", ...meta },
     ];
     db.prepare("UPDATE node_startup_context SET resolved_files_json=? WHERE node_id=?").run(JSON.stringify(stored), seat.node.id);
-    const delivered: Array<{ path: string; absolutePath: string; ownerRoot: string; required: boolean }> = [];
+    const delivered: { path: string; absolutePath: string; ownerRoot: string; required: boolean }[] = [];
     adapter.deliverStartup = (files) => { delivered.push(...(files as typeof delivered)); return Promise.resolve({ delivered: files.length, failed: [] }); };
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, reason: "issue 261" });
     expect(result.ok).toBe(true);
@@ -1204,7 +1204,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       `${running}/onboarding/01-world-and-purpose.md`,
     ].sort());
     expect(delivered.every((f) => f.required)).toBe(true);
-    const persisted = JSON.parse((db.prepare("SELECT resolved_files_json AS j FROM node_startup_context WHERE node_id=?").get(seat.node.id) as { j: string }).j) as Array<{ absolutePath: string }>;
+    const persisted = JSON.parse((db.prepare("SELECT resolved_files_json AS j FROM node_startup_context WHERE node_id=?").get(seat.node.id) as { j: string }).j) as { absolutePath: string }[];
     expect(persisted.some((f) => f.absolutePath.startsWith(oldAssets))).toBe(false);
   });
 
@@ -1255,7 +1255,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       `${runningSpecs}/${kernel}/culture/CULTURE.md`,
       "/project/culture/CULTURE.md",
     ].sort());
-    const persisted = JSON.parse((db.prepare("SELECT resolved_files_json AS j FROM node_startup_context WHERE node_id=?").get(seat.node.id) as { j: string }).j) as Array<{ path: string; absolutePath: string; deliveryHint: string }>;
+    const persisted = JSON.parse((db.prepare("SELECT resolved_files_json AS j FROM node_startup_context WHERE node_id=?").get(seat.node.id) as { j: string }).j) as { path: string; absolutePath: string; deliveryHint: string }[];
     expect(persisted.find((f) => f.path === "guidance/role.md")).toMatchObject({ absolutePath: `${runningSpecs}/${agent}/guidance/role.md`, deliveryHint: "send_text" });
     expect(persisted.some((f) => f.absolutePath.startsWith(oldSpecs))).toBe(false);
   });

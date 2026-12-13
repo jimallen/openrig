@@ -22,7 +22,7 @@ interface TestEnv {
   service: SkillLibraryDiscoveryService;
 }
 
-type Vars = { Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 function setup(opts: { withWorkspace?: boolean } = {}): TestEnv {
   const root = mkdtempSync(join(tmpdir(), "skill-library-routes-"));
@@ -42,7 +42,7 @@ function setup(opts: { withWorkspace?: boolean } = {}): TestEnv {
 }
 
 function createApp(service: SkillLibraryDiscoveryService): Hono<Vars> {
-  const app = new Hono<Vars>();
+  const app: Hono<Vars> = new Hono();
   app.use("*", async (c, next) => {
     c.set("skillLibraryDiscoveryService", service);
     c.set("fileIo", createNodeFileIo());
@@ -53,7 +53,7 @@ function createApp(service: SkillLibraryDiscoveryService): Hono<Vars> {
   return app;
 }
 
-function makeSkill(baseDir: string, relativePath: string, files: Array<{ name: string; content: string }>): string {
+function makeSkill(baseDir: string, relativePath: string, files: { name: string; content: string }[]): string {
   const skillDir = join(baseDir, relativePath);
   mkdirSync(skillDir, { recursive: true });
   for (const f of files) {
@@ -165,7 +165,7 @@ describe("GET /api/skills/library (slice 28)", () => {
     makeSkill(env.sharedSkillsDir, "core/openrig-user", [{ name: "SKILL.md", content: "# nested" }]);
     const res = await createApp(env.service).request("/api/skills/library");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<{ id: string; source: string; absolutePath: string }>;
+    const body = (await res.json()) as { id: string; source: string; absolutePath: string }[];
     const ids = body.map((s) => s.id).sort();
     expect(ids).toEqual([
       "openrig-managed:alpha-skill",
@@ -206,7 +206,7 @@ describe("GET /api/skills/:id/files/list (slice 28)", () => {
     const id = "openrig-managed:core/openrig-user";
     const res = await createApp(env.service).request(`/api/skills/${encodeURIComponent(id)}/files/list?path=`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { skillId: string; entries: Array<{ name: string; type: string }> };
+    const body = (await res.json()) as { skillId: string; entries: { name: string; type: string }[] };
     expect(body.skillId).toBe(id);
     const names = body.entries.map((e) => e.name);
     // ALL files surfaced (HG-7 spec: not markdown-only).
@@ -226,7 +226,7 @@ describe("GET /api/skills/:id/files/list (slice 28)", () => {
     const id = "openrig-managed:core/openrig-user";
     const res = await createApp(env.service).request(`/api/skills/${encodeURIComponent(id)}/files/list?path=examples`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { entries: Array<{ name: string }> };
+    const body = (await res.json()) as { entries: { name: string }[] };
     const names = body.entries.map((e) => e.name);
     expect(names).toContain("basic.md");
     expect(names).toContain("advanced.md");

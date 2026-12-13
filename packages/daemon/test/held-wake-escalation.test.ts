@@ -66,7 +66,7 @@ function fixture(runtime = "claude-code") {
   });
   const newOracle = () => new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
   let oracle = newOracle();
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     for (const [key, value] of Object.entries({ agentActivityStore: store, seatActivityService: oracle,
       activityHookToken: "local-fixture-token", sessionRegistry, eventBus: bus, seatLookup: new SqliteSeatLookup(db) })) c.set(key, value);

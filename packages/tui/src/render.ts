@@ -48,12 +48,12 @@ interface ContentLine {
   action?: Action | undefined;
   /** sub-line click zones (content-relative indices); matched before `action`.
    * BR-9: zone actions are drive-structure only (lifecycle + navigation). */
-  zones?: Array<{ start: number; end: number; action: Action }> | undefined;
+  zones?: { start: number; end: number; action: Action }[] | undefined;
   /** workspaces-i2k: clickable by mouse only, never a keyboard selection target (the scroll indicator): the selection stays on a
    *  shown content row, the marker is never drawn into this line, and Enter never acts on it. */
   mouseOnly?: boolean;
   /** slice-17: token segments for canvas-rendered rows (graph view) */
-  segs?: Array<{ text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined }> | undefined;
+  segs?: { text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined }[] | undefined;
 }
 
 function pad(text: string | number | null | undefined, width: number): string {
@@ -134,7 +134,7 @@ function instanceAgentColumns(contentWidth: number): AgentColumn[] {
 /** workspaces-tnr: the identity columns, in the order they take width. */
 const NAME_KEYS: AgentColumnKey[] = ["seat", "pod", "rig"];
 /** workspaces-tnr: what NOW and WORK keep when a name needs their width. */
-const NAME_DONOR_FLOORS: Array<[AgentColumnKey, number]> = [["now", 14], ["work", 8]];
+const NAME_DONOR_FLOORS: [AgentColumnKey, number][] = [["now", 14], ["work", 8]];
 
 /** workspaces-tnr: each identity column widens to its longest cell in the rows drawn, first into width the
  * table leaves unused, then from NOW and WORK down to their floors, so a name stands in full whenever the
@@ -254,11 +254,11 @@ function activityWord(value: string): string {
 
 function queueFacts(snap: FleetSnapshot, session: string | null | undefined): { count: number; work: string; now: string } {
   if (!session) return { count: 0, work: "—", now: "—" };
-  const sources: Array<["needs you" | "blocked" | "working" | "queued", FleetSnapshot["attention"]]> = [
+  const sources: ["needs you" | "blocked" | "working" | "queued", FleetSnapshot["attention"]][] = [
     ["needs you", snap.attention], ["blocked", snap.blocked], ["working", snap.inProgress], ["queued", snap.pending],
   ];
-  const rows: Array<{ role: string; row: FleetSnapshot["attention"][number] }> = [];
-  const seen = new Set<string>();
+  const rows: { role: string; row: FleetSnapshot["attention"][number] }[] = [];
+  const seen: Set<string> = new Set();
   for (const [role, items] of sources) for (const row of items) {
     if (row.destinationSession !== session || seen.has(row.qitemId)) continue;
     seen.add(row.qitemId);
@@ -319,9 +319,9 @@ function wrapDetailValue(label: string, value: string, width: number): ContentLi
   return (chunks.length ? chunks : [""]).map((chunk, index) => ({ text: `${index === 0 ? prefix : continuation}${chunk}` }));
 }
 
-function rowsForAgent(session: string, sources: Array<FleetSnapshot["attention"]>): FleetSnapshot["attention"] {
+function rowsForAgent(session: string, sources: FleetSnapshot["attention"][]): FleetSnapshot["attention"] {
   const rows: FleetSnapshot["attention"] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const source of sources) for (const row of source) {
     if (row.destinationSession !== session || seen.has(row.qitemId)) continue;
     seen.add(row.qitemId);
@@ -523,7 +523,7 @@ function tabsLine(state: ViewState, suffix: string): ContentLine[] {
   // before a zone) lands on the label's own inner space ("[›TABLE ]", "›RECENT")
   // and never on the previous label's closing bracket. The click target is 2
   // columns narrower than the label; nothing on the line moves.
-  const labels: Array<[Extract<ViewState["viewTab"], "table" | "recent" | "overview" | "graph" | "health">, string]> = [
+  const labels: [Extract<ViewState["viewTab"], "table" | "recent" | "overview" | "graph" | "health">, string][] = [
     ["table", state.viewTab === "table" ? "[ TABLE ]" : "  TABLE  "],
     ["recent", state.viewTab === "recent" ? "[ RECENT ]" : "  RECENT  "],
     ["overview", state.viewTab === "overview" ? "[ OVERVIEW ]" : "  OVERVIEW  "],
@@ -1244,7 +1244,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
           // ROUND-4 item 1: the established table treatment, not unformatted rows
           const nodes = spec.graph?.nodes ?? [];
           const graphEdges = spec.graph?.edges ?? [];
-          const NODE_COLS: Array<[string, number]> = [["NODE", 16], ["LABEL", 24], ["POD", 12], ["RUNTIME", 14]];
+          const NODE_COLS: [string, number][] = [["NODE", 16], ["LABEL", 24], ["POD", 12], ["RUNTIME", 14]];
           lines.push(fieldLine({ label: "shape", value: `${count(nodes.length, "node")} · ${count(graphEdges.length, "edge")}` }));
           lines.push({ text: "" });
           if (nodes.length === 0) {
@@ -1827,7 +1827,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
 // standard explorer│content shell — the LEDGER-FED explorer on the left (honestly marked), the
 // approved content on the right. Mirrors renderPulseScreen's split; content segs paint via the normal
 // split-pane path (stylize │ branch), so no full-width bypass. All rails live in the content builders.
-type PaneContentLine = { text: string; action?: Action | undefined; segs?: Array<{ text: string; token?: Token | undefined; bold?: boolean; bg?: Token | undefined; inverse?: boolean }> | undefined };
+interface PaneContentLine { text: string; action?: Action | undefined; segs?: { text: string; token?: Token | undefined; bold?: boolean; bg?: Token | undefined; inverse?: boolean }[] | undefined }
 
 /** Word-wrap long content lines to the pane width with a hanging indent, so nothing is silently
  *  clipped off the right edge. Used ONLY where the content is short enough to afford the extra rows

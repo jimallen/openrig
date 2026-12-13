@@ -26,7 +26,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import type { Instant } from "../src/domain/time-values.js";
 import { setContextValue } from "./helpers/context.js";
 
-const cleanup: Array<() => void> = [];
+const cleanup: (() => void)[] = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
 
 function setup() {
@@ -286,7 +286,7 @@ it("serves the real routes with no GET writes and rejects incomplete disposition
   const before = t.db.prepare("SELECT total_changes() AS n").get();
   for (const path of ["/api/health", "/api/health-diagnosis/policy", "/api/health-diagnosis/checkpoints", "/api/health-diagnosis"]) expect((await app.request(path)).status).toBe(200);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
-  const result = (await (await post("evaluate", { apply: true })).json()) as { actions: Array<{ qitemId: string }> };
+  const result = (await (await post("evaluate", { apply: true })).json()) as { actions: { qitemId: string }[] };
   const id = result.actions[0]!.qitemId;
   expect((await post(`${id}/disposition`, { value: { verdict: "resolved" } })).status).toBe(400);
   expect((await post(`${id}/notify`, {})).status).toBe(400);

@@ -522,7 +522,7 @@ describe("QueueRepository", () => {
       (db.prepare("SELECT last_nudge_result FROM queue_items WHERE qitem_id = ?").get(qitemId) as { last_nudge_result: string | null }).last_nudge_result;
 
     it("wake then claim: an unconfirmed result reads claimed, definite ones are kept, the wire result is stored", async () => {
-      const results: Array<[string, string]> = [
+      const results: [string, string][] = [
         ["delivered-ack-pending", "claimed"],
         ["indeterminate:send timed out", "claimed"],
         ["verified", "verified"],
@@ -968,7 +968,7 @@ describe("QueueRepository", () => {
 
   describe("R1 default-nudge wiring", () => {
     it("create nudges destination by default and persists last_nudge_attempt + last_nudge_result", async () => {
-      const sends: Array<{ session: string; text: string }> = [];
+      const sends: { session: string; text: string }[] = [];
       const stubTransport = {
         send: (sessionName: string, text: string) => {
           sends.push({ session: sessionName, text });
@@ -990,7 +990,7 @@ describe("QueueRepository", () => {
     });
 
     it("(h) HG-5 baseline: the handoff nudge now carries a Sent: stamp + the source's gen suffix, and threads stampISO to send", async () => {
-      const sends: Array<{ session: string; text: string; opts?: { verify?: boolean; stampISO?: string } | undefined }> = [];
+      const sends: { session: string; text: string; opts?: { verify?: boolean; stampISO?: string } | undefined }[] = [];
       const stubTransport = {
         send: (session: string, text: string, opts?: { verify?: boolean; stampISO?: string }) => {
           sends.push({ session, text, opts });
@@ -1021,7 +1021,7 @@ describe("QueueRepository", () => {
     });
 
     it("create with nudge:false does NOT call transport (cold-queue opt-out)", async () => {
-      const sends: Array<{ session: string; text: string }> = [];
+      const sends: { session: string; text: string }[] = [];
       const stubTransport = {
         send: (sessionName: string, text: string) => {
           sends.push({ session: sessionName, text });
@@ -1081,7 +1081,7 @@ describe("QueueRepository", () => {
     });
 
     it("handoff nudges new destination by default", async () => {
-      const sends: Array<{ session: string }> = [];
+      const sends: { session: string }[] = [];
       const stubTransport = {
         send: (sessionName: string) => {
           sends.push({ session: sessionName });
@@ -1108,7 +1108,7 @@ describe("QueueRepository", () => {
 
     it("attachTransport() works after construction (post-hoc wiring path)", async () => {
       const repoNoTransport = composeQueueRepository(db, bus);
-      const sends: Array<{ session: string }> = [];
+      const sends: { session: string }[] = [];
       const stubTransport = {
         send: (s: string) => { sends.push({ session: s }); return Promise.resolve({ ok: true, verified: true }); },
       };

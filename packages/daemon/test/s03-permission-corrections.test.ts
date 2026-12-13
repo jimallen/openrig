@@ -103,7 +103,7 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
     const applied = observeClaudePermission("--permission-mode acceptEdits");
     const facts = { of: () => ({ runtime: "claude-code", cwd: binding.cwd, applied }) };
     const observer = new PermissionDriftObserver({ facts, fs: diagnosticFs });
-    const app = new Hono<{ Variables: Record<string, unknown> }>(); app.use("*", async (c, next) => {
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono(); app.use("*", async (c, next) => {
       c.set("whoamiService", { resolve: () => ({ identity: { nodeId: "node" } }) });
       c.set("permissionDriftObserver", observer); await next();
     }); app.route("/whoami", whoamiRoutes());

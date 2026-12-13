@@ -2,8 +2,8 @@ import ts from "typescript";
 
 /** Resolve the ordinary import and local aliases used by constructor censuses. */
 export function constructorMatcher(file: ts.SourceFile, service: string, nodes: (file: ts.SourceFile) => ts.Node[]): (node: ts.Node) => node is ts.NewExpression {
-  const aliases = new Set<string>([service]);
-  const namespaces = new Set<string>();
+  const aliases: Set<string> = new Set([service]);
+  const namespaces: Set<string> = new Set();
   for (const statement of file.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     const bindings = statement.importClause?.namedBindings;

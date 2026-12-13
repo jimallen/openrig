@@ -14,7 +14,7 @@ export function readFreshOccupantRelations(records: Pick<SessionRecords, "curren
 }
 
 /** Relate current occupant generations to the recorded fresh launches. */
-export function freshOccupantRelations(generations: ReadonlyArray<{ nodeId: NodeId; generation: string }>, events: Pick<RigEventLog, "freshLaunchEvents">, rigId: RigId): Record<string, string | null> {
+export function freshOccupantRelations(generations: readonly { nodeId: NodeId; generation: string }[], events: Pick<RigEventLog, "freshLaunchEvents">, rigId: RigId): Record<string, string | null> {
   const current = new Map(generations.map((row) => [row.nodeId, row.generation]));
   const launches = events.freshLaunchEvents(rigId);
   const relation: Record<string, string | null> = {};
@@ -39,6 +39,6 @@ export function freshOccupantRelations(generations: ReadonlyArray<{ nodeId: Node
 }
 
 /** The rows with the deliberate-stop mark laid on (a copy; the originals are what a snapshot serializes). */
-export function markDeliberateStops<T extends { id: string }>(rows: T[], stopped: ReadonlySet<string>): Array<T & { intentionallyStopped?: boolean }> {
+export function markDeliberateStops<T extends { id: string }>(rows: T[], stopped: ReadonlySet<string>): (T & { intentionallyStopped?: boolean })[] {
   return rows.map((row) => (stopped.has(row.id) ? { ...row, intentionallyStopped: true } : row));
 }

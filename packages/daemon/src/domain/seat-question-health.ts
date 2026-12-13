@@ -47,7 +47,7 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
     // Three different things, said apart: an answer the seat reported landed (took), one sent that the seat has not reported (sent), and one the daemon
     // holds back because the event or the note to the human is not written yet (withheld: the hook is retrying, the question is open for the human).
     const taken = this.store.autoAnsweredSince(instantOf(new Date(now.getTime() - WINDOW_MS)));
-    const names = (list: Array<{ sessionName: SessionName }>) => list.map((t) => t.sessionName).join(", ");
+    const names = (list: { sessionName: SessionName }[]) => list.map((t) => t.sessionName).join(", ");
     const confirmed = taken.filter((t) => t.state === "confirmed_auto");
     const sent = taken.filter((t) => t.state === "answered_auto" && t.logged && t.noted);
     const withheld = taken.filter((t) => t.state === "answered_auto" && !(t.logged && t.noted));

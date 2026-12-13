@@ -17,7 +17,7 @@ export interface SeatLease {
 /** A holder names the lease's file: letters, digits, dot, dash, underscore; it starts with a letter or digit. */
 const HOLDER = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-export type LeaseRefusal = { ok: false; code: "invalid_lease_holder" | "invalid_lease_pid"; message: string };
+export interface LeaseRefusal { ok: false; code: "invalid_lease_holder" | "invalid_lease_pid"; message: string }
 
 /** What the store needs to know about a process. */
 export interface LeaseProcessProbe {

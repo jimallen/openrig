@@ -72,7 +72,7 @@ function skillFile(): ResolvedStartupFile {
 describe("P20 record-at-apply — the adapter records the manifest on skill_install", () => {
   it("records the exact target path + content it wrote", async () => {
     const CONTENT = "# my-skill\nprojected body v1\n";
-    const recorded: Array<{ target: string; content: string }> = [];
+    const recorded: { target: string; content: string }[] = [];
     const adapter = new ClaudeCodeAdapter({
       tmux: mockTmux(),
       fsOps: mockFs({ "/src/skills/my-skill/SKILL.md": CONTENT }),
@@ -90,7 +90,7 @@ describe("P20 record-at-apply — the adapter records the manifest on skill_inst
   });
 
   it("does not record when there is no skill to install (send_text is not a projection)", async () => {
-    const recorded: Array<{ target: string; content: string }> = [];
+    const recorded: { target: string; content: string }[] = [];
     const adapter = new ClaudeCodeAdapter({
       tmux: mockTmux(),
       fsOps: mockFs({ "/src/prompt.txt": "hello" }),

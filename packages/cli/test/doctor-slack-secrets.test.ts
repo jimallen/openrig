@@ -39,7 +39,7 @@ function deps(slackSecretsEnvFile: string | null): DoctorDeps & { slackSecretsEn
   };
 }
 
-async function doctorJson(d: DoctorDeps): Promise<{ healthy: boolean; checks: Array<{ name: string; status: string; message: string; reason?: string; fix?: string }> }> {
+async function doctorJson(d: DoctorDeps): Promise<{ healthy: boolean; checks: { name: string; status: string; message: string; reason?: string; fix?: string }[] }> {
   const program = new Command();
   program.addCommand(doctorCommand(d));
   const logs: string[] = [];
@@ -47,7 +47,7 @@ async function doctorJson(d: DoctorDeps): Promise<{ healthy: boolean; checks: Ar
   const origExit = process.exitCode;
   console.log = (...args: unknown[]) => logs.push(args.join(" "));
   try { await program.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]); } finally { console.log = origLog; process.exitCode = origExit; }
-  return JSON.parse(logs.join("\n")) as { healthy: boolean; checks: Array<{ name: string; status: string; message: string; reason?: string; fix?: string }> };
+  return JSON.parse(logs.join("\n")) as { healthy: boolean; checks: { name: string; status: string; message: string; reason?: string; fix?: string }[] };
 }
 
 describe("rig doctor reports a refused Slack secrets file (o9o.151)", () => {

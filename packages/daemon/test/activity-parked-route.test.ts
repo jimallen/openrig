@@ -12,7 +12,7 @@ import { setContextValue } from "./helpers/context.js";
 const SEAT = "node-p1";
 const SESSION = "dev50-qa@v-openrig-build";
 
-function makeApp(opts: { withDeps: boolean; rows?: Array<{ qitemId: string; state: string; summary?: string | null }> }) {
+function makeApp(opts: { withDeps: boolean; rows?: { qitemId: string; state: string; summary?: string | null }[] }) {
   const clock = { now: 3_000_000 };
   const svc = new SeatActivityService({
     tmux: { readPaneLastActivity: () => Promise.resolve(null) },
@@ -52,7 +52,7 @@ describe("S19 A7 — GET /api/activity/parked", () => {
     const app = makeApp({ withDeps: true, rows: [{ qitemId: "qitem-9", state: "pending", summary: "owed" }] });
     const res = await app.request("/api/activity/parked", { headers: { "x-openrig-session": SESSION } });
     expect(res.status).toBe(200);
-    const body = await res.json() as { ok: boolean; rig: { parked: boolean; seats: Array<{ parked: boolean }> } };
+    const body = await res.json() as { ok: boolean; rig: { parked: boolean; seats: { parked: boolean }[] } };
     expect(body.ok).toBe(true);
     expect(body.rig.parked).toBe(true);
     expect(body.rig.seats[0]!.parked).toBe(true);

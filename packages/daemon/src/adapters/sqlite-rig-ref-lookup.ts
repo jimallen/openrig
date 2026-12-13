@@ -18,6 +18,6 @@ export function dbRigLookup(db: Database.Database): RigRefLookup {
     },
     findUnarchivedRigsByName: (name) => (db.prepare(
       `SELECT id, name, created_at, updated_at FROM rigs WHERE name = ?${archivedColumn() ? " AND archived_at IS NULL" : ""} ORDER BY created_at`,
-    ).all(name) as Array<{ id: RigId; name: string; created_at: string; updated_at: string }>).map(toRig),
+    ).all(name) as { id: RigId; name: string; created_at: string; updated_at: string }[]).map(toRig),
   };
 }

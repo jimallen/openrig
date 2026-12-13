@@ -42,13 +42,13 @@ export class SqliteMissionControlDestinations implements MissionControlDestinati
             ORDER BY r.name COLLATE NOCASE, n.logical_id COLLATE NOCASE, s.session_name COLLATE NOCASE
           `,
       )
-      .all() as Array<{
+      .all() as {
         session_name: SessionName;
         status: string | null;
         logical_id: LogicalId | null;
         runtime: string | null;
         rig_name: string | null;
-      }>;
+      }[];
     return rows.map((row) => ({
       sessionName: row.session_name,
       status: row.status,
@@ -77,7 +77,7 @@ export class SqliteMissionControlDestinations implements MissionControlDestinati
             ORDER BY session_name COLLATE NOCASE
           `,
       )
-      .all() as Array<{ session_name: SessionName }>;
+      .all() as { session_name: SessionName }[];
     return rows.map((row) => row.session_name);
   }
 }

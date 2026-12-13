@@ -85,7 +85,7 @@ describe("Dashboard route visual refresh (OPR.0.4.1.14)", () => {
   it("keeps all six destinations + their routes (no behaviour change)", async () => {
     renderDashboard();
     await screen.findByTestId("dashboard-surface");
-    const expected: Array<[string, string, string]> = [
+    const expected: [string, string, string][] = [
       ["dashboard-card-01", "/topology", "TOPOLOGY"],
       ["dashboard-card-02", "/project", "PROJECT"],
       ["dashboard-card-03", "/for-you", "FOR YOU"],

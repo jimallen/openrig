@@ -40,11 +40,11 @@ const KNOWN_NON_DAEMON_API_ORIGINS: Record<string, string> = {
   "https://openrouter.ai": "Jev advisory classifier endpoint (packages/cli/src/commands/project-jev.ts)",
 };
 
-type DaemonCallsResult = { files: Set<string>; sites: Map<string, number>; matchedNonDaemonOrigins: Set<string> };
-const parsedConfigsCache = new Map<string, ts.ParsedCommandLine[]>();
-const baseProgramCache = new Map<string, ts.Program>();
-const programCache = new Map<string, ts.Program>();
-const daemonCallsCache = new Map<string, DaemonCallsResult>();
+interface DaemonCallsResult { files: Set<string>; sites: Map<string, number>; matchedNonDaemonOrigins: Set<string> }
+const parsedConfigsCache: Map<string, ts.ParsedCommandLine[]> = new Map();
+const baseProgramCache: Map<string, ts.Program> = new Map();
+const programCache: Map<string, ts.Program> = new Map();
+const daemonCallsCache: Map<string, DaemonCallsResult> = new Map();
 
 /** Resolve calls by their declaration, including aliases and callback parameters. */
 function daemonCalls(
@@ -58,7 +58,7 @@ function daemonCalls(
   const resultKey = JSON.stringify([programKey, [...knownNonDaemonOrigins].sort()]);
   const cachedResult = daemonCallsCache.get(resultKey);
   if (cachedResult) return cachedResult;
-  const matchedNonDaemonOrigins = new Set<string>();
+  const matchedNonDaemonOrigins: Set<string> = new Set();
   let parsed = parsedConfigsCache.get(root);
   if (!parsed) {
     const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
@@ -112,7 +112,7 @@ function daemonCalls(
   const httpHostEntryDecl = hostRegistryFile?.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === "HttpHostEntry");
   const httpHostEntrySymbol = httpHostEntryDecl ? checker.getSymbolAtLocation(httpHostEntryDecl.name) : undefined;
   const httpHostEntryType = httpHostEntrySymbol ? checker.getDeclaredTypeOfSymbol(httpHostEntrySymbol) : undefined;
-  const homeFetchAliases = new Set<ts.Symbol>();
+  const homeFetchAliases: Set<ts.Symbol> = new Set();
   for (const file of program.getSourceFiles()) {
     const collectAliases = (node: ts.Node): void => {
       if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer &&
@@ -127,8 +127,8 @@ function daemonCalls(
   }
   // Track callback identities, not identifier spelling: a stored field or alias
   // inherits an explicitly injected fetch (or a DaemonClient homeFetch).
-  const storedFetch = new Set<ts.Symbol>();
-  const assignments: Array<{ target: ts.Symbol; value: ts.Node }> = [];
+  const storedFetch: Set<ts.Symbol> = new Set();
+  const assignments: { target: ts.Symbol; value: ts.Node }[] = [];
   const scanFiles = program.getSourceFiles().filter((file) => {
     const relative = path.relative(root, file.fileName).split(path.sep).join("/");
     return /^packages\/(cli|tui)\/src\//.test(relative) || (extraFile !== undefined && relative.startsWith(`${path.posix.dirname(extraFile)}/`));
@@ -202,8 +202,8 @@ function daemonCalls(
   }
   // A directly injected DaemonClient.homeFetch may cross one module boundary.
   // Mark the receiving parameter using the resolved declarations, not its name.
-  const daemonInjected = new Set<ts.Symbol>();
-  const daemonBaseParameters = new Set<ts.Symbol>();
+  const daemonInjected: Set<ts.Symbol> = new Set();
+  const daemonBaseParameters: Set<ts.Symbol> = new Set();
   for (const file of scanFiles) {
     const collectInjections = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
@@ -251,10 +251,10 @@ function daemonCalls(
       if (!storedFetch.has(target) && checker.getSignaturesOfType(checker.getTypeAtLocation(value), ts.SignatureKind.Call).length > 0 && referencesFetch(value)) { storedFetch.add(target); added = true; }
     }
   }
-  const edges = new Map<ts.Node, Set<ts.Node>>();
-  const reached = new Set<ts.Node>();
-  const calls: Array<{ node: ts.CallExpression; declaration: ts.SignatureDeclaration | ts.JSDocSignature; direct: boolean; source: string }> = [];
-  const references: Array<{ node: ts.Node; method: string; source: string }> = [];
+  const edges: Map<ts.Node, Set<ts.Node>> = new Map();
+  const reached: Set<ts.Node> = new Set();
+  const calls: { node: ts.CallExpression; declaration: ts.SignatureDeclaration | ts.JSDocSignature; direct: boolean; source: string }[] = [];
+  const references: { node: ts.Node; method: string; source: string }[] = [];
   const isRemoteReference = (node: ts.Node): boolean => checker.getSignaturesOfType(checker.getTypeAtLocation(node), ts.SignatureKind.Call)
     .some((signature) => {
       const declaration = signature.declaration;
@@ -362,7 +362,7 @@ function daemonCalls(
     }
   }
   const files = new Set([...reached].map((node) => path.relative(root, node.getSourceFile().fileName).split(path.sep).join("/")));
-  const sites = new Map<string, number>();
+  const sites: Map<string, number> = new Map();
   function recordSite(node: ts.Node, source: string, method: string): void {
     let enclosing: ts.Node | undefined = node.parent;
     let name = "<module>";
@@ -392,7 +392,7 @@ function daemonCalls(
   // Origin-provenance rule (workspaces-cw6k): relative /api paths, configured OpenRig daemon-host
   // producers, and unallowlisted literal absolute /api URLs all fail closed; only canonical origins
   // listed in KNOWN_NON_DAEMON_API_ORIGINS (or non-/api routes and opaque non-daemon params) are excluded.
-  const daemonWrappers = new Set<ts.Node>();
+  const daemonWrappers: Set<ts.Node> = new Set();
   const isClient = (node: ts.Node): boolean => {
     for (let current: ts.Node | undefined = node; current; current = current.parent) {
       if (ts.isClassDeclaration(current)) {
@@ -953,7 +953,7 @@ function daemon() {
   const app = new Hono();
   app.use("*", peerTrustGateMiddleware());
   app.all("*", (c) => c.json({ ok: true }));
-  const seen: Array<{ path: string; status: number }> = [];
+  const seen: { path: string; status: number }[] = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
   const client = new DaemonClient("http://fixture", { fetchImpl: async (url, init) => {
     const response = await app.request(new Request(href(url), init), undefined, OUTSIDE);
@@ -1130,7 +1130,7 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 });
 
 describe("workspaces-yvkm: classify daemon callers and guard the existing call-site baseline", () => {
-  type AuditRow = { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown; status?: string };
+  interface AuditRow { file: string; line: number; site: string; classification: string; follow_up_surface?: unknown; resolution?: unknown; status?: string }
   const auditDigest = (rows: AuditRow[]) => createHash("sha256")
     .update(rows.map((row) => JSON.stringify([row.file, row.line, row.site, row.classification, row.follow_up_surface ?? null])).sort().join("\n"), "utf8").digest("hex");
 
@@ -1146,7 +1146,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   it("keeps the node advice lookup classified as passive until its refusal handling changes", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const fixture = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as {
-      occurrences: Array<{ file: string; line: number; site: string; classification: string; resolution?: string }>;
+      occurrences: { file: string; line: number; site: string; classification: string; resolution?: string }[];
     };
     const rows = fixture.occurrences.filter(row => row.file === "packages/cli/src/commands/ps.ts" && row.line === 1294 && row.site === "handleNodes:fetchAdviceRigs");
     expect(rows).toEqual([expect.objectContaining({

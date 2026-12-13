@@ -777,7 +777,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const launchedGeneration = sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))!.generationUuid;
     let releaseLaunch!: () => void;
-    const launchGate = new Promise<void>((resolve) => { releaseLaunch = resolve; });
+    const launchGate: Promise<void> = new Promise((resolve) => { releaseLaunch = resolve; });
     const adapter = mockAdapter({
       launchHarness: vi.fn(async () => {
         await launchGate;
@@ -801,7 +801,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const generation = sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))!.generationUuid;
     let releaseReady!: () => void;
-    const readyGate = new Promise<void>((resolve) => { releaseReady = resolve; });
+    const readyGate: Promise<void> = new Promise((resolve) => { releaseReady = resolve; });
     const adapter = mockAdapter({
       launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") })),
       checkReady: vi.fn(async () => {
@@ -1995,7 +1995,7 @@ describe("StartupOrchestrator", () => {
         getPaneCommand: vi.fn(() => Promise.resolve("agy")),
         capturePaneContent: vi.fn(() => Promise.resolve(pane)),
       });
-      const files = new Map<string, string>();
+      const files: Map<string, string> = new Map();
       const fsOps: AgyAdapterFsOps = {
         readFile: (path) => { const content = files.get(path); if (content === undefined) throw new Error("ENOENT"); return content; },
         writeFile: (path, content) => { files.set(path, content); },
@@ -2034,7 +2034,7 @@ describe("StartupOrchestrator", () => {
     ])("w4gxn %s does not persist pane text in a launch failure", async (path, expected, classification) => {
       const marker = `W4GXN_UNTRUSTED_${path}`;
       const pane = path === "pi_exit_untrusted_code" ? "booting" : `[fixture-runner] ERROR ${marker}\n`;
-      const files = new Map<string, string>([["/runner.js", ""]]);
+      const files: Map<string, string> = new Map([["/runner.js", ""]]);
       const piStatePath = piSeatPaths("/state/pi", "r01-impl").runnerStatePath;
       const stubStatePath = stubSeatSidecarPath(".");
       const exitState = JSON.stringify({ ready: false, launchId: "launch-w4gxn", updatedAt: "t", exited: { code: path === "pi_exit_untrusted_code" ? marker : 1, at: "t" } });
@@ -2750,7 +2750,7 @@ describe("StartupOrchestrator", () => {
     const codexFile: ResolvedStartupFile = { path: "role.md", absolutePath: "/fixture/role.md", ownerRoot: "/fixture",
       deliveryHint: "send_text", required: true, appliesOn: ["restore"] };
     const sendingAdapter = (t: TmuxAdapter) => codexAdapter(t, { deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(async (files, _binding, send) => {
-      const failed: Array<{ path: string; error: string }> = [];
+      const failed: { path: string; error: string }[] = [];
       for (const file of files) { try { await send?.(`body of ${file.path}`, file); } catch (error) { failed.push({ path: file.path, error: (error as Error).message }); } }
       return { delivered: files.length - failed.length, failed };
     }) });
@@ -2864,7 +2864,7 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const t = unreadable();
       const adapter = mockAdapter({ deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(async (_files, _binding, send) => {
-        const failed: Array<{ path: string; error: string }> = [];
+        const failed: { path: string; error: string }[] = [];
         for (let i = 0; i < 2; i++) { try { await send?.("required file", { ...optionalFile, required: true }); } catch (error) { failed.push({ path: "required.md", error: (error as Error).message }); } }
         return { delivered: 0, failed };
       }) });

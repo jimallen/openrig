@@ -10,17 +10,17 @@ export interface RestoreAttemptReceipt {
   attemptId: number;
   rigId: RigId;
   snapshotSelection: RestoreSnapshotSelection | null;
-  intendedRoster: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
+  intendedRoster: { nodeId: NodeId; logicalId: LogicalId }[];
   excludedNodes: RestoreExcludedNode[];
   originalResult: RestoreResult;
-  reconciliations: Array<{
+  reconciliations: {
     nodeId: NodeId;
     from: "failed" | "attention_required";
     to: "operator_recovered";
     evidence: unknown;
     seq: number;
     createdAt: string;
-  }>;
+  }[];
   currentNodes: RestoreNodeResult[];
   unresolvedIntendedSeats: RestoreNodeResult[];
   currentIntendedSetVerdict: RestoreRigResult;
@@ -54,7 +54,7 @@ export function deriveRestoreAttemptReceipt(
   try {
     const started = JSON.parse(startedRow.payload) as {
       snapshotSelection?: RestoreSnapshotSelection;
-      intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
+      intendedRoster?: { nodeId: NodeId; logicalId: LogicalId }[];
       excludedNodes?: RestoreExcludedNode[];
     };
     const completed = JSON.parse(completedRow.payload) as { result: RestoreResult };

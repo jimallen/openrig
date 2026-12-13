@@ -131,8 +131,8 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const launchGenerations = testLaunchGenerations(db);
 
-  const alive = new Set<string>();
-  const panes = new Map<string, string>();
+  const alive: Set<string> = new Set();
+  const panes: Map<string, string> = new Map();
   let paneCmd = "sh";
   let nextPane = 1;
   const signalPaneProcess = vi.fn(() => Promise.resolve({ ok: true as const }));

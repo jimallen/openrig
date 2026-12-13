@@ -31,7 +31,7 @@ async function jsonBody(res: Response): Promise<Record<string, unknown>> {
 }
 const skillIds = ["development-team", "systematic-debugging", "test-driven-development", "verification-before-completion"];
 const member = { id: "pi", agent_ref: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root };
-const closers: Array<() => void> = [];
+const closers: (() => void)[] = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
 
 async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantiatorHost?: HostEnvironment) {
@@ -194,7 +194,7 @@ describe("explicit first-start retry after projection failure", () => {
     expect(projected.filter(e => e.category === "skill").map(e => e.effectiveId).sort()).toEqual([...skillIds].sort());
     expect(vi.mocked(mockOf(f.adapter, "project")).mock.invocationCallOrder.at(-1)!).toBeLessThan(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.invocationCallOrder[0]!);
     const context = f.db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(f.node.id) as { projection_entries_json: string; resolved_files_json: string };
-    expect((JSON.parse(context.projection_entries_json) as Array<{ category: string }>).filter((e) => e.category === "skill")).toHaveLength(4);
+    expect((JSON.parse(context.projection_entries_json) as { category: string }[]).filter((e) => e.category === "skill")).toHaveLength(4);
     expect(JSON.parse(context.resolved_files_json)).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.stringContaining("role.md") as string, required: true, deliveryHint: "send_text" })]));
     expect(mockOf(f.adapter, "deliverStartup")).toHaveBeenCalled();
     expect(vi.mocked(mockOf(f.adapter, "deliverStartup")).mock.calls.flatMap(call => call[0])).toEqual(expect.arrayContaining([

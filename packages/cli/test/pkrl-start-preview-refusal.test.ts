@@ -10,7 +10,7 @@ import { startCommand } from "../src/commands/start.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
-type UpRouteAnswer = { status: number; body: Record<string, unknown> };
+interface UpRouteAnswer { status: number; body: Record<string, unknown> }
 
 interface CapturedRun {
   stdout: string[];
@@ -98,8 +98,8 @@ function parseSingleJsonLine(stdout: string[]): Record<string, unknown> {
 describe("workspaces-pkrl: rig start preview guided refusal skips only that rig", () => {
   let server: http.Server;
   let port: number;
-  let summaryRigs: Array<{ id: string; name: string; nodeCount: number; lifecycleState: string }> = [];
-  let upRequests: Array<{ rigId: string; plan: unknown }> = [];
+  let summaryRigs: { id: string; name: string; nodeCount: number; lifecycleState: string }[] = [];
+  let upRequests: { rigId: string; plan: unknown }[] = [];
   let handleUp: (rigId: string, plan: unknown) => UpRouteAnswer = () => ({ status: 200, body: restoredBody() });
 
   beforeAll(async () => {

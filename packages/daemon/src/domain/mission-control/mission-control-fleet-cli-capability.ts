@@ -105,7 +105,7 @@ export class MissionControlFleetCliCapability {
   async rollupFleet(): Promise<FleetRollup> {
     const rigs = this.rigRepo.listRigs();
     const rows: FleetRollupRow[] = [];
-    const allDegradedFields = new Set<string>();
+    const allDegradedFields: Set<string> = new Set();
     let staleCliCount = 0;
     let unknownCliCount = 0;
 

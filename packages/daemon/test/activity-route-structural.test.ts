@@ -40,7 +40,7 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes`); // DEFAULT (no ?full) — the rig ps path
     expect(res.status).toBe(200);
-    const nodes = (await res.json()) as Array<{ canonicalSessionName?: string; agentActivity?: { state: string; evidenceSource: string } }>;
+    const nodes = (await res.json()) as { canonicalSessionName?: string; agentActivity?: { state: string; evidenceSource: string } }[];
     const seat = nodes.find((n) => n.canonicalSessionName === "dev-impl@r");
     expect(seat?.agentActivity?.state).toBe("running"); // pre-5b this was unknown/no_runtime_hook
     expect(seat?.agentActivity?.evidenceSource).toBe("pane_heuristic");

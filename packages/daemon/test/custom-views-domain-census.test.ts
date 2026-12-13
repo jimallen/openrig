@@ -36,7 +36,7 @@ function parseIdentifiersAndImports(filePath: string): { imports: string[]; iden
   const source = readFileSync(filePath, "utf8");
   const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const imports: string[] = [];
-  const identifiers = new Set<string>();
+  const identifiers: Set<string> = new Set();
   let newViewProjectorCount = 0;
 
   const visit = (node: ts.Node): void => {
@@ -66,8 +66,8 @@ function makeFakeItems(): ViewProjectorQueueItems {
   };
 }
 
-function makeMemorySink(): { sink: ViewChangeEventSink; calls: Array<{ viewName: string; cause: string }> } {
-  const calls: Array<{ viewName: string; cause: string }> = [];
+function makeMemorySink(): { sink: ViewChangeEventSink; calls: { viewName: string; cause: string }[] } {
+  const calls: { viewName: string; cause: string }[] = [];
   return {
     calls,
     sink: {

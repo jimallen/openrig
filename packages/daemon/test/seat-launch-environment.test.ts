@@ -24,7 +24,7 @@ import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 // Only private fake executables, a loopback fixture and memory SQLite. No daemon,
 // provider, native account, tmux server, startup/config bootstrap or global homes.
 const exec = promisify(execFile);
-const cleanup: Array<() => void | Promise<void>> = [];
+const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const f of cleanup.splice(0).reverse()) await f(); });
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), "seat-env-"));

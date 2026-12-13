@@ -81,7 +81,7 @@ export function createShellPasteRaceHarness(tag: string) {
   let input: HcInput;
   let stubPath: string;
   let n = 0;
-  const hosts = new Map<string, HcHost>();
+  const hosts: Map<string, HcHost> = new Map();
 
   /** The host for a pane shell: the login shell a seat's terminal starts with. */
   const hostFor = (shell: string): HcHost => {

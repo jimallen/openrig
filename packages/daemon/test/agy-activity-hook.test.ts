@@ -61,7 +61,7 @@ function loadRelay(): RelayExports {
   };
 }
 
-const cleanups: Array<() => Promise<void> | void> = [];
+const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) {
     await cleanup();
@@ -164,7 +164,7 @@ const REAL_AGY_1525_BUSY_PANE = [
 ].join("\n");
 
 interface NodesResponseBody {
-  nodes: Array<{
+  nodes: {
     id: string;
     agentActivity: {
       state: string;
@@ -173,7 +173,7 @@ interface NodesResponseBody {
       rawEvent?: string | null | undefined;
       rawSubtype?: string | null | undefined;
     } | null;
-  }>;
+  }[];
 }
 
 function parseNodesBody(raw: unknown): NodesResponseBody {
@@ -743,13 +743,13 @@ describe("workspaces-lhmu: stale-hook pane activity fallback for agy in classify
   });
 
   it("verify-sec F1: never applies agy pane fallback to non-agy runtimes or omitted runtime (all 10 non-agy panes unchanged from base)", () => {
-    const cases: ReadonlyArray<{
+    const cases: readonly {
       readonly label: string;
       readonly runtime: string | null | undefined;
       readonly pane: string;
       readonly expectedState: "agent_active" | "agent_idle" | "attention" | "unknown";
       readonly expectedReason: string;
-    }> = [
+    }[] = [
       // 6 panes that regressed without runtime gating:
       {
         label: "codex mid-work with gh auth output ('You are not signed in')",

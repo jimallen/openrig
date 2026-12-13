@@ -43,7 +43,7 @@ export interface WorkflowBootSweepResult {
   /** OF-117: in-flight instances left out of this sweep because their saved JSON columns are damaged, with the columns.
    *  Present only when there were any. They are NOT swept (no keepalive, nudge or deadline decision on an unreadable
    *  frontier); the rest of the instances are. */
-  unreadableInstances?: Array<{ instanceId: string; columns: string[] }>;
+  unreadableInstances?: { instanceId: string; columns: string[] }[];
 }
 
 export interface WorkflowBootSweepDeps {

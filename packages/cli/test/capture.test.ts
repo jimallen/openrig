@@ -27,7 +27,7 @@ const SHORT = ["$ for i in 1 2 3 4 5", "line1", "line2", "line3", "line4", "line
 // A busy Claude seat: the activity indicator sits above the input box, a few rows from the bottom.
 const BUSY_CLAUDE = ["● Reading the queue row", "", "✻ Waddling… (12s · ↓ 1.2k tokens · esc to interrupt)", "", "╭──────────────────╮", "│ >                │", "╰──────────────────╯", "  ? for shortcuts"].join("\n") + "\n";
 const PANES: Record<string, string> = { "tall@my-rig": TALL, "short@my-rig": SHORT, "busy@my-rig": BUSY_CLAUDE };
-const requests: Array<Record<string, unknown>> = [];
+const requests: Record<string, unknown>[] = [];
 
 describe("Capture CLI", () => {
   let server: http.Server;
@@ -189,7 +189,7 @@ describe("Capture CLI", () => {
       expect(out).toEqual(["--- dev-impl@my-rig ---", "row25\nrow26\n", "--- dev-qa@my-rig ---", "qa output\n"]);
       expect(err).toEqual(["[rig capture: dev-impl@my-rig: 24 earlier lines not shown; last 2 shown; activity unknown: rig ps --nodes]"]);
       const json = await run(["--rig", "partial", "--lines", "2", "--json"]);
-      const { results } = JSON.parse(json.out.join("\n")) as { results: Array<Record<string, unknown>> };
+      const { results } = JSON.parse(json.out.join("\n")) as { results: Record<string, unknown>[] };
       expect(results[0]).toMatchObject({ ok: true, content: "impl output\n", lines: 1, requestedLines: 2, omittedLines: 0 });
       expect(results[0]).not.toHaveProperty("activity");
       expect(results[1]).toEqual({ ok: false, sessionName: "dev-qa@my-rig", error: "external CLI capture is not available" });

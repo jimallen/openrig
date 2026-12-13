@@ -54,7 +54,7 @@ function fixture(hooks: { file?: (() => Promise<void>) | undefined; exec?: (comm
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => {} });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
 }
-function signal() { let release!: () => void; const ready = new Promise<void>(r => { release = r; }); return { ready, release }; }
+function signal() { let release!: () => void; const ready: Promise<void> = new Promise(r => { release = r; }); return { ready, release }; }
 
 describe("guard-wired teardown", () => {
   it("cleans positively missing session through actual exec-to-listPanes", async () => {

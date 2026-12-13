@@ -86,7 +86,7 @@ export type SeatsAdmissionVerdict =
  * refused, never skipped. An empty set is admitted (it creates nothing).
  */
 export async function admitSeats(seats: readonly TaskSeat[], task: unknown, admission: SeatAdmission | undefined): Promise<SeatsAdmissionVerdict> {
-  const tasks = new Map<LogicalId, TaskRef>();
+  const tasks: Map<LogicalId, TaskRef> = new Map();
   for (const seat of seats) {
     const verdict = admission ? await admitSeat(seat, task, admission) : noAdmissionWired(seat);
     if (!verdict.admitted) return verdict;

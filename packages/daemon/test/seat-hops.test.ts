@@ -114,7 +114,7 @@ describe("is the terminal's foreground the seat's agent?", () => {
     ["our script's name further along argv", of("bash", ["bash", "--rcfile", "/x/openrig-tmux-send-1"]), "codex", false],
     ["vim", of("vim", ["vim", "notes"]), "codex", false],
     ["python", of("python3", ["python3"]), "claude-code", false],
-  ] as ReadonlyArray<[string, Pick<HcTerminal, "foreground">, "pi" | "codex" | "claude-code", boolean, string?]>)("%s", (_name, terminal, runtime, expected, seat = SEAT_NAME) => {
+  ] as readonly [string, Pick<HcTerminal, "foreground">, "pi" | "codex" | "claude-code", boolean, string?][])("%s", (_name, terminal, runtime, expected, seat = SEAT_NAME) => {
     expect(isSeatAgent(terminal, runtime, seat)).toBe(expected);
   });
 
@@ -146,7 +146,7 @@ describe("the hops", () => {
   let db: Database.Database;
   let store: MessageStore;
   let calls: string[];
-  let writes: Array<{ sender: string; text: string }>;
+  let writes: { sender: string; text: string }[];
   let status: string | null;
   let screen: string;
   let terminalState: string;
@@ -1144,7 +1144,7 @@ describe("the hops", () => {
       expect(calls).toEqual([]);
     });
     describe("a long message", () => {
-      const spooled: Array<{ id: string; text: string; after: number }> = [];
+      const spooled: { id: string; text: string; after: number }[] = [];
       const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, m: SeatMarker, text: string) => { spooled.push({ id: m.id, text, after: calls.length }); }, discardSpool: () => {} };
       const hop = (s: SeatSpool = spool) => new CodexSeatHop({ rows: store, guard, client, input, spool: s });
       beforeEach(() => { spooled.length = 0; screen = `› Ask Codex to do anything\n\n${FOOTER}`; });
@@ -1292,7 +1292,7 @@ describe("the hops", () => {
     let state: Partial<PiRunnerState> | null;
     // The ids (with the nonce the row holds) whose gate log says in flight: the runner has them.
     let held: Set<string>;
-    const asked: Array<{ seat: string; marker: SeatMarker }> = [];
+    const asked: { seat: string; marker: SeatMarker }[] = [];
     const pi = () => new PiSeatHop({ rows: store, guard, client, input, runnerState: () => state as PiRunnerState | null, inFlight: (seat, marker) => { asked.push({ seat, marker }); return held.has(`${marker.id}:${marker.nonce}`); } });
     beforeEach(() => {
       held = new Set(); asked.length = 0;
@@ -1426,7 +1426,7 @@ describe("the hops", () => {
     it("a long message whose first part went to the old occupant is cut where it was, not where the label would move it", async () => {
       foreground = { pid: 1, name: "sh", argv: ["/bin/sh", "/run/tmp/openrig-tmux-send-1-2"], cwd: "/w" };
       screen = "› Ask Codex to do anything\n\n  GPT-6-Luna low · /work\n";
-      const spooled: Array<{ id: string; text: string }> = [];
+      const spooled: { id: string; text: string }[] = [];
       const spool: SeatSpool = { declaredVersion: () => 2, spool: (_s, marker, text) => { spooled.push({ id: marker.id, text }); }, discardSpool: () => {} };
       const body = "a".repeat(9000) + "b".repeat(9000) + "c";
       const hop = new CodexSeatHop({ rows: store, guard, client, input, spool });

@@ -64,7 +64,7 @@ const pidOf = (name: string) => Number(readFileSync(path.join(dir, `${name}.pid`
 const profileOf = (name: string) => readFileSync(path.join(dir, `${name}.args`), "utf8").split("\n").find((a) => a.startsWith("--user-data-dir="))?.slice("--user-data-dir=".length);
 
 describe("twin:a11y start-up failure leaves nothing behind (o9o.130)", () => {
-  const cases: Array<[string, (port: number) => string | null, RegExp]> = [
+  const cases: [string, (port: number) => string | null, RegExp][] = [
     ["a Chrome that never prints its DevTools URL", () => null, /did not start within 800 ms/],
     ["a Chrome whose DevTools port accepts and never answers", (port) => `DevTools listening on ws://127.0.0.1:${port}/devtools/browser/x`, /did not answer the DevTools protocol within 800 ms/],
   ];

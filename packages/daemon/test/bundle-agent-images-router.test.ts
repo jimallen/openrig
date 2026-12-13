@@ -9,14 +9,14 @@ import { routeAgentImages, type AgentImagesRouterFsOps, type RouteAgentImagesInp
 // from the first commit per banked discipline.
 
 function mockFs(initial: { dirs?: string[]; files?: string[] } = {}): AgentImagesRouterFsOps & {
-  _copyCalls: Array<{ src: string; dest: string }>;
+  _copyCalls: { src: string; dest: string }[];
   _mkdirpCalls: string[];
   _dirs: Set<string>;
   _files: Set<string>;
 } {
-  const dirs = new Set<string>(initial.dirs ?? []);
-  const files = new Set<string>(initial.files ?? []);
-  const copyCalls: Array<{ src: string; dest: string }> = [];
+  const dirs: Set<string> = new Set(initial.dirs ?? []);
+  const files: Set<string> = new Set(initial.files ?? []);
+  const copyCalls: { src: string; dest: string }[] = [];
   const mkdirpCalls: string[] = [];
   return {
     _copyCalls: copyCalls,

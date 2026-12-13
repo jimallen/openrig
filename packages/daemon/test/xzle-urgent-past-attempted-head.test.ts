@@ -35,7 +35,7 @@ const EMPTY = "› Ask Codex to do anything";
 describe("xzle: an urgent message reaches a working Codex seat past routine rows already queued for it", () => {
   let db: Database.Database;
   let store: MessageStore;
-  let typed: Array<{ text: string; ifStatus?: string }>;
+  let typed: { text: string; ifStatus?: string }[];
   let keys: string[];
   let composer: string;
   let status: string;
@@ -80,7 +80,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   /** A routine row the pump typed while the seat was at rest, which the seat's gate has not recorded (the stale hook in the report). */
   const typedEarlier = (id: string, nextAttemptAtMs: number) => { expect(store.claimAttempts([accept(id)], nextAttemptAtMs)).not.toBeNull(); };
   const typedIds = () => typed.map((t) => t.text.split(" ")[0]);
-  const openIds = () => (db.prepare("SELECT outbox_id FROM outbox_entries WHERE message_state IN ('accepted','attempting') ORDER BY rowid").all() as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
+  const openIds = () => (db.prepare("SELECT outbox_id FROM outbox_entries WHERE message_state IN ('accepted','attempting') ORDER BY rowid").all() as { outbox_id: string }[]).map((r) => r.outbox_id);
 
   it("P1 (the report): routine head typed earlier and not yet recorded, six more routine rows, then urgent; the urgent row is typed inside the turn", async () => {
     typedEarlier("r1", now + 60_000);
@@ -113,8 +113,8 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   it("F1: an eligible urgent message is attempted before a pending routine retry", async () => {
     typedEarlier("r1", now); accept("u1", "urgent");
     let release!: () => void; let entered!: () => void;
-    const blocked = new Promise<{ ok: true }>((resolve) => { release = () => resolve({ ok: true }); });
-    const inSend = new Promise<void>((resolve) => { entered = resolve; });
+    const blocked: Promise<{ ok: true }> = new Promise((resolve) => { release = () => resolve({ ok: true }); });
+    const inSend: Promise<void> = new Promise((resolve) => { entered = resolve; });
     holdRoutine = () => { entered(); return blocked; };
     const run = pump().ask(SEAT);
     await Promise.race([inSend, run]);
@@ -126,8 +126,8 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   it("F1 control: a routine retry never overlaps a pending urgent input", async () => {
     typedEarlier("r1", now); accept("u1", "urgent");
     let release!: () => void; let entered!: () => void;
-    const blocked = new Promise<{ ok: true }>((resolve) => { release = () => resolve({ ok: true }); });
-    const inSend = new Promise<void>((resolve) => { entered = resolve; });
+    const blocked: Promise<{ ok: true }> = new Promise((resolve) => { release = () => resolve({ ok: true }); });
+    const inSend: Promise<void> = new Promise((resolve) => { entered = resolve; });
     holdUrgent = () => { entered(); return blocked; };
     const run = pump().ask(SEAT);
     await inSend;

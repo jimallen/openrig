@@ -3,7 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { legacySharedDocsNotice, resolveSharedDocs } from "@openrig/daemon/shared-docs-root";
 
-const warnedKeys = new Set<string>();
+const warnedKeys: Set<string> = new Set();
 
 /**
  * Sentinel file a QA/test fixture drops in its scratch OPENRIG_HOME to mark

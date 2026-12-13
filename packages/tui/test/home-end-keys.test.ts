@@ -39,7 +39,7 @@ describe("Home and End decode to the top and bottom commands' actions", () => {
     view.dispatch({ type: "layout", contentMaxOffset: 29, contentTargetCount: 0 });
     const screen: Screen = { lines: [], hitMap: [], explorerRows: [], contentTargets: [], contentMaxOffset: 29, explorerWidth: 20 };
     const press = (bytes: string) => {
-      const [event] = decodeInput(bytes) as Array<Extract<InputEvent, { type: "key" }>>;
+      const [event] = decodeInput(bytes) as Extract<InputEvent, { type: "key" }>[];
       const action = resolveKeyAction(event!, view.get(), screen, 0);
       if (action) view.dispatch(action);
     };

@@ -87,7 +87,7 @@ describe("spec-library route folder scan (slice 11)", () => {
   });
 
   function createApp(opts: { withFolder: boolean } = { withFolder: true }): Hono<{ Variables: Record<string, unknown> }> {
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("specLibraryService", lib);
       c.set("specReviewService", new SpecReviewService());
@@ -108,7 +108,7 @@ describe("spec-library route folder scan (slice 11)", () => {
     const app = createApp();
     const response = await app.request("/api/specs/library");
     expect(response.status).toBe(200);
-    const entries = await response.json() as Array<{ id: string; name: string; version: string }>;
+    const entries = await response.json() as { id: string; name: string; version: string }[];
     expect(entries).toHaveLength(2);
     expect(new Set(entries.map(entry => entry.id)).size).toBe(2);
     for (const entry of entries) {
@@ -123,7 +123,7 @@ describe("spec-library route folder scan (slice 11)", () => {
     const app = createApp();
     const res = await app.request("/api/specs/library");
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ id: string; kind: string; name: string }>;
+    const body = await res.json() as { id: string; kind: string; name: string }[];
     const entry = body.find((e) => e.kind === "workflow" && e.name === "good-spec");
     expect(entry).toBeDefined();
     expect(entry?.id).toBe("workflow:good-spec:1");
@@ -134,13 +134,13 @@ describe("spec-library route folder scan (slice 11)", () => {
     const app = createApp();
     const res = await app.request("/api/specs/library");
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{
+    const body = await res.json() as {
       id: string;
       kind: string;
       name: string;
       status?: string;
       errorMessage?: string | null;
-    }>;
+    }[];
     const diag = body.find((e) => e.kind === "workflow" && e.id.startsWith("workflow:error:"));
     expect(diag).toBeDefined();
     expect(diag?.status).toBe("error");
@@ -153,13 +153,13 @@ describe("spec-library route folder scan (slice 11)", () => {
     writeFileSync(brokenPath, INVALID_YAML);
     let app = createApp();
     let res = await app.request("/api/specs/library");
-    let body = await res.json() as Array<{ id: string }>;
+    let body = await res.json() as { id: string }[];
     expect(body.some((e) => e.id.startsWith("workflow:error:"))).toBe(true);
 
     rmSync(brokenPath);
     app = createApp();
     res = await app.request("/api/specs/library");
-    body = await res.json() as Array<{ id: string }>;
+    body = await res.json() as { id: string }[];
     expect(body.some((e) => e.id.startsWith("workflow:error:"))).toBe(false);
   });
 
@@ -167,7 +167,7 @@ describe("spec-library route folder scan (slice 11)", () => {
     writeFileSync(join(folder, "good.yaml"), VALID_YAML("ghost-spec"));
     const app = createApp({ withFolder: false });
     const res = await app.request("/api/specs/library");
-    const body = await res.json() as Array<{ name: string }>;
+    const body = await res.json() as { name: string }[];
     expect(body.some((e) => e.name === "ghost-spec")).toBe(false);
   });
 
@@ -182,12 +182,12 @@ describe("spec-library route folder scan (slice 11)", () => {
     writeFileSync(join(folder, "bad.yaml"), INVALID_YAML);
     const app = createApp();
     const res = await app.request("/api/specs/library");
-    const body = await res.json() as Array<{
+    const body = await res.json() as {
       id: string;
       name: string;
       kind: string;
       status?: string;
-    }>;
+    }[];
     expect(body.some((e) => e.name === "disc-good")).toBe(true);
     expect(body.some((e) => e.name === "bad.yaml" && e.status === "error")).toBe(true);
     expect(body.some((e) => e.id === `workflow:error:${join(folder, "previously-here.yaml")}`)).toBe(false);

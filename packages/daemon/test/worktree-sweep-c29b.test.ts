@@ -89,7 +89,7 @@ describe("workspaces-c29b: EACCES on provably unrelated system processes vs fail
   });
 
   it("FAILS CLOSED (marks unrelated trees UNREADABLE) when EACCES hits a seat/daemon root PID, a descendant of a seat/tmux/bash, an orphaned non-system process, broken ancestry, cycle, or non-EACCES errno", async () => {
-    const failClosedCases: Array<[string, ProcCwdsIo]> = [
+    const failClosedCases: [string, ProcCwdsIo][] = [
       [
         "process is itself in openrigRootPids (even if comm looks like sshd)",
         makeIo({

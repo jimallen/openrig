@@ -118,7 +118,7 @@ function toReviewMedia(ref: string, baseDir: string): ReviewMedia | null {
 }
 
 function dedupMedia(media: ReviewMedia[]): ReviewMedia[] {
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   return media.filter((m) => {
     if (seen.has(m.src)) return false;
     seen.add(m.src);
@@ -195,7 +195,7 @@ export function selectWinning(
   artifacts: ProofArtifact[],
   candidateSha: string | null,
 ): Map<C1ArtifactType, ProofArtifact> {
-  const winning = new Map<C1ArtifactType, ProofArtifact>();
+  const winning: Map<C1ArtifactType, ProofArtifact> = new Map();
   for (const a of artifacts) {
     if (!a.artifactType) continue;
     if (candidateSha !== null && a.candidateSha !== candidateSha) continue;
@@ -544,7 +544,7 @@ export interface ComposedDelivered {
  * Fail-open by construction: these are render states, never blocks.
  */
 export function composeDelivered(promised: PromisedItem[], artifacts: ProofArtifact[], readiness?: ScopeReadiness): ComposedDelivered {
-  const escaping = new Set<string>();
+  const escaping: Set<string> = new Set();
   const mediaOf = (a: ProofArtifact): ReviewMedia[] => {
     const out: ReviewMedia[] = [];
     for (const ref of a.mediaRefs) {
@@ -557,7 +557,7 @@ export function composeDelivered(promised: PromisedItem[], artifacts: ProofArtif
   const byLatest = (a: ProofArtifact, b: ProofArtifact) =>
     a.droppedAt < b.droppedAt ? 1 : a.droppedAt > b.droppedAt ? -1 : a.relPath.localeCompare(b.relPath);
 
-  const covered = new Set<string>();
+  const covered: Set<string> = new Set();
   const items: DeliveredItem[] = promised.map((p, i) => {
     const covering = artifacts.filter((a) => a.evidences.some((ref) => refMatches(ref, promised, i))).sort(byLatest);
     covering.forEach((a) => covered.add(a.relPath));
@@ -759,7 +759,7 @@ export function composeNeedsYou(
     derived: null,
   }));
   // One-count identity rule: distinct identities within this scope only.
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const all = [...agentItems, ...confirmFaithful, ...derived].filter((i) => {
     if (seen.has(i.identity)) return false;
     seen.add(i.identity);
@@ -1139,7 +1139,7 @@ export function composeSliceReview(inputs: SliceComposeInputs): ComposedSliceRev
   const planLock = lockFrom(inputs.approval.spec);
   const deliveredLock = lockFrom(inputs.approval.delivery);
 
-  const escaping = new Set<string>();
+  const escaping: Set<string> = new Set();
   // release-0.4.7 micro-bundle B: a placeholder-only Intent section (the
   // shipped template scaffolds it as one fully-bracket-wrapped line) is
   // treated as ABSENT at the source, so the EXISTING "no intent recorded"
@@ -1368,7 +1368,7 @@ export function composeMissionReview(inputs: MissionComposeInputs): ComposedMiss
 
   // Mission NEEDS YOU = the union query (slice ∪ mission ∪ ▲), distinct
   // identities — an item at N altitudes is one item seen from N heights.
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const unionItems: NeedsYouItem[] = [];
   for (const { review: s } of inputs.slices) {
     for (const i of s.needsYou.items) {

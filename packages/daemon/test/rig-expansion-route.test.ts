@@ -86,7 +86,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: { logicalId: string }[] };
     expect(body.ok).toBe(true);
     expect(body.status).toBe("ok");
     expect(body.podNamespace).toBe("infra");
@@ -161,7 +161,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
       body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
-    const events = db.prepare("SELECT type FROM events WHERE type = 'rig.expanded'").all() as Array<{ type: string }>;
+    const events = db.prepare("SELECT type FROM events WHERE type = 'rig.expanded'").all() as { type: string }[];
     expect(events).toHaveLength(1);
   });
 
@@ -185,7 +185,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
       body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
-    const events = db.prepare("SELECT payload FROM events WHERE type = 'rig.expanded'").all() as Array<{ payload: string }>;
+    const events = db.prepare("SELECT payload FROM events WHERE type = 'rig.expanded'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
     const payload = JSON.parse(events[0]!.payload) as { rigId: string; podNamespace: string; status: string };
     expect(payload.rigId).toBe(rig.id);
@@ -229,7 +229,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: { logicalId: string }[] };
     expect(body.ok).toBe(true);
   });
 
@@ -251,7 +251,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: { logicalId: string }[] };
     expect(body.ok).toBe(true);
     expect(body.status).toBe("ok");
     expect(body.nodes).toHaveLength(1);
@@ -283,7 +283,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: { logicalId: string }[] };
     expect(body.ok).toBe(true);
     expect(body.nodes[0]!.logicalId).toBe("qa.reviewer");
     const stored = db
@@ -317,7 +317,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
     expect(res.status).toBeLessThan(500);
     expect(materializeSpy).toHaveBeenCalled();
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const [high, low, unset] = specObject.pods[0]!.members;
     // two distinct values: the carry is derived from the member, not a constant
     expect(high!["effort"]).toBe("xhigh");
@@ -374,7 +374,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
     expect(res.status).toBeLessThan(500);
     expect(materializeSpy).toHaveBeenCalled();
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const [a, b, unset] = specObject.pods[0]!.members;
     // two distinct values per field: the carry is derived from the member, not a constant
     expect(a!["role"]).toBe("reviewer");
@@ -462,7 +462,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(materializeSpy).toHaveBeenCalled();
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const member = specObject.pods[0]!.members[0]!;
     expect(member["session_source"]).toEqual({
       mode: "agent_image",
@@ -497,7 +497,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(materializeSpy).toHaveBeenCalled();
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const member = specObject.pods[0]!.members[0]!;
     expect(member["session_source"]).toEqual({
       mode: "agent_image",
@@ -527,7 +527,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     // validates string|number and normalizes with String(versionRaw);
     // orch-lead ruling 2026-08-28 12:06Z: string-only omission would
     // recreate the silent-default defect for YAML `version: 3`)
-    const spec = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const spec = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     expect(spec.pods[0]!.members[0]!["session_source"]).toEqual({ mode: "agent_image", ref: { kind: "image_name", value: "ok", version: "3" } });
     materializeSpy.mockRestore();
   });
@@ -555,7 +555,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
         }),
       });
 
-    const cases: Array<[unknown, string]> = [
+    const cases: [unknown, string][] = [
       [{ mode: "agent_image", ref: { kind: "image_name", value: "" } }, "inv1"],
       [{ mode: "agent_image", ref: { kind: "image_id", value: "x" } }, "inv2"],
       [{ mode: "agent_image", ref: { kind: "image_name", value: "ok", version: { pin: 3 } } }, "inv3"],
@@ -595,7 +595,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
         }),
       });
 
-    const cases: Array<[unknown, string]> = [
+    const cases: [unknown, string][] = [
       [{ mode: "agent_image" }, "pres1"],
       [{ mode: "agent_image", ref: null }, "pres2"],
       [{ mode: "agent_image", ref: "builder-base" }, "pres3"],
@@ -645,7 +645,7 @@ describe("POST /api/rigs/:rigId/expand - present-invalid role / starter_ref reje
   const base = { runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." };
   // [label, member overrides]. starter_ref rows use the spec spelling (what `rig up` accepts); the
   // camelCase rows exercise the expand-only spelling, compared against the equivalent snake_case up input.
-  const rows: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+  const rows: [string, Record<string, unknown>, Record<string, unknown>][] = [
     ['role ""', { role: "" }, { role: "" }],
     ["role 7", { role: 7 }, { role: 7 }],
     ["role null", { role: null }, { role: null }],
@@ -742,7 +742,7 @@ describe("POST /api/rigs/:rigId/expand - compaction_strategy / mechanic / startu
     });
     expect(res.status, JSON.stringify(await res.clone().json())).not.toBe(400);
     expect(res.status).toBeLessThan(500);
-    const spec = spy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const spec = spy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const [a, b, c] = spec.pods[0]!.members;
     expect(a).toMatchObject({ compaction_strategy: "harness_native", mechanic: "mech-a@some-rig", startup: startupA });
     expect(b).toMatchObject({ compaction_strategy: "pod_continuity", mechanic: "mech-b@some-rig", startup: startupB });
@@ -751,7 +751,7 @@ describe("POST /api/rigs/:rigId/expand - compaction_strategy / mechanic / startu
   });
 
   const shellAction = { actions: [{ type: "shell", value: "ls", idempotent: true }] };
-  const rows: Array<[string, Record<string, unknown>]> = [
+  const rows: [string, Record<string, unknown>][] = [
     ['compaction_strategy "bogus"', { compaction_strategy: "bogus" }],
     ['compaction_strategy "custom_prompt"', { compaction_strategy: "custom_prompt" }],
     ["compaction_strategy 7", { compaction_strategy: 7 }],
@@ -837,7 +837,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
     expect(db.prepare("SELECT COUNT(*) AS c FROM nodes WHERE rig_id = ? AND logical_id LIKE 'dp.%'").get(rig.id)).toMatchObject({ c: 0 });
   }
   // [snake key, INVALID snake value, camel key, VALID camel value]
-  const rows: Array<[string, unknown, string, unknown]> = [
+  const rows: [string, unknown, string, unknown][] = [
     ["agent_ref", 5, "agentRef", "local:agents/impl"],
     ["compaction_strategy", "bogus", "compactionStrategy", "harness_native"],
     // non-string snake_case values (the old string-only read erased these, so the camelCase twin or nothing won)
@@ -869,7 +869,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
 
   // Snake_case-only non-string / empty values: rig up rejects each; the old string-only read erased
   // them to "absent" so expand created the seat. [snake key, value, runtime]
-  const snakeOnly: Array<[string, unknown, string]> = [
+  const snakeOnly: [string, unknown, string][] = [
     ["pda", { agent: "research" }, "claude-code"], // retired blocks must not disappear before validation
     ["restore_policy", 7, "claude-code"],
     ["restore_policy", "", "claude-code"],
@@ -914,7 +914,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
       ], edges: [] } }),
     });
     expect(res.status, JSON.stringify(await res.clone().json())).not.toBe(400);
-    const spec = spy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const spec = spy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const [cc, ss, cx, px, pl] = spec.pods[0]!.members;
     expect(px).toMatchObject({ env_passthrough: ["DOCKER_HOST"], model_overrides: { "openai-codex": { "gpt-6-luna": { contextWindow: 820000 } } } });
     expect(pl).toMatchObject({ pi: { link_operator_models: true } });

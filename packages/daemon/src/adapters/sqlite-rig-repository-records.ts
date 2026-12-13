@@ -46,7 +46,7 @@ export function findLatestUsableSnapshot(db: Database.Database, rigId: RigId): S
 
 /** The all-rigs batched form of `findLatestUsableSnapshot`, on a connection the caller holds. */
 export function findLatestUsableSnapshotsForAllRigs(db: Database.Database): Map<string, Snapshot> {
-  const out = new Map<string, Snapshot>();
+  const out: Map<string, Snapshot> = new Map();
   for (const snap of new SqliteRigRepositoryRecords(db).latestSnapshotOfEachRig()) {
     if (usableSnapshotOrNull(snap)) out.set(snap.rigId, snap);
   }
@@ -787,7 +787,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return rows.map((r) => this.rowToRig(r));
   }
 
-  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }> {
+  getRigSummaries(filter?: RigArchiveFilter): { id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }[] {
     const cond = archiveWhereClause("r.archived_at", filter);
     const where = cond ? `WHERE ${cond}` : "";
     const rows = this.db.prepare(`
@@ -808,7 +808,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       )
       ${where}
       ORDER BY r.created_at
-    `).all() as Array<{ id: RigId; name: string; archived_at: string | null; node_count: number; has_services: number; latest_snapshot_id: string | null; latest_snapshot_at: string | null }>;
+    `).all() as { id: RigId; name: string; archived_at: string | null; node_count: number; has_services: number; latest_snapshot_id: string | null; latest_snapshot_at: string | null }[];
 
     return rows.map((r) => ({
       id: r.id,
@@ -859,8 +859,8 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       const rows = this.db.prepare(`
         SELECT id, name, archived_at, created_at, rowid AS insertion FROM rigs
         WHERE id = ? OR id IN (SELECT rig_id FROM rig_services WHERE project_name = ?)
-      `).all(rigId, projectName) as Array<{ id: RigId; name: string; archived_at: string | null; created_at: string | null; insertion: number }>;
-      const read: Array<{ id: RigId; name: string; archived: boolean; createdMs: number; insertion: number }> = [];
+      `).all(rigId, projectName) as { id: RigId; name: string; archived_at: string | null; created_at: string | null; insertion: number }[];
+      const read: { id: RigId; name: string; archived: boolean; createdMs: number; insertion: number }[] = [];
       for (const row of rows) {
         const createdMs = storedInstantMs(row.created_at);
         if (createdMs === null) return { kind: "unreadable", reason: `rig ${row.id} has a created_at no reading parses: '${row.created_at ?? ""}'` };

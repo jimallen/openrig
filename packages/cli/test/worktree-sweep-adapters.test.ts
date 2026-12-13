@@ -63,7 +63,7 @@ describe.skipIf(!LINUX)("z3 worktree sweep: the real /proc in-use adapter (Linux
     const sweep = async () => (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: true, now: () => Date.now() + 10 * 86_400_000 })).repos[0]!.worktrees[0]!;
 
     const child = spawn("sleep", ["60"], { cwd: path.join(tree, "src"), stdio: "ignore" });
-    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => resolve()));
     try {
       await new Promise<void>((resolve, reject) => { child.once("spawn", () => resolve()); child.once("error", reject); });
       const held = await sweep();

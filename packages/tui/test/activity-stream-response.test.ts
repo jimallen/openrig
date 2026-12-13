@@ -41,7 +41,7 @@ describe("activity stream response ownership", () => {
 
   it("reports unavailable while underlying response cancellation is still pending", async () => {
     let finish!: () => void;
-    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const pending: Promise<void> = new Promise(resolve => { finish = resolve; });
     const cancel = vi.fn(() => pending);
     const response = new Response(new ReadableStream({ cancel }), { status: 503 });
     const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });

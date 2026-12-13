@@ -17,7 +17,7 @@ interface SliceJson {
 
 interface MissionYamlDoc {
   composition: {
-    slices: Array<{ ref: string; order: number; active: boolean }>;
+    slices: { ref: string; order: number; active: boolean }[];
   };
 }
 
@@ -140,7 +140,7 @@ describe("public slice creation ordinal claims", () => {
         });
       }
       const bytes = fs.readFileSync(manifest, "utf8");
-      const members = (YAML.parse(bytes) as { composition: { slices: Array<{ ref: string; order: number; active: boolean }> } }).composition.slices;
+      const members = (YAML.parse(bytes) as { composition: { slices: { ref: string; order: number; active: boolean }[] } }).composition.slices;
       expect(members).toContainEqual(authored);
       expect(new Set(members.map((member) => member.ref)).size).toBe(members.length);
       expect(new Set(members.map((member) => member.order)).size).toBe(members.length);

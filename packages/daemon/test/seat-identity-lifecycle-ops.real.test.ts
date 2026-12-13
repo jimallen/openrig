@@ -81,7 +81,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     let tick = 0;
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hc, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)), lifecycleHeld: (id) => guard.lifecycleHeld(id) });
     const store = new SqliteSeatReader(db);
-    const seats: Array<{ member: string; name: string; nodeId: string; sessionId: string }> = [];
+    const seats: { member: string; name: string; nodeId: string; sessionId: string }[] = [];
     /** The seats whose stored identity verdict says `session_missing`: the verdict seat.lost is built on (seat-lost-health.ts isLost; the health source itself is pinned in seat-identity-lifecycle-hold.test.ts). */
     const lost = () => seats.filter((s) => store.identityForNode(mintNodeId(s.nodeId))?.reason === "session_missing").map((s) => s.name);
     for (const member of ["a", "b"]) {
@@ -97,7 +97,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     // The reconciler's timer is created outside every operation: its polls run in the context taken here, not in the operation's (where `ownsLifecycle` would pass for `lifecycleHeld`).
     const outside = AsyncLocalStorage.snapshot();
     await rec.reconcileAll();   // a verdict exists for each seat before the operation, as in a running daemon
-    const kills: Array<{ name: string; held: boolean }> = [];
+    const kills: { name: string; held: boolean }[] = [];
     const during: string[][] = [];
     hc.afterKill = async (name) => {
       const seat = seats.find((s) => s.name === name);

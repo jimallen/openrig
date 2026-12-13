@@ -71,7 +71,7 @@ export async function stopGroup(child: ReturnType<typeof spawn>, graceMs: number
   child.stdin?.end();
   const pid = child.pid;
   if (pid === undefined) return;
-  const reaped = new Promise<void>((resolve) => {
+  const reaped: Promise<void> = new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) resolve();
     else child.once("exit", () => resolve());
   });

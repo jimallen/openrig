@@ -227,7 +227,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
   function approveErrCode(fn: () => unknown): string | null {
     try { fn(); return null; } catch (e) { return e instanceof ScopeApproveError ? e.code : String(e); }
   }
-  const lockedOf = (p: string) => frontmatterOf(p)["locked-artifacts"] as Array<Record<string, unknown>> | undefined;
+  const lockedOf = (p: string) => frontmatterOf(p)["locked-artifacts"] as Record<string, unknown>[] | undefined;
   const SPEC = { name: "Specification", path: "SPEC.md", kind: "spec" };
 
   it("slice-spec locks the current SPEC, proof-contract mockups, and intent visual in order", () => {

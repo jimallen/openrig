@@ -95,7 +95,7 @@ export interface UnrepresentedSweepResult {
   readonly checked: number;
   readonly filed: readonly string[];
   readonly skipped: Readonly<Partial<Record<UnrepresentedSkipReason, number>>>;
-  readonly failed: ReadonlyArray<{ readonly seat: string; readonly error: string }>;
+  readonly failed: readonly { readonly seat: string; readonly error: string }[];
 }
 
 /** `prompted`: a spell carried over from before a restart, whose prompt was already filed; it is never prompted again. `filed`: this process filed
@@ -144,11 +144,11 @@ function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOf
  * new spell's clock runs but nothing is filed for the seat, because the record targets the node's latest prompt and a new prompt would become it.
  */
 export class UnrepresentedSeatSweep {
-  private readonly spells = new Map<string, Spell>();
+  private readonly spells: Map<string, Spell> = new Map();
   /** Seats a represented reading has reached in this process: whatever spell came before, including one prompted before a restart, has ended. */
-  private readonly reconciled = new Set<string>();
+  private readonly reconciled: Set<string> = new Set();
   /** Per seat, the nodes whose spell a represented reading ended and whose end is not yet recorded. */
-  private readonly owedEnds = new Map<string, Set<string>>();
+  private readonly owedEnds: Map<string, Set<string>> = new Map();
 
   /** Write every end this seat owes. One that fails stays owed and the error is thrown after the others are tried. */
   private recordOwedEnds(ports: UnrepresentedSeatPorts, session: string): void {
@@ -172,7 +172,7 @@ export class UnrepresentedSeatSweep {
     const skipped: Partial<Record<UnrepresentedSkipReason, number>> = {};
     const skip = (reason: UnrepresentedSkipReason): void => { skipped[reason] = (skipped[reason] ?? 0) + 1; };
     const filed: string[] = [];
-    const failed: Array<{ seat: string; error: string }> = [];
+    const failed: { seat: string; error: string }[] = [];
     const seats = await ports.listSeats();
     // A seat no longer listed has no spell: if it comes back it starts again.
     const listed = new Set(seats.map((s) => s.sessionName));

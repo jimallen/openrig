@@ -7,7 +7,7 @@ import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { sessionName, type SessionName } from "../src/domain/session-name.js";
 
-const rows: Array<ActivitySession & { archived: boolean }> = [
+const rows: (ActivitySession & { archived: boolean })[] = [
   { sessionId: "A", rigId: rigId("live"), nodeId: nodeId("one"), sessionName: sessionName("seat@rig"), runtime: "omp", archived: false },
   { sessionId: "a", rigId: rigId("live"), nodeId: nodeId("one"), sessionName: sessionName("seat@rig"), runtime: "omp", archived: false },
   { sessionId: "z", rigId: rigId("old"), nodeId: nodeId("two"), sessionName: sessionName("seat@rig"), runtime: "codex", archived: true },

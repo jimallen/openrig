@@ -39,7 +39,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
-type TransportJson = {
+interface TransportJson {
   ok: boolean;
   sessionName: string;
   verified: boolean;
@@ -52,8 +52,8 @@ type TransportJson = {
   activity: { state: string };
   total: number;
   failed: number;
-  results: Array<{ ok: boolean; sessionName: string; reason?: string; error?: string; warning?: string }>;
-};
+  results: { ok: boolean; sessionName: string; reason?: string; error?: string; warning?: string }[];
+}
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -92,7 +92,7 @@ function mockTmux(overrides?: Partial<{
 }
 
 function createApp(deps: { sessionTransport: SessionTransport; outboxHandler?: OutboxHandler; operatorSeatName?: string | undefined; hosts?: HostDirectory | undefined }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("sessionTransport", deps.sessionTransport);
     if (deps.operatorSeatName !== undefined) {
@@ -166,14 +166,14 @@ describe("transport routes", () => {
   //    accept-and-drop at the audit layer (the specimen-5 window: no outbox row, attribution survived
   //    only via provider JSONL). Strictly DOWNSTREAM of the certified header-derivation (uses the
   //    already-derived actor, never re-derives). ──
-  function outboxRows(): Array<Record<string, unknown>> {
-    return db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Array<Record<string, unknown>>;
+  function outboxRows(): Record<string, unknown>[] {
+    return db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Record<string, unknown>[];
   }
   function sendApp() {
     // createFullTestDb excludes 027 (outbox is not on the shared core edge — P24); migrate it inline,
     // plus the 067 identity_provenance column (outbox part), so the auto-record can stamp the era.
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
-    const hasProv = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>)
+    const hasProv = (db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[])
       .some((c) => c.name === "identity_provenance");
     if (!hasProv) db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() });
@@ -255,7 +255,7 @@ describe("transport routes", () => {
     const lines = (from: string, reply: string) => [`From: ${from}`, "To: dev-impl@my-rig", "Sent: 11-16 09:44Z", "---", "hello", "---", reply].join("\n");
     function arrivalApp(pasted: string[], hosts: HostDirectory | null = named) {
       migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
-      if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
+      if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "identity_provenance")) {
         db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
       }
       const tmux = mockTmux({ sendText: (_target, text) => { pasted.push(text); return Promise.resolve({ ok: true as const }); } });
@@ -335,7 +335,7 @@ describe("transport routes", () => {
       tmuxAdapter: mockTmux({ hasSession: () => Promise.resolve(false) }),
     });
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
-    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
+    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
     const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
@@ -358,7 +358,7 @@ describe("transport routes", () => {
       tmuxAdapter: mockTmux({ capturePaneContent: () => Promise.resolve("staged draft text\n❯ staged draft text") }),
     });
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
-    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
+    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
     const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
@@ -501,7 +501,7 @@ describe("transport routes", () => {
       tmuxAdapter: mockTmux({ hasSession: (name: string) => Promise.resolve(name !== "dev-qa@my-rig") }),
     });
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
-    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
+    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
     const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
@@ -519,7 +519,7 @@ describe("transport routes", () => {
   it("native comms step 1 — a partial fan-out labels each row: the landed one send_ok, the failed one send_failed with its reason", async () => {
     seedRig();
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
-    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
+    if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).some((c) => c.name === "identity_provenance")) {
       db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
     }
     migrate(db, [outboxOutcomeLabelSchema]);
@@ -536,7 +536,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "my-rig", text: "team update" }),
     });
     expect(res.status).toBe(200);
-    const results = ((await res.json()) as { results: Array<{ sessionName: string; reason?: string }> }).results;
+    const results = ((await res.json()) as { results: { sessionName: string; reason?: string }[] }).results;
     const qaReason = results.find((r) => r.sessionName === "dev-qa@my-rig")?.reason;
     expect(qaReason).toBeTruthy(); // positive control: the failed recipient reported a reason code to carry
     const byDest = Object.fromEntries(outboxRows().map((r): [string, unknown[]] => [r["destination_session"] as string, [r["delivery_path"], r["ack_evidence"], r["ack_detail"]]]));
@@ -776,7 +776,7 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).toHaveBeenCalledExactlyOnceWith("dev-qa@my-rig", ["Enter"], undefined, { blocked: "allow" });
-    const rows = db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override'").all() as Array<{ payload: string }>;
+    const rows = db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override'").all() as { payload: string }[];
     expect(rows).toHaveLength(1);
     expect(JSON.parse(rows[0]!.payload)).toMatchObject({ sessionName: "dev-qa@my-rig", overrideReason: "review prompt" });
   });
@@ -1479,7 +1479,7 @@ describe("transport routes", () => {
     ].join("\n");
 
     function spyTransportApp(opts?: { paneContent?: string }) {
-      const sentTexts: Array<{ target: string; text: string }> = [];
+      const sentTexts: { target: string; text: string }[] = [];
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const tmux = mockTmux({
@@ -1498,7 +1498,7 @@ describe("transport routes", () => {
     }
 
     const overrideAuditRows = () =>
-      (db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override'").all() as Array<{ payload: string }>)
+      (db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override'").all() as { payload: string }[])
         .map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 
     it("PROOF-1: enveloped broadcast with no header DELIVERS, From: is the unknown marker, hostile body claim never renders, notice in payload", async () => {

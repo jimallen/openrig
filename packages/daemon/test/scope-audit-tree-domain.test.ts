@@ -18,8 +18,8 @@ const DOMAIN_FILE = path.resolve(import.meta.dirname, "../src/domain/scope/audit
 /** Pure in-memory implementation of ScopeAuditTreeReader (zero disk I/O). */
 function memoryTreeReader(files: Record<string, string>, extraDirs: readonly string[] = []): ScopeAuditTreeReader {
   const norm = (p: string) => path.posix.normalize(p).replace(/\/+$/, "") || "/";
-  const fileMap = new Map<string, string>();
-  const dirs = new Set<string>(["/"]);
+  const fileMap: Map<string, string> = new Map();
+  const dirs: Set<string> = new Set(["/"]);
   const addDirs = (p: string) => {
     let cur = norm(p);
     while (cur && !dirs.has(cur)) {
@@ -66,7 +66,7 @@ function memoryTreeReader(files: Record<string, string>, extraDirs: readonly str
       const n = norm(p);
       if (!dirs.has(n)) return { kind: "unreadable", message: `ENOENT: ${n}`, absent: true, code: "ENOENT" };
       const prefix = n === "/" ? "/" : `${n}/`;
-      const seen = new Map<string, DirectoryEntry>();
+      const seen: Map<string, DirectoryEntry> = new Map();
       for (const f of fileMap.keys()) {
         if (!f.startsWith(prefix)) continue;
         const rest = f.slice(prefix.length);

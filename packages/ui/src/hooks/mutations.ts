@@ -201,7 +201,7 @@ export interface ExpandRigResult {
   status?: "ok" | "partial" | "failed";
   podId?: string;
   podNamespace?: string;
-  nodes?: Array<{ logicalId: string; nodeId: string; status: string; error?: string; sessionName?: string }>;
+  nodes?: { logicalId: string; nodeId: string; status: string; error?: string; sessionName?: string }[];
   warnings?: string[];
   retryTargets?: string[];
   code?: string;

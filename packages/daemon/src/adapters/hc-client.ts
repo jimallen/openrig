@@ -258,7 +258,7 @@ export function privateInstanceOnAccountCoreRefusal(env: NodeJS.ProcessEnv, inst
  *  attach wire, the size watch) and all three must refuse a core that is no longer the one the daemon pinned (security review F5).
  *  No pin registered for a socket is no check, as for the CLI and for tests on a private core. Throws an HcError to refuse. */
 export type HcHelloCheck = (hello: HcHello) => void;
-const helloChecks = new Map<string, HcHelloCheck>();
+const helloChecks: Map<string, HcHelloCheck> = new Map();
 export function setHcHelloCheck(socketPath: string, check: HcHelloCheck | null): void {
   if (check) helloChecks.set(socketPath, check);
   else helloChecks.delete(socketPath);

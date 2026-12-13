@@ -45,8 +45,8 @@ export interface UnrepresentedSeatNoticeDeps {
   queue: {
     create(input: QueueCreateInput): Promise<unknown>;
     getById(qitemId: QitemId): unknown;
-    list(opts: QueueListOptions & { compact?: false }): ReadonlyArray<{ readonly qitemId: QitemId }>;
-    listTransitions(qitemId: QitemId): ReadonlyArray<{ readonly transitionNote: string | null; readonly actorSession: string; readonly identityProvenance: string | null }>;
+    list(opts: QueueListOptions & { compact?: false }): readonly { readonly qitemId: QitemId }[];
+    listTransitions(qitemId: QitemId): readonly { readonly transitionNote: string | null; readonly actorSession: string; readonly identityProvenance: string | null }[];
     update(input: QueueUpdateInput): unknown;
   };
   /** Every seat of every live rig (inventoryOfLiveRigs). */
@@ -67,7 +67,7 @@ export class UnrepresentedSeatPromptNotifier {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
   /** Lines already logged, so one that repeats every pass is said once. Failures are cleared by a pass that fails nothing. */
-  private readonly told = new Set<string>();
+  private readonly told: Set<string> = new Set();
 
   constructor(deps: UnrepresentedSeatNoticeDeps) {
     this.deps = deps;
@@ -126,7 +126,7 @@ export class UnrepresentedSeatPromptNotifier {
   }
 
   private ports(inventory: readonly NodeInventoryEntry[]): UnrepresentedSeatPorts {
-    const entries = new Map<string, NodeInventoryEntry>();
+    const entries: Map<string, NodeInventoryEntry> = new Map();
     return {
       listSeats: () => {
         const seats: SupervisedSeat[] = [];

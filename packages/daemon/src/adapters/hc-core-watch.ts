@@ -325,7 +325,7 @@ function diffNotices(prev: HcViewTerminal | undefined, next: HcViewTerminal | un
 }
 
 function replaceAll(view: HcView, seq: number, terminals: readonly HcViewTerminal[]): HcReduction {
-  const next = new Map<string, HcViewTerminal>();
+  const next: Map<string, HcViewTerminal> = new Map();
   for (const terminal of terminals) next.set(terminal.address, terminal);
   const notices: HcNotice[] = [];
   for (const [address, prev] of view.terminals) if (!next.has(address)) notices.push(...diffNotices(prev, undefined));
@@ -581,7 +581,7 @@ export class HcCoreWatch {
   start(): Promise<HcWatchState> {
     if (this.watchState !== "idle") return Promise.resolve(this.watchState);
     this.watchState = "connecting";
-    const firstAttempt = new Promise<HcWatchState>((resolve, reject) => { this.first = { resolve, reject }; });
+    const firstAttempt: Promise<HcWatchState> = new Promise((resolve, reject) => { this.first = { resolve, reject }; });
     void this.loop();
     return firstAttempt;
   }
@@ -694,7 +694,7 @@ export class HcCoreWatch {
 
     const generation = ++this.generation;
     let resolveClosed: (why: string) => void = () => undefined;
-    const closed = new Promise<string>((resolve) => { resolveClosed = resolve; });
+    const closed: Promise<string> = new Promise((resolve) => { resolveClosed = resolve; });
     const heartbeatMs = this.options.heartbeatTimeoutMs ?? HC_HEARTBEAT_TIMEOUT_MS;
     let watchdog: NodeJS.Timeout | null = null;
     let live: OpenStream | null = null;
@@ -872,7 +872,7 @@ export async function connectHcCore(options: ConnectHcCoreOptions): Promise<HcCo
     },
   });
   let timer: NodeJS.Timeout | undefined;
-  const firstAttemptOver = new Promise<void>((resolve) => { timer = setTimeout(resolve, options.firstAttemptMs ?? 15_000); });
+  const firstAttemptOver: Promise<void> = new Promise((resolve) => { timer = setTimeout(resolve, options.firstAttemptMs ?? 15_000); });
   try {
     await Promise.race([watch.start(), firstAttemptOver]);
   } finally {

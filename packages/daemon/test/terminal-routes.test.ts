@@ -12,7 +12,7 @@ import { Hono } from "hono";
 import { terminalRoutes, rigTerminalRoutes } from "../src/routes/terminal.js";
 import type { OpenViewResult } from "../src/domain/terminal/terminal-provider.js";
 
-type OpenReq = { provider?: string; view: string };
+interface OpenReq { provider?: string; view: string }
 
 function okResult(view: string): OpenViewResult {
   return { provider: "herdr", ok: true, opened: [`${view}-seat`], absent: [], degraded: [], pages: 1 };

@@ -111,7 +111,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
 
   /** Get IDs of all active discovered sessions */
   getActiveIds(): string[] {
-    const rows = this.db.prepare("SELECT id FROM discovered_sessions WHERE status = 'active'").all() as Array<{ id: string }>;
+    const rows = this.db.prepare("SELECT id FROM discovered_sessions WHERE status = 'active'").all() as { id: string }[];
     return rows.map((r) => r.id);
   }
 

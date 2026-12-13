@@ -158,7 +158,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           // workspaces-gy8r: seats added to an existing rig are admitted for this task; without one the daemon refuses and nothing is created.
           ...(opts.task !== undefined ? { "X-Seat-Task": opts.task } : {}),
         };
-        const res = await client.postText<{ rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }> } | { ok: false; code: string; errors?: string[]; message?: string; error?: string }>("/api/rigs/import/materialize", yaml, "text/yaml", headers);
+        const res = await client.postText<{ rigId: string; specName: string; specVersion: string; nodes: { logicalId: string; status: string }[] } | { ok: false; code: string; errors?: string[]; message?: string; error?: string }>("/api/rigs/import/materialize", yaml, "text/yaml", headers);
         if (handleImportGuidedRefusal(res)) return;
         if (res.status === 409 || res.status === 400 || res.status === 404 || res.status === 503) {
           const data = res.data as { ok?: false; code?: string; errors?: string[]; message?: string; error?: string };
@@ -180,7 +180,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           process.exitCode = 1;
           return;
         }
-        const data = res.data as { rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }> };
+        const data = res.data as { rigId: string; specName: string; specVersion: string; nodes: { logicalId: string; status: string }[] };
         console.log(`Rig materialized: ${data.specName} (${data.rigId})`);
         for (const n of data.nodes) {
           console.log(`  ${n.logicalId}: ${n.status}`);
@@ -189,7 +189,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
       }
 
       if (opts.instantiate) {
-        const res = await client.postText<{ rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }> } | { ok: false; code: string; errors?: string[]; message?: string; error?: string }>(
+        const res = await client.postText<{ rigId: string; specName: string; specVersion: string; nodes: { logicalId: string; status: string }[] } | { ok: false; code: string; errors?: string[]; message?: string; error?: string }>(
           "/api/rigs/import",
           yaml,
           "text/yaml",
@@ -214,7 +214,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           printRefusalHint(res.data);
           process.exitCode = 1;
         } else {
-          const data = res.data as { rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }>; attachCommand?: string; warnings?: string[] };
+          const data = res.data as { rigId: string; specName: string; specVersion: string; nodes: { logicalId: string; status: string }[]; attachCommand?: string; warnings?: string[] };
           console.log(`Rig created: ${data.specName} (${data.rigId})`);
           for (const warning of data.warnings ?? []) console.warn(`Warning: ${warning}`);
           for (const n of data.nodes) {

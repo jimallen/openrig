@@ -76,7 +76,7 @@ function otherProcess(body: string, opts: { keepAlive?: boolean } = {}): Promise
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code], { cwd: DAEMON_PKG, stdio: ["ignore", "pipe", "pipe"] });
     const stop = () => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); };
-    const exited = new Promise<number | null>((resolveExit) => child.once("close", resolveExit));
+    const exited: Promise<number | null> = new Promise((resolveExit) => child.once("close", resolveExit));
     let out = "";
     child.stdout.on("data", (c) => {
       out += c;
@@ -329,7 +329,7 @@ export function probeThenRelease(source: string): number[] {
 }
 
 /** The helper's own probe lines: the only listen(0) servers allowed to close before the number leaves (it claims first). */
-const ALLOWED_LINES: Array<{ file: string; line: string; why: string }> = [
+const ALLOWED_LINES: { file: string; line: string; why: string }[] = [
   { file: "packages/daemon/test/helpers/test-ports-core.mjs", line: `srv.${LISTEN}(0, "127.0.0.1"`, why: "probeFreePort: the claim is taken before the number leaves" },
 ];
 

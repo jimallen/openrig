@@ -134,10 +134,10 @@ export function createRestoreHarness(): RestoreHarness {
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
-  const alive = new Set<string>();
-  const panes = new Map<string, string>();
+  const alive: Set<string> = new Set();
+  const panes: Map<string, string> = new Map();
   // a2: session options live with the session, as in tmux: a new (or recreated) session starts with none.
-  const options = new Map<string, Map<string, string>>();
+  const options: Map<string, Map<string, string>> = new Map();
   const tmux = stubOf<TmuxAdapter>({
     createSession: vi.fn((name: string) => {
       if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });

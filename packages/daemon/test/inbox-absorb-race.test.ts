@@ -80,7 +80,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     captured.length = 0;
     const { entry, qitemId } = await inbox.absorb(id, "bob@rig");
     expect(entry.absorbedQitemId).toBe(qitemId);
-    const stored = db.prepare("SELECT qitem_id, body, source_session, destination_session FROM queue_items").all() as Array<Record<string, string>>;
+    const stored = db.prepare("SELECT qitem_id, body, source_session, destination_session FROM queue_items").all() as Record<string, string>[];
     expect(stored).toEqual([{ qitem_id: qitemId, body: "async work", source_session: "alice@rig", destination_session: "bob@rig" }]);
     expect(typesOf()).toEqual(["queue.created", "inbox.absorbed"]);
   });

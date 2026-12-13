@@ -13,7 +13,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => ({
   getDaemonUrl: vi.fn(() => "http://localhost:7433"),
 }));
 
-type Call = { method: string; path: string; body?: unknown; headers?: Record<string, string> };
+interface Call { method: string; path: string; body?: unknown; headers?: Record<string, string> }
 function fixture(columns?: number  , answer: { status: number; data: unknown } = { status: 200, data: { provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 } }) {
   const calls: Call[] = [];
   // A real client of this home's daemon (workspaces-1tob: it sends the home token itself); `calls` is what left it.

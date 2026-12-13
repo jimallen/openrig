@@ -102,9 +102,9 @@ export class AgentImageLibraryService {
     }
   }
 
-  scan(): { count: number; errors: Array<{ source: string; error: string }> } {
+  scan(): { count: number; errors: { source: string; error: string }[] } {
     const next: AgentImageEntry[] = [];
-    const errors: Array<{ source: string; error: string }> = [];
+    const errors: { source: string; error: string }[] = [];
     for (const root of this.roots) {
       for (const name of this.shelf.imageDirectoryNames(root.path)) {
         const imageDir = join(root.path, name);

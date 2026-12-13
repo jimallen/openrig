@@ -79,7 +79,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi rig starter", () => {
     // the builder." (also CULTURE.md:34 `review-reviewer | codex` and :41).
     // The builder therefore runs claude-code, qa/review/dogfood run codex, and
     // NO seat carries a model pin. This test now tracks the shipped spec.
-    const bySeat = new Map<string, RigMember>();
+    const bySeat: Map<string, RigMember> = new Map();
     for (const pod of loadRig().pods) bySeat.set(`${pod.id}-${pod.members[0]!.id}`, pod.members[0]!);
 
     // The builder + planner/release/orch seats run claude-code.

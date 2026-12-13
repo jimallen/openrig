@@ -99,13 +99,13 @@ const SEATS = [
 let home: string, settings: SettingsStore, client: DaemonClient, snap: FleetSnapshot, view: ViewStateStore;
 let trace: string[], model: Record<string, unknown>, providerWired: boolean, hideSwitchKey: boolean;
 let refreshUsage: ReturnType<typeof vi.fn>, external: ReturnType<typeof vi.fn>, noProviderRoutes: boolean;
-type UsageTestEnv = {
+interface UsageTestEnv {
   Variables: {
     settingsStore: SettingsStore;
     gatewaySubsystem: { status: () => { state: string }; restart: ReturnType<typeof vi.fn> };
     providerService?: { getReadModel: () => Promise<Record<string, unknown>>; refreshUsage: ReturnType<typeof vi.fn> };
   };
-};
+}
 let app: Hono<UsageTestEnv>;
 
 beforeEach(() => {
@@ -136,7 +136,7 @@ beforeEach(() => {
     const res = await app.request(u.pathname + u.search, init);
     // An older daemon's config browser: the same contract, without the usage-windows key.
     if (hideSwitchKey && u.pathname === "/api/config") {
-      const body = await res.json() as { entries: Array<{ key: string }> };
+      const body = await res.json() as { entries: { key: string }[] };
       return Response.json({ ...body, entries: body.entries.filter((e) => e.key !== "provider.usage_windows") });
     }
     return res;

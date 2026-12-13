@@ -208,7 +208,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
       const backupDb = new Database(backupPath, { readonly: true, fileMustExist: true });
       try {
         expect(backupDb.pragma("integrity_check", { simple: true })).toBe("ok");
-        const appliedInBackup = (backupDb.prepare("SELECT name FROM schema_migrations").all() as Array<{ name: string }>).map((r) => r.name);
+        const appliedInBackup = (backupDb.prepare("SELECT name FROM schema_migrations").all() as { name: string }[]).map((r) => r.name);
         expect(appliedInBackup).toHaveLength(priorMigrations.length);
         expect(appliedInBackup).not.toContain(pendingMigration.name);
         const rigRow = backupDb.prepare("SELECT id, name FROM rigs WHERE id = ?").get("rig-vas2") as { id: string; name: string } | undefined;
@@ -218,7 +218,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
       }
 
       // Live DB now has all migrations applied.
-      const appliedLive = (first.db.prepare("SELECT name FROM schema_migrations").all() as Array<{ name: string }>).map((r) => r.name);
+      const appliedLive = (first.db.prepare("SELECT name FROM schema_migrations").all() as { name: string }[]).map((r) => r.name);
       expect(appliedLive).toHaveLength(ALL_MIGRATIONS.length);
       expect(appliedLive).toContain(pendingMigration.name);
     } finally {
@@ -425,7 +425,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
     const readApplied = (p: string): string[] => {
       const d = new Database(p, { readonly: true });
       try {
-        return (d.prepare("SELECT name FROM schema_migrations ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+        return (d.prepare("SELECT name FROM schema_migrations ORDER BY name").all() as { name: string }[]).map((r) => r.name);
       } finally {
         d.close();
       }

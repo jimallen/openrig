@@ -30,7 +30,7 @@ function renderVerbActions(props: Parameters<typeof VerbActions>[0]) {
 }
 
 function stubActionFetch(opts?: { failAction?: boolean }) {
-  const actionCalls: Array<Record<string, unknown> & Partial<Record<"verb" | "qitemId", unknown>>> = [];
+  const actionCalls: (Record<string, unknown> & Partial<Record<"verb" | "qitemId", unknown>>)[] = [];
   vi.stubGlobal(
     "fetch",
     vi.fn((url: string, init?: RequestInit) => {

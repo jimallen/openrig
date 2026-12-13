@@ -14,7 +14,7 @@ import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
-const cleanups: Array<() => Promise<void>> = [];
+const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
 
 // hc has no window-activity clock (design-hc-cutover §3 gap 4; HcIdentity says so, and HcAdapter wires none), so a live hc seat

@@ -48,14 +48,14 @@ describe("attributed proof judgments and derived readiness", () => {
     fs.mkdirSync(join(f.root, "work"));
     fs.renameSync(f.missions, nested);
     const alpha = join(nested, "trial", "slices", "01-alpha");
-    const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }>();
+    const app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }> = new Hono();
     app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: nested, invalidate() {} }); await next(); });
     app.route("/api/proof", proofRoutes());
     const read = await app.request("/api/proof?scope=trial/slices/01-alpha&evidence=proof/evidence.md");
     expect(read.status).toBe(200);
     const prepared = (await read.json()) as {
-      items: Array<{ id: string; revision: string }>;
-      preparedEvidence: Array<{ ref: string }>;
+      items: { id: string; revision: string }[];
+      preparedEvidence: { ref: string }[];
     };
     const item = prepared.items[0]!;
     expect(prepared.preparedEvidence[0]!.ref).toBe("work/initiatives/trial/slices/01-alpha/proof/evidence.md");
@@ -145,7 +145,7 @@ describe("attributed proof judgments and derived readiness", () => {
     expect(accepted.judgment.evidence.map(e => e.ref)).toEqual(["missions/trial/slices/02-beta/proof/evidence.md", "missions/trial/slices/02-beta/proof/comparison.md"]);
   });
   it("enforces the existing transport identity precedence through the public route", async () => {
-    const f = fixture(), app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }>();
+    const f = fixture(), app: Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }> = new Hono();
     app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: f.missions, invalidate: () => {} }); await next(); });
     app.route("/api/proof", proofRoutes());
     const post = (actor: string, body: unknown) => app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": actor }, body: JSON.stringify(body) });
@@ -156,7 +156,7 @@ describe("attributed proof judgments and derived readiness", () => {
     const receipt = (await accepted.json()) as { readiness: { revision: string } };
     const read = (await (await app.request("/api/proof?scope=trial/slices/01-alpha")).json()) as {
       revision: string;
-      items: Array<{ judgment?: { actor: string } }>;
+      items: { judgment?: { actor: string } }[];
     };
     expect(read.revision).toBe(receipt.readiness.revision);
     expect(read.items[0]!.judgment!.actor).toBe("judge@trial");
@@ -174,7 +174,7 @@ describe("retained authority negative controls", () => {
     expect(readSliceReadiness(f.beta).revision).toBe(sibling.revision);
     expect(() => f.judge()).toThrow("not a judge");
     const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8")) as {
-      composition: { slices: Array<{ ref: string; order: number; active: boolean }> };
+      composition: { slices: { ref: string; order: number; active: boolean }[] };
     };
     doc.composition.slices.push({ ref: "slices/03-new/slice.yaml", order: 3, active: true });
     f.write(join(f.mission, "slices/03-new/slice.yaml"), { metadata: { id: "03-new" } });
@@ -190,7 +190,7 @@ describe("retained authority negative controls", () => {
   it("propagates transitive eligibility and detects a cycle beyond a pending edge", () => {
     const f = fixture(); f.judge(f.input("trial/slices/02-beta"));
     const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8")) as {
-      composition: { slices: Array<{ ref: string; order: number; active: boolean }> };
+      composition: { slices: { ref: string; order: number; active: boolean }[] };
     };
     doc.composition.slices.push({ ref: "slices/03-new/slice.yaml", order: 3, active: true });
     f.write(join(f.mission, "slices/03-new/slice.yaml"), { execution: { depends_on: ["02-beta"] } });
@@ -267,7 +267,7 @@ describe("retained authority negative controls", () => {
     const original = fs.readFileSync(manifest, "utf8");
     const before = readMissionReadiness(f.mission);
     const sliceRevision = readSliceReadiness(f.alpha).revision;
-    const events: Array<{ type: string; revision?: string }> = [];
+    const events: { type: string; revision?: string }[] = [];
     let invalidated = 0;
     const watch = watchProofSources(f.missions, () => { invalidated++; }, stubOf<EventBus>({
       emit: (event) => { events.push(event); return stubOf<PersistedEvent>({}); },
@@ -306,7 +306,7 @@ describe("retained authority negative controls", () => {
   // are covered by "invalidates proof sources when only mission status changes" and proof-source-watch-liveness.test.ts.
   it("pushes changed source truth, keeps sibling basis, and ignores unchanged source bytes", () => {
     const f = fixture(); f.judge(); const sibling = readSliceReadiness(f.beta).revision;
-    const events: Array<{ type: string; revision?: string }> = []; let invalidated = 0;
+    const events: { type: string; revision?: string }[] = []; let invalidated = 0;
     let fileChanged: (() => void) | undefined;
     const watcher: SourceTreeWatcher = {
       proofFs: nodeProofFs,
@@ -341,7 +341,7 @@ const REAL_PROCESS_TEST_MS = (2 * WORKER_READY_MS + 10_000) * MAX_LOAD_SCALE;
 async function ready(child: ChildProcess, what: string): Promise<void> {
   const bound = waitBound(WORKER_READY_MS);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(waitTimedOut(`${what} did not report ready`, bound)), bound.ms); });
+  const late: Promise<never> = new Promise((_, reject) => { timer = setTimeout(() => reject(waitTimedOut(`${what} did not report ready`, bound)), bound.ms); });
   try { await Promise.race([once(child, "message"), late]); } finally { clearTimeout(timer); }
 }
 /** Boots two workers together; if either fails to come up, the other is stopped before the error is thrown. */
@@ -399,7 +399,7 @@ interface WorkerReply {
   result?: {
     replayed: boolean;
     judgment: { id: string; previous: string | null };
-    readiness: { revision: string; items: Array<{ state: string }> };
+    readiness: { revision: string; items: { state: string }[] };
   };
 }
 async function request(child: ChildProcess): Promise<WorkerReply> {

@@ -172,7 +172,7 @@ export function serializeStartupContext(
   };
 }
 
-type StartupSendFailure = { error: string };
+interface StartupSendFailure { error: string }
 
 /** The runtimes whose resume is held by the settle read and the pre-type guard (OF-161 Claude, OF-167 Codex). */
 /** Does the pane say the resumed runtime's own "the requested session does not exist" (Claude's "No conversation found", Codex's "No saved session found")? */
@@ -292,7 +292,7 @@ export class StartupOrchestrator {
   private appliedLaunchStore: AppliedLaunchObservationWriter;
   private readonly rigRepo: RigRepository;
   /** Sessions whose startup must end as attention_required because typing was stopped on an unreadable pane. */
-  private guardAttention = new Map<string, string>();
+  private guardAttention: Map<string, string> = new Map();
   private sessionTransport: SessionTransport;
   private readinessSettings: SettingsReader;
   private listProcesses: NativeProcessLister | undefined;
@@ -411,7 +411,7 @@ export class StartupOrchestrator {
     let appliedLaunch: AppliedLaunchObservation | undefined;
     const launchGeneration = this.sessionRecords.currentTenureOf(input.nodeId)?.generationUuid;
     deliveryInput.occupantGeneration = launchGeneration ?? null;
-    const deliveredPersonas: Array<{ absolutePath: string; realPath: string; digest: string }> = [];
+    const deliveredPersonas: { absolutePath: string; realPath: string; digest: string }[] = [];
     const deliveredRoles: string[] = [];
     let roleEvidenceComplete = true;
     let personaNonce: string | null = null;
@@ -738,7 +738,7 @@ export class StartupOrchestrator {
 
     // A selected proof still works without a session_identity action: deliver
     // its standalone prompt after the post-launch contract files below.
-    const consumedActions = new Set<StartupAction>();
+    const consumedActions: Set<StartupAction> = new Set();
     let challengeOnlyPrompt: string | null = null;
     if (continuityOutcome === "fresh" && identityAction) {
       const initialPrompt = await this.deliverInitialSessionPrompt(deliveryInput, identityAction, postLaunchFiles, challenge?.promptBlock ?? null, input.includeDurableObligations);

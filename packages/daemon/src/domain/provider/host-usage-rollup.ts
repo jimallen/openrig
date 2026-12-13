@@ -140,7 +140,7 @@ function rollupClaude(input: HostUsageRollupInput): HostUsageRow | null {
   // window must see the SAME reset schedule (within sampling skew). A wider spread means
   // the seats are watching DIFFERENT accounts — the invariant is falsified for this host.
   const anomalies: HostUsageConflictAnomaly[] = [];
-  const byWindow = new Map<string, ProviderSignal[]>();
+  const byWindow: Map<string, ProviderSignal[]> = new Map();
   for (const s of meterRows) {
     const key = s.window ?? "unknown";
     byWindow.set(key, [...(byWindow.get(key) ?? []), s]);

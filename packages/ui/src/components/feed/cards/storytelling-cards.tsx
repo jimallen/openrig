@@ -180,7 +180,7 @@ export interface ShippedCardSource {
   title: string;
   oneLiner: string;
   /** Optional numbered sections preview (rendered in inline-expanded). */
-  sections?: Array<{ number: number; heading: string; summary: string }>;
+  sections?: { number: number; heading: string; summary: string }[];
 }
 
 export function ShippedCard({ source }: { source: ShippedCardSource }): JSX.Element {
@@ -223,7 +223,7 @@ export interface IncidentCardSource {
   oneLiner: string;
   status: "success" | "warning" | "danger" | "info" | "muted";
   /** Up to 3 timeline entries to preview in inline-expanded. */
-  recentEntries?: Array<{ time: string; title: string; status: "success" | "warning" | "danger" | "info" | "muted" }>;
+  recentEntries?: { time: string; title: string; status: "success" | "warning" | "danger" | "info" | "muted" }[];
 }
 
 const STATUS_DOT: Record<IncidentCardSource["status"], string> = {
@@ -433,7 +433,7 @@ export interface ConceptCardSource {
   /** Optional thumbnail URL for the diagram. */
   thumbnailUrl?: string;
   /** Optional comparison preview (just rendered as text rows in v0). */
-  comparePreview?: Array<{ label: string; valueOld: string; valueNew: string }>;
+  comparePreview?: { label: string; valueOld: string; valueNew: string }[];
 }
 
 export function ConceptCard({ source }: { source: ConceptCardSource }): JSX.Element {

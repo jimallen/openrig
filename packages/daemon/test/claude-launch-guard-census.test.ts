@@ -98,7 +98,7 @@ function sitesInText(rel: string, text: string, treeNames: Names = new Set()): S
   const names = claudeNamesIn(text, treeNames);
   const out: Site[] = [];
   /** The variable initialisers in this file, so `${permissionMode}` can be traced to operationalLaunchArg. */
-  const inits = new Map<string, string>();
+  const inits: Map<string, string> = new Map();
   const collect = (n: ts.Node): void => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) inits.set(n.name.text, n.initializer.getText(sf)); ts.forEachChild(n, collect); };
   collect(sf);
   const usesOperational = (src: string) => /operationalLaunchArgs?\(/.test(src);
@@ -233,7 +233,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
     const kinds = (src: string, tree?: Names) => find(src, tree).map((s) => `${s.kind}:${s.covered}`);
 
     // one `it` per fixture, so a mutant's kill set says which shape it removed
-    const B_CASES: Array<[string, Names?]> = [
+    const B_CASES: [string, Names?][] = [
       [`const CLAUDE_BIN = "claude"; spawn(CLAUDE_BIN, ["--resume", t]);`],
       [`const A = "/opt/homebrew/bin/claude"; const B = A; execFile(B, args, cb);`],
       [`function run(bin = "claude") { return spawnSync(bin, ["--resume", t]); }`],
@@ -252,7 +252,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
       `const bin = ok ? "claude" : "fallback"; execFile(bin, args);`,
     ];
     for (const [n, src] of C_CASES.entries()) it(`(c${n}) a conditional or defaulted "claude": ${src}`, () => { expect(kinds(src)).toEqual(["spawn:false"]); });
-    const D_CASES: Array<[string, string]> = [
+    const D_CASES: [string, string][] = [
       [`Bun.spawn(["claude", "--resume", t]);`, "spawn:false"],
       [`Bun.spawnSync(["claude", ...rest]);`, "spawn:false"],
       [`Bun.spawn({ cmd: ["claude", "--resume", t], cwd });`, "spawn:false"],
@@ -262,7 +262,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
       [`Bun.spawn({ cmd: ["claude", ...operationalLaunchArgs(choice, [x])] });`, "spawn:true"],
     ];
     for (const [n, [src, want]] of D_CASES.entries()) it(`(d${n}) Bun.spawn, the command an array or { cmd }: ${src}`, () => { expect(kinds(src)).toEqual([want]); });
-    const E_CASES: Array<[string, string]> = [
+    const E_CASES: [string, string][] = [
       [`const parts = ["claude", "--resume", t]; run(parts.join(" "));`, "join:false"],
       [`const argv = ["claude", "--resume", t]; Bun.spawn(argv);`, "join:false"],
       [`const argv = ["claude", "--resume", t]; execa(argv);`, "join:false"],

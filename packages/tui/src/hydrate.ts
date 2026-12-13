@@ -31,7 +31,7 @@ import { STATUS_UNREAD } from "./seat-status-name.js";
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
 /** The daemon's parked diagnosis of one rig (the rig-scoped parked read): only the per-seat verdict, its reason, its open-obligation count and its unhealthy-held count are read. */
 interface ParkedRigRead {
-  rig?: { seats?: Array<{ sessionName?: string; parked?: boolean | "indeterminate"; reason?: string; obligations?: { openCount?: number; unhealthyHeldCount?: number } }> };
+  rig?: { seats?: { sessionName?: string; parked?: boolean | "indeterminate"; reason?: string; obligations?: { openCount?: number; unhealthyHeldCount?: number } }[] };
 }
 
 interface RigSummaryRead {
@@ -142,34 +142,34 @@ interface AgentSpecReviewRead {
   sourceState?: "draft" | "file_preview" | "library_item";
   kind: "agent";
   description?: string;
-  profiles?: Array<{ name: string }>;
+  profiles?: { name: string }[];
   resources?: { skills?: string[]; guidance?: string[]; plugins?: string[]; subagents?: string[] };
-  startup?: { files?: Array<{ path: string; required: boolean }> };
+  startup?: { files?: { path: string; required: boolean }[] };
   raw?: string;
 }
 interface RigSpecReviewRead {
   sourceState?: "draft" | "file_preview" | "library_item";
   kind: "rig";
   format?: "pod_aware" | "legacy";
-  pods?: Array<{
+  pods?: {
     id: string;
     namespace?: string;
     label?: string;
-    members: Array<{ id: string; agentRef: string; runtime: string; profile?: string }>;
-    edges: Array<{ from: string; to: string; kind: string }>;
-  }>;
-  nodes?: Array<{ id: string; runtime: string; role?: string; model?: string }>;
-  edges?: Array<{ from: string; to: string; kind: string }>;
+    members: { id: string; agentRef: string; runtime: string; profile?: string }[];
+    edges: { from: string; to: string; kind: string }[];
+  }[];
+  nodes?: { id: string; runtime: string; role?: string; model?: string }[];
+  edges?: { from: string; to: string; kind: string }[];
   graph?: {
-    nodes: Array<{ id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }>;
-    edges: Array<{ source: string; target: string; kind: string }>;
+    nodes: { id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }[];
+    edges: { source: string; target: string; kind: string }[];
   };
   raw?: string;
 }
 type SpecLibraryReviewRead = AgentSpecReviewRead | RigSpecReviewRead;
 interface RigSpecJsonRead {
   name?: string;
-  pods?: Array<{ members?: Array<{ agentRef?: string }> }>;
+  pods?: { members?: { agentRef?: string }[] }[];
 }
 interface NeedsYouItemRead {
   hostId?: string;
@@ -186,11 +186,11 @@ interface NeedsYouItemRead {
 }
 interface ReviewFleetRead {
   needsYou?: { items?: NeedsYouItemRead[] };
-  hosts?: Array<{ hostId: string; status: { status: string } }>;
+  hosts?: { hostId: string; status: { status: string } }[];
   registryError?: string | null;
 }
 interface AttentionAggregateRead {
-  hosts?: Array<{ hostId: string; status: string; error?: string }>;
+  hosts?: { hostId: string; status: string; error?: string }[];
 }
 interface StreamItemRead {
   tsEmitted: string;
@@ -319,7 +319,7 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
 }
 
 function groupPods(nodes: NodeInventoryRead[]): PodNode[] {
-  const pods = new Map<string, AgentRow[]>();
+  const pods: Map<string, AgentRow[]> = new Map();
   for (const node of nodes) {
     if (node.nodeKind !== "agent") continue;
     const pod = node.podNamespace ?? "(no pod)";
@@ -603,8 +603,8 @@ export async function hydrateSnapshot(
   // level is deliberately under-designed — founder capture).
   const rigs = [];
   const rigsDown: FleetSnapshot["hostsDown"] = [];
-  const rigSpecRefs = new Map<string, string[]>(); // rig-spec name → agentRefs
-  const rigConsumers = new Map<string, NonNullable<SpecEntry["consumers"]>>();
+  const rigSpecRefs: Map<string, string[]> = new Map(); // rig-spec name → agentRefs
+  const rigConsumers: Map<string, NonNullable<SpecEntry["consumers"]>> = new Map();
   // PULSE ◌ PARKED WITH BATON — the ps/activity side of the join, accumulated
   // across rigs from the SAME nodes read that feeds topology (no extra fetch):
   // one entry per agent seat WITH a canonical session (infra seats have none).
@@ -712,7 +712,7 @@ export async function hydrateSnapshot(
     return review;
   }
 
-  const reviewed = new Map<string, SpecLibraryReviewRead>();
+  const reviewed: Map<string, SpecLibraryReviewRead> = new Map();
   await Promise.all(
     (wantsSpecs ? library ?? [] : []).filter((entry) => entry.kind !== "workflow").map(async (entry) => {
       const detail = await specReview(entry);
@@ -720,7 +720,7 @@ export async function hydrateSnapshot(
     }),
   );
 
-  const reviewedRigRefs = new Map<string, string[]>();
+  const reviewedRigRefs: Map<string, string[]> = new Map();
   for (const entry of library ?? []) {
     const detail = reviewed.get(entry.id);
     if (entry.kind !== "rig" || detail?.kind !== "rig" || detail.format !== "pod_aware") continue;

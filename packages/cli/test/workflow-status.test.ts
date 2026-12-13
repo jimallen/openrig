@@ -196,7 +196,7 @@ describe("status verb wire behavior", () => {
     await program.parseAsync(["node", "rig", "workflow", "status", "--json"]);
     const out = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])) as {
       counts: { failed: number };
-      attention: Array<{ instanceId: string }>;
+      attention: { instanceId: string }[];
     };
     expect(out.counts.failed).toBe(1);
     expect(out.attention).toHaveLength(1);

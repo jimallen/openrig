@@ -112,7 +112,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
 
   // verify-qa FAIL 2: the plan judges each fresh seat's leases with the restore's own function, so plan and apply agree. Applying a plan
   // changes nothing, so plan then apply on one state compares them.
-  const routes: Array<[string, (rig: { id: string; name: string }, body: Record<string, unknown>) => Promise<Response>]> = [
+  const routes: [string, (rig: { id: string; name: string }, body: Record<string, unknown>) => Promise<Response>][] = [
     ["POST /api/up", async (rig, body) => setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: rig.name, ...body }) })],
     ["POST /api/rigs/:id/up", async (rig, body) => setup.app.request(`/api/rigs/${rig.id}/up`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })],
   ];
@@ -123,7 +123,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
 
     const plan = (await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json()) as {
-      nodes: Array<{ logicalId: string; intendedAction: string; reason?: string; restoreStatus?: string }>;
+      nodes: { logicalId: string; intendedAction: string; reason?: string; restoreStatus?: string }[];
     };
     expect(createSession).not.toHaveBeenCalled();
     const forecast = Object.fromEntries(plan.nodes.map((node) => [node.logicalId, node]));
@@ -156,7 +156,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     fs.writeFileSync(nodePath.join(dir, "broken.json"), "{}");
 
     const plan = (await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json()) as {
-      nodes: Array<{ logicalId: string; intendedAction: string; warning?: string }>;
+      nodes: { logicalId: string; intendedAction: string; warning?: string }[];
     };
     const forecast = Object.fromEntries(plan.nodes.map((node) => [node.logicalId, node]));
     expect(forecast["dev.impl"]).toMatchObject({ intendedAction: "fresh-primed" });

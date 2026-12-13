@@ -37,7 +37,7 @@ vi.mock("node:fs/promises", async (importOriginal) => ({ ...(await importOrigina
   }) }));
 
 const startedAt = "Fri Oct  2 20:00:00 2026";
-type Row = { pid: number; ppid: number; pgid: number; tpgid: number; ucomm: string; command: string };
+interface Row { pid: number; ppid: number; pgid: number; tpgid: number; ucomm: string; command: string }
 let rows: Row[] = [];
 processMocks.execFile.mockImplementation((file: string, args: string[], _options: unknown, callback: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
   // macOS reads executable witnesses through osascript (pids follow the script argument).

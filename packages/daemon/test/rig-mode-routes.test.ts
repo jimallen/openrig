@@ -239,7 +239,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     const res = await app.request("/api/rig-mode/bindings");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { bindings: Array<{ id: string }> };
+    const body = (await res.json()) as { bindings: { id: string }[] };
     expect(body.bindings.map((b) => b.id).sort()).toEqual(["global_host:host", "rig:rig-a"]);
   });
 

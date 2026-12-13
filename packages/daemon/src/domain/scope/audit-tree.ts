@@ -36,13 +36,13 @@ export interface MissionTreeAuditReport {
     frontmatterError: ScopeAuditResult["frontmatterError"];
     findings: ScopeAuditResult["findings"];
   };
-  slices: Array<{
+  slices: {
     name: string;
     railStatus: ScopeAuditResult["railStatus"];
     frontmatterError: ScopeAuditResult["frontmatterError"];
     findings: ScopeAuditResult["findings"];
     attestations?: AttestationLineage;
-  }>;
+  }[];
   graph: MissionDependencyGraph;
   totalFindings: number;
 }
@@ -97,13 +97,13 @@ export function buildAuditDependencyGraph(
   missionDir: string,
 ): MissionDependencyGraph {
   const missionFrontmatter = readNodeFrontmatter(reader, missionDir);
-  const slices: Array<{
+  const slices: {
     id: string | null;
     name: string;
     dependsOn: unknown;
     active: boolean;
     ordinal: number;
-  }> = [];
+  }[] = [];
 
   for (const bucket of ["slices", "closed"] as const) {
     const root = path.join(missionDir, bucket);
@@ -143,11 +143,11 @@ export function buildAuditDependencyGraph(
 function listProofArtifactsForAudit(
   reader: Pick<ScopeAuditTreeReader, "exists" | "readBytes" | "readDirectory">,
   proofDir: string,
-): Array<{ path: string; frontmatterRaw: string | null }> | undefined {
+): { path: string; frontmatterRaw: string | null }[] | undefined {
   if (!reader.exists(proofDir)) return undefined;
   const listed = reader.readDirectory(proofDir);
   if (listed.kind !== "listed") return undefined;
-  const artifacts: Array<{ path: string; frontmatterRaw: string | null }> = [];
+  const artifacts: { path: string; frontmatterRaw: string | null }[] = [];
   for (const entry of listed.entries) {
     if (!entry.name.toLowerCase().endsWith(".md")) continue;
     const artifactPath = path.join(proofDir, entry.name);
@@ -232,7 +232,7 @@ export function auditMissionTree(
   const missionShadow = shadowedNodeFileFinding(reader, missionDir, "mission");
   if (missionShadow) missionResult.findings.push(missionShadow);
 
-  const sliceResults: Array<{ name: string; result: ScopeAuditResult; attestations?: AttestationLineage | undefined }> = [];
+  const sliceResults: { name: string; result: ScopeAuditResult; attestations?: AttestationLineage | undefined }[] = [];
 
   if (reader.exists(slicesDir)) {
     const listedSlices = reader.readDirectory(slicesDir);

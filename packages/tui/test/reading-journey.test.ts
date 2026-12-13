@@ -31,7 +31,7 @@ beforeEach(() => {
   const instancePaths = instanceCredentialPaths(join(home, "instance-home"), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(home, ".rigged") });
   const userPaths = userLoginPaths({ userHome: home, codexHomes: [join(root, ".codex")], claudeHomes: [join(root, ".claude")], piOperatorLoginDir: null, xdgConfigHome: undefined });
   const protectedPaths = { files: [...instancePaths.files, ...userPaths.files], folders: [...instancePaths.folders, ...userPaths.folders] };
-  const app = new Hono<{ Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
+  const app: Hono<{ Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }> = new Hono();
   app.use("*", async (c, next) => { c.set("filesAllowlist", [{ name: "project", canonicalPath: root }]); c.set("fileIo", createNodeFileIo()); c.set("protectedPaths", protectedPaths); await next(); });
   app.route("/api/files", filesRoutes());
   app.get("/api/specs/library", (c) => c.json([{ id: "story", name: "story", kind: "rig", sourceType: "user_file", sourcePath: join(root, "story.yaml"), version: "1" }]));

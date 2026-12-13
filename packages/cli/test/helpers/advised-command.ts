@@ -48,7 +48,7 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
     exists: vi.fn((p: string) => p === STATE_FILE),
     mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
   };
-  const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const posts: { path: string; body: Record<string, unknown> }[] = [];
   const deps: StatusDeps = {
     lifecycleDeps,
     clientFactory: () => asDaemonClient({

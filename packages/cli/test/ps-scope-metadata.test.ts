@@ -82,7 +82,7 @@ describe("rig ps --nodes honest scope metadata", () => {
 
   it("NO DEFAULT CHANGE: the scoped node set is unchanged (still the session rig only)", async () => {
     const { out } = await run(["--nodes", "--json"], RIGS_MULTI);
-    const entries = (JSON.parse(out) as { entries: Array<{ rigName: string }> }).entries;
+    const entries = (JSON.parse(out) as { entries: { rigName: string }[] }).entries;
     expect(entries.every((n) => n.rigName === "alpha")).toBe(true);
   });
 

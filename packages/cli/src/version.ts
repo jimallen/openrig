@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { BUILD_INFO, type BuildInfo } from "./build-info.js";
 
-type PackageJson = {
+interface PackageJson {
   version?: string;
-};
+}
 
 function readPackageVersion(): string {
   const packageJsonPath = new URL("../package.json", import.meta.url);

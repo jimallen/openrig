@@ -23,7 +23,7 @@ export interface SeatClaudeHomeReaders {
 }
 
 export function seatClaudeHomeReaders(db: Database.Database, daemonHome: string): SeatClaudeHomeReaders {
-  const has = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === "claude_config_dir");
+  const has = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === "claude_config_dir");
   const sessionsHave = has("sessions");
   const nodesHave = has("nodes");
   const bySession = sessionsHave ? db.prepare("SELECT claude_config_dir AS dir FROM sessions WHERE id = ?") : null;
@@ -35,7 +35,7 @@ export function seatClaudeHomeReaders(db: Database.Database, daemonHome: string)
   const allHomes = homes.length ? db.prepare(`SELECT DISTINCT dir FROM (${homes.join(" UNION ")}) ORDER BY dir`) : null;
   const launchedHomeOfSession = (sessionId: string): string | null =>
     (bySession?.get(sessionId) as { dir: string | null } | undefined)?.dir ?? null;
-  const seatHomes = (): string[] => ((allHomes?.all() ?? []) as Array<{ dir: string }>).map((r) => r.dir);
+  const seatHomes = (): string[] => ((allHomes?.all() ?? []) as { dir: string }[]).map((r) => r.dir);
   return {
     launchedHomeOfSession,
     homeOfSession: (sessionId) => launchedHomeOfSession(sessionId) ?? daemonHome,

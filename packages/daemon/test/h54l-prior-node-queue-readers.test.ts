@@ -256,7 +256,7 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
     await notifier.tick();
     const alerts = db
       .prepare("SELECT qitem_id, destination_session, body FROM queue_items WHERE tags LIKE ?")
-      .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; destination_session: string; body: string }>;
+      .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as { qitem_id: string; destination_session: string; body: string }[];
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.destination_session).toBe("exec-cos@openrig");
 

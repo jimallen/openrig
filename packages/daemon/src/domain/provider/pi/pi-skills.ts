@@ -58,7 +58,7 @@ export function piSkillsErrors(value: unknown): string[] {
   if (value.length > PI_SKILLS_MAX) {
     errors.push(`at most ${PI_SKILLS_MAX} entries`);
   }
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const item of value) {
     if (typeof item !== "string") {
       errors.push("every entry must be a string (!glob, +path, or -path)");

@@ -48,7 +48,7 @@ describe("bundle create: carried project and context pack use the guarded reader
   let pack: string;
   let outside: string;
   let staging: string;
-  const writers: Array<ReturnType<typeof spawn>> = [];
+  const writers: ReturnType<typeof spawn>[] = [];
 
   beforeEach(() => {
     work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "carried-vendor-")));

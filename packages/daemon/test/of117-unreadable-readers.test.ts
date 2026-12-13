@@ -100,7 +100,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     damage(bad.qitemId, column, NOT_JSON);
     const res = await queueApp.request("/api/queue/list");
     expect(res.status).toBe(200);
-    const rows = await res.json() as Array<{ qitemId: string; unreadable?: string[]; tags: unknown }>;
+    const rows = await res.json() as { qitemId: string; unreadable?: string[]; tags: unknown }[];
     const byId = new Map(rows.map((r) => [r.qitemId, r]));
     expect(byId.get(bad.qitemId)!.unreadable).toEqual([column]);
     expect(byId.get(bad.qitemId)![CAMEL[column] as "tags"]).toBeNull();
@@ -112,7 +112,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     const bad = await item("bad");
     damage(bad.qitemId, "tags", NOT_JSON);
     const res = await queueApp.request("/api/queue/list?compact=1");
-    const rows = await res.json() as Array<{ qitemId: string; unreadable?: string[] }>;
+    const rows = await res.json() as { qitemId: string; unreadable?: string[] }[];
     expect(rows.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
   });
 
@@ -203,7 +203,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     damage(bad.qitemId, "tags", NOT_JSON);
     const res = await queueApp.request("/api/queue/human-updates");
     expect(res.status).toBe(200);
-    const body = await res.json() as { items: Array<{ qitemId: string; unreadable?: string[] }> };
+    const body = await res.json() as { items: { qitemId: string; unreadable?: string[] }[] };
     expect(body.items.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
     expect("unreadable" in body.items.find((r) => r.qitemId === good.qitemId)!).toBe(false);
   });
@@ -229,7 +229,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       damage(bad.qitemId, "tags", NOT_JSON);
       const res = await queueApp.request("/api/queue/overdue");
       expect(res.status).toBe(200);
-      const rows = await res.json() as Array<{ qitemId: string; unreadable?: string[] }>;
+      const rows = await res.json() as { qitemId: string; unreadable?: string[] }[];
       expect(rows.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
       expect("unreadable" in rows.find((r) => r.qitemId === good.qitemId)!).toBe(false);
       expect(() => repo.findOverdue()).toThrow(UnreadableRowError);
@@ -242,7 +242,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       damage(bad.qitemId, "tags", NOT_JSON);
       const res = await queueApp.request("/api/queue/undelivered");
       expect(res.status).toBe(200);
-      const rows = await res.json() as Array<{ qitemId: string; unreadable?: string[] }>;
+      const rows = await res.json() as { qitemId: string; unreadable?: string[] }[];
       expect(rows.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
       expect(rows.some((r) => r.qitemId === good.qitemId)).toBe(true);
       expect(() => repo.findUndelivered()).toThrow(UnreadableRowError);
@@ -332,7 +332,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         const stuck = await overdue();
         const recovery = await item("recovery for the stuck row");
         db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(`["recovery-for:${stuck.qitemId}", "x`, recovery.qitemId);
-        const recorded: Array<{ outcome: string; findings?: number | undefined }> = [];
+        const recorded: { outcome: string; findings?: number | undefined }[] = [];
         const status = { record: (outcome: "clean" | "findings" | "failed", detail?: { error?: string; findings?: number }) => { recorded.push({ outcome, findings: detail?.findings }); } };
         const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => {}, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
         expect(result.findings.map((f) => f.action)).toEqual(["unreadable"]);
@@ -560,7 +560,7 @@ describe("watchdog history: the status route serves a damaged entry flagged; the
     app.route("/api/watchdog", watchdogRoutes());
     const res = await app.request(`/api/watchdog/${job.jobId}/status`);
     expect(res.status).toBe(200);
-    const body = await res.json() as { recentHistory: Array<{ historyId: string; evaluationNotes: unknown; unreadable?: string[] }> };
+    const body = await res.json() as { recentHistory: { historyId: string; evaluationNotes: unknown; unreadable?: string[] }[] };
     expect(body.recentHistory.find((h) => h.historyId === bad.historyId)).toMatchObject({ evaluationNotes: null, unreadable: ["evaluation_notes"] });
     const intact = body.recentHistory.find((h) => h.historyId === good.historyId)!;
     expect(intact.evaluationNotes).toEqual({ deliveryReason: "fixture" });

@@ -22,7 +22,7 @@ const TOKEN = ["synthetic-8m9u", "home-terminal-value"].join("-");
 const HOME = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
 
 /** Every code line of every file git lists under packages/cli/src and packages/tui/src (a census, not a list of sites). */
-function srcLines(): { files: string[]; lines: Array<{ file: string; line: number; text: string }> } {
+function srcLines(): { files: string[]; lines: { file: string; line: number; text: string }[] } {
   const files = execFileSync("git", ["ls-files", "--", "packages/cli/src", "packages/tui/src"], { cwd: REPO, encoding: "utf8" })
     .split("\n").filter((f) => /\.(ts|tsx)$/.test(f));
   const lines = files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").split("\n").map((text, i) => ({ file, line: i + 1, text })));
@@ -93,7 +93,7 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
 
 /** A real HTTP server on loopback recording each request's path and Authorization. */
 async function server(handler: (req: IncomingMessage, res: ServerResponse) => void) {
-  const seen: Array<{ path: string; auth: string | undefined }> = [];
+  const seen: { path: string; auth: string | undefined }[] = [];
   const srv = createServer((req, res) => { seen.push({ path: req.url ?? "", auth: req.headers.authorization }); handler(req, res); });
   await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
@@ -156,7 +156,7 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
   it("with an injected ownership check, sends through the caller's protector, never the bare transport, with no Authorization", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const bare = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
-    const protectedAuth: Array<string | null> = [];
+    const protectedAuth: (string | null)[] = [];
     const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: bare, connectionOwnership: { ownedByCurrentUser: () => true },
       protectFetch: () => (_u, init) => { protectedAuth.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}")); } });
     await client.homeFetch()("http://127.0.0.1:7433/healthz");
@@ -177,7 +177,7 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
 describe("workspaces-8m9u: a caller-supplied Authorization keeps its rule (ruling Q2 = C, workspaces-aiyf)", () => {
   it("DaemonClient sends a caller-supplied Authorization to a verified daemon this home does not serve, and nothing on the next request", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-    const seen: Array<string | null> = [];
+    const seen: (string | null)[] = [];
     const client = new DaemonClient("http://203.0.113.9:7444", { homeAddresses: HOME,
       connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport) => transport,
       fetchImpl: (_u, init) => { seen.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } })); } });

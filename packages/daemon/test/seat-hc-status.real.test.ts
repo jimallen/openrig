@@ -94,7 +94,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await scratch.client().call("terminal.send", { terminal: "of267pi", text: "run" }, { timeoutMs: 20_000 });
     const working = await until(() => get("of267pi"), (t) => t.status?.state === "working", "the seat to read working", 10_000);
     const seenAt = Date.now();
-    const timeline: Array<{ t: number; state: string | undefined; status_ms: number | null | undefined; turn: number | undefined; live: string }> = [];
+    const timeline: { t: number; state: string | undefined; status_ms: number | null | undefined; turn: number | undefined; live: string }[] = [];
     const runEnds = sentAt + 300 + HOLD_MS;
     while (Date.now() < runEnds - 1500) {
       const t = await get("of267pi");

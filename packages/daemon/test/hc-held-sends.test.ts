@@ -19,7 +19,7 @@ async function fakeCore(onSend: (id: number, socket: Socket) => void): Promise<{
   const dir = mkdtempSync(join(tmpdir(), "hc-held-"));
   const path = join(dir, "c.sock");
   let closed = 0;
-  const sockets = new Set<Socket>();
+  const sockets: Set<Socket> = new Set();
   const server = createServer((socket) => {
     sockets.add(socket);
     let buffer = "";

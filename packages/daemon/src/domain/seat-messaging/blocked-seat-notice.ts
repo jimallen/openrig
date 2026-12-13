@@ -47,7 +47,7 @@ export interface BlockedSeatNoticesDeps {
 export class BlockedSeatNotices {
   private readonly deps: BlockedSeatNoticesDeps;
   /** (head, destination) pairs already carried by this process, for heads still open. The teller's id holds the invariant across restarts. */
-  private told = new Set<string>();
+  private told: Set<string> = new Set();
   constructor(deps: BlockedSeatNoticesDeps) {
     this.deps = deps;
   }
@@ -57,7 +57,7 @@ export class BlockedSeatNotices {
     const { store, teller, human } = this.deps;
     const now = (this.deps.clock ?? Date.now)();
     const after = this.deps.afterMs ?? MESSAGE_STUCK_AFTER_MS;
-    const heads = new Set<string>();
+    const heads: Set<string> = new Set();
     try {
       for (const seat of store.openBySeat()) {
         heads.add(seat.headId);

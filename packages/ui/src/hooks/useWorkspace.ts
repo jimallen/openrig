@@ -24,7 +24,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 export interface WhoamiWorkspaceUI {
   workspaceRoot: string;
   activeRepo: string | null;
-  repos: Array<{ name: string; path: string; kind: WorkspaceKindLabel }>;
+  repos: { name: string; path: string; kind: WorkspaceKindLabel }[];
   knowledgeRoot: string | null;
   knowledgeKind: WorkspaceKindLabel | null;
 }

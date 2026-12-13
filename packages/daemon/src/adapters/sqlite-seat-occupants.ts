@@ -5,7 +5,7 @@ import { occupantTenuresSchemaShape } from "./sqlite-session-records.js";
 import { resolveStoredSeatName, rigsHasArchivedAt } from "./sqlite-seat-name-resolver.js";
 import { storedInstantOf } from "../domain/time-values.js";
 
-const tenuresShape = new WeakMap<Database.Database, { exists: boolean; hasConversation: boolean }>();
+const tenuresShape: WeakMap<Database.Database, { exists: boolean; hasConversation: boolean }> = new WeakMap();
 
 function seatRowsByNodes(db: Database.Database, nodes: readonly NodeId[]): SeatRow[] {
   if (nodes.length === 0) return [];

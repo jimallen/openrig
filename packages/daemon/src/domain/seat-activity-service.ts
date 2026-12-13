@@ -61,7 +61,7 @@ export class SeatActivityService {
   private readonly defaultWindowSeconds: number;
   private readonly eventBus: EventBus | null;
   private readonly now: () => Date;
-  private readonly latestByPaneId = new Map<string, SeatActivity>();
+  private readonly latestByPaneId: Map<string, SeatActivity> = new Map();
   // Single-flight guard: one whole-fleet window-activity sweep at a time, mirroring
   // seat-structural-activity-service (MUST-FIX 2). A slowed tmux can never accumulate
   // overlapping whole-fleet sweeps — at most one sweep's worth is ever in flight.
@@ -231,7 +231,7 @@ export class SeatActivityService {
       const rows = seats.activitySamplingSeats();
       // A seat in an hc terminal is sampled like one in a tmux pane: the adapter answers for both.
       const tmuxRows = rows.filter((r) => r.attachmentType === "tmux" || r.attachmentType === "hc");
-      const liveTmux = new Set<string>(tmuxRows.map((r) => r.sessionName));
+      const liveTmux: Set<string> = new Set(tmuxRows.map((r) => r.sessionName));
       for (const pane of this.latestByPaneId.keys()) {
         if (!liveTmux.has(pane)) this.latestByPaneId.delete(pane);
       }
@@ -239,7 +239,7 @@ export class SeatActivityService {
       // Retire bindings as well as terminal observations: hook-only seats may
       // have oracle evidence without ever producing a sampler observation.
       // Running non-tmux seats retain their hook evidence; only sampling is tmux-only.
-      const live = new Set<string>(rows.map((r) => r.sessionName));
+      const live: Set<string> = new Set(rows.map((r) => r.sessionName));
       const observed = new Set([...this.latestByPaneId.keys(), ...this.sessionToSeat.keys()]);
       for (const pane of observed) {
         if (!live.has(pane)) this.forgetSeat(pane);
@@ -313,10 +313,10 @@ export class SeatActivityService {
   // The non-inference contract is UNCHANGED: nothing below reads queue/assignment
   // state; the parked join lives in the parked-query surface, never here.
 
-  private readonly ladder = new Map<string, SeatLadderState>();
-  private readonly sessionToSeat = new Map<string, NodeId>();
-  private readonly healthListeners: Array<(event: RungHealthEvent) => void> = [];
-  private readonly samplerSeqBySession = new Map<string, number>();
+  private readonly ladder: Map<string, SeatLadderState> = new Map();
+  private readonly sessionToSeat: Map<string, NodeId> = new Map();
+  private readonly healthListeners: ((event: RungHealthEvent) => void)[] = [];
+  private readonly samplerSeqBySession: Map<string, number> = new Map();
 
   /** An adapter (or an occupant swap) declares which rungs this seat's sources staff.
    *  The binding ties the durable seat nodeId to its current pane/session name so the
@@ -625,7 +625,7 @@ export class SeatActivityService {
   }
 
   private rungsView(seat: SeatLadderState): ArbitratedSeatState["rungs"] {
-    const rungIds = new Set<EvidenceRungId>();
+    const rungIds: Set<EvidenceRungId> = new Set();
     if (seat.inventory) for (const d of seat.inventory.rungs) rungIds.add(d.rung);
     for (const r of seat.trust.keys()) rungIds.add(r);
     return [...rungIds].map((rung) => {

@@ -226,7 +226,7 @@ describe("StreamStore", () => {
     ]) {
       const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
       const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-      const tokens = new Set<string>();
+      const tokens: Set<string> = new Set();
       const visit = (node: ts.Node): void => {
         if (ts.isIdentifier(node) || ts.isStringLiteral(node)) tokens.add(node.text);
         ts.forEachChild(node, visit);

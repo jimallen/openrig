@@ -80,7 +80,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
       actor_session TEXT NOT NULL
     );`);
     const insert = db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES (?, ?, 'in-progress', 'worker@rig')");
-    const cases: Array<[string, string, string | null]> = [
+    const cases: [string, string, string | null][] = [
       ["q-canon", "2026-05-04T10:04:00.250Z", "2026-05-04T10:04:00.250Z"],
       ["q-noms", "2026-05-04T10:04:00Z", "2026-05-04T10:04:00.000Z"],
       ["q-sqlite", "2026-05-04 10:04:00", "2026-05-04T10:04:00.000Z"],
@@ -125,7 +125,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
   });
 
   it("QueueRepository.recordClosureOverdue on legacy schema normalizes canonical, no-ms, SQLite-UTC, and UTC-offset claimSince (one record across repeated ticks) and skips empty/unparseable inputs", () => {
-    const cases: Array<{ label: string; claimedAt: string; expectedQuery: string | null; expectedDeduped: boolean }> = [
+    const cases: { label: string; claimedAt: string; expectedQuery: string | null; expectedDeduped: boolean }[] = [
       { label: "canonical", claimedAt: "2026-01-01T09:30:00.000Z", expectedQuery: "2026-01-01T09:30:00.000Z", expectedDeduped: true },
       { label: "no-ms ISO", claimedAt: "2026-01-01T09:30:00Z", expectedQuery: "2026-01-01T09:30:00.000Z", expectedDeduped: true },
       { label: "SQLite UTC", claimedAt: "2026-01-01 09:30:00", expectedQuery: "2026-01-01T09:30:00.000Z", expectedDeduped: true },

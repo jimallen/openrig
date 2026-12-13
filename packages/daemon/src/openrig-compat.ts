@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { legacySharedDocsNotice, resolveSharedDocs } from "./shared-docs-root.js";
 
-const warnedKeys = new Set<string>();
+const warnedKeys: Set<string> = new Set();
 
 export function getOpenRigHome(): string {
   const configured = readOpenRigEnv("OPENRIG_HOME", "RIGGED_HOME");

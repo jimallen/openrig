@@ -298,8 +298,8 @@ function world(options: WorldOptions = {}) {
     capturePaneHistory: () => Promise.resolve().then(() => paneLines.join("\n")),
   });
 
-  const launches: Array<{ command: string; resumeToken: string }> = [];
-  const builds: Array<{ running?: unknown }> = [];
+  const launches: { command: string; resumeToken: string }[] = [];
+  const builds: { running?: unknown }[] = [];
   const cores: string[] = [];
   const codex = {
     runtime: "codex",
@@ -389,7 +389,7 @@ function world(options: WorldOptions = {}) {
     inPlaceRestartTiming: { pollMs: 1, timeoutMs: 2, sleep: async () => {} },
     inPlaceRestartDaemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"),
   }));
-  const events = (): Array<{ type: string } & Record<string, unknown>> => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
+  const events = (): ({ type: string } & Record<string, unknown>)[] => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as { type: string; payload: string }[])
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) as Record<string, unknown> }));
   const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), store: createSqliteInPlaceRestartStore(db),
     baseIo: defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER), sessionRecords: new SqliteSessionRecords(db),
@@ -916,7 +916,7 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     const step = (r: object): string => ("remainingStep" in r && typeof r.remainingStep === "string" ? r.remainingStep : "");
     const message = (r: object): string => ("message" in r && typeof r.message === "string" ? r.message : "");
     const finished = (w: ReturnType<typeof world>): Record<string, unknown> | undefined =>
-      (w.events() as Array<Record<string, unknown>>).find((e) => e["type"] === "seat.restart_in_place_finished");
+      (w.events() as Record<string, unknown>[]).find((e) => e["type"] === "seat.restart_in_place_finished");
 
     it("a working directory that could not be entered is named as that, never as the app-server", async () => {
       const w = world({ shape: "socket_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });

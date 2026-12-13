@@ -131,7 +131,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
   }
 
   const verdictRows = () =>
-    db.prepare("SELECT * FROM seat_identity_verdicts").all() as Array<{ reason: string }>;
+    db.prepare("SELECT * FROM seat_identity_verdicts").all() as { reason: string }[];
 
   it("send under no-server surfaces tmux_unavailable, never session_missing", async () => {
     seedSeat();

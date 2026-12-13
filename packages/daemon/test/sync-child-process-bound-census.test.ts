@@ -60,8 +60,8 @@ function collectChildProcessBindings(sf: ts.SourceFile): {
   directApiBindings: Map<string, string>;
   namespaceBindings: Set<string>;
 } {
-  const directApiBindings = new Map<string, string>();
-  const namespaceBindings = new Set<string>();
+  const directApiBindings: Map<string, string> = new Map();
+  const namespaceBindings: Set<string> = new Set();
 
   const recordObjectBinding = (pattern: ts.ObjectBindingPattern): void => {
     for (const el of pattern.elements) {
@@ -427,7 +427,7 @@ function inspectSourceText(
 
 describe("workspaces-6rya census: every synchronous child-process call in packages/daemon/src is bounded", () => {
   it("positive controls: catches unbounded, conditional-spread, aliased, namespace, dynamic-import, and zero/undefined timeout sync calls, and accepts bounded ones", () => {
-    const badCases: Array<[string, string]> = [
+    const badCases: [string, string][] = [
       ["missing options", `import { execFileSync } from "node:child_process"; execFileSync("git", ["status"]);`],
       ["options without timeout", `import { spawnSync } from "node:child_process"; spawnSync("command -v x", { shell: true, stdio: "ignore" });`],
       ["conditional spread timeout", `import { execFileSync } from "node:child_process"; function f(b?: number) { execFileSync("git", ["status"], { ...(b !== undefined ? { timeout: b } : {}), encoding: "utf8" }); }`],
@@ -476,7 +476,7 @@ describe("workspaces-6rya census: every synchronous child-process call in packag
 
     let totalSyncCalls = 0;
     const allFindings: UnboundedSyncChildFinding[] = [];
-    const fileCache = new Map<string, ts.SourceFile>();
+    const fileCache: Map<string, ts.SourceFile> = new Map();
     for (const file of files) {
       const text = readFileSync(file, "utf8");
       if (!text.includes("child_process")) continue;

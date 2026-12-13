@@ -28,7 +28,7 @@ beforeEach(() => {
   settings.set("queue.wake_retry_interval_seconds", "300");
   writeFileSync(join(home, "private.env"), `SLACK_BOT_TOKEN=${secret}\n`, { mode: 0o600 });
   saveConfig({ ...DEFAULT_CONFIG, enabled: false, secretsEnvFile: join(home, "private.env") }, home);
-  const app = new Hono<{ Variables: { settingsStore: SettingsStore; gatewaySubsystem: { status: () => { state: string }; restart: ReturnType<typeof vi.fn> } } }>();
+  const app: Hono<{ Variables: { settingsStore: SettingsStore; gatewaySubsystem: { status: () => { state: string }; restart: ReturnType<typeof vi.fn> } } }> = new Hono();
   external = vi.fn(() => { throw new Error("unexpected external operation"); });
   vi.stubGlobal("fetch", external);
   app.use("*", async (c, next) => {

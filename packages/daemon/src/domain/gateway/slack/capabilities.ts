@@ -9,7 +9,7 @@ export const BASELINE_REQUIRED_SCOPES: readonly string[] = ["chat:write", "chann
 /** Bot scopes the shipped connector code uses beyond the baseline. `rig slack verify` does not
  *  require them, so a baseline READY does not prove these features have their grants. The app
  *  manifest requests them; each entry names the code path that needs it. */
-export const FEATURE_SCOPES: ReadonlyArray<{ scope: string; usedBy: string }> = [
+export const FEATURE_SCOPES: readonly { scope: string; usedBy: string }[] = [
   { scope: "files:read", usedBy: "inbound attachments: authenticated url_private download (slack-subsystem inbound file port)" },
   { scope: "files:write", usedBy: "outbound attachments: files.getUploadURLExternal / files.completeUploadExternal (slack-api)" },
   { scope: "app_mentions:read", usedBy: "the app_mention event the inbound path admits (ADMITTED_EVENT_TYPES)" },

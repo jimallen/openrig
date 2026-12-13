@@ -143,7 +143,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
     seat: "cos@ok", headId: "m-head", destination: "lead@ok", toHuman: false, pauseReason: "long_no_socket", socketRefusal: "claude_pid_dead", open: 21,
     since: "2031-03-04T09:00:00.000Z", ...over,
   });
-  const items = () => db.prepare("SELECT qitem_id, destination_session, source_session, body, summary FROM queue_items ORDER BY rowid").all() as Array<Record<string, string | null>>;
+  const items = () => db.prepare("SELECT qitem_id, destination_session, source_session, body, summary FROM queue_items ORDER BY rowid").all() as Record<string, string | null>[];
 
   it("names an urgent head and its own acceptance time when an older routine message waits behind it", async () => {
     const store = new MessageStore(db);

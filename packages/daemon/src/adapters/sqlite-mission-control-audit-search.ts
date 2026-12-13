@@ -17,9 +17,9 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
   search(input: AuditSearch): AuditQueryResult {
     const { limit } = input;
     const where: string[] = [];
-    const params: Array<string | number> = [];
+    const params: (string | number)[] = [];
     // The conditions that are NOT scope filters, in order, for the damaged-notes naming below (same text, same parameters).
-    const plain: Array<{ sql: string; param?: string | number }> = [];
+    const plain: { sql: string; param?: string | number }[] = [];
     const addPlain = (sql: string, param?: string | number): void => {
       where.push(sql);
       if (param !== undefined) params.push(param);
@@ -84,7 +84,7 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
       const damagedWhere = `audit_notes_json IS NOT NULL AND NOT json_valid(audit_notes_json)${plain.map((c) => ` AND ${c.sql}`).join("")}`;
       const plainParams = plain.flatMap((c) => (c.param === undefined ? [] : [c.param]));
       unreadableAuditNotes = (this.db.prepare(`SELECT action_id FROM mission_control_actions WHERE ${damagedWhere} ORDER BY acted_at DESC, rowid DESC LIMIT ?`)
-        .all(...plainParams, NAMED_ROWS_LIMIT) as Array<{ action_id: string }>).map((r) => r.action_id);
+        .all(...plainParams, NAMED_ROWS_LIMIT) as { action_id: string }[]).map((r) => r.action_id);
       if (unreadableAuditNotes.length === NAMED_ROWS_LIMIT) {
         const total = (this.db.prepare(`SELECT count(*) AS n FROM mission_control_actions WHERE ${damagedWhere}`).get(...plainParams) as { n: number }).n;
         unreadableAuditNotesMore = total - NAMED_ROWS_LIMIT;
@@ -130,7 +130,7 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
     // A store that never had the action log has no actions: an ordinary empty. A log that exists but cannot be read throws, and the caller names it.
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mission_control_actions'").get() === undefined) return [];
     const hasProvenance = (
-      this.db.prepare("PRAGMA table_info(mission_control_actions)").all() as Array<{ name: string }>
+      this.db.prepare("PRAGMA table_info(mission_control_actions)").all() as { name: string }[]
     ).some((c) => c.name === "identity_provenance");
     const provenanceColumn = hasProvenance ? "identity_provenance" : "NULL AS identity_provenance";
     const placeholders = qitemIds.map(() => "?").join(",");
@@ -141,11 +141,11 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
            FROM mission_control_actions WHERE qitem_id IN (${placeholders})
            ${order}`,
       )
-      .all(...qitemIds) as Array<{
+      .all(...qitemIds) as {
       action_id: string; acted_at: string; qitem_id: QitemId; action_verb: string; actor_session: string;
       before_state_json: string | null; after_state_json: string | null; reason: string | null; annotation: string | null;
       identity_provenance: string | null;
-    }>;
+    }[];
     return rows.map((r) => ({
       actionId: r.action_id,
       actedAt: storedTimeOf(r.acted_at),

@@ -304,15 +304,15 @@ export const RigSpecSchema = {
       const pods = obj["pods"] as Record<string, unknown>[];
       if (pods.length === 0) errors.push("pods: must contain at least one pod");
 
-      const podIds = new Set<string>();
+      const podIds: Set<string> = new Set();
       for (let pi = 0; pi < pods.length; pi++) {
         const pod = pods[pi]!;
         errors.push(...validatePod(pod, pi, podIds, advisories));
       }
 
       // Cross-pod edge validation
-      const allQualifiedIds = new Set<string>(opts?.externalQualifiedIds ?? []);
-      const declaredMembers = new Map<string, Record<string, unknown>>();
+      const allQualifiedIds: Set<string> = new Set(opts?.externalQualifiedIds ?? []);
+      const declaredMembers: Map<string, Record<string, unknown>> = new Map();
       for (const pod of pods) {
         if (!isMapping(pod)) continue; // Its indexed validation error was recorded above.
         const podId = pod["id"] as string;
@@ -423,7 +423,7 @@ function validateWorkspaceBlock(raw: unknown, prefix: string): string[] {
   }
 
   const rawRepos = obj["repos"];
-  const repoNames = new Set<string>();
+  const repoNames: Set<string> = new Set();
   if (!Array.isArray(rawRepos)) {
     errors.push(`${prefix}.repos: required array`);
   } else {
@@ -542,7 +542,7 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
     errors.push(`${prefix}.members: required array`);
   } else {
     const members = pod["members"] as Record<string, unknown>[];
-    const memberIds = new Set<string>();
+    const memberIds: Set<string> = new Set();
     for (let mi = 0; mi < members.length; mi++) {
       errors.push(...validateMember(members[mi]!, mi, `${prefix}`, memberIds, advisories));
     }
@@ -580,7 +580,7 @@ export function validatePiEnvPassthroughMemberField(member: Record<string, unkno
     } else if (names.length > PI_ENV_PASSTHROUGH_MAX) {
       errors.push(`${prefix}.env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
     } else {
-      const seen = new Set<string>();
+      const seen: Set<string> = new Set();
       for (const name of names) {
         if (typeof name !== "string") { errors.push(`${prefix}.env_passthrough: every entry must be a name (a string)`); continue; }
         const refusal = piEnvPassthroughRefusal(name);
@@ -1593,7 +1593,7 @@ export const LegacyRigSpecSchema = {
       errors.push("edges must be an array if present");
     }
 
-    const nodeIds = new Set<string>();
+    const nodeIds: Set<string> = new Set();
     if (Array.isArray(obj["nodes"])) {
       for (const node of obj["nodes"] as Record<string, unknown>[]) {
         // OPR.0.5.3.3 (r2 HIGH-1, round 2): the alias advisory is INDEPENDENT of id validity — a

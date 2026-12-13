@@ -4,7 +4,7 @@ import type { UseMutationResult } from "@tanstack/react-query";
 export interface BootstrapPlanResult {
   runId: string;
   status: string;
-  stages: Array<{ stage: string; status: string; detail: unknown }>;
+  stages: { stage: string; status: string; detail: unknown }[];
   actionKeys?: string[];
   errors: string[];
   warnings: string[];
@@ -14,16 +14,16 @@ export interface BootstrapApplyResult extends BootstrapPlanResult {
   rigId?: string;
 }
 
-type BootstrapErrorPayload = {
+interface BootstrapErrorPayload {
   error?: string;
   errors?: string[];
-  stages?: Array<{
+  stages?: {
     detail?: {
       error?: string;
       errors?: string[];
     };
-  }>;
-};
+  }[];
+}
 
 function getBootstrapErrorMessage(data: BootstrapErrorPayload, status: number): string {
   const stageDetailErrors = data.stages?.flatMap((stage) => {

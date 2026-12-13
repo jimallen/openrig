@@ -17,7 +17,7 @@ const DOT_BITS = [
 ] as const;
 
 class BrailleField {
-  private cells = new Map<string, { bits: number; token: Token }>();
+  private cells: Map<string, { bits: number; token: Token }> = new Map();
 
   setDot(px: number, py: number, token: Token): void {
     const cellX = Math.floor(px / 2);
@@ -53,7 +53,7 @@ export function renderBraille(layout: GraphLayout, ctx: StyleContext, width: num
   const canvas = new GraphCanvas(width);
   drawContainers(canvas, layout, ctx);
   const field = new BrailleField();
-  const arrows: Array<{ x: number; y: number; ch: string; token: ReturnType<typeof edgeToken> }> = [];
+  const arrows: { x: number; y: number; ch: string; token: ReturnType<typeof edgeToken> }[] = [];
   const detours = detourLanes(layout);
   for (const edge of layout.edges) {
     const from = layout.byId.get(edge.source);

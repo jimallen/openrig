@@ -7,7 +7,7 @@ import { localConnectionOwnership } from "@openrig/daemon/credential-transport";
 import { submitStartupProof } from "../src/commands/startup-proof.js";
 
 it("sends the startup proof to a non-loopback hostname with no token, without consulting ownership", async () => {
-  const seen: Array<{ url: string; authorization: string | null }> = [];
+  const seen: { url: string; authorization: string | null }[] = [];
   const fetchImpl: typeof fetch = (url, init) => {
     seen.push({ url: url instanceof Request ? url.url : url.toString(), authorization: new Headers(init?.headers).get("authorization") });
     return Promise.resolve(new Response(JSON.stringify({ ok: true, oriented: "verified", nodeId: "test", challengeId: "test" }), { status: 200, headers: { "content-type": "application/json" } }));

@@ -92,7 +92,7 @@ export function parseLinuxProcStat(raw: string): { pid: number; comm: string; pp
  *  An unrelated exiting/kernel row with empty `comm=` parses with `command: ""` (never poisoning the whole table;
  *  non-zombie targets with empty `command` still fail closed). Any malformed line, duplicate PID, or empty table fails closed. */
 export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<number, ProcessAncestryNode> } | { ok: false; reason: string } {
-  const nodes = new Map<number, ProcessAncestryNode>();
+  const nodes: Map<number, ProcessAncestryNode> = new Map();
   const lines = stdout.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   if (lines.length === 0) return { ok: false, reason: "ps process table is empty" };
@@ -165,7 +165,7 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
       return { kind: "own_probe_process", reason: `pid ${input.pid} (${target.command}) is an active OpenRig sweep probe child` };
     }
   }
-  const visited = new Set<number>();
+  const visited: Set<number> = new Set();
   let curPid = input.pid;
   let leafCommand: string | null = null;
 

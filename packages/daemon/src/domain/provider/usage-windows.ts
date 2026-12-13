@@ -47,7 +47,7 @@ export interface UsageWindowsSpec<I extends NonNullable<ProviderUsageAllowance["
   provider: ProviderKind;
   sourceKind: ProviderUsageAllowance["source"]["kind"];
   read: () => Promise<UsageReadOutcome<R>>;
-  normalize: (answer: R & { observedAt: string }) => { ok: true; readings: Array<UsageReading<I>> } | { ok: false; detail: string };
+  normalize: (answer: R & { observedAt: string }) => { ok: true; readings: UsageReading<I>[] } | { ok: false; detail: string };
   /** The replacement key of a resolved identity; null when unresolved (never matched or replaced). */
   key: (identity: I) => string | null;
   now?: () => string;
@@ -101,9 +101,9 @@ export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity
   private readonly spec: UsageWindowsSpec<I, R>;
   private readonly now: () => string;
   private readonly startedAt: string;
-  private readonly readings = new Map<string, Held<I>>();
+  private readonly readings: Map<string, Held<I>> = new Map();
   /** Unresolved observations, grouped by read, newest last; at most UNRESOLVED_READS_KEPT reads. */
-  private unresolved: Array<Array<Held<I>>> = [];
+  private unresolved: Held<I>[][] = [];
   private unresolvedDropped = 0;
   private lastRefresh: UsageRefreshOutcome | null = null;
   private inflight: Promise<UsageRefreshOutcome> | null = null;
@@ -137,7 +137,7 @@ export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity
     const normalized = this.spec.normalize(outcome);
     if (!normalized.ok) return this.recordFailure(outcome.observedAt, "unrecognized_shape", normalized.detail);
     for (const reading of [...this.readings.values(), ...this.unresolved.flat()]) reading.latest = false;
-    const unresolvedNow: Array<Held<I>> = [];
+    const unresolvedNow: Held<I>[] = [];
     for (const reading of normalized.readings) {
       const key = this.spec.key(reading.identity);
       if (key === null) unresolvedNow.push({ ...reading, latest: true });

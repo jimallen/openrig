@@ -48,7 +48,7 @@ export interface SlackBlockActions {
   channel?: { id?: string };
   container?: { message_ts?: string; thread_ts?: string; channel_id?: string };
   message?: { ts?: string; thread_ts?: string };
-  actions?: Array<{ block_id?: string; action_id?: string; value?: string; action_ts?: string }>;
+  actions?: { block_id?: string; action_id?: string; value?: string; action_ts?: string }[];
 }
 
 export type RecordHumanAnswer = (input: { qitemId: QitemId; actorSession: string; questionId: string; optionId: string }) => RecordHumanAnswerResult;
@@ -174,8 +174,8 @@ export interface InboundDeps {
 
 export class InboundRouter {
   private readonly deps: InboundDeps;
-  private readonly inflight = new Set<string>(); // same-channel message identity double-dispatch guard
-  private readonly replyingTo = new Set<string>(); // click replies being posted now
+  private readonly inflight: Set<string> = new Set(); // same-channel message identity double-dispatch guard
+  private readonly replyingTo: Set<string> = new Set(); // click replies being posted now
   private retryPass: Promise<{ retried: number; landed: number }> | undefined;
   constructor(deps: InboundDeps) {
     this.deps = deps;

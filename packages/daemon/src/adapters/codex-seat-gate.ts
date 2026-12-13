@@ -22,14 +22,14 @@ export function codexRolloutMarkers(rolloutPath: string): Map<string, SeatMarker
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? new Map() : null;
   }
-  const found = new Map<string, SeatMarker>();
+  const found: Map<string, SeatMarker> = new Map();
   for (const line of text.split("\n")) {
     if (!line.includes("[openrig-msg ")) continue;
     let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
     try { entry = JSON.parse(line) as typeof entry; } catch { continue; }
     const { type, payload } = entry;
     if (type !== "response_item" || payload?.type !== "message" || payload.role !== "user" || !Array.isArray(payload.content)) continue;
-    for (const part of payload.content as Array<{ type?: unknown; text?: unknown } | null>) {
+    for (const part of payload.content as ({ type?: unknown; text?: unknown } | null)[]) {
       if (part?.type !== "input_text" || typeof part.text !== "string") continue;
       for (const marker of promptMarkers(part.text)) found.set(seatMarkerKey(marker), marker);
     }
@@ -47,14 +47,14 @@ export function codexRolloutBodies(rolloutPath: string): Set<string> | null {
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? new Set() : null;
   }
-  const found = new Set<string>();
+  const found: Set<string> = new Set();
   for (const line of text.split("\n")) {
     if (!line.includes('"developer"')) continue;
     let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
     try { entry = JSON.parse(line) as typeof entry; } catch { continue; }
     const { type, payload } = entry;
     if (type !== "response_item" || payload?.type !== "message" || payload.role !== "developer" || !Array.isArray(payload.content)) continue;
-    for (const part of payload.content as Array<{ type?: unknown; text?: unknown } | null>) {
+    for (const part of payload.content as ({ type?: unknown; text?: unknown } | null)[]) {
       if (part?.type === "input_text" && typeof part.text === "string") found.add(createHash("sha256").update(part.text, "utf8").digest("hex"));
     }
   }

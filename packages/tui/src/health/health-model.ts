@@ -69,7 +69,7 @@ function cell(text: string, width: number): string {
   return clipped + " ".repeat(Math.max(0, width - clipped.length));
 }
 
-function fitLine(parts: Array<{ text: string; token?: Token; bold?: boolean }>, width: number, action?: Action): ContentLine {
+function fitLine(parts: { text: string; token?: Token; bold?: boolean }[], width: number, action?: Action): ContentLine {
   const out: NonNullable<ContentLine["segs"]> = [];
   let room = Math.max(0, width);
   for (const part of parts) {
@@ -162,7 +162,7 @@ function sourceAge(record: HealthRecord): string {
 
 function evidenceSummary(record: HealthRecord): string {
   if (record.evidence.length === 0) return "none";
-  const counts = new Map<string, number>();
+  const counts: Map<string, number> = new Map();
   for (const evidence of record.evidence) counts.set(evidence.type, (counts.get(evidence.type) ?? 0) + 1);
   return [...counts].map(([type, count]) => `${type}${count > 1 ? ` ×${count}` : ""}`).join(", ");
 }
@@ -213,7 +213,7 @@ export function healthSummaryLine(snap: FleetSnapshot, scope: HealthDisplayScope
     warning: active.filter((record) => record.severity === "warning").length,
     info: active.filter((record) => record.severity === "info").length,
   };
-  const categories = new Map<string, number>();
+  const categories: Map<string, number> = new Map();
   for (const record of active) categories.set(record.category, (categories.get(record.category) ?? 0) + 1);
   const categoryText = [...categories].sort(([a], [b]) => a.localeCompare(b, "en-US")).map(([name, count]) => `${name} ${count}`).join(" ");
   const indeterminate = records.filter((record) => record.status === "indeterminate").length;

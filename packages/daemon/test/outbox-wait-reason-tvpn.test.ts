@@ -35,13 +35,13 @@ interface OutboxListWireRow {
 }
 
 interface QueuedWireResponse {
-  items: Array<{
+  items: {
     id: string;
     state: string;
     attempts: number;
     pauseReason: string | null;
     waitReason?: unknown;
-  }>;
+  }[];
 }
 
 function asOutboxRows(value: unknown): OutboxListWireRow[] {

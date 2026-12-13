@@ -54,7 +54,7 @@ it("recovers the owned stale socket of a killed launcher", async () => {
   let control: ControlSocket | undefined;
   try {
     await new Promise<void>((resolve, reject) => { child.stdout.once("data", () => resolve()); child.once("error", reject); });
-    const died = new Promise<void>((resolve) => child.once("close", () => resolve()));
+    const died: Promise<void> = new Promise((resolve) => child.once("close", () => resolve()));
     child.kill("SIGKILL");
     await died;
     expect(fs.lstatSync(path).isSocket()).toBe(true);

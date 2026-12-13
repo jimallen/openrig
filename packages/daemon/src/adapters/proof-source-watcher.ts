@@ -61,7 +61,7 @@ function statKey(path: string): string | null {
  * A descriptor closed while it is read is skipped; anything else that stops the read throws.
  */
 function watchedKeys(procSelf: string): Set<string> {
-  const keys = new Set<string>();
+  const keys: Set<string> = new Set();
   let fds: string[];
   try { fds = fs.readdirSync(nodePath.join(procSelf, "fd")); } catch (err) {
     throw new Error(`could not read this process's inotify watches from ${procSelf}: ${errorCode(err)}`, { cause: err });
@@ -128,7 +128,7 @@ function watchedEntries(dir: string, recursive: boolean): string[] {
  * replacement and its edits unwatched).
  */
 function linuxTreeWatch(root: string, onChange: (filename: string | null) => void): SourceTreeWatch {
-  const watches = new Map<string, { watcher: fs.FSWatcher; identity: string }>();
+  const watches: Map<string, { watcher: fs.FSWatcher; identity: string }> = new Map();
   let closed = false;
   const forget = (path: string) => {
     const held = watches.get(path);

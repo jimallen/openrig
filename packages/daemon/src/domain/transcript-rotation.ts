@@ -71,7 +71,7 @@ export function createTranscriptRotationOptionsResolver(store: SettingsReader, r
 let settingsReloadError: string | null = null;
 /** One live resolver per settings reader (workspaces-6ul: the reader is the transcript store's, which the daemon gives its real
  *  settings), so every rotator of this daemon shares one read per second. */
-let liveResolvers = new WeakMap<SettingsReader, () => TranscriptRotationOptions>();
+let liveResolvers: WeakMap<SettingsReader, () => TranscriptRotationOptions> = new WeakMap();
 
 /** Live environment > file > default settings from `settings`; read at most once per second across all production rotators that
  *  share it. DEFAULT_SETTINGS (built-in defaults, nothing read) when absent. */
@@ -88,9 +88,9 @@ interface CaptureStats {
   captures: number; failures: number; bytes: number; durationMs: number;
   idle: boolean; intervalMs: number; lines: number; idleCeilingMs: number;
 }
-const captureStats = new Map<string, CaptureStats>();
+const captureStats: Map<string, CaptureStats> = new Map();
 interface ActivityListing { activity: Map<string, number>; sessions: Set<string> | null }
-let activitySnapshots = new WeakMap<TranscriptHost, { at: number; pending: boolean; result: Promise<ActivityListing | null> }>();
+let activitySnapshots: WeakMap<TranscriptHost, { at: number; pending: boolean; result: Promise<ActivityListing | null> }> = new WeakMap();
 
 /** The session's window activity, and whether a listing that answered lacks the session (it does not exist on the server). */
 async function activityHint(adapter: TranscriptHost, session: string, cadence: number): Promise<{ activity: number | undefined; absent: boolean }> {
@@ -150,16 +150,16 @@ export function getTranscriptCaptureStats(): TranscriptCaptureStats {
 const JOINED = { joinWrappedLines: true } as const;
 
 // Sessions on one timer step tick together, so the captures due in a tick can share one batched call (#161).
-const tickers = new Map<number, { timer: NodeJS.Timeout; ticks: Map<string, () => void> }>();
-const activeSteps = new Map<string, number>();
+const tickers: Map<number, { timer: NodeJS.Timeout; ticks: Map<string, () => void> }> = new Map();
+const activeSteps: Map<string, number> = new Map();
 
 interface CaptureRequest { sessionName: string; isCurrent: () => boolean; resolve: (content: string | null) => void }
 
 // Sessions a batch's listing lacked: a seat that exited on its own keeps rotating until teardown. They read per target,
 // one fork that fails alone, instead of failing their chunk's chain every round. One that captures again rejoins.
 // (OF-176: a session the activity hint's listing lacks no longer reaches a capture at all; see the tick.)
-let unlistedSessions = new Set<string>();
-let pendingCaptures = new Map<TranscriptHost, Map<number, CaptureRequest[]>>();
+let unlistedSessions: Set<string> = new Set();
+let pendingCaptures: Map<TranscriptHost, Map<number, CaptureRequest[]>> = new Map();
 
 /** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
  *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
@@ -221,7 +221,7 @@ async function captureBatch(adapter: TranscriptHost, lines: number, requests: Ca
 
 // Shared across replacing starts: a stopped capture can still own a child.
 // ponytail: bound overlap per session, leaving normal non-overlapping cost unchanged.
-const capturingSessions = new Set<string>();
+const capturingSessions: Set<string> = new Set();
 
 // Liveness decoupled from the file mtime. A COMPLETED HEALTHY tick records a
 // timestamp here — on the unchanged-content early return (the file already holds
@@ -229,14 +229,14 @@ const capturingSessions = new Set<string>();
 // successful capture: a capture whose required persistence then fails must not
 // advertise freshness over stale on-disk bytes. getIngestHealth reads THIS
 // (with an mtime fallback). Keyed by sessionName (globally unique: {pod}-{member}@{rig}).
-const lastCaptureAtBySession = new Map<string, number>();
+const lastCaptureAtBySession: Map<string, number> = new Map();
 
 // Per-start generation token. stop() and a replacing start() invalidate the
 // session's entry, so an in-flight tick that resumes after its async capture
 // cannot resurrect liveness (or write the file) for a session that has since
 // been stopped or replaced.
 let rotationGeneration = 0;
-const activeGeneration = new Map<string, number>();
+const activeGeneration: Map<string, number> = new Map();
 
 /** Last successful capture time (epoch ms) for a session, or undefined if no
  *  rotation has captured for it in this process. getIngestHealth reads this so
@@ -431,7 +431,7 @@ export function startTranscriptRotation(
   void tick();
   let ticker = tickers.get(timerStepMs);
   if (!ticker) {
-    const ticks = new Map<string, () => void>();
+    const ticks: Map<string, () => void> = new Map();
     const timer = setInterval(() => { for (const t of ticks.values()) t(); }, timerStepMs);
     // Don't keep the daemon process alive solely on transcript timers.
     if (typeof timer.unref === "function") timer.unref();

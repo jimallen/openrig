@@ -94,7 +94,7 @@ const SECRET_ROWS: SecretRow[] = [
 // all, when that word is under the 8-character floor). Every word of the value must be gone.
 const PHRASE = ["correct", "horse", "battery", "staple" + "9"];
 const LONG_FIRST = ["hunter22" + "x", "more", "words"];
-const QUOTED_PHRASE_ROWS: Array<{ shape: string; text: string; words: string[]; kept: string[] }> = [
+const QUOTED_PHRASE_ROWS: { shape: string; text: string; words: string[]; kept: string[] }[] = [
   { shape: "double-quoted UPPER_SNAKE phrase", text: `export DB_PASSWORD="${PHRASE.join(" ")}"`, words: PHRASE, kept: ['export DB_PASSWORD="', '"'] },
   { shape: "single-quoted phrase with a long first word", text: `API_KEY='${LONG_FIRST.join(" ")}' # set`, words: LONG_FIRST, kept: ["API_KEY='", "' # set"] },
   { shape: "JSON field with a phrase", text: `{"client_secret": "${PHRASE.join(" ")}", "user": "jo"}`, words: PHRASE, kept: ['{"client_secret": "', '", "user": "jo"}'] },
@@ -102,7 +102,7 @@ const QUOTED_PHRASE_ROWS: Array<{ shape: string; text: string; words: string[]; 
 ];
 
 // Legitimate transcript text the policy must leave byte-for-byte alone (over-redaction pins).
-const NEGATIVE_ROWS: Array<[string, string]> = [
+const NEGATIVE_ROWS: [string, string][] = [
   // The word after "key:" is 8+ characters, so only the name rule (not the length floor) keeps this row intact.
   ["prose 'the key:'", "the key: everything passes before you merge"],
   ["object literal { key: value }", "const o = { key: valueFromSomewhere };"],
@@ -133,7 +133,7 @@ const NEGATIVE_ROWS: Array<[string, string]> = [
   ["two 40-hex shas as a range", `${HEX40}..${HEX40}`],
 ];
 
-const twins: Array<[string, (text: string) => string]> = [
+const twins: [string, (text: string) => string][] = [
   ["daemon redactTranscriptContent", redactTranscriptContent],
   ["cli redact", redact],
 ];

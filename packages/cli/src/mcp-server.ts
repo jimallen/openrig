@@ -15,7 +15,7 @@ import { LONG_RUNNING_TIMEOUT_MS as LONG_RUNNING_DOWN_TIMEOUT_MS } from "./comma
  * workspaces-o9o.169: a write tool's failure, rendered by the CLI's own transport-error renderer so a lost reply reads as an
  * UNKNOWN outcome with the exact re-read, and a refused connection as not delivered; the tool result is never the bare message.
  */
-function writeToolError(err: unknown, recheck: string): { content: Array<{ type: "text"; text: string }>; isError: true } {
+function writeToolError(err: unknown, recheck: string): { content: { type: "text"; text: string }[]; isError: true } {
   if (err instanceof DaemonConnectionError && !err.recheck) err.recheck = recheck;
   const lines: string[] = [];
   if (renderDaemonTransportError(err, { out: (l) => lines.push(l), err: (l) => lines.push(l), json: false })) {
@@ -26,10 +26,10 @@ function writeToolError(err: unknown, recheck: string): { content: Array<{ type:
 
 const LONG_RUNNING_UP_TIMEOUT_MS = 120_000;
 
-type TextResult = {
-  content: Array<{ type: "text"; text: string }>;
+interface TextResult extends Record<string, unknown> {
+  content: { type: "text"; text: string }[];
   isError?: true;
-};
+}
 
 /**
  * Maps a DaemonResponse to MCP tool result.
@@ -384,7 +384,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
     async ({ rigName, body }) => {
       try {
         // Resolve rig name → ID
-        const summaryRes = await client.get<Array<{ id: string; name: string }>>("/api/rigs/summary");
+        const summaryRes = await client.get<{ id: string; name: string }[]>("/api/rigs/summary");
         if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }
@@ -423,7 +423,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
     async ({ rigName }) => {
       try {
         // Resolve rig name → ID
-        const summaryRes = await client.get<Array<{ id: string; name: string }>>("/api/rigs/summary");
+        const summaryRes = await client.get<{ id: string; name: string }[]>("/api/rigs/summary");
         if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }

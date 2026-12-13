@@ -187,7 +187,7 @@ export function resolveSafeChildPath(rootDir: string, relativePath: string): str
 export function collectEnabledClaudePlugins(
   settingsLayers: readonly (string | null)[],
 ): EnabledPluginsResult {
-  const enabled = new Set<string>();
+  const enabled: Set<string> = new Set();
   for (let i = 0; i < settingsLayers.length; i++) {
     const raw = settingsLayers[i];
     if (raw === null || raw === undefined || raw.trim() === "") continue;
@@ -268,7 +268,7 @@ export function buildClaudeLspWrapperPlan(opts: {
   enabledPluginIds: ReadonlySet<string>;
   resolvedServersByPlugin: ReadonlyMap<string, Record<string, ClaudeLspServerConfig>>;
 }): ClaudeLspWrapperPlan | null {
-  const candidates: Array<{ pluginId: string; parsed: MarketplacePluginId; servers: Record<string, ClaudeLspServerConfig> }> = [];
+  const candidates: { pluginId: string; parsed: MarketplacePluginId; servers: Record<string, ClaudeLspServerConfig> }[] = [];
   for (const pluginId of [...opts.enabledPluginIds].sort()) {
     const parsed = parseMarketplacePluginId(pluginId);
     if (!parsed) continue;
@@ -280,8 +280,8 @@ export function buildClaudeLspWrapperPlan(opts: {
 
   // Detect collisions across plugins up front so colliding server names are
   // disambiguated symmetrically and deterministically.
-  const serverNameCount = new Map<string, number>();
-  const pluginNameServerCount = new Map<string, number>();
+  const serverNameCount: Map<string, number> = new Map();
+  const pluginNameServerCount: Map<string, number> = new Map();
   for (const { parsed, servers } of candidates) {
     for (const serverName of Object.keys(servers)) {
       serverNameCount.set(serverName, (serverNameCount.get(serverName) ?? 0) + 1);
@@ -291,7 +291,7 @@ export function buildClaudeLspWrapperPlan(opts: {
   }
 
   const wrappedPluginIds: string[] = [];
-  const entries: Array<[string, ClaudeLspServerConfig]> = [];
+  const entries: [string, ClaudeLspServerConfig][] = [];
 
   for (const { pluginId, parsed, servers } of candidates) {
     wrappedPluginIds.push(pluginId);

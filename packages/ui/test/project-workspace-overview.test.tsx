@@ -71,7 +71,7 @@ function makeDetail(name: string, missionId: string | null, qitemIds: string[]):
 // V0.3.1 slice 12.5 — workspace topology now renders via
 // HostMultiRigGraph; tests may override /api/ps to exercise the N=1 vs
 // N=2 rig-clustering paths.
-type PsEntry = {
+interface PsEntry {
   rigId: string;
   name: string;
   nodeCount: number;
@@ -79,7 +79,7 @@ type PsEntry = {
   status: "running" | "partial" | "stopped";
   uptime: null;
   latestSnapshot: null;
-};
+}
 
 const SINGLE_RIG_PS: PsEntry[] = [
   {

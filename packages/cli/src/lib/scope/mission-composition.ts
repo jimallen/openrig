@@ -141,7 +141,7 @@ export function applyMissionCompositionEdits(edits: MissionCompositionEdit[]): v
       });
     }
   }
-  const staged: Array<{ edit: MissionCompositionEdit; temporary: string }> = [];
+  const staged: { edit: MissionCompositionEdit; temporary: string }[] = [];
   const applied: MissionCompositionEdit[] = [];
   try {
     for (const edit of unique) {

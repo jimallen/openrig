@@ -48,7 +48,7 @@ describe("AgentActivityStore — single production construction site (W2a-1)", (
   });
 
   it("has exactly one production construction site, and it injects both generation resolvers", () => {
-    const sites: Array<{ file: string; injectsResolver: boolean; injectsMembership: boolean }> = [];
+    const sites: { file: string; injectsResolver: boolean; injectsMembership: boolean }[] = [];
     for (const file of walkTs(srcDir)) {
       const text = fs.readFileSync(file, "utf8");
       const re = /new AgentActivityStore\(/g;

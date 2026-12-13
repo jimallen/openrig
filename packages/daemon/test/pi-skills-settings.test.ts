@@ -167,7 +167,7 @@ describe("workspaces-sgwi: rig.yaml pi.skills schema validation, normalization, 
   });
 
   it("rejects invalid pi.skills shapes and entries outside Pi 1.8.0 override grammar (!glob, +path, -path)", () => {
-    const badCases: Array<{ label: string; member: Record<string, unknown>; pattern: RegExp }> = [
+    const badCases: { label: string; member: Record<string, unknown>; pattern: RegExp }[] = [
       { label: "non-pi runtime", member: { runtime: "claude-code", pi: { skills: ["!skills/**"] } }, pattern: /only valid when runtime is "pi"/ },
       { label: "empty array", member: { runtime: "pi", pi: { skills: [] } }, pattern: /non-empty/ },
       { label: "non-array", member: { runtime: "pi", pi: { skills: "!skills/**" } }, pattern: /non-empty list/ },

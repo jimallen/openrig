@@ -55,8 +55,8 @@ export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStat
   const referencedNames = scanSpecRootsForReferences(opts.specLibrary, opts.specRoots);
 
   // Pass 1: compute direct protection (pinned + referenced).
-  const statuses = new Map<string, ImageProtectionStatus>();
-  const protectedNameSet = new Set<string>();
+  const statuses: Map<string, ImageProtectionStatus> = new Map();
+  const protectedNameSet: Set<string> = new Set();
   for (const img of opts.images) {
     const refs = referencedNames.get(img.name) ?? [];
     const reasons: ProtectionReason[] = [];
@@ -65,7 +65,7 @@ export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStat
     // both surface; but the scanner returns paths, and the path-based
     // tag is stored alongside. Simplification at v0: any file whose
     // basename is `agent.yaml` is agent-spec; otherwise rig-spec.
-    const seenReason = new Set<ProtectionReason>();
+    const seenReason: Set<ProtectionReason> = new Set();
     for (const ref of refs) {
       const reason: ProtectionReason = ref.endsWith("/agent.yaml")
         ? "referenced_by_agent_spec"
@@ -122,7 +122,7 @@ export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStat
  *  acceptable (over-protection); false negatives would cause
  *  catastrophic data loss. */
 function scanSpecRootsForReferences(specLibrary: SpecLibrarySource, roots: readonly string[]): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+  const out: Map<string, string[]> = new Map();
   for (const root of roots) {
     for (const file of specLibrary.yamlFiles(root)) {
       const raw = file.text;

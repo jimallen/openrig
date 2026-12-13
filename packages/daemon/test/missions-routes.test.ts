@@ -38,7 +38,7 @@ function buildApp(
   indexer: SliceIndexer,
   specCache?: WorkflowSpecCache,
 ): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", indexer);
     c.set("missionStatusStore", nodeMissionStatusStore);
@@ -114,7 +114,7 @@ describe("GET /api/missions/:missionId", () => {
     const body = (await res.json()) as {
       missionId: string;
       missionPath: string;
-      slices: Array<{ name: string; missionId: string }>;
+      slices: { name: string; missionId: string }[];
     };
     expect(body.missionId).toBe("getting-started");
     expect(body.missionPath).toBe(path.join(missionsRoot, "getting-started"));
@@ -158,7 +158,7 @@ describe("GET /api/missions/:missionId", () => {
 
     const res = await app.request("/api/missions/release-0.3.1");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { slices: Array<{ name: string }> };
+    const body = (await res.json()) as { slices: { name: string }[] };
     expect(body.slices.map((s) => s.name)).toEqual(["slice-a"]);
   });
 

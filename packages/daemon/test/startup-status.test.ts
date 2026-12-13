@@ -4,13 +4,13 @@
 import { describe, expect, it } from "vitest";
 import { canTransitionStartup, isStartupStatus, STARTUP_STATUSES, type StartupStatus } from "../src/domain/startup-status.js";
 
-const LEGAL: ReadonlyArray<[StartupStatus, StartupStatus]> = [
+const LEGAL: readonly [StartupStatus, StartupStatus][] = [
   ["pending", "ready"], ["pending", "attention_required"], ["pending", "failed"],
   ["ready", "attention_required"], ["ready", "pending"],
   ["attention_required", "ready"], ["attention_required", "pending"],
   ["failed", "ready"], ["failed", "attention_required"], ["failed", "pending"],
 ];
-const REFUSED: ReadonlyArray<[StartupStatus, StartupStatus]> = [["ready", "failed"], ["attention_required", "failed"]];
+const REFUSED: readonly [StartupStatus, StartupStatus][] = [["ready", "failed"], ["attention_required", "failed"]];
 
 describe("StartupStatus vocabulary", () => {
   it("is the four words a row can hold", () => {

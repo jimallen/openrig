@@ -26,7 +26,7 @@ const DOMAIN_DIR = fileURLToPath(new URL("../src/domain", import.meta.url));
 function paramTypesOf(relFile: string, ifaceName: string): Map<string, string> {
   const full = path.join(DOMAIN_DIR, relFile);
   const sf = ts.createSourceFile(full, fs.readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true);
-  const found = new Map<string, string>();
+  const found: Map<string, string> = new Map();
   const visit = (node: ts.Node): void => {
     if (ts.isInterfaceDeclaration(node) && node.name.text === ifaceName) {
       for (const member of node.members) {
@@ -96,7 +96,7 @@ describe("workspaces-pocg.27 Slice 1 — settleQuestionsOnActivity damaged-time 
   }
 
   it("passes valid canonical eventAt byte-identically", () => {
-    const calls: Array<{ atIso: Instant }> = [];
+    const calls: { atIso: Instant }[] = [];
     const store: Pick<SeatQuestionRepository, "settleFromActivity"> = {
       settleFromActivity: (_nodeId, _rawEvent, _rawSubtype, atIso) => {
         calls.push({ atIso: parseInstant(atIso) });

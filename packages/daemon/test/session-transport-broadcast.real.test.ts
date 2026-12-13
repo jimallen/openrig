@@ -127,7 +127,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
       body: JSON.stringify({ sessions: SEATS, text: "BROADCAST-BODY", envelopeSender: "ignored" }),
     });
     const elapsed = Date.now() - started;
-    const body = await res.json() as { total: number; sent: number; failed: number; results: Array<{ ok: boolean; sessionName: string; outcome?: string; path?: string }> };
+    const body = await res.json() as { total: number; sent: number; failed: number; results: { ok: boolean; sessionName: string; outcome?: string; path?: string }[] };
     expect(res.status).toBe(200);
     // serial delivery measured ~5.5 s per seat (55 s here); eight at a time is two waves
     expect(elapsed, `took ${elapsed} ms`).toBeLessThan(30_000);
@@ -136,7 +136,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     expect(body.results.map((r) => r.sessionName)).toEqual(SEATS);
     expect(body.results.every((r) => r.ok && r.path === "hc")).toBe(true);
 
-    const rows = db.prepare("SELECT destination_session AS d, sender_session AS s, body, delivery_state AS state FROM outbox_entries ORDER BY destination_session").all() as Array<{ d: string; s: string; body: string; state: string }>;
+    const rows = db.prepare("SELECT destination_session AS d, sender_session AS s, body, delivery_state AS state FROM outbox_entries ORDER BY destination_session").all() as { d: string; s: string; body: string; state: string }[];
     expect(rows.map((r) => r.d)).toEqual([...SEATS].sort());
     expect(new Set(rows.map((r) => r.s))).toEqual(new Set([`boss@${RIG}`]));
     expect(rows.every((r) => r.state === "delivered" && r.body.includes("BROADCAST-BODY"))).toBe(true);

@@ -39,7 +39,7 @@ function labelOf(db: Database.Database, outboxId: string): LabelRow | undefined 
 describe("migration 117: the label columns", () => {
   it("adds delivery_path, ack_evidence and ack_detail to outbox_entries, last in the canonical list", () => {
     const db = fullDb();
-    const cols = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((c) => c.name);
+    const cols = (db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).map((c) => c.name);
     expect(cols).toEqual(expect.arrayContaining(["delivery_path", "ack_evidence", "ack_detail"]));
     const names = ALL_MIGRATIONS.map((m) => m.name);
     expect(names.indexOf("117_outbox_outcome_label.sql")).toBe(names.indexOf("116_pda_usage_entries.sql") + 1);

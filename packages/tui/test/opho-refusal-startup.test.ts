@@ -7,7 +7,7 @@ function fixture() {
   const seat: StartupSeat = { nodeId: "n1", logicalId: "operator.agent", runtime: "codex", model: "configured-model",
     revision: "rev1", hasHistory: true, intendedAction: "awaiting-decision", freshRequired: true, tokenState: "missing",
     reason: "No native history identity was recorded", observed: { state: "stopped", detail: "No terminal", sessionName: "operator-agent@kernel" } };
-  const posts: Array<{ route: string; body: Record<string, string> }> = [];
+  const posts: { route: string; body: Record<string, string> }[] = [];
   const gets: string[] = [];
   let response: (body: Record<string, string>) => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify({ ok: true })));
   let probeState = "up";

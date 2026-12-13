@@ -169,7 +169,7 @@ describe("SnapshotCapture", () => {
     db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run("binding time as stored", n1.id);
     const snap = capture.captureSnapshot(rig.id, "manual");
     const row = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snap.id) as { data: string };
-    const data = JSON.parse(row.data) as { rig: { createdAt: string; updatedAt: string }; edges: Array<{ createdAt: string }>; nodes: Array<{ id: string; binding: { updatedAt: string } | null }> };
+    const data = JSON.parse(row.data) as { rig: { createdAt: string; updatedAt: string }; edges: { createdAt: string }[]; nodes: { id: string; binding: { updatedAt: string } | null }[] };
     for (const fragment of ['"createdAt":"2026-01-02 03:04:05"', '"updatedAt":"bad rig time"', '"createdAt":"edge time as stored"', '"updatedAt":"binding time as stored"']) {
       expect(row.data).toContain(fragment);
     }

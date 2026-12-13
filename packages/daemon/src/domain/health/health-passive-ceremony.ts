@@ -55,16 +55,16 @@ export class PassiveCeremonySource implements HealthObservationSource {
     const touched = this.queue.transitionLog.touchedQitemsInWindow(instantOf(new Date(start)), instantOf(new Date(now)), 2001);
     if (touched.length > 2000) throw new Error("health_passive_queue_window_truncated");
     type Member = CeremonyLineageMember;
-    const roots = new Map<QitemId, Member>();
-    const members = new Map<QitemId, Set<QitemId>>();
-    const activity = new Map<QitemId, number>();
-    const cached = new Map<QitemId, Member | null>();
+    const roots: Map<QitemId, Member> = new Map();
+    const members: Map<QitemId, Set<QitemId>> = new Map();
+    const activity: Map<QitemId, number> = new Map();
+    const cached: Map<QitemId, Member | null> = new Map();
     const get = (id: QitemId): Member | null => {
       if (!cached.has(id)) cached.set(id, this.facts.lineageMember(id));
       return cached.get(id)!;
     };
     for (const item of touched) {
-      let row = get(item.qitemId); const seen = new Set<QitemId>();
+      let row = get(item.qitemId); const seen: Set<QitemId> = new Set();
       while (row && !excluded(row.tags)) {
         if (seen.has(row.qitemId) || seen.size >= 1000) throw new Error("health_passive_lineage_cycle_or_limit");
         seen.add(row.qitemId);
@@ -92,7 +92,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     // An explicit legacy source already owns this lineage; never route it twice.
     const explicit = new Set(this.checkpoints?.entries().map((x) => x.checkpoint.lineageQitemId) ?? []);
     const observations: HealthDetectorObservation[] = [];
-    const contexts = new Map<string, PassiveCeremony["context"]>();
+    const contexts: Map<string, PassiveCeremony["context"]> = new Map();
     for (const [lineageId, root] of roots) {
       if (!root || explicit.has(lineageId) || !selectedFamilies.has(lineageId)) continue;
       // Discovery already covered every touched qitem in this exact window.
@@ -189,7 +189,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     return observations;
   }
 
-  private closedBoundaries(lineageId: QitemId): Array<{ transitionId: number; endedAt: string }> {
+  private closedBoundaries(lineageId: QitemId): { transitionId: number; endedAt: string }[] {
     const rows = this.queue.list({ tag: `health-lineage:${lineageId}`, limit: 201 });
     if (rows.length > 200) throw new Error("health_passive_episode_history_truncated");
     return rows.flatMap((row) => {
@@ -215,7 +215,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     if (transitions.length > 1000) throw new Error("health_passive_diagnosis_history_truncated");
     for (const t of [...transitions].reverse()) {
       try {
-        const r = JSON.parse(t.transitionNote ?? "null") as { kind?: string; action?: string; disposition?: { progress?: CeremonyProgressAssessment }; progressEvidence?: Array<{ path: string; sha256?: string }> } | null;
+        const r = JSON.parse(t.transitionNote ?? "null") as { kind?: string; action?: string; disposition?: { progress?: CeremonyProgressAssessment }; progressEvidence?: { path: string; sha256?: string }[] } | null;
         if (r?.kind === "health-diagnosis" && r.action === "disposition" && r.disposition?.progress) {
           return { evidenceChanged: !r.progressEvidence?.length || r.progressEvidence.some((e) => readHealthArtifact(this.files, workspace, e.path).sha256 !== e.sha256), result: r.disposition.progress, actor: t.actorSession, at: t.tsText, transitionId: t.transitionId, identityProvenance: t.identityProvenance };
         }

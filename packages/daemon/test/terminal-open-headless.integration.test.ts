@@ -78,7 +78,7 @@ process.exit(1);
   return { ctx, rig, terminals, appCalls };
 }
 
-type Open = { human: RigResult; json: RigResult; body: { ok: boolean; opened: string[]; code?: string; error?: string; notes?: string[] }; before: string[]; after: string[] };
+interface Open { human: RigResult; json: RigResult; body: { ok: boolean; opened: string[]; code?: string; error?: string; notes?: string[] }; before: string[]; after: string[] }
 
 async function openHeadless(h: ReturnType<typeof useHost>): Promise<Open> {
   const before = await h.terminals();

@@ -37,7 +37,7 @@ describe("a retained Slack post replayed after its row closed", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let repo: ComposedQueueRepository;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-stale-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);

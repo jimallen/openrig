@@ -6,7 +6,7 @@ import type { Instant } from "../../src/domain/time-values.js";
 
 /** Files keyed by absolute path, directories implied. `failArchive` makes the next publish fail while archiving, as a full disk would. */
 export class FakeSeatRecapShelf implements SeatRecapShelf {
-  readonly files = new Map<string, string>();
+  readonly files: Map<string, string> = new Map();
   failArchive: Error | null = null;
   failPublish: Error | null = null;
 
@@ -47,7 +47,7 @@ export class FakeSeatRecapShelf implements SeatRecapShelf {
 }
 
 export class FakeRestorePendingMarkers implements RestorePendingMarkerSource {
-  readonly texts = new Map<string, string>();
+  readonly texts: Map<string, string> = new Map();
   read(markerPath: string): string | null {
     return this.texts.get(markerPath) ?? null;
   }
@@ -55,10 +55,10 @@ export class FakeRestorePendingMarkers implements RestorePendingMarkerSource {
 
 /** Source files keyed by absolute path. `links` maps a path to the target it points at; a link whose target is not a file is dangling. `roots` are the existing directories. */
 export class FakeProfileSourceShelf implements ProfileSourceShelf {
-  readonly files = new Map<string, string>();
-  readonly links = new Map<string, string>();
-  readonly roots = new Set<string>();
-  readonly modified = new Map<string, Instant>();
+  readonly files: Map<string, string> = new Map();
+  readonly links: Map<string, string> = new Map();
+  readonly roots: Set<string> = new Set();
+  readonly modified: Map<string, Instant> = new Map();
 
   read(path: string, root: string): SourceRead {
     const target = this.links.get(path) ?? path;

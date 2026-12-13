@@ -29,7 +29,7 @@ export interface LaunchLedger extends LaunchStanding {
 }
 
 export class InMemoryLaunchLedger implements LaunchLedger {
-  private readonly launches = new Map<NodeId, { generation: string; held: HookResumeIdentity | null }>();
+  private readonly launches: Map<NodeId, { generation: string; held: HookResumeIdentity | null }> = new Map();
 
   reserve(seat: NodeId, generation: string): void {
     this.launches.set(seat, { generation, held: null });

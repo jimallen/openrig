@@ -31,8 +31,8 @@ function frame(over: Partial<RestoreFrame> & { rows?: number }): RestoreFrame {
 }
 
 // The affordances the render advertises → the key that must honour each. Derived from the RENDERED TEXT.
-function advertised(bodyText: string): Array<{ label: string; ev: RestoreInputEvent; acts: (a: RestoreAction) => boolean }> {
-  const out: Array<{ label: string; ev: RestoreInputEvent; acts: (a: RestoreAction) => boolean }> = [];
+function advertised(bodyText: string): { label: string; ev: RestoreInputEvent; acts: (a: RestoreAction) => boolean }[] {
+  const out: { label: string; ev: RestoreInputEvent; acts: (a: RestoreAction) => boolean }[] = [];
   if (/\bc cancel\b/.test(bodyText)) out.push({ label: "c cancel", ev: { type: "char", ch: "c" }, acts: (a) => a.kind === "cancel" || a.kind === "cancel-reattach" });
   if (/\br reattach\b/.test(bodyText)) out.push({ label: "r reattach", ev: { type: "char", ch: "r" }, acts: (a) => a.kind === "reattach" });
   if (bodyText.includes('scroll')) out.push({ label: "scroll", ev: { type: "key", key: "down" }, acts: (a) => a.kind === "scroll" });
@@ -45,7 +45,7 @@ function renderState(vm: ReturnType<typeof buildRestoreLifecycleVM>, rows = 32) 
   return { screen, body: screen.lines.join("\n"), maxOffset: screen.contentMaxOffset };
 }
 
-const STATES: Array<{ name: string; vm: () => ReturnType<typeof buildRestoreLifecycleVM>; rows?: number }> = [
+const STATES: { name: string; vm: () => ReturnType<typeof buildRestoreLifecycleVM>; rows?: number }[] = [
   { name: "running / normal", vm: () => buildRestoreLifecycleVM(frame({ phase: "running" })) },
   { name: "running / cancelled", vm: () => buildRestoreLifecycleVM(frame({ phase: "running", cancelled: true })) },
   { name: "detached / normal", vm: () => buildRestoreLifecycleVM(frame({ phase: "detached", done: false })) },
@@ -58,7 +58,7 @@ const STATES: Array<{ name: string; vm: () => ReturnType<typeof buildRestoreLife
 ];
 
 describe("CLASS: every affordance the screen advertises ACTS in that state", () => {
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const s of STATES) {
     it(`${s.name}: each advertised affordance is honoured by the reducer`, () => {
       const vm = s.vm();

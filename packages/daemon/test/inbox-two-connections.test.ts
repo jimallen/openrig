@@ -28,7 +28,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   let dbA: Database.Database;
   let dbB: Database.Database;
   let handlerB: InboxHandler;
-  const cleanups: Array<() => void> = [];
+  const cleanups: (() => void)[] = [];
 
   const handlerOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository) => InboxHandler): InboxHandler => {
     const bus = new EventBus(new SqliteRigEventLog(db));
@@ -110,7 +110,7 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
       const bus = new EventBus(new SqliteRigEventLog(db));
       const repo = composeQueueRepository(db, bus);
       const inbox = make(db, bus, repo);
-      const app = new Hono<{ Variables: { eventBus: EventBus; queueRepo: ComposedQueueRepository; inboxHandler: InboxHandler } }>();
+      const app: Hono<{ Variables: { eventBus: EventBus; queueRepo: ComposedQueueRepository; inboxHandler: InboxHandler } }> = new Hono();
       app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); c.set("inboxHandler", inbox); await next(); });
       app.route("/api/queue", queueRoutes());
       return { app, inbox };

@@ -90,7 +90,7 @@ describe("D1 — staging copies a SELF-CONTAINED root (the relative closure trav
 
   it("authors a DISTINCT existing cwd per seat, inside the staged root", () => {
     const s = stage();
-    const doc = parseYaml(readFileSync(s.topologyPath, "utf-8")) as { pods: Array<{ members: Array<{ cwd: string }> }> };
+    const doc = parseYaml(readFileSync(s.topologyPath, "utf-8")) as { pods: { members: { cwd: string }[] }[] };
     const members = doc.pods[0]!.members;
     const cwds = members.map((m) => m.cwd);
     expect(new Set(cwds).size).toBe(2); // distinct
@@ -105,7 +105,7 @@ describe("D1 — staging copies a SELF-CONTAINED root (the relative closure trav
   it("is SEMANTICALLY equal to the source except cwd values (parse/serialize cannot promise bytes)", () => {
     const s = stage();
     const strip = (raw: string) => {
-      const d = parseYaml(raw) as { pods: Array<{ members: Array<{ cwd?: string }> }> };
+      const d = parseYaml(raw) as { pods: { members: { cwd?: string }[] }[] };
       for (const pod of d.pods) for (const m of pod.members) delete m.cwd;
       return d;
     };
@@ -162,7 +162,7 @@ describe("D1 — delivery writes each script to ITS OWN seat cwd; unmapped seats
     const alphaScript = join(staged.seatCwds["dev-alpha"]!, ".openrig", "stub", "script.json");
     const betaScript = join(staged.seatCwds["dev-beta"]!, ".openrig", "stub", "script.json");
     expect(existsSync(alphaScript)).toBe(true);
-    expect((JSON.parse(readFileSync(alphaScript, "utf-8")) as { steps: Array<{ text: string }> }).steps[0]!.text).toBe("[alpha]");
+    expect((JSON.parse(readFileSync(alphaScript, "utf-8")) as { steps: { text: string }[] }).steps[0]!.text).toBe("[alpha]");
     // the unmapped seat has NO script file — 51-01's built-in default applies
     expect(existsSync(betaScript)).toBe(false);
   });

@@ -122,7 +122,7 @@ describe("a seat of an archived rig is not started (workspaces-43k2.19)", () => 
     it("the node launch route, unpodded and with no restore orchestrator wired: 409 rig_archived, the rule's text, no session", async () => {
       const rig = archivedUnboundSeat();
       const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
-      const app = new Hono<{ Variables: Record<string, unknown> }>();
+      const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       app.use("*", async (c, next) => { c.set("rigRepo", setup.rigRepo); c.set("nodeLauncher", setup.nodeLauncher); await next(); });
       app.route("/api/rigs/:rigId/nodes", nodesRoutes);
       const res = await app.request(`/api/rigs/${rig.id}/nodes/operator.agent/launch`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });

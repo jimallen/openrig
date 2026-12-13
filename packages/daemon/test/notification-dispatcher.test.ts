@@ -178,7 +178,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
   });
 
   it("emits mission_control.notification_sent on success", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     await queueRepo.create({
       sourceSession: "src@rig",
@@ -194,7 +194,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
 
   it("emits mission_control.notification_failed when adapter returns ok=false (best-effort; underlying action proceeds)", async () => {
     adapter.nextResult = { ok: false, error: "ntfy POST 503" };
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const created = await queueRepo.create({
       sourceSession: "src@rig",

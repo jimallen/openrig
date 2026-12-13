@@ -85,7 +85,7 @@ describe("OF-51 snapshots: one damaged snapshot is never a 500 for the rig's oth
     const { rig, first, damaged, last } = seedRigWithSnapshots();
     const res = await setup.app.request(`/api/rigs/${rig.id}/snapshots`);
     expect(res.status).toBe(200);
-    const listed = await res.json() as Array<{ id: string; kind: string; status: string; createdAt: string; data: unknown; unreadable?: string }>;
+    const listed = await res.json() as { id: string; kind: string; status: string; createdAt: string; data: unknown; unreadable?: string }[];
     expect(listed.map((s) => s.id)).toEqual([last.id, damaged.id, first.id]);
     expect(listed.map((s) => s.unreadable)).toEqual([undefined, "its saved data is not JSON", undefined]);
     // The flagged row keeps the fields the CLI and the UI list by; its data is null, not a guess.

@@ -28,7 +28,7 @@ function sources(dir: string): string[] {
 }
 
 /** How a caller supplies the settings: a positional argument, or a property of an options object at an argument index. */
-export type EntryPoint = { kind: "function" | "constructor" | "method"; name: string; index: number; property?: string };
+export interface EntryPoint { kind: "function" | "constructor" | "method"; name: string; index: number; property?: string }
 
 const isReaderType = (t: ts.TypeNode | undefined): boolean => !!t && (
   (ts.isTypeReferenceNode(t) && t.typeName.getText() === "SettingsReader") ||
@@ -52,7 +52,7 @@ function optionalReaderProperty(members: ts.NodeArray<ts.TypeElement>): string |
 export function settingsEntryPoints(files: Record<string, string>): EntryPoint[] {
   const parsed = Object.entries(files).map(([file, text]) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
   // Named option types with an optional reader property, across all files: interface X { settings?: SettingsReader } / type X = { ... }.
-  const optionTypes = new Map<string, string>();
+  const optionTypes: Map<string, string> = new Map();
   for (const src of parsed) {
     const visit = (n: ts.Node): void => {
       if (ts.isInterfaceDeclaration(n)) { const p = optionalReaderProperty(n.members); if (p) optionTypes.set(n.name.text, p); }

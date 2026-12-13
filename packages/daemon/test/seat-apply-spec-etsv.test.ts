@@ -78,7 +78,7 @@ describe("workspaces-etsv: rig seat apply-spec realigns agy seat identity fields
     return raw;
   }
 
-  function readAppliedEvents(): Array<Record<string, unknown>> {
+  function readAppliedEvents(): Record<string, unknown>[] {
     const rows: unknown[] = db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied' ORDER BY seq").all();
     return rows.map((row) => {
       if (!isRecord(row) || typeof row["payload"] !== "string") throw new Error("Expected event payload string");

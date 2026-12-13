@@ -71,7 +71,7 @@ export async function seatProgramEvidence(
     const byPid = new Map(rows.map((row) => [row.pid, row]));
     if (!byPid.has(panePid)) return "unobservable";
     const descends = (pid: number, ppid: number): boolean => {
-      const seen = new Set<number>([pid]);
+      const seen: Set<number> = new Set([pid]);
       let parent: number | undefined = ppid;
       while (parent !== undefined && !seen.has(parent)) {
         if (parent === panePid) return true;

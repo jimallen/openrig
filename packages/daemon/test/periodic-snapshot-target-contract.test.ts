@@ -5,11 +5,11 @@ import { rigId } from "../src/domain/rig-id.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 
 type Targets = Pick<SessionRecords, "rigsWithLatestRunningSessions">;
-type Fixture = {
-  rigs: Array<{ id: string; archived: boolean }>;
-  nodes: Array<{ id: string; rig: string }>;
-  sessions: Array<{ id: string; node: string; status: string; created: string }>;
-};
+interface Fixture {
+  rigs: { id: string; archived: boolean }[];
+  nodes: { id: string; rig: string }[];
+  sessions: { id: string; node: string; status: string; created: string }[];
+}
 
 // SQLite's BINARY collation compares UTF-8 bytes, not locale or UTF-16 code units.
 const binaryTextOrder = (a: string, b: string): number => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));

@@ -123,7 +123,7 @@ function truncateExcerpt(line: string, max = 240): string {
 
 function extractLiteralKeywords(question: string): string[] {
   const words = question.split(/\s+/).filter(Boolean);
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const result: string[] = [];
 
   for (const word of words) {

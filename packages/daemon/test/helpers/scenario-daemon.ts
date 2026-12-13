@@ -150,14 +150,14 @@ export async function spawnScenarioDaemon(
   // Every `rig daemon start|stop` this helper runs is recorded as a time window: the daemon (or a replacement it brings up)
   // can only have been started inside one of them, so a process found later that started outside every window is not ours,
   // whatever daemon.json or the port says (a stale daemon.json naming a reused pid; another process on the port).
-  const windows: Array<{ from: number; to: number }> = [];
+  const windows: { from: number; to: number }[] = [];
   const cli = async (args: string[]): Promise<RigResult> => {
     const window = { from: Date.now(), to: Number.POSITIVE_INFINITY };
     windows.push(window);
     try { return await runRig(args, scaffold.env, rigBin, timeoutMs); } finally { window.to = Date.now(); }
   };
   // Listeners found on the port BEFORE a start are someone else's: refused and never signalled.
-  const foreign = new Set<number>();
+  const foreign: Set<number> = new Set();
 
   // The single start path — reused by initial spawn AND by restart, so a restart
   // re-spawns through EXACTLY the same forced-local/scratch/fail-closed guarantees.
@@ -192,7 +192,7 @@ export async function spawnScenarioDaemon(
   // The start time comes from /proc where there is one, not from ps: ps's can be up to two seconds early on Linux (OF-219).
   const inWindow = (id: ProcessIdentity) => windows.some((w) => startedWithin(id, w.from, w.to));
   const discover = (envScan: boolean): ProcessIdentity[] => {
-    const named = new Set<number>(), carrying = new Set<number>();
+    const named: Set<number> = new Set(), carrying: Set<number> = new Set();
     try {
       const pid = (JSON.parse(readFileSync(join(scaffold.openrigHome, "daemon.json"), "utf8")) as { pid?: unknown }).pid;
       if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) named.add(pid);

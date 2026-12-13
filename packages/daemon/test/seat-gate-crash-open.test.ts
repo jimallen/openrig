@@ -12,7 +12,7 @@ import { fileIncludes } from "../src/adapters/native-inbox-os.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { CRASH_PRELOAD, NONCE, SEAT, brokenRelay, marker, sessionStart, stubSeat, submit, type StubSeat } from "./helpers/stub-claude-hook.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0)) c(); });
 
 function seat(): StubSeat {

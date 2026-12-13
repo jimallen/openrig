@@ -19,7 +19,7 @@ interface FakeSession { text: string; activity: number }
 
 /** A fake tmux server behind a real TmuxAdapter. Records every argv; `gate` holds capture chains until released. */
 function fakeTmux() {
-  const sessions = new Map<string, FakeSession>();
+  const sessions: Map<string, FakeSession> = new Map();
   const calls: string[][] = [];
   const fail = { server: false, chained: new Set<string>(), serverAfterListing: false, stall: new Set<string>() };
   let gate: Promise<void> | null = null;
@@ -152,7 +152,7 @@ describe("batched transcript capture (#161)", () => {
   it("captures only due sessions; an idle one backs off to its ceiling while a busy one keeps cadence", async () => {
     const t = fakeTmux(); const busy = names(3, "busy"); const idle = names(3, "idle");
     await startAll(t, [...busy, ...idle]);
-    const captureTimes = new Map<string, number[]>();
+    const captureTimes: Map<string, number[]> = new Map();
     const began = Date.now();
     for (let step = 1; step <= 16; step++) {
       for (const n of busy) t.write(n, `${n} step ${step}\n`);
@@ -466,9 +466,9 @@ describe("batched transcript capture: generative", () => {
         const adapter = batched ? t.adapter : Object.assign(Object.create(t.adapter), { capturePanesContent: undefined }) as TmuxAdapter;
         const all = names(6);
         for (const n of all) t.add(n);
-        const running = new Set<string>();
+        const running: Set<string> = new Set();
         const events: string[] = [];
-        const seen = new Map<string, string>();
+        const seen: Map<string, string> = new Map();
         const began = Date.now();
         for (let step = 0; step < 40; step++) {
           for (const n of all) {

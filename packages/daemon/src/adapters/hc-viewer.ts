@@ -643,7 +643,7 @@ class PaintCollector {
   private seen = false;
   private finished = false;
   private release!: (seen: boolean) => void;
-  private readonly done = new Promise<boolean>((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
+  private readonly done: Promise<boolean> = new Promise((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
 
   constructor(timing: { settleMs: number; maxMs: number; firstMs: number }) {
     this.timing = timing;

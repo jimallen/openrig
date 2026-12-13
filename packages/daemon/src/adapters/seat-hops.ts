@@ -563,7 +563,7 @@ export interface CodexHopDeps {
   inGate?: (seat: string, marker: SeatMarker) => boolean;
 }
 
-type SocketHold = { kind: "steer" | "enqueue_written" | "enqueue_unknown"; identity: Pick<GuardTarget, "nodeId" | "occupant"> | null };
+interface SocketHold { kind: "steer" | "enqueue_written" | "enqueue_unknown"; identity: Pick<GuardTarget, "nodeId" | "occupant"> | null }
 
 /** A missing generation is not proof of replacement. */
 function changedOccupant(previous: SocketHold["identity"], current: SocketHold["identity"]): boolean {
@@ -574,7 +574,7 @@ function changedOccupant(previous: SocketHold["identity"], current: SocketHold["
 export class CodexSeatHop implements LastHop {
   private readonly deps: CodexHopDeps;
   private readonly hop: CodexPasteHop;
-  private readonly pendingSocket = new Map<string, Map<string, SocketHold>>();
+  private readonly pendingSocket: Map<string, Map<string, SocketHold>> = new Map();
   constructor(deps: CodexHopDeps) {
     this.deps = deps;
     this.hop = new CodexPasteHop(deps.client, deps.input, undefined, new HcComposerScreen(deps.client));

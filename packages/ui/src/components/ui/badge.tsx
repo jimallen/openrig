@@ -4,9 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 import type { JSX } from "react";
 
-type BadgeVariantSchema = { variant: { default: string; secondary: string; destructive: string; outline: string } }
-
-const badgeVariants: ReturnType<typeof cva<BadgeVariantSchema>> = cva(
+const badgeVariants: ReturnType<typeof cva<{ variant: { default: string; secondary: string; destructive: string; outline: string } }>> = cva(
   "inline-flex items-center border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2",
   {
     variants: {

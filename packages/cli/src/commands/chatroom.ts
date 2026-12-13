@@ -201,7 +201,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       if (opts.limit) params.set("limit", opts.limit);
 
       const qs = params.toString();
-      const res = await client.get<Array<{ kind?: string; topic?: string; sender?: string; body?: string }>>(
+      const res = await client.get<{ kind?: string; topic?: string; sender?: string; body?: string }[]>(
         `/api/rigs/${encodeURIComponent(rigId)}/chat/history${qs ? `?${qs}` : ""}`,
       );
       if (handleChatroomGuidedRefusal(res, Boolean(opts.json))) return;
@@ -459,9 +459,9 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         // Keep the command's deadline through headers and body consumption.
         // The client's own request timeout still bounds an unresponsive daemon.
         const timer = setTimeout(() => controller.abort(), Math.min(remainingForRequest, 2_147_483_647));
-        let res: DaemonResponse<Array<{ sender?: string; body?: string }>> | null = null;
+        let res: DaemonResponse<{ sender?: string; body?: string }[]> | null = null;
         try {
-          res = await client.get<Array<{ sender?: string; body?: string }>>(
+          res = await client.get<{ sender?: string; body?: string }[]>(
             `/api/rigs/${encodeURIComponent(rigId)}/chat/history?${params.toString()}`,
             { signal: controller.signal },
           );

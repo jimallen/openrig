@@ -39,7 +39,7 @@ function daemon() {
   app.get("/api/transcripts/:session/tail", (c) => c.json({ session: c.req.param("session"), lines: ["one"], content: "one" }));
   app.get("/api/transcripts/:session/grep", (c) => c.json({ session: c.req.param("session"), matches: [] }));
   app.get("/api/transcripts/:session/full", (c) => c.json({ content: JSONL, cwd: "/work/x" }));
-  const seen: Array<{ path: string; status: number }> = [];
+  const seen: { path: string; status: number }[] = [];
   const clientFactory = (url: string) => new DaemonClient(url, {
     ...fakeTransportProtection,
     homeAddresses: HOME,

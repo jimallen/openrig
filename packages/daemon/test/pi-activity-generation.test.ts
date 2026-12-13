@@ -42,7 +42,7 @@ function fixture(generation: string | null = GENERATION) {
     isRegisteredOccupantGeneration: (node, gen) => node === NODE
       ? [GENERATION, "pi-prior"].includes(gen) : gen === "other-current",
   });
-  const app = new Hono<{ Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string } }>();
+  const app: Hono<{ Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string } }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("agentActivityStore", store);
     c.set("activityHookToken", "fixture-token");

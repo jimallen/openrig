@@ -70,7 +70,7 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
   const guard2 = new PrivateCoreGuard(env2, root, "chatroom-hc-core.real:control", HC);
   const guard3 = new PrivateCoreGuard(env3, root, "chatroom-hc-core.real:autostart", HC);
   let overlay: ReturnType<typeof overlayProcessEnv> | undefined;
-  const savedSecrets = new Map<(typeof SECRETS)[number], string | undefined>();
+  const savedSecrets: Map<(typeof SECRETS)[number], string | undefined> = new Map();
   let armed = false;
   const socket = () => resolveHcSocket(env);
   let server: http.Server | undefined;

@@ -114,7 +114,7 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   it("treats an absent file as a real empty set", () => {
-    const store = new DeadLetterStore<{ t: number }>(join(home, "absent.jsonl"), nodeStateFs);
+    const store: DeadLetterStore<{ t: number }> = new DeadLetterStore(join(home, "absent.jsonl"), nodeStateFs);
     const result = store.readResult();
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.entries).toEqual([]);

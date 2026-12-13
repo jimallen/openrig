@@ -79,7 +79,7 @@ function memoryDb(): Database.Database {
 describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", () => {
   let db: Database.Database;
   let repo: ComposedQueueRepository;
-  let calls: Array<{ qitemId: string; target: string }>;
+  let calls: { qitemId: string; target: string }[];
   let lines: string[];
 
   beforeEach(() => {
@@ -102,7 +102,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
   const setTags = (qitemId: string, text: string) => db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(text, qitemId);
   const rawTags = (qitemId: string): string => (db.prepare("SELECT tags FROM queue_items WHERE qitem_id = ?").get(qitemId) as { tags: string }).tags;
   const markers = (qitemId: string, prefix: string): string[] =>
-    (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid").all(qitemId) as Array<{ transition_note: string | null }>)
+    (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid").all(qitemId) as { transition_note: string | null }[])
       .map((row) => row.transition_note ?? "").filter((note) => note.startsWith(prefix));
   /** The write a truncated save leaves: the quoted link text survives, the JSON does not parse. */
   const truncated = (qitemId: string): string => rawTags(qitemId).slice(0, -1);
@@ -170,7 +170,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     const spy = vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("NOT json_valid(tags)")) seen.push(sql); return prepare(sql); });
     try { findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, baton.qitemId); } finally { spy.mockRestore(); }
     expect(seen).toHaveLength(1);
-    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${seen[0]}`).all(recoveryTag(baton.qitemId)) as Array<{ detail: string }>).map((r) => r.detail).join(" | ");
+    const plan = (db.prepare(`EXPLAIN QUERY PLAN ${seen[0]}`).all(recoveryTag(baton.qitemId)) as { detail: string }[]).map((r) => r.detail).join(" | ");
     expect(plan).toContain("idx_queue_items_unreadable_tags");
   });
 
@@ -301,7 +301,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
       instanceStore: runtime.instanceStore, queueRepo, watchdogJobsRepo, ensureStuckExceptionItem: ensurer,
       reconcileStuckExceptions: () => runtime.reconcileStuckExceptions(),
     });
-    const exceptionRows = () => db.prepare("SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%'").all() as Array<{ qitem_id: string; tags: string }>;
+    const exceptionRows = () => db.prepare("SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%'").all() as { qitem_id: string; tags: string }[];
 
     const first = await sweep();
     expect(first.exceptionItemsCreated, "control: the first sweep opens the one item").toBe(1);
@@ -432,7 +432,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
     repo.recordNudgeAttempt(baton.qitemId, "failed:provider usage limit");
     return baton;
   };
-  const ladderBlockers = () => db.prepare("SELECT qitem_id FROM queue_items WHERE source_session = 'wake-ladder@system' AND body LIKE 'Provider usage limit for %'").all() as Array<{ qitem_id: string }>;
+  const ladderBlockers = () => db.prepare("SELECT qitem_id FROM queue_items WHERE source_session = 'wake-ladder@system' AND body LIKE 'Provider usage limit for %'").all() as { qitem_id: string }[];
 
   it("tags overwritten with nothing recognizable: no second blocker, the late seat waits, the blocker is named", async () => {
     await limited("dev-a@r");

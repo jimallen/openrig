@@ -12,8 +12,8 @@ import { timeTextOf } from "../src/domain/time-values.js";
 const usage: ContextUsageWrite = { availability: "known", reason: null, source: "claude_statusline_json", usedPercentage: 67,
   remainingPercentage: 33, contextWindowSize: 200000, totalInputTokens: 120000, totalOutputTokens: 14000, currentUsage: "work",
   transcriptPath: "fixture:transcript", sessionId: "session-1", sessionName: "owner@rig", sampledAt: timeTextOf("1970-01-02T00:00:00.000Z") };
-type Fixture = { records: ContextUsageRecords; ids: [NodeId, NodeId]; close(): void; drop(): void };
-const cases: Array<[string, () => Fixture]> = [
+interface Fixture { records: ContextUsageRecords; ids: [NodeId, NodeId]; close(): void; drop(): void }
+const cases: [string, () => Fixture][] = [
   ["memory", () => { const records = new FakeContextUsageRecords(); return { records, ids: [nodeId("a"), nodeId("b")], close: () => records.close(), drop: () => records.dropTable() }; }],
   ["sqlite", () => { const db = createFullTestDb(); const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("context-contract"); const a = repo.addNode(rig.id, logicalId("a"), { runtime: "claude-code" }); const b = repo.addNode(rig.id, logicalId("b"), { runtime: "claude-code" });

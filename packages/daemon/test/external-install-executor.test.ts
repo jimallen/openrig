@@ -207,7 +207,7 @@ describe("ExternalInstallExecutor", () => {
 
     // Both journaled
     const rows = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq")
-      .all("bs-1") as Array<{ subject_name: string; status: string }>;
+      .all("bs-1") as { subject_name: string; status: string }[];
     expect(rows).toHaveLength(2);
     expect(rows[0]!.subject_name).toBe("unapproved-pkg");
     expect(rows[0]!.status).toBe("skipped");

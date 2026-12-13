@@ -12,7 +12,7 @@ function row(id: number, token: string | null, runtime = "claude-code"): WakeSes
 describe("WakeResolveService — L3b route service (query + resolve)", () => {
   it("HTTP fractional generation refuses with known tenures instead of crashing", async () => {
     const svc = new WakeResolveService({ listSessionsBySeat: () => [row(2, "fixture-new"), row(1, "fixture-old")] });
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => { c.set("wakeResolveService", svc); await next(); });
     app.route("/api/wake-resolve", wakeResolveRoutes);
     const response = await app.request("/api/wake-resolve", {
@@ -23,7 +23,7 @@ describe("WakeResolveService — L3b route service (query + resolve)", () => {
     const result = (await response.json()) as {
       resolved: boolean;
       reason?: string;
-      known: Array<{ generation: number }>;
+      known: { generation: number }[];
       token?: string;
     };
     expect(result.resolved).toBe(false);
@@ -38,7 +38,7 @@ describe("WakeResolveService — L3b route service (query + resolve)", () => {
     [[2], "fixture-old"], [true, "fixture-new"], [1.5, null], ["bad", null],
   ])("HTTP preserves convertible generation %j", async (generation, expectedToken) => {
     const svc = new WakeResolveService({ listSessionsBySeat: () => [row(2, "fixture-new"), row(1, "fixture-old")] });
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => { c.set("wakeResolveService", svc); await next(); });
     app.route("/api/wake-resolve", wakeResolveRoutes);
     const response = await app.request("/api/wake-resolve", {

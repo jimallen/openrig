@@ -23,7 +23,7 @@ const peer = (address: string) => ({ incoming: { socket: { remoteAddress: addres
 
 /** Every row of every table, as text: events, audit records and diagnostics are all rows. */
 function dumpDb(db: Database.Database): string {
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>;
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
   return tables.map(({ name }) => `${name}:${JSON.stringify(db.prepare(`SELECT * FROM "${name.replace(/"/g, '""')}"`).all())}`).join("\n");
 }
 
@@ -57,7 +57,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
 
   it("a canary bearer, right and wrong, at every kind of route, appears on no surface (with positive controls for each instrument)", async () => {
     const { app } = createTestApp(db);
-    const requests: Array<{ method: string; path: string; from: string; body?: string }> = [
+    const requests: { method: string; path: string; from: string; body?: string }[] = [
       { method: "GET", path: "/api/transcripts/dev%40r/tail", from: OUTSIDE_PEER }, // refused before any route
       { method: "POST", path: "/api/queue/create", from: OUTSIDE_PEER, body: "{}" },
       { method: "GET", path: "/api/transcripts/dev%40r/tail", from: TAILNET_PEER },

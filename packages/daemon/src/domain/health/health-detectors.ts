@@ -192,7 +192,7 @@ export function evaluateHealthDetectors(observations: readonly HealthDetectorObs
 }
 
 function deduplicateHealthRecords(records: readonly HealthRecord[]): HealthRecord[] {
-  const episodes = new Map<string, HealthRecord>();
+  const episodes: Map<string, HealthRecord> = new Map();
   for (const record of records) {
     const previous = episodes.get(record.id);
     if (!previous || compareRecordRecency(record, previous) > 0) episodes.set(record.id, record);
@@ -395,7 +395,7 @@ function selectContextEpisodeEvidence(
   evidence: readonly HealthEvidenceReference[],
   warningPercent = CONTEXT_PRESSURE_PERCENT,
 ): HealthEvidenceReference[] {
-  const byTimestamp = new Map<string, Extract<HealthEvidenceReference, { type: "context-usage" }>>();
+  const byTimestamp: Map<string, Extract<HealthEvidenceReference, { type: "context-usage" }>> = new Map();
   for (const item of evidence) {
     if (item.type === "context-usage"
       && item.available

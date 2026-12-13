@@ -101,7 +101,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       const node = composed.repository.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime, cwd });
       expect(node.id).toBeTruthy();
 
-      const captured: Array<Record<string, string> | undefined> = [];
+      const captured: (Record<string, string> | undefined)[] = [];
       const tmux = makeTmuxDouble({
         createSession: (_name, _cwd, env): Promise<TmuxResult> => {
           captured.push(env);
@@ -141,7 +141,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       const rig = composed.repository.createRig("rig-terminal");
       const cwd = makeTempDir("0ik2-cwd-terminal-");
       composed.repository.addNode(rig.id, mintLogicalId("dev.shell"), { role: "worker", runtime: "terminal", cwd });
-      const captured: Array<Record<string, string> | undefined> = [];
+      const captured: (Record<string, string> | undefined)[] = [];
       const tmux = makeTmuxDouble({
         createSession: (_name, _cwd, env): Promise<TmuxResult> => {
           captured.push(env);
@@ -181,7 +181,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       const cwd = makeTempDir("0ik2-cwd-override-");
       composed.repository.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi", cwd });
       composed.repository.addNode(rig.id, mintLogicalId("dev.claude"), { role: "worker", runtime: "claude-code", cwd });
-      const captured: Array<Record<string, string> | undefined> = [];
+      const captured: (Record<string, string> | undefined)[] = [];
       const tmux = makeTmuxDouble({
         createSession: (_name, _cwd, env): Promise<TmuxResult> => {
           captured.push(env);
@@ -234,7 +234,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
     ) => {
       const db = createFullTestDb();
       const discoveryRepo = new SqliteDiscoveryRepository(db);
-      const captured: Array<Record<string, string> | undefined> = [];
+      const captured: (Record<string, string> | undefined)[] = [];
       const tmux = makeTmuxDouble({
         listPanes: vi.fn().mockResolvedValue([{ id: "%1", index: 0, cwd, width: 80, height: 24, active: true }]),
         respawnPane: (_target, _cmd, respawnOpts): Promise<TmuxResult> => {

@@ -650,7 +650,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
       const sidecar = { ready: true, busy: true, updatedAt: iso(NOW.getTime()), aliveAt: iso(NOW.getTime()), ...(withFlag ? { modelErrorLoop: flag() } : {}) };
       writeFileSync(join(stateRoot, session, "runner-state.json"), JSON.stringify(sidecar));
     };
-    for (const [Adapter, name] of [[PiRuntimeAdapter, "pi"]] as Array<[AdapterClass, string]>) {
+    for (const [Adapter, name] of [[PiRuntimeAdapter, "pi"]] as [AdapterClass, string][]) {
       const stateRoot = join(home, name);
       write(stateRoot, "a@r", true); write(stateRoot, "b@r", false);
       const a = new Adapter({ tmux: {} as TmuxAdapter, stateRoot, runnerEntryPath: "/x", now: () => NOW,
@@ -668,7 +668,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
 describe("OF-286 the Chief of Staff is told every time a seat starts looping, and when it stops", () => {
   type Created = Parameters<QueueRepository["create"]>[0];
-  type Read = { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };
+  interface Read { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string }
   const open: Database.Database[] = [];
   afterEach(() => { for (const d of open.splice(0)) d.close(); });
 
@@ -695,7 +695,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const flagged = (since = T0 + 100 * MIN): PublishedModelErrorLoop => ({ count: 3, total: 4, since: iso(since), lastAt: iso(since + 4 * MIN), lastError: "terminated" });
     return { db, queue, notifier, created, log, reads, flagged, advance: (m: number) => { now += m * MIN; } };
   }
-  const rows = (db: Database.Database, session = "exec-cos@eztrack") => db.prepare("SELECT qitem_id, tags, body, source_session FROM queue_items WHERE destination_session = ? ORDER BY ts_created, qitem_id").all(session) as Array<{ qitem_id: string; tags: string; body: string; source_session: string }>;
+  const rows = (db: Database.Database, session = "exec-cos@eztrack") => db.prepare("SELECT qitem_id, tags, body, source_session FROM queue_items WHERE destination_session = ? ORDER BY ts_created, qitem_id").all(session) as { qitem_id: string; tags: string; body: string; source_session: string }[];
   const QA = "verify-qa@eztrack";
 
   it("files one row to the rig's Chief of Staff from the daemon when a seat's flag appears, and wakes it", async () => {

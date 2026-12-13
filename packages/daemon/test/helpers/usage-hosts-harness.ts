@@ -88,10 +88,10 @@ export class UsageHost {
   readonly home: string;
   private readonly opts: UsageHostOptions;
   /** The requests the host's own routes served (`/api/...`): what a test asserts about the daemon's behaviour. */
-  readonly requests: Array<{ method: string; path: string }> = [];
+  readonly requests: { method: string; path: string }[] = [];
   /** Anything else that reached this loopback port, e.g. another process probing `/healthz` on a port number the host got from the OS
    *  (workspaces-tg3o: a stray probe under load is not a request the daemon under test made, so it must not look like one). */
-  readonly strays: Array<{ method: string; path: string }> = [];
+  readonly strays: { method: string; path: string }[] = [];
   codexReads = 0;
   claudeReads = 0;
   codex: CodexPlan;
@@ -100,7 +100,7 @@ export class UsageHost {
   readonly settings: SettingsStore;
   /** False: the provider service is unwired, so its routes answer 503. */
   wired = true;
-  private readonly hangs: Array<() => void> = [];
+  private readonly hangs: (() => void)[] = [];
   private server!: ServerType;
   url = "";
 
@@ -194,7 +194,7 @@ export class UsageHost {
   }
 
   private app(): Hono<{ Variables: Record<string, unknown> }> {
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     const shape = this.opts.shape ?? "current";
     const svc = this.service();
     const registry = this.opts.registry;
@@ -252,7 +252,7 @@ export class UsageHost {
   }
 
   /** The requests this host received for these path prefixes. */
-  seen(prefix: string): Array<{ method: string; path: string }> {
+  seen(prefix: string): { method: string; path: string }[] {
     return this.requests.filter((r) => r.path.startsWith(prefix));
   }
 }
@@ -283,28 +283,28 @@ export async function closedPortUrl(): Promise<string> {
 export function usageAcrossHostsFacts(view: Record<string, unknown>): string[] {
   const out: string[] = [];
   const add = (v: unknown) => { if (typeof v === "string" && v.length > 0) out.push(v); };
-  for (const h of view["hosts"] as Array<Record<string, unknown>>) {
+  for (const h of view["hosts"] as Record<string, unknown>[]) {
     for (const k of ["hostId", "error", "usageReason", "readAt"]) add(h[k]);
     for (const leg of Object.values((h["lastRefresh"] ?? {}) as Record<string, Record<string, unknown>>)) for (const k of ["at", "reason", "detail"]) add(leg[k]);
   }
-  for (const s of view["skipped"] as Array<Record<string, unknown>>) { add(s["hostId"]); add(s["reason"]); }
-  for (const g of view["items"] as Array<Record<string, unknown>>) {
+  for (const s of view["skipped"] as Record<string, unknown>[]) { add(s["hostId"]); add(s["reason"]); }
+  for (const g of view["items"] as Record<string, unknown>[]) {
     for (const n of g["notes"] as string[]) add(n);
-    for (const o of g["observations"] as Array<Record<string, unknown>>) {
+    for (const o of g["observations"] as Record<string, unknown>[]) {
       add(o["hostId"]);
       add(o["readAt"]);
       const row = o["row"] as Record<string, unknown>;
       const id = (row["identity"] ?? {}) as Record<string, unknown>;
       for (const k of ["accountId", "workspaceId", "limitId", "email", "orgId"]) add(id[k]);
       add(row["unavailableReason"]);
-      for (const w of row["windows"] as Array<Record<string, unknown>>) for (const k of ["window", "resetsAt", "observedAt", "level", "levelReason", "freshness", "freshnessReason"]) add(w[k]);
+      for (const w of row["windows"] as Record<string, unknown>[]) for (const k of ["window", "resetsAt", "observedAt", "level", "levelReason", "freshness", "freshnessReason"]) add(w[k]);
       const last = row["lastRefresh"] as Record<string, unknown> | null;
       if (last?.["outcome"] === "failed") for (const k of ["at", "reason", "detail"]) add(last[k]);
     }
   }
-  for (const group of (view["seatAccounts"] ?? []) as Array<Record<string, unknown>>) {
+  for (const group of (view["seatAccounts"] ?? []) as Record<string, unknown>[]) {
     add(group["hostId"]);
-    for (const seat of group["seats"] as Array<Record<string, unknown>>) {
+    for (const seat of group["seats"] as Record<string, unknown>[]) {
       for (const k of ["seatSession", "runtime"]) add(seat[k]);
       const c = seat["configured"] as Record<string, unknown>;
       for (const k of ["profileRef", "recordedAt", "home", "homeNote", "reason"]) add(c[k]);
@@ -323,7 +323,7 @@ export function usageAcrossHostsFacts(view: Record<string, unknown>): string[] {
 
 /** Served seat accounts in each observed shape: today's producer's four, and a difference with windowsSampled false,
  *  absent or alongside withheld, which the daemon also accepts. Both views' parity tests serve these. */
-export const SEAT_SHAPES: Array<Record<string, unknown>> = [
+export const SEAT_SHAPES: Record<string, unknown>[] = [
   { seatSession: "seat-time-unknown@r", rigName: "r", runtime: "claude-code", configured: { source: "unknown", reason: "no registry row" },
     allowance: { linked: false, reason: "seat allowance reason" }, observed: { windowsSampled: true } },
   { seatSession: "seat-sampled@r", rigName: "r", runtime: "claude-code",

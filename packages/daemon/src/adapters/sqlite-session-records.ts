@@ -238,7 +238,7 @@ export class SqliteSessionRecords implements SessionRecords {
 
   claimedLiveNamesExcept(seat: NodeId, except: string): SessionName[] {
     return (this.db.prepare(`SELECT DISTINCT session_name FROM sessions WHERE node_id = ? AND id <> ? AND origin = 'claimed' AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})`)
-      .all(seat, except) as Array<{ session_name: SessionName }>).map((row) => row.session_name);
+      .all(seat, except) as { session_name: SessionName }[]).map((row) => row.session_name);
   }
 
   latestSessionIdByCreation(seat: NodeId): string | null {
@@ -305,7 +305,7 @@ export class SqliteSessionRecords implements SessionRecords {
   supersedeLiveSessions(seat: NodeId): string[] {
     const ids = (this.db.prepare(
       `SELECT id FROM sessions WHERE node_id = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY id`
-    ).all(seat) as Array<{ id: string }>).map((row) => row.id);
+    ).all(seat) as { id: string }[]).map((row) => row.id);
     if (ids.length > 0) {
       this.db.prepare(
         `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) AND id IN (${ids.map(() => "?").join(",")})`
@@ -433,13 +433,13 @@ export class SqliteSessionRecords implements SessionRecords {
     return rowToSession(this.db.prepare("SELECT * FROM sessions WHERE id = ?").get(id) as SessionRow);
   }
 
-  private readonly sessionColumns = new Map<string, boolean>();
+  private readonly sessionColumns: Map<string, boolean> = new Map();
 
   /** Whether sessions carries `column`; answered once per instance, like bothTablesHave (a migration never runs under a live adapter). */
   private sessionsHaveColumn(column: string): boolean {
     const known = this.sessionColumns.get(column);
     if (known !== undefined) return known;
-    const has = (this.db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === column);
+    const has = (this.db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).some((c) => c.name === column);
     this.sessionColumns.set(column, has);
     return has;
   }
@@ -558,7 +558,7 @@ export class SqliteSessionRecords implements SessionRecords {
   deliberatelyStoppedIdsOfRig(rig: RigId): ReadonlySet<string> {
     const rows = this.db.prepare(
       `SELECT s.id FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'exited' AND s.intentionally_stopped = 1`,
-    ).all(rig) as Array<{ id: string }>;
+    ).all(rig) as { id: string }[];
     return new Set(rows.map((row) => row.id));
   }
 
@@ -567,7 +567,7 @@ export class SqliteSessionRecords implements SessionRecords {
     const placeholders = seats.map(() => "?").join(",");
     const rows = this.db.prepare(
       `SELECT id, node_id, restore_policy, resume_type, resume_token, resume_provenance, resume_last_verified, resume_last_probe_status, startup_status, startup_completed_at, fresh_start, status, intentionally_stopped FROM sessions WHERE node_id IN (${placeholders})`
-    ).all(...seats) as Array<{ id: string; node_id: NodeId; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }>;
+    ).all(...seats) as { id: string; node_id: NodeId; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }[];
     return rows.map((r) => ({ nodeId: r.node_id, restorePolicy: r.restore_policy, resumeType: r.resume_type,
       resumeToken: r.resume_token, resumeProvenance: r.resume_provenance, resumeLastVerified: r.resume_last_verified,
       resumeLastProbeStatus: r.resume_last_probe_status, startupStatus: r.startup_status, startupCompletedAt: r.startup_completed_at === null ? null : storedTimeOf(r.startup_completed_at),
@@ -575,13 +575,13 @@ export class SqliteSessionRecords implements SessionRecords {
       ...(r.status === "exited" && r.intentionally_stopped === 1 ? { intentionallyStopped: true } : {}) }));
   }
 
-  currentGenerationsOfRig(rig: RigId): Array<{ nodeId: NodeId; generation: string }> {
+  currentGenerationsOfRig(rig: RigId): { nodeId: NodeId; generation: string }[] {
     return this.db.prepare(`
       SELECT t.node_id AS nodeId, t.generation_uuid AS generation
       FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
       WHERE n.rig_id = ? AND t.generation_ordinal =
         (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)
-    `).all(rig) as Array<{ nodeId: NodeId; generation: string }>;
+    `).all(rig) as { nodeId: NodeId; generation: string }[];
   }
 
   latestSessionOf(seat: NodeId): LatestNodeSession | null {
@@ -608,7 +608,7 @@ export class SqliteSessionRecords implements SessionRecords {
 
   unretiredSessionIdsOf(seat: NodeId): string[] {
     return (this.db.prepare("SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'exited')")
-      .all(seat) as Array<{ id: string }>).map((row) => row.id);
+      .all(seat) as { id: string }[]).map((row) => row.id);
   }
 
   rigsWithLatestRunningSessions(): RigId[] {
@@ -618,11 +618,11 @@ export class SqliteSessionRecords implements SessionRecords {
        WHERE r.archived_at IS NULL
          AND (SELECT s.status FROM sessions s WHERE s.node_id = n.id
               ORDER BY s.created_at DESC, s.id DESC LIMIT 1) = 'running'`
-    ).all() as Array<{ id: RigId }>;
+    ).all() as { id: RigId }[];
     return rows.map((row) => row.id);
   }
 
-  runningTranscriptCaptures(): Array<{ rigName: string; sessionName: SessionName }> {
+  runningTranscriptCaptures(): { rigName: string; sessionName: SessionName }[] {
     const rows = this.db.prepare(`
     SELECT r.name AS rig_name, s.session_name
     FROM sessions s
@@ -638,7 +638,7 @@ export class SqliteSessionRecords implements SessionRecords {
       )
       AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
       AND b.tmux_session = s.session_name
-  `).all() as Array<{ rig_name: string; session_name: SessionName }>;
+  `).all() as { rig_name: string; session_name: SessionName }[];
     return rows.map((row) => ({ rigName: row.rig_name, sessionName: row.session_name }));
   }
 
@@ -688,8 +688,8 @@ export class SqliteSessionRecords implements SessionRecords {
     const rows = this.db.prepare(`
       SELECT s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rig) as Array<{ node_id: NodeId; session_name: SessionName }>;
-    const byNode = new Map<string, Set<string>>();
+    `).all(rig) as { node_id: NodeId; session_name: SessionName }[];
+    const byNode: Map<string, Set<string>> = new Map();
     for (const row of rows) {
       let names = byNode.get(row.node_id);
       if (!names) byNode.set(row.node_id, names = new Set());
@@ -720,13 +720,13 @@ export class SqliteSessionRecords implements SessionRecords {
     }
   }
 
-  private readonly columnPairs = new Map<string, boolean>();
+  private readonly columnPairs: Map<string, boolean> = new Map();
 
   /** Whether sessions and nodes both carry `column` (a fixture before the migration has neither); answered once per instance, as the registry's copy cached it (a migration never runs under a live adapter). */
   private bothTablesHave(column: string): boolean {
     const known = this.columnPairs.get(column);
     if (known !== undefined) return known;
-    const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === column);
+    const has = (table: string) => (this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
     const both = has("sessions") && has("nodes");
     this.columnPairs.set(column, both);
     return both;
@@ -787,7 +787,7 @@ export class SqliteSessionRecords implements SessionRecords {
    *  (startup.ts migrates ALL_MIGRATIONS before it builds this adapter), so there is no pre-125 variant (qat8 ruling 3). */
   nodeOfGeneration(generation: string): NodeId | null {
     const rows = this.db.prepare("SELECT DISTINCT node_id AS nodeId FROM occupant_tenures WHERE generation_uuid = ? OR conversation_uuid = ? LIMIT 2")
-      .all(generation, generation) as Array<{ nodeId: NodeId }>;
+      .all(generation, generation) as { nodeId: NodeId }[];
     return rows.length === 1 ? rows[0]!.nodeId : null;
   }
 
@@ -885,7 +885,7 @@ export class SqliteSessionRecords implements SessionRecords {
         "JOIN nodes n ON n.id = o.node_id JOIN rigs r ON r.id = n.rig_id " +
         "WHERE o.resume_type = ? AND trim(o.resume_token) = ? AND r.archived_at IS NULL " +
         "AND o.node_id != (SELECT s.node_id FROM sessions s WHERE s.id = ?) ORDER BY o.session_name",
-    ).all(type, token.trim(), sessionId) as Array<{ session_name: SessionName }>;
+    ).all(type, token.trim(), sessionId) as { session_name: SessionName }[];
     return rows.map((row) => row.session_name);
   }
 
@@ -1187,7 +1187,7 @@ export class SqliteSessionRecords implements SessionRecords {
 
 /** The tenure schema probe is owned by the session-records adapter. */
 export function occupantTenuresSchemaShape(db: Database.Database): { exists: boolean; hasConversation: boolean } {
-  const cols = db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>;
+  const cols = db.prepare("PRAGMA table_info(occupant_tenures)").all() as { name: string }[];
   return { exists: cols.length > 0, hasConversation: cols.some((c) => c.name === "conversation_uuid") };
 }
 

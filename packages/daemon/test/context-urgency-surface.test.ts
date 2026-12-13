@@ -26,7 +26,7 @@ describe("@openrig/daemon/context-urgency surface", () => {
 
   it("the tiers: 80 and 60 exactly, with each boundary and a non-number", () => {
     expect([CONTEXT_URGENCY_CRITICAL_PCT, CONTEXT_URGENCY_WARNING_PCT]).toEqual([80, 60]);
-    const cases: Array<[number | null | undefined, string]> = [[100, "critical"], [80, "critical"], [79.9, "warning"], [60, "warning"], [59.9, "low"], [0, "low"], [null, "unknown"], [undefined, "unknown"]];
+    const cases: [number | null | undefined, string][] = [[100, "critical"], [80, "critical"], [79.9, "warning"], [60, "warning"], [59.9, "low"], [0, "low"], [null, "unknown"], [undefined, "unknown"]];
     for (const [v, want] of cases) expect(contextUrgency(v), String(v)).toBe(want);
   });
 

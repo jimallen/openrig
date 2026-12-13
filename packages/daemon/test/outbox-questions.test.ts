@@ -49,7 +49,7 @@ describe("the outbox answers the questions its readers used to put to the table"
     expect(handler.pumpedNudgesFor("q1").map((r) => [r.state, r.delivery, r.seat])).toEqual([["accepted", "pending", "a@r"], [null, "retained", "a@r"]]);
     expect(handler.pumpedNudgesFor("none")).toEqual([]);
     const reference = (db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
-      FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`).all("q1") as Array<{ state: string | null; delivery: string; seat: string; at: string; reason: string | null; evidence: string | null }>)
+      FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`).all("q1") as { state: string | null; delivery: string; seat: string; at: string; reason: string | null; evidence: string | null }[])
       .map((r) => ({ ...r, at: storedTimeOf(r.at) }));
     expect(handler.pumpedNudgesFor("q1")).toEqual(reference);
   });

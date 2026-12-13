@@ -22,7 +22,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 function makeHarness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const calls: Array<{ session: string; text: string }> = [];
+  const calls: { session: string; text: string }[] = [];
   const transport: QueueNudgeTransport = {
     send(session: string, text: string) {
       calls.push({ session, text });

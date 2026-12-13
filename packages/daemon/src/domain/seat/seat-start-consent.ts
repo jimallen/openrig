@@ -101,7 +101,7 @@ export function runtimeAvailable(runtime: string | null, auth: { codex: string; 
 export type Reported = { readonly ok: boolean } & Readonly<Record<string, unknown>>;
 /** What launching a never-occupied builtin seat reports: its own status, and whatever else it says. */
 export type KernelLaunched = { readonly status: string } & Readonly<Record<string, unknown>>;
-export type ResumeLaunchResult = { ok: boolean; code?: string; message?: string; launched?: Array<{ status: string; error?: string }> } & Readonly<Record<string, unknown>>;
+export type ResumeLaunchResult = { ok: boolean; code?: string; message?: string; launched?: { status: string; error?: string }[] } & Readonly<Record<string, unknown>>;
 export type ResumePreparation =
   | { ok: false; code: string; message: string }
   | { ok: true; intendedAction: string; freshRequired: boolean; reason: string | null | undefined;

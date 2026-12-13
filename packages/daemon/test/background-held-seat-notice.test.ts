@@ -44,7 +44,7 @@ describe("BackgroundHeldSeatNotifier", () => {
   afterEach(() => { db.close(); });
 
   function queue(failFor?: string) {
-    const rows = new Map<string, QueueCreateInput>();
+    const rows: Map<string, QueueCreateInput> = new Map();
     return {
       rows,
       create: vi.fn((input: QueueCreateInput) => {
@@ -194,7 +194,7 @@ describe("BackgroundHeldSeatNotifier", () => {
   });
 
   it("one pass at a time: a pass that starts while another is still listing does nothing", async () => {
-    const q = queue(); let release: () => void = () => {}; const gate = new Promise<void>((resolve) => { release = resolve; });
+    const q = queue(); let release: () => void = () => {}; const gate: Promise<void> = new Promise((resolve) => { release = resolve; });
     const list = vi.fn(() => gate.then((): ClaudeSessionListingResult => ({ status: "ok", sessions: [] })));
     const n = notifier({ seats: () => [cosSeat()], listing: { list }, queue: q });
     await n.tick();

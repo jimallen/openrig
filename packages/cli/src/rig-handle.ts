@@ -36,7 +36,7 @@ export interface AdviceRig { id: string; name: string; archived: boolean }
  * when no rig has the name as its id and this rig is the one unarchived rig with that name. `null` (the rigs could not be
  * read) gives the id, which is always exact.
  */
-export function rigAdviceHandle(rigId: string, rigName: string, rigs: ReadonlyArray<AdviceRig> | null): string {
+export function rigAdviceHandle(rigId: string, rigName: string, rigs: readonly AdviceRig[] | null): string {
   if (rigs === null || rigs.some((r) => r.id === rigName)) return rigId;
   const named = rigs.filter((r) => !r.archived && r.name === rigName);
   return named.length === 1 && named[0]!.id === rigId ? rigName : rigId;

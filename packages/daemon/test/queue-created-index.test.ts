@@ -13,10 +13,10 @@ afterEach(() => db.close());
 
 it("uses a plain creation-time index to find the text window for bounded queue reads", () => {
   migrate(db, ALL_MIGRATIONS);
-  const plan = db.prepare("EXPLAIN QUERY PLAN SELECT ts_created FROM queue_items ORDER BY ts_created DESC LIMIT 100").all() as Array<{ detail: string }>;
+  const plan = db.prepare("EXPLAIN QUERY PLAN SELECT ts_created FROM queue_items ORDER BY ts_created DESC LIMIT 100").all() as { detail: string }[];
   expect(plan.map((row) => row.detail).join(" ")).toContain("idx_queue_items_ts_created");
   expect(plan.map((row) => row.detail).join(" ")).not.toContain("USE TEMP B-TREE");
-  const index = db.prepare("PRAGMA index_info('idx_queue_items_ts_created')").all() as Array<{ name: string }>;
+  const index = db.prepare("PRAGMA index_info('idx_queue_items_ts_created')").all() as { name: string }[];
   expect(index.map((column) => column.name)).toEqual(["ts_created"]);
 });
 
@@ -37,6 +37,6 @@ it("adds the index to a copied private database without changing stored rows", (
     migrate(copy, ALL_MIGRATIONS);
     expect(copy.prepare("SELECT * FROM queue_items ORDER BY qitem_id").all()).toEqual(before);
     expect(copy.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
-    expect((copy.pragma("index_info('idx_queue_items_ts_created')") as Array<{ name: string }>).map((row) => row.name)).toEqual(["ts_created"]);
+    expect((copy.pragma("index_info('idx_queue_items_ts_created')") as { name: string }[]).map((row) => row.name)).toEqual(["ts_created"]);
   } finally { copy.close(); }
 });

@@ -29,5 +29,5 @@ export interface WatchdogJobs {
   registeredAtOf(jobId: string): StoredTime | null;
   conditionReceiptOf(jobId: string): string | null;
   hasConditionReceipts(): boolean;
-  activePeriodicReminders(): Array<{ jobId: string; specYaml: string }>;
+  activePeriodicReminders(): { jobId: string; specYaml: string }[];
 }

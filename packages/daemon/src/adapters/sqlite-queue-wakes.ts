@@ -91,7 +91,7 @@ export class SqliteQueueWakes implements QueueWakes {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transition_wakes'").get()) return [];
     const rows = this.db.prepare(
       "SELECT wake_ref FROM queue_transition_wakes WHERE qitem_id = ? AND phase = 'armed' ORDER BY transition_id DESC",
-    ).all(qitemId) as Array<{ wake_ref: string }>;
+    ).all(qitemId) as { wake_ref: string }[];
     return rows.map((row) => row.wake_ref);
   }
 

@@ -187,7 +187,7 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
 }
 
 export async function gcWorktrees(opts: GcOptions): Promise<GcRunReport> {
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const repos: GcRepoReport[] = [];
   for (const r of opts.repos) {
     const rep = await gcRepo(r, opts, seen);

@@ -203,7 +203,7 @@ describe("PsProjectionService", () => {
 
   // L2 rig-level lifecycleState
   describe("lifecycleState (L2)", () => {
-    function seedSnapshotForRig(rigId: string, sessions: Array<{ nodeId: string; resumeToken: string | null }>): void {
+    function seedSnapshotForRig(rigId: string, sessions: { nodeId: string; resumeToken: string | null }[]): void {
       const data = {
         rig: { id: rigId, name: "rig-name", createdAt: "2026-04-28T00:00:00Z", updatedAt: "2026-04-28T00:00:00Z" },
         nodes: [],

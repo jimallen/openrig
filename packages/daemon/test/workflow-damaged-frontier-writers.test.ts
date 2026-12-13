@@ -120,7 +120,7 @@ function makeHarness(): Harness {
 // workspaces-pocg.9 U9c-1 (verify-screen O1): a frontier the read layer marks damaged (valid JSON of the wrong shape, or empty text) reads as [] with
 // `unreadable: ["current_frontier_json"]`. A writer of the frontier must refuse it by name and write nothing, never replace the evidence with a rebuilt list.
 
-const DAMAGED: Array<[string, string]> = [["a wrong shape", "{}"], ["empty text", ""]];
+const DAMAGED: [string, string][] = [["a wrong shape", "{}"], ["empty text", ""]];
 
 describe("the frontier writers refuse a frontier the read layer marked damaged, and write nothing", () => {
   let h: Harness;

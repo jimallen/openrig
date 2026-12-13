@@ -58,7 +58,7 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
     rmSync(dirB, { recursive: true, force: true });
   });
 
-  const SEQUENCE: Array<Record<string, unknown>> = [
+  const SEQUENCE: Record<string, unknown>[] = [
     { id: "vm-a", transport: "ssh", target: "vm-a.local", user: "admin" },
     { id: "vps-b", transport: "http", url: "http://vps-b:7433" },
     { id: "vps-c", transport: "http", url: "http://vps-c:7433", notes: "added 2026-07-07" },

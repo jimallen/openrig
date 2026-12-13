@@ -60,7 +60,7 @@ describe("applyProjectRig", () => {
     const out = parseYaml(r.rigSpecYaml) as {
       name: string;
       project_rig?: unknown;
-      pods: Array<{ members: Array<{ cwd: string; runtime: string }> }>;
+      pods: { members: { cwd: string; runtime: string }[] }[];
     };
     expect(out.name).toBe("my-project-v2");
     expect(out.project_rig).toBeUndefined();
@@ -173,7 +173,7 @@ describe("the daemon-owned workspace of a project rig seat (OF-124)", () => {
 
   it("owns <project>/.workspaces/<pod>-<member> for seat <pod>.<member> of the rig the project's name gives, and nothing near it", () => {
     expect(projectRigWorkspaceOwner("my-project", mintLogicalId("dev.impl"), seatDir())).toBe(project);
-    const nearMisses: Array<[string, string, string]> = [
+    const nearMisses: [string, string, string][] = [
       ["another rig name", "other", seatDir()],
       ["another seat's folder", "my-project", path.join(project, ".workspaces", "dev-other")],
       ["not under .workspaces", "my-project", path.join(project, "elsewhere", "dev-impl")],

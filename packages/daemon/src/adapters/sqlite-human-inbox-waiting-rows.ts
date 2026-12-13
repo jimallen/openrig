@@ -11,6 +11,6 @@ export function sqliteInboxWaitingRows(db: Database.Database): InboxWaitingRows 
     "SELECT qitem_id, CASE WHEN state = 'pending' THEN ts_created ELSE ts_updated END AS since FROM queue_items " +
     "WHERE (state = 'pending' AND destination_session = ?) OR (state = 'blocked' AND blocked_on = ?) ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC",
   );
-  return () => (stmt.all(LOCAL_HUMAN_INBOX_ADDRESS, LOCAL_HUMAN_INBOX_ADDRESS) as Array<{ qitem_id: QitemId; since: string }>)
+  return () => (stmt.all(LOCAL_HUMAN_INBOX_ADDRESS, LOCAL_HUMAN_INBOX_ADDRESS) as { qitem_id: QitemId; since: string }[])
     .map((r) => ({ qitemId: r.qitem_id, since: r.since }));
 }

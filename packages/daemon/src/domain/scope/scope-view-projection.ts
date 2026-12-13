@@ -37,7 +37,7 @@ export interface ProofContractItem {
   text: string;
   /** True iff ≥1 C1 drop cites this item — the ONLY meaning of a ✓ (honest render). */
   paired: boolean;
-  drops: Array<{ file: string; artifactType: string | null; verdict: string | null; media: string[] }>;
+  drops: { file: string; artifactType: string | null; verdict: string | null; media: string[] }[];
 }
 
 export interface ScopeLocks {

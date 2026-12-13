@@ -77,7 +77,7 @@ describe.runIf(findHc() !== null)("topology defaults DOOR (real daemon, real rig
 
     const ps = await runRig(["ps", "--json"], daemon.readEnv, RIG_BIN);
     expect(ps.code).toBe(0);
-    expect((JSON.parse(ps.stdout) as Array<{ name?: string }>).some((rig) => rig.name === "typo-rig")).toBe(false);
+    expect((JSON.parse(ps.stdout) as { name?: string }[]).some((rig) => rig.name === "typo-rig")).toBe(false);
     expect(fs.existsSync(join(scaffold.openrigHome, "topology", "rigs", "typo-rig"))).toBe(false);
   }, 120_000);
 
@@ -121,7 +121,7 @@ describe.runIf(findHc() !== null)("topology defaults DOOR (real daemon, real rig
 
     const trace = await runRig(["context", "trace", "--rig", "door-rig", "--pod", "ops", "--seat", "ops-term", "--name", "CRAFT.md", "--json"], daemon.readEnv, RIG_BIN);
     expect(trace.code, `rig context trace failed: ${trace.stdout} ${trace.stderr}`).toBe(0);
-    expect((JSON.parse(trace.stdout) as { levels: Array<{ altitude: string; content: string }> }).levels.map((level) => [level.altitude, level.content])).toEqual([
+    expect((JSON.parse(trace.stdout) as { levels: { altitude: string; content: string }[] }).levels.map((level) => [level.altitude, level.content])).toEqual([
       ["instance", "instance default (door)"],
       ["rig", "rig default (door)"],
       ["pod", "pod ops default (door)"],

@@ -17,7 +17,7 @@ const libraries = { plugins: { command: pluginCommand, route: "/api/plugins", ve
   "agent-images": { command: agentImageCommand, route: "/api/agent-images/library", verb: "list" },
   "context-packs": { command: contextCommand, route: "/api/context-packs/library", verb: "list" },
   specs: { command: specsCommand, route: "/api/specs/library", verb: "ls" } };
-it.each(Object.keys(libraries) as Array<keyof typeof libraries>)("%s inventory rejects unsuccessful native HTTP responses in both output modes", async (kind) => {
+it.each(Object.keys(libraries) as (keyof typeof libraries)[])("%s inventory rejects unsuccessful native HTTP responses in both output modes", async (kind) => {
   let status = 503;
   const library = libraries[kind];
   const route = library.route;

@@ -11,7 +11,7 @@ import { mkTemp } from "./temp-roots.js";
 
 export interface FakeClaudePlan {
   /** One `auth status` answer per call (the last repeats); `null` means exit 1 with no output; "hang" never answers. */
-  auth: Array<Record<string, unknown> | null | "hang">;
+  auth: (Record<string, unknown> | null | "hang")[];
   /** The exit code after each answer is printed (the last repeats). Default: Claude's contract, 1 for a
    *  `loggedIn: false` answer and 0 otherwise. */
   authExit?: number[];
@@ -65,11 +65,11 @@ export interface FakeClaude {
   setPlan(plan: FakeClaudePlan): void;
   authCalls(): number;
   /** The argv and environment each auth status start saw. */
-  authStarts(): Array<{ argv: string[]; env: Record<string, string | null> }>;
+  authStarts(): { argv: string[]; env: Record<string, string | null> }[];
   /** Any start other than `auth status` (there must be none). */
   otherStarts(): string[][];
   /** The processes stubborn starts left: pids and their process group. */
-  procs(): Array<{ pids: number[]; pgid: number }>;
+  procs(): { pids: number[]; pgid: number }[];
 }
 
 export function makeFakeClaude(): FakeClaude {

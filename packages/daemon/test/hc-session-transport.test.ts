@@ -38,7 +38,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
-type TmuxCalls = { sendText: Mock<TmuxAdapter["sendText"]>; sendKeys: Mock<TmuxAdapter["sendKeys"]>; capture: Mock<TmuxAdapter["capturePaneContent"]> };
+interface TmuxCalls { sendText: Mock<TmuxAdapter["sendText"]>; sendKeys: Mock<TmuxAdapter["sendKeys"]>; capture: Mock<TmuxAdapter["capturePaneContent"]> }
 
 function mockTmux(over: { capture?: (n: string, lines?: number) => Promise<string | null> } = {}): { tmux: TmuxAdapter; calls: TmuxCalls } {
   const calls: TmuxCalls = {

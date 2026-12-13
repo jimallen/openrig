@@ -39,7 +39,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
   });
 }
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
 
 function fixture(extra: Partial<AppDeps>) {

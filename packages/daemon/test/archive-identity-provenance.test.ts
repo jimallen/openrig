@@ -45,7 +45,7 @@ describe("archived audit identity — real migration, writer and history readers
       actor_session, archived_at) VALUES (1, 'legacy', ?, 'done', 'owner@rig-a', ?)`).run(OLD, OLD);
     const before = db.prepare("SELECT * FROM queue_transitions_archive").get() as object;
     migrate(db, ALL_MIGRATIONS);
-    const column = (db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as Array<{name: string; notnull: number}>)
+    const column = (db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as {name: string; notnull: number}[])
       .find((c) => c.name === "identity_provenance");
     expect(column).toMatchObject({ notnull: 0 });
     expect(db.prepare("SELECT * FROM queue_transitions_archive").get()).toEqual({ ...before, identity_provenance: null });

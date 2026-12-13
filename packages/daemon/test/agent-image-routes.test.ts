@@ -41,7 +41,7 @@ describe("agent-images routes (PL-016)", () => {
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
   function buildApp() {
-    const app = new Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService; snapshotCapturer: SnapshotCapturer } }>();
+    const app: Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService; snapshotCapturer: SnapshotCapturer } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("agentImageLibrary", lib);
       c.set("snapshotCapturer", stubOf<SnapshotCapturer>({ capture: capturer.capture }));
@@ -67,7 +67,7 @@ files: []
     const app = buildApp();
     const res = await app.request("/api/agent-images/library");
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ name: string; sourceResumeToken: string }>;
+    const body = await res.json() as { name: string; sourceResumeToken: string }[];
     expect(body[0]!.name).toBe("smoke");
     expect(body[0]!.sourceResumeToken).toBe("(redacted)");
     expect(JSON.stringify(body)).not.toContain("REAL-TOKEN-MUST-NOT-LEAK");
@@ -279,8 +279,8 @@ session_source:
     expect(res.status).toBe(200);
     const body = await res.json() as {
       dryRun: boolean;
-      protected: Array<{ imageName: string }>;
-      evictable: Array<{ imageName: string }>;
+      protected: { imageName: string }[];
+      evictable: { imageName: string }[];
     };
     expect(body.dryRun).toBe(true);
     expect(body.protected.map((p) => p.imageName).sort()).toEqual(["protected-by-agent"]);
@@ -328,7 +328,7 @@ pods:
       body: JSON.stringify({ dryRun: false }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json() as { deleted: string[]; protected: Array<{ imageName: string }> };
+    const body = await res.json() as { deleted: string[]; protected: { imageName: string }[] };
     expect(body.deleted).toEqual(["agent-image:delete-me:1"]);
     expect(body.protected.map((p) => p.imageName)).toEqual(["keep-me"]);
     expect(existsSync(join(libRoot, "delete-me", "manifest.yaml"))).toBe(false);

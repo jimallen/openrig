@@ -107,7 +107,7 @@ export const CODEX_PROFILE_FOREIGN_IDENTITY_VARS: readonly string[] = [
  *  strings; unparseable TOML falls back to a word match (fail closed). Names only, never values. */
 export function codexProfileIdentityVars(text: string): string[] {
   const names = CODEX_PROFILE_FOREIGN_IDENTITY_VARS;
-  const found = new Set<string>();
+  const found: Set<string> = new Set();
   try {
     const walk = (node: unknown): void => {
       if (typeof node === "string") {
@@ -214,7 +214,7 @@ function codexEventLabel(event: string): string {
 
 /** `<event_label>:<group>:<handler>` -> the hash Codex computes for that authored hook now. */
 function currentHookHashes(content: string): Map<string, string> {
-  const out = new Map<string, string>();
+  const out: Map<string, string> = new Map();
   let hooks: unknown;
   try {
     hooks = (parseToml(content) as Record<string, unknown>)["hooks"];
@@ -250,7 +250,7 @@ export interface HookStateRecord { trusted_hash?: string; enabled?: boolean }
  * file yields no records: nothing can be verified, so nothing is copied.
  */
 function hookStateRecords(content: string): Map<string, HookStateRecord> {
-  const out = new Map<string, HookStateRecord>();
+  const out: Map<string, HookStateRecord> = new Map();
   let state: unknown;
   try {
     const hooks = (parseToml(content) as Record<string, unknown>)["hooks"];
@@ -345,7 +345,7 @@ export function mirrorCodexHookTrust(content: string, sharedKeySource: string, s
 
 // One writer per config file in this process; the write itself is temp + rename so a Codex
 // starting in another seat never reads a truncated file.
-const configWrites = new Map<string, Promise<unknown>>();
+const configWrites: Map<string, Promise<unknown>> = new Map();
 
 async function syncSeatHookTrust(seatFs: CodexSeatHomeFs, home: string, log: (message: string) => void, policy: CodexConfigWritePolicy): Promise<boolean> {
   const seatConfig = path.join(home, "config.toml");

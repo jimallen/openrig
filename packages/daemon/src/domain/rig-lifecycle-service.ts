@@ -18,11 +18,11 @@ import type { NodeId } from "./node-id.js";
 import { composeSeatName, type SessionName } from "./session-name.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 
-type FallbackValidationFailure = {
+interface FallbackValidationFailure {
   ok: false;
   code: "fallback_not_running" | "fallback_in_target";
   error: string;
-};
+}
 
 export type UnclaimSessionResult =
   | {
@@ -75,19 +75,19 @@ export type ReleaseRigResult =
       status: "ok" | "partial";
       rigId: RigId;
       deleted: boolean;
-      released: Array<{
+      released: {
         nodeId: NodeId;
         logicalId: LogicalId;
         sessionId: string;
         sessionName: SessionName;
-      }>;
-      failed: Array<{
+      }[];
+      failed: {
         nodeId: NodeId;
         logicalId: LogicalId;
         sessionId: string | null;
         sessionName: SessionName | null;
         error: string;
-      }>;
+      }[];
       /** OF-211: with `delete`, the seat messages still open for the rig's seats when its record was deleted. Unlike a removed seat (`rig remove`,
        *  `rig shrink`), a deleted rig has no seat left for a successor to take: the pump returns each to its sender ("no seat ... exists"). Empty when
        *  the rig was kept. */
@@ -118,14 +118,14 @@ export type ShrinkPodResult =
       pendingMessageIds: string[];
       /** OF-211: messages the typing guard holds for the removed members; they wait too. */
       heldMessageIds: string[];
-      nodes: Array<{
+      nodes: {
         nodeId: NodeId;
         logicalId: LogicalId;
         status: "removed" | "failed";
         sessionsKilled: number;
         warnings?: string[];
         error?: string;
-      }>;
+      }[];
     }
   | {
       ok: false;
@@ -288,19 +288,19 @@ export class RigLifecycleService {
       };
     }
 
-    const released: Array<{
+    const released: {
       nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string;
       sessionName: SessionName;
-    }> = [];
-    const failed: Array<{
+    }[] = [];
+    const failed: {
       nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string | null;
       sessionName: SessionName | null;
       error: string;
-    }> = [];
+    }[] = [];
 
     for (const row of rows) {
       if (!row.sessionId || row.sessionOrigin !== "claimed") continue;
@@ -550,7 +550,7 @@ export class RigLifecycleService {
     const removedLogicalIds: LogicalId[] = [];
     const pendingMessageIds: string[] = [];
     const heldMessageIds: string[] = [];
-    const nodeOutcomes: Array<{
+    const nodeOutcomes: {
       nodeId: NodeId;
       logicalId: LogicalId;
       status: "removed" | "failed";
@@ -558,7 +558,7 @@ export class RigLifecycleService {
       sessionKeptFor?: string;
       warnings?: string[];
       error?: string;
-    }> = [];
+    }[] = [];
     for (const node of nodes) {
       const removed = await this.removeNode(rigId, node.id);
       if (!removed.ok) {

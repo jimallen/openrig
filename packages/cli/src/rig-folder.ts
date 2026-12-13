@@ -36,7 +36,7 @@ export function realFolder(p: string): string {
 }
 
 /** The project folder of a rig (its real path) from its seats' recorded folders, or null when it is not known (see above). */
-export function rigProjectFolder(name: string, seatFolders: ReadonlyArray<string | null>): string | null {
+export function rigProjectFolder(name: string, seatFolders: readonly (string | null)[]): string | null {
   if (seatFolders.length === 0) return null;
   let root: string | null = null;
   for (const seat of seatFolders) {

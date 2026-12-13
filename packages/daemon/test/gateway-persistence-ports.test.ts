@@ -23,7 +23,7 @@ describe("gateway durable persistence ports", () => {
   });
 
   it("uses the supplied human files for fragment and projection and reports failed writes", () => {
-    const contents = new Map<string, string>();
+    const contents: Map<string, string> = new Map();
     const files: HumanRegistryFiles = {
       exists: (p) => contents.has(p) || p === "/private/gateway/humans",
       list: (p) => [...contents.keys()].filter((name) => name.startsWith(`${p}/`)).map((name) => name.slice(p.length + 1)),

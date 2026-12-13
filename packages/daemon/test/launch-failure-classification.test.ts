@@ -40,7 +40,7 @@ const YL92_CLAUDE_FIXTURE = readFileSync(new URL("./fixtures/claude-2.1.337-read
 const FAKE_TOKEN = ["gh", "p_AbCdEfGhIjKlMnOpQrStUvWxYz012345"].join("");
 
 function makeMemFs(initial: Record<string, string> = {}): { files: Map<string, string>; fsOps: AgyAdapterFsOps } {
-  const files = new Map<string, string>(Object.entries(initial));
+  const files: Map<string, string> = new Map(Object.entries(initial));
   const fsOps: AgyAdapterFsOps = {
     readFile: (name) => {
       const value = files.get(name);

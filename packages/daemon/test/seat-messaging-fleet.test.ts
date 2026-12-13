@@ -134,7 +134,7 @@ describe("the fleet, as the pump reads it", () => {
         expect(head).not.toBeNull();
         expect(retired.settle(head!, null, { kind: "removed", reason: "the target node was replaced" })).toBe("settled");
       }
-      const rows = db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@ok") as Array<{ body: string }>;
+      const rows = db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@ok") as { body: string }[];
       expect(rows).toHaveLength(1);
       expect(rows[0]!.body).toContain("body m1");
       expect(rows[0]!.body).toContain("body m2");
@@ -148,7 +148,7 @@ describe("the fleet, as the pump reads it", () => {
       const second = await back.returnToSender(message, "rig gone is archived");
       expect(first).toEqual({ kind: "returned", qitemId: returnQitemId("m1") });
       expect(second).toEqual(first);
-      const rows = db.prepare("SELECT destination_session, body FROM queue_items").all() as Array<{ destination_session: string; body: string }>;
+      const rows = db.prepare("SELECT destination_session, body FROM queue_items").all() as { destination_session: string; body: string }[];
       expect(rows).toHaveLength(1);
       expect(rows[0]!.destination_session).toBe("lead@ok");
       expect(rows[0]!.body).toContain("the text itself");

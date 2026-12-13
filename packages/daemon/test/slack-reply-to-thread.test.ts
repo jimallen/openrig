@@ -48,7 +48,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   let db: ReturnType<typeof createDb>;
   let bus: EventBus;
   let repo: ComposedQueueRepository;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "reply-to-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -125,7 +125,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   });
 
   describe("delivery through the real wire", () => {
-    let posts: Array<Record<string, unknown>>;
+    let posts: Record<string, unknown>[];
     let wire: ReturnType<typeof buildSlackGatewayWire>;
     let inboundSocket: WsLike;
     beforeEach(() => {

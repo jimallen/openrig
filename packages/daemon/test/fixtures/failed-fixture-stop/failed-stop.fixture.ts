@@ -20,7 +20,7 @@ if (!path.isAbsolute(base) || !path.isAbsolute(report) || (mode !== "fail" && mo
 const source = hasProcFs() ? "proc" : "ps";
 const TERM_PROOF = "process.on('SIGTERM',()=>{});process.on('SIGHUP',()=>{});setInterval(()=>{},1000)";
 const dirs: string[] = [];
-const guards = new Map<string, FixtureDirGuard>();
+const guards: Map<string, FixtureDirGuard> = new Map();
 
 afterEach(() => {
   try {

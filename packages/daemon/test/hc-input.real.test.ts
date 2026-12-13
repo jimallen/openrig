@@ -224,7 +224,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
   });
 
   describe("sendKeys", () => {
-    const table: Array<[string, string]> = [
+    const table: [string, string][] = [
       ["Enter", "0d"], ["Escape", "1b"], ["Tab", "09"], ["BTab", "1b5b5a"], ["BSpace", "7f"], ["Space", "20"],
       ["Up", "1b5b41"], ["Down", "1b5b42"], ["Right", "1b5b43"], ["Left", "1b5b44"], ["Home", "1b5b48"], ["End", "1b5b46"],
       ["PgUp", "1b5b357e"], ["PgDn", "1b5b367e"], ["DC", "1b5b337e"], ["IC", "1b5b327e"],

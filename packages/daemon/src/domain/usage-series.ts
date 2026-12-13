@@ -101,7 +101,7 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
     let resets = 0;
     // A seat name can be reused by a later rig. Cumulative counters only
     // describe movement within one node; crossing node baselines invents burn.
-    const previousByNode = new Map<string | null, number>();
+    const previousByNode: Map<string | null, number> = new Map();
     let pairs = 0;
     for (const row of ctx) {
       const cur = row.totalInputTokens + row.totalOutputTokens;
@@ -198,7 +198,7 @@ export type SeatCost =
   | { seatSession: string; runtime: null; status: "unknown"; reason: string };
 
 /** OPR.0.7.0.2 (Pi atom): a Pi seat's model-priced estimate from its persisted entries. */
-export type PiSeatCost = {
+export interface PiSeatCost {
   seatSession: string;
   runtime: "pi";
   status: "reported" | "absent";
@@ -226,9 +226,9 @@ export type PiSeatCost = {
   /** OPR.0.7.0.2 K4: OpenRouter's actual charge for this session's own requests, BESIDE the estimate (never added
    *  to it). Present once the store can hold charges. */
   providerCharge?: PiProviderChargeView;
-};
+}
 
-export type PiProviderChargeView = {
+export interface PiProviderChargeView {
   kind: "provider charge";
   source: "OpenRouter GET /api/v1/generation (data.total_cost, USD)";
   /** What the lookup covers and the case it can't observe. */
@@ -251,7 +251,7 @@ export type PiProviderChargeView = {
   /** Who was charged, as far as the lookups establish it: the generating credential's name (never a value) and
    *  the workspace(s) OpenRouter attributed the generations to. */
   accountContext: { credentialSources: string[]; workspaceIds: string[]; byokRequests: number };
-};
+}
 
 export const PI_COST_COVERAGE_WITH_CHARGE = "this Pi session's own persisted entries of every usage-bearing kind Pi records (assistant, usage, tool result, compaction, branch summary), each counted once; a model-priced estimate from catalog rates, not a provider charge (OpenRouter's actual charge, where established, is in providerCharge beside it, never added)";
 
@@ -268,7 +268,7 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
   const note = "Costs are what each harness reports: a client-side estimate is not an invoice, and no subscription window is shown in dollars.";
   const withCost = samples.recordsCostEstimates();
   const rows = samples.contextCostSamples(q.seatSession);
-  const bySeat = new Map<string, ContextCostSample[]>();
+  const bySeat: Map<string, ContextCostSample[]> = new Map();
   for (const row of rows) bySeat.set(row.seatSession, [...(bySeat.get(row.seatSession) ?? []), row]);
   const now = Date.parse(q.nowIso);
   const staleAfter = q.staleAfterMs ?? COST_STALE_AFTER_MS;
@@ -347,7 +347,7 @@ function providerChargeView(pi: PiUsage, seat: string, piSession: string): PiPro
     : !looked ? "none"
     : pending > 0 ? "pending" : "unavailable";
   const priced = charged.filter((row) => row.costTotal !== null);
-  const distinct = (values: Array<string | null>) => [...new Set(values.filter((v): v is string => !!v))].sort();
+  const distinct = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => !!v))].sort();
   return {
     kind: "provider charge",
     source: "OpenRouter GET /api/v1/generation (data.total_cost, USD)",

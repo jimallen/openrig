@@ -154,13 +154,13 @@ const origin = (args: string[]) => capture(() => rig(args, {
   hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-a", transport: "ssh", target: "vm-a.local" }] } }),
   crossHostRun: fakeSsh,
 }));
-type WhoamiJson = {
+interface WhoamiJson {
   identity: { nodeId: string; sessionName?: string };
   peers: unknown[];
   peersOmitted?: number;
   peersNote: string;
   error?: string;
-};
+}
 const parseWhoami = (s: string): WhoamiJson => JSON.parse(s) as WhoamiJson;
 const hintOf = (stdout: string): string => /all: (rig whoami [^;]*);/.exec(parseWhoami(stdout).peersNote)![1]!;
 
@@ -243,7 +243,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
   });
 
   it("older, unbounded or malformed remote output is passed through, never rejected or turned into a success", async () => {
-    const cases: Array<[string, (s: string) => string]> = [
+    const cases: [string, (s: string) => string][] = [
       ["not JSON", () => "rig: unknown option --all-peers\n"],
       ["an older remote (no peersOmitted)", (s) => { const o = parseWhoami(s); delete o.peersOmitted; return JSON.stringify(o); }],
       ["a note in another form", (s) => { const o = parseWhoami(s); o.peersNote = "peers trimmed; ask the operator"; return JSON.stringify(o); }],

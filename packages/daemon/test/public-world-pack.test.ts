@@ -112,8 +112,8 @@ function manifestAt(packDir = publicWorldDir()) {
 function authoredManifestClaims(packDir: string, prefix: "public" | "example") {
   const manifest = parseYaml(readFileSync(join(packDir, "manifest.yaml"), "utf8")) as {
     purpose: string;
-    files: Array<{ path: string; summary: string }>;
-    atoms: Array<{ id: string; probe: { prompt: string; expect: string } }>;
+    files: { path: string; summary: string }[];
+    atoms: { id: string; probe: { prompt: string; expect: string } }[];
   };
   return [
     { id: `${prefix}-manifest-purpose`, value: manifest.purpose },
@@ -329,7 +329,7 @@ describe("public world pack", () => {
   it("keeps the complete judgment-owned authored claim census checked or explicitly flagged", () => {
     const packDir = publicWorldDir();
     const claims = parseYaml(readFileSync(join(packDir, "claims.yaml"), "utf8")) as {
-      claims: Array<{ id: string; statement: string; kind: string; check?: string; flagged?: string }>;
+      claims: { id: string; statement: string; kind: string; check?: string; flagged?: string }[];
     };
     const byId = new Map(claims.claims.map((claim) => [claim.id, claim]));
     const prose = ["start-here.md", "build-your-world.md", "boundaries.md"]
@@ -708,7 +708,7 @@ describe("public world pack", () => {
     expect(existsSync(join(contextRoot, "stranger-example", "manifest.yaml"))).toBe(true);
     const list = runRig(rigPath, ["context", "list", "--json"], env);
     expect(list.status, list.stderr).toBe(0);
-    expect((JSON.parse(list.stdout) as Array<{ relativePath: string }>).some((entry) => entry.relativePath === "stranger-example")).toBe(true);
+    expect((JSON.parse(list.stdout) as { relativePath: string }[]).some((entry) => entry.relativePath === "stranger-example")).toBe(true);
     const cleanup = runRig(rigPath, ["context", "rm", "stranger-example", "--json"], env);
     expect(cleanup.status, cleanup.stderr).toBe(0);
     expect(existsSync(join(contextRoot, "stranger-example"))).toBe(false);

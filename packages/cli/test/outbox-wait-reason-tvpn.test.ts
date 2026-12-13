@@ -124,7 +124,7 @@ describe("workspaces-tvpn: CLI displays waitReason in queued listing and outbox-
     cmd.exitOverride();
 
     await cmd.parseAsync(["node", "queue", "outbox-list", "verify-ops@openrig", "--json"]);
-    const jsonOut = JSON.parse(stdout.join("\n")) as Array<Record<string, unknown>>;
+    const jsonOut = JSON.parse(stdout.join("\n")) as Record<string, unknown>[];
     expect(jsonOut[0]?.["waitReason"]).toEqual({
       kind: "behind_head",
       headId: "seat-msg-head-0044",

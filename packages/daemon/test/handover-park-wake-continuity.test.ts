@@ -169,7 +169,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   // review-r2 (PR #242): a rerouted row's park timer must not keep waking the OLD owner. The scheduler evaluates
   // active jobs; this evaluates every active job, due or not, through the real engine and pre-delivery check.
   async function fireAllActive() {
-    const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),

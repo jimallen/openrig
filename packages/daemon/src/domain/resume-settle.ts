@@ -109,7 +109,7 @@ export async function settleResume(runtime: NativeRuntime, input: {
   }
 }
 
-type HeldOk = { ok: true; warnings?: string[] };
+interface HeldOk { ok: true; warnings?: string[] }
 type Retracted =
   | { ok: false; code: "retry_fresh"; message: string }
   | { ok: false; code: "attention_required"; message: string; evidence?: string };

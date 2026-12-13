@@ -36,8 +36,8 @@ export interface ContextPackPreview {
   bundleText: string;
   bundleBytes: number;
   estimatedTokens: number;
-  files: Array<{ path: string; role: string; bytes: number; estimatedTokens: number }>;
-  missingFiles: Array<{ path: string; role: string }>;
+  files: { path: string; role: string; bytes: number; estimatedTokens: number }[];
+  missingFiles: { path: string; role: string }[];
 }
 
 async function fetchContextPacks(): Promise<ContextPackEntry[]> {

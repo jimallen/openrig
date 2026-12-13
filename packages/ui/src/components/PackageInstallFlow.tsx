@@ -23,8 +23,8 @@ interface ManifestInfo {
   summary: string;
   runtimes: string[];
   exportCounts: { skills: number; guidance: number; agents: number; hooks: number; mcp: number };
-  roles: Array<{ name: string; description?: string }>;
-  requirements: { cliTools: Array<{ name: string }>; systemPackages: Array<{ name: string }> };
+  roles: { name: string; description?: string }[];
+  requirements: { cliTools: { name: string }[]; systemPackages: { name: string }[] };
 }
 
 interface PlanEntry {

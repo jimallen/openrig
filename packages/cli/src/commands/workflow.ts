@@ -531,11 +531,11 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<{ specs: Array<{
+        const res = await client.get<{ specs: {
           name: string; version: string; purpose: string | null;
           targetRig: string | null; coordinationTerminalTurnRule: string;
           sourcePath: string; cachedAt: string; isBuiltIn: boolean; unreadable?: string[];
-        }> }>("/api/workflow/specs");
+        }[] }>("/api/workflow/specs");
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         if (opts.json) {
           printResult(true, res.data, res.status);
@@ -675,7 +675,7 @@ Examples:
         const res = await client.post<{
           instance?: { status?: string; currentFrontier?: string[]; currentStepId?: string | null };
           trail?: unknown[];
-          frontier?: Array<{
+          frontier?: {
             packetId: string;
             stepId: string | null;
             ownerSession: string | null;
@@ -687,13 +687,13 @@ Examples:
               verdicts: string[];
               evidence_ref: string;
             } | null;
-          }>;
-          failures?: Array<{
+          }[];
+          failures?: {
             occurrenceId: string;
             stepId: string;
             status: "unresolved" | "resolved";
             targetedAction: "resume" | "none";
-          }>;
+          }[];
           unknowns?: string[];
         }>(`/api/workflow/${encodeURIComponent(instanceId)}/continue`, {}, { timeoutMs: transportWakingWriteBudgetMs() });
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;

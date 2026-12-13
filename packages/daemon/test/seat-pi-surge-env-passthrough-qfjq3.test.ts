@@ -88,7 +88,7 @@ describe("workspaces-qfjq.3: Pi surge env_passthrough inheritance and runtime-sw
     });
   }
 
-  function readEvents(type: string): Array<Record<string, unknown>> {
+  function readEvents(type: string): Record<string, unknown>[] {
     const rows: unknown[] = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type);
     return rows.map((row) => {
       if (!isRecord(row) || typeof row["payload"] !== "string") throw new Error("Expected event payload string");

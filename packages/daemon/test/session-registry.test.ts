@@ -534,10 +534,10 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
     db.close();
   });
 
-  type Observer = {
+  interface Observer {
     ensure(nodeId: string, sessionName: string): void;
     assertCoverage(nodeId: string, sessionName: string): void;
-  };
+  }
 
   function withObserver(observer: Observer): SessionRegistry {
     return new SessionRegistry(new SqliteSessionRecords(db, () => observer));

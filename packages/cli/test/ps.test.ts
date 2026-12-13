@@ -283,7 +283,7 @@ describe("Ps CLI", () => {
     const { logs: jsonLogs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(jsonLogs.join("")) as Array<{ name: string }>;
+    const parsed = JSON.parse(jsonLogs.join("")) as { name: string }[];
     expect(parsed.map((e) => e.name).sort()).toEqual(["halted-rig", "live-rig"]);
 
     const { logs: humanLogs } = await captureLogs(async () => {
@@ -316,7 +316,7 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ rigId: string }>;
+    const parsed = JSON.parse(logs.join("")) as { rigId: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0]!.rigId).toBe("rig-1");
   });
@@ -471,7 +471,7 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--full"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ restoreOutcome: string; nodeKind: string; podNamespace: string; agentActivity: unknown }>;
+    const parsed = JSON.parse(logs.join("")) as { restoreOutcome: string; nodeKind: string; podNamespace: string; agentActivity: unknown }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0]!.restoreOutcome).toBe("resumed");
     expect(parsed[0]!.nodeKind).toBe("agent");
@@ -656,7 +656,7 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ lifecycleState: string }>;
+    const parsed = JSON.parse(logs.join("")) as { lifecycleState: string }[];
     expect(parsed[0]!.lifecycleState).toBe("recoverable");
   });
 
@@ -709,7 +709,7 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ lifecycleState: string }>;
+    const parsed = JSON.parse(logs.join("")) as { lifecycleState: string }[];
     expect(parsed[0]!.lifecycleState).toBe("recoverable");
   });
 
@@ -722,7 +722,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
       });
-      const parsed = JSON.parse(logs.join("")) as Array<{ name: string; rigName: string }>;
+      const parsed = JSON.parse(logs.join("")) as { name: string; rigName: string }[];
       expect(Array.isArray(parsed)).toBe(true);
       expect(parsed[0]!.name).toBe("alpha");
       expect(parsed[0]!.rigName).toBe("alpha");
@@ -765,7 +765,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--fields", "rigName,status,lifecycleState"]);
       });
-      const parsed = JSON.parse(logs.join("")) as { entries: Array<{ rigName: string; status: string; lifecycleState: string; nodeCount?: number }> };
+      const parsed = JSON.parse(logs.join("")) as { entries: { rigName: string; status: string; lifecycleState: string; nodeCount?: number }[] };
       // Envelope (because --fields specified)
       expect(parsed.entries[0]).toEqual({ rigName: "alpha", status: "partial", lifecycleState: "degraded" });
       expect(parsed.entries[0]!.nodeCount).toBeUndefined();
@@ -797,7 +797,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--filter", "status=running"]);
       });
-      const parsed = JSON.parse(logs.join("")) as { entries: Array<{ name: string }> };
+      const parsed = JSON.parse(logs.join("")) as { entries: { name: string }[] };
       // Envelope because --filter specified
       expect(parsed.entries).toHaveLength(1);
       expect(parsed.entries[0]!.name).toBe("a");
@@ -811,7 +811,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--filter", "lifecycleState=attention_required"]);
       });
-      const parsed = JSON.parse(logs.join("")) as { entries: Array<{ lifecycleState: string }> };
+      const parsed = JSON.parse(logs.join("")) as { entries: { lifecycleState: string }[] };
       expect(parsed.entries).toHaveLength(1);
       expect(parsed.entries[0]!.lifecycleState).toBe("attention_required");
     });

@@ -96,8 +96,8 @@ describe("wcwk: question waits end when the daemon stops", () => {
     await once(server, "listening");
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
-    let started!: () => void; const accepted = new Promise<void>((r) => { started = r; });
-    const heard = new Promise<string>((resolve, reject) => {
+    let started!: () => void; const accepted: Promise<void> = new Promise((r) => { started = r; });
+    const heard: Promise<string> = new Promise((resolve, reject) => {
       const request = httpRequest({ host: "127.0.0.1", port: address.port, method: "POST", path: "/api/activity/question-wait" }, (response) => {
         let body = ""; response.setEncoding("utf8"); response.on("data", (c: string) => { body += c; }); response.on("end", () => resolve(body));
       });

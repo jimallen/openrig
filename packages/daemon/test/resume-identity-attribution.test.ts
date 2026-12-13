@@ -28,7 +28,7 @@ const SEAT = "dev-worker@attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
 const SUCCESSOR_GEN = "22222222-2222-4222-8222-222222222222";
 
-type Row = { id: string; status: string; resume_token: string | null };
+interface Row { id: string; status: string; resume_token: string | null }
 
 /** A seat handed over once: the retiree's row (superseded, its own id) and the successor's running row (no id yet), with the
  *  retiree's generation minted first and the successor's current. `forked` marks the node a fork whose own id is pending. */

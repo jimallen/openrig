@@ -34,9 +34,9 @@ const LAYOUT = JSON.parse(
 ) as Layout;
 const INDEX = readFileSync(join(PLUGIN_ROOT, "skills/openrig-skills/SKILL.md"), "utf8");
 
-type Layout = {
+interface Layout {
   skills: Record<string, { edges: string[]; category: string | null }>;
-};
+}
 
 const registry = {
   ok: true as const,
@@ -87,7 +87,7 @@ function membershipFor(selector: string | null, layout: Layout): string[] {
 function coverage(markdown: string, layout: Layout): { dark: string[]; dead: string[]; duplicates: string[] } {
   const expected = membershipFor(membershipSelector(markdown), layout);
   const rows = namedRows(indexSection(markdown));
-  const seen = new Map<string, number>();
+  const seen: Map<string, number> = new Map();
   for (const row of rows) seen.set(row, (seen.get(row) ?? 0) + 1);
   return {
     dark: expected.filter((skill) => !seen.has(skill)),
@@ -218,7 +218,7 @@ describe("S22 OpenRig skill router coverage", () => {
       const secrets = join(home, "slack.env");
       writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
-      const posts: Array<Record<string, unknown>> = [];
+      const posts: Record<string, unknown>[] = [];
       const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
         home,
         queueRepo: repo,

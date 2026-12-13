@@ -144,7 +144,7 @@ export interface RelaunchCheckPort {
    *  must not hold the daemon's event loop (workspaces-ckoha). */
   leases(seat: string): Promise<SeatLeaseObservation[]>;
   /** The files directly in a folder, with their modification times (ISO). Throws when the folder cannot be read. */
-  folderFiles(dir: string): Array<{ name: string; modifiedAt: string }>;
+  folderFiles(dir: string): { name: string; modifiedAt: string }[];
 }
 
 /**
@@ -169,13 +169,13 @@ export interface SeatLeaseRegistry {
 export interface ProcessSummary { pid: number; name: string; command: string }
 
 export type LeaseCheck =
-  | { verdict: "clear"; stale: Array<{ holder: string; pid: number }> }
-  | { verdict: "held"; held: Array<{ holder: string; pid: number; reason?: string }>; stale: Array<{ holder: string; pid: number }>; overridden: boolean }
-  | { verdict: "unknown"; cause: string; stale?: Array<{ holder: string; pid: number }> };
+  | { verdict: "clear"; stale: { holder: string; pid: number }[] }
+  | { verdict: "held"; held: { holder: string; pid: number; reason?: string }[]; stale: { holder: string; pid: number }[]; overridden: boolean }
+  | { verdict: "unknown"; cause: string; stale?: { holder: string; pid: number }[] };
 
 export type ChildrenCheck =
-  | { verdict: "clear"; ignored: Array<ProcessSummary & { kind: string }> }
-  | { verdict: "held"; held: ProcessSummary[]; ignored: Array<ProcessSummary & { kind: string }>; overridden: boolean }
+  | { verdict: "clear"; ignored: (ProcessSummary & { kind: string })[] }
+  | { verdict: "held"; held: ProcessSummary[]; ignored: (ProcessSummary & { kind: string })[]; overridden: boolean }
   | { verdict: "unknown"; cause: string }
   /** workspaces-o9o.71: the seat has no live pane, so no agent is running anything to judge. Not a warning. */
   | { verdict: "not_applicable"; cause: string };
@@ -265,7 +265,7 @@ export function judgeChildren(processes: NativeProcessRow[] | null, panePid: num
   settings: RelaunchCheckSettings = DEFAULT_RELAUNCH_CHECK_SETTINGS): ChildrenCheck {
   if (panePid === null) return { verdict: "unknown", cause: "the seat's pane process could not be read" };
   if (!processes || !processes.some((row) => row.pid === panePid)) return { verdict: "unknown", cause: "the process table does not show the seat's pane process" };
-  const byParent = new Map<number, NativeProcessRow[]>();
+  const byParent: Map<number, NativeProcessRow[]> = new Map();
   for (const row of processes) {
     if (row.pid === row.ppid) continue;
     const siblings = byParent.get(row.ppid);
@@ -274,7 +274,7 @@ export function judgeChildren(processes: NativeProcessRow[] | null, panePid: num
   // The agent: breadth-first from the pane's process, the first that is not a shell.
   let agent: NativeProcessRow | null = null;
   const queue = processes.filter((row) => row.pid === panePid);
-  const seen = new Set<number>();
+  const seen: Set<number> = new Set();
   while (queue.length > 0 && !agent) {
     const next = queue.shift()!;
     if (seen.has(next.pid)) continue;
@@ -285,9 +285,9 @@ export function judgeChildren(processes: NativeProcessRow[] | null, panePid: num
   if (!agent) return { verdict: "clear", ignored: [] };
   const agentExecutable = RELAUNCH_CHECK_DEFAULTS.interpreters.test(executableOf(agent)) ? null : executableOf(agent);
   const held: ProcessSummary[] = [];
-  const ignored: Array<ProcessSummary & { kind: string }> = [];
+  const ignored: (ProcessSummary & { kind: string })[] = [];
   const below = [...(byParent.get(agent.pid) ?? [])];
-  const visited = new Set<number>([agent.pid]);
+  const visited: Set<number> = new Set([agent.pid]);
   while (below.length > 0) {
     const row = below.shift()!;
     if (visited.has(row.pid)) continue;

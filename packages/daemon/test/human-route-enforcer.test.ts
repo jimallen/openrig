@@ -296,7 +296,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   it("queue.updated event carries the park-time summary (FR-1 x FR-6, the P2 refresh contract)", async () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     const repo2 = composeQueueRepository(db, bus);
-    const captured: Array<Parameters<Parameters<EventBus["subscribe"]>[0]>[0]> = [];
+    const captured: Parameters<Parameters<EventBus["subscribe"]>[0]>[0][] = [];
     bus.subscribe((e) => captured.push(e));
     const item = await repo2.create({ sourceSession: "a@rig", destinationSession: "d@rig", body: "b", nudge: false });
     repo2.update({

@@ -324,7 +324,7 @@ function findPromptDraftBeforeFooter(paneContent: string): string | null {
   return truncateEvidence(priorTrimmed);
 }
 
-type StyledCell = { ch: string; faint: boolean };
+interface StyledCell { ch: string; faint: boolean }
 
 /** A capture taken with escape sequences, as lines of cells that know whether they're faint (SGR 2).
  *  Color parameters (38/48/58 with 5;n or 2;r;g;b) are skipped, so a color value of 2 isn't faint.
@@ -975,7 +975,7 @@ export type TargetSpec =
   | { global: true };
 
 export type ResolveResult =
-  | { ok: true; sessions: Array<{ sessionName: string; rigName: string; nodeLogicalId: LogicalId }> }
+  | { ok: true; sessions: { sessionName: string; rigName: string; nodeLogicalId: LogicalId }[] }
   | { ok: false; code: "not_found" | "ambiguous" | "unavailable"; error: string };
 
 /** The existing submit-only identity check, also used to inspect startup's own paste.
@@ -1583,7 +1583,7 @@ export class SessionTransport {
       return { ok: false, code: "not_found", error: "No rigs found. Check status with: rig ps" };
     }
     const sessions: ResolvedTarget[] = [];
-    const seenRigIds = new Set<string>();
+    const seenRigIds: Set<string> = new Set();
     for (const rig of allRigs) {
       if (seenRigIds.has(rig.id)) continue;
       seenRigIds.add(rig.id);
@@ -1660,7 +1660,7 @@ export class SessionTransport {
   // resolution one — a guard refusal is one ok:false in the fan-out results, never an abort.)
   private resolveByList(sessionNames: string[]): ResolveResult {
     const sessions: ResolvedTarget[] = [];
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     for (const name of sessionNames) {
       if (seen.has(name)) continue;
       seen.add(name);
@@ -1676,7 +1676,7 @@ export class SessionTransport {
 
   /** OF-156: the rigs `--rig <ref>` names: the rig with that id (an id wins, as everywhere a rig ref is read), else the
    *  rigs with that name, as before (names keep working, unchanged). */
-  private rigsForRef(ref: string): Array<{ id: RigId; name: string }> {
+  private rigsForRef(ref: string): { id: RigId; name: string }[] {
     const byId = this.rigRepo.findRigByIdText(ref);
     return byId ? [byId.rig] : this.rigRepo.findRigsByName(ref);
   }
@@ -1730,7 +1730,7 @@ export class SessionTransport {
 
     // Collect running sessions across all matching rigs, deduplicated by rig ID
     const sessions: ResolvedTarget[] = [];
-    const seenRigIds = new Set<string>();
+    const seenRigIds: Set<string> = new Set();
     for (const rig of rigs) {
       if (seenRigIds.has(rig.id)) continue;
       seenRigIds.add(rig.id);
@@ -1756,7 +1756,7 @@ export class SessionTransport {
 
   private collectTransportTargetsForRig(rigId: RigId, rigName: string): ResolvedTarget[] {
     const rigSessions = this.sessionRecords.sessionsOfRig(rigId);
-    const latestByNode = new Map<string, typeof rigSessions[0]>();
+    const latestByNode: Map<string, typeof rigSessions[0]> = new Map();
     for (const session of rigSessions) {
       const existing = latestByNode.get(session.nodeId);
       if (!existing || session.id > existing.id) {
@@ -3684,7 +3684,7 @@ export class SessionTransport {
         : text;
     };
     const results: SendResult[] = new Array<SendResult>(resolved.sessions.length);
-    const groups = new Map<string, number[]>();
+    const groups: Map<string, number[]> = new Map();
     resolved.sessions.forEach((s, index) => { const at = groups.get(s.sessionName); if (at) at.push(index); else groups.set(s.sessionName, [index]); });
     const queue = [...groups.values()];
     let failure: { error: unknown } | null = null;

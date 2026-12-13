@@ -66,7 +66,7 @@ export interface RunnerHeldEscalationsDeps {
 export class RunnerHeldEscalations {
   private readonly deps: RunnerHeldEscalationsDeps;
   /** Highest escalation stage (1 or 2) already sent by this process per `(headId, destination)` while `headId` stays open. */
-  private escalatedStage = new Map<string, RunnerHeldEscalationStage>();
+  private escalatedStage: Map<string, RunnerHeldEscalationStage> = new Map();
 
   constructor(deps: RunnerHeldEscalationsDeps) {
     this.deps = deps;
@@ -79,7 +79,7 @@ export class RunnerHeldEscalations {
     const firstBound = this.deps.firstBoundMs ?? RUNNER_HELD_FIRST_ESCALATION_MS;
     const secondBound = Math.max(firstBound + 1, this.deps.secondBoundMs ?? RUNNER_HELD_SECOND_ESCALATION_MS);
     const secondBoundMinutes = Math.round(secondBound / 60_000);
-    const openHeads = new Set<string>();
+    const openHeads: Set<string> = new Set();
 
     try {
       for (const seat of store.openBySeat()) {

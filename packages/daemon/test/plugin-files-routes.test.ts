@@ -26,7 +26,7 @@ interface TestEnv {
   specLibraryDir: string;
 }
 
-type Vars = { Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 function setup(): TestEnv {
   const root = mkdtempSync(join(tmpdir(), "plugin-files-routes-"));
@@ -54,7 +54,7 @@ function writeClaudeManifest(pluginDir: string, manifest: Record<string, unknown
 }
 
 function createApp(service: PluginDiscoveryService): Hono<Vars> {
-  const app = new Hono<Vars>();
+  const app: Hono<Vars> = new Hono();
   app.use("*", async (c, next) => {
     c.set("pluginDiscoveryService", service);
     c.set("fileIo", createNodeFileIo());
@@ -96,7 +96,7 @@ describe("PluginEntry.skillCount enrichment (slice 28)", () => {
   it("populates skillCount = 0 when plugin has no skills/ folder", async () => {
     makePluginWithFolders(env.openrigPluginsDir, "skinny");
     const res = await createApp(env.service).request("/api/plugins");
-    const body = (await res.json()) as Array<{ id: string; skillCount: number }>;
+    const body = (await res.json()) as { id: string; skillCount: number }[];
     const skinny = body.find((p) => p.id === "skinny");
     expect(skinny).toBeDefined();
     expect(skinny!.skillCount).toBe(0);
@@ -107,7 +107,7 @@ describe("PluginEntry.skillCount enrichment (slice 28)", () => {
       skills: ["openrig-user", "openrig-architect", "queue-handoff"],
     });
     const res = await createApp(env.service).request("/api/plugins");
-    const body = (await res.json()) as Array<{ id: string; skillCount: number }>;
+    const body = (await res.json()) as { id: string; skillCount: number }[];
     const core = body.find((p) => p.id === "openrig-core");
     expect(core).toBeDefined();
     expect(core!.skillCount).toBe(3);
@@ -125,7 +125,7 @@ describe("PluginEntry.skillCount enrichment (slice 28)", () => {
     // Drop a stray file inside skills/ — must NOT count.
     writeFileSync(join(pluginDir, "skills", "README.md"), "stray file");
     const res = await createApp(env.service).request("/api/plugins");
-    const body = (await res.json()) as Array<{ id: string; skillCount: number }>;
+    const body = (await res.json()) as { id: string; skillCount: number }[];
     const core = body.find((p) => p.id === "core-with-stray");
     expect(core!.skillCount).toBe(2);
   });
@@ -144,7 +144,7 @@ describe("GET /api/plugins/:id/files/list (slice 28)", () => {
     });
     const res = await createApp(env.service).request("/api/plugins/openrig-core/files/list?path=");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { pluginId: string; path: string; entries: Array<{ name: string; type: string }> };
+    const body = (await res.json()) as { pluginId: string; path: string; entries: { name: string; type: string }[] };
     expect(body.pluginId).toBe("openrig-core");
     expect(body.path).toBe("");
     const names = body.entries.map((e) => e.name);
@@ -164,7 +164,7 @@ describe("GET /api/plugins/:id/files/list (slice 28)", () => {
     makePluginWithFolders(env.openrigPluginsDir, "openrig-core", { skills: ["alpha", "beta"] });
     const res = await createApp(env.service).request("/api/plugins/openrig-core/files/list?path=skills");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { entries: Array<{ name: string; type: string }> };
+    const body = (await res.json()) as { entries: { name: string; type: string }[] };
     const names = body.entries.map((e) => e.name);
     expect(names).toContain("alpha");
     expect(names).toContain("beta");

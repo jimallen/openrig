@@ -45,7 +45,7 @@ x`);
 }
 
 function appWith(root: string): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", { isReady: () => true, slicesRoot: root });
     await next();
@@ -58,10 +58,10 @@ describe("scopes routes", () => {
   it("overview + detail + narrative serve store-direct", async () => {
     const root = scaffold();
     const app = appWith(root);
-    const overview = await (await app.request("/api/scopes")).json() as { missions: Array<{ mission: string; slices: Array<{ proof: { paired: number; total: number } }> }> };
+    const overview = await (await app.request("/api/scopes")).json() as { missions: { mission: string; slices: { proof: { paired: number; total: number } }[] }[] };
     expect(overview.missions[0]!.mission).toBe("release-x");
     expect(overview.missions[0]!.slices[0]!.proof).toEqual({ paired: 1, total: 2 });
-    const detail = await (await app.request("/api/scopes/slice?mission=release-x&slice=01-thing")).json() as { intent: string; proofContract: Array<{ paired: boolean }> };
+    const detail = await (await app.request("/api/scopes/slice?mission=release-x&slice=01-thing")).json() as { intent: string; proofContract: { paired: boolean }[] };
     expect(detail.intent).toBe("Do the thing.");
     expect(detail.proofContract.map((p) => p.paired)).toEqual([true, false]);
     const narrative = await (await app.request("/api/scopes/narrative?mission=release-x&slice=01-thing")).json() as { content: string };

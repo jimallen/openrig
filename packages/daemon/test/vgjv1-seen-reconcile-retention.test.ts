@@ -36,7 +36,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 const SEAT = "exec-cos@eztrack";
 const NONCE = "aaaaaaaaaaaaaaaa";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
   for (const fn of cleanups.splice(0).reverse()) fn();

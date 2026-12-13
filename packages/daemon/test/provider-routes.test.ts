@@ -33,7 +33,7 @@ const stubService: ProviderService = {
 };
 
 function appWith(svc: ProviderService | null): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     if (svc) c.set("providerService", svc);
     await next();
@@ -64,11 +64,11 @@ describe("provider routes", () => {
 
   it("accounts/bindings/signals are FILTERED projections of the one model (cannot diverge)", async () => {
     const app = appWith(stubService);
-    const acc = (await (await app.request("/api/provider/accounts?provider=codex")).json()) as { accounts: Array<{ accountId: string }> };
+    const acc = (await (await app.request("/api/provider/accounts?provider=codex")).json()) as { accounts: { accountId: string }[] };
     expect(acc.accounts.map((a) => a.accountId)).toEqual(["cdx-a"]);
-    const sig = (await (await app.request("/api/provider/signals?provider=claude")).json()) as { signals: Array<{ accountRef: string }> };
+    const sig = (await (await app.request("/api/provider/signals?provider=claude")).json()) as { signals: { accountRef: string }[] };
     expect(sig.signals.map((s) => s.accountRef)).toEqual(["cla-x"]);
-    const bnd = (await (await app.request("/api/provider/bindings?account=cdx-a")).json()) as { bindings: Array<{ seatSession: string }> };
+    const bnd = (await (await app.request("/api/provider/bindings?account=cdx-a")).json()) as { bindings: { seatSession: string }[] };
     expect(bnd.bindings).toHaveLength(1);
     expect(bnd.bindings[0]?.seatSession).toBe("seat-1");
   });

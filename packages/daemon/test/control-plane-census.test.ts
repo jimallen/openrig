@@ -254,7 +254,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // start its OWN probe and get the NEW thread, in both completion orders,
     // and a late A completion must not clobber B's cached entry.
     for (const order of ["a-first", "b-first"] as const) {
-      const waiters = new Map<string, (home: string) => void>();
+      const waiters: Map<string, (home: string) => void> = new Map();
       let probeSeq = 0;
       const resolveHome = vi.fn(() => new Promise<string>((r) => { waiters.set(`p${++probeSeq}`, r); }));
       const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),

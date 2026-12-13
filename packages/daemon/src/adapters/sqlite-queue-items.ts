@@ -51,7 +51,7 @@ function encodeDestinationTarget(target: TargetNode): { nodeId: string | null; r
   return { nodeId: null, recorded: 0 };
 }
 
-const ACTIVE_QUEUE_STATE_SET = new Set<string>(["pending", "in-progress", "blocked"]);
+const ACTIVE_QUEUE_STATE_SET: Set<string> = new Set(["pending", "in-progress", "blocked"]);
 const decodeDestinationTarget = decodeQueueDestinationTarget;
 
 const QITEM_ID_UNIQUE_CONFLICT_RE = /\bUNIQUE constraint failed: queue_items\.qitem_id\b/;
@@ -71,7 +71,7 @@ export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
 
 /** Connections known to carry migration 150's queue_recovery_links. Only a positive answer is kept: the table is never
  *  dropped, and a database built from a partial migration list is asked again rather than pinned to the fallback. */
-const connectionsWithRecoveryLinks = new WeakSet<Database.Database>();
+const connectionsWithRecoveryLinks: WeakSet<Database.Database> = new WeakSet();
 function hasRecoveryLinks(db: Database.Database): boolean {
   if (connectionsWithRecoveryLinks.has(db)) return true;
   const found = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_recovery_links'").get() !== undefined;
@@ -118,10 +118,10 @@ export class SqliteQueueItems implements QueueItems {
     this.db = db;
     bindSqliteConnection(this, db);
     this.hasCreatedIndex = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
-    try { this.columns = new Set((this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map(row => row.name)); }
+    try { this.columns = new Set((this.db.prepare("PRAGMA table_info(queue_items)").all() as { name: string }[]).map(row => row.name)); }
     catch { this.columns = new Set(); }
     this.hasDestinationNodeColumns = this.columns.has("destination_node_recorded") && this.columns.has("destination_node_id");
-    const transitions = new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map(row => row.name));
+    const transitions = new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as { name: string }[]).map(row => row.name));
     this.ownerNotificationEpisodes = transitions.has("owner_notification_kind") && transitions.has("owner_notification_level");
   }
 
@@ -182,7 +182,7 @@ export class SqliteQueueItems implements QueueItems {
           SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created < '0' AND ts_created < (SELECT day FROM floor)
         )
         SELECT *, (SELECT text_rows FROM floor) AS __created_text_rows FROM candidates
-        ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as Array<QueueItemRow & { __created_text_rows: number }>;
+        ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as (QueueItemRow & { __created_text_rows: number })[];
       const missable = rows.length > 0 && rows[0]!.__created_text_rows === n
         && rows.filter((row) => storedInstantMs(row.ts_created) !== null).length < n;
       return missable ? full(clauses, n) : rows;
@@ -204,7 +204,7 @@ export class SqliteQueueItems implements QueueItems {
       WHERE q.human_intent = 'update' AND is_human_seat_session(q.destination_session) = 1
         AND r.transition_note LIKE 'slack-owner-notification-posted %'
       ORDER BY stored_instant_ms(r.ts) DESC NULLS LAST, q.qitem_id DESC LIMIT ?
-    `).all(limit) as Array<{ qitem_id: string; delivered_at: string; delivery_receipt: string }>;
+    `).all(limit) as { qitem_id: string; delivered_at: string; delivery_receipt: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), deliveredAt: timeTextOf(row.delivered_at), receipt: row.delivery_receipt }));
   }
 
@@ -320,19 +320,19 @@ export class SqliteQueueItems implements QueueItems {
       return [];
     }
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
-      .all(generation) as Array<{ qitem_id: string }>;
+      .all(generation) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
   blockedWaitersOf(id: QitemId): BlockedWaiterFact[] {
     const rows = this.db.prepare("SELECT qitem_id, destination_session FROM queue_items WHERE blocked_on = ? AND state = 'blocked'")
-      .all(id) as Array<{ qitem_id: string; destination_session: string }>;
+      .all(id) as { qitem_id: string; destination_session: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session }));
   }
 
   handoffSuccessorIdsOf(id: QitemId, destination: string): QitemId[] {
     const rows = this.db.prepare("SELECT qitem_id FROM queue_items WHERE handed_off_from = ? AND destination_session = ?")
-      .all(id, destination) as Array<{ qitem_id: string }>;
+      .all(id, destination) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -427,7 +427,7 @@ export class SqliteQueueItems implements QueueItems {
 
   pumpedWakeCandidateIds(result: string): QitemId[] {
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE last_nudge_result = ? AND state IN ('pending', 'in-progress', 'blocked')`)
-      .all(result) as Array<{ qitem_id: string }>;
+      .all(result) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -435,7 +435,7 @@ export class SqliteQueueItems implements QueueItems {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => "?").join(",");
     const rows = this.db.prepare(`SELECT qitem_id, destination_session, state, ts_created, claimed_at, closure_required_at
-      FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...ids) as Array<{ qitem_id: string; destination_session: string; state: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }>;
+      FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...ids) as { qitem_id: string; destination_session: string; state: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), destinationSession: r.destination_session, state: r.state,
       createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
       closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at) }));
@@ -493,7 +493,7 @@ export class SqliteQueueItems implements QueueItems {
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
       WHERE destination_session = ? AND state IN ('pending','in-progress','blocked')
       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`)
-      .all(destination, limit) as Array<{ qitem_id: string }>;
+      .all(destination, limit) as { qitem_id: string }[];
     return rows.map((row) => mintQitemId(row.qitem_id));
   }
 
@@ -513,11 +513,11 @@ export class SqliteQueueItems implements QueueItems {
     if (this.hasDestinationNodeColumns && states.some((s) => ACTIVE_QUEUE_STATE_SET.has(s))) {
       const rows = this.db.prepare(
         `SELECT state, destination_node_id, destination_node_recorded FROM queue_items WHERE destination_session = ? AND state IN (${placeholders})`,
-      ).all(destination, ...states) as Array<{
+      ).all(destination, ...states) as {
         state: string;
         destination_node_id: string | null;
         destination_node_recorded: number;
-      }>;
+      }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db, opts?.seatDirectory ? { seatDirectory: opts.seatDirectory } : undefined);
       let count = 0;
       for (const row of rows) {
@@ -550,14 +550,14 @@ export class SqliteQueueItems implements QueueItems {
 
   private reviewQueueColumnExists(column: string): boolean {
     try {
-      const columns = this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>;
+      const columns = this.db.prepare("PRAGMA table_info(queue_items)").all() as { name: string }[];
       return columns.some(c => c.name === column);
     } catch { return false; }
   }
 
-  private reviewAttentionFacts(rows: Array<{ qitem_id: string; ts_created: string | null; ts_updated: string | null; destination_session: string;
+  private reviewAttentionFacts(rows: { qitem_id: string; ts_created: string | null; ts_updated: string | null; destination_session: string;
     state: string; priority: string | null; tier: string | null; tags: string | null; summary: string | null; blocked_on: string | null;
-    closure_required_at: string | null; evidence_ref?: string | null }>): ReviewAttentionCandidate[] {
+    closure_required_at: string | null; evidence_ref?: string | null }[]): ReviewAttentionCandidate[] {
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created),
       updatedAt: r.ts_updated == null ? null : storedTimeOf(r.ts_updated), destinationSession: r.destination_session, state: r.state,
       priority: r.priority, tier: r.tier, tags: r.tags, summary: r.summary, blockedOn: r.blocked_on,
@@ -630,7 +630,7 @@ export class SqliteQueueItems implements QueueItems {
     const rows = this.db.prepare(`SELECT qitem_id, ts_created FROM queue_items WHERE json_valid(tags)
       AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
       AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-      .all(`instance:${instanceId}`) as Array<{ qitem_id: string; ts_created: string | null }>;
+      .all(`instance:${instanceId}`) as { qitem_id: string; ts_created: string | null }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created) }));
   }
 
@@ -640,7 +640,7 @@ export class SqliteQueueItems implements QueueItems {
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
         AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?))`)
-      .all(instanceId ?? null, `instance:${instanceId}`) as Array<{ qitem_id: string; tags: string }>;
+      .all(instanceId ?? null, `instance:${instanceId}`) as { qitem_id: string; tags: string }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), tags: r.tags }));
   }
 
@@ -650,7 +650,7 @@ export class SqliteQueueItems implements QueueItems {
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-      .all(`instance:${instanceId}`, `occurrence:${occurrenceId}`) as Array<{ qitem_id: string }>;
+      .all(`instance:${instanceId}`, `occurrence:${occurrenceId}`) as { qitem_id: string }[];
     return rows.map(r => mintQitemId(r.qitem_id));
   }
 
@@ -665,12 +665,12 @@ export class SqliteQueueItems implements QueueItems {
       floor AS (SELECT substr(min(ts_updated), 1, 10) AS day, count(*) AS text_rows FROM text_window)
       SELECT destination_session, state, ts_updated, blocked_on, (SELECT text_rows FROM floor) AS text_rows FROM queue_items
        WHERE ${where} AND (ts_updated >= (SELECT day FROM floor) OR ts_updated < '0') ${order}`)
-      .all({ like, limit }) as Array<{ destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null; text_rows: number }>;
+      .all({ like, limit }) as { destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null; text_rows: number }[];
     const missable = bounded.length > 0 && bounded[0]!.text_rows === limit
       && bounded.filter(row => storedInstantMs(row.ts_updated) !== null).length < limit;
     const rows = missable
       ? this.db.prepare(`SELECT destination_session, state, ts_updated, blocked_on FROM queue_items WHERE ${where} ${order}`)
-        .all({ like, limit }) as Array<{ destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null }>
+        .all({ like, limit }) as { destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null }[]
       : bounded;
     return rows.map(r => ({ destinationSession: r.destination_session, state: r.state,
       updatedAt: r.ts_updated == null ? null : storedTimeOf(r.ts_updated), blockedOn: r.blocked_on }));
@@ -680,10 +680,10 @@ export class SqliteQueueItems implements QueueItems {
     if (this.hasDestinationNodeColumns) {
       const rows = this.db.prepare(`SELECT qitem_id, tags, tier, destination_node_id, destination_node_recorded FROM queue_items
         WHERE destination_session = ? AND state IN ('pending','blocked')
-        ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as Array<{
+        ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as {
         qitem_id: string; tags: string | null; tier: string | null;
         destination_node_id: string | null; destination_node_recorded: number;
-      }>;
+      }[];
       return rows.map(r => ({
         qitemId: mintQitemId(r.qitem_id),
         tags: r.tags,
@@ -693,7 +693,7 @@ export class SqliteQueueItems implements QueueItems {
     }
     const rows = this.db.prepare(`SELECT qitem_id, tags, tier FROM queue_items
       WHERE destination_session = ? AND state IN ('pending','blocked')
-      ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as Array<{ qitem_id: string; tags: string | null; tier: string | null }>;
+      ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as { qitem_id: string; tags: string | null; tier: string | null }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), tags: r.tags, tier: r.tier }));
   }
 
@@ -716,7 +716,7 @@ export class SqliteQueueItems implements QueueItems {
   reviewWorkflowExceptionCandidates(instanceId: string): ReviewWorkflowExceptionCandidate[] {
     const rows = this.db.prepare(`SELECT qitem_id, destination_session, tier, ts_created, summary FROM queue_items
       WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? AND tags LIKE ? ORDER BY rowid`)
-      .all(`%"instance:${instanceId}"%`, `%"workflow-exception"%`) as Array<{ qitem_id: string; destination_session: string; tier: string | null; ts_created: string; summary: string | null }>;
+      .all(`%"instance:${instanceId}"%`, `%"workflow-exception"%`) as { qitem_id: string; destination_session: string; tier: string | null; ts_created: string; summary: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session,
       tier: row.tier, createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), summary: row.summary }));
   }
@@ -737,7 +737,7 @@ export class SqliteQueueItems implements QueueItems {
       WHERE destination_session IN (${placeholders})
         AND state IN ('pending', 'in-progress', 'blocked')${nodeFilter}
       ORDER BY qitem_id
-    `).all(...params) as Array<{ qitem_id: string }>;
+    `).all(...params) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -745,7 +745,7 @@ export class SqliteQueueItems implements QueueItems {
     if (qitemIds.length === 0) return [];
     const placeholders = qitemIds.map(() => "?").join(",");
     const rows = this.db.prepare(`SELECT qitem_id, ts_created FROM queue_items WHERE qitem_id IN (${placeholders})`)
-      .all(...qitemIds) as Array<{ qitem_id: string; ts_created: string | null }>;
+      .all(...qitemIds) as { qitem_id: string; ts_created: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created) }));
   }
 
@@ -758,7 +758,7 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   sliceMembershipShape(): SliceMembershipShape {
-    const columns = this.db.prepare(`PRAGMA table_info(queue_items)`).all() as Array<{ name: string }>;
+    const columns = this.db.prepare(`PRAGMA table_info(queue_items)`).all() as { name: string }[];
     return { tablePresent: columns.length > 0, tagsPresent: columns.some(column => column.name === "tags") };
   }
 
@@ -776,7 +776,7 @@ export class SqliteQueueItems implements QueueItems {
     }
   }
 
-  private viewFilter(opts: QueueViewOptions): { clause: string; params: Array<string | number>; filterParams: string[] } {
+  private viewFilter(opts: QueueViewOptions): { clause: string; params: (string | number)[]; filterParams: string[] } {
     const fixtures = opts.includeFixtures ? "1=1" : `(
     destination_session NOT LIKE '%@test-%' AND
     destination_session NOT LIKE '%@fixture-%' AND
@@ -794,9 +794,9 @@ export class SqliteQueueItems implements QueueItems {
     if (this.hasDestinationNodeColumns) {
       const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated, destination_node_id, destination_node_recorded
                FROM queue_items WHERE claimed_at IS NOT NULL AND state IN ('in-progress', 'blocked') AND ${filter.clause}
-               ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC`).all(...filter.filterParams) as Array<{
+               ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC`).all(...filter.filterParams) as {
           qitem_id: string; source_session: string; destination_session: string; state: string; claimed_at: string; last_heartbeat: string | null; ts_updated: string;
-          destination_node_id: string | null; destination_node_recorded: number }>;
+          destination_node_id: string | null; destination_node_recorded: number }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
       const out: PickupQueueViewItem[] = [];
       const limit = Math.max(0, opts.limit);
@@ -811,8 +811,8 @@ export class SqliteQueueItems implements QueueItems {
     }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated
              FROM queue_items WHERE claimed_at IS NOT NULL AND state IN ('in-progress', 'blocked') AND ${filter.clause}
-             ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC LIMIT ?`).all(...filter.params) as Array<{
-        qitem_id: string; source_session: string; destination_session: string; state: string; claimed_at: string; last_heartbeat: string | null; ts_updated: string }>;
+             ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC LIMIT ?`).all(...filter.params) as {
+        qitem_id: string; source_session: string; destination_session: string; state: string; claimed_at: string; last_heartbeat: string | null; ts_updated: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
       state: row.state, claimedAt: storedTimeOf(row.claimed_at), lastHeartbeat: row.last_heartbeat == null ? null : storedTimeOf(row.last_heartbeat),
       updatedAt: storedTimeOf(row.ts_updated) }));
@@ -822,10 +822,10 @@ export class SqliteQueueItems implements QueueItems {
     const filter = this.viewFilter(opts);
     if (this.hasDestinationNodeColumns) {
       const rows = this.db.prepare(`SELECT destination_session, destination_node_id, destination_node_recorded FROM queue_items
-            WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}`).all(...filter.filterParams) as Array<{
-          destination_session: string; destination_node_id: string | null; destination_node_recorded: number }>;
+            WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}`).all(...filter.filterParams) as {
+          destination_session: string; destination_node_id: string | null; destination_node_recorded: number }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
-      const counts = new Map<string, number>();
+      const counts: Map<string, number> = new Map();
       for (const row of rows) {
         if (isPriorNode(row.destination_session, row)) continue;
         counts.set(row.destination_session, (counts.get(row.destination_session) ?? 0) + 1);
@@ -837,7 +837,7 @@ export class SqliteQueueItems implements QueueItems {
     }
     const rows = this.db.prepare(`SELECT destination_session AS pod, COUNT(*) AS active_count FROM queue_items
           WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
-          GROUP BY destination_session ORDER BY active_count DESC LIMIT ?`).all(...filter.params) as Array<{ pod: string; active_count: number }>;
+          GROUP BY destination_session ORDER BY active_count DESC LIMIT ?`).all(...filter.params) as { pod: string; active_count: number }[];
     return rows.map(row => ({ pod: row.pod, activeCount: row.active_count }));
   }
 
@@ -846,9 +846,9 @@ export class SqliteQueueItems implements QueueItems {
     if (this.hasDestinationNodeColumns) {
       const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body, destination_node_id, destination_node_recorded
             FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
-            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as {
           qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string; body: string | null;
-          destination_node_id: string | null; destination_node_recorded: number }>;
+          destination_node_id: string | null; destination_node_recorded: number }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
       const out: RecentQueueViewItem[] = [];
       const limit = Math.max(0, opts.limit);
@@ -862,8 +862,8 @@ export class SqliteQueueItems implements QueueItems {
     }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body
           FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
-        qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string; body: string | null }>;
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as {
+        qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string; body: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
       state: row.state, priority: row.priority, tier: row.tier, updatedAt: storedTimeOf(row.ts_updated), body: row.body }));
   }
@@ -873,9 +873,9 @@ export class SqliteQueueItems implements QueueItems {
     if (this.hasDestinationNodeColumns) {
       const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, destination_node_id, destination_node_recorded
             FROM queue_items WHERE (priority = 'critical' OR tier IN ('critical', 'fast')) AND state IN ('pending', 'in-progress', 'blocked')
-              AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+              AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as {
           qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string;
-          destination_node_id: string | null; destination_node_recorded: number }>;
+          destination_node_id: string | null; destination_node_recorded: number }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
       const out: FounderQueueViewItem[] = [];
       const limit = Math.max(0, opts.limit);
@@ -889,8 +889,8 @@ export class SqliteQueueItems implements QueueItems {
     }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated
           FROM queue_items WHERE (priority = 'critical' OR tier IN ('critical', 'fast')) AND state IN ('pending', 'in-progress', 'blocked')
-            AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
-        qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string }>;
+            AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as {
+        qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
       state: row.state, priority: row.priority, tier: row.tier, updatedAt: storedTimeOf(row.ts_updated) }));
   }
@@ -901,9 +901,9 @@ export class SqliteQueueItems implements QueueItems {
       const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, closure_reason, closure_target, ts_updated, destination_node_id, destination_node_recorded
             FROM queue_items WHERE (closure_reason = 'escalation'
                    OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%')) AND ${filter.clause}
-            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as {
           qitem_id: string; source_session: string; destination_session: string; state: string; closure_reason: string | null; closure_target: string | null; ts_updated: string;
-          destination_node_id: string | null; destination_node_recorded: number }>;
+          destination_node_id: string | null; destination_node_recorded: number }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
       const out: EscalationQueueViewItem[] = [];
       const limit = Math.max(0, opts.limit);
@@ -918,8 +918,8 @@ export class SqliteQueueItems implements QueueItems {
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, closure_reason, closure_target, ts_updated
           FROM queue_items WHERE (closure_reason = 'escalation'
                  OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%')) AND ${filter.clause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
-        qitem_id: string; source_session: string; destination_session: string; state: string; closure_reason: string | null; closure_target: string | null; ts_updated: string }>;
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as {
+        qitem_id: string; source_session: string; destination_session: string; state: string; closure_reason: string | null; closure_target: string | null; ts_updated: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
       state: row.state, closureReason: row.closure_reason, closureTarget: row.closure_target, updatedAt: storedTimeOf(row.ts_updated) }));
   }
@@ -929,9 +929,9 @@ export class SqliteQueueItems implements QueueItems {
     if (this.hasDestinationNodeColumns) {
       const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, ts_updated, body, destination_node_id, destination_node_recorded
             FROM queue_items WHERE (state = 'blocked' OR blocked_on IS NOT NULL) AND ${filter.clause}
-            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as {
           qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; ts_updated: string; body: string | null;
-          destination_node_id: string | null; destination_node_recorded: number }>;
+          destination_node_id: string | null; destination_node_recorded: number }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
       const out: HeldQueueViewItem[] = [];
       const limit = Math.max(0, opts.limit);
@@ -945,8 +945,8 @@ export class SqliteQueueItems implements QueueItems {
     }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, ts_updated, body
           FROM queue_items WHERE (state = 'blocked' OR blocked_on IS NOT NULL) AND ${filter.clause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
-        qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; ts_updated: string; body: string | null }>;
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as {
+        qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; ts_updated: string; body: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
       state: row.state, blockedOn: row.blocked_on, updatedAt: storedTimeOf(row.ts_updated), body: row.body }));
   }
@@ -955,9 +955,9 @@ export class SqliteQueueItems implements QueueItems {
     const where = likes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, tags, body, summary, claimed_at,
               last_heartbeat, blocked_on, ts_created, ts_updated FROM queue_items WHERE (${where})`)
-      .all(...likes.flatMap(like => [like, like])) as Array<{ qitem_id: string; source_session: string; destination_session: string;
+      .all(...likes.flatMap(like => [like, like])) as { qitem_id: string; source_session: string; destination_session: string;
         state: string; tags: string | null; body: string | null; summary: string | null; claimed_at: string | null;
-        last_heartbeat: string | null; blocked_on: string | null; ts_created: string; ts_updated: string }>;
+        last_heartbeat: string | null; blocked_on: string | null; ts_created: string; ts_updated: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
       state: row.state, tags: row.tags, body: row.body, summary: row.summary, claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
       lastHeartbeat: row.last_heartbeat == null ? null : storedTimeOf(row.last_heartbeat), blockedOn: row.blocked_on,
@@ -968,7 +968,7 @@ export class SqliteQueueItems implements QueueItems {
     const where = likes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE (${where})
     ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`)
-      .all(...likes.flatMap(like => [like, like])) as Array<{ qitem_id: string }>;
+      .all(...likes.flatMap(like => [like, like])) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -988,7 +988,7 @@ export class SqliteQueueItems implements QueueItems {
     const rows = this.db.prepare(`SELECT qitem_id, body, tags FROM queue_items
         WHERE tags LIKE '%format:wave-map-v1%' AND (${missionWhere})
         ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`)
-      .all(...missions.map(mission => `%mission:${mission}%`)) as Array<{ qitem_id: string; body: string | null; tags: string | null }>;
+      .all(...missions.map(mission => `%mission:${mission}%`)) as { qitem_id: string; body: string | null; tags: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), body: row.body, tags: row.tags }));
   }
 
@@ -1012,7 +1012,7 @@ export class SqliteQueueItems implements QueueItems {
         WHERE (s.destination_session = ? OR s.qitem_id = ?) AND s.qitem_id != ?
           AND s.chain_of_record IS NOT NULL AND NOT json_valid(s.chain_of_record)
           AND instr(s.chain_of_record, '"' || ? || '"') > 0
-        ORDER BY s.qitem_id`).all(target, target, sourceQitemId, sourceQitemId) as Array<{ qitem_id: string }>;
+        ORDER BY s.qitem_id`).all(target, target, sourceQitemId, sourceQitemId) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -1029,13 +1029,13 @@ export class SqliteQueueItems implements QueueItems {
   openSweepFindings(findingTag: string): OpenSweepFinding[] {
     const rows = this.db.prepare(`SELECT qitem_id, source_session, tags FROM queue_items
           WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
-      .all(`%"${findingTag}"%`) as Array<{ qitem_id: string; source_session: string; tags: string }>;
+      .all(`%"${findingTag}"%`) as { qitem_id: string; source_session: string; tags: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, tags: row.tags }));
   }
 
   claimedSweepCandidates(): QitemId[] {
     const rows = this.db.prepare("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_at IS NOT NULL")
-      .all() as Array<{ qitem_id: string }>;
+      .all() as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -1045,13 +1045,13 @@ export class SqliteQueueItems implements QueueItems {
             AND claimed_at IS NULL
             AND destination_session IS NOT NULL AND destination_session != ''
             AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')`)
-      .all() as Array<{ qitem_id: string }>;
+      .all() as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
   openDanglingSweepTagTexts(prefix: string): string[] {
     const rows = this.db.prepare(`SELECT tags FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
-      .all(`%"${prefix}%`) as Array<{ tags: string }>;
+      .all(`%"${prefix}%`) as { tags: string }[];
     return rows.map(row => row.tags);
   }
 
@@ -1067,7 +1067,7 @@ export class SqliteQueueItems implements QueueItems {
           WHERE (q.state IN ('done', 'canceled') OR (q.state = 'handed-off'
             AND (q.handed_off_to IS NULL OR q.closure_target IS NOT q.handed_off_to)))
             AND (q.closure_target LIKE 'qitem-%' OR q.closure_reason = 'handed_off_to')`)
-      .all(boundDay, JSON.stringify(openIds)) as Array<{ qitem_id: string; ts_updated: string; dangling: number }>;
+      .all(boundDay, JSON.stringify(openIds)) as { qitem_id: string; ts_updated: string; dangling: number }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), updatedAt: storedTimeOf(row.ts_updated), dangling: row.dangling === 1 }));
   }
 
@@ -1081,7 +1081,7 @@ export class SqliteQueueItems implements QueueItems {
       : tag.startsWith("recovery-for:") && hasRecoveryLinks(this.db)
         ? "SELECT q.qitem_id, q.state, q.ts_updated FROM queue_recovery_links l JOIN queue_items q ON q.qitem_id = l.holder_qitem_id WHERE l.tag = ?"
         : "SELECT qitem_id, state, ts_updated FROM queue_items WHERE json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)";
-    const rows = this.db.prepare(sql).all(tag) as Array<{ qitem_id: string; state: string; ts_updated: string }>;
+    const rows = this.db.prepare(sql).all(tag) as { qitem_id: string; state: string; ts_updated: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) }));
   }
 
@@ -1097,7 +1097,7 @@ export class SqliteQueueItems implements QueueItems {
     if (query.without !== undefined) { where.push(`instr(tags, '"' || ? || '"') = 0`); args.push(query.without); }
     if (query.states?.length) { where.push(`state IN (${query.states.map(() => "?").join(", ")})`); args.push(...query.states); }
     const rows = this.db.prepare(`SELECT qitem_id, state, ts_created FROM queue_items WHERE ${where.join(" AND ")} AND NOT json_valid(tags)
-    ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id`).all(...args) as Array<{ qitem_id: string; state: string; ts_created: string }>;
+    ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id`).all(...args) as { qitem_id: string; state: string; ts_created: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, tsCreated: storedTimeOf(row.ts_created) }));
   }
 
@@ -1112,7 +1112,7 @@ export class SqliteQueueItems implements QueueItems {
       SELECT 1 FROM queue_items a WHERE a.state IN ('pending','in-progress','blocked')
       AND json_valid(a.tags) AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = ?)
       AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = 'recovery-for:' || q.qitem_id)))`)
-      .all(`${refusedPrefix}%`, alertTag) as Array<{ qitem_id: string; destination_session: string }>;
+      .all(`${refusedPrefix}%`, alertTag) as { qitem_id: string; destination_session: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session }));
   }
 
@@ -1126,7 +1126,7 @@ export class SqliteQueueItems implements QueueItems {
   openPromptAggregateIds(alertTag: string): QitemId[] {
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked')
     AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-      .all(alertTag) as Array<{ qitem_id: string }>;
+      .all(alertTag) as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -1146,7 +1146,7 @@ export class SqliteQueueItems implements QueueItems {
 
   openWakeEscalationAggregates(tag: string): OpenWakeEscalation[] {
     const rows = this.db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?")
-      .all(`%"${tag}"%`) as Array<{ qitem_id: string; source_session: string; tags: string | null; ts_created: string }>;
+      .all(`%"${tag}"%`) as { qitem_id: string; source_session: string; tags: string | null; ts_created: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, tags: row.tags, createdAt: storedTimeOf(row.ts_created) }));
   }
 
@@ -1193,7 +1193,7 @@ export class SqliteQueueItems implements QueueItems {
 
   pendingHandedOffWakeCandidates(): QitemId[] {
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
-          WHERE state = 'pending' AND claimed_at IS NULL AND handed_off_from IS NOT NULL`).all() as Array<{ qitem_id: string }>;
+          WHERE state = 'pending' AND claimed_at IS NULL AND handed_off_from IS NOT NULL`).all() as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -1205,7 +1205,7 @@ export class SqliteQueueItems implements QueueItems {
           SELECT 1 FROM queue_transitions t
            WHERE t.qitem_id = q.qitem_id
              AND t.transition_note LIKE 'parked-owner wake delivery failed:%'
-        )`).all() as Array<{ qitem_id: string }>;
+        )`).all() as { qitem_id: string }[];
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
@@ -1218,10 +1218,10 @@ export class SqliteQueueItems implements QueueItems {
     if (qitemIds.length === 0) return [];
     const placeholders = qitemIds.map(() => "?").join(",");
     // SELECT * preserves the pre-summary-column schema used by older stores.
-    const rows = this.db.prepare(`SELECT * FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...qitemIds) as Array<{
+    const rows = this.db.prepare(`SELECT * FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...qitemIds) as {
       qitem_id: string; ts_created: string; source_session: string; destination_session: string;
       state: string; body: string; tier: string | null; summary?: string | null;
-    }>;
+    }[];
     return rows.map((row) => ({ qitemId: mintQitemId(row.qitem_id), createdAt: storedTimeOf(row.ts_created),
       sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state,
       body: row.body, tier: row.tier, summary: row.summary ?? null }));
@@ -1232,7 +1232,7 @@ export class SqliteQueueItems implements QueueItems {
     const placeholders = qitemIds.map(() => "?").join(",");
     const rows = this.db.prepare(
       `SELECT DISTINCT source_session, destination_session FROM queue_items WHERE qitem_id IN (${placeholders})`,
-    ).all(...qitemIds) as Array<{ source_session: string; destination_session: string }>;
+    ).all(...qitemIds) as { source_session: string; destination_session: string }[];
     return rows.map((row) => ({ sourceSession: row.source_session, destinationSession: row.destination_session }));
   }
 
@@ -1250,7 +1250,7 @@ export class SqliteQueueItems implements QueueItems {
        WHERE state IN ('pending', 'in-progress', 'blocked')
        ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC
        LIMIT ?`,
-    ).all(limit) as Array<{ qitem_id: string }>;
+    ).all(limit) as { qitem_id: string }[];
     return rows.map((row) => mintQitemId(row.qitem_id));
   }
 
@@ -1270,10 +1270,10 @@ export class SqliteQueueItems implements QueueItems {
        FROM queue_items
        WHERE state = 'in-progress' AND destination_session IN (${placeholders})
        ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC${limitSql}`
-    ).all(...params) as Array<{
+    ).all(...params) as {
       qitem_id: string; destination_session: string; body: string; tier: string | null;
       destination_node_id?: string | null; destination_node_recorded?: number;
-    }>;
+    }[];
     const filtered = filterByNode
       ? rows.filter((row) => {
           const liveNodeId = liveNodeBySession!.get(row.destination_session);
@@ -1293,7 +1293,7 @@ export class SqliteQueueItems implements QueueItems {
 
   openDependentsOf(qitemId: QitemId): OpenQueueDependent[] {
     const rows = this.db.prepare("SELECT summary, qitem_id FROM queue_items WHERE blocked_on = ? AND state IN ('pending','in-progress','blocked') ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC LIMIT 101")
-      .all(qitemId) as Array<{ summary: string | null; qitem_id: string }>;
+      .all(qitemId) as { summary: string | null; qitem_id: string }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), summary: row.summary }));
   }
 
@@ -1318,7 +1318,7 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   destinationTargetsByIds(ids: readonly QitemId[]): ReadonlyMap<QitemId, TargetNode> {
-    const out = new Map<QitemId, TargetNode>();
+    const out: Map<QitemId, TargetNode> = new Map();
     if (ids.length === 0) return out;
     if (!this.hasDestinationNodeColumns) {
       for (const id of ids) out.set(id, targetNode.unrecorded("legacy row"));
@@ -1331,7 +1331,7 @@ export class SqliteQueueItems implements QueueItems {
       const placeholders = slice.map(() => "?").join(",");
       const rows = this.db
         .prepare(`SELECT qitem_id, destination_node_id, destination_node_recorded FROM queue_items WHERE qitem_id IN (${placeholders})`)
-        .all(...slice) as Array<{ qitem_id: string; destination_node_id: string | null; destination_node_recorded: number }>;
+        .all(...slice) as { qitem_id: string; destination_node_id: string | null; destination_node_recorded: number }[];
       for (const r of rows) {
         out.set(mintQitemId(r.qitem_id), decodeDestinationTarget(r));
       }

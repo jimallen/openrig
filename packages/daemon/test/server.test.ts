@@ -143,7 +143,7 @@ describe("a mission-control write is gated by the peer, not a token", () => {
     const db = createFullTestDb(); const dir = createTempUiDist();
     try {
       const app = createAppWithUiDist(db, dir);
-      for (const headers of [{}, { authorization: "Bearer anything" }] as Array<Record<string, string>>) {
+      for (const headers of [{}, { authorization: "Bearer anything" }] as Record<string, string>[]) {
         const refused = await post(app, "192.168.1.9", headers);
         expect(refused.status).toBe(403);
         expect(await refused.json()).toMatchObject({ error: "outside_tailnet" });

@@ -36,7 +36,7 @@ export function assembleFourBlock(input: AssembleInput): FourBlockReadModel {
 
   // Group DISTINCT seat sessions by REAL account id (unbound/null-account seats never
   // contribute). A Set so duplicate raw rows for the same account+seat cannot inflate the count.
-  const seatsByAccount = new Map<string, Set<string>>();
+  const seatsByAccount: Map<string, Set<string>> = new Map();
   for (const rb of rawBindings) {
     if (rb.accountId === null) continue;
     const set = seatsByAccount.get(rb.accountId) ?? new Set<string>();
@@ -45,7 +45,7 @@ export function assembleFourBlock(input: AssembleInput): FourBlockReadModel {
   }
 
   // A same_account_on_n_seats anomaly per account genuinely shared across >= 2 DISTINCT seats.
-  const sharedAnomalyByAccount = new Map<string, SameAccountOnNSeatsAnomaly>();
+  const sharedAnomalyByAccount: Map<string, SameAccountOnNSeatsAnomaly> = new Map();
   for (const [accountId, seats] of seatsByAccount) {
     if (seats.size < 2) continue;
     const sortedSeats = [...seats].sort(); // deterministic

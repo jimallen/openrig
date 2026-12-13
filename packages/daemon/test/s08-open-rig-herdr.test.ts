@@ -16,8 +16,8 @@ const rows = Array.from({ length: 17 }, (_, i) => {
   return { canonicalSessionName: sessionName(s), attachmentType: "hc" as const, tmuxSession: sessionName(s), rigName: RIG, logicalId: logicalId(`pod.s${i + 1}`) };
 });
 
-function appFake(): { app: AppPort; commands: Array<{ command: string; args: Record<string, unknown> }> } {
-  const commands: Array<{ command: string; args: Record<string, unknown> }> = [];
+function appFake(): { app: AppPort; commands: { command: string; args: Record<string, unknown> }[] } {
+  const commands: { command: string; args: Record<string, unknown> }[] = [];
   const spaces: AppLayout["spaces"] = [];
   let seq = 0;
   const addTab = (command: string, args: Record<string, unknown>, spaceId: string | undefined, spaceName: string, tabName: string) => {

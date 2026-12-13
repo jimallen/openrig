@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe("workspaces-08q9: short and long budgets share one redirect behaviour", () => {
   it("unguided 302 follows to the target identically under short and long budgets", async () => {
-    const seen: Array<{ path: string; connection: string | undefined }> = [];
+    const seen: { path: string; connection: string | undefined }[] = [];
     const srv = await startServer((req, res) => {
       seen.push({ path: req.url ?? "", connection: req.headers.connection });
       if (req.url === "/first") {
@@ -139,7 +139,7 @@ describe("workspaces-08q9: short and long budgets share one redirect behaviour",
   });
 
   it("POST -> 302 rewrites to GET and POST -> 307 preserves POST + body identically across budgets", async () => {
-    const seen: Array<{ method: string | undefined; path: string; body: string }> = [];
+    const seen: { method: string | undefined; path: string; body: string }[] = [];
     const srv = await startServer((req, res) => {
       void readBody(req).then((body) => {
         seen.push({ method: req.method, path: req.url ?? "", body });
@@ -203,7 +203,7 @@ describe("workspaces-08q9: short and long budgets share one redirect behaviour",
   });
 
   it("cross-origin unguided 302 strips credentials under both short and long budgets", async () => {
-    const foreignHeaders: Array<{ auth: string | undefined; seat: string | undefined }> = [];
+    const foreignHeaders: { auth: string | undefined; seat: string | undefined }[] = [];
     const foreign = await startServer((req, res) => {
       foreignHeaders.push({
         auth: typeof req.headers.authorization === "string" ? req.headers.authorization : undefined,

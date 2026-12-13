@@ -4,14 +4,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type SeatRow = {
+interface Answer { status: number; body: unknown }
+interface SeatRow {
   name: string;
   args: string[];
   target: string;
   stdin?: string;
   refusalExitCode?: number;
-};
+}
 
 const CLI_ENTRY = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
 const GUIDED_STATUSES = [200, 201, 307, 403, 503] as const;
@@ -127,7 +127,7 @@ describe("ob79.2 F2: rig seat & rig handover --json guided refusal contract", ()
   it(
     "keeps unguided 2xx JSON output unchanged across seat & handover routes",
     async () => {
-      const controls: Array<{ name: string; args: string[]; target: string; body: unknown; stdin?: string }> = [
+      const controls: { name: string; args: string[]; target: string; body: unknown; stdin?: string }[] = [
         { name: "revoke-credential 200", args: ["seat", "revoke-credential", "dev@ob79"], target: "POST /api/seat/dev%40ob79/credential/revoke", body: { ok: true, revoked: 1 } },
         { name: "queued 200", args: ["seat", "queued", "dev@ob79"], target: "GET /api/seat/queued/dev%40ob79?limit=100", body: { seat: "dev@ob79", items: [] } },
         { name: "unrepresented 200", args: ["seat", "unrepresented"], target: "GET /api/seat/representation", body: { seats: [] } },
@@ -165,13 +165,13 @@ describe("ob79.2 F2: rig seat & rig handover --json guided refusal contract", ()
   it(
     "keeps human-mode 403 output unchanged (never emits ob79 JSON refusal document on stdout)",
     async () => {
-      const humanRows: Array<{
+      const humanRows: {
         name: string;
         args: string[];
         target: string;
         mode: "empty-stdout" | "pretty-json-no-ok-false";
         stdin?: string;
-      }> = [
+      }[] = [
         { name: "revoke-credential human 403", args: ["seat", "revoke-credential", "dev@ob79"], target: "POST /api/seat/dev%40ob79/credential/revoke", mode: "pretty-json-no-ok-false" },
         { name: "cancel-message human 403", args: ["seat", "cancel-message", "dev@ob79", "m1", "--reason", "stop"], target: "POST /api/transport/cancel-message/dev%40ob79/m1", mode: "pretty-json-no-ok-false" },
         { name: "cancel-redeliveries human 403", args: ["seat", "cancel-redeliveries", "dev@ob79", "--reason", "stop"], target: "POST /api/transport/cancel-redeliveries/dev%40ob79", mode: "pretty-json-no-ok-false" },

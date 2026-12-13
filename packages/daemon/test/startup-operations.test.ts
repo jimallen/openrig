@@ -6,7 +6,7 @@ import { StartupOperations } from "../src/domain/startup-operations.js";
 function pending<T>() {
   let settle!: (value: T) => void;
   let fail!: (error: Error) => void;
-  const promise = new Promise<T>((resolve, reject) => { settle = resolve; fail = reject; });
+  const promise: Promise<T> = new Promise((resolve, reject) => { settle = resolve; fail = reject; });
   return { action: () => promise, settle, fail };
 }
 

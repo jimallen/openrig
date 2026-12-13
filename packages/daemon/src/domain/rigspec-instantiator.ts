@@ -73,7 +73,7 @@ function recordRigImport(
 }
 
 /** One agent member's launch outcome, as the pod instantiator gathers it. */
-type AgentMemberLaunch = { status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string };
+interface AgentMemberLaunch { status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string }
 
 interface RigInstantiatorDeps {
   materialization: Pick<RigMaterializationStore, "createRigWithTopology">;
@@ -476,7 +476,7 @@ export interface MaterializeResult {
   rigId: RigId;
   specName: string;
   specVersion: string;
-  nodes: Array<{ logicalId: LogicalId; status: "materialized" }>;
+  nodes: { logicalId: LogicalId; status: "materialized" }[];
   warnings?: string[];
 }
 
@@ -530,7 +530,7 @@ export interface AddMemberResult {
   /** Pod-local edges persisted with the add (empty when none declared). The
    *  endpoints are qualified logical ids. Edges carry no runtime behavior yet
    *  (OPR.0.3.3.24 fence) - they record declared topology intent. */
-  edges: Array<{ from: string; to: string; kind: string }>;
+  edges: { from: string; to: string; kind: string }[];
   warnings?: string[];
 }
 
@@ -1087,7 +1087,7 @@ export class PodRigInstantiator {
     rigRoot: string,
     opts: {
       cwdOverride?: string | undefined;
-      edges?: Array<{ from: string; to: string; kind: string }> | undefined;
+      edges?: { from: string; to: string; kind: string }[] | undefined;
       cultureFile?: string;
       /** workspaces-gy8r: the add_member gate, required: every seat added to an existing rig is admitted for its task (the core refuses one
        *  with none). convergeOp, the only production caller (seat-creation census), passes the configured admission. */
@@ -1247,8 +1247,8 @@ export class PodRigInstantiator {
     if (edgeErrors.length > 0) {
       return { ok: false, code: "validation_failed", errors: edgeErrors };
     }
-    const knownLogicalIds = new Set<string>([...rig.nodes.map((node) => node.logicalId), qualifiedId]);
-    const resolvedEdges: Array<{ from: string; to: string; kind: string }> = [];
+    const knownLogicalIds: Set<string> = new Set([...rig.nodes.map((node) => node.logicalId), qualifiedId]);
+    const resolvedEdges: { from: string; to: string; kind: string }[] = [];
     for (const edge of declaredEdges) {
       const from = qualifyLogicalId(podNamespace, edge.from);
       const to = qualifyLogicalId(podNamespace, edge.to);
@@ -1542,7 +1542,7 @@ export class PodRigInstantiator {
     };
 
     let rigId: RigId;
-    let archivedCommits: Array<{ rigId: RigId; committed: Committed }>;
+    let archivedCommits: { rigId: RigId; committed: Committed }[];
     try {
       const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
       const created = this.deps.materialization.createRigGeneration({
@@ -1625,7 +1625,7 @@ export class PodRigInstantiator {
 
     // Phase 1: Create all pods and collect member entries
     const podIdMap: Record<string, string> = {}; // pod.id -> DB pod id
-    const memberEntries: Array<{ pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; qualifiedId: LogicalId }> = [];
+    const memberEntries: { pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; qualifiedId: LogicalId }[] = [];
 
     for (const pod of rigSpec.pods) {
       let podId: string;
@@ -2883,7 +2883,7 @@ export class PodRigInstantiator {
   }
 
   /** OF-103: the one judgement of a rig's recorded spec source, by the rules `rig spec-source set` applies (a read). */
-  private judgeRecordedSpec(specSource: string, rig: { rig: { name: string }; nodes: Array<{ cwd?: string | null }> }) {
+  private judgeRecordedSpec(specSource: string, rig: { rig: { name: string }; nodes: { cwd?: string | null }[] }) {
     return judgeSpecSource({
       specSource, use: "read", rigName: rig.rig.name, seatFolders: rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c),
       trust: this.deps.specSourceTrust,
@@ -2927,8 +2927,8 @@ export class PodRigInstantiator {
     const saved = this.deps.seatEffortReads.startupProjectionOf(input.nodeId);
     if (!saved) return null;
     try {
-      const files = JSON.parse(saved.resolvedFilesJson) as Array<{ ownerRoot?: unknown }>;
-      const entries = JSON.parse(saved.projectionEntriesJson) as Array<{ sourcePath?: unknown }>;
+      const files = JSON.parse(saved.resolvedFilesJson) as { ownerRoot?: unknown }[];
+      const entries = JSON.parse(saved.projectionEntriesJson) as { sourcePath?: unknown }[];
       const throughTyped = [...files.map((f) => f?.ownerRoot), ...entries.map((e) => e?.sourcePath)]
         .some((p) => typeof p === "string" && nodePath.resolve(p) === typed);
       if (!throughTyped) return null;

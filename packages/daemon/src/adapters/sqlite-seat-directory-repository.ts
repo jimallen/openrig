@@ -36,7 +36,7 @@ export class DbSeatDirectory implements SeatDirectory {
       return resolveSeatFate(seat, target, {
         rows: (name) => {
           if (name.includes("@") && rigsHasArchivedAt(this.db)) {
-            const rows = this.db.prepare("SELECT archived_at AS archivedAt FROM rigs WHERE name = ?").all(name.slice(name.lastIndexOf("@") + 1)) as Array<{ archivedAt: unknown }>;
+            const rows = this.db.prepare("SELECT archived_at AS archivedAt FROM rigs WHERE name = ?").all(name.slice(name.lastIndexOf("@") + 1)) as { archivedAt: unknown }[];
             if (rows.some(row => row.archivedAt !== null && (typeof row.archivedAt !== "string" || storedInstantOf(row.archivedAt) === null))) throw new Error("unreadable rig archive time");
           }
           return seatRows(this.db, name);

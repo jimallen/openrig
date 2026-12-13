@@ -32,11 +32,11 @@ afterEach(() => {
   cleanup();
 });
 
-function mockSnapshotList(snaps: Array<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }>) {
+function mockSnapshotList(snaps: { id: string; kind: string; status: string; createdAt: string; unreadable?: string }[]) {
   return { ok: true, json: () => Promise.resolve(snaps) };
 }
 
-function mockRestoreResult(nodes: Array<{ nodeId: string; logicalId: string; status: string }>) {
+function mockRestoreResult(nodes: { nodeId: string; logicalId: string; status: string }[]) {
   return { ok: true, json: () => Promise.resolve({ nodes }) };
 }
 

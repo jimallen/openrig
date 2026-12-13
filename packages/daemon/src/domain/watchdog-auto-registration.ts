@@ -162,7 +162,7 @@ export class WatchdogAutoRegistration {
   /** Audit every latest live-like seat at startup; never create or delete rows. */
   assertLiveSeatCoverage(): void {
     const rows = this.deps.facts.coverageCandidates();
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     for (const row of rows) {
       if (seen.has(row.nodeId)) continue;
       seen.add(row.nodeId);

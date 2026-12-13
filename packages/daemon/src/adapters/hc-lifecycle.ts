@@ -63,9 +63,9 @@ export class HcLifecycle {
   private readonly options: HcLifecycleOptions;
   /** Seats launched and not yet bound, name to node id: the tmux adapter's `freshManaged`. Until the binding commits, the guard
    *  cannot resolve such a seat by its name, and the launch's rollback must still be able to kill it under its lease. */
-  private readonly freshManaged = new Map<string, string>();
+  private readonly freshManaged: Map<string, string> = new Map();
   /** Probes this adapter made, name to address: the tmux adapter's `freshProbes`. Input goes only to one of these. */
-  private readonly freshProbes = new Map<string, string>();
+  private readonly freshProbes: Map<string, string> = new Map();
 
   constructor(client: HcClient = new HcClient(), options: HcLifecycleOptions = {}) {
     this.client = client;

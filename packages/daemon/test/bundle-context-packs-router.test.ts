@@ -8,16 +8,16 @@ import { routeContextPacks, type ContextPacksRouterFsOps, type RouteContextPacks
 // immediate child is manifest.yaml).
 
 function mockFs(initial: { dirs?: string[]; files?: string[]; contents?: Record<string, string> } = {}): ContextPacksRouterFsOps & {
-  _copyCalls: Array<{ src: string; dest: string }>;
+  _copyCalls: { src: string; dest: string }[];
   _mkdirpCalls: string[];
   _dirs: Set<string>;
   _files: Set<string>;
   readFile(path: string): string;
   listFiles(path: string): string[];
 } {
-  const dirs = new Set<string>(initial.dirs ?? []);
-  const files = new Set<string>(initial.files ?? []);
-  const copyCalls: Array<{ src: string; dest: string }> = [];
+  const dirs: Set<string> = new Set(initial.dirs ?? []);
+  const files: Set<string> = new Set(initial.files ?? []);
+  const copyCalls: { src: string; dest: string }[] = [];
   const mkdirpCalls: string[] = [];
   return {
     _copyCalls: copyCalls,

@@ -19,8 +19,8 @@ nodes:
 edges: []
 `.trim();
 
-function getEvents(database: Database.Database): Array<{ type: string; payload: string }> {
-  return database.prepare("SELECT type, payload FROM events ORDER BY seq").all() as Array<{ type: string; payload: string }>;
+function getEvents(database: Database.Database): { type: string; payload: string }[] {
+  return database.prepare("SELECT type, payload FROM events ORDER BY seq").all() as { type: string; payload: string }[];
 }
 
 describe("Bootstrap API routes", () => {
@@ -59,7 +59,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { status: string; runId: string; stages: Array<{ stage: string; status: string; detail?: { code?: string } }> };
+    const body = (await res.json()) as { status: string; runId: string; stages: { stage: string; status: string; detail?: { code?: string } }[] };
     expect(body.status).toBe("planned");
     expect(body.runId).toBeTruthy();
     expect(body.stages.length).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ describe("Bootstrap API routes", () => {
     stamp.run("2026-10-10 12:00:01", later.id);
     const response = await app.request("/api/bootstrap");
     expect(response.status).toBe(200);
-    expect(((await response.json()) as Array<{ id: string }>).map((run) => run.id)).toEqual([later.id, ...runs.map((run) => run.id).reverse()]);
+    expect(((await response.json()) as { id: string }[]).map((run) => run.id)).toEqual([later.id, ...runs.map((run) => run.id).reverse()]);
   });
 
   it("GET /api/bootstrap lists runs", async () => {
@@ -155,7 +155,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = (await res.json()) as { status: string; errors: unknown[]; stages: Array<{ stage: string; status: string; detail?: { code?: string } }> };
+    const body = (await res.json()) as { status: string; errors: unknown[]; stages: { stage: string; status: string; detail?: { code?: string } }[] };
     expect(body.status).toBe("failed");
     expect(typeof body.errors[0]).toBe("string");
     expect(body.stages.some((stage) =>

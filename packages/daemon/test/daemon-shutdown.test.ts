@@ -13,7 +13,7 @@ import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_TIMEOUT_MS, open
 
 const dirs: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const p of dirs.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
-function fixture(phases: Array<[string, () => unknown]>, timeoutMs?: number, openWork?: (phase: string) => string[]) {
+function fixture(phases: [string, () => unknown][], timeoutMs?: number, openWork?: (phase: string) => string[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shutdown-unit-")); dirs.push(dir);
   const receiptPath = path.join(dir, "result.json");
   const markClean = vi.fn(); const exit = vi.fn(); const log = vi.fn();
@@ -55,7 +55,7 @@ it.each(["object", "array", "reason", "cached"])("closes active event streams wi
 it("ends an SSE response whose headers arrive after the shutdown grace period", async () => {
   let releaseHeaders!: () => void;
   let accepted!: () => void;
-  const acceptedRequest = new Promise<void>((resolve) => { accepted = resolve; });
+  const acceptedRequest: Promise<void> = new Promise((resolve) => { accepted = resolve; });
   const server = createServer((_request, response) => {
     releaseHeaders = () => {
       response.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -70,7 +70,7 @@ it("ends an SSE response whose headers arrive after the shutdown grace period", 
   if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
   const request = httpGet(`http://127.0.0.1:${address.port}/events`);
   request.on("error", () => {});
-  const responseDone = new Promise<import("node:http").IncomingMessage>((resolve) => request.once("response", (response) => {
+  const responseDone: Promise<import("node:http").IncomingMessage> = new Promise((resolve) => request.once("response", (response) => {
     response.on("error", () => {}); response.resume(); response.once("end", () => resolve(response));
   }));
   await acceptedRequest;
@@ -105,8 +105,8 @@ it.each([false, true])("does not report clean shutdown before an ordinary reques
   });
   const eventStream = await openResponse("/events");
   const ordinary = await openResponse("/write");
-  const eventsClosed = new Promise<void>(resolve => eventStream.once("close", resolve));
-  const ordinaryClosed = new Promise<void>(resolve => ordinary.once("close", resolve));
+  const eventsClosed: Promise<void> = new Promise(resolve => eventStream.once("close", resolve));
+  const ordinaryClosed: Promise<void> = new Promise(resolve => ordinary.once("close", resolve));
   const f = fixture([["connections", () => closeHttpServer(server, 20)]], budgetExpires ? 100 : undefined);
   try {
     f.shutdown("SIGTERM");

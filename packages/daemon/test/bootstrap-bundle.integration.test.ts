@@ -63,7 +63,7 @@ edges: []
     const previewPath = added.entry.sourcePath;
     const previewBytes = readFileSync(previewPath, "utf8");
     expect(previewBytes).toBe(readFileSync(join(source, "rig.yaml"), "utf8"));
-    const preview = await cli<{ graph: { nodes: Array<{ id: string }> } }>(["specs", "preview", rigName, "--kind", "rig", "--json"]);
+    const preview = await cli<{ graph: { nodes: { id: string }[] } }>(["specs", "preview", rigName, "--kind", "rig", "--json"]);
     expect(preview.graph.nodes.map((node) => node.id)).toEqual(["work.worker"]);
     expect(await cli(["ps", "--nodes", "--all-rigs", "--json"])).toEqual([]);
 
@@ -81,13 +81,13 @@ edges: []
     expect(readFileSync(join(target, "agents/worker/agent.yaml"), "utf8")).toBe(agent);
     expect(readFileSync(join(target, "rig.yaml"), "utf8")).toContain(`name: ${rigName}`);
     expect(readFileSync(join(cwd, "owned.txt"), "utf8")).toBe("Keep my project\n");
-    const nodes = await cli<Array<{ canonicalSessionName: string; sessionStatus: string; cwd: string }>>(["ps", "--nodes", "--rig", rigName, "--full", "--json"]);
+    const nodes = await cli<{ canonicalSessionName: string; sessionStatus: string; cwd: string }[]>(["ps", "--nodes", "--rig", rigName, "--full", "--json"]);
     expect(nodes.map((n) => n.canonicalSessionName)).toEqual([`work-worker@${rigName}`]);
     expect(nodes[0]!.sessionStatus).toBe("running");
     expect(nodes[0]!.cwd).toBe(cwd);
     expect(await cli(["ps", "--nodes", "--all-rigs", "--json"])).toHaveLength(1);
     expect(readFileSync(previewPath, "utf8")).toBe(previewBytes);
-    const library = await cli<Array<{ name: string }>>(["specs", "ls", "--kind", "rig", "--json"]);
+    const library = await cli<{ name: string }[]>(["specs", "ls", "--kind", "rig", "--json"]);
     expect(library.filter((entry) => entry.name === rigName)).toHaveLength(1);
 
     // A copied manifest in the seats' project must not turn it into the install folder.

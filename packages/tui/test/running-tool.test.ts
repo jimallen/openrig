@@ -31,7 +31,7 @@ const SEAT = "verify.sec";
 const START = Date.parse("2031-03-04T16:05:41.008Z");
 const MIN = 60_000;
 
-type Posture = { kind: string; source: string | null; at: string | null; tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number; line: string; lineParts?: PostureLinePart[] | undefined };
+interface Posture { kind: string; source: string | null; at: string | null; tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number; line: string; lineParts?: PostureLinePart[] | undefined }
 // workspaces-9z6: the parts a current daemon serves with its line (seat-posture.ts); the guard row below holds each to its line.
 const t = (text: string): PostureLinePart => ({ text });
 const SLOT_AT: PostureLinePart = { instant: "at" };
@@ -40,7 +40,7 @@ const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());
   const node = {

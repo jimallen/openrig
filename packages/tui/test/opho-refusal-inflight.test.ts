@@ -60,7 +60,7 @@ describe("ambient refusal and in-flight work", () => {
   });
   it("rejects a successful body that completes after refusal detection", async () => {
     let body: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const stream = new ReadableStream<Uint8Array>({ start(controller) { body = controller; } });
+    const stream: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) { body = controller; } });
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: (url) =>
       Promise.resolve(new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary" ? denial() : new Response(stream, { status: 200 })) });
     const late = errorOf(client.ps());

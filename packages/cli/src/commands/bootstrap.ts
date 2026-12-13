@@ -32,7 +32,7 @@ function handleBootstrapGuidedRefusal(response: { status: number; data: unknown 
 }
 
 function logStageDetailErrors(data: Record<string, unknown>) {
-  const stages = (data["stages"] as Array<{ stage: string; status: string; detail?: unknown }>) ?? [];
+  const stages = (data["stages"] as { stage: string; status: string; detail?: unknown }[]) ?? [];
   for (const stage of stages) {
     if (stage.status !== "failed" && stage.status !== "blocked") continue;
     if (!stage.detail || typeof stage.detail !== "object") continue;
@@ -121,7 +121,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
         if (opts.json) {
           console.log(JSON.stringify(res.data));
         } else if (res.status === 200) {
-          const stages = (res.data["stages"] as Array<{ stage: string; status: string }>) ?? [];
+          const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
           console.log("BOOTSTRAP PLAN");
           for (const s of stages) {
             console.log(`  ${s.stage}: ${s.status}`);
@@ -131,7 +131,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
             console.log(`\n  ${actionKeys.length} action(s) pending approval`);
           }
         } else {
-          const stages = (res.data["stages"] as Array<{ stage: string; status: string }>) ?? [];
+          const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
           for (const s of stages) {
             console.log(`  ${s.stage}: ${s.status}`);
           }
@@ -163,7 +163,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
         console.log(JSON.stringify(res.data));
       } else {
         const status = res.data["status"] as string;
-        const stages = (res.data["stages"] as Array<{ stage: string; status: string }>) ?? [];
+        const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
         for (const s of stages) {
           console.log(`  ${s.stage}: ${s.status}`);
         }

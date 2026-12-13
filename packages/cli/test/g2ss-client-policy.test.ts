@@ -23,7 +23,7 @@ async function withServer(handler: (request: IncomingMessage, response: ServerRe
 }
 
 it("preserves the caller's string input on the first hop for injected fetchImpl and resolves redirect target on hop 2", async () => {
-  const seenInputs: Array<string | URL | Request> = [];
+  const seenInputs: (string | URL | Request)[] = [];
   const hop: typeof fetch = (input) => {
     seenInputs.push(input);
     if (seenInputs.length === 1) {
@@ -48,7 +48,7 @@ it("preserves the caller's string input on the first hop for injected fetchImpl 
 });
 
 it("asks an injected protected fetch for a manual hop before deciding whether to follow", async () => {
-  const modes: Array<RequestRedirect | undefined> = [];
+  const modes: (RequestRedirect | undefined)[] = [];
   const hop: typeof fetch = (_url, init) => {
     modes.push(init?.redirect);
     return Promise.resolve(new Response('{"error":"refused","what_to_do":"Reconnect."}', { status: 302, headers: { location: "/next" } }));
@@ -64,7 +64,7 @@ it("asks an injected protected fetch for a manual hop before deciding whether to
 });
 
 it("asks an injected protected homeFetch for a manual hop and stops on guidance", async () => {
-  const modes: Array<RequestRedirect | undefined> = [];
+  const modes: (RequestRedirect | undefined)[] = [];
   const seen: string[] = [];
   const hop: typeof fetch = (input, init) => {
     seen.push(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
@@ -184,8 +184,8 @@ it.each(["raw", "verified-loopback", "verified-local", "verified-seat", "safe-cu
 );
 
 it("homeFetch rejects cross-origin targets and strips credentials across redirects even when redirectPolicy is null", async () => {
-  const homeSeen: Array<{ path: string; seat: string | string[] | undefined }> = [];
-  const foreignSeen: Array<{ path: string; seat: string | string[] | undefined }> = [];
+  const homeSeen: { path: string; seat: string | string[] | undefined }[] = [];
+  const foreignSeen: { path: string; seat: string | string[] | undefined }[] = [];
   const foreign = await withServer((request, response) => {
     foreignSeen.push({ path: request.url ?? "", seat: request.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
     response.writeHead(200, { "content-type": "application/json" });

@@ -57,12 +57,12 @@ export class SeatDeliveryGuard {
   private readonly resolve: (target: string) => GuardTarget | null;
   private readonly resolveNode: (id: NodeId) => GuardTarget | null;
   private readonly uniqueTerminal: (id: NodeId, address: string) => boolean;
-  private readonly tails = new Map<string, Promise<void>>();
-  private readonly scope = new AsyncLocalStorage<Map<string, Lease>>();
-  private readonly lifecycleLeases = new Map<string, Lease>();
-  private readonly humanLeases = new Set<Lease>();
+  private readonly tails: Map<string, Promise<void>> = new Map();
+  private readonly scope: AsyncLocalStorage<Map<string, Lease>> = new AsyncLocalStorage();
+  private readonly lifecycleLeases: Map<string, Lease> = new Map();
+  private readonly humanLeases: Set<Lease> = new Set();
   /** Socket writes in flight per seat (workspaces-o9o.7): a lifecycle lease waits for these to finish before its body runs. */
-  private readonly socketWrites = new Map<string, { count: number; drained: Array<() => void> }>();
+  private readonly socketWrites: Map<string, { count: number; drained: (() => void)[] }> = new Map();
 
   constructor(
     storage: SeatDeliveryGuardStorage,
@@ -120,7 +120,7 @@ export class SeatDeliveryGuard {
   private async serial<T>(nodeId: NodeId, fn: () => Promise<T>): Promise<T> {
     const before = this.tails.get(nodeId) ?? Promise.resolve();
     let release!: () => void;
-    const done = new Promise<void>(resolve => { release = resolve; });
+    const done: Promise<void> = new Promise(resolve => { release = resolve; });
     const tail = before.then(() => done);
     this.tails.set(nodeId, tail);
     await before;

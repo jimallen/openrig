@@ -62,7 +62,7 @@ execution:
   it("keeps a missing project manifest a structured lifecycle 404", async () => {
     rmSync(join(root, "project.yaml"));
     const subject = runtime();
-    const app = new Hono<{ Variables: { workflowRuntime: typeof subject.runtime } }>();
+    const app: Hono<{ Variables: { workflowRuntime: typeof subject.runtime } }> = new Hono();
     const projectPath = join(realpathSync(root), "project.yaml");
     app.use("*", async (c, next) => { c.set("workflowRuntime", subject.runtime); await next(); });
     app.route("/api/workflow", workflowRoutes());

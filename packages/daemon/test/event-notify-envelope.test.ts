@@ -68,7 +68,7 @@ describe("EventBus committed-before-heard, watermark drain, and poison isolation
       body: "committed-before-heard rollback pin",
       nudge: false,
     });
-    const seen: Array<{ type: string; inTransaction: boolean; visible: number }> = [];
+    const seen: { type: string; inTransaction: boolean; visible: number }[] = [];
     bus.subscribe((event) => {
       const found = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(event.seq);
       seen.push({ type: event.type, inTransaction: db.inTransaction, visible: found?.n ?? 0 });

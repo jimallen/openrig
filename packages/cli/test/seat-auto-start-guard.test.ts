@@ -73,7 +73,7 @@ function stoppedDeps() {
 }
 
 // One row per call site that reaches startDaemon (census: up.ts, start.ts, context.ts getClient(true) from two context-add paths).
-const SITES: Array<[string, (d: ReturnType<typeof stoppedDeps>) => Promise<unknown>]> = [
+const SITES: [string, (d: ReturnType<typeof stoppedDeps>) => Promise<unknown>][] = [
   ["rig up", (d) => new Command().exitOverride().addCommand(upCommand(d)).parseAsync(["node", "rig", "up", "/tmp/test.yaml"])],
   ["rig start", (d) => new Command().exitOverride().addCommand(startCommand({ ...d, promptYesNo: () => Promise.resolve(false) })).parseAsync(["node", "rig", "start", "--last"])],
   ["rig context add", (d) => new Command().exitOverride().addCommand(contextCommand(d)).parseAsync(["node", "rig", "context", "add", source, "--json"])],

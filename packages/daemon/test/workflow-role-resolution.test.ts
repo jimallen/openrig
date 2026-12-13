@@ -455,7 +455,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
       .prepare(
         `SELECT destination_session FROM queue_items WHERE tags LIKE '%workflow-exception%' AND tags LIKE ?`,
       )
-      .all(`%instance:${inst.instance.instanceId}%`) as Array<{ destination_session: string }>;
+      .all(`%instance:${inst.instance.instanceId}%`) as { destination_session: string }[];
     expect(items).toHaveLength(1);
     expect(items[0]!.destination_session).toBe(orchSeat);
   });
@@ -495,7 +495,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
     }
     const e = thrown as WorkflowProjectorError;
     expect(e.code).toBe("next_owner_unresolved");
-    const candidates = e.details?.["candidates"] as Array<{ coordinate: string; disqualifier: string }>;
+    const candidates = e.details?.["candidates"] as { coordinate: string; disqualifier: string }[];
     const driver1 = candidates.find((c) => c.coordinate === "dev-driver1@factory-a");
     expect(driver1?.disqualifier).toMatch(/^not_live\(lifecycleState=/);
 

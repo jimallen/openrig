@@ -41,7 +41,7 @@ export interface SliceFixtureOpts {
   specApprovedBy?: string;
   specApprovedAt?: string;
   /** Corrective §3.1 — the pinned plan set (`locked-artifacts:` frontmatter list). */
-  lockedArtifacts?: Array<{ name: string; path: string; kind: string }>;
+  lockedArtifacts?: { name: string; path: string; kind: string }[];
   /** README intent section body (verbatim-projected by FR-1). Omit to skip README. */
   intent?: string;
   /**
@@ -55,16 +55,16 @@ export interface SliceFixtureOpts {
   prd?: false | {
     miniReqs?: string[];
     proofContract?: string[];
-    prdCheckboxes?: Array<{ text: string; done?: boolean }>;
+    prdCheckboxes?: { text: string; done?: boolean }[];
     prdBody?: string;
   };
   /** PROGRESS.md checkbox lines (the conflicting-source fixture). */
-  progressCheckboxes?: Array<{ text: string; done?: boolean }>;
+  progressCheckboxes?: { text: string; done?: boolean }[];
   /** README checkbox lines. */
-  readmeCheckboxes?: Array<{ text: string; done?: boolean }>;
+  readmeCheckboxes?: { text: string; done?: boolean }[];
 }
 
-function checkboxLines(items: Array<{ text: string; done?: boolean }> | undefined): string {
+function checkboxLines(items: { text: string; done?: boolean }[] | undefined): string {
   if (!items?.length) return "";
   return items.map((i) => `- [${i.done ? "x" : " "}] ${i.text}`).join("\n") + "\n";
 }

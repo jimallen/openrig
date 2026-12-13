@@ -297,7 +297,7 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     // The adapter polls the readiness sidecar every 250 ms: sample it every 50 ms until w01 has ticked since, so a tick that
     // wrote it is seen even if w02's own write followed.
     const since = Date.now();
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     await readJson(alivePath("crew-w01@t"), (s) => {
       try { seen.add(readFileSync(statePath(), "utf8")); } catch { /* a torn read; the next sample */ }
       return after(since)(s);

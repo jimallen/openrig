@@ -1,7 +1,7 @@
 import type { MissionStatus } from "../components/MissionStatusBadge.js";
 import type { SliceListEntry, ProofReadiness } from "../hooks/useSlices.js";
 
-export type ProjectSliceRow = {
+export interface ProjectSliceRow {
   readiness?: ProofReadiness | undefined;
   name: string;
   displayName: string;
@@ -12,11 +12,11 @@ export type ProjectSliceRow = {
   lastActivityAt: string | null;
   missionId?: string | null;
   railItem?: string | null;
-};
+}
 
 export type ProjectMissionBucket = "current" | "archive";
 
-export type ProjectMissionGroup = {
+export interface ProjectMissionGroup {
   id: string;
   label: string;
   status: MissionStatus;
@@ -28,7 +28,7 @@ export type ProjectMissionGroup = {
    *  roll-up — projectMissionBucket's FR-4 shipped-family test reads it. */
   statusSource?: MissionStatusSource;
   slices: ProjectSliceRow[];
-};
+}
 
 export const PROJECT_CURRENT_ACTIVITY_WINDOW_MS: number = 36 * 60 * 60 * 1000;
 

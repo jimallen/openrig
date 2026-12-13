@@ -59,7 +59,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
   let clock: number;
   let deliver: boolean;
   let activity: AgentActivityStore;
-  let sends: Array<{ heldAtStart: boolean; heldMs: number; ok: boolean; waitForIdleMs: unknown }>;
+  let sends: { heldAtStart: boolean; heldMs: number; ok: boolean; waitForIdleMs: unknown }[];
   let build: () => void;
   let recordOnly: boolean;
   let waitMs: number | undefined;

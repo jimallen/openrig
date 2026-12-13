@@ -55,7 +55,7 @@ export function census(typesPath: string, typesText: string, others: SourceText[
   for (const n of listed) if (!declared.has(n)) reexports.push(`export { ${n} } of an imported name`);
   const exports = decls.filter((d) => d.exported).map((d) => d.name);
   const exportSet = new Set(exports);
-  const referencers = new Map<string, Set<string>>(exports.map((e) => [e, new Set<string>()]));
+  const referencers: Map<string, Set<string>> = new Map(exports.map((e) => [e, new Set<string>()]));
   for (const d of decls) {
     const visit = (n: ts.Node): void => {
       if (ts.isIdentifier(n) && exportSet.has(n.text) && n.text !== d.name) referencers.get(n.text)?.add(d.name);
@@ -63,7 +63,7 @@ export function census(typesPath: string, typesText: string, others: SourceText[
     };
     visit(d.node);
   }
-  const importers = new Map<string, Set<string>>(exports.map((e) => [e, new Set<string>()]));
+  const importers: Map<string, Set<string>> = new Map(exports.map((e) => [e, new Set<string>()]));
   const namespaceImports: string[] = [];
   for (const o of others) {
     if (nodePath.resolve(o.path) === nodePath.resolve(typesPath)) continue;
@@ -93,7 +93,7 @@ export interface Violation { name: string; rule: "unimported" | "single-consumer
 
 export function violations(c: Census, isSrc: (file: string) => boolean): Violation[] {
   const out: Violation[] = [];
-  const target = new Map<string, string>(); // export name -> the one src file that imports it
+  const target: Map<string, string> = new Map(); // export name -> the one src file that imports it
   for (const name of c.exports) {
     const files = [...(c.importers.get(name) ?? [])];
     if (files.length === 0) { out.push({ name, rule: "unimported", detail: "no file imports it" }); continue; }

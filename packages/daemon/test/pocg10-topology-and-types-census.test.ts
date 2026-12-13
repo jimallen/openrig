@@ -37,7 +37,7 @@ const EXTRACTED_TYPES = [
   "NodeLifecycleState",
   "RigLifecycleState",
 ] as const;
-const EXTRACTED_SET = new Set<string>(EXTRACTED_TYPES);
+const EXTRACTED_SET: Set<string> = new Set(EXTRACTED_TYPES);
 const EXTRACTED_MODULES = [
   "rig-services-types",
   "attention-node",

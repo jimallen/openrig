@@ -17,7 +17,7 @@ type Listener = (pins: PreviewPin[]) => void;
 
 class PreviewPinStore {
   private pins: PreviewPin[] = [];
-  private listeners = new Set<Listener>();
+  private listeners: Set<Listener> = new Set();
   private maxPins = 4;
 
   setMaxPins(maxPins: number): void {

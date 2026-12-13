@@ -408,7 +408,7 @@ export function listSlices(
   mission: MissionInfo,
   state: SliceState,
 ): SliceInfo[] {
-  const dirs: Array<{ root: string; bucket: "active" | "closed" }> = [];
+  const dirs: { root: string; bucket: "active" | "closed" }[] = [];
   if (state === "active" || state === "shipped" || state === "all") {
     dirs.push({ root: path.join(mission.absPath, "slices"), bucket: "active" });
   }

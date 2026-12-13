@@ -362,7 +362,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
   let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
-  let events: Array<Record<string, unknown> & { type: string }>;
+  let events: (Record<string, unknown> & { type: string })[];
 
   beforeEach(() => {
     db = createDb();

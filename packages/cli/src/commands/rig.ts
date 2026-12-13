@@ -105,11 +105,11 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       const template = parseYaml(res.data) as Record<string, unknown>;
       template["name"] = "REPLACE-ME";
       const pods = Array.isArray(template["pods"])
-        ? template["pods"] as Array<Record<string, unknown>>
+        ? template["pods"] as Record<string, unknown>[]
         : [];
       for (const pod of pods) {
         const members = Array.isArray(pod["members"])
-          ? pod["members"] as Array<Record<string, unknown>>
+          ? pod["members"] as Record<string, unknown>[]
           : [];
         for (const member of members) {
           delete member["session_source"];
@@ -161,7 +161,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       }
 
       const spec = parsed as Record<string, unknown>;
-      const findings: Array<{ kind: string; message: string; typicalFix: string }> = [];
+      const findings: { kind: string; message: string; typicalFix: string }[] = [];
       const cultureFile = typeof spec["culture_file"] === "string" ? spec["culture_file"].trim() : "";
       if (cultureFile === "") {
         findings.push({
@@ -174,14 +174,14 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         // in the culture that materializes into each seat's AGENTS.md/CLAUDE.md
         // (misdirects seat-to-seat addressing). Flag any `pod.member` reference in
         // the culture whose pod exists but whose full seat id is not a current seat.
-        const knownPods = new Set<string>();
-        const knownSeats = new Set<string>();
-        const pods = Array.isArray(spec["pods"]) ? (spec["pods"] as Array<Record<string, unknown>>) : [];
+        const knownPods: Set<string> = new Set();
+        const knownSeats: Set<string> = new Set();
+        const pods = Array.isArray(spec["pods"]) ? (spec["pods"] as Record<string, unknown>[]) : [];
         for (const pod of pods) {
           const podId = typeof pod?.["id"] === "string" ? pod["id"] : null;
           if (!podId) continue;
           knownPods.add(podId);
-          const members = Array.isArray(pod["members"]) ? (pod["members"] as Array<Record<string, unknown>>) : [];
+          const members = Array.isArray(pod["members"]) ? (pod["members"] as Record<string, unknown>[]) : [];
           for (const m of members) {
             const mid = typeof m?.["id"] === "string" ? m["id"] : null;
             if (mid) knownSeats.add(`${podId}.${mid}`);
@@ -200,7 +200,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         } else if (knownPods.size > 0) {
           // Only backtick-wrapped `pod.member` tokens whose pod is a known pod —
           // avoids false positives on file paths (docs/x.md), versions, etc.
-          const stale = new Set<string>();
+          const stale: Set<string> = new Set();
           const re = /`([a-z0-9_-]+)\.([a-z0-9_-]+)`/gi;
           let match: RegExpExecArray | null;
           while ((match = re.exec(cultureText)) !== null) {

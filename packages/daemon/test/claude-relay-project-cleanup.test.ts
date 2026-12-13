@@ -40,7 +40,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
   }, { cwd } as NodeBinding);
   expect(projection.projected).toContain("activity");
   const settings = fs.readFileSync(settingsPath, "utf8");
-  const parsed = JSON.parse(settings) as { hooks: { Stop: Array<{ hooks: Array<{ command: string }> }> } };
+  const parsed = JSON.parse(settings) as { hooks: { Stop: { hooks: { command: string }[] }[] } };
   const command = parsed.hooks.Stop[0]!.hooks[0]!.command;
   // The contract is a still-configured hook. Explicitly protect settings, rather than
   // assuming Claude automatically ignores them or claiming to test its settings cache.
@@ -52,7 +52,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
   }
   fs.writeFileSync(path.join(cwd, "cleanup-marker"), "remove me");
 
-  const received: Array<{ url?: string | undefined; auth?: string | undefined; body: unknown }> = [];
+  const received: { url?: string | undefined; auth?: string | undefined; body: unknown }[] = [];
   const server = http.createServer((req, res) => {
     let data = "";
     req.setEncoding("utf8");

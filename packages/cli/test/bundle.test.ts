@@ -616,7 +616,7 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "history", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as { records: Array<{ targetRigName: string }>; total: number };
+    const parsed = JSON.parse(logs.join("")) as { records: { targetRigName: string }[]; total: number };
     expect(Array.isArray(parsed.records)).toBe(true);
     expect(parsed.records.length).toBe(2);
     expect(parsed.total).toBe(2);
@@ -626,7 +626,7 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "history", "--rig", "alpha", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as { records: Array<{ targetRigName: string }> };
+    const parsed = JSON.parse(logs.join("")) as { records: { targetRigName: string }[] };
     expect(parsed.records).toHaveLength(1);
     expect(parsed.records[0]!.targetRigName).toBe("alpha");
   });

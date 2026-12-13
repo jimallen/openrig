@@ -19,7 +19,7 @@ export interface SessionNameMatch {
  * resolve a session name through it so they cannot drift apart.
  */
 export function findSessionNameMatches(db: Database.Database, sessionName: string): SessionNameMatch[] {
-  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>)
+  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[])
     .some((column) => column.name === "archived_at");
   const matchesWhere = (cond: string | null): SessionNameMatch[] => db
     .prepare(`
@@ -54,7 +54,7 @@ export function distinctRigIds(matches: SessionNameMatch[]): string[] {
  * candidates -> unarchive the wanted one (nothing is left to archive).
  */
 export function describeAmbiguousSessionName(db: Database.Database, sessionName: string, matches: SessionNameMatch[]): string {
-  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>)
+  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[])
     .some((column) => column.name === "archived_at");
   const rigRow = db.prepare(`SELECT name${hasArchive ? ", archived_at" : ""} FROM rigs WHERE id = ?`);
   let archivedCount = 0;

@@ -53,7 +53,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
   let bus: EventBus;
   let repo: ComposedQueueRepository;
   let jobs: WatchdogJobsRepository;
-  let sent: Array<{ session: string; text: string }>;
+  let sent: { session: string; text: string }[];
   let transportResult: Awaited<ReturnType<QueueNudgeTransport["send"]>>;
 
   beforeEach(() => {
@@ -91,10 +91,10 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     return repo.create({ sourceSession: "orch@rig", destinationSession, body: "work", nudge: false });
   }
 
-  function wakes(qitemId: string): Array<Record<string, unknown>> {
+  function wakes(qitemId: string): Record<string, unknown>[] {
     return db.prepare(
       "SELECT transition_id, qitem_id, phase, wake_kind, wake_ref, delivery_status FROM queue_transition_wakes WHERE qitem_id = ? ORDER BY transition_id",
-    ).all(qitemId) as Array<Record<string, unknown>>;
+    ).all(qitemId) as Record<string, unknown>[];
   }
 
   it("records an existing active watchdog id on the park transition", async () => {
@@ -267,7 +267,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(jobs.getById(timerId)?.state).toBe("active");
 
     const guardCalls: string[] = [];
-    const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs,
@@ -297,7 +297,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
   });
 
   it("OPR.0.5.8.1 S1c — the delivery guard preserves actionable timers and attached watchdogs", async () => {
-    const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs,
@@ -360,7 +360,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // legacy-terminal timer row made the resolver claim the whole job — and the
     // engine terminals it before transport, so the still-blocked operator
     // attachment can never wake.
-    const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs,
@@ -418,8 +418,8 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
   // so it isn't consumed: it stays eligible at its interval, with no retry limit, until the first non-retained
   // attempt (ok or failed) consumes it. Before this, the task's own timer kept delivering every interval while it
   // stayed set aside, and a shared timer's attached task lost its wake.
-  function scriptedEngine(statuses: Array<"ok" | "retained" | "failed">) {
-    const deliveries: Array<{ targetSession: string; status: string }> = [];
+  function scriptedEngine(statuses: ("ok" | "retained" | "failed")[]) {
+    const deliveries: { targetSession: string; status: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs,
@@ -439,7 +439,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(clock) });
     const outcomesOf = (jobId: string) => (db.prepare(
       "SELECT outcome FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at, history_id",
-    ).all(jobId) as Array<{ outcome: string }>).map((r) => r.outcome);
+    ).all(jobId) as { outcome: string }[]).map((r) => r.outcome);
     const runUntilRetired = async (jobId: string, max = 6) => {
       for (let i = 0; i < max && jobs.getById(jobId)?.state === "active"; i++) {
         clock += 91_000;
@@ -809,7 +809,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       });
       expect(repo.getParkWakeStatus(attached.qitemId)).toMatchObject({ kind: "watchdog", live: true });
 
-      const deliveries: Array<{ targetSession: string; message: string }> = [];
+      const deliveries: { targetSession: string; message: string }[] = [];
       const historyLog = new WatchdogHistoryLog(db);
       const engine = new WatchdogPolicyEngine({
         jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -1039,7 +1039,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     repo.update({ qitemId: original.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:cooldown", transitionNote: "original row reattaches the same watchdog",
       wakeWatchdogId: jobId });
-    const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const deliveries: { targetSession: string; message: string }[] = [];
     const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
@@ -1220,7 +1220,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: blocker.qitemId,
       transitionNote: "continuation: resume after gate closes",
     });
-    const received: Array<{ event: PersistedEvent; inTransaction: boolean; visible: number }> = [];
+    const received: { event: PersistedEvent; inTransaction: boolean; visible: number }[] = [];
     bus.subscribe((event) => {
       const found = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(event.seq);
       received.push({ event, inTransaction: db.inTransaction, visible: found?.n ?? 0 });

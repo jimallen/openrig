@@ -39,7 +39,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   let jobsRepo: WatchdogJobsRepository;
   let log: WatchdogHistoryLog;
   let captured: PersistedEvent[];
-  let deliveryCalls: Array<{ targetSession: string; message: string }>;
+  let deliveryCalls: { targetSession: string; message: string }[];
   let deliver: DeliveryFn;
 
   function makeEngine(opts?: {
@@ -176,7 +176,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   });
 
   it("S03: a fired watchdog reports the resume attempt to its attached parked row", async () => {
-    const attempts: Array<{ jobId: string; deliveryStatus: string }> = [];
+    const attempts: { jobId: string; deliveryStatus: string }[] = [];
     const engine = makeEngine({ onWakeAttempt: (attempt) => attempts.push(attempt) });
     const job = jobsRepo.register({
       policy: "periodic-reminder",
@@ -436,7 +436,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
   let bus: EventBus;
   let jobsRepo: WatchdogJobsRepository;
   let log: WatchdogHistoryLog;
-  let deliveryCalls: Array<{ targetSession: string; message: string }>;
+  let deliveryCalls: { targetSession: string; message: string }[];
   let liveGenBySession: Map<string, string | null>;
 
   function makeEngine(): WatchdogPolicyEngine {

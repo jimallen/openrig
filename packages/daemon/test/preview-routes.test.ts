@@ -35,7 +35,7 @@ interface FakeCaptureResult {
 }
 
 class FakeSessionTransport {
-  public calls: Array<{ sessionName: string; lines?: number | undefined }> = [];
+  public calls: { sessionName: string; lines?: number | undefined }[] = [];
   public response: FakeCaptureResult = { ok: true, sessionName: "x", content: "captured\nline2", lines: 50 };
 
   capture(sessionName: string, opts?: { lines?: number }): Promise<FakeCaptureResult> {
@@ -92,7 +92,7 @@ describe("GET /api/rigs/:rigId/nodes/:logicalId/preview (PL-018)", () => {
   });
 
   it("rate limiter caches subsequent requests within the window", async () => {
-    const limiter = new PreviewRateLimiter<unknown>(60_000);
+    const limiter: PreviewRateLimiter<unknown> = new PreviewRateLimiter(60_000);
     const app = buildApp({ rigRepo, sessionTransport: transport, rateLimiter: limiter });
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=50");
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=50");
@@ -101,7 +101,7 @@ describe("GET /api/rigs/:rigId/nodes/:logicalId/preview (PL-018)", () => {
   });
 
   it("different lines query values use distinct cache keys", async () => {
-    const limiter = new PreviewRateLimiter<unknown>(60_000);
+    const limiter: PreviewRateLimiter<unknown> = new PreviewRateLimiter(60_000);
     const app = buildApp({ rigRepo, sessionTransport: transport, rateLimiter: limiter });
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=50");
     await app.request("/api/rigs/r-1/nodes/driver/preview?lines=200");

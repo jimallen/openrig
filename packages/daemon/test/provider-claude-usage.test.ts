@@ -29,7 +29,7 @@ const sample = (seatSession: string, window: "five_hour" | "weekly", usedPercent
 const authOk = (auth: Record<string, unknown> = {}, observedAt = NOW): UsageReadOutcome<ClaudeAuthAnswer> =>
   ({ ok: true, observedAt, auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: "org-1", orgName: "Example Org", subscriptionType: "team", ...auth } });
 
-function windowsWith(samples: () => ClaudeWindowSample[], reads: Array<UsageReadOutcome<ClaudeAuthAnswer>> = []) {
+function windowsWith(samples: () => ClaudeWindowSample[], reads: UsageReadOutcome<ClaudeAuthAnswer>[] = []) {
   let n = 0;
   return new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(reads[Math.min(n++, reads.length - 1)]!), listSamples: samples, now: () => NOW });
 }

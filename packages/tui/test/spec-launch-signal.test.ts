@@ -44,7 +44,7 @@ else if (process.argv[2] === 'up') {
     fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "launch-signal", "--no-color",
     "--url", `http://127.0.0.1:${address.port}`,
   ], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
-  const exit = new Promise<{ code: number | null; signal: string | null }>(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
+  const exit: Promise<{ code: number | null; signal: string | null }> = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
   let output = "", errors = "";
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { errors += String(chunk); });

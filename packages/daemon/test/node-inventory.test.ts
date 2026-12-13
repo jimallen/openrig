@@ -58,9 +58,9 @@ function seedEvent(db: Database.Database, rigId: string, nodeId: string, type: s
 }
 
 function seedStartupContext(db: Database.Database, nodeId: string, opts?: {
-  files?: Array<{ path: string; deliveryHint: string; required: boolean }>;
-  actions?: Array<{ type: string; value: string }>;
-  projectionEntries?: Array<Record<string, string>>;
+  files?: { path: string; deliveryHint: string; required: boolean }[];
+  actions?: { type: string; value: string }[];
+  projectionEntries?: Record<string, string>[];
   runtime?: string;
 }) {
   db.prepare(
@@ -475,7 +475,7 @@ describe("Node Inventory Projection", () => {
 
   // L2 lifecycleState projection
   describe("lifecycleState (L2)", () => {
-    function seedSnapshotForRig(rigId: string, sessions: Array<{ nodeId: string; resumeToken: string | null }>): void {
+    function seedSnapshotForRig(rigId: string, sessions: { nodeId: string; resumeToken: string | null }[]): void {
       const data = {
         rig: { id: rigId, name: "rig-name", createdAt: "2026-04-28T00:00:00Z", updatedAt: "2026-04-28T00:00:00Z" },
         nodes: [],

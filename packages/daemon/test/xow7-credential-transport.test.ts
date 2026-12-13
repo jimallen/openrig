@@ -10,7 +10,7 @@ import { localConnectionOwnership } from "../src/adapters/connection-ownership.j
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 
 it("checks the resolved local peer even for an explicit remote-style target", async () => {
-  const seen: Array<string | undefined> = [];
+  const seen: (string | undefined)[] = [];
   const server = http.createServer((req, res) => { seen.push(req.headers.authorization); res.end("ok"); });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {
@@ -117,7 +117,7 @@ it("does not claim that a redirected request was never sent when the next connec
 // sends only through its packaged guard, and a copy whose guard is missing sends nothing.
 it("the managed hook copy sends with its packaged guard and fails closed if that guard is missing", async () => {
   const dir = await mkdtemp(join(tmpdir(), "xow7-hook-"));
-  const seen: Array<string | undefined> = [];
+  const seen: (string | undefined)[] = [];
   const server = http.createServer((req, res) => { seen.push(req.headers.authorization); res.end("{}"); });
   await new Promise<void>((resolveListen, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolveListen));
   try {

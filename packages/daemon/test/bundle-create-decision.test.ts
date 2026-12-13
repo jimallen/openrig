@@ -22,16 +22,16 @@ const podSpec = (name: string, members: string[]) => ({
   pods: [{ id: "dev", label: "dev", members: members.map((id) => ({ id, agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." })), edges: [] }],
   edges: [],
 });
-const legacySpec = (name: string, nodes: Array<{ id: string; package_refs?: string[] }>) => ({
+const legacySpec = (name: string, nodes: { id: string; package_refs?: string[] }[]) => ({
   schema_version: 1, name, version: "1.0", nodes: nodes.map((n) => ({ runtime: "claude-code", ...n })),
 });
 const live = (ids: string[] | null): LiveRigTopology => ({ liveLogicalIds: () => ids });
 const failingLive: LiveRigTopology = { liveLogicalIds: () => { throw new Error("db read failed"); } };
 
 // The bundle context publishes the decision's types on ports.ts; its runtime names stay off it (load-cycle rule in ports.ts).
-const refusalKinds: ReadonlyArray<BundleCreateRefusal["kind"]> = ["source-identity-invalid", "required-fields-missing", "spec-invalid",
+const refusalKinds: readonly BundleCreateRefusal["kind"][] = ["source-identity-invalid", "required-fields-missing", "spec-invalid",
   "spec-drifts-from-live", "legacy-cannot-carry-context-pack", "legacy-cannot-carry-project", "packages-uncovered", "configuration-mismatch"];
-const specDecisionKinds: ReadonlyArray<BundleCreateSpecDecision["kind"]> = ["pod-aware", "legacy", "refuse"];
+const specDecisionKinds: readonly BundleCreateSpecDecision["kind"][] = ["pod-aware", "legacy", "refuse"];
 
 describe("decideBundleCreateRequest", () => {
   it("names eight refusals and three spec outcomes", () => {

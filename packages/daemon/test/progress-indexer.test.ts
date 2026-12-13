@@ -148,7 +148,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     app.route("/api/progress", progressRoutes());
     const response = await app.request("/api/progress/tree");
     expect(response.status).toBe(200);
-    const result = (await response.json()) as { aggregate: unknown; files: Array<{ rows: unknown[] }> };
+    const result = (await response.json()) as { aggregate: unknown; files: { rows: unknown[] }[] };
     expect(result.aggregate).toEqual({ totalFiles: 1, totalRows: closed ? 2 : 1, totalDone: 1, totalBlocked: 0, totalActive: closed ? 1 : 0 });
     expect(result.files[0]!.rows).toEqual([
       { line: 2, depth: 0, status: "done", text: "shipped", kind: "checkbox" },

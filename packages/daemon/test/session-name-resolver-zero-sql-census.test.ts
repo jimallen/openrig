@@ -12,7 +12,7 @@ const daemon = fileURLToPath(new URL("..", import.meta.url));
 const src = join(daemon, "src");
 const domain = join(src, "domain");
 const legacyHelpers = new Set(["legacy-latest-session-name-match", "legacy-session-name-matches"].map((name) => join(daemon, "test/helpers", name)));
-const baseline = JSON.parse(readFileSync(join(daemon, "test/fixtures/session-name-legacy-caller-baseline.json"), "utf8")) as { revision: string; callers: string[]; existingQueries: Array<{ file: string; expression: string; reason: string }> };
+const baseline = JSON.parse(readFileSync(join(daemon, "test/fixtures/session-name-legacy-caller-baseline.json"), "utf8")) as { revision: string; callers: string[]; existingQueries: { file: string; expression: string; reason: string }[] };
 const legacyModules = new Set(["latest-session-name-match", "session-name-matches"]);
 const legacyFunctions = new Set(["findLatestSessionNameMatch", "findSessionNameMatches", "findBindingNodeLiveFirst", "findComposedSeatNodes", "isNodeInArchivedRig", "isSessionNameRunning", "resolveRunningSeat", "describeAmbiguousSessionName"]);
 

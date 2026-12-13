@@ -621,13 +621,13 @@ function AppShellInner({ children }: AppShellProps) {
  *  (For You / Project / Topology). Talk slots are V2 deferred (when web
  *  terminal ships). Rendered at lg:hidden so desktop never shows it. */
 function MobileBottomNav({ pathname }: { pathname: string }) {
-  const slots: Array<{
+  const slots: {
     id: "for-you" | "project" | "topology";
     label: string;
     to: string;
     activeWhen: (p: string) => boolean;
     icon: ComponentType<{ className?: string; strokeWidth?: number | string }>;
-  }> = [
+  }[] = [
     { id: "for-you", label: "For You", to: "/for-you", activeWhen: (p) => p.startsWith("/for-you"), icon: Sparkles },
     { id: "project", label: "Project", to: "/project", activeWhen: (p) => p.startsWith("/project"), icon: Folder },
     { id: "topology", label: "Topology", to: "/topology", activeWhen: (p) => p.startsWith("/topology") || p.startsWith("/rigs/"), icon: Network },

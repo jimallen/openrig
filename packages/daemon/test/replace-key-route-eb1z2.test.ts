@@ -59,7 +59,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
     });
     if (opts.pumped !== false) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
-    const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
+    const hono: Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }> = new Hono();
     hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
     hono.route("/", transportRoutes());
     return hono;

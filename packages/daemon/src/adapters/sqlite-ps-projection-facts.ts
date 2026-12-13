@@ -56,7 +56,7 @@ export class SqlitePsProjectionFacts implements PsProjectionFacts {
         (SELECT s.created_at FROM sessions s WHERE s.node_id = n.id ORDER BY s.id DESC LIMIT 1) as created_at
       FROM nodes n JOIN rigs r ON r.id = n.rig_id
       ${where}
-    `).all() as Array<{ node_id: NodeId; created_at: string | null }>;
+    `).all() as { node_id: NodeId; created_at: string | null }[];
     return new Map(rows.map((row) => [row.node_id, row.created_at]));
   }
 }

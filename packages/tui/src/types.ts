@@ -153,14 +153,14 @@ export interface AgentSpecResources {
 }
 
 export interface SpecGraphData {
-  nodes: Array<{ id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }>;
-  edges: Array<{ source: string; target: string; kind: string }>;
+  nodes: { id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }[];
+  edges: { source: string; target: string; kind: string }[];
 }
 
 export interface SpecEntry {
   sourceUnavailable?: string;
   /** Runtime observations, separate from library declarations. */
-  consumers?: Array<{ rig: string; host: string; agent?: string; runtime?: string; model?: string | null | undefined; status?: string }> | undefined;
+  consumers?: { rig: string; host: string; agent?: string; runtime?: string; model?: string | null | undefined; status?: string }[] | undefined;
   name: string;
   kind: SpecKind;
   /** rig specs: member agent-refs, each clickable → that agent spec */
@@ -179,7 +179,7 @@ export interface SpecEntry {
   description?: string | undefined;
   skills?: string[];
   hasGuidance?: boolean;
-  startupFiles?: Array<{ path: string; required: boolean }>;
+  startupFiles?: { path: string; required: boolean }[];
   profiles?: string[];
   resources?: AgentSpecResources;
   format?: "pod_aware" | "legacy" | undefined;
@@ -187,7 +187,7 @@ export interface SpecEntry {
   edges?: RigSpecEdge[];
   graph?: SpecGraphData | undefined;
   raw?: string;
-  legacyNodes?: Array<{ id: string; runtime: string; role?: string; model?: string }>;
+  legacyNodes?: { id: string; runtime: string; role?: string; model?: string }[];
   /** workflow library entries (served on the library list read) */
   rolesCount?: number;
   stepsCount?: number;
@@ -293,7 +293,7 @@ export interface SliceDetailSnap {
   commitRefs: string[];
   lastActivityAt: string | null;
   story: {
-    events: Array<{
+    events: {
       ts: string;
       phase: string | null;
       kind: string;
@@ -302,10 +302,10 @@ export interface SliceDetailSnap {
       summary: string;
       /** workspaces-ztzw (additive): provenance stamp when served by the daemon (e.g. "relay:v1"); omitted when null/absent. */
       identityProvenance?: string | null;
-    }>;
+    }[];
   };
   decisions: {
-    rows: Array<{
+    rows: {
       actionId: string;
       ts: string;
       actor: string;
@@ -314,11 +314,11 @@ export interface SliceDetailSnap {
       reason: string | null;
       /** workspaces-ztzw (additive): provenance stamp when served by the daemon (e.g. "relay:v1"); omitted when null/absent. */
       identityProvenance?: string | null;
-    }>;
+    }[];
   };
   /** workspaces-pocg.9.16: the reads behind this page that failed (`story_phase_tags`, `workflow_spec`, `decisions`, `story_transitions`, `story_action_log`); each part is served in its
    *  empty shape and this says why that shape is not an answer. Absent from a daemon that predates the field; `[]` when every read answered. */
-  unavailable?: Array<{ part: string; message: string }>;
+  unavailable?: { part: string; message: string }[];
 }
 
 export interface RecentTransitionSnap {
@@ -362,7 +362,7 @@ export interface HealthRecord {
   ceremony?: {
     stage: "needs-diagnosis" | "confirmed" | "cleared" | "indeterminate";
     basis: string;
-    context: Array<{ path: string; state: "available" | "unavailable"; sha256?: string; role: string }>;
+    context: { path: string; state: "available" | "unavailable"; sha256?: string; role: string }[];
   };
   policyVersion?: string;
   schema: "openrig.health/v0alpha1";
@@ -507,7 +507,7 @@ export interface FleetSnapshot {
   hydratedAt?: string | undefined;
   hostsDown: HostDown[];
   /** latest ambient stream items for the footer ticker (FR-10), newest last */
-  stream: Array<{ tsEmitted: string; sourceSession: string; body: string }>;
+  stream: { tsEmitted: string; sourceSession: string; body: string }[];
   /** workspaces-fut: whether `stream` is the live loop's latest tail read ("read"), a read that failed ("failed"), or nothing
    *  read yet ("pending", also when absent). Only "read" lets an empty stream say "no items yet". */
   streamStatus?: "pending" | "read" | "failed";
@@ -755,16 +755,16 @@ export interface Screen {
   /** workspaces-6ge: the scroll that shows the next content target below the shown rows (or the previous one above), and that
    *  target's index among the targets shown after it; absent when no target lies that way. */
   contentReveal?: { down?: { delta: number; select: number }; up?: { delta: number; select: number } } | undefined;
-  explorerRows: Array<ExplorerRow & { y: number }>;
+  explorerRows: (ExplorerRow & { y: number })[];
   /** slice-17: token segments for canvas-rendered content rows (keyed by
    * 1-based terminal row) — the paint layer renders them with its own Style;
    * plain(segs) === the row's content text BY CONSTRUCTION (strip-invariant) */
-  segRows?: Record<number, Array<{ text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined; inverse?: boolean }>>;
+  segRows?: Record<number, { text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined; inverse?: boolean }[]>;
   /** S19: explorer seg-run channel — a row's paint runs (round-4: status
    * badge + right meta) carry their own tokens through stylization (keyed by
    * 1-based row; start = column within the LEFT cell after the selection-
    * marker slot; runs are in ascending start order) */
-  explorerMeta?: Record<number, Array<{ start: number; segs: Array<{ text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined; inverse?: boolean }> }>>;
+  explorerMeta?: Record<number, { start: number; segs: { text: string; token?: import("./theme.js").Token | undefined; bold?: boolean; bg?: import("./theme.js").Token | undefined; inverse?: boolean }[] }[]>;
   /** S19 round-5 (guard): 1-based terminal rows whose agent produced fresh
    * PANE OUTPUT inside the one-shot flash window — stylize inverts exactly
    * these rows (the tmux-style activity row flash) */

@@ -60,7 +60,7 @@ describe("prepared GitHub bundle view", () => {
   it.each([[[], false], [["--skip-version-check"], true]] as const)("rig up %j sends the CLI version and skipVersionCheck=%s in the install body", async (flags, skip) => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const sent: Array<[string, unknown]> = [];
+    const sent: [string, unknown][] = [];
     const post = vi.fn((url: string, body?: unknown) => {
       sent.push([url, body]);
       return Promise.resolve(url === "/api/bundles/inspect"

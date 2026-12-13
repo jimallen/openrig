@@ -479,7 +479,7 @@ describe("RigTeardownOrchestrator", () => {
 
     await td.teardown(mintRigId(rigId));
 
-    const events = db.prepare("SELECT type FROM events WHERE type = 'rig.stopped'").all() as Array<{ type: string }>;
+    const events = db.prepare("SELECT type FROM events WHERE type = 'rig.stopped'").all() as { type: string }[];
     expect(events.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -786,8 +786,8 @@ describe("RigTeardownOrchestrator", () => {
     expect(fs.existsSync(guidance)).toBe(false);
     let probeEntered!: () => void;
     let resumeProbe!: () => void;
-    const entered = new Promise<void>((resolve) => { probeEntered = resolve; });
-    const resume = new Promise<void>((resolve) => { resumeProbe = resolve; });
+    const entered: Promise<void> = new Promise((resolve) => { probeEntered = resolve; });
+    const resume: Promise<void> = new Promise((resolve) => { resumeProbe = resolve; });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async () => {
       probeEntered();
@@ -1205,7 +1205,7 @@ describe("RigTeardownOrchestrator", () => {
     // failed the seat as "Active-occupant ambiguity: 2 candidate session rows". The rows below read the DB and the tmux calls AT
     // THE MOMENT the snapshot is taken (a snapshot taken after the kills would pass for the wrong reason).
     describe("a seat's older duplicate live rows end before the auto-pre-down snapshot (OF-116 F7)", () => {
-      interface AtCapture { rows: Array<{ name: string; status: string }>; killed: string[] }
+      interface AtCapture { rows: { name: string; status: string }[]; killed: string[] }
       function teardownTakingNote(tmux: TmuxAdapter, rigId: string) {
         const seen: AtCapture[] = [];
         const capture = stubOf<SnapshotCapture>({

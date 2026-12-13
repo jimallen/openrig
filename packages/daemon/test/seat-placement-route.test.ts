@@ -15,7 +15,7 @@ describe("GET /api/seat/placement (workspaces-rang)", () => {
   };
 
   it("lists each seat with its state and where, or why unknown, and passes ?rig through", async () => {
-    const asked: Array<string | undefined> = [];
+    const asked: (string | undefined)[] = [];
     const reader: SeatPlacementReader = {
       read: (rig) => {
         asked.push(rig);

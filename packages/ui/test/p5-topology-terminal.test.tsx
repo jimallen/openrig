@@ -89,7 +89,7 @@ function makeSeat(opts: {
 }
 
 function setupFetch(opts: {
-  rigs?: Array<{ id: string; name: string }>;
+  rigs?: { id: string; name: string }[];
   seatsByRig?: Record<string, NodeInventoryEntry[]>;
 }) {
   mockFetch.mockImplementation((url: string) => {

@@ -151,7 +151,7 @@ describe("workspaces-zuo4: darwin lsof missing-cwd classification and timeout bo
   });
 
   it("FAILS CLOSED (marks unrelated trees UNREADABLE) on live user/seat processes, spoofed <defunct>, registered OpenRig roots, bad states, mismatched uid, broken/cyclic/short ancestry, failed/malformed ps, or lsof retry failure", async () => {
-    const failClosedCases: Array<[string, LsofCwdsIo, string?]> = [
+    const failClosedCases: [string, LsofCwdsIo, string?][] = [
       [
         "live non-zombie process spoofing comm=<defunct> (state S)",
         makeDarwinFixtureIo({

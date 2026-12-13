@@ -22,7 +22,7 @@ function walk(dir: string, out: string[]): string[] {
 }
 
 /** The shipped prose: the changelog, the docs and every package's source. Tests are not shipped text. */
-function shippedText(): Array<{ file: string; lines: string[] }> {
+function shippedText(): { file: string; lines: string[] }[] {
   const files = [join(repoRoot, "CHANGELOG.md"), ...walk(join(repoRoot, "docs"), [])];
   for (const pkg of readdirSync(join(repoRoot, "packages"), { withFileTypes: true })) {
     const src = join(repoRoot, "packages", pkg.name, "src");

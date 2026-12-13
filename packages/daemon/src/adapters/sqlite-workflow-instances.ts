@@ -389,7 +389,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
 
   findInstancesTouchingPackets(packetIds: string[]): InstanceTouchingPackets[] {
     if (packetIds.length === 0) return [];
-    const instanceIds = new Set<string>();
+    const instanceIds: Set<string> = new Set();
 
     // Signal 1: trails referencing the packets via prior_qitem_id or next_qitem_id.
     try {
@@ -400,7 +400,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
        WHERE prior_qitem_id IN (${placeholders})
           OR next_qitem_id  IN (${placeholders})`,
         )
-        .all(...packetIds, ...packetIds) as Array<{ instance_id: string }>;
+        .all(...packetIds, ...packetIds) as { instance_id: string }[];
       for (const r of trailRows) instanceIds.add(r.instance_id);
     } catch {
       // workflow_step_trails absent — skip
@@ -410,7 +410,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
     // False positives possible if a qitem id appears as a substring of an unrelated id, but ULID prefix discipline makes collisions astronomically unlikely at single-host MVP scale.
     try {
       for (const qid of packetIds) {
-        const liveRows = this.db.prepare(`SELECT instance_id FROM workflow_instances WHERE current_frontier_json LIKE ?`).all(`%${qid}%`) as Array<{ instance_id: string }>;
+        const liveRows = this.db.prepare(`SELECT instance_id FROM workflow_instances WHERE current_frontier_json LIKE ?`).all(`%${qid}%`) as { instance_id: string }[];
         for (const r of liveRows) instanceIds.add(r.instance_id);
       }
     } catch {
@@ -472,20 +472,20 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
     return damaged?.instance_id ?? null;
   }
 
-  findFrontierMembership(packetId: QitemId): Array<{ stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }> {
+  findFrontierMembership(packetId: QitemId): { stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }[] {
     const rows = this.db
       .prepare("SELECT f.step_id, i.instance_id, i.bound_rig, i.lifecycle_binding_json FROM workflow_frontier_bindings f JOIN workflow_instances i ON i.instance_id = f.instance_id WHERE f.packet_id = ?")
-      .all(packetId) as Array<{ step_id: string; instance_id: string; bound_rig: string | null; lifecycle_binding_json: string | null }>;
+      .all(packetId) as { step_id: string; instance_id: string; bound_rig: string | null; lifecycle_binding_json: string | null }[];
     return rows.map((row) => ({ stepId: row.step_id, instanceId: row.instance_id, boundRig: row.bound_rig, lifecycleBindingJson: row.lifecycle_binding_json }));
   }
 
   private hasQueueTransitionProvenance(): boolean {
-    const cols = this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>;
+    const cols = this.db.prepare("PRAGMA table_info(queue_transitions)").all() as { name: string }[];
     return cols.some((col) => col.name === "identity_provenance");
   }
 
   private hasStepTrailProvenance(): boolean {
-    const cols = this.db.prepare("PRAGMA table_info(workflow_step_trails)").all() as Array<{ name: string }>;
+    const cols = this.db.prepare("PRAGMA table_info(workflow_step_trails)").all() as { name: string }[];
     return cols.some((col) => col.name === "identity_provenance");
   }
 
@@ -516,20 +516,20 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
                 ${provenanceExpr} AS identity_provenance
            FROM workflow_step_trails t WHERE t.instance_id = ? ORDER BY t.closed_at, t.trail_id`,
       )
-      .all(instanceId) as Array<{
+      .all(instanceId) as {
         step_id: string;
         closure_reason: string;
         closure_evidence_json: string | null;
         actor_session: string;
         closed_at: string;
         identity_provenance: string | null;
-      }>;
+      }[];
     const packets = this.db
       .prepare(
         `SELECT b.step_id, b.packet_id, q.state FROM workflow_frontier_bindings b
     LEFT JOIN queue_items q ON q.qitem_id = b.packet_id WHERE b.instance_id = ?`,
       )
-      .all(instanceId) as Array<{ step_id: string; packet_id: QitemId; state: string | null }>;
+      .all(instanceId) as { step_id: string; packet_id: QitemId; state: string | null }[];
     return {
       closures: trails.map((t) => ({
         stepId: t.step_id,

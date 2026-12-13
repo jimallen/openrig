@@ -33,7 +33,7 @@ export class ComposedRetiredTargetHandler implements RetiredTargetHandler {
     if (action.kind === "hold") return "hold";
     if (action.kind === "fallback") return "fallback";
     const at = instantOf(new Date(this.now()));
-    const pending: Array<{ item: ReplacementReturnItem; event: PersistedEvent }> = [];
+    const pending: { item: ReplacementReturnItem; event: PersistedEvent }[] = [];
     const create = (item: ReplacementReturnItem) => {
       const event = this.queue.createReplacementReturnWithinTransaction(item);
       if (event === null) return "no_return_path" as const;
@@ -85,21 +85,21 @@ export class ComposedRetiredTargetHandler implements RetiredTargetHandler {
     return changed ? "settled" : "hold";
   }
   cancel(id: import("../domain/seat-messaging/ports.js").MessageId, reason: string, at: import("../domain/time-values.js").Instant, actor: string | null): boolean {
-    const pending: Array<{ item: ReplacementReturnItem; event: PersistedEvent }> = [];
+    const pending: { item: ReplacementReturnItem; event: PersistedEvent }[] = [];
     const changed = this.returns.settleWithoutReturn(id, () => this.store.cancel(id, reason, at, actor),
       (item) => { const event = this.queue.createReplacementReturnWithinTransaction(item); if (event === null) return "no_return_path"; pending.push({ item, event }); return "created"; });
     for (const { item, event } of pending) this.queue.replacementReturnCommitted(item, event);
     return changed;
   }
   receive(record: import("../domain/seat-messaging/ports.js").GateRecord, gateVersion: number): boolean {
-    const pending: Array<{ item: ReplacementReturnItem; event: PersistedEvent }> = [];
+    const pending: { item: ReplacementReturnItem; event: PersistedEvent }[] = [];
     const changed = this.returns.settleWithoutReturn(record.id, () => this.store.recordReceived(record, gateVersion),
       (item) => { const event = this.queue.createReplacementReturnWithinTransaction(item); if (event === null) return "no_return_path"; pending.push({ item, event }); return "created"; });
     for (const { item, event } of pending) this.queue.replacementReturnCommitted(item, event);
     return changed;
   }
   sweep(): void {
-    const pending: Array<{ item: ReplacementReturnItem; event: PersistedEvent }> = [];
+    const pending: { item: ReplacementReturnItem; event: PersistedEvent }[] = [];
     this.returns.sweep((item) => { const event = this.queue.createReplacementReturnWithinTransaction(item); if (event === null) return "no_return_path"; pending.push({ item, event }); return "created"; });
     for (const { item, event } of pending) this.queue.replacementReturnCommitted(item, event);
   }

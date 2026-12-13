@@ -37,7 +37,7 @@ const SHARED = /import\s*\{[^}]*\bmintSessionRowId\b[^}]*\}\s*from\s*["'][^"']*s
 const OWN_FACTORY = /from\s*["']ulid["']|\bmonotonicFactory\s*\(/;
 
 /** The violations among files: each binding writer without the shared factory, or with one of its own. */
-export function bindingIdViolations(files: ReadonlyArray<{ rel: string; text: string }>): string[] {
+export function bindingIdViolations(files: readonly { rel: string; text: string }[]): string[] {
   const out: string[] = [];
   for (const f of files) {
     if (!INSERTS_BINDING.test(f.text)) continue;

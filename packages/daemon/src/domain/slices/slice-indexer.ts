@@ -400,7 +400,7 @@ export class SliceIndexer implements SliceIndex {
     if (this.missionStatusCache && this.missionStatusCache.expiresAt > now) {
       return this.missionStatusCache.statuses;
     }
-    const indexedMissionIds = new Set<string>();
+    const indexedMissionIds: Set<string> = new Set();
     for (const entry of this.list()) {
       if (entry.missionId) indexedMissionIds.add(entry.missionId);
     }
@@ -507,7 +507,7 @@ export class SliceIndexer implements SliceIndex {
 
   private readSliceLocations(): SliceLocation[] {
     const locations: SliceLocation[] = [];
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const addLocation = (location: SliceLocation) => {
       if (this.missionId && location.missionId !== this.missionId) return;
       const key = sliceIdentity(location.missionId, location.name);
@@ -569,7 +569,7 @@ export class SliceIndexer implements SliceIndex {
 
   private sliceRoots(): string[] {
     const roots = [this.slicesRoot, ...this.additionalSliceRoots].filter((root) => root.length > 0);
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const out: string[] = [];
     for (const root of roots) {
       const resolved = path.resolve(root);
@@ -761,7 +761,7 @@ export class SliceIndexer implements SliceIndex {
     // tier answers from canonical typed membership ONLY; this DISPLAY tier
     // carries the gated legacy substring fallback. Never promote a
     // display-tier match into a signal. (P3)
-    const ids = new Set<string>();
+    const ids: Set<string> = new Set();
     {
       let index = this.ensureMembershipIndex(served);
       if (!index.knownSlices.has(identity)) {
@@ -805,7 +805,7 @@ export class SliceIndexer implements SliceIndex {
     if (idsArr.length <= 1) return idsArr;
     try {
       const tsRows = this.queueItems.sliceMemberCreatedTimes(idsArr.map(mintQitemId));
-      const tsByQitemId = new Map<string, string>();
+      const tsByQitemId: Map<string, string> = new Map();
       for (const r of tsRows) if (r.createdAt?.text) tsByQitemId.set(r.qitemId, r.createdAt.text);
       idsArr.sort((a, b) => {
         return compareStoredInstants(tsByQitemId.get(a), tsByQitemId.get(b), "desc") || (a < b ? 1 : a > b ? -1 : 0);
@@ -867,10 +867,10 @@ export class SliceIndexer implements SliceIndex {
       return this.membershipIndex;
     }
 
-    const typedBySlice = new Map<string, string[]>();
-    const fallbackTermsBySlice = new Map<string, string[]>();
-    const fallbackByTerm = new Map<string, string[]>();
-    const knownSlices = new Set<string>();
+    const typedBySlice: Map<string, string[]> = new Map();
+    const fallbackTermsBySlice: Map<string, string[]> = new Map();
+    const fallbackByTerm: Map<string, string[]> = new Map();
+    const knownSlices: Set<string> = new Set();
 
     // qitem-18110994 (items 2+4) — SCHEMA TRUTH UP FRONT. The queue_items
     // shape is INSPECTED, never inferred from a swallowed scan error: a
@@ -889,7 +889,7 @@ export class SliceIndexer implements SliceIndex {
     // walk, no file reads) and must cover EVERY location regardless of scope:
     // the typed scan and the mission-level verdict below depend on them.
     const locations = this.readSliceLocations();
-    const locationsByName = new Map<string, SliceLocation[]>();
+    const locationsByName: Map<string, SliceLocation[]> = new Map();
     for (const location of locations) {
       knownSlices.add(sliceIdentity(location.missionId, location.name));
       const matches = locationsByName.get(location.name) ?? [];
@@ -924,7 +924,7 @@ export class SliceIndexer implements SliceIndex {
     // retain their own name and any explicitly authored rail, but omit both
     // missionId and a rail value merely defaulted from missionId. Legacy
     // missions with no typed slice preserve the complete old term order.
-    const typedMissions = new Set<string>();
+    const typedMissions: Set<string> = new Set();
     for (const location of locations) {
       if (location.missionId && (typedBySlice.get(sliceIdentity(location.missionId, location.name))?.length ?? 0) > 0) {
         typedMissions.add(location.missionId);
@@ -943,7 +943,7 @@ export class SliceIndexer implements SliceIndex {
     // built: it matters only for modern missions, because a default-derived
     // rail IS the mission id and must not reintroduce the mission-wide
     // fallback that typed sibling membership disables.
-    const fallbackTerms = new Set<string>();
+    const fallbackTerms: Set<string> = new Set();
     for (const location of locations) {
       const slice = location.name;
       if (served !== null && !served.has(slice)) continue;
@@ -977,7 +977,7 @@ export class SliceIndexer implements SliceIndex {
       // filled result be cached as authoritative: an interrupted build served
       // a plausible-but-incomplete membership. An execution failure now
       // propagates and NOTHING is published.
-      const localBuckets = new Map<string, string[]>();
+      const localBuckets: Map<string, string[]> = new Map();
       for (const term of termList) localBuckets.set(term, []);
       for (const r of this.queueItems.sliceFallbackMembership(tagsColumnPresent)) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;

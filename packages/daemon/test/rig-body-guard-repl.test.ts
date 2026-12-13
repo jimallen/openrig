@@ -12,14 +12,14 @@ import { claudeRigBodyGuardGroup } from "../src/adapters/claude-rig-body-guard.j
 const require = createRequire(import.meta.url);
 const guard = require("../assets/plugins/openrig-core/hooks/scripts/rig-body-guard.cjs") as {
   hookDecision(raw: string): { output: { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } } | null; note: string | null };
-  checkReplCode(code: string): { block: boolean; reason: string; violations: Array<{ kind: string }> };
+  checkReplCode(code: string): { block: boolean; reason: string; violations: { kind: string }[] };
 };
 
 const repl = (code: string) => guard.hookDecision(JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "REPL", tool_input: { code, description: "probe" } }));
 const denied = (code: string) => repl(code).output?.hookSpecificOutput.permissionDecision === "deny";
 const BT = "`";
 
-const DENY: Array<{ note: string; code: string; kind: RegExp }> = [
+const DENY: { note: string; code: string; kind: RegExp }[] = [
   { note: "rig send with $() in a template literal passed to Bash", code: `await Bash({ command: ${BT}rig send x@y "hi $(date)"${BT} })`, kind: /^substitution$/ },
   { note: "rig send with $() in a double-quoted string", code: `await Bash({ command: "rig send x@y \\"hi $(date)\\"" })`, kind: /^substitution$/ },
   { note: "rig send with $() in the shell tag", code: `await $${BT}rig send x@y "hi $(date)"${BT}`, kind: /^substitution$/ },
@@ -110,7 +110,7 @@ const DENY: Array<{ note: string; code: string; kind: RegExp }> = [
   { note: "the switch discriminant is evaluated outside the case scope: switch (process) is a global reference", code: `switch (process) { case 1: 1; }`, kind: /^repl-api$/ },
 ];
 
-const ALLOW: Array<{ note: string; code: string }> = [
+const ALLOW: { note: string; code: string }[] = [
   { note: "reading files through the tool globals", code: `const f = await Read({ file_path: "/tmp/a" }); f.length` },
   { note: "an ordinary shell call", code: `await Bash({ command: "git status --short" })` },
   { note: "kill by pid", code: `await Bash({ command: "kill 4242" })` },
@@ -201,7 +201,7 @@ describe("o9o.131: both places the guard is installed match REPL as well as Bash
   });
 
   it("the openrig-core plugin's hooks/claude.json", () => {
-    const manifest = JSON.parse(readFileSync(new URL("../assets/plugins/openrig-core/hooks/claude.json", import.meta.url), "utf8")) as { hooks: { PreToolUse: Array<{ matcher?: string; hooks: Array<{ command: string }> }> } };
+    const manifest = JSON.parse(readFileSync(new URL("../assets/plugins/openrig-core/hooks/claude.json", import.meta.url), "utf8")) as { hooks: { PreToolUse: { matcher?: string; hooks: { command: string }[] }[] } };
     const groups = manifest.hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.command.includes("rig-body-guard.cjs")));
     expect(groups.map((g) => g.matcher)).toEqual(["Bash|REPL"]);
   });

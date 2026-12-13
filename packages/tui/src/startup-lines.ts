@@ -69,7 +69,7 @@ export interface StartupState {
   local?: LocalReadingState | undefined;
   open: boolean; busy: boolean; page: "probe" | "down" | "unavailable" | "rigs" | "seats" | "kernel" | "confirm";
   target: string; home: string; notice: string; detail: string; expanded: boolean;
-  selected: number; scroll: number; rigs: Array<{ id: string; name: string }>;
+  selected: number; scroll: number; rigs: { id: string; name: string }[];
   rig?: StartupRig | undefined; probe?: CrashCartRenderOpts | undefined; freshBlocked?: string | undefined; recoveryRefused?: boolean;
   prerequisites?: StartupPrerequisites;
   consent?: { rigId: string; seat: StartupSeat } | undefined;
@@ -93,9 +93,9 @@ function intendedActionWords(action: string): string {
   return INTENDED_ACTION_WORDS[action] ?? action.replaceAll("-", " ");
 }
 
-export function startupLines(s: StartupState, timeZone?: string): Array<{ text: string; action?: Action }> {
+export function startupLines(s: StartupState, timeZone?: string): { text: string; action?: Action }[] {
   const button = (text: string, key: string) => ({ text, action: { type: "startup" as const, key } });
-  const lines: Array<{ text: string; action?: Action }> = [
+  const lines: { text: string; action?: Action }[] = [
     { text: "OpenRig · Start and return" }, { text: `Daemon: ${s.target}` }, { text: "" }, { text: s.notice }, { text: "" },
   ];
   if (s.recoveryRefused) return [...lines, { text: "Recovery stopped. Resolve the refusal before restarting the TUI." }];

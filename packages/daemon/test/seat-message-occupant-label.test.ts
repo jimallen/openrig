@@ -36,7 +36,7 @@ const SEAT = "dev-impl@r";
 
 class StubGate implements SeatGate {
   readonly version = 3;
-  readonly seen = new Map<string, GateRecord>();
+  readonly seen: Map<string, GateRecord> = new Map();
   record(id: MessageId): void { this.seen.set(id, gateRecordAt(id, "1970-01-01T02:00:00.000Z")); }
   lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const record = this.seen.get(id);
@@ -60,7 +60,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   let now: number;
   let gate: StubGate;
   let hop: StubHop;
-  let returned: Array<{ id: string; sender: string; reason: string }>;
+  let returned: { id: string; sender: string; reason: string }[];
   let returnResult: SenderReturnResult;
   let pump: MessagePump;
   let first: string;

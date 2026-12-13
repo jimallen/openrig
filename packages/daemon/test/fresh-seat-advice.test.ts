@@ -17,7 +17,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
  *  `dev.newcomer` never ran (so the same restore fresh-primes it, leaving a live sibling). */
 function fixture(opts: { token?: string | null; policy?: string; nodePolicy?: string; withSibling?: boolean; occupied?: boolean } = {}) {
   const db = createFullTestDb(); databases.push(db);
-  const live = new Set<string>();
+  const live: Set<string> = new Set();
   const tmux = stubOf<TmuxAdapter>({
     hasSession: vi.fn((name: string) => Promise.resolve(live.has(name))),
     probeSession: vi.fn((name: string) => Promise.resolve({ state: live.has(name) ? "present" as const : "absent" as const })),
@@ -169,7 +169,7 @@ describe("a terminal seat's restore policy survives a restart (operator.human@ke
     // The seat's session row is written by registerSession, exactly as a restart writes it (the fixture applies no
     // policy of its own). A terminal seat never has a resume token.
     const h = fixture({ nodePolicy: "checkpoint_only", token: null, occupied: true });
-    const up = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: Array<{ nodeId: string; status: string }> };
+    const up = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: { nodeId: string; status: string }[] };
     expect(up.nodes.find((n) => n.nodeId === h.node.id)?.status).toBe("fresh-primed");
   });
 });

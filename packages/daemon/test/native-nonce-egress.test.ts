@@ -67,7 +67,7 @@ function seed(f: Fixture): void {
 describe("the native nonce never leaves the daemon", () => {
   it("no route that can return a message row shows it, and the keys are not there at all", async () => {
     const f = fixture(); seed(f);
-    const responses: Array<{ route: string; status: number; text: string }> = [];
+    const responses: { route: string; status: number; text: string }[] = [];
     const call = async (route: string, method: "GET" | "POST", path: string, session: string | null, body?: unknown) => {
       const res = await f.send(method, path, session, body);
       responses.push({ route, status: res.status, text: await res.text() });

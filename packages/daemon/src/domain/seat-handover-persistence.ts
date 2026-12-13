@@ -33,7 +33,7 @@ export interface SeatHandoverFacts {
 }
 export type HandoverSourceOutcome =
   | { mode: "fork"; forkedFrom: string; forkId?: "captured" | "pending"; limit?: string }
-  | { mode: "rebuild"; primedArtifacts: Array<{ address: string; label: string }>; gaps: string[]; emptyChainReason?: string };
+  | { mode: "rebuild"; primedArtifacts: { address: string; label: string }[]; gaps: string[]; emptyChainReason?: string };
 /** What the seat's binding row is rewritten to. `hc` names the terminal the core minted (`t7`); a pane id means nothing there. */
 export type SeatBindingTarget =
   | { attachmentType: "tmux"; tmuxSession: SessionName; tmuxWindow: string | null; tmuxPane: string | null }

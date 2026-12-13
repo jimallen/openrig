@@ -124,7 +124,7 @@ describe("MCP Server", () => {
     });
 
     expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member }, { timeoutMs: 120_000 });
-    const content = result.content as Array<{ type: string; text: string }>;
+    const content = result.content as { type: string; text: string }[];
     const parsed = JSON.parse(must(content[0], "the first content block").text) as { ok: boolean; result: { node: { logicalId: string } } };
     expect(parsed.ok).toBe(true);
     expect(parsed.result.node.logicalId).toBe("infra.server2");
@@ -190,7 +190,7 @@ describe("MCP Server", () => {
         arguments: { rigId: "rig-1", podNamespace: "infra", member: { id: "server2" }, cultureFile },
       });
       expect(result.isError).toBe(true);
-      const content = result.content as Array<{ type: string; text: string }>;
+      const content = result.content as { type: string; text: string }[];
       expect(must(content[0], "the first content block").text).toContain("cultureFile must be an absolute path");
     }
     expect(postFn).not.toHaveBeenCalled();
@@ -210,7 +210,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBe(true);
-    const content = result.content as Array<{ type: string; text: string }>;
+    const content = result.content as { type: string; text: string }[];
     expect((JSON.parse(must(content[0], "the first content block").text) as { code: string }).code).toBe("member_conflict");
     await cleanup();
   });
@@ -263,7 +263,7 @@ describe("MCP Server", () => {
       },
       { timeoutMs: 120_000 },
     );
-    const content = result.content as Array<{ type: string; text: string }>;
+    const content = result.content as { type: string; text: string }[];
     const parsed = JSON.parse(must(content[0], "the first content block").text) as { status: string };
     expect(parsed.status).toBe("completed");
     expect(result.isError).toBeFalsy();
@@ -299,7 +299,7 @@ describe("MCP Server", () => {
       force: false,
       snapshot: false,
     }, { timeoutMs: 45_000 });
-    const content = result.content as Array<{ type: string; text: string }>;
+    const content = result.content as { type: string; text: string }[];
     const parsed = JSON.parse(must(content[0], "the first content block").text) as { sessionsKilled: number };
     expect(parsed.sessionsKilled).toBe(2);
     expect(result.isError).toBeFalsy();
@@ -317,8 +317,8 @@ describe("MCP Server", () => {
     const result = await mcpClient.callTool({ name: "rig_ps", arguments: {} });
 
     expect(getFn).toHaveBeenCalledWith("/api/ps");
-    const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text) as Array<{ rigId: string }>;
+    const content = result.content as { type: string; text: string }[];
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as { rigId: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0]!.rigId).toBe("rig-1");
     expect(result.isError).toBeFalsy();
@@ -370,7 +370,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBe(true);
-    const content = result.content as Array<{ type: string; text: string }>;
+    const content = result.content as { type: string; text: string }[];
     const parsed = JSON.parse(must(content[0], "the first content block").text) as { error: string };
     expect(parsed.error).toBe("Rig not found");
     await cleanup();
@@ -437,7 +437,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBe(true);
-    const content = result.content as Array<{ type: string; text: string }>;
+    const content = result.content as { type: string; text: string }[];
     const parsed = JSON.parse(must(content[0], "the first content block").text) as { integrityResult: { passed: boolean } };
     expect(parsed.integrityResult.passed).toBe(false);
     await cleanup();
@@ -521,7 +521,7 @@ describe("MCP Server", () => {
     const calledPath = must(getFn.mock.calls.find((c) => (c[0]).includes("/nodes")), "nodes request")[0];
     expect(calledPath).toBe("/api/rigs/rig-1/nodes");
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Array<{ nodeKind: string }>;
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { nodeKind: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0]!.nodeKind).toBe("agent");
     await cleanup();
@@ -543,7 +543,7 @@ describe("MCP Server", () => {
     expect(postFn).toHaveBeenCalled();
     expect(postFn.mock.calls[0]?.[2], "hc-w45: the shared send budget, not the client's 5 s read default").toEqual({ timeoutMs: 45_000 });
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { ok: boolean; sessionName: string };
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { ok: boolean; sessionName: string };
     expect(parsed.ok).toBe(true);
     expect(parsed.sessionName).toBe("dev-impl@my-rig");
     await cleanup();
@@ -588,7 +588,7 @@ describe("MCP Server", () => {
 
     expect(result.isError).toBe(true);
     expect(postFn).not.toHaveBeenCalled();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { error: string };
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { error: string };
     expect(parsed.error).toContain("cannot be combined");
     await cleanup();
   });
@@ -611,7 +611,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { sender: string; body: string };
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { sender: string; body: string };
     expect(parsed.sender).toBe("mcp");
     expect(parsed.body).toBe("hello");
     await cleanup();
@@ -644,7 +644,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Array<{ sender: string }>;
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { sender: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0]!.sender).toBe("alice");
     await cleanup();
@@ -663,7 +663,7 @@ describe("MCP Server", () => {
     try {
       const result = await mcpClient.callTool({ name: tool, arguments: args });
       expect(result.isError).toBe(true);
-      expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(refusal);
+      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(refusal);
       expect(get).toHaveBeenCalledTimes(1);
       expect(get).toHaveBeenCalledWith("/api/rigs/summary");
       expect(post).not.toHaveBeenCalled();
@@ -680,7 +680,7 @@ describe("MCP Server", () => {
     try {
       const result = await mcpClient.callTool({ name: tool, arguments: args });
       expect(result.isError).toBe(true);
-      expect(JSON.parse((result.content as Array<{ text: string }>)[0]!.text)).toEqual(invalid);
+      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(invalid);
       expect(get).toHaveBeenCalledTimes(1);
     } finally { await cleanup(); }
   });
@@ -702,7 +702,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBe(true);
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { error: string };
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { error: string };
     expect(parsed.error).toContain("ambiguous");
     await cleanup();
   });
@@ -722,7 +722,7 @@ describe("MCP Server", () => {
 
     expect(postFn).toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { ok: boolean; content: string };
+    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { ok: boolean; content: string };
     expect(parsed.ok).toBe(true);
     expect(parsed.content).toBe("pane output");
     await cleanup();

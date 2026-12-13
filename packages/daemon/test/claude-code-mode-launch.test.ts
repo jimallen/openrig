@@ -57,7 +57,7 @@ type MockTmux = ReturnType<typeof mockTmux>;
 class FakeManagedLaunch extends ClaudeManagedLaunch {
   private readonly home: string | null;
   private readonly statePath: string;
-  readonly envs: Array<Readonly<Record<string, string>> | undefined> = [];
+  readonly envs: (Readonly<Record<string, string>> | undefined)[] = [];
   constructor(home: string | null, statePath: string) {
     super(new SqliteClaudeManagedLaunchStore(createFullTestDb()), nodeClaudeManagedLaunchFiles, {}, {}, () => [], createNodeCliProbe());
     this.home = home;

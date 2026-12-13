@@ -30,9 +30,9 @@ export class SqliteSliceDetailRigs implements SliceDetailRigs {
   }
 
   listRigNameIds(): Map<string, string> {
-    const rigNames = new Map<string, string>();
+    const rigNames: Map<string, string> = new Map();
     try {
-      const rigRows = this.db.prepare(`SELECT id, name FROM rigs`).all() as Array<{ id: string; name: string }>;
+      const rigRows = this.db.prepare(`SELECT id, name FROM rigs`).all() as { id: string; name: string }[];
       for (const r of rigRows) rigNames.set(r.name, r.id);
     } catch {
       // rigs table unavailable — fall back to parsed key as both id and name.

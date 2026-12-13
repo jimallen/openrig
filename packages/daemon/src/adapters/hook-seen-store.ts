@@ -159,8 +159,8 @@ export class HookSeenStore {
   }
 
   /** The parts the gate gave up on in the last `sinceMs`, by seat. Older ones are deleted as they are found. */
-  gaveUp(sinceMs: number): Array<{ seat: string; id: string; at: string }> {
-    const found: Array<{ seat: string; id: string; at: string }> = [];
+  gaveUp(sinceMs: number): { seat: string; id: string; at: string }[] {
+    const found: { seat: string; id: string; at: string }[] = [];
     let folders: string[];
     try { folders = fs.readdirSync(this.root); } catch { return found; }
     for (const folder of folders) {
@@ -278,13 +278,13 @@ function claudeRecordMarkers(line: string): SeatMarker[] {
   const peer = record.origin?.kind === "peer";
   if (typeof content === "string") return promptMarkers(content, peer);
   if (!Array.isArray(content)) return [];
-  return (content as Array<{ type?: unknown; text?: unknown } | null>).flatMap((part) => (part?.type === "text" && typeof part.text === "string" ? promptMarkers(part.text, peer) : []));
+  return (content as ({ type?: unknown; text?: unknown } | null)[]).flatMap((part) => (part?.type === "text" && typeof part.text === "string" ? promptMarkers(part.text, peer) : []));
 }
 
 /** Every prompt's marker in a Claude transcript, read in chunks, whole lines only: a torn last line is a prompt not yet durable. An empty set
  *  when the file does not exist (the agent writes it with the first prompt, M5), null when it cannot be read, which proves nothing. */
 export function transcriptMarkers(path: string, chunkBytes: number = 4 * 1024 * 1024): Map<string, SeatMarker> | null {
-  const found = new Map<string, SeatMarker>();
+  const found: Map<string, SeatMarker> = new Map();
   let fd: number;
   try { fd = fs.openSync(path, "r"); } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? found : null;
@@ -333,12 +333,12 @@ export function reconcileSeen(input: {
 }): SeenReconcile {
   const read = input.markers ?? transcriptMarkers;
   const records = input.store.list(input.seat);
-  const paths = new Set<string>();
+  const paths: Set<string> = new Set();
   for (const path of input.transcripts) if (path) paths.add(path);
   for (const record of records) if (!record.durable && record.transcriptPath) paths.add(record.transcriptPath);
-  const present = new Map<string, SeatMarker>();
+  const present: Map<string, SeatMarker> = new Map();
   let complete = true;
-  const bodies = new Set<string>();
+  const bodies: Set<string> = new Set();
   let bodiesKnown = input.bodies !== undefined;
   for (const path of paths) {
     const found = read(path);
@@ -388,7 +388,7 @@ export function reconcileSeen(input: {
     if (!complete || declared.kind === "unreadable") {
       result.pruned = [];
     } else {
-      const activeTranscripts = new Set<string>();
+      const activeTranscripts: Set<string> = new Set();
       for (const path of input.transcripts) if (path) activeTranscripts.add(path);
       if (declared.kind === "declared") activeTranscripts.add(declared.transcriptPath);
       result.pruned = input.store.prune(input.seat, {
@@ -405,13 +405,13 @@ export function reconcileSeen(input: {
 
 /** The native seat gate this store builds: the port, with reconcile also reporting what stayed unsettled and what was pruned. */
 export interface HookSeenSeatGate extends NativeSeatGate {
-  reconcile(sessionName: string, transcripts: Array<string | null>): SeenReconcile;
+  reconcile(sessionName: string, transcripts: (string | null)[]): SeenReconcile;
 }
 
 /** The inbox's view of a seat's gate. `processAlive` answers for a pid; a recycled pid only delays a clear, which is the safe way round. */
 export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean, retention?: SeenRetentionPolicy): HookSeenSeatGate {
   return {
-    reconcile: (seat: string, transcripts: Array<string | null>): SeenReconcile =>
+    reconcile: (seat: string, transcripts: (string | null)[]): SeenReconcile =>
       reconcileSeen({ store, seat, transcripts, processAlive, ...(retention ? { retention } : {}) }),
     seenBy: (seat: string, marker: SeatMarker) => {
       const read = store.read(seat, marker);

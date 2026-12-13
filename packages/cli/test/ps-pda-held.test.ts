@@ -104,7 +104,7 @@ describe("OF-89: rig ps shows a seat that needs input", () => {
 
   it("--json: the held seat's agentActivity carries state needs_input and the reason", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; agentActivity: { state: string; reason?: string } }>;
+    const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; agentActivity: { state: string; reason?: string } }[];
     expect(nodes.find((n) => n.canonicalSessionName === "lab-held@runner-rig")!.agentActivity).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
     expect(nodes.find((n) => n.canonicalSessionName === "lab-fine@runner-rig")!.agentActivity.state).toBe("idle");
   });

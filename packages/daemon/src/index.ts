@@ -104,7 +104,7 @@ export async function drainSlowOpRecorderOnShutdown(
   // enforce the bound once the servers + recorder Worker are unreferenced, so
   // it must stay referenced (do NOT unref it); it is cleared after settlement.
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<void>((resolve) => {
+  const timeoutPromise: Promise<void> = new Promise((resolve) => {
     timer = setTimeout(resolve, timeoutMs);
   });
 

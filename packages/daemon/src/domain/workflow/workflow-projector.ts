@@ -1100,7 +1100,7 @@ export class WorkflowProjector {
     // Rank by append order, not closed_at, so a clock step-back cannot reorder completions.
     // A higher rank is a later done or handoff closure.
     const trail = this.trailLog.listForInstanceInAppendOrder(instance.instanceId);
-    const latestCompletion = new Map<string, number>();
+    const latestCompletion: Map<string, number> = new Map();
     trail.forEach((entry, index) => {
       if (entry.closureReason === "done" || entry.closureReason === "handoff") latestCompletion.set(entry.stepId, index + 1);
     });
@@ -1165,12 +1165,12 @@ export class WorkflowProjector {
     const isFailureOccurrence = effectiveExit === "failed" && (!mappedTarget || maxHopsTripped);
 
     const evaluatedAt = instantOf(this.now());
-    let resolvedOwnerPlans: Array<{
+    let resolvedOwnerPlans: {
       step: WorkflowStepSpec;
       gate: GateCompileResult | null;
       owner: string;
       packetId: QitemId;
-    }> = [];
+    }[] = [];
 
     const committed = this.projectionCommitter.commitDependencyGraphProjection((): DependencyGraphProjectionPlan => {
       const ownerPlans = nextSteps.map((step) => {

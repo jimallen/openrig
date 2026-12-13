@@ -21,11 +21,11 @@ export interface AssembledBundle {
   /** Daemon-derived estimate (chars / 4 rounded). */
   estimatedTokens: number;
   /** Per-file metadata threaded through assembly for the dry-run preview. */
-  files: Array<{ path: string; role: string; bytes: number; estimatedTokens: number }>;
+  files: { path: string; role: string; bytes: number; estimatedTokens: number }[];
   /** Files that were referenced in the manifest but missing on disk;
    *  surfaced as a warning in the preview rather than a hard fail so
    *  operator can repair. */
-  missingFiles: Array<{ path: string; role: string }>;
+  missingFiles: { path: string; role: string }[];
 }
 
 export interface AssembleOpts {
@@ -48,8 +48,8 @@ export interface PlainFileAssembly {
   text: string;
   bytes: number;
   estimatedTokens: number;
-  files: Array<{ path: string; bytes: number; estimatedTokens: number }>;
-  missingFiles: Array<{ path: string }>;
+  files: { path: string; bytes: number; estimatedTokens: number }[];
+  missingFiles: { path: string }[];
 }
 
 /**

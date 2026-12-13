@@ -190,7 +190,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     const advance = (seconds: number) => { clock = new Date(clock.getTime() + seconds * 1000); };
     const jobsRepo = new WatchdogJobsRepository(db);
     const historyLog = new WatchdogHistoryLog(db);
-    const attempts: Array<{ targetSession: string; message: string }> = [];
+    const attempts: { targetSession: string; message: string }[] = [];
     const deliver: DeliveryFn = (req) => {
       attempts.push(req);
       return Promise.resolve({ status: deliveryStatus() });
@@ -493,7 +493,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     it("registered idle-gate-qitem job actively evaluates through the engine: fires once, then cooldown", async () => {
       const jobsRepo = new WatchdogJobsRepository(db);
       const historyLog = new WatchdogHistoryLog(db);
-      const deliveries: Array<{ targetSession: string; message: string }> = [];
+      const deliveries: { targetSession: string; message: string }[] = [];
       const deliver: DeliveryFn = (req) => {
         deliveries.push(req);
         return Promise.resolve({ status: "ok" });
@@ -562,7 +562,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     function makeEngineWithCapture() {
       const jobsRepo = new WatchdogJobsRepository(db);
       const historyLog = new WatchdogHistoryLog(db);
-      const deliveries: Array<{ targetSession: string; message: string }> = [];
+      const deliveries: { targetSession: string; message: string }[] = [];
       const deliver: DeliveryFn = (req) => {
         deliveries.push(req);
         return Promise.resolve({ status: "ok" });

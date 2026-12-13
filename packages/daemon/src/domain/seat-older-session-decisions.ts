@@ -25,10 +25,10 @@ export function planOlderSessionEnds(input: {
   plan: readonly OlderRowPlan[];
   kills: ReadonlyMap<string, { ok: boolean; message?: string; gone?: boolean }>;
   rigId: RigId; nodeId: NodeId; reason: string; operator: string | null;
-}): { ends: OlderSessionEnd[]; cleaned: RigEvent | null; ended: OlderRowEnded[]; failed: Array<{ name: string; message: string | undefined }> } {
+}): { ends: OlderSessionEnd[]; cleaned: RigEvent | null; ended: OlderRowEnded[]; failed: { name: string; message: string | undefined }[] } {
   const ends: OlderSessionEnd[] = [];
   const ended: OlderRowEnded[] = [];
-  const failed: Array<{ name: string; message: string | undefined }> = [];
+  const failed: { name: string; message: string | undefined }[] = [];
   const stale: string[] = [];
   for (const { row, kill, covered } of input.plan) {
     const outcome = input.kills.get(row.id);

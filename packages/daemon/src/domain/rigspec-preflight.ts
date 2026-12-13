@@ -114,7 +114,7 @@ export class RigSpecPreflight {
     }
 
     // Runtime availability
-    const checkedRuntimes = new Set<string>();
+    const checkedRuntimes: Set<string> = new Set();
     for (const node of spec.nodes) {
       if (checkedRuntimes.has(node.runtime)) continue;
       checkedRuntimes.add(node.runtime);
@@ -668,7 +668,7 @@ export async function verifyCodexProfiles(
 ): Promise<string[]> {
   const { verifyCodexProfileLoads } = await import("./provider/ports.js");
   const errors: string[] = [];
-  const checkedProfiles = new Set<string>();
+  const checkedProfiles: Set<string> = new Set();
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
       if (member.runtime !== "codex") continue;
@@ -743,7 +743,7 @@ function measureSeatFootprint(input: {
   fsOps: GuardedRigSpecFsOps;
 }): SeatPrefixFootprint {
   let guidanceAndStartupBytes = 0;
-  const seenFiles = new Set<string>();
+  const seenFiles: Set<string> = new Set();
   const unmeasuredFiles: string[] = [];
 
   const addFile = (abs: string, roots: readonly string[]): void => {

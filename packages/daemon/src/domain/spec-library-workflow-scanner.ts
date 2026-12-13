@@ -81,7 +81,7 @@ export interface SpecLibraryWorkflowReview {
    *  on/harness/host/gate projects EXACTLY as before (no 'branch' edge,
    *  no branchOn key, no optional node key). */
   topology: {
-    nodes: Array<{
+    nodes: {
       stepId: string;
       role: string;
       objective: string | null;
@@ -92,25 +92,25 @@ export interface SpecLibraryWorkflowReview {
       harness?: WorkflowAgentHarness;
       host?: string;
       gate?: WorkflowGateSpec;
-    }>;
-    edges: Array<{
+    }[];
+    edges: {
       fromStepId: string;
       toStepId: string;
       /** OPR.0.4.6.WF4 Q1-P2 — closed-vocabulary extension of 'direct'. */
       routingType: "direct" | "branch";
       /** The triggering exit; present on 'branch' edges ONLY. */
       branchOn?: WorkflowExitKind;
-    }>;
+    }[];
   };
   /** Per-step list rendered below the graph. */
-  steps: Array<{
+  steps: {
     stepId: string;
     role: string;
     objective: string | null;
     allowedExits: string[];
     /** Resolved destinations from next_hop.suggested_roles → step ids. */
-    allowedNextSteps: Array<{ stepId: string; role: string }>;
-  }>;
+    allowedNextSteps: { stepId: string; role: string }[];
+  }[];
 }
 
 export interface ScanWorkflowSpecsOpts {
@@ -235,7 +235,7 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
     : false;
 
   // Project the topology — same shape as Slice Story View v1 uses.
-  const stepByRole = new Map<string, typeof steps[0]>();
+  const stepByRole: Map<string, typeof steps[0]> = new Map();
   for (const step of steps ?? []) {
     if (!stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
   }
@@ -434,7 +434,7 @@ export function scanWorkflowSpecFolder(
     return result;
   }
 
-  const seenPaths = new Set<string>();
+  const seenPaths: Set<string> = new Set();
   for (const entry of entries) {
     if (!isWorkflowYamlFile(entry)) continue;
     const filePath = path.join(opts.folder, entry);

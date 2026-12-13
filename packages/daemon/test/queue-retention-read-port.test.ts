@@ -35,7 +35,7 @@ describe("Queue retention reads", () => {
     const db = fixture();
     const reader = {
       retentionTransitionCount: () => 7,
-      retentionCandidates: function* () { yield { qitemId: qitemId("q"), trail: [[1, "2020-01-01T00:00:00.000Z"], [2, "broken"]] as Array<[number, string]> }; },
+      retentionCandidates: function* () { yield { qitemId: qitemId("q"), trail: [[1, "2020-01-01T00:00:00.000Z"], [2, "broken"]] as [number, string][] }; },
     };
     bindSqliteConnection(reader, db);
     expect(countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, reader)).toMatchObject({ total: 7, stale: 0 });
@@ -63,7 +63,7 @@ describe("Queue retention reads", () => {
     const writer = vi.spyOn(store, "archiveSelected");
     const reader = {
       retentionTransitionCount: () => 2,
-      retentionCandidates: function* () { yield { qitemId: qitemId("b"), trail: [[2, "2020-01-01T00:00:00.000Z"]] as Array<[number, string]> }; },
+      retentionCandidates: function* () { yield { qitemId: qitemId("b"), trail: [[2, "2020-01-01T00:00:00.000Z"]] as [number, string][] }; },
       archiveSelected: (...args: Parameters<SqliteQueueTransitions["archiveSelected"]>) => store.archiveSelected(...args),
     };
     bindSqliteConnection(reader, db);

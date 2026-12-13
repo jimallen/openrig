@@ -25,8 +25,8 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function fakeTmux() {
-  const alive = new Map<string, boolean>();
-  const failing = new Set<string>();
+  const alive: Map<string, boolean> = new Map();
+  const failing: Set<string> = new Set();
   const adapter = stubOf<TmuxAdapter>({
     probeSession: (name: string) => {
       if (failing.has(name)) return Promise.reject(new Error("tmux probe failed (injected)"));
@@ -36,8 +36,8 @@ function fakeTmux() {
   return { adapter, setAlive: (name: string, v: boolean) => alive.set(name, v), failProbeFor: (name: string) => failing.add(name) };
 }
 
-function eventsOfType(db: Database.Database, type: string): Array<Record<string, unknown>> {
-  return (db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as Array<{ payload: string }>)
+function eventsOfType(db: Database.Database, type: string): Record<string, unknown>[] {
+  return (db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as { payload: string }[])
     .map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 }
 
@@ -158,7 +158,7 @@ describe("SeatLifecycleService.setEffort", () => {
   it("refusals are loud and save nothing", async () => {
     const { node, sessionName } = seat("dev.impl", { effort: "medium" });
     const term = seat("ops.shell", { runtime: "terminal" });
-    const cases: Array<[Parameters<SeatLifecycleService["setEffort"]>[0], string]> = [
+    const cases: [Parameters<SeatLifecycleService["setEffort"]>[0], string][] = [
       [{ seatRef: sessionName, effort: "high", reason: " " }, "missing_reason"],
       [{ seatRef: sessionName, effort: "  ", reason: "x" }, "missing_effort"],
       [{ seatRef: sessionName, effort: "high; rm -rf /", reason: "x" }, "invalid_effort"],

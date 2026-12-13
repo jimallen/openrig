@@ -72,7 +72,7 @@ export interface MintedSeatCredential {
 export class SeatCredentials {
   private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf">; enforcementEnabled?: boolean };
   private static recordWarned = false;
-  private readonly revocationFailures = new Set<NodeId>();
+  private readonly revocationFailures: Set<NodeId> = new Set();
   constructor(deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf">; enforcementEnabled?: boolean }) {
     this.deps = deps;
   }

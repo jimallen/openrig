@@ -47,7 +47,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function collectIdentifiers(relPath: string): Set<string> {
   const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
   const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) ids.add(node.text);
     ts.forEachChild(node, visit);
@@ -62,7 +62,7 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
   readonly stoppedCommits: StoppedSeatCommit[] = [];
   readonly alreadyStoppedCommits: AlreadyStoppedSeatCommit[] = [];
   readonly detachedSessions: string[] = [];
-  unstoppedRows: Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> = [];
+  unstoppedRows: { id: string; nodeId: NodeId; sessionName: SessionName }[] = [];
 
   constructor(
     onClearBinding: (nodeId: NodeId) => void = () => {},
@@ -100,7 +100,7 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
   }
 
   readonly stoppedRows: string[] = [];
-  readonly restoredRows: Array<{ sessionId: string; status: string }> = [];
+  readonly restoredRows: { sessionId: string; status: string }[] = [];
 
   stopSessionRow(sessionId: string, sessions: SessionRecords): void {
     this.stoppedRows.push(sessionId);
@@ -112,15 +112,15 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
     sessions.restoreStatus(sessionId, status);
   }
 
-  unstoppedLatestEndedSessionsOfRig(): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {
+  unstoppedLatestEndedSessionsOfRig(): { id: string; nodeId: NodeId; sessionName: SessionName }[] {
     return [...this.unstoppedRows];
   }
 
-  otherActiveRigNodeCwds(): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }> {
+  otherActiveRigNodeCwds(): { rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }[] {
     return [];
   }
 
-  distinctNodeCwdsOfRig(): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }> {
+  distinctNodeCwdsOfRig(): { runtime: string | null; cwd: string | null; sessionName: SessionName | null }[] {
     return [];
   }
 }

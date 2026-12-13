@@ -55,7 +55,7 @@ function validateYaml(yaml: string) {
 }
 
 describe("FR-7 parse strictness: unknown keys fail loud at every level", () => {
-  const CASES: Array<{ label: string; yaml: string; key: string; path: string }> = [
+  const CASES: { label: string; yaml: string; key: string; path: string }[] = [
     {
       label: "top-level",
       yaml: BASE.replace("  roles:", "  retry_policy: aggressive\n  roles:"),

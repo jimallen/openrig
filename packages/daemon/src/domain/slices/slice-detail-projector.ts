@@ -152,7 +152,7 @@ export interface ProofPacketRendered {
   /** Headline markdown file (latest mtime). */
   primaryMarkdown: { relPath: string; content: string } | null;
   /** All other markdown files in the proof packet directory (latest-first). */
-  additionalMarkdown: Array<{ relPath: string; content: string }>;
+  additionalMarkdown: { relPath: string; content: string }[];
   /** Screenshot relative paths suitable for /api/slices/:name/proof-asset/<path> serving. */
   screenshots: string[];
   /** Video relative paths suitable for the <video> player. */
@@ -400,7 +400,7 @@ export class SliceDetailProjector {
    * StoryEvent with the spec-defined phase the qitem traces back to.
    */
   private buildTrailQitemToStepMap(instanceId: string): Map<string, string> {
-    const map = new Map<string, string>();
+    const map: Map<string, string> = new Map();
     // The prior_qitem_id of each closure is the packet that closed AT step_id: events for that qitem belong to step_id's phase.
     for (const t of this.workflowStepTrails.listPriorPacketSteps(instanceId)) map.set(t.priorQitemId, t.stepId);
     return map;
@@ -580,7 +580,7 @@ export class SliceDetailProjector {
     // (casefold + trim). First occurrence wins for BOTH the source jump-link
     // and the done-state — deterministic via the candidateFiles scan order
     // (README > IMPLEMENTATION-PRD > PROGRESS > IMPLEMENTATION).
-    const seenText = new Set<string>();
+    const seenText: Set<string> = new Set();
     const deduped: AcceptanceItem[] = [];
     for (const item of items) {
       const key = textKey(item.text);
@@ -634,14 +634,14 @@ export class SliceDetailProjector {
     // joins against the contract the author actually wrote.
     const promised = extractProofContractSelected(prdContent, readmeFileContent, specContent).items;
     if (promised.length > 0) {
-      const promisedByKey = new Map<string, number[]>();
+      const promisedByKey: Map<string, number[]> = new Map();
       promised.forEach((p, i) => {
         const k = textKey(p.rawText);
         const at = promisedByKey.get(k);
         if (at) at.push(i);
         else promisedByKey.set(k, [i]);
       });
-      const rowsByKey = new Map<string, AcceptanceItem[]>();
+      const rowsByKey: Map<string, AcceptanceItem[]> = new Map();
       for (const item of finalItems) {
         const k = textKey(item.text);
         const at = rowsByKey.get(k);
@@ -848,7 +848,7 @@ export class SliceDetailProjector {
     try {
       const rows = this.items.sessionPairsOf(slice.qitemIds.map(mintQitemId));
 
-      const sessionsByRig = new Map<string, Set<string>>();
+      const sessionsByRig: Map<string, Set<string>> = new Map();
       for (const r of rows) {
         for (const s of [r.sourceSession, r.destinationSession]) {
           if (!s) continue;

@@ -75,7 +75,7 @@ export function codexRateLimitSignals(input: CodexSignalInput): ProviderSignal[]
     return [codexUnknownSignal(accountRef, asOf, CODEX_UNKNOWN_REASON.probe_unsupported, false, staleAfter)];
   }
 
-  const windows: Array<[Extract<ProviderSignal["window"], "primary" | "secondary">, CodexWindowReading | undefined]> = [
+  const windows: [Extract<ProviderSignal["window"], "primary" | "secondary">, CodexWindowReading | undefined][] = [
     ["primary", reading?.primary],
     ["secondary", reading?.secondary],
   ];
@@ -175,7 +175,7 @@ export function claudeStatuslineSignals(input: ClaudeSignalInput): ProviderSigna
     return [claudeUnknownSignal(seatSession, asOf, CLAUDE_UNKNOWN_REASON.no_statusline_cache_yet, staleAfter)];
   }
 
-  const windows: Array<["five_hour" | "weekly", ClaudeStatuslineWindow | undefined]> = [
+  const windows: ["five_hour" | "weekly", ClaudeStatuslineWindow | undefined][] = [
     ["five_hour", reading?.five_hour],
     ["weekly", reading?.seven_day],
   ];
@@ -273,7 +273,7 @@ export function deriveUsageLimitPools(input: {
       (signal.sourceClass === "provider_event" && signal.authority === "reactive_error"),
   );
 
-  const pools = new Map<string, { provider: ProviderKind; signals: ProviderSignal[] }>();
+  const pools: Map<string, { provider: ProviderKind; signals: ProviderSignal[] }> = new Map();
   for (const signal of exhausted) {
     const poolKey = signal.provider === "claude"
       ? "claude:local"

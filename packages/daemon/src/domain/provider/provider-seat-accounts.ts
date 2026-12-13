@@ -55,7 +55,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
   }
   const claudeDiffers = currentDisagreements(input.usage);
   const registryGap = codexRegistryGap(input.auth);
-  const sharedBySession = new Map<string, number>();
+  const sharedBySession: Map<string, number> = new Map();
   for (const seat of input.seats) sharedBySession.set(seat.seatSession, (sharedBySession.get(seat.seatSession) ?? 0) + 1);
 
   return input.seats.map((seat): SeatConfiguredAccount => {
@@ -162,7 +162,7 @@ function codexRegistryGap(auth: CodexAuthMetadata): string | null {
 /** Disagreements on the CURRENT Claude row only: fresh windows of rows that are the latest from their source. A
  *  frozen earlier row's disagreement stays in the usage history, labelled there, and never becomes a current one. */
 function currentDisagreements(usage: ProviderUsageAllowance[]): Map<string, Set<string>> {
-  const seen = new Map<string, Set<string>>();
+  const seen: Map<string, Set<string>> = new Map();
   const touch = (seat: string) => {
     let set = seen.get(seat);
     if (!set) seen.set(seat, (set = new Set()));

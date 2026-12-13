@@ -125,7 +125,7 @@ describe("SkillsIndexPage — slice 28 HG-9 (rolled-up flat rows)", () => {
 });
 
 describe("PluginsIndexPage — slice 28 HG-10 (rolled-up flat rows)", () => {
-  function mockPluginsFetch(plugins: Array<{ id: string; name: string; version: string; runtimes: ("claude" | "codex")[]; source?: string; sourceLabel?: string; skillCount?: number }>) {
+  function mockPluginsFetch(plugins: { id: string; name: string; version: string; runtimes: ("claude" | "codex")[]; source?: string; sourceLabel?: string; skillCount?: number }[]) {
     mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins") {
         return Promise.resolve({

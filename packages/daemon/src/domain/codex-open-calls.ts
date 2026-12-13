@@ -25,8 +25,8 @@ export type SeatTurnEvent =
  * recorded before its start (o9o.31 review FIX 4: the order a writer flushes in is not promised) is ended all the same.
  */
 export function openCallsIn(events: readonly SeatTurnEvent[]): OpenToolCall[] {
-  const open = new Map<string, OpenToolCall>();
-  const ended = new Set<string>();
+  const open: Map<string, OpenToolCall> = new Map();
+  const ended: Set<string> = new Set();
   for (const event of events) {
     if (event.kind === "turn_started" || event.kind === "turn_ended") {
       open.clear();

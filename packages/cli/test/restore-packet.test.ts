@@ -25,7 +25,7 @@ interface RestoreSummaryJson {
   source_session_id?: string;
   source_rig?: string;
   source_cwd?: string;
-  touched_files: { top_paths: Array<{ path: string }> };
+  touched_files: { top_paths: { path: string }[] };
   durable_pointers: {
     queue_pointers: unknown;
     progress_pointers: unknown;

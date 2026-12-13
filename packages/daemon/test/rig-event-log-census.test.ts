@@ -52,7 +52,7 @@ class FakeLog implements RigEventLog {
   eventsForRigAfter(rigId: typeof RIG, seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq && row.rigId === rigId); }
   latestSeq(): number { return this.rows.at(-1)?.seq ?? 0; }
   private ofType(type: string): StoredEvent[] { return this.rows.filter((row) => row.type === type); }
-  private activity(nodeId: string): Array<{ row: StoredEvent; activity: { rawEvent?: string; eventAt?: string } }> {
+  private activity(nodeId: string): { row: StoredEvent; activity: { rawEvent?: string; eventAt?: string } }[] {
     return this.ofType("agent.activity").filter((row) => row.nodeId === nodeId).map((row) => ({ row, activity: (JSON.parse(row.payload) as { activity: { rawEvent?: string; eventAt?: string } }).activity }));
   }
   hasAgentBoundarySince(nodeId: string, since: Instant): boolean { return this.hasAgentActivityOfKindsSince(nodeId, ["Stop", "UserPromptSubmit"], since); }
@@ -64,7 +64,7 @@ class FakeLog implements RigEventLog {
     const row = this.ofType("seat.skills_drift_observed").filter((r) => r.nodeId === nodeId).at(-1);
     return row ? { payload: row.payload, createdAt: row.createdAt } : undefined;
   }
-  freshLaunchEvents(rigId: typeof RIG): Array<{ nodeId: NodeId | null; payload: string }> { return this.ofType("seat.fresh_launched").filter((r) => r.rigId === rigId).map((r) => ({ nodeId: r.nodeId, payload: r.payload })); }
+  freshLaunchEvents(rigId: typeof RIG): { nodeId: NodeId | null; payload: string }[] { return this.ofType("seat.fresh_launched").filter((r) => r.rigId === rigId).map((r) => ({ nodeId: r.nodeId, payload: r.payload })); }
   restoreStartedEvent(seq: number): StoredEvent | undefined { return this.ofType("restore.started").find((r) => r.seq === seq); }
   nextRestoreStartedSeq(rigId: typeof RIG, afterSeq: number): number | undefined { return this.ofType("restore.started").find((r) => r.rigId === rigId && r.seq > afterSeq)?.seq; }
   firstRestoreCompletedBetween(rigId: typeof RIG, afterSeq: number, beforeSeq: number | undefined): StoredEvent | undefined {
@@ -165,7 +165,7 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
 });
 
 describe("one contract table over the fake and the SQLite log", () => {
-  const makers: Array<[string, () => RigEventLog]> = [["fake", () => new FakeLog()], ["sqlite", () => new SqliteRigEventLog(sqliteDb())]];
+  const makers: [string, () => RigEventLog][] = [["fake", () => new FakeLog()], ["sqlite", () => new SqliteRigEventLog(sqliteDb())]];
   for (const [name, make] of makers) {
     it(`${name}: append returns the stored seq and time; reads are oldest first, by rig and for all; latestSeq tracks`, () => {
       const log = make();
@@ -189,10 +189,10 @@ describe("one contract table over the fake and the SQLite log", () => {
 });
 
 // ---- the question methods (workspaces-pocg.9 U7b): one table over the fake and the SQLite log; rows are seeded as raw stored events --------------
-type Seed = { rigId: string | null; nodeId: string | null; type: string; payload: string; createdAt: string };
+interface Seed { rigId: string | null; nodeId: string | null; type: string; payload: string; createdAt: string }
 describe("the question methods answer what the SQL they replaced answered (one table over the fake and the SQLite log)", () => {
   const N1 = mintNodeId("n1"); const N2 = mintNodeId("n2"); const R2 = mintRigId("rig-2");
-  const makers: Array<[string, () => { log: RigEventLog; seed: (row: Seed) => void }]> = [
+  const makers: [string, () => { log: RigEventLog; seed: (row: Seed) => void }][] = [
     ["fake", () => { const log = new FakeLog(); return { log, seed: (row) => { log.rows.push({ seq: log.rows.length + 1, rigId: row.rigId === null ? null : mintRigId(row.rigId), nodeId: row.nodeId === null ? null : mintNodeId(row.nodeId), type: row.type, payload: row.payload, createdAt: storedTimeOf(row.createdAt) }); } }; }],
     ["sqlite", () => { const db = sqliteDb(); return { log: new SqliteRigEventLog(db), seed: (row) => { db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)").run(row.rigId, row.nodeId, row.type, row.payload, row.createdAt); } }; }],
   ];
@@ -318,10 +318,10 @@ describe("the question methods answer what the SQL they replaced answered (one t
 describe("the by-type reads name their types as SQL literals, so the partial event indexes still serve them", () => {
   /** The plan's steps as SQLite names them (the opcode ids move with the selected columns, so they are left out). */
   const details = (db: Database.Database, sql: string, args: unknown[]): string =>
-    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((step) => step.detail).join(" | ");
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]).map((step) => step.detail).join(" | ");
   const plansOf = (db: Database.Database, read: () => unknown): string[] => {
     const original = db.prepare.bind(db);
-    const seen: Array<{ sql: string; args: unknown[] }> = [];
+    const seen: { sql: string; args: unknown[] }[] = [];
     db.prepare = ((sql: string) => {
       const statement = original(sql);
       const all = statement.all.bind(statement);

@@ -33,7 +33,7 @@ describe("o9o.175: the shared detail drawer adds no banner landmark", () => {
     expect(await landmarkViolations()).toContain("landmark-no-duplicate-banner");
   });
 
-  const selections: Array<[string, DrawerSelection]> = [
+  const selections: [string, DrawerSelection][] = [
     ["queue item", { type: "qitem", data: { qitemId: "qitem-20261118-o175" } }],
     ["file", { type: "file", data: { path: "docs/guide.md", kind: "markdown", content: "# Guide" } }],
   ];

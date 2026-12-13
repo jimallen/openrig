@@ -46,7 +46,7 @@ export class SqliteParkedOwnerRigSource implements ParkedOwnerRigSource {
             AND s.session_name IS NOT NULL
           ORDER BY r.name`,
       )
-      .all() as Array<{ name: string }>;
+      .all() as { name: string }[];
     return rows.map((row) => row.name);
   }
 }

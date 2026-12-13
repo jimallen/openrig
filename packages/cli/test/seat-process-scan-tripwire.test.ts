@@ -8,7 +8,7 @@ import path from "node:path";
 import { readSeatProcesses } from "../src/seat-process-environments.js";
 
 const LIVE_SCAN = Symbol.for("openrig.test.liveSeatProcessScans");
-type ScanCounter = { [LIVE_SCAN]?: string[] };
+interface ScanCounter { [LIVE_SCAN]?: string[] }
 
 describe("workspaces-o9o.185: a test never scans the live host's processes", () => {
   let root = "";

@@ -34,13 +34,13 @@ export interface ReactiveVerificationTrigger {
   blockedBy: "provider_probe_unavailable";
 }
 
-export type ReactiveDiscard = {
+export interface ReactiveDiscard {
   kind: "discarded";
   provider: "codex";
   seatSession: string;
   accountRef: string;
   reason: "generation_mismatch" | "malformed_generation_verdict";
-};
+}
 
 export interface ReactiveTapResult {
   signals: ProviderSignal[];
@@ -57,7 +57,7 @@ const EVENT_KINDS: Readonly<Record<string, ReactiveEventKind>> = {
   stop_error: "stop_error",
 };
 
-const VERIFICATION_REASONS = new Set<ReactiveVerificationReason>([
+const VERIFICATION_REASONS: Set<ReactiveVerificationReason> = new Set([
   "generation_unverifiable",
   "generation_unresolvable",
   "generation_resolver_error",

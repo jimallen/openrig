@@ -229,8 +229,8 @@ describe("finite telemetry history", () => {
         db.prepare("UPDATE queue_transitions SET transition_note = ?, actor_session = ?").run(secret, "a".repeat(513));
         const response = await app(db).request("/api/telemetry/v1/events?start=retained");
         const body = (await response.json()) as {
-            rows: Array<Record<string, unknown>>;
-            coverage: { gaps: Array<Record<string, unknown>> };
+            rows: Record<string, unknown>[];
+            coverage: { gaps: Record<string, unknown>[] };
         };
         expect(response.status).toBe(200);
         expect(body.rows[0]).toMatchObject({ nodeId: null, type: null, createdAt: time });
@@ -327,10 +327,10 @@ describe("finite telemetry history", () => {
         const eventResponse = await app(db).request("/api/telemetry/v1/events?start=retained");
         const tenureResponse = await app(db).request("/api/telemetry/v1/nodes/node-a/tenures");
         const eventPayload = (await eventResponse.json()) as {
-            rows: Array<{ seq: string; rigId: string; nodeId: string; type: string; createdAt: string }>;
+            rows: { seq: string; rigId: string; nodeId: string; type: string; createdAt: string }[];
         };
         const tenurePayload = (await tenureResponse.json()) as {
-            rows: Array<{ nodeId: string; generationOrdinal: string; generationUuid: string; kind: string; nativeSessionIdAtBoot: string | null; bootAt: string }>;
+            rows: { nodeId: string; generationOrdinal: string; generationUuid: string; kind: string; nativeSessionIdAtBoot: string | null; bootAt: string }[];
         };
         const event = eventPayload.rows[0]!;
         const tenure = tenurePayload.rows[0]!;
@@ -353,9 +353,9 @@ describe("finite telemetry history", () => {
             [TELEMETRY_PAGE_SQL.tenures, ["node-a", 201n, 200n, 128], /SEARCH occupant_tenures USING INDEX sqlite_autoindex_occupant_tenures_3/],
         ] as const;
         for (const [sql, args, expected] of queries) {
-            const details = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{
+            const details = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as {
                 detail: string;
-            }>).map(row => row.detail).join("\n");
+            }[]).map(row => row.detail).join("\n");
             expect(details).toMatch(expected);
             expect(details).not.toMatch(/TEMP B-TREE|SCAN /);
         }
@@ -377,7 +377,7 @@ describe("finite telemetry history", () => {
     it("S17 AST census & pure in-memory queueTransitions: domain/finite-telemetry.ts carries zero sharesQueueSnapshot and reads queue-transitions through TelemetryHistoryFacts.queueTransitions", () => {
         const domainPath = resolve(import.meta.dirname, "../src/domain/finite-telemetry.ts");
         const sf = ts.createSourceFile(domainPath, readFileSync(domainPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-        const identifiers = new Set<string>();
+        const identifiers: Set<string> = new Set();
         const visit = (node: ts.Node): void => {
             if (ts.isIdentifier(node)) identifiers.add(node.text);
             ts.forEachChild(node, visit);

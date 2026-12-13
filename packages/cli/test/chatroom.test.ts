@@ -107,7 +107,7 @@ describe("Chatroom CLI", () => {
 
   const capturedUrls: string[] = [];
   // Mutable list for dynamic injection during wait tests
-  const dynamicMessages: Array<typeof chatMessages[0]> = [];
+  const dynamicMessages: typeof chatMessages[0][] = [];
   let historyFailure: { status: number; body: Record<string, unknown> | null } | null = null;
   let historyDelayMs = 0;
   let historyDelayStage: "headers" | "body" = "body";
@@ -238,7 +238,7 @@ describe("Chatroom CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "chatroom", "history", "my-rig", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n")) as Array<{ sender: string }>;
+    const parsed = JSON.parse(logs.join("\n")) as { sender: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed[0]!.sender).toBe("alice");
   });
@@ -477,7 +477,7 @@ describe("Chatroom CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "chatroom", "history", "my-rig", "--sender", "alice", "--json"]);
     });
 
-    const parsed = JSON.parse(logs.join("")) as Array<{ sender: string }>;
+    const parsed = JSON.parse(logs.join("")) as { sender: string }[];
     expect(parsed).toHaveLength(1);
     expect(parsed[0]!.sender).toBe("alice");
   });
@@ -597,7 +597,7 @@ describe("Chatroom CLI", () => {
     }
 
     it("retries a timed-out poll and returns what the next poll finds", async () => {
-      const results: Array<() => Promise<DaemonResponse<unknown>>> = [
+      const results: (() => Promise<DaemonResponse<unknown>>)[] = [
         () => Promise.reject(new DaemonTimeoutError("The OpenRig daemon did not respond in time")),
         () => Promise.resolve({ status: 200, data: [chatMessages[0]] }),
       ];

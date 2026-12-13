@@ -15,7 +15,7 @@ const WORKING_RAW: GraphNodeData = {
 
 const served = (status: string): GraphNodeData => ({ ...WORKING_RAW, seatStatus: { status, reason: "r", decidedBy: "d" } });
 
-type Mark = { glyph: string; token: string };
+interface Mark { glyph: string; token: string }
 /** One row per name the daemon's rule can serve; the Record type makes a name added there a compile error here until it has a row. */
 const MARK_OF: Record<SeatStatusName, Mark> = {
   active: { glyph: "●", token: "actActive" },

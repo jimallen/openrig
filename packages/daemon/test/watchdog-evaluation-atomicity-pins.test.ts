@@ -36,8 +36,8 @@ import { stubOf } from "./helpers/tmux-stub.js";
 
 const SPEC = "policy: periodic-reminder\ntarget:\n  session: alice@rig\ninterval_seconds: 60\nmessage: ping\n";
 
-function watchdogEvents(db: Database.Database): Array<{ type: string; payload: Record<string, unknown> }> {
-  return (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'watchdog.%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
+function watchdogEvents(db: Database.Database): { type: string; payload: Record<string, unknown> }[] {
+  return (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'watchdog.%' ORDER BY seq").all() as { type: string; payload: string }[])
     .map((r) => ({ type: r.type, payload: JSON.parse(r.payload) as Record<string, unknown> }));
 }
 
@@ -218,7 +218,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
 
     it("fired evaluation delivers, records history + job updates + receipt + event, notifies subscribers, and calls hooks", async () => {
       let afterRecordedCalls = 0;
-      const wakeAttempts: Array<{ jobId: string; deliveryStatus: string }> = [];
+      const wakeAttempts: { jobId: string; deliveryStatus: string }[] = [];
       const job = jobsRepo.register({
         policy: "idle-gate-qitem",
         specYaml: "policy: idle-gate-qitem\ntarget:\n  session: alice@rig\ninterval_seconds: 60\n",
@@ -416,7 +416,7 @@ describe("workspaces-43k2.33 pins: WatchdogPolicyEngine evaluation outcomes and 
 
     it("fired evaluation: aborting event insert rolls back history, last_fire_at, actionable, and condition receipt, and skips post-commit hooks", async () => {
       let afterRecordedCalls = 0;
-      const wakeAttempts: Array<{ jobId: string; deliveryStatus: string }> = [];
+      const wakeAttempts: { jobId: string; deliveryStatus: string }[] = [];
       const job = jobsRepo.register({
         policy: "idle-gate-qitem",
         specYaml: "policy: idle-gate-qitem\ntarget:\n  session: alice@rig\ninterval_seconds: 60\n",

@@ -90,7 +90,7 @@ export function consumeAuthorBundleYaml(
   const assertNoSymlinkEscapeInTree = (dirAbs: string, kindLabel: string, declared: string): void => {
     const stack: string[] = [dirAbs];
     // A directory symlink that points back up the tree would otherwise be pushed forever.
-    const visited = new Set<string>();
+    const visited: Set<string> = new Set();
     while (stack.length > 0) {
       const cur = stack.pop()!;
       if (visited.has(cur)) continue;
@@ -262,7 +262,7 @@ export function assertShippableStagingTree(
   staging: string,
   reader: Pick<BundleFileReader, "listDirectory" | "readBytes">,
 ): void {
-  const sources: Array<{ path: string; bytes: Buffer }> = [];
+  const sources: { path: string; bytes: Buffer }[] = [];
   const walk = (current: string): void => {
     const entries = [...reader.listDirectory(current)].sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {

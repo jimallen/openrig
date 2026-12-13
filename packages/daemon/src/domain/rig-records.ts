@@ -14,7 +14,7 @@ import type { WorkspaceSpec } from "./workspace/ports.js";
 /** The committed change and its event; `event` is null when the commit changed nothing. */
 export interface Committed { changed: boolean; event: PersistedEvent | null }
 
-export type UnarchiveCommitted = { ok: true; changed: boolean; event: PersistedEvent | null };
+export interface UnarchiveCommitted { ok: true; changed: boolean; event: PersistedEvent | null }
 
 /** Who changed a rig's recorded spec source, and on whose authority: the audit the event carries. */
 export interface SpecSourceAudit {

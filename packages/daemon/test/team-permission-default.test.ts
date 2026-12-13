@@ -61,7 +61,7 @@ function assertDefault(cmd: string, runtime: string) {
     expect(cmd, "team settings must reach the native command").toContain(args.map(arg => ` ${shellQuote(arg)}`).join(""));
     const settings = JSON.parse(args[1]!) as {
       permissions: { allow: string[]; ask?: unknown; deny?: unknown };
-      hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string }> }> };
+      hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
     };
     expect(Object.keys(settings)).toEqual(["permissions", "hooks"]);
     expect(settings.permissions.allow).toContain("Bash(rig:*)");

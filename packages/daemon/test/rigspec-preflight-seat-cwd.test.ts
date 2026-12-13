@@ -34,7 +34,7 @@ const AGENT_FILES: Record<string, string> = {
   [`${RIG_ROOT}/agents/impl/agent.yaml`]: `name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []`,
 };
 
-function rigYaml(members: Array<{ id: string; agentRef: string; runtime: string; cwd: string; profile?: string }>): string {
+function rigYaml(members: { id: string; agentRef: string; runtime: string; cwd: string; profile?: string }[]): string {
   const spec: PodRigSpec = {
     version: "0.2", name: "seat-cwd-rig",
     pods: [{ id: "dev", label: "Dev", members: members.map((m) => ({ ...m, profile: m.profile ?? "default" })), edges: [] }],

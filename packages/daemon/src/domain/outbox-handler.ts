@@ -326,7 +326,7 @@ export interface OutboxCustody {
   /** Claim all native rows atomically, or refuse the whole group. */
   claimNativeGroup(request: NativeClaimRequest): NativeClaim[];
   /** Release a group when no bytes were written. */
-  releaseNativeClaims(claims: ReadonlyArray<{ id: string; created: boolean }>): void;
+  releaseNativeClaims(claims: readonly { id: string; created: boolean }[]): void;
   /** Complete every native write in the group atomically. */
   completeNativeWrites(ids: readonly string[]): void;
   /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
@@ -442,7 +442,7 @@ export interface OutboxCustody {
    *  JSON but name it (`unreadableTags`, by id), each ordered by id. `excludePumpCarried` leaves out the rows the pump carries. */
   pendingWakePeers(destinationSession: string, idPrefix: string, correlation: string, excludePumpCarried: boolean): { carrying: string[]; unreadableTags: string[] };
   /** The wake intents a crash left `sending` that the native path did not take: id and destination, in row order. */
-  abandonedWakeClaims(idPrefix: string): Array<{ id: string; seat: string }>;
+  abandonedWakeClaims(idPrefix: string): { id: string; seat: string }[];
   /** Bind a row to the guard binding of the seat's occupant at record time, only while it has none. */
   bindGuardIfUnbound(outboxId: string, binding: object): void;
   /** A pending wake intent the queue replaced with a newer one ends `failed`, tagged with why; true when it was still `pending` and so changed. */

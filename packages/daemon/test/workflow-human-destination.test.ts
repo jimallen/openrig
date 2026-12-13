@@ -89,7 +89,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   const start = () => runtime.instantiate({ specPath, rootObjective: "private fixture", createdBySession: "ops@rig" });
   const fail = (i: Awaited<ReturnType<typeof start>>) => runtime.project({ instanceId: i.instance.instanceId,
     currentPacketId: i.entryQitemId, actorSession: "worker@rig", exit: "failed" });
-  const exceptions = () => db.prepare("SELECT * FROM queue_items WHERE tags LIKE '%workflow-exception%'").all() as Array<Record<string, unknown>>;
+  const exceptions = () => db.prepare("SELECT * FROM queue_items WHERE tags LIKE '%workflow-exception%'").all() as Record<string, unknown>[];
 
   it("failed projection and overdue detection both route to the registered gateway address, never its terminal", async () => {
     add("decision-owner");

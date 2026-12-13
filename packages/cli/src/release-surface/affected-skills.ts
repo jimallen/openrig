@@ -45,7 +45,7 @@ export function toSegments(token: string): string[] {
  * the AC-3a target (validated against 13.1's shipped sample diff + fixture).
  */
 export function expandChangedSurface(diff: SurfaceDiff): Set<string> {
-  const set = new Set<string>();
+  const set: Set<string> = new Set();
   for (const cmd of diff.added_commands ?? []) {
     if (cmd.name) set.add(cmd.name);
     for (const sub of cmd.subcommands ?? []) {
@@ -102,7 +102,7 @@ export interface SkillIndexEntry {
  */
 export function computeAffectedSkills(diff: SurfaceDiff, skills: SkillIndexEntry[]): string[] {
   const changed = expandChangedSurface(diff);
-  const affected = new Set<string>();
+  const affected: Set<string> = new Set();
   for (const skill of skills) {
     const hit = (skill.cliSurfacesReferenced ?? []).some((token) =>
       skillTokenMatches(token, changed),

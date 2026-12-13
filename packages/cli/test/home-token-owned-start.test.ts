@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
 
-const constructed: Array<{ baseUrl: string | undefined; homeAddresses: unknown }> = [];
+const constructed: { baseUrl: string | undefined; homeAddresses: unknown }[] = [];
 vi.mock("../src/client.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/client.js")>();
   class RecordingDaemonClient extends real.DaemonClient {
@@ -22,7 +22,7 @@ afterEach(() => { vi.unstubAllEnvs(); constructed.length = 0; });
 it("workspaces-8m9u: the owned-start probe hands the reported listener to the chokepoint as a recorded home address", async () => {
   // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the probe carries no token, a leftover variable ignored.
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-8m9u-owned-start-leftover");
-  const seen: Array<string | undefined> = [];
+  const seen: (string | undefined)[] = [];
   const srv = createServer((req, res) => { seen.push(req.headers.authorization); res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
   await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
   const port = (srv.address() as AddressInfo).port;

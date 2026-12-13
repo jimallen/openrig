@@ -19,9 +19,9 @@ function rig(options: { guarded?: boolean; stdinTty?: boolean } = {}) {
   const stderr = new FakeTty();
   // The guard keeps the stream's original writer as the "raw" one; what it receives is what the frame's own sequences look like.
   if (options.guarded !== false) guardPaneStream(stdout);
-  const handlers = new Map<string | symbol, () => void>();
+  const handlers: Map<string | symbol, () => void> = new Map();
   vi.spyOn(process, "once").mockImplementation((event, listener) => { handlers.set(event, () => { listener(); }); return process; });
-  const kills: Array<[number, string | number | undefined]> = [];
+  const kills: [number, string | number | undefined][] = [];
   vi.spyOn(process, "kill").mockImplementation((pid, signal) => { kills.push([pid, signal]); return true; });
   const frame = openPaneFrame("── s@r · pi · m ──", stdout, stderr, { isTTY: options.stdinTty ?? true });
   const resets = () => stdout.writes.filter((w) => w.startsWith(`${ESC}[r`));

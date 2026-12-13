@@ -123,12 +123,12 @@ describe("the process-table log line reads no platform code", () => {
 });
 
 describe("an unreadable cwd is classified on its cause, never an errno", () => {
-  const systemChain = new Map<number, ProcessAncestryNode>([
+  const systemChain: Map<number, ProcessAncestryNode> = new Map([
     [1, { pid: 1, ppid: 0, uid: 0, command: "systemd" }],
     [1066200, { pid: 1066200, ppid: 1, uid: 0, command: "sshd" }],
     [1066223, { pid: 1066223, ppid: 1066200, uid: 1000, command: "sshd" }],
   ]);
-  const zombie = new Map<number, ProcessAncestryNode>([[10511, { pid: 10511, ppid: 1, uid: 501, state: "Z", command: "<defunct>" }]]);
+  const zombie: Map<number, ProcessAncestryNode> = new Map([[10511, { pid: 10511, ppid: 1, uid: 501, state: "Z", command: "<defunct>" }]]);
 
   it("permission_denied walks the ancestry", async () => {
     expect((await classification()).classifyUnreadableCwdProcess({

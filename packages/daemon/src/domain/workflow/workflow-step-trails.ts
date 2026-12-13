@@ -18,5 +18,5 @@ export interface WorkflowStepTrails {
   listInAppendOrder(instanceId: string): StoredStepTrail[];
   count(instanceId: string): number;
   /** Each closed packet and the step that closed it (a packet closed twice keeps the later entry the caller sees last). A store with no trail table answers empty. */
-  listPriorPacketSteps(instanceId: string): Array<{ priorQitemId: QitemId; stepId: string }>;
+  listPriorPacketSteps(instanceId: string): { priorQitemId: QitemId; stepId: string }[];
 }

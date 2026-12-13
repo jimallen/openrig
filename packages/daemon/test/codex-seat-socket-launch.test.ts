@@ -13,7 +13,7 @@ import {
 const FULL = { sandbox_mode: "danger-full-access", approval_policy: "never" };
 
 describe("codexPostureDecision: the one posture decision, as keys", () => {
-  const cases: Array<[string, string | null, NodeJS.ProcessEnv, "floor" | "full_bypass" | "auto" | undefined]> = [
+  const cases: [string, string | null, NodeJS.ProcessEnv, "floor" | "full_bypass" | "auto" | undefined][] = [
     ["floor, no profile", null, {}, undefined],
     ["floor, named profile", "team", {}, undefined],
     ["YOLO, no profile", null, { OPENRIG_YOLO: "1" }, undefined],

@@ -250,13 +250,9 @@ export interface ClearAttentionResult {
   } | undefined;
 }
 
-export interface SendVerifyFn {
-  (sessionName: string, text: string, opts?: { verify?: boolean }): Promise<{ ok: boolean; outcome?: string; verified?: boolean }>;
-}
+export type SendVerifyFn = (sessionName: string, text: string, opts?: { verify?: boolean }) => Promise<{ ok: boolean; outcome?: string; verified?: boolean }>;
 
-export interface CaptureFn {
-  (sessionName: string, opts?: { lines?: number }): Promise<{ ok: boolean; sessionName: string; content?: string; error?: string }>;
-}
+export type CaptureFn = (sessionName: string, opts?: { lines?: number }) => Promise<{ ok: boolean; sessionName: string; content?: string; error?: string }>;
 
 interface ClearAttentionDeps {
   startupFacts: SeatStartupFacts;
@@ -289,10 +285,10 @@ const RESTORE_EVENT_RECOVERY_GUIDANCE = "The saved restore.outcome_reconciled ev
 const IDENTITY_RECOVERY_GUIDANCE = "--reason cannot bypass this attention class. If the recorded native token needs correction and you know the actual token, use rig seat set-resume-token <session> --token-stdin --reason <explanation>, then rerun rig seat clear-attention <session> to check the live evidence. Setting a token or stopping/relaunching the seat alone does not prove continuity.";
 
 const POSITIVE_STATES = new Set(["running", "idle"]);
-type DerivedAttentionOutcome = {
+interface DerivedAttentionOutcome {
   status: "failed" | "attention_required";
   source: "restore.completed" | "restore.subset_completed";
-};
+}
 
 export class SeatAttentionReconciler {
   private deps: ClearAttentionDeps;
@@ -664,7 +660,7 @@ export class SeatAttentionReconciler {
           }
           return null;
         }
-        const ev = JSON.parse(row.payload) as { result: { nodes: Array<{ nodeId: NodeId; status: string }> } };
+        const ev = JSON.parse(row.payload) as { result: { nodes: { nodeId: NodeId; status: string }[] } };
         const n = ev.result.nodes.find((nd) => nd.nodeId === session.nodeId);
         if (!n) continue;
         if (sawLegacyReconciliation && row.type === "restore.subset_completed") return null;

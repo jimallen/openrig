@@ -47,9 +47,9 @@ export function readDaemonJson(openrigHome: string): DaemonStateFile | undefined
  *  (cycle-safe); a wrapper hit at the cap is UNRESOLVED (exhaustion is not evidence). */
 const MAX_WALK_DEPTH = 10; // real Undici chains are 2–3 deep; this is generous. Beyond it = UNRESOLVED.
 
-function collectTerminalAttempts(err: unknown): Array<{ code?: string | undefined; unresolved?: boolean }> {
-  const attempts: Array<{ code?: string | undefined; unresolved?: boolean }> = [];
-  const onPath = new Set<object>(); // cycle detection by IDENTITY (a back-edge cannot be resolved)
+function collectTerminalAttempts(err: unknown): { code?: string | undefined; unresolved?: boolean }[] {
+  const attempts: { code?: string | undefined; unresolved?: boolean }[] = [];
+  const onPath: Set<object> = new Set(); // cycle detection by IDENTITY (a back-edge cannot be resolved)
   const visit = (e: unknown, depth: number): void => {
     // A non-object rejection (string/undefined/…) is not a resolvable terminal → unknown (non-refused).
     if (!e || typeof e !== "object") {

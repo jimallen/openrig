@@ -23,7 +23,7 @@ let external: ReturnType<typeof vi.fn>;
 const read = () => settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home, readNodeSettingsSourceFile);
 const entry = (key: string) => read().entries.find((e) => e.key === key)!;
 function snapshot(dir: string): Record<string, string> {
-  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((d): Array<[string, string]> => {
+  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((d): [string, string][] => {
     const file = join(dir, d.name);
     return d.isDirectory() ? Object.entries(snapshot(file)) : [[file, readFileSync(file).toString("base64")]];
   }));
@@ -97,7 +97,7 @@ describe("passive CONFIG read view", () => {
 
   it("the route without an injected home reports the process's OpenRig home, as the injected one does", async () => {
     const browse = async (opts: { home?: string }): Promise<{ home: string }> => {
-      const http = new Hono<{ Variables: { settingsStore: typeof store } }>();
+      const http: Hono<{ Variables: { settingsStore: typeof store } }> = new Hono();
       http.use("*", async (c, next) => { c.set("settingsStore", store); await next(); });
       http.route("/api/config", configRoutes(opts));
       return await (await http.request("/api/config?view=browser")).json() as { home: string };
@@ -124,13 +124,13 @@ describe("passive CONFIG read view", () => {
     mkdirSync(join(home, "health"));
     writeFileSync(join(home, "health", "policy.json"), JSON.stringify(DEFAULT_HEALTH_POLICY));
     const before = snapshot(home);
-    const http = new Hono<{ Variables: { settingsStore: typeof store } }>();
+    const http: Hono<{ Variables: { settingsStore: typeof store } }> = new Hono();
     http.use("*", async (c, next) => { c.set("settingsStore", store); await next(); });
     http.route("/api/config", configRoutes({ home }));
     for (let i = 0; i < 2; i++) {
       const response = await http.request("/api/config?view=browser");
       expect(response.status).toBe(200);
-      const result = (await response.json()) as { entries: Array<{ key: string; value?: unknown; visibility?: string }> };
+      const result = (await response.json()) as { entries: { key: string; value?: unknown; visibility?: string }[] };
       const bytes = JSON.stringify(result);
       for (const hidden of [credential, "private-fixture", "private-auth-reference", "private free notes",
         "unpublished-value", "private-path", "private-query", "private-fragment"]) expect(bytes.includes(hidden)).toBe(false);

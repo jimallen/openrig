@@ -71,7 +71,7 @@ it("keeps a stored pda seat visible as unsupported after daemon startup", async 
       expect((await daemon.app.request("/api/sessions/dev-legacy%40legacy/pda-release", { method: "POST" })).status).toBe(404);
       const response = await daemon.app.request("/api/rigs/rig-legacy/nodes");
       expect(response.status).toBe(200);
-      const rows = await response.json() as Array<{ logicalId: string; runtime: string; runtimeSupport?: string }>;
+      const rows = await response.json() as { logicalId: string; runtime: string; runtimeSupport?: string }[];
       expect(rows.find((row) => row.logicalId === "dev.legacy")).toEqual(expect.objectContaining({ runtime: "pda", runtimeSupport: "unsupported" }));
       expect(rows.find((row) => row.logicalId === "dev.control")?.runtime).toBe("terminal");
       expect(daemon.db.prepare("SELECT pda_binding FROM nodes WHERE id = 'node-legacy'").get()).toEqual({ pda_binding: '{"agent":"legacy"}' });
@@ -115,7 +115,7 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
     try {
       const response = await daemon.app.request("/api/rigs/rig-omp/nodes");
       expect(response.status).toBe(200);
-      const rows = await response.json() as Array<{ logicalId: string; runtime: string; runtimeSupport?: string }>;
+      const rows = await response.json() as { logicalId: string; runtime: string; runtimeSupport?: string }[];
       expect(rows.find((row) => row.logicalId === "dev.omp")).toEqual(expect.objectContaining({ runtime: "omp", runtimeSupport: "unsupported" }));
 
       // Launcher refuses stored omp with unsupported_runtime and creates 0 sessions (kills M3)

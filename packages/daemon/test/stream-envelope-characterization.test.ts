@@ -18,7 +18,7 @@ it("INVARIANT (committed-before-heard & atomic rollback): stream.emit never noti
     const bus = new EventBus(new SqliteRigEventLog(db));
     const stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
 
-    const heard: Array<{ type: string; inTransaction: boolean; rowVisible: boolean }> = [];
+    const heard: { type: string; inTransaction: boolean; rowVisible: boolean }[] = [];
     bus.subscribe((event) => {
       const id = event.type === "stream.emitted" ? event.streamItemId : "";
       heard.push({

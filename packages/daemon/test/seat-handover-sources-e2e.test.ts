@@ -263,7 +263,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     });
     const result = await service.handover({ seatRef: seat, reason: "context-wall", source: `fork:${opts.forkFrom?.seat ?? seat}`, operator: "orch@e2e" });
     const rows = () => db.prepare("SELECT id, status, resume_type, resume_token, resume_provenance FROM sessions WHERE node_id = ? ORDER BY rowid")
-      .all(node.id) as Array<{ id: string; status: string; resume_type: string | null; resume_token: string | null; resume_provenance: string | null }>;
+      .all(node.id) as { id: string; status: string; resume_type: string | null; resume_token: string | null; resume_provenance: string | null }[];
     return { db, address, node, session, sessionRegistry, result, rows, generationBefore, forkSources };
   }
 
@@ -315,7 +315,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
   it.runIf(HC !== null)(
     "FORK, id capture missed: launch failure, readiness timeout and an attention gate stay failures, with nothing committed",
     async () => {
-      const cases: Array<[string, { ok: boolean; error?: string }, { ready: boolean; code?: string; reason?: string }]> = [
+      const cases: [string, { ok: boolean; error?: string }, { ready: boolean; code?: string; reason?: string }][] = [
         ["dev-impl@fork-launchfail-rig", { ok: false, error: "Failed to send launch command: injected" }, { ready: true }],
         ["dev-impl@fork-notready-rig", { ok: true }, { ready: false, reason: "still booting" }],
         ["dev-impl@fork-attention-rig", { ok: true }, { ready: false, code: "login_required", reason: "sign in" }],

@@ -48,7 +48,7 @@ export type ClaimDatabaseOwnership = (dbPath: string, opts: { waitMs: number; cr
 export interface LockPruneReport {
   readonly removed: readonly string[];
   readonly held: readonly string[];
-  readonly skipped: ReadonlyArray<{ readonly name: string; readonly reason: string }>;
+  readonly skipped: readonly { readonly name: string; readonly reason: string }[];
 }
 
 /**

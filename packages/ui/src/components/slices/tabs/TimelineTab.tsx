@@ -83,7 +83,7 @@ export function TimelineTab({
 }): JSX.Element {
   const [page, setPage] = useState(0);
   const phaseMeta = useMemo(() => {
-    const map = new Map<string, { label: string; colorClass: string; token: ProjectToken }>();
+    const map: Map<string, { label: string; colorClass: string; token: ProjectToken }> = new Map();
     if (phaseDefinitions) {
       phaseDefinitions.forEach((p, idx) => {
         map.set(p.id, {

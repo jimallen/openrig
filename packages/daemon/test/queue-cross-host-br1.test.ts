@@ -91,7 +91,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     // THE SWEEP — every persisted session-string carrier, every row.
     const items = db
       .prepare("SELECT qitem_id id, source_session s, destination_session d, blocked_on b, handed_off_to ht, handed_off_from hf, closure_target ct FROM queue_items")
-      .all() as Array<{ id: string; s: string; d: string; b: string | null; ht: string | null; hf: string | null; ct: string | null }>;
+      .all() as { id: string; s: string; d: string; b: string | null; ht: string | null; hf: string | null; ct: string | null }[];
     expect(items.length).toBeGreaterThan(0);
     for (const row of items) {
       for (const carrier of [row.s, row.d, row.b, row.ht, row.hf]) {
@@ -103,7 +103,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     // is enumerated here; nothing in the table is left unswept or unpinned.
     const transitions = db
       .prepare("SELECT qitem_id id, actor_session a, transition_note n, closure_reason cr, closure_target ct FROM queue_transitions")
-      .all() as Array<{ id: string; a: string; n: string | null; cr: string | null; ct: string | null }>;
+      .all() as { id: string; a: string; n: string | null; cr: string | null; ct: string | null }[];
     expect(transitions.length).toBeGreaterThan(0);
     for (const t of transitions) {
       expect(atParts(t.a), `actor_session '${t.a}' must stay ≤2-part`).toBeLessThanOrEqual(1);

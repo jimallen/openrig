@@ -100,8 +100,8 @@ export async function coreSequenceWidths(scratch: HcScratch, sequences: string[]
 }
 
 /** Maximal runs of consecutive code points whose measured width is `width`, as [first, last] pairs, ascending. */
-export function rangesOfWidth(widths: Uint8Array, width: number): Array<[number, number]> {
-  const ranges: Array<[number, number]> = [];
+export function rangesOfWidth(widths: Uint8Array, width: number): [number, number][] {
+  const ranges: [number, number][] = [];
   let start = -1;
   for (let cp = 0; cp <= 0x110000; cp++) {
     const hit = cp < 0x110000 && widths[cp] === width;
@@ -113,7 +113,7 @@ export function rangesOfWidth(widths: Uint8Array, width: number): Array<[number,
 
 /** The text of src/adapters/runner-pane-width-table.ts for the widths a core gave (`version` is `hc --version`). */
 export function paneWidthTableSource(widths: Uint8Array, version: string): string {
-  const flat = (ranges: Array<[number, number]>) => {
+  const flat = (ranges: [number, number][]) => {
     const items = ranges.flat().map((n) => `0x${n.toString(16)}`);
     const lines: string[] = [];
     for (let i = 0; i < items.length; i += 8) lines.push(`  ${items.slice(i, i + 8).join(", ")},`);

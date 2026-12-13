@@ -63,7 +63,7 @@ describe("S02 P3 project sender identity",()=>{
     [{"x-openrig-relay":"true"},"claimed:v1"],
     [{"x-openrig-relay":"true","x-openrig-provenance":"claimed:v1"},"claimed:v1"],
     [{"x-openrig-origin-unknown":"true"},"origin-unknown:v1"],
-  ] as Array<[Record<string,string>,string]>)("records existing relay degradation %j",async(extra,expected)=>{
+  ] as [Record<string,string>,string][])("records existing relay degradation %j",async(extra,expected)=>{
     const headers={"x-openrig-session":"wire@rig",...extra};
     const lease=await post("/lease/acquire",{},headers);
     const r=await post("/project",{streamItemId:"a",leaseId:lease.body.leaseId},headers);

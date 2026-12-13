@@ -13,7 +13,7 @@ import { osResolvedPath } from "./os-resolved-path.js";
 import { osRealPath } from "./os-real-path.js";
 
 /** The directories this process made with makeOwnedTemp and has not yet removed: real path -> identity at creation. */
-const made = new Map<string, { dev: bigint; ino: bigint }>();
+const made: Map<string, { dev: bigint; ino: bigint }> = new Map();
 
 /** The identity of what is at `p` now (not following a link at `p`), or null when nothing is there. */
 function identity(p: string): { dev: bigint; ino: bigint; dir: boolean } | null {

@@ -25,7 +25,7 @@ function post(app: { request: (p: string, init?: RequestInit) => Response | Prom
   });
 }
 
-function resumeTokenEvents(db: Database.Database): Array<Record<string, unknown>> {
+function resumeTokenEvents(db: Database.Database): Record<string, unknown>[] {
   return (db.prepare("SELECT payload FROM events WHERE type = 'session.resume_token_set'").all() as { payload: string }[])
     .map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 }

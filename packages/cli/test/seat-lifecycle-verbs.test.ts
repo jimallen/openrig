@@ -30,7 +30,7 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function makeDeps(response: { status: number; data: unknown }, calls: Array<{ path: string; body: unknown }>): StatusDeps {
+function makeDeps(response: { status: number; data: unknown }, calls: { path: string; body: unknown }[]): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => asDaemonClient({
@@ -79,7 +79,7 @@ afterEach(() => {
 describe("#729 startup warnings", () => {
   it.each([[200, false], [200, true], [409, false], [409, true]] as const)("seat launch retains warnings and HTTP %s (json=%s)", async (status, json) => {
     const warning = "Startup submission unverified: capture unavailable";
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const deps = makeDeps({ status, data: { ok: status === 200, message: "Identity needs attention", warnings: [warning] } }, calls);
     const { logs, exitCode } = await captureLogs(() => makeCommand(deps).parseAsync([
@@ -99,7 +99,7 @@ describe("workspaces-o9o.7: seat launch --hand-over-since", () => {
   const ready = (handOver: Record<string, unknown>) => ({ ok: true, seat: { logicalId: "dev.impl", rigName: "fixture" }, sessionName: "dev@fixture", generation: "g2",
     startupPolicyHash: "h", supersededSessionIds: [], handOver });
   it("sends the operator's check time and says it was used", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: ready({ since: "2026-11-15T23:06:06.000Z", sinceSource: "hand_over_since", carried: [{ id: "a.relaunch-1", original: "a", gateRecordedAt: "t" }], reissued: [], notHandedOver: [] }) }, calls);
     const { logs } = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--hand-over-since", "2026-11-15T23:06:06Z", "--reason", "relaunch after check",
@@ -108,7 +108,7 @@ describe("workspaces-o9o.7: seat launch --hand-over-since", () => {
     expect(logs.join("\n")).toContain("taken since 2026-11-15T23:06:06.000Z, --hand-over-since): 1 re-delivered, 0 sent again.");
   });
   it("with no --hand-over-since, sends none and tells the operator the default reaches back only to the launch", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: ready({ since: "2026-11-15T23:06:10.000Z", sinceSource: "launch_began", carried: [], reissued: ["b"], notHandedOver: ["c"] }) }, calls);
     const { logs } = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--reason", "relaunch",
@@ -124,7 +124,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
   const ready = (extra: Record<string, unknown>) => ({ ok: true, seat: { logicalId: "dev.impl", rigName: "fixture" }, sessionName: "dev@fixture", generation: "g2",
     startupPolicyHash: "h", supersededSessionIds: [], ...extra });
   it("sends each --despite, and prints the handover file the since-time came from and the pointer sent", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: ready({
       handOver: { since: "2026-11-16T09:00:00.000Z", sinceSource: "handover_file", handoverFile: "/seat/HANDOVER.md", carried: [], reissued: [], notHandedOver: [] },
       handoverPointer: { path: "/seat/HANDOVER.md", sent: true },
@@ -139,7 +139,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
   });
   // workspaces-o9o.94: the explicit time wins over an older handover file, and the CLI says which since it used and which file it did not.
   it("prints the --hand-over-since it used and names the older handover file it did not use", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: ready({
       handOver: { since: "2026-11-17T13:30:00.000Z", sinceSource: "hand_over_since", handoverFile: "/seat/HANDOVER.md", handoverFileWrittenAt: "2026-11-15T21:00:45.000Z",
         carried: [], reissued: [], notHandedOver: [] },
@@ -153,7 +153,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
   it("a launch that fails after the handover still prints the since it used and the handover file it did not use", async () => {
     // workspaces-o9o.94 review (verify-sec): the handover has already happened when the fresh launch fails, and the
     // daemon's failure answer carries it, so the operator must see it then too.
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const data = { ok: false, code: "launch_failed", message: "tmux could not start the session",
       handOver: { since: "2026-11-17T13:30:00.000Z", sinceSource: "hand_over_since", handoverFile: "/seat/HANDOVER.md", handoverFileWrittenAt: "2026-11-15T21:00:45.000Z",
         carried: [{ id: "m1" }], reissued: [], notHandedOver: [] } };
@@ -181,7 +181,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     expect(out).toContain(`Not used: /seat/HANDOVER.md was last written at 2026-11-17T21:45:38.000Z, more than a day before this launch. 75 messages the old occupant took since then were not re-delivered; to re-deliver them (this relaunches the seat again): ${command}`);
   });
   it("a launch refused before anything was stopped prints no handover", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const data = { ok: false, code: "relaunch_check_held", message: "Fresh launch refused before anything was stopped." };
     const { logs, errors } = await captureLogs(() => makeCommand(makeDeps({ status: 409, data }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--reason", "relaunch",
@@ -189,7 +189,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     expect([...logs, ...errors].join("\n")).not.toContain("handed to the fresh occupant");
   });
   it("a refused launch exits 1 and prints what holds the seat and how to launch anyway", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const data = { ok: false, code: "relaunch_check_held", message: "Fresh launch refused before anything was stopped: dev@fixture holds a lease: ui-test-host (pid 9001).",
       guidance: "Let the work finish, or launch anyway with --despite lease (the --reason is recorded)." };
     const { logs, errors, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 409, data }, calls)).parseAsync([
@@ -201,7 +201,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     expect(out).toContain("--despite lease");
   });
   it("lease registers with a pid and releases without one", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: { ok: true, seat: "dev@fixture", holder: "ui-test-host", lease: { holder: "ui-test-host", pid: 9001 } } }, calls);
     await captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", "seat", "lease", "dev@fixture", "--holder", "ui-test-host", "--pid", "9001", "--reason", "UI tests"]));
     await captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", "seat", "lease", "dev@fixture", "--holder", "ui-test-host", "--release"]));
@@ -211,7 +211,7 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     ]);
   });
   it("lease without a usable --pid is refused before the daemon is asked", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const { exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: {} }, calls)).parseAsync([
       "node", "rig", "seat", "lease", "dev@fixture", "--holder", "ui-test-host", "--pid", "soon",
     ]).then(() => {}));
@@ -224,7 +224,7 @@ describe("default-path rig seat continue", () => {
   it.each([false, true])("names CLI inspection for an ambiguous continuation refusal (json=%s)", async json => {
     const data = { ok: false, code: "continuation_unavailable", message: "No verified pending fresh-context delivery exists for this occupant. Refresh to inspect its actual state." };
     const original = structuredClone(data);
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const { logs, errors, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status: 409, data }, calls)).parseAsync([
       "node", "rig", "seat", "continue", "dev@fixture", ...(json ? ["--json"] : []),
     ]).then(() => {}));
@@ -244,7 +244,7 @@ describe("default-path rig seat continue", () => {
   });
   it.each([[200, false], [200, true], [409, false], [409, true]] as const)("preserves response and warnings (HTTP %s, json=%s)", async (status, json) => {
     const data = { ok: status === 200, message: "Configured context delivered to the existing fresh conversation.", warnings: ["Submission unverified"] };
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { logs, exitCode } = await captureLogs(() => makeCommand(makeDeps({ status, data }, calls)).parseAsync([
       "node", "rig", "seat", "continue", "dev@fixture", ...(json ? ["--json"] : []),
@@ -264,7 +264,7 @@ describe("default-path rig seat continue", () => {
 
 describe("rig seat set-permissions", () => {
   it("posts the explicit operator with the existing mode and reason", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: { ok: true, changed: true, to: { mode: "floor" }, effect: "Future managed launches only." } }, calls);
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-permissions", "dev-impl@seat-rig",
@@ -279,7 +279,7 @@ describe("rig seat set-permissions", () => {
 
 describe("rig seat set-model", () => {
   it("posts model/reason/operator to /api/seat/set-model/<seat> and prints the from->to summary", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: { ok: true, seat: { logicalId: "dev.impl", rigName: "seat-rig" }, from: "fable", to: "claude-fable-5", changed: true },
@@ -294,7 +294,7 @@ describe("rig seat set-model", () => {
   });
 
   it("requires --model and --reason (commander rejects before any request)", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: {} }, calls);
     await expect(
       makeCommand(deps).parseAsync(["node", "rig", "seat", "set-model", "dev-impl@seat-rig", "--reason", "x"]),
@@ -306,7 +306,7 @@ describe("rig seat set-model", () => {
   });
 
   it("prints the daemon's refusal (message + guidance) and exits 1 on 4xx", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 409,
       data: { ok: false, code: "seat_ambiguous", message: 'Seat "dev.impl" matched multiple nodes', guidance: "List seats with: rig ps --nodes", matches: [{ rig_name: "a", logical_id: "dev.impl", current_occupant: null }] },
@@ -324,7 +324,7 @@ describe("rig seat set-effort", () => {
   const seat = { logicalId: "dev.impl", rigName: "seat-rig" };
 
   it("posts effort/reason to /api/seat/set-effort/<seat> and keeps saved, emitted and observed apart", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: {
@@ -346,7 +346,7 @@ describe("rig seat set-effort", () => {
   });
 
   it("--clear posts clear and names what the seat falls back to", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: {
@@ -364,7 +364,7 @@ describe("rig seat set-effort", () => {
   });
 
   it("requires exactly one of --effort or --clear, before any request", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: {} }, calls);
     for (const extra of [[], ["--effort", "high", "--clear"]]) {
       const { errors, exitCode } = await captureLogs(async () => {
@@ -381,7 +381,7 @@ describe("rig seat set-claude-home", () => {
   const seat = { logicalId: "build.impl", rigName: "eztrack" };
 
   it("posts dir/reason to /api/seat/set-claude-home/<seat>, prints the stored home and each home finding", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: {
@@ -403,7 +403,7 @@ describe("rig seat set-claude-home", () => {
   });
 
   it("--clear posts clear and names the daemon's own home", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: { ok: true, seat, from: "/h/cel", to: null, changed: true, running: "no", runningDetail: "no session recorded", findings: [], effect: "Cleared." } }, calls);
     const { logs } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-claude-home", "build.impl", "--clear", "--reason", "back"]);
@@ -413,7 +413,7 @@ describe("rig seat set-claude-home", () => {
   });
 
   it("requires exactly one of --dir or --clear, before any request", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: {} }, calls);
     for (const extra of [[], ["--dir", "/x", "--clear"]]) {
       const { errors, exitCode } = await captureLogs(async () => {
@@ -430,7 +430,7 @@ describe("rig seat set-mcp", () => {
   const seat = { logicalId: "verify.ops", rigName: "eztrack" };
 
   it("posts server/state/reason/operator to /api/seat/set-mcp/<seat> and prints what is switched on", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: {
       ok: true, seat, server: "lsp", from: "off", to: "on", changed: true, declaredIn: "/rel/rig.yaml", switchedOn: ["lsp"],
       effect: "Saved for this seat's next managed launch, resume, restore or restart; the running process is unchanged and nothing was restarted.",
@@ -445,7 +445,7 @@ describe("rig seat set-mcp", () => {
   });
 
   it("--spec sends the file as an absolute path, and only with on", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data: { ok: true, seat, server: "lsp", from: "off", to: "on", changed: true, declaredIn: "/x", switchedOn: ["lsp"], effect: "Saved." } }, calls);
     await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-mcp", "verify-ops@eztrack", "lsp", "on", "--reason", "x", "--operator", "o@h", "--spec", "rigs/rig.yaml"]);
@@ -460,7 +460,7 @@ describe("rig seat set-mcp", () => {
   });
 
   it("prints the daemon's unsandboxed-server warning", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const warning = 'Codex MCP server "lsp" runs outside Codex\'s sandbox with your full user rights (this seat\'s launch posture is floor, not full_bypass); it can do what this seat\'s own commands cannot.';
     const { logs } = await captureLogs(async () => {
       await makeCommand(makeDeps({ status: 200, data: { ok: true, seat, server: "lsp", from: "off", to: "on", changed: true, declaredIn: "/r.yaml", switchedOn: ["lsp"], effect: "Saved.", warning } }, calls))
@@ -470,7 +470,7 @@ describe("rig seat set-mcp", () => {
   });
 
   it("refuses a state other than on or off before any request", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const { errors, exitCode } = await captureLogs(async () => {
       await makeCommand(makeDeps({ status: 200, data: {} }, calls)).parseAsync(["node", "rig", "seat", "set-mcp", "verify-ops@eztrack", "lsp", "yes", "--reason", "x"]);
     });
@@ -484,7 +484,7 @@ describe("rig seat effort", () => {
   const seat = { logicalId: "dev.impl", rigName: "seat-rig" };
 
   it("reads /api/seat/effort/<seat> and prints the four values apart, with NOT VERIFIED where native can't be seen", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: {
@@ -511,7 +511,7 @@ describe("rig seat effort", () => {
   });
 
   it("prints a refusal and exits non-zero", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 409, data: { ok: false, code: "effort_unsupported_runtime", message: "Seat runs pi." } }, calls);
     const { exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "effort", "dev.pi"]);
@@ -522,7 +522,7 @@ describe("rig seat effort", () => {
 
 describe("rig seat stop", () => {
   it("posts reason to /api/seat/stop/<seat> and prints the stopped summary", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: { ok: true, seat: { logicalId: "dev.impl", rigName: "seat-rig" }, sessionName: "dev-impl@seat-rig", sessionId: "S1" },
@@ -581,7 +581,7 @@ describe("rig seat stop", () => {
   });
 
   it("--json passes the refusal through verbatim and exits 1", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const refusal = { ok: false, code: "session_not_live", message: "not alive", guidance: "rig seat clean" };
     const deps = makeDeps({ status: 409, data: refusal }, calls);
     const { logs, exitCode } = await captureLogs(async () => {
@@ -594,7 +594,7 @@ describe("rig seat stop", () => {
 
 describe("rig seat clean", () => {
   it("posts reason to /api/seat/clean/<seat> and prints the actions summary", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({
       status: 200,
       data: { ok: true, seat: { logicalId: "dev.impl", rigName: "seat-rig" }, actions: { sessionsExited: ["dev-impl@seat-rig"], bindingCleared: true } },
@@ -617,7 +617,7 @@ describe("fresh launch preview", () => {
       stopRequired: launchable === null ? null : true, wouldStop: launchable === null ? null : launchable,
       blockers: launchable === false ? [{ code: "session_live", message: "Needs --stop" }] : [], warnings: [],
       siblings: [{ logicalId: "qa", effect: "unchanged" }] };
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 200, data }, calls);
     const output = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--plan", ...(json ? ["--json"] : []),
@@ -637,7 +637,7 @@ describe("fresh launch preview", () => {
   });
 
   it("fails closed on an older daemon without ever posting to the launch endpoint", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const deps = makeDeps({ status: 404, data: { error: "Not Found" } }, calls);
     const output = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--plan", "--stop", "--reason", "optional preview reason", "--json",
@@ -648,7 +648,7 @@ describe("fresh launch preview", () => {
   });
 
   it("requires a reason for execution before contacting the daemon", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: {} }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--json",
     ]).then(() => undefined));
@@ -659,7 +659,7 @@ describe("fresh launch preview", () => {
 
   // OF-32: --startup-from chooses the spec as it is now (default) or the files saved at first launch.
   it.each([["--plan"], ["--reason", "keep persona"]] as const)("--startup-from stored reaches the daemon (%s)", async (...mode) => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     await captureLogs(() => makeCommand(makeDeps({ status: 200, data: { ok: true } }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--startup-from", "stored", ...mode, "--json",
     ]).then(() => undefined));
@@ -668,7 +668,7 @@ describe("fresh launch preview", () => {
   });
 
   it("refuses an unknown --startup-from before contacting the daemon", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: {} }, calls)).parseAsync([
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--startup-from", "latest", "--reason", "r", "--json",
     ]).then(() => undefined));
@@ -681,7 +681,7 @@ describe("fresh launch preview", () => {
     [{ kind: "spec", specSource: "/lib/team/rig.yaml", specPath: "/rel/b/rigs/team/rig.yaml" }, "re-read from /lib/team/rig.yaml (now /rel/b/rigs/team/rig.yaml)"],
     [{ kind: "stored", reason: "no_recorded_source" }, "this rig records no spec source"],
   ] as const)("names where the fresh occupant's startup files came from: %j", async (startupSource, text) => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const data = { ok: true, seat: { logicalId: "dev.impl", rigName: "team" }, sessionName: "dev-impl@team", generation: "g", model: null,
       startupPolicyHash: "h", supersededSessionIds: [], startupSource };
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data }, calls)).parseAsync([
@@ -702,7 +702,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   });
 
   it("requires a reason before contacting the daemon, and refuses --plan with --verify", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const missing = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: {} }, calls)).parseAsync([
       "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--json"]).then(() => undefined));
     expect(missing.exitCode).toBe(1);
@@ -714,7 +714,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   });
 
   it("plan posts to restart-plan and prints activity, children and peers", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: report() }, calls)).parseAsync([
       "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--plan"]).then(() => undefined));
     expect(calls).toEqual([{ path: "/api/seat/restart-plan/dev%40r", body: {} }]);
@@ -728,7 +728,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   it.each([
     ["restarted_account_unverified", false, undefined], ["incomplete", false, 1], ["not_started", true, 1], ["native_unknown", true, 1],
   ] as const)("restart %s (json=%s) exits %s", async (outcome, json, exitCode) => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data: report(outcome) }, calls)).parseAsync([
       "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--reason", "new account", "--operator", "op@r",
       ...(json ? ["--json"] : [])]).then(() => undefined));
@@ -739,7 +739,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   });
 
   it("prints a stale restart and the last recorded result", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const data = { ...report(), staleRestart: { startedAt: "2026-10-12T20:59:59.000Z", detail: "Started before this daemon did." },
       lastRestart: { outcome: "native_unknown", finishedAt: "2026-10-12T21:00:00.000Z" } };
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data }, calls)).parseAsync([
@@ -792,7 +792,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   });
 
   it("verify posts the expected account and prints the outcome", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const data = { ok: true, outcome: "moved", message: "Moved.", toolTurn: { state: "observed", completed: 1, errors: 0 }, accountEvidence: { detail: "Matched." } };
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data }, calls)).parseAsync([
       "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--verify", "--expect-account", "me@example.com"]).then(() => undefined));
@@ -822,7 +822,7 @@ describe("rig seat apply-spec", () => {
   const dry = { ok: true, seat, dryRun: true, written: false, changed: true, declaredIn: "/rel/rig.yaml", specSource: "recorded", fields, envAdded: ["OPENAI_API_KEY"], envRemoved: [], effect: "Dry run: nothing was written. Pass --yes to write these three fields." };
 
   it("sends yes:false by default (a dry run) to /api/seat/apply-spec/<seat> and prints retained -> spec per field", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCommand(makeDeps({ status: 200, data: dry }, calls)).parseAsync(["node", "rig", "seat", "apply-spec", "verify-ops@eztrack"]);
     });
@@ -836,7 +836,7 @@ describe("rig seat apply-spec", () => {
   });
 
   it("--yes, --reason, --operator and --spec go in the body; --spec as an absolute path", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const wrote = { ...dry, dryRun: false, written: true, effect: "Saved. These take effect at this seat's next launch." };
     const { logs } = await captureLogs(async () => {
       await makeCommand(makeDeps({ status: 200, data: wrote }, calls))
@@ -848,7 +848,7 @@ describe("rig seat apply-spec", () => {
   });
 
   it("--json prints the daemon's answer as is; a refusal exits 1 with its code", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const { logs } = await captureLogs(async () => {
       await makeCommand(makeDeps({ status: 200, data: dry }, calls)).parseAsync(["node", "rig", "seat", "apply-spec", "verify-ops@eztrack", "--json"]);
     });
@@ -860,7 +860,7 @@ describe("rig seat apply-spec", () => {
   });
 
   it("a Claude Code seat's remote_control and ask_in_modal print as true/false, retained -> spec", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const claudeDry = { ...dry, seat: { logicalId: "exec.cos", rigName: "eztrack" }, envAdded: [], fields: [
       { field: "remote_control", retained: ["true"], spec: ["true"], changed: false },
       { field: "ask_in_modal", retained: [], spec: ["true"], changed: true },
@@ -874,7 +874,7 @@ describe("rig seat apply-spec", () => {
   });
 
   it("prints the seat's agent_ref and profile retained -> spec, and names the member a surge seat copies", async () => {
-    const calls: Array<{ path: string; body: unknown }> = [];
+    const calls: { path: string; body: unknown }[] = [];
     const surgeDry = { ...dry, seat: { logicalId: "build.impl2", rigName: "eztrack" }, envAdded: [], fields: [], surgeOf: "build.impl", identity: [
       { field: "agent_ref", retained: "path:/u/.agents-release/e8aad5c9/agents/impl", spec: "local:../../agents/impl", changed: true },
       { field: "profile", retained: "default", spec: "default", changed: false },

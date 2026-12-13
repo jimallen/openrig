@@ -29,7 +29,7 @@ import { writeGuardedClaudeState, type GuardedStateFs, type GuardedStateOutcome 
 /** What managed Claude bootstrap did not write: guard refusals (each aborts the launch as a delivery failure, naming the refused path)
  *  and other non-fatal warnings (workspaces-o9o.176, verify-sec2 round 2). */
 interface ManagedBootstrapOutcome {
-  refusals: Array<{ path: string; message: string }>;
+  refusals: { path: string; message: string }[];
   warnings: string[];
 }
 import { launchedProcessOf, observeClaudePaneProcess, validateClaudeSingleTokenFlag, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
@@ -139,7 +139,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     };
   }
   private listProcesses: NativeProcessLister | undefined;
-  private autoLaunches = new Map<string, { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess }>();
+  private autoLaunches: Map<string, { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess }> = new Map();
   readonly claudeManagedLaunch: ClaudeManagedLaunch | undefined;
   private activityRelayPath: string | null;
   private claudeHooksManifestPath: string | null;
@@ -243,7 +243,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
-    const failed: Array<{ effectiveId: string; error: string }> = [];
+    const failed: { effectiveId: string; error: string }[] = [];
 
     for (const entry of plan.entries) {
       if (entry.classification === "no_op") {
@@ -301,7 +301,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // state file or a seat's own home — becomes a delivery FAILURE naming the file, so the orchestrator aborts before launchHarness and
     // the seat never starts with its trust state written through a link. Every other bootstrap problem, a file system that cannot guard
     // included, keeps today's non-fatal warning (the real adapter always wires the no-follow primitives, so cannot-guard is test-only).
-    const bootstrapRefusals: Array<{ path: string; error: string }> = [];
+    const bootstrapRefusals: { path: string; error: string }[] = [];
     try {
       const bootstrap = this.ensureManagedBootstrap(binding);
       for (const r of bootstrap.refusals) bootstrapRefusals.push({ path: r.path, error: r.message });
@@ -319,7 +319,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
     const warnings: string[] = [];
     let delivered = 0;
-    const failed: Array<{ path: string; error: string }> = [...bootstrapRefusals];
+    const failed: { path: string; error: string }[] = [...bootstrapRefusals];
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 
@@ -836,7 +836,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       const fsListFiles = this.fs.listFiles.bind(this.fs);
       const listFiles = (dir: string): string[] => fsListFiles(dir);
       const copy = () => {
-      const wanted = new Set<string>();
+      const wanted: Set<string> = new Set();
       for (const file of listFiles(entry.absolutePath)) {
         const src = nodePath.join(entry.absolutePath, file);
         const dest = nodePath.join(targetDir, file);
@@ -999,7 +999,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const statePaths: string[] = [];
     // workspaces-o9o.176 (verify-sec2 round 2): a guard refusal aborts the launch (returned as a delivery failure); any other reason is a
     // non-fatal warning, as before.
-    const refusals: Array<{ path: string; message: string }> = [];
+    const refusals: { path: string; message: string }[] = [];
     const warnings: string[] = [];
     // A seat's own Claude config home (nodes.claude_config_dir): its launch exports exactly that home on every path,
     // so its trust and onboarding state lives in <home>/.claude.json and nowhere else.
@@ -1125,7 +1125,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   // user files are NOT retro-scrubbed — the new code simply never touches settings.json.
 
   private workspaceTrustKeys(cwd: string): string[] {
-    const keys = new Set<string>([nodePath.resolve(cwd)]);
+    const keys: Set<string> = new Set([nodePath.resolve(cwd)]);
     try {
       keys.add(fs.realpathSync.native(cwd));
     } catch {

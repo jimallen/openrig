@@ -221,7 +221,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
       });
     }
     const mission = parseYaml(fs.readFileSync(path.join(substrate.missionsRoot, "release-0.4.4", "mission.yaml"), "utf8")) as {
-      composition: { slices: Array<{ order: number }> };
+      composition: { slices: { order: number }[] };
     };
     expect(mission.composition.slices).toHaveLength(SLICE_TEMPLATE_KINDS.length);
     expect(mission.composition.slices.map((member) => member.order))
@@ -384,7 +384,7 @@ describe("release capability-delta scaffold and expiry advisory", () => {
       "utf8",
     );
 
-    type AuditOut = { ok: boolean; mission: { findings: Array<{ kind: string; severity?: string; message?: string }> } };
+    interface AuditOut { ok: boolean; mission: { findings: { kind: string; severity?: string; message?: string }[] } }
     const parseAudit = (s: string): AuditOut => JSON.parse(s) as AuditOut;
 
     const live = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
@@ -495,7 +495,7 @@ describe("scope mission graph — depends_on is an advisory sibling-ordering edg
     const r = await run(["mission", "graph", "release-0.4.4", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
     const graph = (JSON.parse(r.stdout) as {
-      graph: { ready: string[]; waiting: unknown[]; nodes: Array<{ id: string }>; advisories: unknown[] };
+      graph: { ready: string[]; waiting: unknown[]; nodes: { id: string }[]; advisories: unknown[] };
     }).graph;
     expect(graph.ready).toEqual(["OPR.0.4.4.2", "OPR.0.4.4.4", "OPR.0.4.4.5", "OPR.0.4.4.6", "OPR.0.4.4.8"]);
     expect(graph.waiting).toEqual([{ id: "OPR.0.4.4.3", on: ["OPR.0.4.4.4"] }]);

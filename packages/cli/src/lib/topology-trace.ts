@@ -93,7 +93,7 @@ export function traceTopologyChain(input: {
   const fs = input.fs ?? realFs;
   const legacyRigsRoot = input.legacyRigsRoot ?? resolveLegacyTopologyRigsRoot();
 
-  const levels: Array<{ altitude: TraceAltitude; canonical: string; legacy: string | null }> = [
+  const levels: { altitude: TraceAltitude; canonical: string; legacy: string | null }[] = [
     // The instance altitude IS the root of the tree — no legacy equivalent
     // existed (the legacy layout began at rigs/).
     { altitude: "instance", canonical: join(input.topologyRoot, input.name), legacy: null },

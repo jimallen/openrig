@@ -78,11 +78,11 @@ export interface ModelDivergenceMonitorDeps {
    *  census for every seat in the pass, never a `ps` per seat. */
   readEffectiveModel: (
     seat: PinnedSeat,
-    cycle?: { listProcesses: () => Promise<Array<{ pid: number; ppid: number; command: string }>> },
+    cycle?: { listProcesses: () => Promise<{ pid: number; ppid: number; command: string }[]> },
   ) => Promise<EffectiveModelRead> | EffectiveModelRead;
   /** OPR.0.5.3.10 — the shared census; when present, checkOnce() threads a cycle-scoped lister
    *  into every readEffectiveModel call (lazy: a pass with every seat settled spawns nothing). */
-  processCensus?: { cycleLister(): () => Promise<Array<{ pid: number; ppid: number; command: string }>> };
+  processCensus?: { cycleLister(): () => Promise<{ pid: number; ppid: number; command: string }[]> };
   /** In-daemon send to a session (the watchdog delivery seam). */
   sendToSession: (sessionName: string, message: string, occurrenceId?: string) => Promise<{ ok: boolean; error?: string | undefined; outcome?: string | undefined }>;
   /** The seat's own rig's orchestrator seats (session names). */
@@ -116,13 +116,13 @@ export function formatProclamation(p: Omit<ModelDivergenceProclamation, "channel
 export class ModelDivergenceMonitor {
   private readonly deps: ModelDivergenceMonitorDeps;
   /** Generations already given their one verdict (match or proclaimed divergence). */
-  private readonly settled = new Set<string>();
+  private readonly settled: Set<string> = new Set();
   /** r1 B8 finding — OBSERVABLE PENDING: consecutive no-signal polls per generation. Detection
    *  silence is the failure class one layer under channel silence: a seat whose effective model
    *  never reads must be VISIBLE as unchecked (never-checked), not skipped by a bare continue forever. */
-  private readonly pendingPolls = new Map<string, number>();
-  private readonly pendingReasons = new Map<string, string>();
-  private readonly pendingWarned = new Set<string>();
+  private readonly pendingPolls: Map<string, number> = new Map();
+  private readonly pendingReasons: Map<string, string> = new Map();
+  private readonly pendingWarned: Set<string> = new Set();
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly warn: (message: string) => void;
 
@@ -146,7 +146,7 @@ export class ModelDivergenceMonitor {
 
   /** Pinned generations currently pending (no effective read yet) with their poll counts — the
    *  observable face of detection-pending (tests + any future status surface). */
-  pendingSeats(): Array<{ key: string; polls: number; reason: string | null }> {
+  pendingSeats(): { key: string; polls: number; reason: string | null }[] {
     return [...this.pendingPolls.entries()].map(([key, polls]) => ({ key, polls, reason: this.pendingReasons.get(key) ?? null }));
   }
 

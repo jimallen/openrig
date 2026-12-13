@@ -122,8 +122,8 @@ interface ContractHarness {
 
 class InMemoryReconcilerRecords implements ReconcilerRecords {
   private seq = 0;
-  readonly archivedRigs = new Set<RigId>();
-  readonly sessions = new Map<string, { id: string; rigId: RigId; nodeId: ReturnType<typeof mintNodeId>; sessionName: ReturnType<typeof mintSessionName>; status: string }>();
+  readonly archivedRigs: Set<RigId> = new Set();
+  readonly sessions: Map<string, { id: string; rigId: RigId; nodeId: ReturnType<typeof mintNodeId>; sessionName: ReturnType<typeof mintSessionName>; status: string }> = new Map();
   readonly events: PersistedEvent[] = [];
 
   listRigSessions(rigId: RigId): readonly ReconcileRigSession[] {
@@ -370,7 +370,7 @@ describe("Reconciler atomicity, post-commit notify order, and pure in-memory exe
     forceSessionStatus(registry, archSess.id, "running");
     rigRepo.archiveRig(archRig.id);
 
-    const observed: Array<{ sessionId: string; status: string; inTransaction: boolean; persisted: boolean }> = [];
+    const observed: { sessionId: string; status: string; inTransaction: boolean; persisted: boolean }[] = [];
     eventBus.subscribe((ev) => {
       if (ev.type !== "session.detached") return;
       const targetId = ev.rigId === liveRig.id ? liveSess.id : archSess.id;

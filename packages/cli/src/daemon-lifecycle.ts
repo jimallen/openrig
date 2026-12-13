@@ -879,8 +879,8 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   let childFailure: Error | undefined;
   let rejectExit!: (error: Error) => void;
   let resolveExit!: () => void;
-  const exited = new Promise<void>((resolve) => { resolveExit = resolve; });
-  const failed = new Promise<never>((_, reject) => { rejectExit = reject; });
+  const exited: Promise<void> = new Promise((resolve) => { resolveExit = resolve; });
+  const failed: Promise<never> = new Promise((_, reject) => { rejectExit = reject; });
   // An error can arrive during synchronous publication/cleanup, between awaits.
   void failed.catch(() => {});
   const onError = (error: Error): void => {
@@ -912,7 +912,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   const healthzUrl = `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`;
   const now = deps.startupNow ?? (() => performance.now());
   const deadline = now() + STARTUP_CEILING_MS;
-  type StartHealth = { pid?: unknown; bind?: { mode: DaemonBindMode; hosts: string[]; tailscaleDetected: boolean } };
+  interface StartHealth { pid?: unknown; bind?: { mode: DaemonBindMode; hosts: string[]; tailscaleDetected: boolean } }
   const readOwnedHealth = async (url: string): Promise<StartHealth | null> => {
     assertChild();
     let timer: ReturnType<typeof setTimeout> | undefined;

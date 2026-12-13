@@ -51,7 +51,7 @@ function useRig(opts: { recordSpec: boolean }) {
   const storedReadsOk = async () => (await rig(["seat", "launch", impl, "--fresh", "--stop", "--startup-from", "stored", "--reason", "again", "--json"])).code === 0;
   const seatStatuses = async () => {
     const ps = await rig(["ps", "--nodes", "--rig", rigName, "--json"]);
-    return Object.fromEntries((JSON.parse(ps.stdout) as Array<{ logicalId: string; sessionStatus: string }>).map((s) => [s.logicalId, s.sessionStatus]));
+    return Object.fromEntries((JSON.parse(ps.stdout) as { logicalId: string; sessionStatus: string }[]).map((s) => [s.logicalId, s.sessionStatus]));
   };
   beforeAll(async () => {
     ctx.core = startHcScratch();
@@ -110,7 +110,7 @@ for (const damage of DAMAGE) {
 
       const up = await adviseAndDown(t, damage.downExit, damage.column);
       const ran = await t.run(`${up} --json`);
-      const nodes = (JSON.parse(ran.stdout) as { nodes: Array<{ logicalId: string; status: string; startupSource?: { snapshotId?: string } }> }).nodes;
+      const nodes = (JSON.parse(ran.stdout) as { nodes: { logicalId: string; status: string; startupSource?: { snapshotId?: string } }[] }).nodes;
       const seat = nodes.find((n) => n.logicalId === "dev.impl")!;
       expect(seat.status, ran.stdout).toBe("fresh-primed");
       expect(seat.startupSource, "replayed another snapshot's copy than rig down's").toMatchObject({ kind: "snapshot", reason: "saved_context_unreadable" });
@@ -126,7 +126,7 @@ for (const damage of DAMAGE) {
       t.corrupt(damage.column, damage.value);
       const up = await adviseAndDown(t, damage.downExit, damage.column);
       const ran = await t.run(`${up} --json`);
-      const seat = (JSON.parse(ran.stdout) as { nodes: Array<{ logicalId: string; status: string; error?: string }> }).nodes.find((n) => n.logicalId === "dev.impl")!;
+      const seat = (JSON.parse(ran.stdout) as { nodes: { logicalId: string; status: string; error?: string }[] }).nodes.find((n) => n.logicalId === "dev.impl")!;
       expect(seat.status, ran.stdout).toBe("failed");
       expect(seat.error).toMatch(/^Fresh start refused: dev\.impl: no snapshot of this rig holds a readable copy of its startup files/);
       expect((await t.seatStatuses())["dev.impl"], "nothing was started for the seat").not.toBe("running");
@@ -144,7 +144,7 @@ for (const recordSpec of [false, true]) {
       expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);
 
       const check = await t.rig(["restore-check", "--rig", rigName, "--full", "--json"]);
-      const pre = (JSON.parse(check.stdout) as { checks: Array<{ check: string; status: string; evidence: string; remediation: string }> }).checks
+      const pre = (JSON.parse(check.stdout) as { checks: { check: string; status: string; evidence: string; remediation: string }[] }).checks
         .find((c) => c.check === `rig.${rigName}.restore-preconditions`)!;
       expect(pre.status, check.stdout).toBe("red");
       expect(pre.evidence).toContain("saved_startup_context_unusable: dev.impl: no snapshot of this rig holds a readable copy of its startup files");
@@ -162,7 +162,7 @@ for (const recordSpec of [false, true]) {
       const remedy = /rig up '[^']*' --existing --fresh '[^']*'/.exec(pre.remediation);
       expect(remedy, pre.remediation).toBeTruthy();
       const ran = await t.run(`${remedy![0]} --json`);
-      const nodes = (JSON.parse(ran.stdout) as { nodes: Array<{ logicalId: string; status: string; error?: string }> }).nodes;
+      const nodes = (JSON.parse(ran.stdout) as { nodes: { logicalId: string; status: string; error?: string }[] }).nodes;
       const seat = nodes.find((n) => n.logicalId === "dev.impl")!;
       expect(nodes.find((n) => n.logicalId === "dev.qa")!.status, "the other seat is restored").toBe("fresh-primed");
       if (recordSpec) {
@@ -188,7 +188,7 @@ describe.runIf(HC).concurrent("OF-36 a listed seat, spec recorded, --startup-fro
     t.corrupt("resolved_files_json", "{}");
     expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);
     const up = await t.run(`rig up '${rigName}' --existing --fresh dev.impl --startup-from stored --json`);
-    const seat = (JSON.parse(up.stdout) as { nodes: Array<{ logicalId: string; status: string; error?: string }> }).nodes.find((n) => n.logicalId === "dev.impl")!;
+    const seat = (JSON.parse(up.stdout) as { nodes: { logicalId: string; status: string; error?: string }[] }).nodes.find((n) => n.logicalId === "dev.impl")!;
     expect(seat.status, up.stdout).toBe("failed");
     const named = seat.error?.match(/rig seat launch '[^']*' --fresh --reason "<why>"/);
     expect(named, seat.error).toBeTruthy();
@@ -254,7 +254,7 @@ describe.runIf(HC).concurrent("OF-36 Q2 rig up --existing --fresh <seat> --start
 
     expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);
     const up = await t.run(`rig up '${rigName}' --existing --fresh dev.impl --startup-from snapshot:${s1} --json`);
-    const seat = (JSON.parse(up.stdout) as { nodes: Array<{ logicalId: string; status: string; startupSource?: unknown }> }).nodes.find((n) => n.logicalId === "dev.impl")!;
+    const seat = (JSON.parse(up.stdout) as { nodes: { logicalId: string; status: string; startupSource?: unknown }[] }).nodes.find((n) => n.logicalId === "dev.impl")!;
     expect(seat.status, up.stdout).toBe("fresh-primed");
     expect(seat.startupSource).toEqual({ kind: "snapshot", reason: "requested", snapshotId: s1 });
     expect(await t.storedReadsOk()).toBe(true);
@@ -270,7 +270,7 @@ describe.runIf(HC).concurrent("OF-36 F1 no spec, no usable copy: the check does 
     t.corrupt("resolved_files_json", "{}");
     expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);
     const check = await t.rig(["restore-check", "--rig", rigName, "--fresh", "dev.impl", "--full", "--json"]);
-    const pre = (JSON.parse(check.stdout) as { checks: Array<{ check: string; status: string; remediation: string }> }).checks.find((c) => c.check === `rig.${rigName}.restore-preconditions`)!;
+    const pre = (JSON.parse(check.stdout) as { checks: { check: string; status: string; remediation: string }[] }).checks.find((c) => c.check === `rig.${rigName}.restore-preconditions`)!;
     expect(pre.status, check.stdout).toBe("red");
     expect(pre.remediation).not.toContain("leave dev.impl out of --fresh");
     expect(pre.remediation).toContain("Leaving dev.impl out of --fresh does not help");
@@ -281,7 +281,7 @@ describe.runIf(HC).concurrent("OF-36 F1 no spec, no usable copy: the check does 
     expect(leftOut.stdout + leftOut.stderr).toContain("pre_restore_validation_failed");
     // "as it is restores the other seats and starts nothing for dev.impl".
     const asIs = await t.run(`rig up '${rigName}' --existing --fresh dev.impl --json`);
-    const nodes = (JSON.parse(asIs.stdout) as { nodes: Array<{ logicalId: string; status: string }> }).nodes;
+    const nodes = (JSON.parse(asIs.stdout) as { nodes: { logicalId: string; status: string }[] }).nodes;
     expect(nodes.find((n) => n.logicalId === "dev.qa")!.status, asIs.stdout).toBe("fresh-primed");
     expect(nodes.find((n) => n.logicalId === "dev.impl")!.status).toBe("failed");
     expect((await t.seatStatuses())["dev.impl"]).not.toBe("running");
@@ -297,7 +297,7 @@ for (const route of ["snapshot", "leave-out"] as const) {
       expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);
       t.sql("UPDATE rigs SET spec_source_path = '/nonexistent-of36-f1/rig.yaml' WHERE name = ?", rigName);
       const check = await t.rig(["restore-check", "--rig", rigName, "--fresh", "dev.impl", "--full", "--json"]);
-      const pre = (JSON.parse(check.stdout) as { checks: Array<{ check: string; status: string; remediation: string }> }).checks.find((c) => c.check === `rig.${rigName}.restore-preconditions`)!;
+      const pre = (JSON.parse(check.stdout) as { checks: { check: string; status: string; remediation: string }[] }).checks.find((c) => c.check === `rig.${rigName}.restore-preconditions`)!;
       expect(pre.status, check.stdout).toBe("red");
       const snapshotRoute = /rig up '[^']*' --existing --fresh '[^']*' --startup-from snapshot:[A-Za-z0-9_-]+/.exec(pre.remediation);
       expect(snapshotRoute, pre.remediation).toBeTruthy();
@@ -305,7 +305,7 @@ for (const route of ["snapshot", "leave-out"] as const) {
 
       const line = route === "snapshot" ? snapshotRoute![0] : `rig up '${rigName}' --existing`;
       const ran = await t.run(`${line} --json`);
-      const seat = (JSON.parse(ran.stdout) as { nodes: Array<{ logicalId: string; status: string }> }).nodes.find((n) => n.logicalId === "dev.impl")!;
+      const seat = (JSON.parse(ran.stdout) as { nodes: { logicalId: string; status: string }[] }).nodes.find((n) => n.logicalId === "dev.impl")!;
       expect(seat.status, ran.stdout).toBe("fresh-primed");
     }, 400_000 * MAX_LOAD_SCALE);
   });
@@ -323,7 +323,7 @@ for (const qaCopy of ["broken", "usable"] as const) {
       const s = t.sql<{ id: string; data: string }>("SELECT id, data FROM snapshots ORDER BY rowid DESC LIMIT 1")[0]!;
       if (qaCopy === "broken") {
         const data = JSON.parse(s.data) as {
-          nodes: Array<{ id: string; logicalId: string }>;
+          nodes: { id: string; logicalId: string }[];
           nodeStartupContext: Record<string, { resolvedStartupFiles: unknown }>;
         };
         const qaNode = data.nodes.find((n) => n.logicalId === "dev.qa")!;
@@ -332,7 +332,7 @@ for (const qaCopy of ["broken", "usable"] as const) {
       }
       expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);
       const up = await t.run(`rig up '${rigName}' --existing --fresh dev.impl --startup-from snapshot:${s.id} --json`);
-      const qa = (JSON.parse(up.stdout) as { nodes: Array<{ logicalId: string; status: string; error?: string }> }).nodes.find((n) => n.logicalId === "dev.qa")!;
+      const qa = (JSON.parse(up.stdout) as { nodes: { logicalId: string; status: string; error?: string }[] }).nodes.find((n) => n.logicalId === "dev.qa")!;
       expect(qa.status, up.stdout).toBe("awaiting-decision");
       const named = qa.error?.match(/rig seat launch '[^']*' --fresh( --startup-from \S+)? --reason "<why>"/);
       expect(named, qa.error).toBeTruthy();

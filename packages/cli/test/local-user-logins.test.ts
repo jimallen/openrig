@@ -74,7 +74,7 @@ it.each([".credentials.json", ".claude.json"])("refuses %s in any unknown seat h
   fs.symlinkSync(path.join(home, "unknown-seat", name), path.join(home, "alias.txt"));
   expect(() => read(`unknown-seat/${name}`)).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect(() => read("alias.txt")).toThrow(expect.objectContaining({ code: "path_protected" }));
-  const listing = localRead({ op: "list", root: "all", path: "" }) as { entries: Array<{ label: string; error?: string }> };
+  const listing = localRead({ op: "list", root: "all", path: "" }) as { entries: { label: string; error?: string }[] };
   expect(listing.entries.find((entry) => entry.label === "alias.txt")?.error).toContain("protected");
 });
 
@@ -94,7 +94,7 @@ it.each([".CLAUDE.json", ".Credentials.JSON"])("refuses mixed-case %s on read an
 it.each([".CLAUDE.json", ".Credentials.JSON"])("refuses a listing alias to mixed-case %s", (name) => {
   write(`unknown-seat/${name}`);
   fs.symlinkSync(path.join(home, "unknown-seat", name), path.join(home, "alias.txt"));
-  const listing = localRead({ op: "list", root: "all", path: "" }) as { entries: Array<{ label: string; error?: string }> };
+  const listing = localRead({ op: "list", root: "all", path: "" }) as { entries: { label: string; error?: string }[] };
   expect(listing.entries.find((entry) => entry.label === "alias.txt")?.error).toEqual(expect.stringMatching(/user login.*not served/i));
 });
 
@@ -112,7 +112,7 @@ it("describes an exact-path user login refusal without calling it daemon credent
 
 it("refuses a mixed-case Codex login in a directory listing", () => {
   write(".codex/AUTH.JSON");
-  const listing = localRead({ op: "list", root: "all", path: ".codex" }) as { entries: Array<{ label: string; error?: string }> };
+  const listing = localRead({ op: "list", root: "all", path: ".codex" }) as { entries: { label: string; error?: string }[] };
   expect(listing.entries.find((entry) => entry.label === "AUTH.JSON")?.error).toEqual(expect.stringMatching(/user login.*not served/i));
 });
 

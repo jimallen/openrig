@@ -110,7 +110,7 @@ export function collectClaudeSignalsFromProviderUsageDirectory(
   now: () => string = () => new Date().toISOString(),
   legacyDirectory?: string,
 ): ProviderSignal[] {
-  const seats = new Map<string, ClaudeSeatRef>();
+  const seats: Map<string, ClaudeSeatRef> = new Map();
   for (const candidateDirectory of [directory, legacyDirectory]) {
     if (!candidateDirectory) continue;
     try {

@@ -43,7 +43,7 @@ interface FleetAttempt {
   done: boolean;
   cancelled: boolean;
 }
-const fleetAttempts = new Map<string, FleetAttempt>();
+const fleetAttempts: Map<string, FleetAttempt> = new Map();
 
 // Exported ONLY for tests — reset the in-memory store between cases.
 export function __resetFleetAttempts(): void {
@@ -80,7 +80,7 @@ function buildAdoptDeps(deps: ReturnType<typeof getDeps>): AdoptRigDeps | undefi
       const rig = rigRepo.getRig(rigId);
       if (!rig) return [];
       const logicalByNodeId = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
-      const live: Array<{ sessionName: SessionName; logicalId: LogicalId }> = [];
+      const live: { sessionName: SessionName; logicalId: LogicalId }[] = [];
       for (const session of sessionRecords.sessionsOfRig(rigId)) {
         if (session.status !== "running") continue;
         const logicalId = logicalByNodeId.get(session.nodeId);

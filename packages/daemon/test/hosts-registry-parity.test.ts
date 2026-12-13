@@ -22,7 +22,7 @@ import { validateHostRegistry as cliValidate, resolveHost as cliResolve } from "
 
 const SRC = "/fixture/hosts.yaml";
 
-const SHARED_FIXTURES: Array<{ label: string; parsed: unknown; ok: boolean }> = [
+const SHARED_FIXTURES: { label: string; parsed: unknown; ok: boolean }[] = [
   {
     label: "valid: one ssh + one http (by URL)",
     parsed: { hosts: [

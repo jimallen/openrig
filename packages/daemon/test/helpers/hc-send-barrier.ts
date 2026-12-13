@@ -7,7 +7,7 @@ export async function startHcSendBarrier(path: string, upstreamPath: string): Pr
   release(): void;
   close(): Promise<void>;
 }> {
-  const sockets = new Set<Socket>();
+  const sockets: Set<Socket> = new Set();
   let marker: string | null = null;
   let held: { upstream: Socket; line: Buffer } | null = null;
   const track = (socket: Socket) => {

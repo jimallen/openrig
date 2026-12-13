@@ -6,6 +6,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 // 15-minute auto-answer) and marks the seat's input point passed. The relay does not forward it, and the daemon does not record it.
 // The payloads are the captured ones (test/fixtures/code-mode-user-prompt-submit.json).
 import { describe, expect, it } from "vitest";
+import type { Hono as HonoType } from "hono";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import nodePath from "node:path";
@@ -63,7 +64,7 @@ describe("the hooks route answers an older relay's code output as ignored, not a
     const { Hono } = await import("hono");
     const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     const hookToken = "hook-token-" + "o9o124";
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: HonoType<{ Variables: Record<string, unknown> }> = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
       c.set("agentActivityStore", store);
       c.set("activityHookToken", hookToken);

@@ -22,11 +22,11 @@ export function classifierOccupant(occupants: ClassifierOccupants, session: stri
 
 /** What a classifier reads: the project's files, its scopes, the occupant roster and the recent stream. */
 export interface ClassificationSourceSet {
-  project: { id: string; root: string; missionsRoot: string; files: Array<{ source: string; hash: string }> };
-  scopes: Array<{ id: string; source: string; hash: string }>;
+  project: { id: string; root: string; missionsRoot: string; files: { source: string; hash: string }[] };
+  scopes: { id: string; source: string; hash: string }[];
   rosterSource: string;
   roster: ClassifierOccupant[];
-  recent: Array<{ streamItemId: string; body: string; bodyTruncated: boolean; sourceSession: string; evidenceRef: string }>;
+  recent: { streamItemId: string; body: string; bodyTruncated: boolean; sourceSession: string; evidenceRef: string }[];
 }
 
 /** A classifier occupant's sources at one reading, their version hash, and what could not be read. */

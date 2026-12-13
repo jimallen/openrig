@@ -4,7 +4,7 @@
 type Row = Record<string, unknown>;
 
 export interface CostBody {
-  seats: Array<Row & { seatSession: string; status: string }>;
+  seats: (Row & { seatSession: string; status: string })[];
   note: string;
 }
 

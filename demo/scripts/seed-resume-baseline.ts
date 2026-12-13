@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const verified = new Set<string>();
+  const verified: Set<string> = new Set();
   const rounds: SeedRoundResult[] = [];
 
   for (let round = 1; round <= maxRounds; round++) {

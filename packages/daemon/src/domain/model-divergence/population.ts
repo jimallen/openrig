@@ -45,7 +45,7 @@ export class ModelDivergencePopulation {
   orchestratorSeats(rigName: string): SessionName[] { return this.snapshot().orchestratorSeats(rigName); }
 
   private pinnedFrom(facts: ReturnType<ModelDivergencePopulationReader["readRunningSessions"]>): PinnedSeat[] {
-    const newest = new Map<NodeId, DivergenceSessionFact>();
+    const newest: Map<NodeId, DivergenceSessionFact> = new Map();
     for (const session of facts.sessions) {
       if (session.status !== "running") continue;
       const previous = newest.get(session.nodeId);

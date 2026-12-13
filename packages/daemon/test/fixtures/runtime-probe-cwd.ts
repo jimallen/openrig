@@ -51,7 +51,7 @@ const fsOps = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(
 // The production startup executor, through the same core used by rig up.
 const core = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), probeExec: nodeRuntimeProbeExec(execPreflightCommand) });
 // The production synchronous executor, through the real route.
-const app = new Hono<{ Variables: { hostEnvironment: HostEnvironment } }>();
+const app: Hono<{ Variables: { hostEnvironment: HostEnvironment } }> = new Hono();
 app.use("*", async (c, next) => {
   setContextValue(c, "podInstantiator", { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) });
   c.set("hostEnvironment", fixedHostEnvironment());

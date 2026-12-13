@@ -30,7 +30,7 @@ import { testHostRegistryPath } from "./helpers/host-environment.js";
 describe("quiet waits and bounded recovery on existing domain seams", () => {
   let db: Database.Database, bus: EventBus, queue: ComposedQueueRepository, jobs: WatchdogJobsRepository;
   let scheduler: WatchdogScheduler, stop: () => void;
-  let sends: Array<{ target: string; message: string; cause: string }>;
+  let sends: { target: string; message: string; cause: string }[];
   let worker: "working" | "idle-at-prompt" | "unknown", owner: "working" | "unknown", failed: boolean;
   const now = () => Date.now();
   const advance = (seconds: number) => vi.setSystemTime(now() + seconds * 1000);

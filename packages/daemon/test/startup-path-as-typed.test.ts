@@ -173,7 +173,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => {
         if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });
@@ -297,7 +297,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
     const role = storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")!;
     expect(role.absolutePath).toBe(path.join(current, "agents", "impl", "guidance", "role.md"));
     expect(role.ownerRoot).toBe(path.join(current, "agents", "impl"));
-    const entries = JSON.parse((db.prepare("SELECT projection_entries_json AS j FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { j: string }).j) as Array<{ category: string; sourcePath: string; absolutePath: string }>;
+    const entries = JSON.parse((db.prepare("SELECT projection_entries_json AS j FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { j: string }).j) as { category: string; sourcePath: string; absolutePath: string }[];
     // The fixture persona uses one skill and one guidance resource; without them this loop would run over nothing.
     expect(entries.map((e) => e.category).sort()).toEqual(["guidance", "skill"]);
     for (const e of entries) {

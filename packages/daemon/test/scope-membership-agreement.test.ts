@@ -142,7 +142,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   it("attentionForTag AGREES: comma-legacy member IN, suffix over-match OUT", () => {
     seedFixture();
     const { gatherer } = makeIndexerAndGatherer();
-    const attn = (Object(gatherer) as { attentionForTag(t: string): Array<{ qitemId: string }> }).attentionForTag("slice:target");
+    const attn = (Object(gatherer) as { attentionForTag(t: string): { qitemId: string }[] }).attentionForTag("slice:target");
     const ids = new Set(attn.map((a) => a.qitemId));
     expect(ids.has("qhg_member")).toBe(true); // comma-legacy member (under-match fixed)
     expect(ids.has("qhg_non")).toBe(false); // suffix over-match rejected by canonical confirm
@@ -160,7 +160,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   it("mission attention excludes rows carrying a slice tag (d2 excludeTagPrefix, comma-legacy aware)", () => {
     seedFixture();
     const { gatherer } = makeIndexerAndGatherer();
-    const attn = (Object(gatherer) as { attentionForTag(t: string, ex?: string): Array<{ qitemId: string }> }).attentionForTag("mission:relx", "slice:");
+    const attn = (Object(gatherer) as { attentionForTag(t: string, ex?: string): { qitemId: string }[] }).attentionForTag("mission:relx", "slice:");
     const ids = new Set(attn.map((a) => a.qitemId));
     // qhg_member is a comma-legacy row that carries slice:target -> excluded from
     // mission attention (d2: raw startsWith blind to comma-legacy; canonical set is not).

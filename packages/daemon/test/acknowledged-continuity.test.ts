@@ -66,7 +66,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
     const r=await app.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(reason?{reason}:{})});
     return {status:r.status,body:(await r.json()) as Record<string, unknown>};
   };
-  const events=()=>(db.prepare("SELECT type,payload FROM events WHERE type IN ('seat.attention_cleared','restore.outcome_reconciled') ORDER BY seq").all() as Array<{ type: string; payload: string }>).map((r)=>({type:r.type,payload:JSON.parse(r.payload) as { evidence?: unknown }}));
+  const events=()=>(db.prepare("SELECT type,payload FROM events WHERE type IN ('seat.attention_cleared','restore.outcome_reconciled') ORDER BY seq").all() as { type: string; payload: string }[]).map((r)=>({type:r.type,payload:JSON.parse(r.payload) as { evidence?: unknown }}));
   return {db,node,identities,name,inventory,post,events,sendVerify,repo,registry,bus,rig};
 }
 describe('bounded truthful-attention specimen projection',()=>{

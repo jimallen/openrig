@@ -65,7 +65,7 @@ const both = (payload: Record<string, unknown>) => Promise.all([runRelay(daemonR
 const routes = () => arrivals.map((a) => `${a.route} ${typeof a.body["hookEvent"] === "string" ? a.body["hookEvent"] : ""}`);
 const posts = (event: string) => arrivals.filter((a) => a.route === "/api/activity/hooks" && a.body["hookEvent"] === event);
 
-const EVENTS: Array<[string, Record<string, unknown>]> = [
+const EVENTS: [string, Record<string, unknown>][] = [
   ["SessionStart", { hook_event_name: "SessionStart", source: "startup" }],
   ["UserPromptSubmit", { hook_event_name: "UserPromptSubmit", prompt: "hello" }],
   ["Stop", { hook_event_name: "Stop" }],

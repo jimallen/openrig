@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { pieceSha256 } from "../src/lib/walk-consumption.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
+interface Answer { status: number; body: unknown }
 type AnswerSpec = Answer | Answer[];
 
 interface Fixtures {
@@ -342,13 +342,13 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
       const daemon = await guidedRefusalDaemon({ responses: () => responses });
       const fixtures = seedWaveJFixtures(daemon.home, daemon.url);
       try {
-        const humanChecks: Array<{
+        const humanChecks: {
           name: string;
           args: string[];
           target: string;
           prereqs?: Record<string, AnswerSpec>;
           forbiddenAfter?: string[];
-        }> = [
+        }[] = [
           { name: "telemetry events human", args: ["telemetry", "events"], target: "GET /api/telemetry/v1/events?" },
           { name: "usage cost human", args: ["usage", "cost"], target: "GET /api/telemetry/usage/cost" },
           { name: "view list human", args: ["view", "list"], target: "GET /api/views/list" },

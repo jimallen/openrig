@@ -172,7 +172,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => {
         if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });

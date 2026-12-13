@@ -7,7 +7,7 @@ import { routeSkills, type SkillsRouterFsOps, type RouteSkillsInput } from "../s
 // Item 6 / slice-05 Checkpoint 7.2: bundle-skills-router pure-function tests.
 
 function mockFs(initialFiles: Record<string, string> = {}): SkillsRouterFsOps & { _written: Map<string, string>; _mkdirpCalls: string[] } {
-  const written = new Map<string, string>(Object.entries(initialFiles));
+  const written: Map<string, string> = new Map(Object.entries(initialFiles));
   const mkdirpCalls: string[] = [];
   return {
     _written: written,

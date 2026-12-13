@@ -47,7 +47,7 @@ interface ResumeMetadataRefresherDeps {
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
   sessionRecords: SessionRecords;
   tmuxAdapter: SeatTerminal;
-  listProcesses?: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
+  listProcesses?: () => { pid: number; ppid: number; command: string }[] | Promise<{ pid: number; ppid: number; command: string }[]>;
   readCodexThreadIdByPid?: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
   probeClaudeResume?: (sessionName: SessionName, resumeToken: string, cwd?: string | null) => Promise<"resumable" | "not_resumable" | "inconclusive">;
   resolveHomeDirByPid?: ResolveHomeDirByPid;
@@ -86,7 +86,7 @@ interface ResumeMetadataRefresherDeps {
 export class ResumeMetadataRefresher {
   private sessionRecords: SessionRecords;
   private tmuxAdapter: SeatTerminal;
-  private listProcesses: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
+  private listProcesses: () => { pid: number; ppid: number; command: string }[] | Promise<{ pid: number; ppid: number; command: string }[]>;
   private readCodexThreadIdByPid: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
   private probeClaudeResume: (sessionName: SessionName, resumeToken: string, cwd?: string | null, seatClaudeConfigDir?: string | null, codeMode?: boolean) => Promise<"resumable" | "not_resumable" | "inconclusive">;
   private seatClaudeConfigDir: (session: ResumeRefreshSession) => string | null;
@@ -102,7 +102,7 @@ export class ResumeMetadataRefresher {
   private warn: (message: string) => void;
   private files: ResumeMetadataFiles | undefined;
   /** The last not-recorded report per session, so a refresh that repeats every cycle says it once (cleared by a write that lands). */
-  private notRecordedReported = new Map<string, string>();
+  private notRecordedReported: Map<string, string> = new Map();
 
   constructor(deps: ResumeMetadataRefresherDeps) {
     this.sessionRecords = deps.sessionRecords;
@@ -168,7 +168,7 @@ export class ResumeMetadataRefresher {
       fillNullOnly?: boolean;
       /** OPR.0.5.3.10 mini-req 2 — a CYCLE-SCOPED process lister (one census for
        *  the whole tick, all rigs and seats). Absent → the instance lister. */
-      listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
+      listProcesses?: () => Promise<{ pid: number; ppid: number; command: string }[]>;
     },
   ): Promise<void> {
     const fillNullOnly = opts?.fillNullOnly === true;
@@ -315,7 +315,7 @@ export class ResumeMetadataRefresher {
        *  for the adoption boundary racing a booting codex, never a recurring tick. */
       attempts?: number | undefined;
       /** Cycle-scoped census override (one `ps` per tick, all seats). */
-      listProcesses?: (() => Promise<Array<{ pid: number; ppid: number; command: string }>>) | undefined;
+      listProcesses?: (() => Promise<{ pid: number; ppid: number; command: string }[]>) | undefined;
     },
   ): Promise<string | undefined> {
     if (!this.tmuxAdapter.getPanePid) return undefined;
@@ -447,7 +447,7 @@ export class ResumeMetadataRefresher {
 // Exported for unit test (B12-T): the REAL async sampling path — the anti-vacuity test drives
 // this default directly (every other suite injects sync stubs) and asserts the non-blocking
 // property that the pre-B12 sync implementation violated.
-export async function defaultListProcesses(table: ProcessTable): Promise<Array<{ pid: number; ppid: number; command: string }>> {
+export async function defaultListProcesses(table: ProcessTable): Promise<{ pid: number; ppid: number; command: string }[]> {
   try {
     return await defaultListProcessesStrict(table);
   } catch {
@@ -461,7 +461,7 @@ export async function defaultListProcesses(table: ProcessTable): Promise<Array<{
  *  empty SUCCESS for the whole freshness window (r2's discriminator: 0 rows
  *  cached while 520 were live). The lenient variant keeps its contract for
  *  the direct per-call consumers that want best-effort. */
-export async function defaultListProcessesStrict(table: ProcessTable): Promise<Array<{ pid: number; ppid: number; command: string; startedAt: string }>> {
+export async function defaultListProcessesStrict(table: ProcessTable): Promise<{ pid: number; ppid: number; command: string; startedAt: string }[]> {
   const output = await runAsyncSite("resume_metadata.list_processes", async () => {
     // lstart = the process START TIME — the identity half of pid+start-time
     // (r1's pid-reuse remedy): a reused pid changes lstart, so a consumer
@@ -496,10 +496,10 @@ export async function defaultListProcessesStrict(table: ProcessTable): Promise<A
 }
 
 function findCodexDescendantPids(
-  processes: Array<{ pid: number; ppid: number; command: string }>,
+  processes: { pid: number; ppid: number; command: string }[],
   parentPid: number
 ): number[] {
-  const childrenByParent = new Map<number, Array<{ pid: number; command: string }>>();
+  const childrenByParent: Map<number, { pid: number; command: string }[]> = new Map();
   for (const proc of processes) {
     const siblings = childrenByParent.get(proc.ppid) ?? [];
     siblings.push({ pid: proc.pid, command: proc.command });

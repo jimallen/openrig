@@ -24,7 +24,7 @@ globalThis.ResizeObserver = class ResizeObserver {
 };
 
 class MemoryStorage implements Storage {
-  private store = new Map<string, string>();
+  private store: Map<string, string> = new Map();
 
   get length() {
     return this.store.size;

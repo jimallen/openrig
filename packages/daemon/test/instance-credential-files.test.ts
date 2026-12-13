@@ -36,7 +36,7 @@ const SEAT_HOME_FILES = ["codex-seats/impl@rig/auth.json", "state/pi/qa@rig/agen
 /** Each credential the census found, as a path relative to the instance home. */
 const CREDENTIALS = ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token", ...DATABASE_FILES, ...SEAT_HOME_FILES] as const;
 
-type FilesVars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface FilesVars { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 function codeOf(fn: () => unknown): string {
   try { fn(); } catch (e) { return e instanceof FilePathSafetyError ? e.code : `other:${String(e)}`; }
@@ -191,7 +191,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     const filesApp = (protectedPaths: ProtectedPaths | null) => {
       const roots = homeRoot();
       const writeService = new FileWriteService({ pathSafety: new PathSafety(roots, io().reader, protectedPaths ?? NO_PROTECTED_PATHS), io: io(), auditFilePath: join(dir, "audit.jsonl") });
-      const app = new Hono<FilesVars>();
+      const app: Hono<FilesVars> = new Hono();
       app.use("*", async (c, next) => {
         c.set("filesAllowlist", roots);
         c.set("fileIo", io());
@@ -291,7 +291,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       writeFileSync(join(skillDir, "SKILL.md"), "# s1\n");
       writeFileSync(join(skillDir, "terminal-token"), "secret-in-skill");
       const service = new SkillLibraryDiscoveryService({ sharedSkillsDir: shared, filesAllowlist: [], files: nodeSkillLibraryFiles });
-      const app = new Hono<{ Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
+      const app: Hono<{ Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("skillLibraryDiscoveryService", service);
         c.set("fileIo", io());
@@ -314,7 +314,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       writeFileSync(join(pluginDir, "activity-hook-token"), "secret-in-plugin");
       for (const sub of ["claude-cache", "codex-cache", "specs"]) mkdirSync(join(dir, sub), { recursive: true });
       const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps, openrigPluginsDir: pluginsDir, claudeCacheDir: join(dir, "claude-cache"), codexCacheDir: join(dir, "codex-cache"), specLibraryDir: join(dir, "specs") });
-      const app = new Hono<{ Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
+      const app: Hono<{ Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("pluginDiscoveryService", service);
         c.set("fileIo", io());

@@ -291,9 +291,9 @@ function fakeIo(files: Map<string, string>, clock = { t: 0 }): HostReadinessIo &
   };
 }
 
-function fakeTerminal(onSend?: () => void, create: { ok: true } | { ok: false; code: string; message: string } = { ok: true }): SeatShellProbeTerminal & { killed: string[]; sent: Array<{ command: string; options?: { sourceInPane?: boolean } | undefined }> } {
+function fakeTerminal(onSend?: () => void, create: { ok: true } | { ok: false; code: string; message: string } = { ok: true }): SeatShellProbeTerminal & { killed: string[]; sent: { command: string; options?: { sourceInPane?: boolean } | undefined }[] } {
   const killed: string[] = [];
-  const sent: Array<{ command: string; options?: { sourceInPane?: boolean } | undefined }> = [];
+  const sent: { command: string; options?: { sourceInPane?: boolean } | undefined }[] = [];
   return {
     killed,
     sent,
@@ -324,7 +324,7 @@ const trustAllMissing = { roots: () => [] as string[], exactDepthRoot: () => "/n
 
 describe("the probe service", () => {
   it("reports did_not_run when the typed command never starts, with the redacted screen, and removes the terminal", async () => {
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const io = fakeIo(files);
     const terminal = fakeTerminal();
     const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 1000, finishMs: 1000, ...probes() });
@@ -337,7 +337,7 @@ describe("the probe service", () => {
   });
 
   it("reports what the shell saw when it ran, and compares it with the daemon's own run", async () => {
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const io = fakeIo(files);
     const terminal = fakeTerminal(() => {
       files.set("/r/1/started", "");
@@ -352,7 +352,7 @@ describe("the probe service", () => {
   });
 
   it("a Claude the seat's shell runs only as an alias passes, from the shell's own sighting", async () => {
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const terminal = fakeTerminal(() => {
       files.set("/r/1/started", "");
       files.set("/r/1/facts", `OPENRIG-DOCTOR-BEGIN ${N}\npath\t/p\nruntime\tclaude\talias claude='claude --x'\t\nOPENRIG-DOCTOR-END ${N}\n`);
@@ -371,7 +371,7 @@ describe("the probe service", () => {
   });
 
   it("seatPath gives the probe shell's PATH, and rejects (never guesses) when the shell did not run", async () => {
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const terminal = fakeTerminal(() => {
       files.set("/r/1/started", "");
       files.set("/r/1/facts", `OPENRIG-DOCTOR-BEGIN ${N}\npath\t/from/the/terminal\nOPENRIG-DOCTOR-END ${N}\n`);
@@ -444,7 +444,7 @@ describe("POST /api/doctor/host", () => {
     a.use("*", async (c, next) => { setContextValue(c, "hostReadiness", { report }); await next(); });
     a.route("/api/doctor/host", hostReadinessRoutes());
     const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
-    for (const headers of [{}, { Authorization: "Bearer nope" }] as Array<Record<string, string>>) {
+    for (const headers of [{}, { Authorization: "Bearer nope" }] as Record<string, string>[]) {
       const refused = await a.request("/api/doctor/host", { method: "POST", body: "{}", headers }, socket("192.168.1.20"));
       expect(refused.status).toBe(403);
       expect(await refused.json()).toMatchObject({ error: "outside_tailnet" });

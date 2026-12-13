@@ -169,7 +169,7 @@ describe("workspaces-pocg.15: StoredEvent.createdAt as StoredTime", () => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)")
       .run(rig.id, null, "restore.completed", payload, "not-a-timestamp");
 
-    const sent: Array<{ deliveryId: string; text: string }> = [];
+    const sent: { deliveryId: string; text: string }[] = [];
     const wiring = wirePostRestartPrompt({
       lookup: sqlitePostRestartLookup(db),
       eventBus,

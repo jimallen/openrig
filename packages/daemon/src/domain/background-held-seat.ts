@@ -74,12 +74,12 @@ const key = (home: string, cwd: string): string => `${home}\u0000${cwd}`;
  *   - one seat and several sessions: unknown, several_sessions, naming every session.
  */
 export function judgeBackgroundHeldSeats(seats: readonly WatchedSeat[], sessions: readonly BackgroundSession[]): BackgroundHeldVerdict[] {
-  const seatsBy = new Map<string, WatchedSeat[]>();
+  const seatsBy: Map<string, WatchedSeat[]> = new Map();
   for (const seat of seats) {
     const k = key(seat.home, seat.cwd);
     seatsBy.set(k, [...(seatsBy.get(k) ?? []), seat]);
   }
-  const sessionsBy = new Map<string, BackgroundSession[]>();
+  const sessionsBy: Map<string, BackgroundSession[]> = new Map();
   for (const session of sessions) {
     const k = key(session.home, session.cwd);
     sessionsBy.set(k, [...(sessionsBy.get(k) ?? []), session]);

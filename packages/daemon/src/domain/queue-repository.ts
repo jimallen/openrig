@@ -205,7 +205,7 @@ export interface QueueItem {
   evidenceRef: string | null;
   /** Present only on compact list rows, which omit these fields entirely so omitted content
    *  can't be mistaken for an empty value. Full reads never carry this marker. */
-  fieldsElided?: Array<(typeof COMPACT_ELIDED_FIELDS)[number]>;
+  fieldsElided?: (typeof COMPACT_ELIDED_FIELDS)[number][];
   closureReason: ClosureReason | null;
   closureTarget: string | null;
   /** Reporting only: local absence never proves a foreign successor is missing.
@@ -528,13 +528,13 @@ const COMPACT_ELIDED_FIELDS = [
 
 /** A compact listing row: the elided fields are absent, not empty, and `fieldsElided` names them. */
 export type CompactQueueItem = Omit<QueueItem, (typeof COMPACT_ELIDED_FIELDS)[number] | "fieldsElided"> & {
-  fieldsElided: Array<(typeof COMPACT_ELIDED_FIELDS)[number]>;
+  fieldsElided: (typeof COMPACT_ELIDED_FIELDS)[number][];
 };
 
 /** OF-117: `damage` "mark" serves a row whose saved JSON column is damaged flagged `unreadable` (the listing routes and the stuck
  *  sweep, which names the row and moves on); the default "refuse" throws UnreadableRowError for the first damaged row. */
-type FindOverdueOptions = { now?: string; rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" };
-type FindUndeliveredOptions = { rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" };
+interface FindOverdueOptions { now?: string; rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" }
+interface FindUndeliveredOptions { rig?: string | undefined; limit?: number | undefined; compact?: boolean; damage?: "refuse" | "mark" }
 
 const ISO_OFFSET_INSTANT = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?[+-](\d{2}):(\d{2})$/;
 
@@ -641,7 +641,7 @@ export function destinationRigTeaching(session: string): Record<string, unknown>
  */
 /** Refusal teachings issued because nobody is registered yet (the load result's `noHumans`), so the refusal's
  *  wording can say so. Kept off the teaching object itself, whose fields are unchanged. */
-const NOBODY_REGISTERED_TEACHINGS = new WeakSet<object>();
+const NOBODY_REGISTERED_TEACHINGS: WeakSet<object> = new WeakSet();
 
 export function externalAdmissionTeaching(
   session: string,
@@ -1304,7 +1304,7 @@ export class QueueRepository {
     let superseded = false;
     const returnedEvents: PersistedEvent[] = [];
     const replacementWakeIds: string[] = [];
-    const sealedReturns: Array<{ item: import("./seat-messaging/ports.js").ReplacementReturnItem; event: PersistedEvent }> = [];
+    const sealedReturns: { item: import("./seat-messaging/ports.js").ReplacementReturnItem; event: PersistedEvent }[] = [];
     const actionable = (entry: import("./outbox-handler.js").OutboxEntry): boolean => {
       const fate = this.seatDirectory!.fate(entry.destinationSession, {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
@@ -1533,7 +1533,7 @@ export class QueueRepository {
     const BATCH = 200;
     // OF-117: an intent whose saved tags are damaged is NOT executed (its correlation and supersession live there) and does
     // not stop the intents behind it. It stays pending and is named in the tally (and the log) until the row is repaired.
-    const unreadable = new Set<string>();
+    const unreadable: Set<string> = new Set();
     for (;;) {
       // OF-136: the damaged intents stay pending (they are never executed), so they sit at the head of the oldest-first list
       // every round. Page past exactly those: otherwise >= BATCH damaged intents fill every batch and the good ones behind
@@ -1897,7 +1897,7 @@ export class QueueRepository {
     const id = mintQitemId(item.qitemId);
     const existing = this.getById(id);
     if (existing) throw new QueueRepositoryError("return_id_conflict", "The replacement return item id is already in use.");
-    const render = (rows: ReadonlyArray<{ readonly id: string; readonly body: string }>) => rows.map((row) => `${row.id}:\n${row.body}`).join("\n\n");
+    const render = (rows: readonly { readonly id: string; readonly body: string }[]) => rows.map((row) => `${row.id}:\n${row.body}`).join("\n\n");
     const sections = [item.absent.length ? `Not delivered:\n${render(item.absent)}` : "",
       item.unknown.length ? `May have arrived (no evidence either way):\n${render(item.unknown)}` : ""].filter(Boolean);
     let created: ReturnType<QueueRepository["createWithinTransaction"]>;
@@ -3472,7 +3472,7 @@ export class QueueRepository {
     });
   }
 
-  listTransitions(qitemId: QitemId): Array<ReturnType<QueueTransitions["listForQitem"]>[number] & { wake?: ReturnType<QueueWakes["getForTransition"]> }> {
+  listTransitions(qitemId: QitemId): (ReturnType<QueueTransitions["listForQitem"]>[number] & { wake?: ReturnType<QueueWakes["getForTransition"]> })[] {
     return this.transitionLog.listForQitem(qitemId).map((transition) => {
       const wake = this.wakeRepo.getForTransition(transition.transitionId);
       return wake ? { ...transition, wake } : transition;
@@ -3714,8 +3714,8 @@ export class QueueRepository {
 
   list(opts: QueueListOptions & { compact: true }): CompactQueueItem[];
   list(opts?: QueueListOptions & { compact?: false }): QueueItem[];
-  list(opts?: QueueListOptions): Array<QueueItem | CompactQueueItem>;
-  list(opts?: QueueListOptions): Array<QueueItem | CompactQueueItem> {
+  list(opts?: QueueListOptions): (QueueItem | CompactQueueItem)[];
+  list(opts?: QueueListOptions): (QueueItem | CompactQueueItem)[] {
     const limit = opts?.limit ?? 100;
     if (opts?.tag) {
       const unreadable = this.items.damagedTaggedItems({ tags: [opts.tag] }).map((row) => row.qitemId);
@@ -3767,7 +3767,7 @@ export class QueueRepository {
    */
   /** Delivered informational records remain queryable after closure. Receipt filtering
    * happens before LIMIT; no prose/tier classifier and no second event store. */
-  listDeliveredHumanUpdates(opts: { limit?: number } = {}): Array<QueueItem & { deliveredAt: string; deliveryReceipt: string }> {
+  listDeliveredHumanUpdates(opts: { limit?: number } = {}): (QueueItem & { deliveredAt: string; deliveryReceipt: string })[] {
     if (!this.items.offers("notification")) return [];
     const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
     const includeArchive = this.transitionLog.archivePresent();
@@ -3807,8 +3807,8 @@ export class QueueRepository {
    */
   findOverdue(opts: FindOverdueOptions & { compact: true }): CompactQueueItem[];
   findOverdue(opts?: FindOverdueOptions & { compact?: false }): QueueItem[];
-  findOverdue(opts?: FindOverdueOptions): Array<QueueItem | CompactQueueItem>;
-  findOverdue(opts?: FindOverdueOptions): Array<QueueItem | CompactQueueItem> {
+  findOverdue(opts?: FindOverdueOptions): (QueueItem | CompactQueueItem)[];
+  findOverdue(opts?: FindOverdueOptions): (QueueItem | CompactQueueItem)[] {
     const cutoffMs = Date.parse(opts?.now ?? new Date().toISOString());
     // workspaces-8vpk S1: the deadline decision reads the stored time's Instant in the domain, not SQL text (a SQLite-text deadline
     // sorts before every ISO time on its day). SQL selects by state only; the order and the limit apply after the decision.
@@ -3886,8 +3886,8 @@ export class QueueRepository {
    */
   findUndelivered(opts: FindUndeliveredOptions & { compact: true }): CompactQueueItem[];
   findUndelivered(opts?: FindUndeliveredOptions & { compact?: false }): QueueItem[];
-  findUndelivered(opts?: FindUndeliveredOptions): Array<QueueItem | CompactQueueItem>;
-  findUndelivered(opts?: FindUndeliveredOptions): Array<QueueItem | CompactQueueItem> {
+  findUndelivered(opts?: FindUndeliveredOptions): (QueueItem | CompactQueueItem)[];
+  findUndelivered(opts?: FindUndeliveredOptions): (QueueItem | CompactQueueItem)[] {
     // OPR.0.5.6.14 — delivery truth belongs to the CURRENT human-notification
     // episode, not to the row's whole history. Pull every active row that can
     // carry a current episode or a legacy nudge/receipt, then derive/filter in
@@ -3895,7 +3895,7 @@ export class QueueRepository {
     // cannot consume the window and hide a later failure.
     const rows = this.items.undeliveredCandidates(opts?.rig, opts?.compact ? "compact" : "full");
     const out: QueueItem[] = [];
-    const inboxByDestination = new Map<string, boolean>();
+    const inboxByDestination: Map<string, boolean> = new Map();
     const classify = this.listingDestinationClassifier();
     for (const r of rows) {
       const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse", classify);

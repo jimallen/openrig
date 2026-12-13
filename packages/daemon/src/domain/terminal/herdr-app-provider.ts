@@ -34,8 +34,8 @@ const SURFACE_HOST = "herdr";
 /** rig-here `balanced_splits`: the splits that show `count` panes evenly, as (pane to split, direction, new pane), panes
  *  numbered by position. Each split halves its pane, so halving the seats in turn, right then down, keeps them even; one
  *  after the other leaves slivers (measured in rig-here: 32x7). Seven panes: two rows, the wide pane bottom left. */
-export function balancedSplits(count: number): Array<{ pane: number; direction: "right" | "down"; new: number }> {
-  const plan: Array<{ pane: number; direction: "right" | "down"; new: number }> = [];
+export function balancedSplits(count: number): { pane: number; direction: "right" | "down"; new: number }[] {
+  const plan: { pane: number; direction: "right" | "down"; new: number }[] = [];
   const place = (first: number, end: number, direction: "right" | "down"): void => {
     const size = end - first;
     if (size < 2) return;
@@ -159,7 +159,7 @@ export class HerdrAppProvider implements TerminalProvider {
     }
     opened.push(lead.seat);
     if (page.length > 1) {
-      const panes = new Map<number, string>();
+      const panes: Map<number, string> = new Map();
       try {
         const found = (await this.app.layout()).spaces.flatMap((s) => s.tabs).flatMap((t) => t.terminals).find((t) => t.terminal === terminal);
         if (!found) throw new Error(`herdr-app ls does not show the new terminal ${terminal}`);

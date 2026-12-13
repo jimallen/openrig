@@ -163,7 +163,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
     expect(everything.filter((f) => !isSource(f)).map((f) => relative(SRC, f)), `${everything.length} files, ${files.length} source`).toEqual([]);
   });
 
-  const ALLOWED_COMPUTED_LOADS: Array<{ file: string; load: string }> = [];
+  const ALLOWED_COMPUTED_LOADS: { file: string; load: string }[] = [];
   const computedLoads = files.flatMap((f) => unreadableLoads(readFileSync(f, "utf8")).map((l) => ({ file: relative(SRC, f), load: l })));
 
   it("no domain file loads a module the census cannot read: no computed import() or require(), no createRequire", () => {
@@ -268,7 +268,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
 describe("production sites hand the domain the instance's human registry (workspaces-egy6.1.1)", () => {
   // `value` is the expression the key must be bound to at that site: the loader of the instance's own home, never noHumanRegistry or another home.
   const OWN_HOME_LOADER = /loadHumanRegistry:\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)/;
-  const SITES: Array<{ file: string; call: RegExp; key: string; value: RegExp }> = [
+  const SITES: { file: string; call: RegExp; key: string; value: RegExp }[] = [
     { file: "startup.ts", call: /composeQueueRepositoryFromPorts\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /new MissionControlReadLayer\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /composeWorkflowRuntime\(/g, key: "humanFallbackSeat",

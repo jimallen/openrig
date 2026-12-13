@@ -27,7 +27,7 @@ import { runWorkflowBootSweep } from "../src/domain/workflow/workflow-boot-sweep
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 
-const open: Array<{ close(): void }> = [];
+const open: { close(): void }[] = [];
 afterEach(() => { vi.useRealTimers(); for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
 
 async function wakeThenLadderRetry(failAt: "enter" | "paste", bootMode?: "healthy" | "overdue") {

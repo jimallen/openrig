@@ -59,7 +59,7 @@ describe("spec library routes", () => {
 
   it("keeps source provenance and serves canonical source identity for file-root mapping", async () => {
     const res = await createApp().request("/api/specs/library");
-    const entries = await res.json() as Array<{ sourcePath: string; resolvedSourcePath: string }>;
+    const entries = await res.json() as { sourcePath: string; resolvedSourcePath: string }[];
     expect(entries[0]!.sourcePath).toBe(join(tmpDir, "rig.yaml"));
     expect(entries[0]!.resolvedSourcePath).toBe(realpathSync(join(tmpDir, "rig.yaml")));
   });
@@ -68,7 +68,7 @@ describe("spec library routes", () => {
     const app = createApp();
     const res = await app.request("/api/specs/library");
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ kind: string; name: string }>;
+    const body = await res.json() as { kind: string; name: string }[];
     expect(body).toHaveLength(1);
     expect(body[0]!.kind).toBe("rig");
     expect(body[0]!.name).toBe("lib-rig");
@@ -104,7 +104,7 @@ describe("spec library routes", () => {
     writeFileSync(join(tmpDir, "new-rig.yaml"), VALID_RIG_YAML.replace("lib-rig", "new-rig"));
     const res = await app.request("/api/specs/library/sync", { method: "POST" });
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ name: string }>;
+    const body = await res.json() as { name: string }[];
     expect(body.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -120,7 +120,7 @@ describe("spec library routes", () => {
     expect(body.name).toBe("lib-rig");
 
     const listRes = await app.request("/api/specs/library");
-    const entries = await listRes.json() as Array<{ id: string }>;
+    const entries = await listRes.json() as { id: string }[];
     expect(entries).toHaveLength(0);
   });
 
@@ -140,7 +140,7 @@ describe("spec library routes", () => {
     expect(body.entry.name).toBe("renamed-rig");
 
     const listRes = await app.request("/api/specs/library");
-    const entries = await listRes.json() as Array<{ name: string; sourcePath: string }>;
+    const entries = await listRes.json() as { name: string; sourcePath: string }[];
     expect(entries[0]!.name).toBe("renamed-rig");
     expect(entries[0]!.sourcePath).toContain("renamed-rig");
 
@@ -217,7 +217,7 @@ services:
     expect(services).toBeDefined();
     expect(services["kind"]).toBe("compose");
 
-    const preview = services["composePreview"] as { services: Array<{ name: string; image?: string }> };
+    const preview = services["composePreview"] as { services: { name: string; image?: string }[] };
     expect(preview).toBeDefined();
     expect(preview.services).toHaveLength(2);
     const names = preview.services.map((s) => s.name);

@@ -15,7 +15,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 afterEach(() => vi.useRealTimers());
 function fixture() {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   // `fake` is the writable view of the child (ChildProcess.exitCode is read-only); `child` is what the code under test sees.
   const fake = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
   const child = stubChildProcess(fake);

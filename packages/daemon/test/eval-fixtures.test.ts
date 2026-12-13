@@ -41,7 +41,7 @@ describe("eval seed fixtures — valid packs covering the case refs", () => {
   it("covers every ref the cases expect a seat to pull", () => {
     const { cases } = loadEvalCasesFromDir(CASES_DIR);
     // Each expectedPattern is `rig context get\s+<ref>`; recover the ref tail.
-    const wanted = new Set<string>();
+    const wanted: Set<string> = new Set();
     for (const c of cases) {
       for (const p of c.expectedPatterns) {
         const m = /rig context get\\s\+(\S+)/.exec(p);

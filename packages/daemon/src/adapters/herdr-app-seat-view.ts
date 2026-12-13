@@ -23,7 +23,7 @@ export function herdrAppSeatView(app: AppPort): AppView {
       const left = layout.unreadableTerminals;
       if (left === undefined) return { kind: "unknown", reason: "the app's layout does not say whether it left out a terminal entry" };
       if (left > 0) return { kind: "unknown", reason: `herdr-app ls listed ${left} terminal ${left === 1 ? "entry" : "entries"} without a terminal id or a pane` };
-      const shown = new Map<string, ShownAt[]>();
+      const shown: Map<string, ShownAt[]> = new Map();
       for (const space of layout.spaces) {
         for (const tab of space.tabs) {
           for (const t of tab.terminals) {

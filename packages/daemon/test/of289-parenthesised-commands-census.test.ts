@@ -86,7 +86,7 @@ describe("OF-289 review: the hc unsettled notice, the crash-cart remediation and
 
 // The census. Each entry is a file and the text that follows its "(rig " (enough to tell the site apart), with why it stays.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const LEFT: Array<{ file: string; after: string; why: string }> = [
+const LEFT: { file: string; after: string; why: string }[] = [
   { file: "packages/daemon/src/domain/restore-orchestrator.ts", after: "seat launch --fresh would meet", why: "names a path that would also refuse; not advice to run it" },
   { file: "packages/daemon/src/domain/rigspec-instantiator.ts", after: "seat launch --fresh, or a restore", why: "names a launch that will be refused; not advice to run it" },
   { file: "packages/daemon/src/domain/health/health-detectors.ts", after: "down, rig seat stop)", why: "a detector threshold naming the supported stops" },
@@ -109,8 +109,8 @@ function sourceFiles(dir: string): string[] {
 }
 
 /** Every "(rig <word>" in daemon and CLI source text outside comment lines, as file and the text after "(rig ". */
-function parenthesisedRigCommands(): Array<{ file: string; after: string; line: number }> {
-  const found: Array<{ file: string; after: string; line: number }> = [];
+function parenthesisedRigCommands(): { file: string; after: string; line: number }[] {
+  const found: { file: string; after: string; line: number }[] = [];
   for (const root of ["packages/daemon/src", "packages/cli/src"]) {
     for (const full of sourceFiles(path.join(REPO_ROOT, root))) {
       const file = path.relative(REPO_ROOT, full).split(path.sep).join("/");

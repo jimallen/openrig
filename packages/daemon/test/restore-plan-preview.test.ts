@@ -20,7 +20,7 @@ const snapSession = (r: PreviewSessionRow): SnapshotSession => Object(r) as Snap
 
 // OPR.0.4.3.20 FR-6 — restore-plan per-seat token state (read-only forecast).
 
-function rigWith(nodes: Array<{ id: string; logicalId: string; runtime: string | null }>): RigWithRelations {
+function rigWith(nodes: { id: string; logicalId: string; runtime: string | null }[]): RigWithRelations {
   return stubOf<RigWithRelations>({
     rig: stubOf<Rig>({ id: mintRigId("rig-1"), name: "test-rig" }),
     nodes: nodes.map((n) => stubOf<RigWithRelations["nodes"][number]>({ id: mintNodeId(n.id), logicalId: mintLogicalId(n.logicalId), runtime: n.runtime, binding: null })),

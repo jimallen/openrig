@@ -64,7 +64,7 @@ describe("o9o.46: the CLI's shared-docs builders follow OPENRIG_HOME", () => {
     } finally {
       process.exitCode = exitBefore;
     }
-    const report = JSON.parse(logs[0] ?? "{}") as { items?: Array<{ id: string }> };
+    const report = JSON.parse(logs[0] ?? "{}") as { items?: { id: string }[] };
     expect(report.items?.map((i) => i.id)).toEqual(["instances-item"]);
   });
 });
@@ -116,7 +116,7 @@ describe("o9o.46 (review): the CLI takes the same one rule", () => {
     } finally {
       process.exitCode = exitBefore;
     }
-    const report = JSON.parse(logs[0] ?? "{}") as { items?: Array<{ id: string }> };
+    const report = JSON.parse(logs[0] ?? "{}") as { items?: { id: string }[] };
     expect(report.items?.map((i) => i.id)).toEqual(["configured-item"]);
   });
 });

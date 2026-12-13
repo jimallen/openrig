@@ -10,7 +10,7 @@ function fixture(baseUrl = "http://127.0.0.1:17433") {
   const seat: StartupSeat = { nodeId: "n1", logicalId: "operator.agent", runtime: "codex", model: "configured-model",
     revision: "rev1", hasHistory: true, intendedAction: "awaiting-decision", freshRequired: true, tokenState: "missing",
     reason: "No native history identity was recorded", observed: { state: "stopped", detail: "No terminal", sessionName: "operator-agent@kernel" } };
-  const posts: Array<{ route: string; body: Record<string, string> }> = [];
+  const posts: { route: string; body: Record<string, string> }[] = [];
   let response: (body: Record<string, string>) => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify({ ok: true })));
   let probeState = "up";
   const client = new DaemonClient({ baseUrl, headers: { Authorization: "Bearer test" },
@@ -71,7 +71,7 @@ describe("TUI startup choices", () => {
     for (const rows of [24, 8]) {
       let screen = renderScreen(view.get(), emptySnapshot(), { cols, rows });
       view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
-      const content = new Map<number, string>();
+      const content: Map<number, string> = new Map();
       for (let offset = 0; offset <= screen.contentMaxOffset; offset++) {
         screen = renderScreen(view.get(), emptySnapshot(), { cols, rows });
         expect(screen.lines).toHaveLength(rows);

@@ -170,9 +170,9 @@ export function expectedKernelSeats(specPath: string, files: Pick<KernelBootFile
     const raw = RigSpecCodec.parse(files.readText(specPath)) as { pods?: unknown } | null;
     if (!raw || !Array.isArray(raw.pods)) return null;
     const seats: string[] = [];
-    for (const pod of raw.pods as Array<{ id?: unknown; members?: unknown } | null>) {
+    for (const pod of raw.pods as ({ id?: unknown; members?: unknown } | null)[]) {
       if (typeof pod?.id !== "string" || !Array.isArray(pod.members)) return null;
-      for (const member of pod.members as Array<{ id?: unknown } | null>) {
+      for (const member of pod.members as ({ id?: unknown } | null)[]) {
         if (typeof member?.id !== "string") return null;
         seats.push(qualifyLogicalId(pod.id, member.id));
       }
@@ -193,7 +193,7 @@ export type KernelStanding =
 
 /** What the standing needs from the world: the live (unarchived) rigs with a given name. */
 export interface KernelRigs {
-  findUnarchivedRigsByName(name: string): ReadonlyArray<{ id: RigId }>;
+  findUnarchivedRigsByName(name: string): readonly { id: RigId }[];
 }
 
 export function kernelStandingOf(rigRepo: KernelRigs): KernelStanding {
@@ -224,7 +224,7 @@ export interface KernelSeatIdentity {
 /** seat-start-consent invariant 5: a never-occupied kernel seat is launched only if it matches its installed definition. The
  *  definition member the seat's logical id names, when that member carries the same agent and runtime; null otherwise. Reading
  *  the installed spec and launching are the caller's (an adapter's) concern. */
-export function matchKernelSeat<P extends { id: string; members: Array<{ id: string; agentRef: string; runtime?: string | undefined }> }>(
+export function matchKernelSeat<P extends { id: string; members: { id: string; agentRef: string; runtime?: string | undefined }[] }>(
   seat: KernelSeatIdentity, pods: P[],
 ): { pod: P; member: P["members"][number] } | null {
   const pod = pods.find((entry) => entry.id === seat.logicalId.split(".")[0]);

@@ -66,7 +66,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const cosSession = sessions.registerSession(cos.id, mintSessionName("exec-cos@openrig"));
   forceSessionStatus(sessions, cosSession.id, "running");
   forceStartupStatus(sessions, cosSession.id, "ready", iso(-600));
-  const byLogical = new Map<string, { nodeId: string; sessionName: string; runtime: Runtime; pane: number }>();
+  const byLogical: Map<string, { nodeId: string; sessionName: string; runtime: Runtime; pane: number }> = new Map();
   byLogical.set("exec.cos", { nodeId: cos.id, sessionName: "exec-cos@openrig", runtime: "claude-code", pane: 1000 });
   seats.forEach((spec, i) => {
     const node = rigs.addNode(rig.id, mintLogicalId(spec.logicalId), { runtime: spec.runtime });
@@ -89,14 +89,14 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   // The seat is relaunched: a new occupant tenure (a new generation); what the predecessor recorded stays in the node's history.
   const relaunch = (logicalId: string) => { sessions.mintOccupantTenure(mintNodeId(byLogical.get(logicalId)!.nodeId), "fresh", null); };
   // The pane-motion observation `rig ps` also reads (SeatActivityService): a seat whose terminal is moving is working, whatever its last hook said.
-  const motion = new Set<string>();
+  const motion: Set<string> = new Set();
   const seatActivity = {
     getSeatActivity: (sessionName: string): SeatActivity | null => motion.has(sessionName)
       ? { paneId: sessionName, isActiveWithinWindow: true, silenceWindowSeconds: 30, lastObservedAt: new Date(clock).toISOString(), lastActivityAt: new Date(clock - 5_000).toISOString() }
       : null,
   };
   // The measured shapes: the pane's root (a shell) leads the foreground group; Claude and its helpers are in it; a background shell is its own session.
-  const jobs = new Map<string, number>();
+  const jobs: Map<string, number> = new Map();
   const table = (): NativeProcessRow[] => {
     const rows: NativeProcessRow[] = [];
     for (const [, s] of byLogical) {
@@ -141,7 +141,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
     log: (line) => logs.push(line),
   });
   const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
-    .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
+    .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as { qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }[];
   const seatsOf = () => rows().map((r) => /^Seat: (\S+)/m.exec(r.body)![1]);
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
   return { db, queue, record, relaunch, motion, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, inventoryReads, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };

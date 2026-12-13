@@ -215,7 +215,7 @@ describe("the pump with the wake's obligation", () => {
     const f = store();
     const attempted: string[] = [];
     const returned: string[] = [];
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const out = { result: { kind: "paused", reason: "seat_stopped" } as LastHopResult };
     const hop: LastHop = { attempt: (message) => { if (out.result.kind === "sent") { attempted.push(message.ids[0]); seen.add(message.ids[0]); } return Promise.resolve(out.result); } };
     const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve(seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" }) };

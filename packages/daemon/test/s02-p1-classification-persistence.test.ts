@@ -417,7 +417,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       seed(1);
       const { leaseId } = leases.acquire("occ@rig");
       const base = { streamItemId: "item-000", classifierSession: "occ@rig", leaseId };
-      const cases: Array<[string, unknown]> = [
+      const cases: [string, unknown][] = [
         ["scopeRef", 7], ["candidateSetVersion", 8], ["area", 9], ["scopeRef", { id: "x" }],
         ["area", null], ["classificationType", ["bug"]], ["classifierVersion", ""], ["duplicateOfStreamItemId", 0],
         ["executionId", 5],
@@ -528,7 +528,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     );
     const tables = reopened.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'classification_attempts'`).all();
     expect(tables).toHaveLength(1);
-    const cols = (reopened.prepare(`PRAGMA table_info(classification_attempts)`).all() as Array<{ name: string; notnull: number }>);
+    const cols = (reopened.prepare(`PRAGMA table_info(classification_attempts)`).all() as { name: string; notnull: number }[]);
     expect(cols.find((c) => c.name === "execution_id")?.notnull).toBe(1);
     reopened.close();
   });

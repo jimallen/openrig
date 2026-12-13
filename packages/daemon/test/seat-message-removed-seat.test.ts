@@ -78,7 +78,7 @@ const row = (db: Database.Database, id: string) => db.prepare("SELECT * FROM out
 
 class StubGate implements SeatGate {
   readonly version = 3;
-  readonly seen = new Map<string, GateRecord>();
+  readonly seen: Map<string, GateRecord> = new Map();
   hold = false;
   record(id: string): void { this.seen.set(id, gateRecordAt(messageId(id), "1970-01-01T02:00:00.000Z")); }
   lookup(_seat: string, id: MessageId): Promise<GateLookup> {
@@ -125,7 +125,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   let first: string;
   let now: number;
   let hop: StubHop;
-  let returned: Array<{ id: string; sender: string; reason: string }>;
+  let returned: { id: string; sender: string; reason: string }[];
   let lifecycle: RigLifecycleService;
 
   const senders: SenderReturn = { returnToSender: (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return Promise.resolve({ kind: "returned", qitemId: mintQitemId("qitem-back") }); } };
@@ -256,7 +256,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("matches whole live-rig rows and history answers across live and archived names", () => {
       const facts = new SqliteSeatHistoryFacts(db);
       recordHistory(liveRigId, nodeId, "dev.multi.part", "alias@eztrack");
-      const archived = (db.prepare("SELECT id FROM rigs WHERE archived_at IS NOT NULL ORDER BY id").all() as Array<{ id: string }>).map((row) => mintRigId(row.id));
+      const archived = (db.prepare("SELECT id FROM rigs WHERE archived_at IS NOT NULL ORDER BY id").all() as { id: string }[]).map((row) => mintRigId(row.id));
       expect(archived.length).toBe(2);
       const cases = ["alias@eztrack", "dev-multi-part@eztrack", "dev-ghost@eztrack", "missing@eztrack", "no-at", "x@nowhere"];
       for (const seat of cases) {
@@ -536,7 +536,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       Reflect.deleteProperty(transport, "seatHistory");
       const before = db.prepare("SELECT total_changes() AS n").get();
       const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["dev-ghost@eztrack"], text: "hello" }) });
-      const result = await response.json() as { failed: number; results: Array<{ reason?: string }> };
+      const result = await response.json() as { failed: number; results: { reason?: string }[] };
       expect(result.failed).toBe(1);
       expect(response.status).toBe(503);
       expect(result.results[0]?.reason).toBe("unavailable");
@@ -553,7 +553,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       Reflect.deleteProperty(transport, "seatHistory");
       const before = db.prepare("SELECT total_changes() AS n").get();
       const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["missing@eztrack", "dev-ghost@eztrack", "dev-other@eztrack", "dev-ghost@eztrack"], text: "hello" }) });
-      const result = await response.json() as { failed: number; results: Array<{ sessionName: string; reason?: string }> };
+      const result = await response.json() as { failed: number; results: { sessionName: string; reason?: string }[] };
       expect(response.status).toBe(503);
       expect(result.failed).toBe(2);
       expect(result.results.map((r) => [r.sessionName, r.reason])).toEqual([["dev-ghost@eztrack", "unavailable"], ["dev-other@eztrack", "unavailable"]]);
@@ -565,7 +565,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       vi.spyOn(transport, "broadcast").mockResolvedValue({ total: 3, sent: 1, failed: 2, results: [{ ok: true, sessionName: "live" }, { ok: false, sessionName: "a", reason: "unavailable" }, { ok: false, sessionName: "b", reason: "unavailable" }] });
       const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["live", "a", "b"], text: "hello" }) });
-      const result = await response.json() as { sent: number; failed: number; results: Array<{ ok: boolean }> };
+      const result = await response.json() as { sent: number; failed: number; results: { ok: boolean }[] };
       expect(response.status).toBe(503);
       expect(result.sent).toBe(1);
       expect(result.failed).toBe(2);
@@ -808,7 +808,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("a seat the live rig had and removed is refused at send with the removed-seat reason, queuing nothing (workspaces-k5id)", async () => {
       // The archived twins also hold sessions under this name, as in the live database, so the name resolves to an archived node.
-      for (const archived of db.prepare("SELECT n.id AS id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE r.archived_at IS NOT NULL AND n.logical_id = 'verify.ops'").all() as Array<{ id: string }>) registry.registerSession(mintNodeId(archived.id), mintSessionName(SEAT));
+      for (const archived of db.prepare("SELECT n.id AS id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE r.archived_at IS NOT NULL AND n.logical_id = 'verify.ops'").all() as { id: string }[]) registry.registerSession(mintNodeId(archived.id), mintSessionName(SEAT));
       removeSeat();
       const res = await route()(SEAT);
       expect(res.status).toBe(404);

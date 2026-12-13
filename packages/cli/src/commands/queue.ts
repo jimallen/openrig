@@ -952,7 +952,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       // handoff stays auditable even if the pack is edited later.
       if (opts.bodyContext) fromFlags.push(`body-context:${opts.bodyContext}`);
       const merged = [...fromFlags, ...fromTagsArg];
-      const seen = new Set<string>();
+      const seen: Set<string> = new Set();
       const dedupedTags = merged.filter((t) => { if (seen.has(t)) return false; seen.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withClient(deps, async (client) => {
@@ -1340,7 +1340,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const explicitTags = opts.tags ? opts.tags.split(",").map((s) => s.trim()).filter(Boolean) : [];
       const gateTags = opts.gate ? [`gate:${opts.gate}`] : [];
       const mergedTags = [...gateTags, ...explicitTags];
-      const seenTags = new Set<string>();
+      const seenTags: Set<string> = new Set();
       const dedupedTags = mergedTags.filter((t) => { if (seenTags.has(t)) return false; seenTags.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withItemClient(qitemId, deps, async (client) => {
@@ -1440,7 +1440,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const explicitTags = opts.tags ? opts.tags.split(",").map((s) => s.trim()).filter(Boolean) : [];
       const gateTags = opts.gate ? [`gate:${opts.gate}`] : [];
       const mergedTags = [...gateTags, ...explicitTags];
-      const seenTags = new Set<string>();
+      const seenTags: Set<string> = new Set();
       const dedupedTags = mergedTags.filter((t) => { if (seenTags.has(t)) return false; seenTags.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withItemClient(qitemId, deps, async (client) => {

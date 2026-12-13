@@ -45,7 +45,7 @@ const brief = ({ pid, start, comm, args }: Proc): Proc => ({ pid, start, comm, a
 function runProcesses(runner: number, runtimeDir: string | undefined): Proc[] {
   const procs = allProcs();
   const entry = runtimeDir ? `XDG_RUNTIME_DIR=${runtimeDir}` : null;
-  const mine = new Set<number>([runner]);
+  const mine: Set<number> = new Set([runner]);
   for (let grew = true; grew;) {
     grew = false;
     for (const p of procs) if (!mine.has(p.pid) && (mine.has(p.ppid) || (entry !== null && p.env.includes(entry)))) { mine.add(p.pid); grew = true; }

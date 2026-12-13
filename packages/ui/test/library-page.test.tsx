@@ -47,7 +47,7 @@ function renderSpecsTree(initialPath = "/specs") {
   );
 }
 
-function fileList(entries: Array<{ name: string; type: "dir" | "file" }>) {
+function fileList(entries: { name: string; type: "dir" | "file" }[]) {
   return {
     root: "workspace",
     path: "",

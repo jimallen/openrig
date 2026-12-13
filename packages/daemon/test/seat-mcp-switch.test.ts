@@ -72,11 +72,11 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       declaredIn?: string;
       commandPath?: string;
       commandSha256?: string;
-      argFiles?: Array<{ arg: string; realPath: string; sha256: string }>;
+      argFiles?: { arg: string; realPath: string; sha256: string }[];
     };
   }
   const readMcpColumn = (nodeId: string): StoredMcpMap => JSON.parse(column(nodeId)!) as StoredMcpMap;
-  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.mcp_server_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
+  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.mcp_server_changed' ORDER BY seq").all() as { payload: string }[]).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 
   beforeEach(() => {
     db = createFullTestDb();

@@ -170,7 +170,7 @@ describe("WorkflowSpecCache diagnostic methods (slice 11)", () => {
     });
     const rows = db
       .prepare(`SELECT * FROM workflow_specs WHERE source_path = ?`)
-      .all("/x/broken.yaml") as Array<{ error_message: string }>;
+      .all("/x/broken.yaml") as { error_message: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0]?.error_message).toBe("second error after edit");
   });

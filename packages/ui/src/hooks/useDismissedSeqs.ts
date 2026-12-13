@@ -52,7 +52,7 @@ export function useDismissedSeqs(currentSeqs: number[]): UseDismissedSeqsResult 
   useEffect(() => {
     if (minCurrentSeq === null) return;
     let changed = false;
-    const next = new Set<number>();
+    const next: Set<number> = new Set();
     for (const seq of dismissedSeqs) {
       if (seq >= minCurrentSeq) {
         next.add(seq);

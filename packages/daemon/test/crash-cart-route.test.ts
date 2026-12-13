@@ -38,12 +38,12 @@ function appWith(deps: { rigRepo: unknown; snapshotRepo: unknown; restoreOrchest
   return app;
 }
 
-type StatusBody = {
+interface StatusBody {
   done: boolean;
   cancelled: boolean;
-  rollup: { sequence: Array<{ rigId: string; rigName?: string; outcome: string }>; counts: Record<string, number>; attention_required: Array<{ rigId: string; rigName?: string; seat: string; need: string }> };
+  rollup: { sequence: { rigId: string; rigName?: string; outcome: string }[]; counts: Record<string, number>; attention_required: { rigId: string; rigName?: string; seat: string; need: string }[] };
   verdict: string;
-};
+}
 
 // Kick the async verb and return the fleet-attempt id (asserts the on-commit 202).
 async function kickFleet(app: TestApp): Promise<string> {
@@ -150,7 +150,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
   // is still pending, and the status shows not-done — proof the response never waited on the fleet.
   it("answers on-commit — POST returns while the (slow) restore is still in flight", async () => {
     let releaseRestore!: () => void;
-    const restoreGate = new Promise<void>((resolve) => {
+    const restoreGate: Promise<void> = new Promise((resolve) => {
       releaseRestore = resolve;
     });
     let restoreEntered = false;
@@ -207,7 +207,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
   it("H3: cancel mid-fleet through the route → later rigs not_attempted", async () => {
     const attempted: string[] = [];
     let releaseKernel!: () => void;
-    const kernelGate = new Promise<void>((resolve) => {
+    const kernelGate: Promise<void> = new Promise((resolve) => {
       releaseKernel = resolve;
     });
     const app = appWith({

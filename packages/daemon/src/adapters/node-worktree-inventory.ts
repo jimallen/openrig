@@ -123,7 +123,7 @@ export async function resolveWorktreeGitDir(treePath: string): Promise<string> {
 export async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0) return [];
   const workerCount = Math.max(1, Math.min(limit, items.length));
-  const out = new Array<R>(items.length);
+  const out: R[] = new Array<R>(items.length);
   let next = 0;
   let failed = false;
   let firstError: unknown;
@@ -227,7 +227,7 @@ async function sweepExcludeBranches(cwd: string): Promise<{ globs: readonly stri
   const values = raw.split("\0");
   if (values.at(-1) === "") values.pop();
   const globs: string[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const value of values) {
     const reason = validateSweepExcludeBranchGlob(value);
     if (reason !== null) {

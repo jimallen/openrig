@@ -37,7 +37,7 @@ const graphOf = (served: { sessionStatus: string; startupStatus: string; storedS
   edges: [],
 });
 
-type Served = { sessionStatus: string; startupStatus: string; storedStartupStatus?: string | null; heldReason?: string | null; identityVerdict?: unknown; terminalActive?: boolean | null };
+interface Served { sessionStatus: string; startupStatus: string; storedStartupStatus?: string | null; heldReason?: string | null; identityVerdict?: unknown; terminalActive?: boolean | null }
 async function screen(nodes: Served[], viewTab: "graph" | "table" | "detail"): Promise<string[]> {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });

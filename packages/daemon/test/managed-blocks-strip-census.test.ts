@@ -53,7 +53,7 @@ function collectPackageSrcFiles(): string[] {
 }
 
 function scanStripCalls(files: readonly string[]): Record<StripHelperName, string[]> {
-  const found = new Map<StripHelperName, Set<string>>([
+  const found: Map<StripHelperName, Set<string>> = new Map([
     ["stripManagedBlocks", new Set()],
     ["removeManagedBlocksFromFile", new Set()],
     ["stripSeatHomeManagedBlocks", new Set()],
@@ -113,7 +113,7 @@ describe("workspaces-g44p census: managed-block strip callers and exact parity",
 
   it("legacy callers (claude-code CLAUDE.local.md/CLAUDE.md, codex/pi seat_home, restore-guidance) keep exact trailing-whitespace output", () => {
     // 1. claude-code destination teardown (removeManagedBlocksFromFile): "my local line\n" + merge -> exact "my local line\n"
-    const claudeFiles = new Map<string, string>([["/tmp/CLAUDE.local.md", "my local line\n"]]);
+    const claudeFiles: Map<string, string> = new Map([["/tmp/CLAUDE.local.md", "my local line\n"]]);
     const cleanupFs: ManagedBlockCleanupFsOps = {
       exists: (p) => claudeFiles.has(p),
       readFile: (p) => claudeFiles.get(p) ?? "",
@@ -125,7 +125,7 @@ describe("workspaces-g44p census: managed-block strip callers and exact parity",
     expect(claudeFiles.get("/tmp/CLAUDE.local.md")).toBe("my local line\n");
 
     // 2. codex/pi seat_home teardown (stripSeatHomeManagedBlocks -> stripManagedBlocks): preserves exact legacy trimmed result
-    const seatFiles = new Map<string, string>([["/seat/AGENTS.md", "user note\n"]]);
+    const seatFiles: Map<string, string> = new Map([["/seat/AGENTS.md", "user note\n"]]);
     mergeManagedBlock(
       {
         exists: (p) => seatFiles.has(p),

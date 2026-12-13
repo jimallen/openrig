@@ -21,7 +21,7 @@ function cliHome(options: ConstructorParameters<typeof CliDaemonClient>[1], reso
 }
 
 function recording() {
-  const seen: Array<{ url: string; auth: string | null }> = [];
+  const seen: { url: string; auth: string | null }[] = [];
   const fetchImpl: typeof fetch = (url, init) => {
     seen.push({ url: url instanceof Request ? url.url : url.toString(), auth: new Headers(init?.headers).get("authorization") });
     return Promise.resolve(new Response(JSON.stringify({ provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 }), { status: 200, headers: { "content-type": "application/json" } }));
@@ -50,7 +50,7 @@ describe("workspaces-06u5: the TUI's client resolves its address and sends no to
 
 it("uses a loopback TUI connection without inspecting ownership, and sends no Authorization on it", async () => {
   const { createServer } = await import("node:http");
-  const seen: Array<string | undefined> = [];
+  const seen: (string | undefined)[] = [];
   const server = createServer((request, response) => {
     seen.push(request.headers.authorization);
     response.writeHead(200, { "content-type": "application/json" });

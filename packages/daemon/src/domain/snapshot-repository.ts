@@ -78,7 +78,7 @@ export interface SnapshotRepository {
   /** The newest readable snapshot of the rig; a damaged row is skipped. */
   getLatestSnapshot(rigId: RigId): Snapshot | null;
   /** Every snapshot of the rig, newest first; a damaged row is listed too, flagged `unreadable` with `data: null`. */
-  listSnapshots(rigId: RigId, opts?: SnapshotListOptions): Array<Snapshot | UnreadableSnapshot>;
+  listSnapshots(rigId: RigId, opts?: SnapshotListOptions): (Snapshot | UnreadableSnapshot)[];
   /** Keep the newest `keepCount` snapshots of the rig and delete the rest; returns how many were deleted. */
   pruneSnapshots(rigId: RigId, keepCount: number): number;
   /** Kind-scoped retention: keep the newest `keepCount` of the given kind (never fewer than one) and delete only older rows of THAT kind. */
@@ -120,7 +120,7 @@ export function isRestoreUsableSnapshotData(data: unknown): data is SnapshotData
   if (!Array.isArray(d.edges)) return false;
   if (!Array.isArray(d.sessions)) return false;
   if (!d.checkpoints || typeof d.checkpoints !== "object") return false;
-  const nodeIds = new Set<string>();
+  const nodeIds: Set<string> = new Set();
   for (const node of d.nodes) {
     if (!node || typeof node !== "object") return false;
     if (typeof node.id !== "string" || node.id.length === 0) return false;

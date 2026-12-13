@@ -22,7 +22,7 @@ describe("Adapter routes", () => {
     const { app } = createTestApp(db, { tmux });
     const res = await app.request("/api/adapters/tmux/sessions");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<{ name: string }>;
+    const body = (await res.json()) as { name: string }[];
     expect(body).toHaveLength(1);
     expect(body[0]!.name).toBe("my-session");
   });

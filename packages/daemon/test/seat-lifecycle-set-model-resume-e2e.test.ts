@@ -175,7 +175,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       // LINEAGE PRESERVED: predecessor session row intact (superseded, not deleted);
       // the tenure ledger GREW by the handover generation with prior rows untouched.
-      const rows = db.prepare("SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY id").all(node.id) as Array<{ id: string; status: string }>;
+      const rows = db.prepare("SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY id").all(node.id) as { id: string; status: string }[];
       expect(rows.length).toBeGreaterThanOrEqual(2);
       expect(rows.some((r) => r.id === session.id)).toBe(true);
       const tenuresAfter = (db.prepare("SELECT COUNT(*) AS c FROM occupant_tenures WHERE node_id = ?").get(node.id) as { c: number }).c;

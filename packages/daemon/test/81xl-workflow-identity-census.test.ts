@@ -26,10 +26,10 @@ const IDENTITY_HEADER_CONSTANTS = new Set([
   "ORIGIN_UNKNOWN_HEADER",
 ]);
 
-function findHeaderReadsInFile(filePath: string): Array<{ file: string; line: number; text: string }> {
+function findHeaderReadsInFile(filePath: string): { file: string; line: number; text: string }[] {
   const source = readFileSync(filePath, "utf8");
   const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const hits: Array<{ file: string; line: number; text: string }> = [];
+  const hits: { file: string; line: number; text: string }[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "header") {
       const arg = node.arguments[0];
@@ -48,10 +48,10 @@ function findHeaderReadsInFile(filePath: string): Array<{ file: string; line: nu
   return hits;
 }
 
-function findActorComparisonsInFile(filePath: string): Array<{ file: string; line: number; text: string }> {
+function findActorComparisonsInFile(filePath: string): { file: string; line: number; text: string }[] {
   const source = readFileSync(filePath, "utf8");
   const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const hits: Array<{ file: string; line: number; text: string }> = [];
+  const hits: { file: string; line: number; text: string }[] = [];
   const namesActor = (node: ts.Node): boolean => {
     const text = node.getText(sf);
     return /\b(actorSession|actor_session|createdBySession|created_by_session)\b/.test(text);
@@ -88,7 +88,7 @@ describe("workspaces-81xl AST census (Y1 route header boundary + Y5 actor compar
     expect(routeFiles.length).toBeGreaterThan(20);
     expect(routeFiles).toContain("workflow.ts");
 
-    const byFile = new Map<string, Array<{ line: number; text: string }>>();
+    const byFile: Map<string, { line: number; text: string }[]> = new Map();
     for (const name of routeFiles) {
       const hits = findHeaderReadsInFile(join(routesDir, name));
       if (hits.length > 0) {

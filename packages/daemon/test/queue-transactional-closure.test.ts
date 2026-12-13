@@ -563,7 +563,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     expect(h.db.prepare("SELECT count(*) AS n FROM queue_items WHERE destination_session = 'lead@rig'").get()).toEqual({ n: 0 });
     await h.repo.drainPendingWakeIntents();
     expect(h.outbox.getById(wake)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
-    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = 'lead@rig'").all() as Array<{ body: string }>;
+    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = 'lead@rig'").all() as { body: string }[];
     expect(returned).toHaveLength(1);
     expect(returned[0]!.body).toContain("retired-content:\ncontent");
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -580,7 +580,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     await h.repo.drainPendingWakeIntents();
     expect(h.calls).toEqual([]);
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded", ackDetail: null });
-    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ body: string }>;
+    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@rig") as { body: string }[];
     expect(returned).toHaveLength(0);
     await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
@@ -595,10 +595,10 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.db.exec("INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b2', 'new', 'tmux', 'reviewer@rig', '%2')");
     await h.repo.drainPendingWakeIntents();
     await h.repo.drainPendingWakeIntents();
-    const returned = h.db.prepare("SELECT qitem_id, body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ qitem_id: string; body: string }>;
+    const returned = h.db.prepare("SELECT qitem_id, body FROM queue_items WHERE destination_session = ?").all("lead@rig") as { qitem_id: string; body: string }[];
     expect(returned).toHaveLength(0);
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
-    const replacements = h.db.prepare("SELECT outbox_id, target_node_id FROM outbox_entries WHERE audit_pointer = ? AND outbox_id LIKE ?").all(item.qitemId, "wake-intent-replacement-%") as Array<{ outbox_id: string; target_node_id: string }>;
+    const replacements = h.db.prepare("SELECT outbox_id, target_node_id FROM outbox_entries WHERE audit_pointer = ? AND outbox_id LIKE ?").all(item.qitemId, "wake-intent-replacement-%") as { outbox_id: string; target_node_id: string }[];
     expect(replacements).toHaveLength(1);
     expect(replacements[0]?.target_node_id).toBe("new");
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -640,7 +640,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     await h.repo.drainPendingWakeIntents();
     expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
     expect(h.calls).toEqual([]);
-    const transitions = h.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id").all(item.qitemId) as Array<{ transition_note: string | null }>;
+    const transitions = h.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id").all(item.qitemId) as { transition_note: string | null }[];
     expect(transitions.some((entry) => entry.transition_note?.includes("no authenticated origin") && entry.transition_note.includes("replaced"))).toBe(true);
     expect(h.db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ?").get("lead@rig@foreign-host")).toEqual({ n: 0 });
     await new Promise<void>((resolve) => setImmediate(resolve));

@@ -26,7 +26,7 @@ export const UNAVAILABLE_HOME_RESOLVER: ResolveHomeDirByPid = homeResolverOf(UNA
 
 export function readCodexThreadIdFromCandidateHomes(
   pid: number,
-  candidateHomes: Array<string | undefined>,
+  candidateHomes: (string | undefined)[],
   host: Pick<HostEnvironment, "accountHomeDir">,
   store: CodexThreadLogStore,
   exists?: (path: string) => boolean,
@@ -103,7 +103,7 @@ export class CodexThreadIdResolver {
    *  identity-less callers — expire after homeTtlMs (r2-B1/W-5.3-1): the
    *  TTL is their staleness bound and the finite recovery path for the
    *  same-second collision. */
-  private readonly homeByKey = new Map<string, { home: string; at: number; settled: boolean }>();
+  private readonly homeByKey: Map<string, { home: string; at: number; settled: boolean }> = new Map();
   /** In-flight home resolution, keyed by pid+IDENTITY (r2 round-3): a known
    *  identity must never join a probe belonging to a different or
    *  identity-less occupant — under the measured 8-36s probes a pid can be
@@ -111,7 +111,7 @@ export class CodexThreadIdResolver {
    *  retired occupant's answer before the completed-cache check could run.
    *  Same (pid, identity) still coalesces onto ONE subprocess; a failure
    *  rejects all waiters of that key and caches nothing. */
-  private readonly inFlightByKey = new Map<string, Promise<string | undefined>>();
+  private readonly inFlightByKey: Map<string, Promise<string | undefined>> = new Map();
 
   constructor(
     opts: {
@@ -262,7 +262,7 @@ type ResolveRequiresIdentity =
 const _resolveRequiresIdentityPin: ResolveRequiresIdentity = true;
 void _resolveRequiresIdentityPin;
 
-function uniqueHomes(candidateHomes: Array<string | undefined>, host: Pick<HostEnvironment, "accountHomeDir">): string[] {
+function uniqueHomes(candidateHomes: (string | undefined)[], host: Pick<HostEnvironment, "accountHomeDir">): string[] {
   const homes = candidateHomes.filter((home): home is string => Boolean(home));
   const userHome = safeUserHomeDir(host);
   if (userHome) homes.push(userHome);
@@ -289,14 +289,14 @@ function readCodexThreadIdFromLogs(
   sources: readonly string[] = CLI_THREAD_SOURCES,
 ): string | undefined {
   const files: CodexDbFiles = exists ? { listDir: (dirPath) => store.files.listDir(dirPath), exists } : store.files;
-  const loggedIds = new Set<string>();
+  const loggedIds: Set<string> = new Set();
   for (const dbPath of resolveCodexDbPaths(homeDir, "logs", files, codexHome)) {
     for (const threadId of store.findLoggedThreadIds(dbPath, pid, minTs ?? 0)) loggedIds.add(threadId);
   }
   if (!loggedIds.size) return undefined;
   // Native title generation logs another thread in the same process. Join only
   // PID-owned IDs to retained CLI conversations; recency cannot identify the TUI.
-  const conversations = new Set<string>();
+  const conversations: Set<string> = new Set();
   const candidateIds = [...loggedIds];
   for (const dbPath of resolveCodexDbPaths(homeDir, "state", files, codexHome)) {
     for (const id of store.findRetainedConversationIds(dbPath, candidateIds, sources)) conversations.add(id);
@@ -324,7 +324,7 @@ export function lstartToMinTs(identity: string | undefined): number | undefined 
 
 export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", files: CodexDbFiles, codexHome?: string): string[] {
   const codexDir = codexHome || nodePath.join(homeDir, ".codex");
-  const discovered: Array<{ version: number; path: string }> = [];
+  const discovered: { version: number; path: string }[] = [];
 
   try {
     for (const entry of files.listDir(codexDir)) {

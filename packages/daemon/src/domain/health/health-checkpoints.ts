@@ -19,7 +19,7 @@ export interface HealthCheckpoint {
   startedAt: string;
   observedAt: string;
   transitionIds: number[];
-  productOutcomes: Array<{ id: string; observedAt: string; evidenceRef: string }>;
+  productOutcomes: { id: string; observedAt: string; evidenceRef: string }[];
   productCensusRef: string;
   boundedAuthority: { applies: boolean | null; evidenceRef: string };
   sdlc?: { expectation: string; evidenceRef: string };
@@ -66,7 +66,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
     if (!Array.isArray(c["transitionIds"]) || c["transitionIds"].length > 10000 || !(c["transitionIds"] as unknown[]).every((x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1) || new Set(c["transitionIds"]).size !== c["transitionIds"].length) throw new Error("Invalid, duplicate, or excessive transition IDs");
     const transitionIds = c["transitionIds"] as number[];
     if (!Array.isArray(c["productOutcomes"]) || c["productOutcomes"].length > 1000) throw new Error("Invalid product outcomes");
-    const ids = new Set<string>();
+    const ids: Set<string> = new Set();
     const productOutcomes: HealthCheckpoint["productOutcomes"] = [];
     for (const outcome of c["productOutcomes"]) {
       const o = object(outcome, ["id", "observedAt", "evidenceRef"]); text(o.id); text(o.evidenceRef);
@@ -193,7 +193,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
         return result.state === "available" ? [adaptLifecycleReceiptEvidence({ receiptId: r.id, operation: "health-outcome-checkpoint", outcome: `${r.outcome}; sha256:${result.sha256}`, observedAt: r.at, sourceOrder: evidence.length + i })] : [];
       });
       const available = transitions.length === ids.size && current.boundedAuthority.applies !== null && !!current.sdlc && missing.length === 0;
-      const gateCounts = new Map<string, number>();
+      const gateCounts: Map<string, number> = new Map();
       const rows = new Map([...new Set(transitions.map((t) => t.qitemId))].map((id) => [id, this.queue.getById(id)]));
       for (const t of transitions) {
         const tags = rows.get(t.qitemId)?.tags?.filter((tag) => tag.startsWith("gate:")).sort().join("+") || "untagged";

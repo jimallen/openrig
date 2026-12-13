@@ -360,7 +360,7 @@ describe("RigExpansionService", () => {
     const rig = seedRig();
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
 
-    const events = db.prepare("SELECT type, payload FROM events WHERE type = 'rig.expanded'").all() as Array<{ type: string; payload: string }>;
+    const events = db.prepare("SELECT type, payload FROM events WHERE type = 'rig.expanded'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
     const payload = JSON.parse(events[0]!.payload) as { rigId: string; podNamespace: string; status: string };
     expect(payload.rigId).toBe(rig.id);
@@ -469,7 +469,7 @@ describe("RigExpansionService", () => {
     const rig = seedRig();
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
 
-    const events = db.prepare("SELECT type FROM events WHERE type = 'rig.imported'").all() as Array<{ type: string }>;
+    const events = db.prepare("SELECT type FROM events WHERE type = 'rig.imported'").all() as { type: string }[];
     expect(events).toHaveLength(0);
   });
 
@@ -503,7 +503,7 @@ describe("RigExpansionService", () => {
     expect(materializeSpy).toHaveBeenCalled();
     // OPR.0.3.3.24: expand passes a structured spec OBJECT (no synthetic YAML).
     // starterRef flows through as snake-case starter_ref on the member.
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const member = specObject.pods[0]!.members[0]!;
     expect(member["starter_ref"]).toBeDefined();
     expect((member["starter_ref"] as { name: string }).name).toBe("openrig-builder-base--claude-code");
@@ -516,7 +516,7 @@ describe("RigExpansionService", () => {
     const materializeSpy = vi.spyOn(setup.podInstantiator, "materializeStructured");
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
 
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     expect(specObject.pods[0]!.members[0]!["starter_ref"]).toBeUndefined();
     materializeSpy.mockRestore();
   });
@@ -548,7 +548,7 @@ describe("RigExpansionService", () => {
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: podWithPinnedImage });
 
     expect(materializeSpy).toHaveBeenCalled();
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const sessionSource = specObject.pods[0]!.members[0]!["session_source"] as { mode: string; ref: Record<string, unknown> };
     expect(sessionSource).toBeDefined();
     expect(sessionSource.ref["value"]).toBe("builder-base");
@@ -580,7 +580,7 @@ describe("RigExpansionService", () => {
     };
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: podWithFork });
 
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const sessionSource = specObject.pods[0]!.members[0]!["session_source"];
     expect(sessionSource).toEqual({ mode: "fork", ref: { kind: "native_id", value: "sess-abc" } });
     materializeSpy.mockRestore();
@@ -604,7 +604,7 @@ describe("RigExpansionService", () => {
         edges: [],
       },
     });
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const [high, low, unset] = specObject.pods[0]!.members;
     // two distinct values: the carry is derived from the member, not a constant
     expect(high!["effort"]).toBe("xhigh");
@@ -631,7 +631,7 @@ describe("RigExpansionService", () => {
         edges: [],
       },
     });
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
     const [a, b, c] = specObject.pods[0]!.members;
     expect(a).toMatchObject({ compaction_strategy: "harness_native", mechanic: "m-a@r", startup });
     expect(b).toMatchObject({ compaction_strategy: "pod_continuity", mechanic: "m-b@r" });

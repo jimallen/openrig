@@ -31,7 +31,7 @@ export interface FleetSummary {
   total: number;
   byTier: Record<ContextTier, number>;
   byRuntime: Record<string, number>;
-  byRig: Array<{ rigId: string; rigName: string; count: number }>;
+  byRig: { rigId: string; rigName: string; count: number }[];
 }
 
 export interface FleetData {
@@ -85,7 +85,7 @@ async function fetchFleet(): Promise<FleetData> {
 
   const byTier: Record<ContextTier, number> = { critical: 0, warning: 0, low: 0, unknown: 0 };
   const byRuntime: Record<string, number> = {};
-  const byRigCount = new Map<string, { rigName: string; count: number }>();
+  const byRigCount: Map<string, { rigName: string; count: number }> = new Map();
   for (const s of seats) {
     byTier[s.tier]++;
     const rt = s.runtime ?? "unknown";

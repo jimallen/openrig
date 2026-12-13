@@ -128,7 +128,7 @@ export interface ConnectionInspection {
 }
 
 export function connectionOwnership(inspection: ConnectionInspection): ConnectionOwnership {
-  const recorded = new WeakMap<ConnectedSocket, InspectionResult>();
+  const recorded: WeakMap<ConnectedSocket, InspectionResult> = new WeakMap();
   const inspect = (connection: ConnectedSocket, timeoutMs?: number): InspectionResult => {
     try {
       const uid = inspection.uid();

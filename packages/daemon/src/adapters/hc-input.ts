@@ -162,9 +162,9 @@ export class HcInput {
   private readonly options: HcInputOptions;
   private readonly fileOps: TmuxFileOps;
   /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
-  private readonly stagedLaunches = new Map<string, string>();
-  private readonly screenResetLaunches = new Set<string>();
-  private readonly launchMarkers = new Map<string, string>();
+  private readonly stagedLaunches: Map<string, string> = new Map();
+  private readonly screenResetLaunches: Set<string> = new Set();
+  private readonly launchMarkers: Map<string, string> = new Map();
   private readonly heldSends: HeldSends;
   private readonly timing: Required<Pick<HcInputOptions, "deliveryTimeoutMs" | "paintSettleMs" | "paintMaxMs" | "paintFirstMs">>;
 
@@ -450,7 +450,7 @@ class Paint {
   private seen = false;
   private finished = false;
   private release!: (seen: boolean) => void;
-  private readonly done = new Promise<boolean>((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
+  private readonly done: Promise<boolean> = new Promise((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
 
   constructor(timing: { paintSettleMs: number; paintMaxMs: number; paintFirstMs: number }) {
     this.timing = timing;

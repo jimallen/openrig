@@ -46,7 +46,7 @@ async function fixture() {
   }));
   // The old server is gone. The sibling represents an unrelated live target.
   const panes = new Map([["sibling@fixture", "%2"]]);
-  const commands: string[] = [], files = new Map<string, string>();
+  const commands: string[] = [], files: Map<string, string> = new Map();
   let serial = 0;
   const hooks: { write?: (path: string) => void; exec?: (command: string) => void } = {};
   const tmux = new TmuxAdapter(command => {

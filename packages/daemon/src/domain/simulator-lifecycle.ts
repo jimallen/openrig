@@ -203,7 +203,7 @@ export interface SimulatorErasedRun {
   reason: SimulatorEraseReason;
   capBytes?: number;
   at: string;
-  devices: Array<{ seat: string; udid: string; name: string; sizeBytes: number | null }>;
+  devices: { seat: string; udid: string; name: string; sizeBytes: number | null }[];
 }
 export type SimulatorErasedNotifierPort = (run: SimulatorErasedRun) => Promise<void>;
 
@@ -350,7 +350,7 @@ export class SimulatorLifecycle {
    * than 2000 entries, makes the answer `unreadable` and nothing attributed is erased. Read-only.
    */
   private readClaims(missingSeen: Set<string> = new Set()): Claims {
-    const udids = new Set<string>();
+    const udids: Set<string> = new Set();
     let dirs: string[];
     try {
       dirs = this.claimDirs();
@@ -438,8 +438,8 @@ export class SimulatorLifecycle {
     }
     const reason: SimulatorEraseReason = trigger.kind === "cap" ? "over_size_cap" : trigger.reason;
     const outcomes: SimulatorOutcome[] = [];
-    const erasedByRig = new Map<string, SimulatorErasedRun["devices"]>(); // OF-221: what this run erased, per rig, for the one notice each rig gets
-    const missingSeen = new Set<string>(); // one "claim dir missing" line per run, however many times the claims are read
+    const erasedByRig: Map<string, SimulatorErasedRun["devices"]> = new Map(); // OF-221: what this run erased, per rig, for the one notice each rig gets
+    const missingSeen: Set<string> = new Set(); // one "claim dir missing" line per run, however many times the claims are read
     const claims = this.readClaims(missingSeen);
     if (claims.unreadable !== null) this.log(`[simulators] claims unreadable, nothing is erased this run: ${claims.unreadable}`);
     for (const first of devices) {

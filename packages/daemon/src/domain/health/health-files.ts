@@ -11,7 +11,7 @@ export interface HealthEvidenceFiles {
   size(path: string): number;
   read(path: string): Uint8Array;
   /** The proof folder's entries, or null when there is no proof folder. Any other failure throws. */
-  proofEntries(path: string): Array<{ name: string; isFile: boolean }> | null;
+  proofEntries(path: string): { name: string; isFile: boolean }[] | null;
 }
 
 /** The current policy and its append-only history are one health persistence boundary. */

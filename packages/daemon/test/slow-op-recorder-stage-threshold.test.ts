@@ -19,7 +19,7 @@ function tempLog(): string {
   tempDirs.push(dir);
   return path.join(dir, "slow-operations.jsonl");
 }
-function readRecords(logPath: string): Array<Record<string, unknown>> {
+function readRecords(logPath: string): Record<string, unknown>[] {
   if (!fs.existsSync(logPath)) return [];
   return fs.readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
 }

@@ -11,7 +11,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(onAppend?: (path: string, data: string) => void): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
@@ -161,7 +161,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       if (path.endsWith("inbound-receipts.jsonl") && data.includes('"status":"received"')) order.push("received");
     });
     const seen = new SeenStore("/s/seen.jsonl", fsx, clock);
-    const dead = new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock);
+    const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead.jsonl", fsx, clock);
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const queue = { createQitem: () => Promise.resolve(mintQitemId("qitem-xyz")) };
     const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }), log: () => {} });
@@ -173,7 +173,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const send = fake.ws.send.bind(fake.ws);
     fake.ws.send = (data) => { order.push("ack"); send(data); };
     let resolveWsCreated: () => void;
-    const wsCreated = new Promise<void>((r) => (resolveWsCreated = r));
+    const wsCreated: Promise<void> = new Promise((r) => (resolveWsCreated = r));
     const deps: TestSocketDeps = {
       transport: openFetch,
       wsFactory: () => {

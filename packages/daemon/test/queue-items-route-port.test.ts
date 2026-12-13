@@ -64,7 +64,7 @@ describe("QueueItems route questions", () => {
     insert.run("done", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "done", "excluded", "focus");
     insert.run("other", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "pending", "excluded", "other");
     const base = db.prepare("SELECT summary, qitem_id FROM queue_items WHERE blocked_on = ? AND state IN ('pending','in-progress','blocked') ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC LIMIT 101")
-      .all("focus") as Array<{ summary: string | null; qitem_id: string }>;
+      .all("focus") as { summary: string | null; qitem_id: string }[];
     const rows = new SqliteQueueItems(db).openDependentsOf(qitemId("focus"));
     expect(rows).toEqual(base.map(row => ({ qitemId: qitemId(row.qitem_id), summary: row.summary })));
     expect(rows).toHaveLength(101);

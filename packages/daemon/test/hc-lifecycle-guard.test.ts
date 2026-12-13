@@ -56,7 +56,7 @@ function fixture(answer: Answer = seatCore()) {
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('gh','h',1,'g1','fresh');`);
   const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const client = new FakeClient(answer);
-  const signals: Array<[number, string]> = [];
+  const signals: [number, string][] = [];
   const lifecycle = new HcLifecycle(client, { guard, daemonEnv: { SHELL: "/bin/sh" }, kill: (pid, signal) => { signals.push([pid, signal]); } });
   const nextOccupant = () => db.exec("UPDATE occupant_tenures SET generation_uuid = 'g2' WHERE node_id = 'h'");
   return { db, guard, client, lifecycle, signals, nextOccupant };
@@ -85,7 +85,7 @@ for (const [name, run] of OPERATIONS) {
       const { db, guard, client, lifecycle, signals } = fixture();
       let release!: () => void;
       let entered!: () => void;
-      const started = new Promise<void>((resolve) => { entered = resolve; });
+      const started: Promise<void> = new Promise((resolve) => { entered = resolve; });
       const inFlight = guard.operation(NODE, () => { entered(); return new Promise<void>((resolve) => { release = resolve; }); });
       await started;
       const pending = run(lifecycle);
@@ -269,7 +269,7 @@ describe("a seat launched and not yet bound (the launch's rollback)", () => {
 
 describe("killSession of a terminal that is not a seat's, with or without a guard", () => {
   const plain = (client: FakeClient) => new HcLifecycle(client, { daemonEnv: {} });
-  const cases: Array<[string, HcTerminal]> = [
+  const cases: [string, HcTerminal][] = [
     ["no label", term(SEAT, { name: "t1-free", labels: {} })],
     ["a forged seat label on a name that is not that seat's", term(SEAT, { name: "chatroom", labels: { [SEAT_LABEL]: SEAT } })],
     ["no name at all", term(SEAT, { name: null })],

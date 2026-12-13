@@ -437,7 +437,7 @@ function resolvePluginSkillSelection(
   home: string,
   openrigHome: string,
 ): { ok: true; byPlugin: Map<string, readonly string[]> } | { ok: false; errors: string[] } {
-  const byPlugin = new Map<string, readonly string[]>();
+  const byPlugin: Map<string, readonly string[]> = new Map();
   const errors: string[] = [];
   const field = `Profile "${profileName}" uses.plugin_skills`;
   for (const [ref, names] of Object.entries(profile.uses.pluginSkills ?? {})) {
@@ -514,7 +514,7 @@ function buildResourcePool(base: ResolvedAgentSpec, imports: ResolvedAgentSpec[]
 
   // Base spec resources (unqualified id)
   for (const cat of RESOURCE_CATEGORIES) {
-    const resources = (base.spec.resources[cat] as Array<{ id: string }> | undefined) ?? [];
+    const resources = (base.spec.resources[cat] as { id: string }[] | undefined) ?? [];
     for (const r of resources) {
       const entries = pool[cat].get(r.id) ?? [];
       entries.push({ effectiveId: r.id, sourceSpec: base.spec.name, sourcePath: base.sourcePath, resource: r as PoolEntry["resource"] });
@@ -527,7 +527,7 @@ function buildResourcePool(base: ResolvedAgentSpec, imports: ResolvedAgentSpec[]
   // "colliding imported resources remain addressable only by qualified id"
   for (const imp of imports) {
     for (const cat of RESOURCE_CATEGORIES) {
-      const resources = (imp.spec.resources[cat] as Array<{ id: string }> | undefined) ?? [];
+      const resources = (imp.spec.resources[cat] as { id: string }[] | undefined) ?? [];
       for (const r of resources) {
         const qualifiedId = `${imp.spec.name}:${r.id}`;
         // Index under qualified id only

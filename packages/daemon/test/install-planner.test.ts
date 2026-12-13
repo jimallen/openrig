@@ -728,7 +728,7 @@ describe("InstallPlanner export-name containment", () => {
   it("refuses an escaping name at every kind/runtime boundary", () => {
     // `../../../x` climbs above the target for all four bases; the Codex agent
     // base (`.agents`) is shallower, so `../../x` escapes for it alone.
-    const cases: Array<["skill" | "agent", string, "claude-code" | "codex"]> = [
+    const cases: ["skill" | "agent", string, "claude-code" | "codex"][] = [
       ["skill", "../../../x", "claude-code"],
       ["skill", "../../../x", "codex"],
       ["agent", "../../../x", "claude-code"],
@@ -743,7 +743,7 @@ describe("InstallPlanner export-name containment", () => {
   });
 
   it("accepts names that stay inside the target", () => {
-    const cases: Array<["skill" | "agent", string, "claude-code" | "codex"]> = [
+    const cases: ["skill" | "agent", string, "claude-code" | "codex"][] = [
       ["skill", "nested/helper", "claude-code"],
       ["skill", "nested/helper", "codex"],
       ["agent", "../x", "claude-code"],

@@ -68,7 +68,7 @@ const GOOD_Q = { qitemId: "qitem-good", state: "pending", tags: ["a"] };
 const BAD_Q = { qitemId: "qitem-bad-1111", state: "pending", tags: null, chainOfRecord: null, unreadable: ["tags", "chain_of_record"] };
 
 describe("OF-136 queue / inbox / outbox lists name a damaged row", () => {
-  const cases: Array<{ argv: string[]; route: string; noun: string }> = [
+  const cases: { argv: string[]; route: string; noun: string }[] = [
     { argv: ["queue", "list", "--json"], route: "GET /api/queue/list*", noun: "queue item" },
     { argv: ["queue", "overdue", "--all-rigs", "--json"], route: "GET /api/queue/overdue*", noun: "queue item" },
     { argv: ["queue", "undelivered", "--all-rigs", "--json"], route: "GET /api/queue/undelivered*", noun: "queue item" },

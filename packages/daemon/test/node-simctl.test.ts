@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * workspaces-pocg.3 step 4a (verify-qa2 finding 3): the real simctl adapter's per-operation bounds. xcrun is never run: node:child_process is mocked and the options the adapter
  * hands execFile are read, so a stalled `list` is held to its 20 s and an `erase` to its 120 s without a hung process.
  */
-const calls: Array<{ file: string; args: string[]; options: { timeout?: number; maxBuffer?: number } }> = [];
+const calls: { file: string; args: string[]; options: { timeout?: number; maxBuffer?: number } }[] = [];
 vi.mock("node:child_process", () => ({
   execFile: (file: string, args: string[], options: { timeout?: number; maxBuffer?: number }, done: (err: Error | null, stdout: string) => void) => {
     calls.push({ file, args, options });

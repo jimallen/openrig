@@ -230,7 +230,7 @@ describe("currentGenerationOfSessionName", () => {
 
 // TRANSITIONAL (until U12c-6): SessionRegistry keeps its own copy. Two seats of one database, one minted through each, compared whole.
 describe("the registry's copy and the port answer alike (transitional)", () => {
-  const SCRIPT: Array<[Parameters<SessionRegistry["mintOccupantTenure"]>[1], string | null, string, boolean]> = [
+  const SCRIPT: [Parameters<SessionRegistry["mintOccupantTenure"]>[1], string | null, string, boolean][] = [
     ["initial", "n-1", "g-1", false],
     ["handover", "n-2", "g-2", true],
     ["handover", "n-2", "g-ignored", false], // a continuation by native id
@@ -246,7 +246,7 @@ describe("the registry's copy and the port answer alike (transitional)", () => {
       expect(shape(viaPort)).toEqual(unprefixed(shape(viaRegistry)));
     }
     const ledger = (seat: NodeId): unknown[] => w.db.prepare("SELECT generation_ordinal, generation_uuid, kind, native_session_id_at_boot, conversation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(seat);
-    expect(ledger(w.a)).toEqual((ledger(w.b) as Array<Record<string, unknown>>).map((r) => ({ ...r, generation_uuid: unprefix(r["generation_uuid"]), conversation_uuid: unprefix(r["conversation_uuid"]) })));
+    expect(ledger(w.a)).toEqual((ledger(w.b) as Record<string, unknown>[]).map((r) => ({ ...r, generation_uuid: unprefix(r["generation_uuid"]), conversation_uuid: unprefix(r["conversation_uuid"]) })));
     expect(shape(w.records.currentTenureOf(w.a)!)).toEqual(unprefixed(shape(w.registry.currentOccupantTenure(w.b)!)));
     expect(w.records.currentTenureOf(w.c)).toEqual(w.registry.currentOccupantTenure(w.c));
   });

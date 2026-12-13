@@ -46,7 +46,7 @@ function runner(script?: (payload: Record<string, unknown>, n: number) => boolea
     await next();
   });
   hono.route("/api/activity", activityRoutes);
-  const posts: Array<{ facts: number; bytes: number; status: number | null }> = [];
+  const posts: { facts: number; bytes: number; status: number | null }[] = [];
   const lines: string[] = [];
   const io: RunnerIo = {
     sendRpc: () => {}, mirrorLine: (l) => lines.push(l), mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
@@ -193,7 +193,7 @@ describe("OF-90 charges poster: same rule", () => {
     costTotal: null, stopReason: "stop", api: "openai-completions", responseId: `gen-${i}-aaa` });
   function lookup(post: () => ReadonlySet<string> | false | { refused: string }) {
     const posted: string[][] = [];
-    const timers: Array<() => void> = [];
+    const timers: (() => void)[] = [];
     const notices: string[] = [];
     const l = new OpenRouterChargeLookup({
       fetchGeneration: (id) => Promise.resolve({ status: 200, body: { data: { id, total_cost: 0.01, usage: 0.01, upstream_inference_cost: null, cache_discount: 0, is_byok: false,

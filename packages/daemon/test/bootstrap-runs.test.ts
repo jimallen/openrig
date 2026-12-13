@@ -24,7 +24,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 
 /** An in-memory ledger: runs, their settled event, and the events in commit order. */
 class InMemoryBootstrapRecords implements BootstrapRecords {
-  readonly runs = new Map<string, BootstrapRunRecord & { settledEventSeq: number | null }>();
+  readonly runs: Map<string, BootstrapRunRecord & { settledEventSeq: number | null }> = new Map();
   readonly events: PersistedEvent[] = [];
 
   private append(event: RigEvent): PersistedEvent {
@@ -230,7 +230,7 @@ describe("SqliteBootstrapRecords: a run's outcome and its event commit together"
   });
 
   const eventsOf = (runId: string): string[] =>
-    (db.prepare("SELECT type, payload FROM events ORDER BY seq").all() as Array<{ type: string; payload: string }>)
+    (db.prepare("SELECT type, payload FROM events ORDER BY seq").all() as { type: string; payload: string }[])
       .filter((row) => (JSON.parse(row.payload) as { runId?: string }).runId === runId)
       .map((row) => row.type);
   const runRow = (id: string) =>
@@ -290,7 +290,7 @@ describe("migration 153: a run recorded before settlement was tracked is already
       const late = records.settleRun("old", { status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId: "old", sourceRef: "/a", error: "late" } });
       expect(late).toBeNull();
       expect(db.prepare("SELECT status, rig_id FROM bootstrap_runs WHERE id = 'old'").get()).toEqual({ status: "completed", rig_id: RIG });
-      const types = (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((row) => row.type);
+      const types = (db.prepare("SELECT type FROM events ORDER BY seq").all() as { type: string }[]).map((row) => row.type);
       expect(types).toEqual(["bootstrap.completed"]);
     } finally {
       db.close();

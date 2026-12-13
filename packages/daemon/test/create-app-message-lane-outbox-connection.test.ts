@@ -41,7 +41,7 @@ function openMessage(db: Database.Database, id: string): void {
     targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "worker@test"));
 }
 
-type Lanes = { seatMessages?: MessageStore; queuedMessages?: SqliteQueuedMessages };
+interface Lanes { seatMessages?: MessageStore; queuedMessages?: SqliteQueuedMessages }
 function compose(db: Database.Database, outboxDb: Database.Database | undefined, lanes: Lanes): () => ReturnType<typeof createApp> {
   const setup = createTestApp(db, { tmux: new TmuxAdapter(() => Promise.resolve("")) });
   return () => createApp({ ...setup.appDependencies, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}), ...lanes });

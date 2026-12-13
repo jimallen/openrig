@@ -8,7 +8,7 @@ export const DIAGNOSTIC_LIMITS = { requestsPerMinute: 128, active: 128, phases: 
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 type Route = "rigs_list" | "rig_nodes";
 type Phase = "node_arrival" | "hono_enter" | "hono_exit" | "handler_enter" | "handler_exit" | "sql_begin" | "sql_end" | "response_finish" | "response_close" | "request_aborted" | "trace_expired";
-export type Fields = { status?: number; headersSent?: boolean; writableFinished?: boolean; failed?: boolean };
+export interface Fields { status?: number; headersSent?: boolean; writableFinished?: boolean; failed?: boolean }
 export type QueryObservation = (phase: "begin" | "end", failed?: boolean) => void;
 
 /** The response's state at one moment, in the domain's words. */
@@ -19,7 +19,7 @@ export interface RequestLifecycle { abandoned(): void; responseCompleted(): void
 export interface ArrivingRequest {
   method?: string | undefined; url?: string | undefined;
   /** Diagnostic header name and value, in arrival order, duplicates kept; no other header crosses the edge. */
-  headers: ReadonlyArray<readonly [name: string, value: string]>;
+  headers: readonly (readonly [name: string, value: string])[];
   /** Opaque identity the edge later hands to `begin` for the same request. */
   handle: object;
   responseState(): ResponseState;
@@ -49,7 +49,7 @@ export function inventoryDiagnosticRoute(method: string | undefined, url: string
 }
 
 /** Correlation only: never an identity, authorization or deduplication key. */
-export function inventoryAttemptId(headers: ReadonlyArray<readonly [string, string]>): string | undefined {
+export function inventoryAttemptId(headers: readonly (readonly [string, string])[]): string | undefined {
   let token: string | undefined;
   for (const [name, value] of headers) {
     if (name.toLowerCase() !== DIAGNOSTIC_ATTEMPT_HEADER) continue;
@@ -64,8 +64,8 @@ export class RequestPhaseObserver {
   private readonly sink: SlowOperationInstrumentation;
   private readonly now: () => number;
   private readonly utc: () => string;
-  private readonly traces = new WeakMap<object, Trace>();
-  private readonly active = new Set<Trace>();
+  private readonly traces: WeakMap<object, Trace> = new WeakMap();
+  private readonly active: Set<Trace> = new Set();
   private readonly epoch = randomUUID();
   private readonly started: number;
   private seq = 0;
@@ -75,7 +75,7 @@ export class RequestPhaseObserver {
   private expired = 0;
   private observerErrors = 0;
   private stopped = false;
-  private ticks: Array<{ from: number; to: number }> = [];
+  private ticks: { from: number; to: number }[] = [];
 
   constructor(
     sink: SlowOperationInstrumentation,

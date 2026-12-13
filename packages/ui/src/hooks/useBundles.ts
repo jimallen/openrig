@@ -26,8 +26,8 @@ export interface InspectResult {
     version: string;
     rigSpec: string;
     schemaVersion?: number;
-    packages?: Array<{ name: string; version: string; path: string }>;
-    agents?: Array<{ name: string; version: string; path: string }>;
+    packages?: { name: string; version: string; path: string }[];
+    agents?: { name: string; version: string; path: string }[];
     /** Item 1 provenance block (when bundle carries it). */
     provenance?: InspectProvenance;
     /** Item 2 compatibility block (when bundle carries it). */
@@ -43,7 +43,7 @@ export interface BundleInstallResult {
   runId: string;
   status: string;
   rigId?: string;
-  stages: Array<{ stage: string; status: string; detail?: { source?: string; [key: string]: unknown } }>;
+  stages: { stage: string; status: string; detail?: { source?: string; [key: string]: unknown } }[];
   errors: string[];
 }
 

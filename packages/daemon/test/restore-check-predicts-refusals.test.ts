@@ -37,11 +37,11 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   const gone = () => path.join(h.root, "gone", "role.md");
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
   const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);
-  const ownFiles = (nodeId: string) => JSON.parse((h.db.prepare("SELECT resolved_files_json AS f FROM node_startup_context WHERE node_id = ?").get(nodeId) as { f: string }).f) as Array<Record<string, unknown>>;
+  const ownFiles = (nodeId: string) => JSON.parse((h.db.prepare("SELECT resolved_files_json AS f FROM node_startup_context WHERE node_id = ?").get(nodeId) as { f: string }).f) as Record<string, unknown>[];
   /** The snapshot's copy of the seat's startup files is rewritten to name a required file that is gone. */
   const breakSnapshotCopy = (snapshotId: string) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
-    const data = JSON.parse(row.data) as { nodeStartupContext: Record<string, { resolvedStartupFiles: Array<Record<string, unknown>> }> };
+    const data = JSON.parse(row.data) as { nodeStartupContext: Record<string, { resolvedStartupFiles: Record<string, unknown>[] }> };
     for (const key of Object.keys(data.nodeStartupContext)) {
       data.nodeStartupContext[key]!.resolvedStartupFiles = data.nodeStartupContext[key]!.resolvedStartupFiles.map((f) => ({ ...f, absolutePath: gone() }));
     }
@@ -139,7 +139,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   // at 95fd7cc0 (and c99782ac) with the snapshot's copy clean: 4 restore-ended, 4 failed-after-launch, 7 ok. OF-36:
   // restore treats every one of these rows as unreadable and replays the newest usable snapshot copy (here the clean
   // copy, taken before the break), so with the copy clean all 15 now come up ("ok" below); the check agrees either way.
-  const SHAPES: Array<[string, string, string, Outcome]> = [
+  const SHAPES: [string, string, string, Outcome][] = [
     ["files is not a list", "resolved_files_json", "{}", "ok"],
     ["files is a string", "resolved_files_json", '"str"', "ok"],
     ["files is null", "resolved_files_json", "null", "ok"],

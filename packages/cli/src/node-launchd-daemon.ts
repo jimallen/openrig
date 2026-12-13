@@ -37,7 +37,7 @@ function readState(home: string): DaemonState | null {
 
 /** Ascend process parents, accepting a CLI re-exec wrapper without trusting an unrelated PID. */
 function descendsFrom(pid: number, ancestor: number): boolean {
-  const seen = new Set<number>();
+  const seen: Set<number> = new Set();
   for (let current = pid; current > 1 && !seen.has(current);) {
     if (current === ancestor) return true;
     seen.add(current);

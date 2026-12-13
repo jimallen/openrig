@@ -115,7 +115,7 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
   });
 
   it("recent-ships lists an item in every state of the owner's terminal set", async () => {
-    const terminal = new Set<string>();
+    const terminal: Set<string> = new Set();
     for (const state of TERMINAL_QUEUE_STATES) terminal.add(await seedIn(state));
     const result = await readLayer.readView("recent-ships");
     const listed = new Set(result.rows.map((r) => r.qitemId));

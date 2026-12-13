@@ -260,13 +260,13 @@ function eventObject(value: unknown): Record<string, unknown> | undefined {
 // fold. Evidence is never borrowed
 // from an older reconciliation when a newer acknowledgment wins.
 function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, RestoreProjection> {
-  const map = new Map<string, RestoreProjection>();
-  const attempts = new Map<string, {
+  const map: Map<string, RestoreProjection> = new Map();
+  const attempts: Map<string, {
     seq: number;
     start?: Record<string, unknown> | undefined;
     completed: boolean;
     outcomes: Map<string, string>;
-  }>();
+  }> = new Map();
   for (const row of rows) {
     let event: Record<string, unknown> | undefined;
     try { event = eventObject(JSON.parse(row.payload)); } catch { /* Unknown evidence. */ }
@@ -351,7 +351,7 @@ function deriveHeldReason(facts: SeatInventoryFacts, rigId: RigId, nodeId: NodeI
   // so the receipts are read by rig and their payloads parsed for node containment.
   for (const payload of facts.restoreReceiptsAfter(rigId, heldRow.seq)) {
     try {
-      const event = JSON.parse(payload) as { result: { nodes: Array<{ nodeId: NodeId }> } };
+      const event = JSON.parse(payload) as { result: { nodes: { nodeId: NodeId }[] } };
       if (event.result?.nodes?.some((n) => n.nodeId === nodeId)) return null;
     } catch { continue; }
   }
@@ -381,7 +381,7 @@ function getLatestError(facts: SeatInventoryFacts, rigId: RigId, nodeId: NodeId)
  * The startup-orchestrator persists: { category, effectiveId, sourceSpec, sourcePath, resourcePath, absolutePath, mergeStrategy, target }
  * We normalize to: { id, category, targetPath }
  */
-function mapProjectionEntries(entries: unknown[]): Array<{ id: string; category: string; targetPath: string }> {
+function mapProjectionEntries(entries: unknown[]): { id: string; category: string; targetPath: string }[] {
   return entries.map((e: unknown) => {
     const entry = e as Record<string, string>;
     return {
@@ -645,7 +645,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
   const restoreOutcomes = buildRestoreOutcomeMap(d.facts.restoreEvents()); // one fleet restore-outcome scan
   const orienteds = d.facts.orientedSeats();                                // one fleet startup-orientation scan
   const lastRestarts = lastRestartBySeat(d.facts.restartResults());          // one fleet restart-result read
-  const out = new Map<string, NodeInventoryEntry[]>();
+  const out: Map<string, NodeInventoryEntry[]> = new Map();
   for (const row of rows) {
     const entry = buildInventoryEntry(d.facts, row, {
       usableSnapshot: snapshotByRig.get(row.rigId) ?? null,
@@ -678,7 +678,7 @@ function inventoryOfRigs(d: SeatInventoryDeps, rigIds: ReadonlySet<string>): Map
 
 /** OF-45: the three saved startup columns of a node-detail read, each parsed and held to "a list of objects". */
 function readSavedStartupColumns(row: SeatStartupContext):
-  { ok: true; files: Array<{ path: string; deliveryHint: string; required: boolean }>; actions: Array<{ type: string; value: string }>; projectionEntries: unknown[] }
+  { ok: true; files: { path: string; deliveryHint: string; required: boolean }[]; actions: { type: string; value: string }[]; projectionEntries: unknown[] }
   | { ok: false; reason: string } {
   const columns = [
     ["resolved_files_json", row.resolvedFilesJson],
@@ -694,8 +694,8 @@ function readSavedStartupColumns(row: SeatStartupContext):
   }
   return {
     ok: true,
-    files: lists[0] as Array<{ path: string; deliveryHint: string; required: boolean }>,
-    actions: lists[1] as Array<{ type: string; value: string }>,
+    files: lists[0] as { path: string; deliveryHint: string; required: boolean }[],
+    actions: lists[1] as { type: string; value: string }[],
     projectionEntries: lists[2]!,
   };
 }
@@ -712,7 +712,7 @@ function detailOf(
   opts?: {
     adapters?: Record<string, RuntimeAdapter>;
     /** Pre-resolved installed resources from adapter.listInstalled() — route layer provides this. */
-    installedResourcesOverride?: Array<{ id: string; category: string; targetPath: string }>;
+    installedResourcesOverride?: { id: string; category: string; targetPath: string }[];
   },
 ): NodeDetailEntry | null {
   // Get the inventory entry first
@@ -759,7 +759,7 @@ function detailOf(
       const resources = adapter.listInstalled(nodeBinding) as unknown;
       // Handle both sync (test mocks) and Promise (real adapters)
       if (Array.isArray(resources)) {
-        installedResources = (resources as Array<{ effectiveId: string; category: string; installedPath: string }>).map((r) => ({
+        installedResources = (resources as { effectiveId: string; category: string; installedPath: string }[]).map((r) => ({
           id: r.effectiveId,
           category: r.category,
           targetPath: r.installedPath,
@@ -1039,7 +1039,7 @@ export function countAssignedWorkForEntry(
   entry: NodeInventoryEntry,
   assignedByDest: Map<string, AssignedWorkCounts>,
 ): AssignedWorkCounts {
-  const keys = new Set<string>();
+  const keys: Set<string> = new Set();
   if (entry.canonicalSessionName) keys.add(entry.canonicalSessionName);
   const derived = deriveCanonicalFromEntry(entry);
   if (derived) keys.add(derived);
@@ -1420,16 +1420,16 @@ export interface NodeDetailEntry extends NodeInventoryEntry {
   /** W3 opt-in single-seat diagnostic; never populated on inventory lists. */
   permissionDrift?: import("./permission-drift.js").PermissionDriftDiagnostic | null;
   binding: Binding | null;
-  startupFiles: Array<{ path: string; deliveryHint: string; required: boolean }>;
-  startupActions: Array<{ type: string; value: string }>;
+  startupFiles: { path: string; deliveryHint: string; required: boolean }[];
+  startupActions: { type: string; value: string }[];
   /** OF-45: the node row's own damaged columns (see Node.packageRefsUnreadable); null when readable. */
   packageRefsUnreadable: string | null;
   sessionSourceUnreadable: string | null;
   /** OF-45: why the seat's saved startup row cannot be read (not JSON, or not a valid startup setup); null when it can.
    *  When set, startupFiles, startupActions and the projection-based installedResources are empty, not guessed. */
   startupUnreadable: string | null;
-  installedResources: Array<{ id: string; category: string; targetPath: string }>;
-  recentEvents: Array<{ type: string; createdAt: string; payload: Record<string, unknown> }>;
+  installedResources: { id: string; category: string; targetPath: string }[];
+  recentEvents: { type: string; createdAt: string; payload: Record<string, unknown> }[];
   infrastructureStartupCommand: string | null;
   peers: NodeDetailPeer[];
   edges: { outgoing: NodeDetailEdge[]; incoming: NodeDetailEdge[] };

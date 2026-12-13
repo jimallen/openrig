@@ -71,8 +71,8 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
       .run({ exec_path: input.execPath, claude_version: input.version, name_envelope: input.nameEnvelope ? 1 : 0, node_id: input.nodeId, claude_pid: input.claudePid, was: input.was });
   }
 
-  sessions(): Array<{ seat: SessionName; transcript: string | null }> {
-    const rows = this.db.prepare("SELECT session_name AS seat, transcript_path AS transcript FROM seat_native_endpoints WHERE session_name IS NOT NULL").all() as Array<{ seat: string; transcript: string | null }>;
+  sessions(): { seat: SessionName; transcript: string | null }[] {
+    const rows = this.db.prepare("SELECT session_name AS seat, transcript_path AS transcript FROM seat_native_endpoints WHERE session_name IS NOT NULL").all() as { seat: string; transcript: string | null }[];
     return rows.map((row) => ({ seat: sessionName(row.seat), transcript: row.transcript }));
   }
 }

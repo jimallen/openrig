@@ -102,7 +102,7 @@ function spellRow(activity: AgentActivity | null | undefined): SpellRow | null {
  * idle_prompt a minute later are one spell that began at the Stop. A hook recorded eight hours ago still counts: the store's five-minute
  * freshness window reads such a hook as unknown, and that is exactly the stretch this alert exists to report.
  */
-export function idleSpellStart(newestFirst: ReadonlyArray<AgentActivity | null | undefined>): string | null {
+export function idleSpellStart(newestFirst: readonly (AgentActivity | null | undefined)[]): string | null {
   const rows = newestFirst.map(spellRow).filter((row): row is SpellRow => row !== null);
   const latest = pickLatestByOrdering(rows);
   if (!latest || latest.kind !== "idle") return null;
@@ -118,7 +118,7 @@ export function idleSpellStart(newestFirst: ReadonlyArray<AgentActivity | null |
 export interface IdleSeatFacts {
   readonly seat: IdleSeat;
   /** The seat's recorded activity, newest arrival first. */
-  readonly history: ReadonlyArray<AgentActivity | null | undefined>;
+  readonly history: readonly (AgentActivity | null | undefined)[];
   /** Queue rows addressed to the seat that are pending, in progress or blocked. */
   readonly ownedWork: number;
   /** The oracle's answer now. A seat it says is working, or waiting on a person, is not idle whatever the history says. */
@@ -173,7 +173,7 @@ export function judgeIdleSeat(facts: IdleSeatFacts): IdleSeatVerdict {
 
 export interface IdleSeatPorts {
   listSeats(): readonly IdleSeat[];
-  activityHistory(seat: IdleSeat): ReadonlyArray<AgentActivity | null | undefined>;
+  activityHistory(seat: IdleSeat): readonly (AgentActivity | null | undefined)[];
   ownedWorkCount(sessionName: SessionName): number;
   /** The oracle's live answer for the seat. */
   liveState(seat: IdleSeat): LiveSeatState;
@@ -192,7 +192,7 @@ export interface IdleSeatSweepResult {
   readonly checked: number;
   readonly raised: readonly string[];
   readonly skipped: Readonly<Partial<Record<IdleSeatNoAlertReason | "unwatched" | "already_raised", number>>>;
-  readonly failed: ReadonlyArray<{ readonly seat: string; readonly error: string }>;
+  readonly failed: readonly { readonly seat: string; readonly error: string }[];
 }
 
 /**
@@ -206,7 +206,7 @@ export async function sweepIdleSeats(ports: IdleSeatPorts, config: IdleSeatAlert
   const skipped: Partial<Record<IdleSeatNoAlertReason | "unwatched" | "already_raised", number>> = {};
   const skip = (reason: keyof typeof skipped): void => { skipped[reason] = (skipped[reason] ?? 0) + 1; };
   const raised: string[] = [];
-  const failed: Array<{ seat: string; error: string }> = [];
+  const failed: { seat: string; error: string }[] = [];
   let checked = 0;
   for (const seat of ports.listSeats()) {
     if (!seatIsWatched(seat.logicalId, config.seatPrefixes)) { skip("unwatched"); continue; }

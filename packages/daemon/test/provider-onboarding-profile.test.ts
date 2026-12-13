@@ -11,7 +11,7 @@ import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 
 /** The route's context, typed, so the test sets it without cast escapes. */
-type ProfileRouteEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
+interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
 
 const MANIFEST = `
 name: world-install
@@ -152,8 +152,8 @@ missions:
     expect(res.status).toBe(200);
     const body = await res.json() as {
       profileId: string;
-      phases: Array<{ id: string; kind: string; sources?: string[]; estimatedTokens: number; pieces: Array<{ atomId: string; address: string; sourceKind: string; text: string; provenance: { nominalPath: string } }> }>;
-      pieces: Array<{ atomId: string; phaseId: string; address: string; text: string }>;
+      phases: { id: string; kind: string; sources?: string[]; estimatedTokens: number; pieces: { atomId: string; address: string; sourceKind: string; text: string; provenance: { nominalPath: string } }[] }[];
+      pieces: { atomId: string; phaseId: string; address: string; text: string }[];
       totalEstimatedTokens: number;
     };
 
@@ -208,8 +208,8 @@ missions:
     const guidedRes = await app.request(profileUrl("guided"));
     expect(coverageRes.status).toBe(200);
     expect(guidedRes.status).toBe(200);
-    const coverage = await coverageRes.json() as { pieces: Array<{ atomId: string; sha256: string }> };
-    const guided = await guidedRes.json() as { profileId: string; pieces: Array<{ atomId: string; sha256: string }> };
+    const coverage = await coverageRes.json() as { pieces: { atomId: string; sha256: string }[] };
+    const guided = await guidedRes.json() as { profileId: string; pieces: { atomId: string; sha256: string }[] };
     expect(guided.profileId).toBe("guided");
     expect(guided.pieces.map((piece) => piece.atomId)).toContain("guided-reasoning");
     expect(guided.pieces.map((piece) => piece.atomId)).not.toContain("coverage-map");
@@ -220,7 +220,7 @@ missions:
   it("serves an exact authoritative section reached from the coverage map address", async () => {
     const profileRes = await app.request(profileUrl("codex-coverage"));
     expect(profileRes.status).toBe(200);
-    const profile = await profileRes.json() as { pieces: Array<{ atomId: string; text: string }> };
+    const profile = await profileRes.json() as { pieces: { atomId: string; text: string }[] };
     const map = profile.pieces.find((piece) => piece.atomId === "coverage-map")?.text ?? "";
     const address = (/`([^`]+#proof-source)`/.exec(map))?.[1];
     expect(address).toBe("world/install/world.md#proof-source");
@@ -243,7 +243,7 @@ missions:
     writeFileSync(manifestPath, negative);
     const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: join(tmp, "lib"), sourceType: "user_file" }] });
     lib.scan();
-    const negativeApp = new Hono<ProfileRouteEnv>();
+    const negativeApp: Hono<ProfileRouteEnv> = new Hono();
     negativeApp.use("*", async (c, next) => {
       c.set("contextPackLibrary", lib);
       c.set("profileSourceShelf", createNodeProfileSourceShelf());
@@ -254,7 +254,7 @@ missions:
 
     const res = await negativeApp.request(profileUrl("codex-coverage"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { phases: Array<{ id: string }>; pieces: Array<{ atomId: string; text: string }> };
+    const body = await res.json() as { phases: { id: string }[]; pieces: { atomId: string; text: string }[] };
     expect(body.phases.map((phase) => phase.id)).toEqual(["bootstrap", "project-mission-role-task"]);
     expect(body.pieces.map((piece) => piece.atomId)).not.toContain("coverage-map");
     expect(body.pieces.map((piece) => piece.text).join("\n")).not.toContain("world/install/world.md#proof-source");

@@ -80,7 +80,7 @@ export class LinuxProcStartClock implements ProcessStartClock {
   }
 
   async startedAtMs(pids: readonly number[]): Promise<ReadonlyMap<number, number>> {
-    const result = new Map<number, number>();
+    const result: Map<number, number> = new Map();
     const boot = await this.bootInstantMs();
     if (boot === null) return result;
     for (let i = 0; i < pids.length; i += READ_CHUNK) {

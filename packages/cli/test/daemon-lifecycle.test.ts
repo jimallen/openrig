@@ -284,8 +284,8 @@ describe("Daemon Lifecycle", () => {
   });
 
   it("start: initializes the canonical instance and configured workspace before spawning", async () => {
-    const created = new Set<string>();
-    const written = new Map<string, string>();
+    const created: Set<string> = new Set();
+    const written: Map<string, string> = new Map();
     const deps = startableDeps({
       exists: vi.fn((p: string) => created.has(p) || written.has(p)),
       mkdirp: vi.fn((p: string) => { created.add(p); }),
@@ -1551,7 +1551,7 @@ describe("Daemon Lifecycle", () => {
 
   it("readProcessState reads the ps state column on POSIX", async () => {
     const { readProcessState } = await import("../src/commands/daemon.js");
-    const calls: Array<{ file: string; args: string[] }> = [];
+    const calls: { file: string; args: string[] }[] = [];
     const state = readProcessState(123, "linux", (file, args) => {
       calls.push({ file, args });
       return "S\n";
@@ -2078,7 +2078,7 @@ describe("buildDaemonEnv", () => {
 
 describe("ensureWorkspaceScaffold", () => {
   it("does not overwrite existing workspace files", () => {
-    const existing = new Set<string>([
+    const existing: Set<string> = new Set([
       "/tmp/ws",
       path.join("/tmp/ws", "SPEC.md"),
       path.join("/tmp/ws", "missions", "operator-note.md"),

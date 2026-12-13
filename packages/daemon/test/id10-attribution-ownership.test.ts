@@ -23,7 +23,7 @@ describe("delivery proof ownership", () => {
   });
   it("wires both adapters to the daemon database and keeps the server fallback on the outbox database", () => {
     const startup = ts.createSourceFile("startup.ts", readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
-    const constructions = new Map<string, string[][]>();
+    const constructions: Map<string, string[][]> = new Map();
     const visit = (node: ts.Node): void => {
       if (ts.isNewExpression(node)) {
         const name = node.expression.getText(startup);

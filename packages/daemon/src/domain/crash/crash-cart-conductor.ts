@@ -38,7 +38,7 @@ export interface ConductorRigResult {
 
 export interface RestoreConductorDeps {
   /** Rigs in restore order — KERNEL FIRST (the supervisor), then the rest. */
-  listRigsInOrder: () => Array<{ rigId: RigId; rigName: string; isKernel: boolean }>;
+  listRigsInOrder: () => { rigId: RigId; rigName: string; isKernel: boolean }[];
   /** Restore ONE rig. Default (wired at the route) = findLatestRestoreUsable(rigId) →
    *  RestoreOrchestrator.restore(snapshotId) → rollupRestoreRigResult; a rig with no
    *  usable snapshot returns `not_attempted` (never a silent older/partial substitute). */
@@ -148,16 +148,16 @@ export interface AdoptSubsetResult {
   code?: string;
   message?: string;
   launched?: AdoptSubsetSeat[];
-  held?: Array<{ logicalId: LogicalId; reason: string }>;
-  alreadyRunning?: Array<{ logicalId: LogicalId }>;
-  failedTargets?: Array<{ logicalId: LogicalId; reason: string }>;
+  held?: { logicalId: LogicalId; reason: string }[];
+  alreadyRunning?: { logicalId: LogicalId }[];
+  failedTargets?: { logicalId: LogicalId; reason: string }[];
 }
 
 export interface AdoptRigDeps {
   /** The rig's DB-running sessions whose tmux panes are ALIVE — the same
    *  classification restore's 409 guard runs (sessionRegistry rows ×
    *  tmuxAdapter.hasSession); the conductor never invents a probe. */
-  probeLiveSessions: (rigId: RigId) => Promise<Array<{ sessionName: SessionName; logicalId: LogicalId }>>;
+  probeLiveSessions: (rigId: RigId) => Promise<{ sessionName: SessionName; logicalId: LogicalId }[]>;
   /** The shipped no-launch adopt (SessionReconciler.reconcileSession — the
    *  `rig reconcile-session` precedent): session state only, never input. */
   reconcileSession: (sessionName: SessionName) => Promise<{ ok: boolean; code?: string; message?: string }>;
@@ -174,11 +174,11 @@ export interface AdoptRigDeps {
  *  authority, so the fold cannot invent a fifth outcome or a second mapping). */
 async function adoptLivePanesRig(
   rigId: RigId,
-  live: Array<{ sessionName: SessionName; logicalId: LogicalId }>,
+  live: { sessionName: SessionName; logicalId: LogicalId }[],
   deps: AdoptRigDeps,
 ): Promise<{ outcome: PerRigOutcome; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
   const nodes: RestoreNodeLite[] = [];
-  const adoptedIds = new Set<string>();
+  const adoptedIds: Set<string> = new Set();
   for (const seat of live) {
     const adopted = await deps.reconcileSession(seat.sessionName);
     if (adopted.ok) {
@@ -281,7 +281,7 @@ export function createDefaultRestoreRig(
 
 export interface RigOrderDeps {
   /** All (non-archived) rigs on this host — the conductor's fleet scope, v1. */
-  listRigs: () => Array<{ id: RigId; name: string }>;
+  listRigs: () => { id: RigId; name: string }[];
 }
 
 /** R2 — the founder's order: the KERNEL rig (the supervisor, name "kernel") restores
@@ -290,7 +290,7 @@ export interface RigOrderDeps {
  *  conductor consumes. */
 export function listRigsInKernelFirstOrder(
   deps: RigOrderDeps,
-): Array<{ rigId: RigId; rigName: string; isKernel: boolean }> {
+): { rigId: RigId; rigName: string; isKernel: boolean }[] {
   const all = deps.listRigs();
   const kernel = all.filter((r) => r.name === "kernel");
   const rest = all.filter((r) => r.name !== "kernel");

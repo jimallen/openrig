@@ -78,7 +78,7 @@ export interface RoleSelectionResult {
   disqualified: RoleCandidateVerdict[];
   /** The qualified set in final ranked order (winner first) — makes
    *  the load/tiebreak proofs legible. */
-  qualified: Array<{ coordinate: string; logicalId: LogicalId; pendingWorkCount: number }>;
+  qualified: { coordinate: string; logicalId: LogicalId; pendingWorkCount: number }[];
 }
 
 function verdictOf(c: RoleSeatCandidateFacts, disqualifier: string): RoleCandidateVerdict {

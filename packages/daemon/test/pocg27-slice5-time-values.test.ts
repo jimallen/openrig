@@ -70,7 +70,7 @@ describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Cerem
     const records = new SqliteBootstrapRecords(db);
     const repo = new BootstrapRepository(records);
 
-    const cases: Array<{ id: string; createdAt: string; appliedAt: string | null }> = [
+    const cases: { id: string; createdAt: string; appliedAt: string | null }[] = [
       { id: "run-iso", createdAt: "2026-11-23T10:00:00.250Z", appliedAt: "2026-11-23T10:05:00.000Z" },
       { id: "run-sqlite", createdAt: "2026-11-23 10:00:00", appliedAt: "2026-11-23 10:05:00" },
       { id: "run-damaged", createdAt: "not-a-date", appliedAt: "" },
@@ -142,7 +142,7 @@ describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Cerem
     const endpoints = new SqliteNativeEndpoints(db);
     const nid = mintNodeId("node-a");
 
-    const cases: Array<{ raw: string; expectedAt: string | null }> = [
+    const cases: { raw: string; expectedAt: string | null }[] = [
       { raw: "2026-10-30T12:00:00.250Z", expectedAt: "2026-10-30T12:00:00.250Z" },
       { raw: "2026-10-30 12:00:00", expectedAt: "2026-10-30T12:00:00.000Z" },
       { raw: "not-a-date", expectedAt: null },

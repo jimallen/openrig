@@ -47,17 +47,17 @@ export interface CrashCartModel {
  *  kept local so the pure view has no cross-package import — the integration passes the real one). */
 export interface CrashCartDiscoveryInput {
   header: { lastActivityAt: string | null };
-  foundOnHost: Array<{
+  foundOnHost: {
     rigName: string;
     seatCount: number;
     resumableCount: number;
     lastActiveAt: string | null;
-  }>;
-  whereWorkStopped: Array<{
+  }[];
+  whereWorkStopped: {
     destinationSession: string;
     summary: string | null;
     tsUpdated: string;
-  }>;
+  }[];
 }
 
 /** Extract HH:MM from an ISO-Z or SQLite `datetime('now')` timestamp (format-agnostic, no timezone

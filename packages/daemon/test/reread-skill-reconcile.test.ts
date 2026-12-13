@@ -165,7 +165,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => {
         if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });
@@ -246,7 +246,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     if (!last || last.type !== "return") throw new Error("reconciler did not return");
     const value = last.value as { manifestPath: string };
     return JSON.parse(fs.readFileSync(value.manifestPath, "utf-8")) as {
-      topologySelections: Record<string, string[]>; projectSelection: string[]; skills: Array<{ id: string }>;
+      topologySelections: Record<string, string[]>; projectSelection: string[]; skills: { id: string }[];
     };
   };
   const retarget = (sha: string) => { fs.unlinkSync(current); fs.symlinkSync(path.join(root, "releases", sha), current); };

@@ -75,7 +75,7 @@ describe("queue target_repo (PL-007)", () => {
     } finally { isolatedDb.close(); }
   });
   it("migration 038 adds target_repo column", () => {
-    const cols = db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>;
+    const cols = db.prepare("PRAGMA table_info(queue_items)").all() as { name: string }[];
     expect(cols.some((c) => c.name === "target_repo")).toBe(true);
   });
 

@@ -65,9 +65,9 @@ export class MessagePump {
   private readonly clock: () => number;
   private readonly log: (line: string) => void;
   /** Seats with a pass running, and how it ends. It guards this process only: across a restart, the row's committed next time does the same job. */
-  private readonly inFlight = new Map<string, Promise<void>>();
+  private readonly inFlight: Map<string, Promise<void>> = new Map();
   /** Seats whose content lane is held, and by how many. In memory by design: see `MessageHandOff.holdContentLane`. */
-  private readonly contentLaneHolds = new Map<string, number>();
+  private readonly contentLaneHolds: Map<string, number> = new Map();
   private timer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
 

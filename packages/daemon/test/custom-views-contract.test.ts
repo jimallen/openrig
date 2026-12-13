@@ -11,8 +11,8 @@ function view(id: string, name: string): CustomViewWrite {
   return { viewId: id, viewName: name, definition: "SELECT 42 AS answer", registeredBySession: "first@rig", registeredAt: parseInstant("2001-02-03T04:05:06.000Z") };
 }
 
-type Fixture = { views: CustomViews; close(): void; drop(): void };
-const cases: Array<[string, () => Fixture]> = [
+interface Fixture { views: CustomViews; close(): void; drop(): void }
+const cases: [string, () => Fixture][] = [
   ["memory", () => { const views = new FakeCustomViews(); return { views, close: () => views.close(), drop: () => views.dropTable() }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [viewsCustomSchema]); return { views: new SqliteCustomViews(db), close: () => db.close(), drop: () => { db.exec("DROP TABLE views_custom"); } }; }],
 ];

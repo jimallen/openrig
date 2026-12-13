@@ -4,7 +4,7 @@ import type { Instant } from "./time-values.js";
 
 export interface NativeClaim { id: string; nonce: string; created: boolean }
 export interface NativeClaimRequest {
-  rows: ReadonlyArray<{ id: string | null; nonce: string }>;
+  rows: readonly { id: string | null; nonce: string }[];
   writtenAt: Instant;
   transcriptPath: string | null;
   deliveryCustody?: DeliveryCustody | undefined;

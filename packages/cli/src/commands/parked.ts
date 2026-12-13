@@ -18,14 +18,14 @@ interface SeatDiagnosis {
     unhealthyHeldCount?: number;
     complete: boolean;
     limit: number;
-    items: Array<{ qitemId: string; state: string; summary?: string | null }>;
-    held?: Array<{
+    items: { qitemId: string; state: string; summary?: string | null }[];
+    held?: {
       qitemId: string;
       state: string;
       summary?: string | null;
       healthy?: boolean;
       wake: { kind: string; ref: string; live: boolean; unconsumed?: boolean; deliveryStatus?: string | null } | null;
-    }>;
+    }[];
   };
   confidence: { activity: string; obligations: string };
 }

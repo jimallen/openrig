@@ -59,7 +59,7 @@ type PartialC1Header = { [K in keyof C1Header]?: C1Header[K] | undefined };
 export interface C1ValidationResult {
   ok: boolean;
   missing: string[];
-  invalid: Array<{ field: string; value: string; allowed: readonly string[] }>;
+  invalid: { field: string; value: string; allowed: readonly string[] }[];
 }
 
 /** Validate the five required C1 fields + closed sets. Pure. */
@@ -195,7 +195,7 @@ checkboxes do not accept an item under the selected proof policy.
         const viewRes = await c.get(`/api/proof?${query.toString()}`);
         if (opts.json && printJsonRefusal(viewRes.data)) return;
         const view = response(viewRes);
-        const items = view["items"] as Array<{ id: string; text: string; index: number; revision: string; judgment: { id: string } | null }> | undefined;
+        const items = view["items"] as { id: string; text: string; index: number; revision: string; judgment: { id: string } | null }[] | undefined;
         const item = selector ? items?.find(i => i.id === selector || i.text === selector || String(i.index) === selector) : items?.length === 1 ? items[0] : undefined;
         if (!item) throw new Error("Select one current item with scope#item; rig proof show lists IDs, text and indices");
         const subjectAt = opts.subject?.indexOf(":") ?? -1;

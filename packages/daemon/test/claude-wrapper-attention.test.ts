@@ -68,7 +68,7 @@ function fixture(token: string | null = null) {
   const deps = { seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
   const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses });
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => { c.set("seatAttentionReconciler", clear); c.set("terminalBearerToken", "fixture"); await next(); });
   app.route("/api/sessions", sessionAdminRoutes);
   const post = async () => {

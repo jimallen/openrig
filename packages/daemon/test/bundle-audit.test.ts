@@ -12,7 +12,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 // fail if writer.append or reader.list is broken.
 
 function mockFs(): BundleAuditFsOps & { _state: Map<string, string>; _mkdirpCalls: string[] } {
-  const state = new Map<string, string>();
+  const state: Map<string, string> = new Map();
   const mkdirpCalls: string[] = [];
   return {
     _state: state,

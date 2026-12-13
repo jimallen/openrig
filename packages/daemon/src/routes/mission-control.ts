@@ -175,7 +175,7 @@ export function missionControlRoutes(): Hono {
   // ORIGIN host's daemon server-side (the item's verbs execute where the
   // qitem lives). hostId absent or 'local' = today's path byte-for-byte.
   app.post("/action", async (c) => {
-    type ActionBody = {
+    interface ActionBody {
       verb?: MissionControlVerb;
       qitemId?: QitemId;
       actorSession?: string;
@@ -189,7 +189,7 @@ export function missionControlRoutes(): Hono {
       notify?: boolean;
       auditNotes?: Record<string, unknown>;
       hostId?: string;
-    };
+    }
     const body = await c.req
       .json<ActionBody>()
       .catch((): ActionBody => ({}));

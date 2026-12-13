@@ -54,7 +54,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${i}`)) }]);
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo", queue);
     c.set("attentionBoard", new SqliteAttentionBoard(db));

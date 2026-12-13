@@ -83,7 +83,7 @@ async function runDoctor(deps: DoctorDeps, args: string[] = ["--json"]): Promise
   return { logs, exitCode };
 }
 
-const checksOf = (logs: string[]) => (JSON.parse(logs.join("\n")) as { checks: Array<{ name: string; status: string; message: string; fix?: string; reason?: string }> }).checks;
+const checksOf = (logs: string[]) => (JSON.parse(logs.join("\n")) as { checks: { name: string; status: string; message: string; fix?: string; reason?: string }[] }).checks;
 
 describe("rig doctor's host section", () => {
   it("keeps topology unknown when the protected fetch cannot be constructed", async () => {
@@ -170,7 +170,7 @@ describe("rig doctor's host section", () => {
   // FIX 1, carried by workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the host check sends only the headers it is given (doctor gives none), and a 401 still reads as a
   // failure, never a pass.
   it("FIX 1: the host check sends no token of its own, and a 401 reads as a failure, never a pass", async () => {
-    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const calls: { url: string; headers: Record<string, string> }[] = [];
     const fetchFn = (url: string, init: { headers: Record<string, string> }) => {
       calls.push({ url, headers: init.headers });
       return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) });

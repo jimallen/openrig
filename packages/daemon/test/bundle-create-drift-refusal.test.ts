@@ -50,7 +50,7 @@ describe("bundle create — refuses a spec that disagrees with the live rig", ()
   }
 
   /** A pod-aware spec on disk declaring exactly the pods/members given, plus the agent it references. */
-  function writeSpec(name: string, pods: Array<{ id: string; members: string[] }>): string {
+  function writeSpec(name: string, pods: { id: string; members: string[] }[]): string {
     const agentsDir = path.join(tmpDir, "agents", "impl");
     fs.mkdirSync(agentsDir, { recursive: true });
     fs.writeFileSync(path.join(agentsDir, "agent.yaml"), [

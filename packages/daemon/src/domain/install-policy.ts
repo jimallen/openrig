@@ -25,7 +25,7 @@ export function applyPolicy(
   const rejected: PolicyRejection[] = [];
 
   // Track processed entry identities to prevent double-rejection
-  const processed = new Set<string>();
+  const processed: Set<string> = new Set();
 
   // Conflicts are always rejected first
   for (const entry of plan.conflicts) {
@@ -80,7 +80,7 @@ export function applyPolicy(
 export type PlanEntryPolicyStatus = "noop" | "conflict" | "deferred" | "approved" | "rejected" | "unknown";
 
 /** Annotate entries using the plan's established identity and precedence without changing the plan. */
-export function annotatePackagePlan(plan: RefinedInstallPlan, policy: PolicyResult): Array<InstallPlanEntry & { policyStatus: PlanEntryPolicyStatus }> {
+export function annotatePackagePlan(plan: RefinedInstallPlan, policy: PolicyResult): (InstallPlanEntry & { policyStatus: PlanEntryPolicyStatus })[] {
   const keyOf = (entry: InstallPlanEntry): string => `${entry.exportType}:${entry.exportName}`;
   const approvedKeys = new Set(policy.approved.map(keyOf));
   const rejectedKeys = new Set(policy.rejected.map(({ entry }) => keyOf(entry)));

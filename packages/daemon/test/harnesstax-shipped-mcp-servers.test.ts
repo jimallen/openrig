@@ -37,7 +37,7 @@ export function parseClaudeEnabledMcpServers(rawJson: string): string[] {
 }
 
 export function parseCodexMcpServers(rawToml: string): string[] {
-  const names = new Set<string>();
+  const names: Set<string> = new Set();
   for (const rawLine of rawToml.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, "").trim();
     const match = /^\[\s*mcp_servers\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s*\]$/.exec(line);
@@ -139,10 +139,10 @@ function inspectRoleForRuntime(
   });
   if (!projection.ok) throw new Error(`planProjection failed for ${agentDir} (${runtime}): ${projection.errors.join("; ")}`);
 
-  const claudeMcp = new Set<string>();
-  const claudeEnabled = new Set<string>();
-  const codexMcp = new Set<string>();
-  const piMcp = new Set<string>();
+  const claudeMcp: Set<string> = new Set();
+  const claudeEnabled: Set<string> = new Set();
+  const codexMcp: Set<string> = new Set();
+  const piMcp: Set<string> = new Set();
 
   for (const entry of projection.plan.entries) {
     if (entry.category !== "runtime_resource") continue;

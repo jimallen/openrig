@@ -68,7 +68,7 @@ export class StartupController {
       this.state.consent = undefined;
       this.state.connection = "probing";
       this.state.notice = "Reading actual state…";
-      let rigs: Array<{ id: string; name: string }>;
+      let rigs: { id: string; name: string }[];
       try {
         // Normal entry uses the selected target's authenticated read and its existing
         // deadline. The shorter recovery probe is not a prerequisite for reading work.

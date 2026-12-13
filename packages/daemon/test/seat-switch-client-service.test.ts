@@ -51,7 +51,7 @@ function spyTmux(overrides: {
       if (overrides.hasSessionThrows) throw overrides.hasSessionThrows;
       return overrides.hasSession ?? true;
     })),
-    listWindows: vi.fn<(target: string) => Promise<Array<{ index: number; name: string; panes: number; active: boolean }>>>(() => Promise.resolve(overrides.windows ?? [{ index: 0, name: "main", panes: 1, active: true }])),
+    listWindows: vi.fn<(target: string) => Promise<{ index: number; name: string; panes: number; active: boolean }[]>>(() => Promise.resolve(overrides.windows ?? [{ index: 0, name: "main", panes: 1, active: true }])),
     listClients: vi.fn(() => Promise.resolve(overrides.clients ?? [])),
     switchClient: vi.fn<(client: string, target: string) => Promise<TmuxResult>>(() => Promise.resolve(overrides.switchResult ?? ({ ok: true as const }))),
     switchClientWindow: vi.fn<(client: string, session: string, window: number) => Promise<TmuxResult>>(() => Promise.resolve(overrides.switchResult ?? ({ ok: true as const }))),
@@ -202,7 +202,7 @@ describe("SeatSwitchClientService", () => {
 
     // And no binding/session mutation leaked into the DB: the session is still
     // the one registered, running, and no successor/handover rows appeared.
-    const rows = db.prepare("SELECT status FROM sessions WHERE session_name = ?").all("dev-impl@seat-rig") as Array<{ status: string }>;
+    const rows = db.prepare("SELECT status FROM sessions WHERE session_name = ?").all("dev-impl@seat-rig") as { status: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0]!.status).toBe("running");
   });

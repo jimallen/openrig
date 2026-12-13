@@ -19,9 +19,9 @@ const guardPath = join(pluginRoot, "hooks", "scripts", "rig-body-guard.cjs");
 const piExtensionPath = join(pluginRoot, "pi", "rig-body-guard.cjs");
 const require = createRequire(import.meta.url);
 const guard = require(guardPath) as {
-  check: (command: unknown, options?: { budgetMs?: number }) => { block: boolean; violations: Array<{ kind: string; command: string | null }>; reason: string };
+  check: (command: unknown, options?: { budgetMs?: number }) => { block: boolean; violations: { kind: string; command: string | null }[]; reason: string };
   hookDecision: (raw: string) => { output: unknown; note: string | null };
-  maskPieces: (text: string, marks: Array<[number, number]>) => string;
+  maskPieces: (text: string, marks: [number, number][]) => string;
   DEFAULT_BUDGET_MS: number;
 };
 
@@ -405,7 +405,7 @@ describe("OF-251 review F-3: the mask is linear", () => {
   it("200,000 spans mask in well under the 5 s hook timeout (the quadratic version took 8.6 s at 150,000 marks)", () => {
     const n = 200_000;
     const text = "$(a)".repeat(n);
-    const marks: Array<[number, number]> = Array.from({ length: n }, (_, k) => [k * 4, k * 4 + 4]);
+    const marks: [number, number][] = Array.from({ length: n }, (_, k) => [k * 4, k * 4 + 4]);
     const t0 = Date.now();
     const out = guard.maskPieces(text, marks);
     expect(Date.now() - t0).toBeLessThan(2000);
@@ -463,7 +463,7 @@ describe("OF-251 differential: the verdict against what a real bash does (fake r
   const P = "$(printf PW%sN X)";
   const B = "`printf PW%sN X`";
   // lands: the payload text reaches rig's argv or stdin when bash runs the command; block: what the guard must say (true whenever it lands)
-  const DIFF: Array<{ id: string; cmd: string; lands: boolean }> = [
+  const DIFF: { id: string; cmd: string; lands: boolean }[] = [
     { id: "d1", cmd: `$(true) rig send s hi @P@`, lands: true },
     { id: "d2", cmd: `ssh host "$(true) rig send s hi @P@"`, lands: true },
     { id: "d3", cmd: `eval "$(true) rig send s hi @P@"`, lands: true },
@@ -628,7 +628,7 @@ describe("Claude PreToolUse hook contract (rig-body-guard.cjs on stdin/stdout)",
 
 describe("wiring", () => {
   const claudeHooks = JSON.parse(readFileSync(join(pluginRoot, "hooks", "claude.json"), "utf8")) as {
-    hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number; async?: boolean }> }>>;
+    hooks: Record<string, { matcher?: string; hooks: { type: string; command: string; timeout?: number; async?: boolean }[] }[]>;
   };
 
   it("claude.json runs the guard as a blocking PreToolUse hook on Bash and Code Mode's REPL tool only (o9o.131)", () => {
@@ -667,7 +667,7 @@ describe("wiring", () => {
 describe("Pi extension (pi/rig-body-guard.cjs)", () => {
   type Handler = (event: unknown) => Promise<{ block: true; reason: string } | undefined>;
   const load = (): Handler => {
-    const handlers = new Map<string, Handler>();
+    const handlers: Map<string, Handler> = new Map();
     const factory = require(piExtensionPath) as (pi: { on: (name: string, h: Handler) => void }) => void;
     factory({ on: (name, h) => { handlers.set(name, h); } });
     expect([...handlers.keys()]).toEqual(["tool_call"]);

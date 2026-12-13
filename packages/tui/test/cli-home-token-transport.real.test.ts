@@ -40,7 +40,7 @@ describe("workspaces-8m9u F3: a TUI pointed at an older CLI refuses at start", (
       expect(requests).toEqual([]);
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
-        const exited = new Promise<void>((done) => child.once("exit", () => done()));
+        const exited: Promise<void> = new Promise((done) => child.once("exit", () => done()));
         child.kill("SIGKILL");
         await exited;
       }

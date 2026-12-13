@@ -4,7 +4,7 @@ import { checkAbi } from "../scripts/check-abi.mjs";
 
 // The installer (check-abi.mjs) and the diagnostics (doctor, preflight) must
 // state the same Node support policy. Walk every major from 20 to 26.
-const MATRIX: Array<[string, "supported" | "too_old" | "odd" | "untested"]> = [
+const MATRIX: [string, "supported" | "too_old" | "odd" | "untested"][] = [
   ["v20.20.2", "too_old"],
   ["v22.22.1", "supported"],
   ["v23.11.1", "odd"],

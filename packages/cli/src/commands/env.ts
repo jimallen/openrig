@@ -42,7 +42,7 @@ Examples:
   }
 
   async function resolveRigId(client: DaemonClient, rigRef: string, json = false): Promise<string | null> {
-    const summaries = await client.get<Array<{ id: string; name: string }> | { error?: string }>("/api/rigs/summary");
+    const summaries = await client.get<{ id: string; name: string }[] | { error?: string }>("/api/rigs/summary");
     if (handleEnvGuidedRefusal(summaries, json)) return null;
     if (isDaemonResponseError(summaries)) {
       const error = !Array.isArray(summaries.data) ? summaries.data?.error : undefined;
@@ -103,7 +103,7 @@ Examples:
       }
 
       console.log(`Env: ${res.data["kind"] as string | undefined} (${res.data["projectName"] as string | undefined})`);
-      const services = receipt["services"] as Array<{ name: string; status: string; health?: string | null }>;
+      const services = receipt["services"] as { name: string; status: string; health?: string | null }[];
       if (services) {
         for (const svc of services) {
           const health = svc.health ? ` (${svc.health})` : "";

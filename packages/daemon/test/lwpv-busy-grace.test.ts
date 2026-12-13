@@ -16,7 +16,7 @@ const adapterUrl = pathToFileURL(fileURLToPath(new URL("../src/adapters/sqlite-d
 const daemonRoot = fileURLToPath(new URL("..", import.meta.url));
 const dirs: string[] = [];
 const children: ChildProcess[] = [];
-const held: Array<Extract<DatabaseOwnership, { kind: "owned" }>> = [];
+const held: Extract<DatabaseOwnership, { kind: "owned" }>[] = [];
 
 afterEach(async () => {
   for (const ownership of held.splice(0)) ownership.release();

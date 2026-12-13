@@ -127,7 +127,7 @@ describe("RigSpec validation — workspace block (PL-007)", () => {
     const yaml = RigSpecCodec.serialize(normalized);
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
     expect((parsed["workspace"] as Record<string, unknown>)["workspace_root"]).toBe("/Users/test/project");
-    const repos = (parsed["workspace"] as Record<string, unknown>)["repos"] as Array<Record<string, unknown>>;
+    const repos = (parsed["workspace"] as Record<string, unknown>)["repos"] as Record<string, unknown>[];
     expect(repos).toHaveLength(2);
     expect(repos[0]?.["name"]).toBe("main");
     expect(repos[0]?.["kind"]).toBe("project");

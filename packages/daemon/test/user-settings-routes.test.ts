@@ -55,7 +55,7 @@ describe("config routes (User Settings v0)", () => {
   });
 
   function buildApp(): Hono<{ Variables: Record<string, unknown> }> {
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("settingsStore", store);
       await next();
@@ -319,7 +319,7 @@ describe("config routes (User Settings v0)", () => {
       body: JSON.stringify({ root }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json() as { root: string; subdirs: Array<{ name: string }>; files: Array<{ relPath: string }> };
+    const body = await res.json() as { root: string; subdirs: { name: string }[]; files: { relPath: string }[] };
     expect(body.root).toBe(root);
     expect(body.subdirs.map((s) => s.name)).toEqual(["missions", "exhaust"]);
     expect(body.files.map((file) => file.relPath)).toEqual(["SPEC.md", "project.yaml", "workspace.yaml", ".gitignore"]);

@@ -61,7 +61,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
   function app() {
-    const a = new Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService } }>();
+    const a: Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService } }> = new Hono();
     a.use("*", async (c, next) => {
       c.set("agentImageLibrary", lib);
       await next();
@@ -133,7 +133,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
     expect(existsSync(join(workspaceImage, "manifest.yaml"))).toBe(true);
     expect(existsSync(join(userImage, "manifest.yaml"))).toBe(true);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { dryRun: boolean; deleted: string[]; errors: Array<{ imageId: string; error: string; message: string; details: unknown }> };
+    const body = (await res.json()) as { dryRun: boolean; deleted: string[]; errors: { imageId: string; error: string; message: string; details: unknown }[] };
     expect(body.dryRun).toBe(false);
     expect(body.deleted).not.toContain(SHARED_ID);
     // Tried once, though list() holds both copies; the error names both roots, as every other refusal does (p646 fix re-review).

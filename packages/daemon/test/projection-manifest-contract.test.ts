@@ -6,7 +6,7 @@ import { classifyResourceProjection, hashContent } from "../src/domain/conflict-
 
 interface RecordInput { targetPath: string; lastHash: string; writtenAt: import("../src/domain/time-values.js").TimeText; sourceSpec?: string | null; category?: string | null }
 class FakeManifest {
-  rows = new Map<string, RecordInput>();
+  rows: Map<string, RecordInput> = new Map();
   readable = true;
   record(row: RecordInput): void { this.rows.set(row.targetPath, { ...row }); }
   get(path: string) { if (!this.readable) throw new Error("unreadable"); const row = this.rows.get(path); return row ? { ...row, writtenAt: storedTimeOf(row.writtenAt), sourceSpec: row.sourceSpec ?? null, category: row.category ?? null } : null; }

@@ -215,8 +215,8 @@ export class ServiceOrchestrator {
 
   private buildReceipt(
     record: RigServicesRecord,
-    services: Array<{ name: string; state: string; status: string; health: string | null }>,
-    waitResults: Array<{ target: import("./rig-services-types.js").RigServicesWaitTarget; status: string; detail: string | null }>,
+    services: { name: string; state: string; status: string; health: string | null }[],
+    waitResults: { target: import("./rig-services-types.js").RigServicesWaitTarget; status: string; detail: string | null }[],
   ): EnvReceipt {
     return {
       kind: "compose",

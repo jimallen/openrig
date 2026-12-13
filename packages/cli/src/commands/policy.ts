@@ -76,9 +76,9 @@ function collectRefSites(doc: Record<string, unknown>): SpecRefSite[] {
     site: "rig",
     ref: Object.prototype.hasOwnProperty.call(doc, "permission_policy") ? doc["permission_policy"] : undefined,
   }];
-  const pods = Array.isArray(doc["pods"]) ? (doc["pods"] as Array<Record<string, unknown>>) : [];
+  const pods = Array.isArray(doc["pods"]) ? (doc["pods"] as Record<string, unknown>[]) : [];
   pods.forEach((pod, pi) => {
-    const members = Array.isArray(pod["members"]) ? (pod["members"] as Array<Record<string, unknown>>) : [];
+    const members = Array.isArray(pod["members"]) ? (pod["members"] as Record<string, unknown>[]) : [];
     members.forEach((member, mi) => {
       if (member && typeof member === "object" && Object.prototype.hasOwnProperty.call(member, "permission_policy")) {
         const id = [pod["id"], member["id"]].filter(Boolean).join(".");

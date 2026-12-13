@@ -73,7 +73,7 @@ export function seatGuidance(
       ? (seatHomeAgentsPath ?? nodePath.join(cwd, "AGENTS.md"))
       : null;
   if (!targetPath) return null;
-  const items = new Map<string, GuidanceItem>();
+  const items: Map<string, GuidanceItem> = new Map();
   for (const saved of startupCtx.projectionEntries) {
     if (saved.category !== "guidance" || saved.mergeStrategy !== "managed_block") continue;
     const e = reanchorShippedProjectionEntry(saved, undefined, exists);
@@ -143,7 +143,7 @@ export interface GuidanceRepair {
  *  current one gives, so the added blocks strip away cleanly and take nothing else with them. A
  *  stray, truncated or misplaced marker (cleanup strips from any BEGIN to the next END that ends a
  *  line) makes the two differ. No second marker grammar to keep in step with cleanup. */
-export function appendIsCleanupSafe(content: string, blocks: Array<{ blockId: string; content: string }>): boolean {
+export function appendIsCleanupSafe(content: string, blocks: { blockId: string; content: string }[]): boolean {
   let candidate = content;
   const memory: ManagedBlockMergeFsOps = {
     exists: () => true,
@@ -174,7 +174,7 @@ export function restoreMissingGuidance(
     repair.gaps.push(`could not read ${guidance.targetPath}: ${(err as Error).message}`);
     return repair;
   }
-  const toWrite: Array<{ blockId: string; content: string }> = [];
+  const toWrite: { blockId: string; content: string }[] = [];
   for (const item of guidance.items) {
     const state = states.get(item.blockId);
     if (state === "complete") continue;

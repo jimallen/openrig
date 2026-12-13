@@ -16,7 +16,7 @@ function tempDir(): string {
   tempDirs.push(dir);
   return dir;
 }
-async function readRecords(logPath: string): Promise<Array<Record<string, unknown>>> {
+async function readRecords(logPath: string): Promise<Record<string, unknown>[]> {
   const text = await fs.promises.readFile(logPath, "utf8").catch(() => "");
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
 }

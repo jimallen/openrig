@@ -3,9 +3,9 @@ import type { SessionName } from "../../src/domain/session-name.js";
 
 /** An in-memory source with explicit canonical/legacy and unreadable controls. */
 export class FakeContextUsageSources implements ContextUsageSources {
-  private readonly canonical = new Map<string, string | null>();
-  private readonly legacy = new Map<string, string>();
-  private readonly threads = new Map<string, { rolloutPath: string; lines: string }>();
+  private readonly canonical: Map<string, string | null> = new Map();
+  private readonly legacy: Map<string, string> = new Map();
+  private readonly threads: Map<string, { rolloutPath: string; lines: string }> = new Map();
   private codexUnreadable = false;
   corruptCodex(): void { this.codexUnreadable = true; }
   putCanonical(session: string, text: string): void { this.canonical.set(session, text); }

@@ -38,7 +38,7 @@ const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b
 
 /** An in-memory far daemon: records each named operation and answers with `answer`. */
 function fakeRemote(answer: (operation: RemoteHostOperation) => RemoteHostAnswer) {
-  const calls: Array<{ hostId: string; operation: RemoteHostOperation }> = [];
+  const calls: { hostId: string; operation: RemoteHostOperation }[] = [];
   const client: RemoteDaemonClient = {
     exchange: (host, operation) => { calls.push({ hostId: host.id, operation }); return Promise.resolve(answer(operation)); },
   };

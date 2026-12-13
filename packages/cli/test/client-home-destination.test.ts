@@ -14,11 +14,11 @@ import { DaemonClient, homeDaemonAddresses } from "../src/client.js";
 
 const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
 const CREDENTIAL = "synthetic-annq-seat-credential-value";
-type HomeAddresses = { tailnetAddress: string | null; recordedHost: string | null; port: number | null };
+interface HomeAddresses { tailnetAddress: string | null; recordedHost: string | null; port: number | null }
 afterEach(() => { vi.unstubAllEnvs(); });
 
-function recording(): { seen: Array<{ method: string; credential: string | null }>; fetchImpl: typeof fetch } {
-  const seen: Array<{ method: string; credential: string | null }> = [];
+function recording(): { seen: { method: string; credential: string | null }[]; fetchImpl: typeof fetch } {
+  const seen: { method: string; credential: string | null }[] = [];
   const fetchImpl: typeof fetch = (_url, init) => {
     seen.push({ method: init?.method ?? "GET", credential: new Headers(init?.headers).get(SEAT_CREDENTIAL_HEADER) });
     return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));

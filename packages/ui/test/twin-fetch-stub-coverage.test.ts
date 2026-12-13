@@ -31,7 +31,7 @@ describe("twin fetch stub: the spec library as useSpecLibrary asks for it", () =
   });
 
   it("the rig review has a pod with members, the rows that open the sub-spec drawer", () => {
-    const review = libraryReviewById["spec_build_rig"] as { pods?: Array<{ members: unknown[] }> };
+    const review = libraryReviewById["spec_build_rig"] as { pods?: { members: unknown[] }[] };
     expect(review.pods?.[0]?.members.length).toBeGreaterThanOrEqual(2);
   });
 });
@@ -40,7 +40,7 @@ describe("twin fetch stub: the skill library and a skill's files", () => {
   it("lists the skills, and lists and reads the skill's files by relative path", async () => {
     expect(await get("/api/skills/library")).toEqual({ status: 200, body: librarySkills });
     const root = await get(`/api/skills/${enc(SKILL_ID)}/files/list?path=`);
-    expect((root.body as { entries: Array<{ name: string }> }).entries.map((e) => e.name)).toEqual(["SKILL.md", "examples"]);
+    expect((root.body as { entries: { name: string }[] }).entries.map((e) => e.name)).toEqual(["SKILL.md", "examples"]);
     const nested = await get(`/api/skills/${enc(SKILL_ID)}/files/read?path=${enc("examples/walkthrough.md")}`);
     expect((nested.body as { content: string }).content).toContain("# Walkthrough");
   });
@@ -56,7 +56,7 @@ describe("twin fetch stub: a plugin's detail, users and files", () => {
     expect(await get(`/api/plugins/${enc(PLUGIN_ID)}`)).toEqual({ status: 200, body: pluginDetailById[PLUGIN_ID] });
     expect(((await get(`/api/plugins/${enc(PLUGIN_ID)}/used-by`)).body as unknown[]).length).toBe(1);
     const list = await get(`/api/plugins/${enc(PLUGIN_ID)}/files/list?path=hooks`);
-    expect((list.body as { entries: Array<{ name: string }> }).entries.map((e) => e.name)).toEqual(["hooks.json"]);
+    expect((list.body as { entries: { name: string }[] }).entries.map((e) => e.name)).toEqual(["hooks.json"]);
     expect(((await get(`/api/plugins/${enc(PLUGIN_ID)}/files/read?path=README.md`)).body as { content: string }).content).toContain("# openrig-core");
   });
 
@@ -81,11 +81,11 @@ describe("twin fetch stub: a workflow instance and a slice with proof", () => {
   it("serves the proof slice's detail, with a screenshot in its packet", async () => {
     const detail = await get("/api/slices/EX.1.0.0.01");
     expect(detail).toEqual({ status: 200, body: proofDetailByName["EX.1.0.0.01"] });
-    expect((detail.body as { tests: { proofPackets: Array<{ screenshots: string[] }> } }).tests.proofPackets[0]!.screenshots.length).toBe(1);
+    expect((detail.body as { tests: { proofPackets: { screenshots: string[] }[] } }).tests.proofPackets[0]!.screenshots.length).toBe(1);
   });
 
   it("lists the corrective slice's proof/ folder", async () => {
     const list = await get(`/api/files/list?root=workspace&path=${enc("missions/release-2.0.0/slices/07-review-stack/proof")}`);
-    expect((list.body as { entries: Array<{ name: string }> }).entries.map((e) => e.name)).toEqual(["stack-390-delivered.png", "drawer-right.png"]);
+    expect((list.body as { entries: { name: string }[] }).entries.map((e) => e.name)).toEqual(["stack-390-delivered.png", "drawer-right.png"]);
   });
 });

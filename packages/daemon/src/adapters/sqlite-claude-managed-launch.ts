@@ -38,7 +38,7 @@ export class SqliteClaudeManagedLaunchStore implements ClaudeManagedLaunchStore 
 
   knownSeatHomes(): string[] {
     if (this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() === undefined) return [];
-    return (this.db.prepare("SELECT DISTINCT claude_config_dir AS dir FROM nodes WHERE claude_config_dir IS NOT NULL ORDER BY claude_config_dir").all() as Array<{ dir: string }>).map((r) => r.dir);
+    return (this.db.prepare("SELECT DISTINCT claude_config_dir AS dir FROM nodes WHERE claude_config_dir IS NOT NULL ORDER BY claude_config_dir").all() as { dir: string }[]).map((r) => r.dir);
   }
 }
 

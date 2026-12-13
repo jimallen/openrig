@@ -40,10 +40,10 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     return seen;
   }
   const plan = (sql: string, ...args: unknown[]): string =>
-    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((r) => r.detail).join(" | ");
-  const links = (): Array<{ tag: string; holder: string }> =>
-    db.prepare(`SELECT tag, holder_qitem_id AS holder FROM ${LINKS} ORDER BY 1, 2`).all() as Array<{ tag: string; holder: string }>;
-  const rebuild = (): Array<{ tag: string; holder: string }> => db.prepare(REBUILD).all() as Array<{ tag: string; holder: string }>;
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]).map((r) => r.detail).join(" | ");
+  const links = (): { tag: string; holder: string }[] =>
+    db.prepare(`SELECT tag, holder_qitem_id AS holder FROM ${LINKS} ORDER BY 1, 2`).all() as { tag: string; holder: string }[];
+  const rebuild = (): { tag: string; holder: string }[] => db.prepare(REBUILD).all() as { tag: string; holder: string }[];
   const sorted = <T extends { qitem_id: string }>(rows: T[]): T[] => [...rows].sort((a, b) => (a.qitem_id < b.qitem_id ? -1 : a.qitem_id > b.qitem_id ? 1 : 0));
 
   beforeEach(() => {
@@ -98,7 +98,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     for (const id of [...ids, "absent"]) {
       const tag = recoveryTag(mintQitemId(id));
       for (const [readable, reference] of [[true, READABLE_REFERENCE], [false, DAMAGED_REFERENCE]] as const) {
-        const expected = sorted(db.prepare(reference).all(tag) as Array<{ qitem_id: string; state: string; ts_updated: string }>)
+        const expected = sorted(db.prepare(reference).all(tag) as { qitem_id: string; state: string; ts_updated: string }[])
           .map((r) => ({ qitemId: r.qitem_id, state: r.state, updatedText: r.ts_updated }));
         const actual = items.recoveryCandidatesOf(tag, readable).map((c) => ({ qitemId: String(c.qitemId), state: c.state, updatedText: c.updatedAt.text }))
           .sort((a, b) => (a.qitemId < b.qitemId ? -1 : a.qitemId > b.qitemId ? 1 : 0));
@@ -144,7 +144,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
 
   it("the triggers exist after every migration has run (a later table rebuild that dropped them fails here)", () => {
     const triggers = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'queue_items' AND name LIKE 'queue_recovery_links_%' ORDER BY name")
-      .all() as Array<{ name: string }>).map((r) => r.name);
+      .all() as { name: string }[]).map((r) => r.name);
     expect(triggers).toEqual(["queue_recovery_links_ad", "queue_recovery_links_ai", "queue_recovery_links_au"]);
   });
 

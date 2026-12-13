@@ -129,7 +129,7 @@ export const OPEN = "message_state IN ('accepted', 'attempting') AND (delivery_s
 /** workspaces-o9o.7: what a fresh launch handed from the occupant it stopped to the fresh one. */
 export interface RetiringOccupantHandOver {
   /** New rows, one per message the old occupant received from the hand-over time on. */
-  readonly carried: ReadonlyArray<{ readonly id: MessageId; readonly original: MessageId; readonly gateRecordedAt: StoredTime }>;
+  readonly carried: readonly { readonly id: MessageId; readonly original: MessageId; readonly gateRecordedAt: StoredTime }[];
   /** Open rows already attempted on the old occupant: each goes again under a new nonce. */
   readonly reissued: readonly MessageId[];
 }
@@ -256,7 +256,7 @@ export interface SeatMessages {
   deliveredSinceUnpumped(seat: string, sinceIso: Instant): MessageId[];
   /** Held rows still the guard's, oldest first. A binding that is not JSON reads as null: the seat is on the row. A command is not a
    *  message, so it stays with its owner. */
-  listHeld(): Array<{ id: MessageId; seat: string; binding: HeldBinding | null }>;
+  listHeld(): { id: MessageId; seat: string; binding: HeldBinding | null }[];
   /** Decision 4: a held message rejoins its seat's queue when the guard lifts. It keeps its rowid, so it stays ahead of anything
    *  newer, and stays `retained` until received (see the class note). `previousOccupant`: the seat changed hands, so it goes labelled. */
   adoptHeld(id: MessageId, atIso: Instant, previousOccupant: string | null): boolean;
@@ -274,7 +274,7 @@ export interface SeatMessages {
   /** How many messages reached each end since `sinceIso`. SELECT only. */
   endedSince(sinceIso: Instant): { received: number; returned: number };
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
-  unreturnedSince(sinceIso: Instant): Array<{ id: string; seat: string; reason: string | null }>;
+  unreturnedSince(sinceIso: Instant): { id: string; seat: string; reason: string | null }[];
   /** Legacy unbound remote heads returned since the given instant. */
   unboundRemoteClosedSince(sinceIso: Instant): number;
 }

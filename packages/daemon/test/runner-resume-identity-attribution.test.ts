@@ -30,7 +30,7 @@ const SUCCESSOR_GEN = "22222222-2222-4222-8222-222222222222";
 const UNREGISTERED_GEN = "33333333-3333-4333-8333-333333333333";
 const RESTORED_GEN = "44444444-4444-4444-8444-444444444444";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const cleanup of cleanups.splice(0).reverse()) cleanup(); });
 
 /** Two real session files on disk (the OMP route only records a file that exists): the retiree's (a fork's parent) and the
@@ -44,7 +44,7 @@ function sessionFiles() {
   return { parent, own };
 }
 
-type Row = { id: string; status: string; resume_token: string | null; resume_provenance: string | null };
+interface Row { id: string; status: string; resume_token: string | null; resume_provenance: string | null }
 
 /** A seat handed over once: the retiree's superseded row holding `retireeFile`, the successor's running row with none yet, the
  *  successor's generation current. `forked` marks the node a fork whose own file is pending. */
@@ -128,7 +128,7 @@ for (const runtime of ["pi"] as const) {
 
     describe("refusals keep the route's code, status and words, and write nothing", () => {
       const occupant = `${label} session identity ignored: emitter is not the registered current occupant.`;
-      const cases: Array<[string, string | undefined, number, string, string]> = [
+      const cases: [string, string | undefined, number, string, string][] = [
         ["no generation", undefined, 409, "generation_unverifiable", occupant],
         ["a generation the node never registered", UNREGISTERED_GEN, 409, "generation_unresolvable", occupant],
         ["the retiree's superseded generation", RETIREE_GEN, 409, "generation_mismatch", occupant],

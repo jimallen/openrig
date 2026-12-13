@@ -21,7 +21,7 @@ const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0)) close(); vi.useRealTimers(); });
 const event = (ts: string, extra: Partial<SlackEvent> = {}): SlackEvent => ({ type: "message", user: "U1", channel: "C1", ts, text: `task ${ts}`, ...extra });
 function fixture() {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   const fsops: StateFsOps = {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: p => { if (!files.has(p)) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return files.get(p)!; },
@@ -33,7 +33,7 @@ function fixture() {
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => !queueDown });
   const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops);
   const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops);
-  const dead = new DeadLetterStore<SlackEvent>("/s/dead", fsops);
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore("/s/dead", fsops);
   const store = new ChannelCoverageStore("/s/coverage", fsops);
   const deps: InboundDeps = { queue: makeQueuePorts(repo), seen, deadLetter: dead, destination: "owner@test",
     resolveSender: user => user === "U1" ? { admitted: true, source: "human-fixture@external" } : { admitted: false, teaching: "register" } };
@@ -242,7 +242,7 @@ it.each([undefined, "thread_broadcast"])("honors %s cursor continuation and yiel
 
 it("fences a stopped worker during file I/O and never reseeds a corrupt or unreadable store", async () => {
   const f=fixture(); const r=f.recovery(); f.history.push(event("1001.1",{files:[{}]})); f.settledThrough(1_010_000);
-  let release!:()=>void; let entered!:()=>void; const started=new Promise<void>(resolve=>{entered=resolve;});
+  let release!:()=>void; let entered!:()=>void; const started: Promise<void>=new Promise(resolve=>{entered=resolve;});
   f.deps.files={transfer:()=>new Promise(resolve=>{entered();release=()=>resolve({stored:[],failed:[]});})};
   const pass=r.run(); await started; r.stop(); release(); await pass;
   expect(f.repo.list({limit:100})).toHaveLength(0); expect(r.status().coverage?.coveredThrough).toBe("1000.000000");

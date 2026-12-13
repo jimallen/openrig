@@ -89,7 +89,7 @@ describe("usage windows: switch on", () => {
     const { svc, fake, app } = setup({ enabled: true });
     const res = await app(svc).request("/api/provider/usage/refresh", { method: "POST", body: JSON.stringify({ provider: "codex" }) });
     expect(res.status).toBe(200);
-    const body = await res.json() as { refresh: unknown; usage: Array<{ windows: Array<{ level: string; durationMins: number }> }> };
+    const body = await res.json() as { refresh: unknown; usage: { windows: { level: string; durationMins: number }[] }[] };
     expect(body.refresh).toEqual({ at: ASOF, outcome: "ok", coalesced: false });
     expect(body.usage[0]!.windows.find((w) => w.durationMins === 10080)!.level).toBe("exhausted");
     expect(fake.spawns()).toBe(1);
@@ -183,7 +183,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     const { svc, app, fake } = await both();
     const res = await post(app(svc), "claude");
     expect(res.status).toBe(200);
-    const body = await res.json() as { refresh: { outcome: string }; usage: Array<{ provider: string; identity: { orgId: string }; windows: Array<{ window: string; level: string }> }> };
+    const body = await res.json() as { refresh: { outcome: string }; usage: { provider: string; identity: { orgId: string }; windows: { window: string; level: string }[] }[] };
     expect(body.refresh).toMatchObject({ outcome: "ok", coalesced: false });
     expect(body.usage.map((r) => [r.provider, r.identity.orgId, r.windows.map((w) => `${w.window}:${w.level}`)])).toEqual([
       ["claude", "org-1", ["five_hour:ok", "weekly:nearing"]],
@@ -195,7 +195,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
 
   it("a Codex refresh answers with Codex rows only, as before", async () => {
     const { svc, app, fakeClaude } = await both();
-    const body = await (await post(app(svc), "codex")).json() as { usage: Array<{ provider: string }> };
+    const body = await (await post(app(svc), "codex")).json() as { usage: { provider: string }[] };
     expect(body.usage.map((r) => r.provider)).toEqual(["codex"]);
     expect(fakeClaude.authCalls()).toBe(0);
   });

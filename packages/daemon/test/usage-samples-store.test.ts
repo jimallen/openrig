@@ -88,7 +88,7 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
     store.appendContextSample(ctx({ sampledAt: timeTextOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 9999 }), T2);
     const rows = db
       .prepare("SELECT total_input_tokens AS tin FROM usage_samples ORDER BY id")
-      .all() as Array<{ tin: number }>;
+      .all() as { tin: number }[];
     expect(rows.map((r) => r.tin)).toEqual([1000, 9999]); // history preserved, not overwritten
   });
 });
@@ -125,7 +125,7 @@ describe("062 usage_samples — provider rate-limit windows (contract item 2)", 
   });
 
   it("OPTION-A PIN (negative): the table carries NO account identity column, and no row can smuggle one", () => {
-    const cols = (db.prepare("PRAGMA table_info(usage_samples)").all() as Array<{ name: string }>).map((c) => c.name);
+    const cols = (db.prepare("PRAGMA table_info(usage_samples)").all() as { name: string }[]).map((c) => c.name);
     for (const col of cols) {
       expect(col.toLowerCase()).not.toMatch(/account/);
     }

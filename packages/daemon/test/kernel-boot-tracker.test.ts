@@ -43,7 +43,7 @@ type NodeRow = NonNullable<ReturnType<RigRepository["getRig"]>>["nodes"][number]
 type SessionRow = ReturnType<SessionRecords["sessionsOfRig"]>[number];
 
 function makeRigRepo(
-  rigs: Array<{ id: string; name: string; archived?: boolean }>,
+  rigs: { id: string; name: string; archived?: boolean }[],
   nodesByRig: Record<string, FakeNode[]> = {},
 ): RigRepository {
   const toRig = (r: { id: string; name: string; archived?: boolean }) => {
@@ -78,8 +78,8 @@ function makeSessionRecords(sessionsByRig: Record<string, FakeSession[]>): Sessi
   });
 }
 
-function makeEventBus(): { bus: EventBus; emitted: Array<{ type: string }> } {
-  const emitted: Array<{ type: string }> = [];
+function makeEventBus(): { bus: EventBus; emitted: { type: string }[] } {
+  const emitted: { type: string }[] = [];
   const bus = stubOf<EventBus>({
     emit: (event) => {
       emitted.push(event);
@@ -272,7 +272,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       degradedTimeoutMs: 10,
     });
     // Promise that never resolves keeps tracker in booting state past the timer
-    const blocked = new Promise<BootstrapResult>(() => {});
+    const blocked: Promise<BootstrapResult> = new Promise(() => {});
     tracker.startBooting("rig.yaml", blocked);
     expect(tracker.getStatus().kernelState).toBe("booting");
 
@@ -317,7 +317,7 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 10,
     });
-    const blocked = new Promise<BootstrapResult>(() => {});
+    const blocked: Promise<BootstrapResult> = new Promise(() => {});
     tracker.startBooting("rig.yaml", blocked);
     tracker.stop();
     tracker.stop(); // idempotent
@@ -438,7 +438,7 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
   describe("after a degraded boot", () => {
     async function degradedTracker(rigId: string, nodes: FakeNode[], sessions: FakeSession[]) {
       let finish!: () => void;
-      const boot = new Promise<BootstrapResult>((resolve) => { finish = () => resolve({ runId: "t", status: "completed", stages: [], errors: [], warnings: [] }); });
+      const boot: Promise<BootstrapResult> = new Promise((resolve) => { finish = () => resolve({ runId: "t", status: "completed", stages: [], errors: [], warnings: [] }); });
       const tracker = new KernelBootTracker({
         eventBus: makeEventBus().bus,
         sessionRecords: makeSessionRecords({ [rigId]: sessions }),

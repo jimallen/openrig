@@ -22,7 +22,7 @@ function harness(over: Partial<WorktreeSweepPorts> = {}) {
   const filed: SweepNotice[] = [];
   const logs: string[] = [];
   const timers: Timer[] = [];
-  const ledger = new Map<RigId, string>();
+  const ledger: Map<RigId, string> = new Map();
   let listener: ((e: SweepTriggerEvent) => void) | null = null;
   let listing: RepoListing = { trees: [dirtyTree], rigWorktreeEntries: [] };
   let recipient: SweepRecipient = { ok: true, session: "exec-cos@openrig", basis: "agent_ref" };
@@ -135,7 +135,7 @@ describe("worktree sweep service: when it sweeps", () => {
 
   it("2kk9 U1: a removed seat's cwd that arrives while the rig's sweep runs is swept by the sweep queued after it", async () => {
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
+    const gate: Promise<void> = new Promise((r) => { release = r; });
     const swept: string[][] = [];
     const h = harness({
       inventory: { repoOf: (cwd) => Promise.resolve(cwd.startsWith("/r/") ? repo : null), list: () => Promise.resolve({ trees: [], rigWorktreeEntries: [] }) },
@@ -156,7 +156,7 @@ describe("worktree sweep service: when it sweeps", () => {
 
   it("a request while the rig's sweep runs queues one more sweep after it, not a parallel one", async () => {
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
+    const gate: Promise<void> = new Promise((r) => { release = r; });
     let inFlight = 0;
     let maxInFlight = 0;
     let sweeps = 0;

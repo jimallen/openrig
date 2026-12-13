@@ -171,7 +171,7 @@ describe("S06 lifecycle HTTP surface", () => {
     const view = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
-    const instance = (view["lifecycle_instances"] as Array<{ frontier_packets: Array<Record<string, unknown>> }>)[0]!;
+    const instance = (view["lifecycle_instances"] as { frontier_packets: Record<string, unknown>[] }[])[0]!;
     const packet = instance.frontier_packets[0]!;
     if (which === "packet") expect(packet["owner"]).toBe("injected@rig");
     else expect(packet["blocker"]).toEqual({ qitem_id: "injected-blocker", destination_session: "blocker@rig", state: "pending", summary: "injected", evidence_ref: "proof" });
@@ -208,7 +208,7 @@ describe("S06 lifecycle HTTP surface", () => {
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
-    }, { mission: "release-1.0.0" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+    }, { mission: "release-1.0.0" }) as { lifecycle_instances: Record<string, unknown>[] };
     expect(execution.lifecycle_instances).toMatchObject([{
       instance_id: firstBody.instance.instanceId,
       status: "active",
@@ -224,15 +224,15 @@ describe("S06 lifecycle HTTP surface", () => {
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     };
-    const inProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "demo" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+    const inProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "demo" }) as { lifecycle_instances: Record<string, unknown>[] };
     expect(inProject.lifecycle_instances.map((i) => i["instance_id"])).toEqual([firstBody.instance.instanceId]);
-    const otherProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "not-demo" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+    const otherProject = await buildExecutionView(executionDeps, { mission: "release-1.0.0", project: "not-demo" }) as { lifecycle_instances: Record<string, unknown>[] };
     expect(otherProject.lifecycle_instances).toEqual([]);
     // U9c-1 F1 (verify-screen): a frontier that parses but is not a list of strings (or is empty text) leaves the view serving the row with no packets, as base did; unparseable text still refuses.
     const instanceId = firstBody.instance.instanceId;
     for (const text of ["{}", "{\"0\":\"q-1\"}", "\"q-1\"", "5", "true", "[\"q-1\",5]", "[[\"q-1\"]]", "[null]", ""]) {
       db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?").run(text, instanceId);
-      const view = await buildExecutionView(executionDeps, { mission: "release-1.0.0" }) as { lifecycle_instances: Array<Record<string, unknown>> };
+      const view = await buildExecutionView(executionDeps, { mission: "release-1.0.0" }) as { lifecycle_instances: Record<string, unknown>[] };
       expect(view.lifecycle_instances.map((i) => [i["instance_id"], i["frontier_packets"]]), JSON.stringify(text)).toEqual([[instanceId, []]]);
     }
     db.prepare("UPDATE workflow_instances SET current_frontier_json = '[oops' WHERE instance_id = ?").run(instanceId);
@@ -288,7 +288,7 @@ describe("S06 lifecycle HTTP surface", () => {
     expect(initialProjection.status, JSON.stringify(await initialProjection.json())).toBe(200);
     const show = await app.request(`/api/workflow/${created.instance.instanceId}`);
     expect(show.status).toBe(200);
-    const shown = await show.json() as { frontierPackets: Array<{ packetId: string; stepId: string; ownerSession: string }> };
+    const shown = await show.json() as { frontierPackets: { packetId: string; stepId: string; ownerSession: string }[] };
     expect(shown.frontierPackets).toHaveLength(2);
     const beforeAmbiguousRoute = counts();
     const ambiguousRoute = await app.request(`/api/workflow/${created.instance.instanceId}/route`, {
@@ -312,7 +312,7 @@ describe("S06 lifecycle HTTP surface", () => {
     for (const packetId of [routedBody.newPacketId, right.packetId]) {
       const current = await app.request(`/api/workflow/${created.instance.instanceId}`);
       expect(current.status).toBe(200);
-      const packet = (await current.json() as { frontierPackets: Array<{ packetId: string; ownerSession: string }> }).frontierPackets.find((item) => item.packetId === packetId)!;
+      const packet = (await current.json() as { frontierPackets: { packetId: string; ownerSession: string }[] }).frontierPackets.find((item) => item.packetId === packetId)!;
       const projected = await app.request("/api/workflow/project", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -323,7 +323,7 @@ describe("S06 lifecycle HTTP surface", () => {
     }
     const failedResponse = await app.request(`/api/workflow/${created.instance.instanceId}`);
     expect(failedResponse.status).toBe(200);
-    const failed = await failedResponse.json() as { failureOccurrences: Array<{ occurrenceId: string }> };
+    const failed = await failedResponse.json() as { failureOccurrences: { occurrenceId: string }[] };
     expect(failed.failureOccurrences).toHaveLength(2);
     const ambiguousResume = await app.request(`/api/workflow/${created.instance.instanceId}/resume`, {
       method: "POST",

@@ -15,7 +15,7 @@ import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { TerminalService } from "../src/domain/terminal/terminal-service.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
-type Call = { method: string; args: unknown[] };
+interface Call { method: string; args: unknown[] }
 
 function inertTransport(calls: Call[]): SessionTransport {
   return stubOf<SessionTransport>({
@@ -53,7 +53,7 @@ describe("browser boundary on the real route table", () => {
   function build(extra: Record<string, unknown> = {}) {
     const calls: Call[] = [];
     const previews: unknown[] = [];
-    const decisions: Array<{ outcome: string; code?: string }> = [];
+    const decisions: { outcome: string; code?: string }[] = [];
     const { app } = createTestApp(db, {
       appDeps: {
         sessionTransport: inertTransport(calls),
@@ -73,7 +73,7 @@ describe("browser boundary on the real route table", () => {
   it("POST /api/transport/send: refused origin or target reaches no handler; admitted reaches it once", async () => {
     const b = build();
     const body = { session: "dev-impl@rig", text: "fixture" };
-    const cases: Array<Record<string, string>> = [
+    const cases: Record<string, string>[] = [
       { Host: "evil.example:7433", Origin: "http://evil.example:7433" }, // rebinding shape
       { Host: "127.0.0.1:7433", Origin: "http://evil.example" }, // cross-site
       { Host: "127.0.0.1:7433", Origin: "null" },
@@ -126,7 +126,7 @@ describe("browser boundary on the real route table", () => {
   it("UI on admits the own UI origin through the real table; a bearer never waives the name or the origin check", async () => {
     const b = build({ webUiEnabled: true });
     expect((await req(b.app, "/api/ps", { Host: "localhost:7433", Origin: "http://localhost:7433" })).status).toBe(200);
-    for (const headers of [{ Host: "custom.example:7433" }, { Host: "custom.example:7433", Authorization: "Bearer tok-1" }] as Array<Record<string, string>>) {
+    for (const headers of [{ Host: "custom.example:7433" }, { Host: "custom.example:7433", Authorization: "Bearer tok-1" }] as Record<string, string>[]) {
       const r = await req(b.app, "/api/ps", headers);
       expect(r.status).toBe(403);
       expect(((await r.json()) as { code: string }).code).toBe("untrusted_host");

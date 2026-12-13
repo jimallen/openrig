@@ -23,7 +23,7 @@ interface StubResponse {
 describe("workspaces-ldf4.5 — CLI --adopt on rig queue claim / update and 409 refusal rendering", () => {
   let logs: string[];
   let errors: string[];
-  let postCalls: Array<{ path: string; body: unknown }>;
+  let postCalls: { path: string; body: unknown }[];
 
   beforeEach(() => {
     vi.unstubAllEnvs();

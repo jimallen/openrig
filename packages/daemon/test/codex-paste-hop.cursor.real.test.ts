@@ -34,7 +34,7 @@ const RELAY = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/script
 const PLACEHOLDER = "Ask Codex to do anything";
 const marker = (id: string) => `[openrig-msg ${id}:0123456789abcdef0123]`;
 /** The prompt text of a rollout record the stub wrote. */
-const promptText = (record: string) => (JSON.parse(record) as { payload: { content: Array<{ text: string }> } }).payload.content[0]!.text;
+const promptText = (record: string) => (JSON.parse(record) as { payload: { content: { text: string }[] } }).payload.content[0]!.text;
 
 describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core that reports one)", () => {
   const core = new PrivateCore();

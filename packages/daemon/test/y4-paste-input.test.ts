@@ -66,7 +66,7 @@ function terminal() {
 // a5 (y4 review F5): variant spellings of the end marker. xterm's ctlseqs and tmux's own framing define exactly ESC[201~;
 // an application's ECMA-48 parser reads the CSI parameter as a number, so these may end a paste there. Unmeasured for
 // Claude Code and Codex, so the rule is the conservative one: first parameter 201 (zeros allowed), any further parameters.
-const VARIANTS: Array<[string, string]> = [
+const VARIANTS: [string, string][] = [
   ["a leading zero", "\u001b[0201~"],
   ["several leading zeros", "\u001b[000201~"],
   ["a trailing parameter", "\u001b[201;1~"],

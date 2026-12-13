@@ -313,7 +313,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       await post(relayBody({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, at(-60_000), generation));
       await post(relayBody({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, at(-50_000), generation));
       await post(relayBody({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, at(-40_000), generation));
-      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: { kind: string; tool?: string; toolConfirmed?: boolean; otherOpenCalls?: number; line: string } }>;
+      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { canonicalSessionName?: string; seatPosture?: { kind: string; tool?: string; toolConfirmed?: boolean; otherOpenCalls?: number; line: string } }[];
       const posture = nodes.find((n) => n.canonicalSessionName === SEAT)?.seatPosture;
       expect(posture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: true, otherOpenCalls: 0 });
       expect(posture?.line).toMatch(/^busy: running Bash for 1 min \(since \d\d:\d\dZ\)$/);
@@ -350,7 +350,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       [{ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, MIN],
       [{ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 5_000],
       [{ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 10_000],
-    ] as Array<[Record<string, unknown>, number]>) {
+    ] as [Record<string, unknown>, number][]) {
       expect(activityStore.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(relayBody(provider, ms, null)!)).ok).toBe(true);
     }
     const result = await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@eztrack" });

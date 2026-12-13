@@ -25,7 +25,7 @@ export function availableTabs(state: ViewState, snap: FleetSnapshot): ViewTab[] 
 function resourceNames(resource: ResourceKind, snap: FleetSnapshot): string[] {
   if (resource === "spec") return snap.specs.map((s) => s.name);
   if (resource === "host") return snap.hosts.map((h) => h.name);
-  const entries: Array<{ name: string; qualified: string }> = [];
+  const entries: { name: string; qualified: string }[] = [];
   for (const h of snap.hosts) for (const r of h.rigs) {
     if (resource === "rig") entries.push({ name: r.name, qualified: `${h.name}/${r.name}` });
     for (const p of r.pods) {
@@ -321,10 +321,10 @@ export function evaluateAvailability(entry: CommandEntry, currentContext: string
 
 /** I4 — the socket "commands" OBSERVE projection: the data contract + LIVE availability.
  *  Serialized from the ONE registry (PM pin 2), evaluated per-session (PM pin 3). */
-export function serializeCommands(currentContext: string): Array<{
+export function serializeCommands(currentContext: string): {
   name: string; aliases: string[]; args: string; description: string; context: string;
   sample: string; available: boolean; reason?: string;
-}> {
+}[] {
   return COMMAND_REGISTRY.map((e) => ({
     name: e.name, aliases: e.aliases, args: e.args, description: e.description,
     context: e.context, sample: e.sample, ...evaluateAvailability(e, currentContext),

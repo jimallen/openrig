@@ -53,7 +53,7 @@ export interface LibraryWorkflowReview {
   sourcePath: string;
   cachedAt: string;
   topology: {
-    nodes: Array<{
+    nodes: {
       stepId: string;
       role: string;
       objective: string | null;
@@ -68,8 +68,8 @@ export interface LibraryWorkflowReview {
       harness?: "claude-code" | "codex";
       host?: string;
       gate?: { target: string; summary?: string; evidence_ref?: string };
-    }>;
-    edges: Array<{
+    }[];
+    edges: {
       fromStepId: string;
       toStepId: string;
       // OPR.0.4.6.WF4 (C1) — "branch" = a next_hop.on conditional edge (the
@@ -77,15 +77,15 @@ export interface LibraryWorkflowReview {
       // recorded exit (WorkflowExitKind); absent on direct edges.
       routingType: "direct" | "branch";
       branchOn?: "handoff" | "waiting" | "done" | "failed";
-    }>;
+    }[];
   };
-  steps: Array<{
+  steps: {
     stepId: string;
     role: string;
     objective: string | null;
     allowedExits: string[];
-    allowedNextSteps: Array<{ stepId: string; role: string }>;
-  }>;
+    allowedNextSteps: { stepId: string; role: string }[];
+  }[];
 }
 
 async function fetchLibraryEntries(kind: SpecLibraryKind | undefined, hostId: string): Promise<SpecLibraryEntry[]> {

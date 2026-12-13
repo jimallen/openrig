@@ -117,7 +117,7 @@ describe("Send CLI", () => {
   const lastSent = (): Record<string, unknown> | null => lastSendBody;
   // S3 (OPR.0.5.4.6): every /send body in order, so the no-double-delivery
   // proof can count plain-text sends vs submit-path requests.
-  let sendBodies: Array<Record<string, unknown>> = [];
+  let sendBodies: Record<string, unknown>[] = [];
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
@@ -759,7 +759,7 @@ describe("Send CLI", () => {
   describe("S4h: a send to an http host", () => {
     const FAR = "http://sparky:7433";
     const httpRegistry = { hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "sparky", transport: "http" as const, url: FAR }] } }) };
-    type Post = { base: string; path: string; body: Record<string, unknown> };
+    interface Post { base: string; path: string; body: Record<string, unknown> }
     /** The local daemon answers `local`, which may throw; the far daemon's `/api/transport/send` records and answers ok. */
     function wired(local: () => { status: number; data: Record<string, unknown> }, farData: Record<string, unknown> = { ok: true, sessionName: "dev@rig" }) {
       const posts: Post[] = [];
@@ -1036,7 +1036,7 @@ describe("Send CLI", () => {
 
   // Slice-03 Atom 6b — --context delivery flag.
   it("send --context resolves a ref to its whole content and sends it (single-seat local)", async () => {
-    const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const posts: { path: string; body: Record<string, unknown> }[] = [];
     const gets: string[] = [];
     const client = asDaemonClient({
       get: (path: string) => { gets.push(path); return Promise.resolve({ status: 200, data: { ref: "packs/brief", text: "BRIEF-CONTENT", bytes: 13, missingFiles: [] } }); },
@@ -1463,7 +1463,7 @@ describe("Send CLI", () => {
       const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
       expect(result.logs.join("\n"), `${site} fanout=${fanout} json=${json}`).toContain(hint);
       if (json) {
-        const output = JSON.parse(result.logs[0]!) as { effectCheck?: { whatToDo?: string }; effectChecks?: Array<{ effect: { whatToDo?: string } }> };
+        const output = JSON.parse(result.logs[0]!) as { effectCheck?: { whatToDo?: string }; effectChecks?: { effect: { whatToDo?: string } }[] };
         expect(fanout ? output.effectChecks?.[0]?.effect.whatToDo : output.effectCheck?.whatToDo).toBe(hint);
       }
       expect(sends).toBe(1);
@@ -1573,7 +1573,7 @@ describe("Send CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "send", "--to", "staged-session,consumed-session", "hello there", "--verify", "--json"]);
       });
       const envelope = JSON.parse(logs.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
-      const results = (envelope["results"] as Array<Record<string, unknown>>) ?? [];
+      const results = (envelope["results"] as Record<string, unknown>[]) ?? [];
       const stagedRow = results.find((r) => r["sessionName"] === "staged-session");
       expect(stagedRow).toBeDefined();
       // ONE verdict: the staged-unresolved row is not a delivery claim

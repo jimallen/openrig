@@ -71,7 +71,7 @@ export interface LiveRefresh {
 /** walk the snapshot topology and key every agent's served pane-activity
  * boolean by the SAME stable key its explorer row carries */
 function paneActivity(snap: FleetSnapshot): Map<string, boolean | null | undefined> {
-  const map = new Map<string, boolean | null | undefined>();
+  const map: Map<string, boolean | null | undefined> = new Map();
   for (const host of snap.hosts)
     for (const rig of host.rigs)
       for (const pod of rig.pods)
@@ -102,7 +102,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     return { ...snap, stream: tail.items, streamStatus: tail.status, readErrors };
   }
   // Bounded history local to this client. Returning revalidates the page's own reads.
-  const pages = new Map<string, { page: PageRead; snapshot: FleetSnapshot; load: LoadState; lastConfirmedAt: number | null }>();
+  const pages: Map<string, { page: PageRead; snapshot: FleetSnapshot; load: LoadState; lastConfirmedAt: number | null }> = new Map();
   function forgetDenied(url: string): void {
     // A denial in one view also invalidates historical views of that same URL.
     // Unrelated pages and successful sibling reads in this page remain intact.

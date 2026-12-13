@@ -77,7 +77,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
   let tmp: string;
   let specPath: string;
   let logLines: string[];
-  let sentNudges: Array<{ session: string; text: string }>;
+  let sentNudges: { session: string; text: string }[];
 
   beforeEach(() => {
     db = createDb();

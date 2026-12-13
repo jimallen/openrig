@@ -227,7 +227,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         ws,
       );
 
-      const app = new Hono<{ Variables: Record<string, unknown> }>();
+      const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("sliceIndexer", { isReady: () => true, slicesRoot: path.join(ws, "missions") });
         await next();
@@ -237,7 +237,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       // Positive control: genuine in-workspace evidence reads as accepted/ready through routes/scopes realFs.
       const beforeRes = await app.request("/api/scopes/slice?mission=m1&slice=01-thing");
       expect(beforeRes.status).toBe(200);
-      const beforeBody = (await beforeRes.json()) as { readiness: { state: string; items: Array<{ state: string }> } };
+      const beforeBody = (await beforeRes.json()) as { readiness: { state: string; items: { state: string }[] } };
       expect(beforeBody.readiness.items[0]!.state).toBe("accepted");
       expect(beforeBody.readiness.state).toBe("ready");
 
@@ -247,7 +247,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
 
       const res = await app.request("/api/scopes/slice?mission=m1&slice=01-thing");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { readiness: { state: string; items: Array<{ state: string }> } };
+      const body = (await res.json()) as { readiness: { state: string; items: { state: string }[] } };
       expect(body.readiness.items[0]!.state).toBe("unknown");
       expect(body.readiness.state).toBe("unknown");
     });
@@ -428,7 +428,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         { mission: "linked-mission" },
       );
 
-      const projectReadiness = view["project_readiness"] as { missions?: Array<{ name: string }> } | null;
+      const projectReadiness = view["project_readiness"] as { missions?: { name: string }[] } | null;
       expect(projectReadiness).not.toBeNull();
       expect(projectReadiness!.missions?.map((m) => m.name)).toContain("linked-mission");
     });
@@ -533,7 +533,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       });
       const restarterDeps = Reflect.get(restarter, "deps") as { store: { persistEvent: (e: unknown) => { seq: number; type: string } | null } };
 
-      const heard: Array<{ type: string; inTransaction: boolean }> = [];
+      const heard: { type: string; inTransaction: boolean }[] = [];
       eventBus.subscribe((ev) => { heard.push({ type: ev.type, inTransaction: db.inTransaction }); });
 
       const sampleEvent = {

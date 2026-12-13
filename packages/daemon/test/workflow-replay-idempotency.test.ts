@@ -182,7 +182,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
     expect(runtime.trailLog.countForInstance(inst.instance.instanceId)).toBe(1);
   });
 
-  const NEGATIVES: Array<{
+  const NEGATIVES: {
     label: string;
     mutate: (base: {
       resultNote: string;
@@ -195,7 +195,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
       actorSession: string;
       closureEvidence: Record<string, unknown>;
     }>;
-  }> = [
+  }[] = [
     { label: "(a) different blockedOn", mutate: () => ({ blockedOn: "gate-y" }) },
     { label: "(b) different resultNote", mutate: () => ({ resultNote: "re-parked: new reason" }) },
     { label: "(c) different actorSession", mutate: () => ({ actorSession: "worker-replacement@rig" }) },

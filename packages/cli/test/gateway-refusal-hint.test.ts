@@ -64,8 +64,8 @@ it("waits for one readiness result before requesting the next", async () => {
   }
   const calls: string[] = [];
   let signalFirst: (() => void) | undefined, releaseFirst: (() => void) | undefined;
-  const firstCalled = new Promise<void>(resolve => { signalFirst = resolve; });
-  const firstReleased = new Promise<void>(resolve => { releaseFirst = resolve; });
+  const firstCalled: Promise<void> = new Promise(resolve => { signalFirst = resolve; });
+  const firstReleased: Promise<void> = new Promise(resolve => { releaseFirst = resolve; });
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   try {
     const program = new Command();

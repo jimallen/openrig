@@ -259,7 +259,7 @@ describe("workspaces-o9o.59: only the daemon's own hold marks an ask as its reco
   it("a hook body that claims recordedBy is stored without it: the route never takes the mark from a hook", async () => {
     const s = seat();
     const TOKEN = "hook-token-" + "o9o59";
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("agentActivityStore", s.store);
       c.set("activityHookToken", TOKEN);

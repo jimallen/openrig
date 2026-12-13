@@ -4,7 +4,7 @@ import { UnreadableRowError } from "../../src/domain/unreadable-row.js";
 
 export class FakeHistory implements WatchdogHistory {
   rows: WatchdogHistoryEntry[] = [];
-  damaged = new Set<string>();
+  damaged: Set<string> = new Set();
   record(input: WatchdogHistoryRecordInput): WatchdogHistoryEntry {
     const entry: WatchdogHistoryEntry = { historyId: String(this.rows.length).padStart(6, "0"), jobId: input.jobId,
       evaluatedAt: storedTimeOf(input.evaluatedAt), outcome: input.outcome, skipReason: input.skipReason ?? null,

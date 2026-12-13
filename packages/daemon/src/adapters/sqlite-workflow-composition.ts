@@ -145,7 +145,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
     return this.db.transaction((): WorkflowProjectionCommitResult => {
       const plan = prepare();
       const persistedEvents: PersistedEvent[] = [];
-      const createdPackets: Array<{ qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }> = [];
+      const createdPackets: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }[] = [];
       let failureExceptionWake: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } | null = null;
 
       // 1. Close/update the current frontier packet.
@@ -276,7 +276,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
     return this.db.transaction((): WorkflowProjectionCommitResult => {
       const plan = prepare();
       const persistedEvents: PersistedEvent[] = [];
-      const createdPackets: Array<{ qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }> = [];
+      const createdPackets: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }[] = [];
       let failureExceptionWake: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } | null = null;
 
       // 1. Close/update the current frontier packet.

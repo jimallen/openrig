@@ -49,7 +49,7 @@ describe("archive-only bundle behaviour", () => {
     if (runtime === "pi") expect(view.state === "generated" && view.posture[0]?.selection).toContain("resource trust");
   });
 
-  const policyCases: Array<[string, string | undefined, "off" | "on" | "default" | undefined]> = [];
+  const policyCases: [string, string | undefined, "off" | "on" | "default" | undefined][] = [];
   for (const runtime of ["claude-code", "codex", "pi"]) {
     for (const policy of [undefined, "builtin:yolo", "builtin:auto", "builtin:locked", "builtin:standard", "builtin:open", "config.md", "floor.md", "bypass.md", "auto.md"]) {
       const expected = policy === "builtin:yolo" || policy === "bypass.md" ? "off"

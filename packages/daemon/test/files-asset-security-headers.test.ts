@@ -13,7 +13,7 @@ const html = '<!doctype html><p id="preview">waiting</p><script>document.getElem
 const script = 'document.getElementById("preview").textContent="ready";';
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="40" fill="red"/></svg>';
 
-type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 describe("GET /api/files/asset — previews and retained boundaries", () => {
   let root: string;

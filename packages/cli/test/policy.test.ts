@@ -43,7 +43,7 @@ describe("rig policy — the permission-policy verb", () => {
 
   it("list --json names all six choices with their ref forms and the pin", async () => {
     const { logs } = await runCapture(["policy", "list", "--json"]);
-    const out = JSON.parse(logs.join("")) as { policies: Array<{ name: string; ref: string }>; note: string };
+    const out = JSON.parse(logs.join("")) as { policies: { name: string; ref: string }[]; note: string };
     expect(out.policies.map((p) => p.name)).toEqual(["locked", "standard", "open", "yolo", "auto", "none"]);
     expect(out.policies.find((p) => p.name === "standard")?.ref).toBe("builtin:standard");
     expect(out.policies.find((p) => p.name === "auto")?.ref).toBe("builtin:auto");
@@ -75,7 +75,7 @@ describe("rig policy — the permission-policy verb", () => {
     const spec = path.join(dir, "rig.yaml");
     fs.writeFileSync(spec, "name: r\npods: []\n");
     const { logs } = await runCapture(["policy", "current", "--spec", spec, "--json"]);
-    const out = JSON.parse(logs.join("")) as { sites: Array<{ effective: unknown; applies?: string }> };
+    const out = JSON.parse(logs.join("")) as { sites: { effective: unknown; applies?: string }[] };
     expect(out.sites[0]!.effective).toBeNull();
     expect(String(out.sites[0]!.applies)).toContain("team launch default");
   });
@@ -92,7 +92,7 @@ describe("rig policy — the permission-policy verb", () => {
     expect(raw).toContain("# operator comment stays");
 
     const current = await runCapture(["policy", "current", "--spec", spec, "--json"]);
-    const out = JSON.parse(current.logs.join("")) as { sites: Array<{ effective: unknown; applies?: string }> };
+    const out = JSON.parse(current.logs.join("")) as { sites: { effective: unknown; applies?: string }[] };
     expect(out.sites[0]!.effective).toBe("builtin:standard");
     expect(String(out.sites[0]!.applies)).toContain("origin=builtin");
   });
@@ -120,7 +120,7 @@ body
     fs.writeFileSync(path.join(dir, "policies", "custom.policy.md"), VALID_FLAG_POLICY);
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: policies/custom.policy.md\npods:\n  - id: dev\n    members:\n      - id: qa\n        permission_policy: builtin:locked\n");
     const { logs, exitCode } = await runCapture(["policy", "list", "--spec", path.join(dir, "rig.yaml"), "--json"]);
-    const out = JSON.parse(logs.join("")) as { custom: Array<Record<string, unknown>> };
+    const out = JSON.parse(logs.join("")) as { custom: Record<string, unknown>[] };
     expect(exitCode).toBeUndefined();
     expect(out.custom).toHaveLength(1); // builtin member ref is not a custom policy
     expect(out.custom[0]).toMatchObject({
@@ -154,7 +154,7 @@ body
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: ../escape.policy.md\n");
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
-    const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
+    const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
     expect(String(out.sites[0]!["invalid"])).toContain("path traversal (..) is not allowed");
   });
 
@@ -164,7 +164,7 @@ body
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: policies/custom.policy.md\n");
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBeUndefined();
-    const out = JSON.parse(logs.join("")) as { sites: Array<{ attachment?: Record<string, unknown>; applies?: string }> };
+    const out = JSON.parse(logs.join("")) as { sites: { attachment?: Record<string, unknown>; applies?: string }[] };
     const rig = out.sites[0]!;
     expect(rig.attachment).toMatchObject({ origin: "custom", surface: "flag", launchPosture: "full_bypass", contentResolved: true });
     expect(String(rig.attachment!["resolvedTarget"])).toContain("custom.policy.md");
@@ -174,7 +174,7 @@ body
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: policies/ghost.policy.md\n");
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBeUndefined();
-    const out = JSON.parse(logs.join("")) as { sites: Array<{ applies?: string; attachment?: Record<string, unknown> }> };
+    const out = JSON.parse(logs.join("")) as { sites: { applies?: string; attachment?: Record<string, unknown> }[] };
     expect(out.sites[0]!.attachment).toMatchObject({ contentResolved: false, launchPosture: "floor" });
     expect(String(out.sites[0]!.applies)).toContain("advisory FLOOR");
   });
@@ -183,7 +183,7 @@ body
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: 42\n");
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
-    const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
+    const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
     expect(String(out.sites[0]!["invalid"])).toContain("must be a non-empty string ref");
   });
 
@@ -191,7 +191,7 @@ body
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: builtin:standard\npods:\n  - id: dev\n    members:\n      - id: qa\n        permission_policy: { nested: true }\n");
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
-    const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
+    const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
     expect(out.sites).toHaveLength(2);
     expect(String(out.sites[1]!["site"])).toContain("dev.qa");
     expect(String(out.sites[1]!["invalid"])).toContain("must be a non-empty string ref");
@@ -200,7 +200,7 @@ body
   it("r2 round 3: list --spec surfaces a present non-string as INVALID in the custom set", async () => {
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: 42\n");
     const { logs } = await runCapture(["policy", "list", "--spec", path.join(dir, "rig.yaml"), "--json"]);
-    const out = JSON.parse(logs.join("")) as { custom: Array<Record<string, unknown>> };
+    const out = JSON.parse(logs.join("")) as { custom: Record<string, unknown>[] };
     expect(out.custom).toHaveLength(1);
     expect(String(out.custom[0]!["invalid"])).toContain("must be a non-empty string ref");
   });
@@ -208,7 +208,7 @@ body
   it("current reports member-level overrides per site (member > rig)", async () => {
     fs.writeFileSync(path.join(dir, "rig.yaml"), "name: r\npermission_policy: builtin:standard\npods:\n  - id: dev\n    members:\n      - id: qa\n        permission_policy: builtin:yolo\n");
     const { logs } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
-    const out = JSON.parse(logs.join("")) as { sites: Array<Record<string, unknown>> };
+    const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
     expect(out.sites).toHaveLength(2);
     expect(String(out.sites[1]!["site"])).toContain("dev.qa");
     expect((out.sites[1]!["attachment"] as Record<string, unknown>)["launchPosture"]).toBe("full_bypass");
@@ -220,7 +220,7 @@ body
     await runCapture(["policy", "apply", "none", "--spec", spec, "--json"]);
     expect(fs.readFileSync(spec, "utf-8")).toContain("permission_policy: none");
     const current = await runCapture(["policy", "current", "--spec", spec, "--json"]);
-    const out = JSON.parse(current.logs.join("")) as { sites: Array<{ applies?: string }> };
+    const out = JSON.parse(current.logs.join("")) as { sites: { applies?: string }[] };
     expect(String(out.sites[0]!.applies)).toContain("origin=deliberate_none");
   });
 });

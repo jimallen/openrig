@@ -17,7 +17,7 @@ import { SlowOpWorkerSink } from "../src/adapters/slow-op-worker-sink.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
-const expectedSites = new Map<string, string[]>([
+const expectedSites: Map<string, string[]> = new Map([
   ["adapters/codex-resume.ts", ["codex.resume.profile_preflight"]],
   ["adapters/codex-runtime-adapter.ts", ["codex.runtime.profile_preflight"]],
   // The Codex process-table read moved into the shared lineage module; the site name is kept.
@@ -55,7 +55,7 @@ async function loadRecorderModule(): Promise<RecorderModule | null> {
   return import("../src/domain/slow-op-recorder.js").catch(() => null);
 }
 
-async function readRecords(logPath: string): Promise<Array<Record<string, unknown>>> {
+async function readRecords(logPath: string): Promise<Record<string, unknown>[]> {
   const text = await fs.promises.readFile(logPath, "utf8").catch(() => "");
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
 }
@@ -525,8 +525,8 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
   });
 
   it("drives SlowOpRecorder purely through an in-memory SlowOpSink without any worker thread or disk I/O", async () => {
-    const syncRecords: Array<Record<string, unknown>> = [];
-    const asyncRecords: Array<Record<string, unknown>> = [];
+    const syncRecords: Record<string, unknown>[] = [];
+    const asyncRecords: Record<string, unknown>[] = [];
     let observer: SlowOpSinkObserver | undefined;
     let nextSyncOutcome: SlowOpSyncBarrierOutcome = { kind: "ok" };
     let nextAsyncOutcome: "ok" | "failed" = "ok";
@@ -619,7 +619,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       await recorder.close();
     }
 
-    const defaultRecords: Array<Record<string, unknown>> = [];
+    const defaultRecords: Record<string, unknown>[] = [];
     const minimalSink: SlowOpSink = {
       appendSync: () => ({ kind: "ok" }),
       append: (record, onSettled) => { defaultRecords.push(record); onSettled?.("ok"); },

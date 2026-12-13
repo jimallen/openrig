@@ -625,9 +625,9 @@ profiles:
     expect(result.ok).toBe(true);
 
     // Check startup context for openrig-start.md
-    const ctxRows = db.prepare("SELECT * FROM node_startup_context").all() as Array<{ resolved_files_json: string }>;
+    const ctxRows = db.prepare("SELECT * FROM node_startup_context").all() as { resolved_files_json: string }[];
     expect(ctxRows.length).toBeGreaterThan(0);
-    const allFiles = ctxRows.flatMap((r) => JSON.parse(r.resolved_files_json) as Array<{ path: string }>);
+    const allFiles = ctxRows.flatMap((r) => JSON.parse(r.resolved_files_json) as { path: string }[]);
     const onboarding = allFiles.find((f) => f.path === "openrig-start.md");
     expect(onboarding).toBeDefined();
 
@@ -639,12 +639,12 @@ profiles:
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
     expect(result.ok).toBe(true);
 
-    const rows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as Array<{ resolved_files_json: string }>;
-    const files = rows.flatMap((row) => JSON.parse(row.resolved_files_json) as Array<{
+    const rows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as { resolved_files_json: string }[];
+    const files = rows.flatMap((row) => JSON.parse(row.resolved_files_json) as {
       path: string;
       required: boolean;
       appliesOn: string[];
-    }>);
+    }[]);
     expect(files.filter((file) => file.path.startsWith("openrig-onboarding-"))).toEqual([
       expect.objectContaining({
         path: "openrig-onboarding-01.md",
@@ -666,9 +666,9 @@ profiles:
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
     expect(result.ok).toBe(true);
 
-    const rows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as Array<{ resolved_files_json: string }>;
+    const rows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as { resolved_files_json: string }[];
     const paths = rows.flatMap((row) =>
-      (JSON.parse(row.resolved_files_json) as Array<{ path: string }>).map((file) => file.path),
+      (JSON.parse(row.resolved_files_json) as { path: string }[]).map((file) => file.path),
     );
     expect(paths).toContain("openrig-start.md");
     expect(paths.some((path) => path.startsWith("openrig-onboarding-"))).toBe(false);
@@ -718,12 +718,12 @@ profiles:
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
     expect(result.ok).toBe(true);
 
-    const ctxRows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as Array<{ resolved_files_json: string }>;
-    const allFiles = ctxRows.flatMap((row) => JSON.parse(row.resolved_files_json) as Array<{
+    const ctxRows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as { resolved_files_json: string }[];
+    const allFiles = ctxRows.flatMap((row) => JSON.parse(row.resolved_files_json) as {
       path: string;
       deliveryHint: string;
       required: boolean;
-    }>);
+    }[]);
     expect(allFiles).toContainEqual(expect.objectContaining({
       path: "CULTURE-default.md",
       deliveryHint: "guidance_merge",
@@ -739,9 +739,9 @@ profiles:
     const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
     expect(result.ok).toBe(true);
 
-    const ctxRows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as Array<{ resolved_files_json: string }>;
+    const ctxRows = db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as { resolved_files_json: string }[];
     const paths = ctxRows.flatMap((row) =>
-      (JSON.parse(row.resolved_files_json) as Array<{ path: string }>).map((file) => file.path),
+      (JSON.parse(row.resolved_files_json) as { path: string }[]).map((file) => file.path),
     );
     expect(paths).toContain("CULTURE-default.md");
     expect(paths).toContain("CULTURE.md");
@@ -757,8 +757,8 @@ profiles:
     const spec = makeRigSpec({ cultureFile: "shipped:rigs/launch/kernel/culture/CULTURE.md" });
     const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const files = (db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as Array<{ resolved_files_json: string }>)
-      .flatMap((row) => JSON.parse(row.resolved_files_json) as Array<{ path: string; absolutePath: string; ownerRoot: string }>);
+    const files = (db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as { resolved_files_json: string }[])
+      .flatMap((row) => JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; ownerRoot: string }[]);
     const shipped = nodePath.resolve(import.meta.dirname, "../specs/rigs/launch/kernel/culture/CULTURE.md");
     expect(files.map((f) => f.absolutePath)).toContain(shipped);
     // Owned by the install's specs folder, so re-anchoring follows a moved or upgraded install (builtin-startup-files.ts).
@@ -1175,7 +1175,7 @@ profiles:
     expect(result.ok).toBe(true);
     if (result.ok) {
       // Check session has checkpoint_only
-      const sessions = db.prepare("SELECT restore_policy FROM sessions").all() as Array<{ restore_policy: string }>;
+      const sessions = db.prepare("SELECT restore_policy FROM sessions").all() as { restore_policy: string }[];
       expect(sessions.length).toBeGreaterThan(0);
       expect(sessions[0]!.restore_policy).toBe("checkpoint_only");
     }
@@ -1301,13 +1301,13 @@ profiles:
   // workspaces-43k2.15: a failed rig up removes the rig it created through the rig record lifecycle (RigRecords.deleteRig), so
   // rig.deleted is stored for it and subscribers are told. Before, a raw RigRepository.deleteRig removed the row with no event.
   // The created ids come from a temp trigger on rigs: the rig-up creation paths store no rig.created event to read them from.
-  type Db = { exec(sql: string): unknown; prepare(sql: string): { all(): unknown[] } };
+  interface Db { exec(sql: string): unknown; prepare(sql: string): { all(): unknown[] } }
   const recordCreatedRigs = (db: Db): (() => string[]) => {
     db.exec("CREATE TEMP TABLE created_rigs (id TEXT); CREATE TEMP TRIGGER capture_created_rigs AFTER INSERT ON main.rigs BEGIN INSERT INTO created_rigs VALUES (NEW.id); END;");
-    return () => (db.prepare("SELECT id FROM temp.created_rigs").all() as Array<{ id: string }>).map((r) => r.id);
+    return () => (db.prepare("SELECT id FROM temp.created_rigs").all() as { id: string }[]).map((r) => r.id);
   };
   const storedDeletes = (db: Db): string[] =>
-    (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as Array<{ rigId: string }>).map((r) => r.rigId);
+    (db.prepare("SELECT rig_id AS rigId FROM events WHERE type = 'rig.deleted' ORDER BY seq").all() as { rigId: string }[]).map((r) => r.rigId);
 
   it.each(["service_boot_failed", "compose_project_conflict"])("workspaces-43k2.15 %s rollback: rig.deleted is stored and broadcast for the created rig", async (code) => {
     const { db, rigRepo, inst, eventBus } = setup();
@@ -1700,7 +1700,7 @@ state: 2-named
     // Session rows carry startup_status='attention_required' (already
     // persisted by startupOrchestrator — pin it here to anchor the
     // approve-and-resume path).
-    const sessions = db.prepare("SELECT startup_status FROM sessions").all() as Array<{ startup_status: string }>;
+    const sessions = db.prepare("SELECT startup_status FROM sessions").all() as { startup_status: string }[];
     expect(sessions.length).toBe(2);
     for (const s of sessions) {
       expect(s.startup_status).toBe("attention_required");
@@ -1753,7 +1753,7 @@ state: 2-named
       expect(result.message).not.toContain("PANE-TAIL-SENTINEL");
       expect(JSON.stringify(result.attentionNodes)).not.toContain("PANE-TAIL-SENTINEL");
       expect((result as { paneTails?: unknown }).paneTails).toEqual([{ logicalId: "dev.impl", paneTail: tail }, { logicalId: "dev.qa", paneTail: tail }]);
-      const tables = (ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
+      const tables = (ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
       expect(tables.filter((t) => (ctx.db.prepare(`SELECT * FROM "${t}"`).all()).some((row) => JSON.stringify(row).includes("PANE-TAIL-SENTINEL")))).toEqual([]);
       ctx.db.close();
     });
@@ -1782,19 +1782,19 @@ state: 2-named
     // seats' startup has been written, on the launched path and on the attention path alike.
     function importEventsOf(ctx: ReturnType<typeof setup>, rigId: string) {
       const rows = ctx.db.prepare("SELECT type, payload FROM events WHERE rig_id = ? AND type IN ('topology.roster_recorded', 'rig.imported') ORDER BY seq")
-        .all(rigId) as Array<{ type: string; payload: string }>;
+        .all(rigId) as { type: string; payload: string }[];
       return rows.map((r) => Object.fromEntries(Object.entries(JSON.parse(r.payload) as Record<string, unknown>).filter(([key]) => key !== "rigId")));
     }
     function startupStatusesAtImport(ctx: ReturnType<typeof setup>): string[][] {
       const seen: string[][] = [];
       ctx.eventBus.subscribe((ev) => {
         if (ev.type !== "rig.imported") return;
-        seen.push((ctx.db.prepare("SELECT startup_status FROM sessions ORDER BY session_name").all() as Array<{ startup_status: string }>).map((s) => s.startup_status));
+        seen.push((ctx.db.prepare("SELECT startup_status FROM sessions ORDER BY session_name").all() as { startup_status: string }[]).map((s) => s.startup_status));
       });
       return seen;
     }
     function nodeIdsOf(ctx: ReturnType<typeof setup>, rigId: string): string[] {
-      return (ctx.db.prepare("SELECT id FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rigId) as Array<{ id: string }>).map((n) => n.id);
+      return (ctx.db.prepare("SELECT id FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rigId) as { id: string }[]).map((n) => n.id);
     }
 
     it("43k2.34: launched rig records the roster then rig.imported, once each, after every seat started", async () => {

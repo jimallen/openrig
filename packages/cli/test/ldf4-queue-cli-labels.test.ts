@@ -132,7 +132,7 @@ describe("workspaces-ldf4.4 — CLI [prior-seat] / [removed-seat] labels and rig
     const out = await run(["list", "--json"], {
       "GET /api/queue/list*": { status: 200, data: [REPLACED_ROW, REMOVED_ROW, CURRENT_ROW] },
     });
-    const parsed = JSON.parse(out) as Array<{ qitemId: string; destinationNodeId: string | null; destinationNodeStatus: string }>;
+    const parsed = JSON.parse(out) as { qitemId: string; destinationNodeId: string | null; destinationNodeStatus: string }[];
     expect(parsed).toHaveLength(3);
     expect(parsed[0]).toMatchObject({ qitemId: "qitem-replaced-1", destinationNodeId: "node-old-111", destinationNodeStatus: "replaced" });
     expect(parsed[1]).toMatchObject({ qitemId: "qitem-removed-2", destinationNodeId: "node-gone-222", destinationNodeStatus: "removed" });

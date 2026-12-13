@@ -89,14 +89,14 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
 
   it("includes conversation size in compact JSON", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; conversationSize?: unknown }>;
+    const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; conversationSize?: unknown }[];
     expect(nodes.find(n => n.canonicalSessionName === "lab-asked@q-rig")?.conversationSize).toEqual({ state: "known", bytes: 42 });
     expect(nodes.find(n => n.canonicalSessionName === "lab-plain@q-rig")?.conversationSize).toEqual({ state: "unknown", reason: "not measured" });
   });
 
   it("allows explicit selection of conversation size", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,conversationSize"]); });
-    const envelope = JSON.parse(lines.join("")) as { entries: Array<{ canonicalSessionName: string; conversationSize?: unknown }> };
+    const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; conversationSize?: unknown }[] };
     expect(envelope.entries.find(n => n.canonicalSessionName === "lab-asked@q-rig")?.conversationSize).toEqual({ state: "known", bytes: 42 });
   });
 
@@ -119,7 +119,7 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
 
   it("--json (compact) carries heldMessages whole where there is a wait and leaves the key off every other row (token budget)", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; heldMessages?: unknown; personaRelease?: unknown }>;
+    const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; heldMessages?: unknown; personaRelease?: unknown }[];
     expect(nodes.find((n) => n.canonicalSessionName === "lab-asked@q-rig")!.heldMessages).toEqual(HELD);
     expect("heldMessages" in nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!).toBe(false);
     expect(nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!.personaRelease).toEqual({ state: "unknown", reason: "no launch record" });
@@ -127,7 +127,7 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
 
   it("--fields heldMessages selects it", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,heldMessages"]); });
-    const envelope = JSON.parse(lines.join("")) as { entries: Array<{ canonicalSessionName: string; heldMessages?: unknown }> };
+    const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; heldMessages?: unknown }[] };
     expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-asked@q-rig")!.heldMessages).toEqual(HELD);
   });
 });

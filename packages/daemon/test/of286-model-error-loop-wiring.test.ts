@@ -64,7 +64,7 @@ describe("OF-286 a daemon built over a database with a looping Pi seat", () => {
       // rig ps --nodes: the flag on the node
       const res = await daemon.app.request(`/api/rigs/${RIG}/nodes`);
       expect(res.status).toBe(200);
-      const nodes = await res.json() as Array<{ logicalId: string; modelErrorLoop?: { total: number; line: string }; agentActivity?: { state: string } }>;
+      const nodes = await res.json() as { logicalId: string; modelErrorLoop?: { total: number; line: string }; agentActivity?: { state: string } }[];
       expect(nodes.find((n) => n.logicalId === "verify.qa")!.modelErrorLoop).toMatchObject({ total: 7 });
       expect(nodes.find((n) => n.logicalId === "verify.qa")!.modelErrorLoop!.line).toContain("looping on model errors: 7 failed requests");
       expect(nodes.find((n) => n.logicalId === "verify.sec")!.modelErrorLoop).toBeUndefined();
@@ -74,7 +74,7 @@ describe("OF-286 a daemon built over a database with a looping Pi seat", () => {
       expect(notifier).toBeDefined();
       await notifier.tick();
       await notifier.tick();
-      const items = daemon.db.prepare("SELECT summary, source_session FROM queue_items WHERE destination_session = 'exec-cos@wired' ORDER BY summary").all() as Array<{ summary: string; source_session: string }>;
+      const items = daemon.db.prepare("SELECT summary, source_session FROM queue_items WHERE destination_session = 'exec-cos@wired' ORDER BY summary").all() as { summary: string; source_session: string }[];
       expect(items.map((i) => i.summary)).toEqual(["verify.qa@wired is looping on model errors"]);
       expect(items.every((i) => i.source_session === "daemon@kernel")).toBe(true);
     } finally {

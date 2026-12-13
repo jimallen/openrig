@@ -510,7 +510,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
     });
 
     const rows = [orphanOld, orphanExact10m, ppidZeroRow, ppidTwoRow, subreaperChild, runawayExact16];
-    const memoryHeldByPid = new Map<number, ProcessMemoryHeldSample>([
+    const memoryHeldByPid: Map<number, ProcessMemoryHeldSample> = new Map([
       [1001, { memoryHeldBytes: 208 * GiB, metric: "phys_footprint", physFootprintBytes: 208 * GiB }],
     ]);
 
@@ -688,7 +688,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     const logged: HostMemoryWatchReport[] = [];
     let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     let releaseSnapshot!: () => void;
-    const snapshotGate = new Promise<string>((resolve) => {
+    const snapshotGate: Promise<string> = new Promise((resolve) => {
       releaseSnapshot = () => resolve([
         "PID PPID UID RSS UCOMM STARTED",
         "777 1 501 2097152 swiftpm-testing Sun Dec  6 21:00:00 2026",

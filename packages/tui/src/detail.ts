@@ -13,9 +13,9 @@ import type { Token } from "./theme.js";
 export interface ContentLine {
   text: string;
   action?: Action | undefined;
-  zones?: Array<{ start: number; end: number; action: Action }> | undefined;
+  zones?: { start: number; end: number; action: Action }[] | undefined;
   /** Explicit semantic paint runs. Their plain text must equal `text`. */
-  segs?: Array<{ text: string; token?: Token | undefined; bold?: boolean; bg?: Token | undefined; inverse?: boolean }> | undefined;
+  segs?: { text: string; token?: Token | undefined; bold?: boolean; bg?: Token | undefined; inverse?: boolean }[] | undefined;
 }
 
 function escapeControlChars(text: string): string {
@@ -126,6 +126,6 @@ export function detailPage(heading: ContentLine, sections: Section[]): ContentLi
 
 /** Aligned columns for list-style pages (needs-you, hosts-down): the glance
  * win is fixed columns, not dash-run-ons. */
-export function alignedRow(cols: Array<[string, number]>, tail = ""): string {
+export function alignedRow(cols: [string, number][], tail = ""): string {
   return cols.map(([text, width]) => pad(text, width)).join(" ") + tail;
 }

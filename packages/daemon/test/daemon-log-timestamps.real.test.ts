@@ -47,7 +47,7 @@ process.on("SIGUSR2", () => { throw new Error("private-daemon-fatal-probe"); });
       const migrations = lines.filter((line) => line.includes("[startup] migration applied:"));
       expect(migrations.length).toBeGreaterThan(0);
       expect(migrations.every((line) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[startup\] migration applied: \S+$/.test(line))).toBe(true);
-      const death = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done, fail) => {
+      const death: Promise<{ code: number | null; signal: NodeJS.Signals | null }> = new Promise((done, fail) => {
         const timer = setTimeout(() => fail(new Error("private daemon did not exit after fatal probe")), 10_000);
         child.once("close", (code, signal) => { clearTimeout(timer); done({ code, signal }); });
       });

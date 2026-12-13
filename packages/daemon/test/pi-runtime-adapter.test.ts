@@ -62,7 +62,7 @@ function launchIdFrom(cmd: string): string {
 
 /** In-memory fs. `files` maps absolute path -> content. */
 function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string>; dirs: Set<string> } {
-  const dirs = new Set<string>();
+  const dirs: Set<string> = new Set();
   return {
     files,
     dirs,

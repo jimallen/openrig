@@ -64,7 +64,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("SUB-CLAUSE 3: once-per-session-per-rig logging — drift event emitted only once per (rig, field)", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
@@ -85,7 +85,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("SUB-CLAUSE 3: resetDriftLogForTest re-arms once-per-session log", async () => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
@@ -146,7 +146,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it.each(["absent", "production", "failed"])("%s observation is unknown, with no fabricated drift or degradation events", async (observation) => {
-    const events: Array<{ type: string }> = [];
+    const events: { type: string }[] = [];
     bus.subscribe((e) => events.push(e));
     const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),

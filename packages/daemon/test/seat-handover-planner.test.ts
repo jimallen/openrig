@@ -206,9 +206,9 @@ describe("SeatHandoverPlanner", () => {
     const shorterBody = await shorter.json() as { renewal: { requestedAt: string; expiresAt: string } };
     expect(Date.parse(shorterBody.renewal.expiresAt) - Date.parse(shorterBody.renewal.requestedAt)).toBe(1800000);
     const list = await setup.app.request("/api/seat/renewals/dev-impl%40seat-rig");
-    expect((await list.json() as { renewals: Array<{ id: string; state: string }> }).renewals).toContainEqual(expect.objectContaining({ id: body.renewal.id, state: "pending" }));
+    expect((await list.json() as { renewals: { id: string; state: string }[] }).renewals).toContainEqual(expect.objectContaining({ id: body.renewal.id, state: "pending" }));
     const aliasList = await setup.app.request("/api/seat/renewals/dev.impl");
-    expect((await aliasList.json() as { renewals: Array<{ id: string }> }).renewals).toContainEqual(expect.objectContaining({ id: body.renewal.id }));
+    expect((await aliasList.json() as { renewals: { id: string }[] }).renewals).toContainEqual(expect.objectContaining({ id: body.renewal.id }));
     const cancel = await setup.app.request(`/api/seat/renewals/${body.renewal.id}/cancel`, { method: "POST" });
     expect(cancel.status).toBe(200);
     expect(store.list()[0]).toMatchObject({ state: "cancelled" });

@@ -103,7 +103,7 @@ export interface AggregatedPayload<T> {
  *  the contract as tests allow): true iff every expected host id appears
  *  exactly once in the payload's hosts array. */
 export function hostsCovered(payload: AggregatedPayload<unknown>, expectedHostIds: string[]): boolean {
-  const seen = new Map<string, number>();
+  const seen: Map<string, number> = new Map();
   for (const h of payload.hosts) seen.set(h.hostId, (seen.get(h.hostId) ?? 0) + 1);
   return expectedHostIds.every((id) => seen.get(id) === 1) && payload.hosts.length === expectedHostIds.length;
 }

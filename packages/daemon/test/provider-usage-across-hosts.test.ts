@@ -196,7 +196,7 @@ async function view(hub: UsageHost, query = ""): Promise<{ status: number; body:
 
 async function refreshVia(hub: UsageHost, body: Record<string, unknown>) {
   const res = await fetch(`${hub.url}/api/provider/usage/hosts/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  return { status: res.status, body: await bodyOf<{ refresh: Array<Record<string, unknown>>; view: UsageAcrossHosts; error?: string }>(res) };
+  return { status: res.status, body: await bodyOf<{ refresh: Record<string, unknown>[]; view: UsageAcrossHosts; error?: string }>(res) };
 }
 
 async function refreshDirect(h: UsageHost, provider: "codex" | "claude" = "codex") {
@@ -365,7 +365,7 @@ describe("GET /api/provider/usage/hosts", () => {
       "  - id: c", "    transport: http", `    url: ${c.url}`, "    bearer_file: /nonexistent/xhost-bearer-file",
       "",
     ].join("\n"), { mode: 0o600 });
-    const sentAuthorization: Array<string | null> = [];
+    const sentAuthorization: (string | null)[] = [];
     const recording: typeof fetch = async (input, init) => {
       sentAuthorization.push(new Headers(init?.headers).get("authorization"));
       return fetch(input, init);
@@ -527,9 +527,9 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
   it("F3: a host serving a malformed window or identity is unavailable with the reason; the others are served", async () => {
     const good = await host("good");
     const nullWindow = await host("nullwin", { rewrite: (p, b) => p === "/api/provider/status"
-      ? { ...(b as object), usage: ((b as { usage: Array<Record<string, unknown>> }).usage).map((r) => ({ ...r, windows: [null] })) } : b });
+      ? { ...(b as object), usage: ((b as { usage: Record<string, unknown>[] }).usage).map((r) => ({ ...r, windows: [null] })) } : b });
     const emptyIdentity = await host("noid", { rewrite: (p, b) => p === "/api/provider/status"
-      ? { ...(b as object), usage: ((b as { usage: Array<Record<string, unknown>> }).usage).map((r) => ({ ...r, identity: {} })) } : b });
+      ? { ...(b as object), usage: ((b as { usage: Record<string, unknown>[] }).usage).map((r) => ({ ...r, identity: {} })) } : b });
     const hub = await host("hub", { registry: [good.entry(), nullWindow.entry(), emptyIdentity.entry()] });
     const { status, body } = await view(hub);
     expect(status).toBe(200);
@@ -624,7 +624,7 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
     expect(seats.filter((s) => !isSeat(s))).toEqual([]);
   });
 
-  const cases: Array<[string, UsageHostOptions["rewrite"], string]> = [
+  const cases: [string, UsageHostOptions["rewrite"], string][] = [
     ["seats", withCodexRow((r) => ({ ...r, seats: TRAP })), "rows"],
     ["identity label (plan)", withCodexRow((r) => ({ ...r, identity: { ...(r["identity"] as Body), planType: TRAP } })), "rows"],
     ["window reason", firstWindow((w) => ({ ...w, levelReason: TRAP })), "rows"],
@@ -691,7 +691,7 @@ describe("round 4: the identity keys the label reads, from either provider", () 
     p === "/api/provider/status"
       ? { ...(b as Body), usage: (b as { usage: Body[] }).usage.map((r) => (r["provider"] === provider && r["identity"] ? { ...r, identity: patch(r["identity"] as Body) } : r)) }
       : b;
-  const CASES: Array<[string, "codex" | "claude", (id: Body) => Body]> = [
+  const CASES: [string, "codex" | "claude", (id: Body) => Body][] = [
     ["codex-subscriptionType", "codex", (id) => ({ ...id, subscriptionType: TRAP })],
     ["codex-orgId", "codex", (id) => ({ ...id, accountId: null, workspaceId: null, orgId: TRAP })],
     ["codex-orgName", "codex", (id) => ({ ...id, accountId: null, workspaceId: null, orgId: "org-x", orgName: TRAP })],

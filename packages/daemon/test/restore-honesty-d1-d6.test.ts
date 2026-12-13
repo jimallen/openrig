@@ -179,11 +179,11 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
   function rewriteSnapshot(
     snap: Snapshot,
     nodeId: string,
-    rows: Array<{ id: string; status: string; token: string }>,
+    rows: { id: string; status: string; token: string }[],
     relation: RelationMode,
   ): Snapshot {
     const data = JSON.parse(JSON.stringify(snap.data)) as {
-      sessions: Array<Record<string, unknown> & { nodeId: string }>;
+      sessions: (Record<string, unknown> & { nodeId: string })[];
       activeOccupantsByNode?: unknown;
       activeSessionIdByNode?: Record<string, string | null>;
     };

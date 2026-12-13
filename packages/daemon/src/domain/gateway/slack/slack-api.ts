@@ -266,7 +266,7 @@ export async function fetchRecentMessageTexts(
   const messages: { text: string; ts: string }[] = [];
   const result = (ok: boolean, error?: string) => ({ ok, texts: messages.map((m) => m.text), messages, error });
   const deadline = performance.now() + timeoutMs;
-  const cursors = new Set<string>();
+  const cursors: Set<string> = new Set();
   let cursor: string | undefined;
   let usablePages = 0;
   // Partial history is evidence about the scan, never proof of absence. Preserve

@@ -178,7 +178,7 @@ export class DeadLetterStore<T = unknown> {
   /** Finish a retry snapshot without removing entries appended while it awaited I/O.
    * Match occurrences, not just event ids: a later identical append is still owed. */
   replaceBatch(processed: DeadLetterEntry<T>[], remaining: DeadLetterEntry<T>[]): void {
-    const counts = new Map<string, number>();
+    const counts: Map<string, number> = new Map();
     for (const entry of processed) {
       const key = JSON.stringify(entry);
       counts.set(key, (counts.get(key) ?? 0) + 1);

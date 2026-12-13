@@ -196,7 +196,7 @@ describe("PL-019 ps --filter agentActivity.state + --active", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "agentActivity.state=running"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> | { entries: Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> };
+    const env = JSON.parse(logs.join("")) as { canonicalSessionName: string; agentActivity?: { state: string } }[] | { entries: { canonicalSessionName: string; agentActivity?: { state: string } }[] };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]?.canonicalSessionName).toBe("demo-alpha");
@@ -222,7 +222,7 @@ describe("PL-019 ps --filter agentActivity.state + --active", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "agentActivity.state=needs_input"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> | { entries: Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> };
+    const env = JSON.parse(logs.join("")) as { canonicalSessionName: string; agentActivity?: { state: string } }[] | { entries: { canonicalSessionName: string; agentActivity?: { state: string } }[] };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]?.canonicalSessionName).toBe("demo-gamma");
@@ -264,7 +264,7 @@ describe("PL-019 ps --filter agentActivity.state + --active", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--active"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> | { entries: Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> };
+    const env = JSON.parse(logs.join("")) as { canonicalSessionName: string; agentActivity?: { state: string } }[] | { entries: { canonicalSessionName: string; agentActivity?: { state: string } }[] };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]?.canonicalSessionName).toBe("demo-alpha");

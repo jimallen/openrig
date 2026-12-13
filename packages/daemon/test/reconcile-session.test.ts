@@ -208,7 +208,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const { node, sessionName } = await seedDetachedSeat();
     await setup.sessionReconciler.reconcileSession({ sessionName });
 
-    const events = db.prepare("SELECT payload FROM events WHERE type = 'node.reconciled'").all() as Array<{ payload: string }>;
+    const events = db.prepare("SELECT payload FROM events WHERE type = 'node.reconciled'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
     const payload = JSON.parse(events[0]!.payload) as { nodeId: string; sessionName: string };
     expect(payload.nodeId).toBe(node.id);

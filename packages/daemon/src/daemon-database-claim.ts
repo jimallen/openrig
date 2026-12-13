@@ -16,7 +16,7 @@ export const claimDatabaseOwnership: ClaimDatabaseOwnership = createDatabaseOwne
 export const DATABASE_OWNERSHIP_START_WAIT_MS = 10_000;
 
 /** Hold each lock for the process lifetime; identities make aliases of a live claim idempotent. */
-const ownedDatabases: Array<Extract<DatabaseOwnership, { kind: "owned" }>> = [];
+const ownedDatabases: Extract<DatabaseOwnership, { kind: "owned" }>[] = [];
 const ownedIdentities: DatabaseIdentity[] = [];
 
 /** Claim the daemon's database before anything opens it, or refuse to start, naming why. Returns the database's identity, whose identity
@@ -60,7 +60,7 @@ export function sweepOwnershipLocks(held: readonly DatabaseIdentity[], prune: Pr
 
 /** Logs the same report regardless of which driver ran the sweep. */
 function logLockPruneReport(report: LockPruneReport, log: (line: string) => void): void {
-  const reasons = new Map<string, number>();
+  const reasons: Map<string, number> = new Map();
   for (const { reason } of report.skipped) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
   const left = [...reasons].sort(([a], [b]) => a.localeCompare(b)).map(([reason, count]) => `${count} ${reason}`).join(", ");
   log(`[db-owner] lock sweep: removed ${report.removed.length}, held by another process ${report.held.length}, left ${report.skipped.length}${left ? ` (${left})` : ""}`);

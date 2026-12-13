@@ -67,7 +67,7 @@ async function refusalExits({ surface, status, guided }: RefusalCase, startDelay
   const outputFd = openSync(outputPath, "a");
   const slowStart = startDelayMs > 0 ? ["--import", `data:text/javascript,await new Promise((resolve) => setTimeout(resolve, ${String(startDelayMs)}));`] : [];
   const child = spawn(process.execPath, [...slowStart, "--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", outputFd, outputFd] });
-  const exit = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
+  const exit: Promise<number | null> = new Promise(resolve => child.once("exit", code => resolve(code)));
   let exited: { code: number | null } | undefined;
   void exit.then((code) => { exited = { code }; });
   const tick = () => new Promise<void>(resolve => setTimeout(resolve, 25));

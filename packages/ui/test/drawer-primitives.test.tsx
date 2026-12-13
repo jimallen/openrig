@@ -220,7 +220,7 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
     // C1 five-field header — labels AND values (the founder contract is header+body,
     // not generic keys) — plus the distinctive body, still render.
     const fm = await screen.findByTestId("markdown-frontmatter");
-    const C1_FIELDS: Array<[string, string | RegExp]> = [
+    const C1_FIELDS: [string, string | RegExp][] = [
       ["slice", "fg1-09-locked-media"],
       ["candidate_sha", "44ef16c1b57fdf06f486a287bf9434b8971accf0"],
       ["artifact_type", "qa"],

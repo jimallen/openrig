@@ -687,8 +687,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   // Services are CONSTRUCTED here but started only via startServices() (post-bind, index.ts):
   // composing a daemon must never dial Slack or start pollers — the createDaemon-in-tests
   // hermeticity rule, same as every monitor in the supervision tree.
-  const stops: Array<() => void> = [];
-  const starts: Array<() => void> = [];
+  const stops: (() => void)[] = [];
+  const starts: (() => void)[] = [];
   let inboundHandle: SocketInboundHandle | undefined;
   let recovery: ChannelRecovery | undefined;
 

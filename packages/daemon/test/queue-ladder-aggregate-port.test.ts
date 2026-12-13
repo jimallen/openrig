@@ -37,7 +37,7 @@ describe("wake ladder Queue item reads", () => {
     add("z-first", '["wake-escalation"]', "pending", "one@r", "body", "2026-01-01T00:00:00Z");
     add("a-damaged", '["wake-escalation",', "blocked", "two@r", "body", "bad-time");
     add("closed", '["wake-escalation"]', "done"); add("other", '["different"]');
-    const original = db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?").all('%"wake-escalation"%') as Array<{ qitem_id: string }>;
+    const original = db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?").all('%"wake-escalation"%') as { qitem_id: string }[];
     const found = items.openWakeEscalationAggregates("wake-escalation");
     expect(found.map(row => row.qitemId)).toEqual(original.map(row => row.qitem_id));
     expect(found).toEqual(expect.arrayContaining([

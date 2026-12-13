@@ -30,7 +30,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const cleanup: Array<() => void> = [];
+const cleanup: (() => void)[] = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
 async function setup() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "health-correction-")));

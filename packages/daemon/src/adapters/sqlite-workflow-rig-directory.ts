@@ -13,7 +13,7 @@ export class SqliteWorkflowRigDirectory implements WorkflowRigDirectory {
   }
 
   registeredRigNames(): string[] {
-    return (this.db.prepare(`SELECT DISTINCT name FROM rigs ORDER BY name`).all() as Array<{ name: string }>).map(
+    return (this.db.prepare(`SELECT DISTINCT name FROM rigs ORDER BY name`).all() as { name: string }[]).map(
       (r) => r.name,
     );
   }

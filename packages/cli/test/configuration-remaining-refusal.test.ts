@@ -96,7 +96,7 @@ it.each([false, true])("keeps plugin 503 behavior with and without guidance (gui
 
 it("keeps the merged resolver repair and downstream dispositions accounted for", async () => {
   const { readFile } = await import("node:fs/promises");
-  const fixture = JSON.parse(await readFile(new URL("./fixtures/refusal-hint-occurrences.json", import.meta.url), "utf8")) as { occurrences: Array<{ file: string; line: number; resolution?: string }> };
+  const fixture = JSON.parse(await readFile(new URL("./fixtures/refusal-hint-occurrences.json", import.meta.url), "utf8")) as { occurrences: { file: string; line: number; resolution?: string }[] };
   const deferred = fixture.occurrences.filter(row => row.file === "packages/cli/src/commands/spec-source.ts" && [21, 41, 102].includes(row.line));
   expect(deferred.map(row => row.line)).toEqual([21, 41, 102]);
   expect(deferred.map(row => row.resolution)).toEqual([

@@ -8,8 +8,8 @@ import { configurationId, packageDigest } from "../src/domain/bundle/bundle-iden
 
 const vectors = JSON.parse(fs.readFileSync(nodePath.resolve(nodePath.dirname(fileURLToPath(import.meta.url)),
   "../../../docs/reference/schemas/fixtures/identity-vectors.json"), "utf-8")) as {
-  configurationId: Array<{ mapping: Record<string, string>; expected: string }>;
-  packageDigest: Array<{ integrityFiles: Record<string, string>; expected: unknown }>;
+  configurationId: { mapping: Record<string, string>; expected: string }[];
+  packageDigest: { integrityFiles: Record<string, string>; expected: unknown }[];
 };
 
 describe("bundle identity", () => {

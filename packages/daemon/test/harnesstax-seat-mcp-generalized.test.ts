@@ -74,7 +74,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
       );
 
       migrate(db, ALL_MIGRATIONS);
-      const cols = (db.prepare("PRAGMA table_info(nodes)").all() as Array<{ name: string }>).map((c) => c.name);
+      const cols = (db.prepare("PRAGMA table_info(nodes)").all() as { name: string }[]).map((c) => c.name);
       expect(cols).toContain("seat_mcp_servers");
       expect(cols).not.toContain("codex_mcp_servers");
       const row = db.prepare("SELECT seat_mcp_servers FROM nodes WHERE id = ?").get("n1") as { seat_mcp_servers: string };
@@ -176,7 +176,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
 
     // Drive the EXACT launch configuration against the real mock stdio MCP server!
     const child = spawn(process.execPath, entry.args, { stdio: ["pipe", "pipe", "pipe"] });
-    const responses: Array<Record<string, unknown>> = [];
+    const responses: Record<string, unknown>[] = [];
     const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
     const nextResponse = (): Promise<Record<string, unknown>> =>
       new Promise((resolve, reject) => {
@@ -200,7 +200,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
 
       child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }) + "\n");
       const listRes = await nextResponse();
-      const listedTools = ((listRes["result"] as { tools: Array<{ name: string }> }).tools).map((t) => t.name);
+      const listedTools = ((listRes["result"] as { tools: { name: string }[] }).tools).map((t) => t.name);
       // Unlisted tool `delete_all` is NEVER offered to the model!
       expect(listedTools).toEqual(["hover", "definition"]);
 

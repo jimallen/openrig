@@ -37,12 +37,12 @@ export function runtimeSetsIn(file: string, source: string): Hit[] {
 }
 
 /** The sets the CLI may keep, each with its reason. Nothing else. */
-const ALLOWED: ReadonlyArray<{ file: string; text: string; why: string }> = [
+const ALLOWED: readonly { file: string; text: string; why: string }[] = [
   { file: "packages/cli/src/commands/context.ts", text: '["claude-code", "claude", "codex"]', why: "the --runtime flag's accepted spellings: BOTH spellings of Claude are the flag's own contract" },
   { file: "packages/cli/src/commands/provider.ts", text: '["codex", "claude"]', why: "the order the usage refresh asks the providers in (codex first), the request's own contract; two sites" },
 ];
 
-function population(): Array<{ file: string; source: string }> {
+function population(): { file: string; source: string }[] {
   const files = spawnSync("git", ["-C", REPO, "ls-files", "packages/cli/src"], { encoding: "utf8" }).stdout.split("\n").filter((f) => /\.(ts|tsx|mts|cts)$/.test(f));
   return files.map((file) => ({ file, source: readFileSync(join(REPO, file), "utf8") }));
 }

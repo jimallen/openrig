@@ -76,7 +76,7 @@ function freshNode(rawName: string): CmdNode {
 function extractFile(fileName: string, text: string): CmdNode[] {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.ES2022, true);
 
-  const fnDecls = new Map<string, ts.FunctionDeclaration>();
+  const fnDecls: Map<string, ts.FunctionDeclaration> = new Map();
   const exportedFnNames: string[] = [];
   sf.forEachChild((node) => {
     if (ts.isFunctionDeclaration(node) && node.name) {
@@ -86,8 +86,8 @@ function extractFile(fileName: string, text: string): CmdNode[] {
     }
   });
 
-  const fnRoots = new Map<string, CmdNode | null>();
-  const inProgress = new Set<string>();
+  const fnRoots: Map<string, CmdNode | null> = new Map();
+  const inProgress: Set<string> = new Set();
 
   function rootOfFunction(name: string): CmdNode | null {
     if (fnRoots.has(name)) return fnRoots.get(name)!;
@@ -105,7 +105,7 @@ function extractFile(fileName: string, text: string): CmdNode[] {
   }
 
   function processBody(body: ts.Block): CmdNode | null {
-    const vars = new Map<string, CmdNode>();
+    const vars: Map<string, CmdNode> = new Map();
     let root: CmdNode | null = null;
     for (const stmt of body.statements) {
       if (ts.isVariableStatement(stmt)) {
@@ -181,7 +181,7 @@ function extractFile(fileName: string, text: string): CmdNode[] {
   }
 
   const roots: CmdNode[] = [];
-  const seen = new Set<CmdNode>();
+  const seen: Set<CmdNode> = new Set();
   for (const name of exportedFnNames) {
     const r = rootOfFunction(name);
     if (r && !seen.has(r)) {

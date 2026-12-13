@@ -97,7 +97,7 @@ function buildHarness(db: Database.Database, opts: HarnessOptions) {
   });
 
   const { runnerStatePath } = piSeatPaths(nodePath.join(OPENRIG_HOME, "state", "pi"), mintSessionName(opts.sessionName));
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   if (opts.sidecar !== undefined && opts.sidecar !== null) {
     files.set(runnerStatePath, JSON.stringify(opts.sidecar));
   }
@@ -287,7 +287,7 @@ describe("workspaces-eb33: Pi runner self-report activity in attachAgentActivity
     const staleAliveAt = new Date(nowMs - PI_SIDECAR_ALIVE_WINDOW_MS - 1_000).toISOString();
     const freshAt = new Date(nowMs - 10_000).toISOString();
 
-    const cases: Array<{ label: string; sidecar: PiRunnerState | null }> = [
+    const cases: { label: string; sidecar: PiRunnerState | null }[] = [
       { label: "stale aliveAt", sidecar: { ready: true, busy: false, aliveAt: staleAliveAt, updatedAt: staleAliveAt } },
       { label: "exited", sidecar: { ready: false, busy: false, aliveAt: freshAt, updatedAt: freshAt, exited: { code: 0, at: freshAt } } },
       { label: "pending", sidecar: { ready: false, updatedAt: freshAt } },

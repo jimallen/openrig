@@ -24,7 +24,7 @@ describe("P4-T00: Package storage schema", () => {
 
   // Test 1: packages table has all specified columns
   it("packages table has all specified columns", () => {
-    const cols = db.pragma("table_info(packages)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(packages)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("id");
     expect(names).toContain("name");
@@ -38,7 +38,7 @@ describe("P4-T00: Package storage schema", () => {
 
   // Test 2: package_installs table has all columns
   it("package_installs table has all columns including lifecycle timestamps", () => {
-    const cols = db.pragma("table_info(package_installs)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(package_installs)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("id");
     expect(names).toContain("package_id");
@@ -53,7 +53,7 @@ describe("P4-T00: Package storage schema", () => {
 
   // Test 3: install_journal table has all columns
   it("install_journal table has all columns including hashes", () => {
-    const cols = db.pragma("table_info(install_journal)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(install_journal)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("id");
     expect(names).toContain("install_id");
@@ -93,7 +93,7 @@ describe("P4-T00: Package storage schema", () => {
     ).run("inst-1", "pkg-1", "/tmp/repo", "project_shared");
 
     const rows = db.prepare("SELECT * FROM package_installs WHERE package_id = ?")
-      .all("pkg-1") as Array<{ id: string; status: string }>;
+      .all("pkg-1") as { id: string; status: string }[];
 
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).toBe("inst-1");
@@ -114,7 +114,7 @@ describe("P4-T00: Package storage schema", () => {
     ).run("j-1", "inst-1", 1, "copy", "skill", "safe_projection", ".claude/skills/foo/SKILL.md", null, "def456");
 
     const rows = db.prepare("SELECT * FROM install_journal WHERE install_id = ?")
-      .all("inst-1") as Array<{ id: string; action: string; after_hash: string }>;
+      .all("inst-1") as { id: string; action: string; after_hash: string }[];
 
     expect(rows).toHaveLength(1);
     expect(rows[0]!.action).toBe("copy");
@@ -154,14 +154,14 @@ describe("P4-T00: Package storage schema", () => {
 
   // Test 9: idx_installs_package index exists
   it("idx_installs_package index exists on package_installs", () => {
-    const indexes = db.pragma("index_list(package_installs)") as Array<{ name: string }>;
+    const indexes = db.pragma("index_list(package_installs)") as { name: string }[];
     const names = indexes.map((i) => i.name);
     expect(names).toContain("idx_installs_package");
   });
 
   // Test 10: idx_journal_install index exists
   it("idx_journal_install index exists on install_journal", () => {
-    const indexes = db.pragma("index_list(install_journal)") as Array<{ name: string }>;
+    const indexes = db.pragma("index_list(install_journal)") as { name: string }[];
     const names = indexes.map((i) => i.name);
     expect(names).toContain("idx_journal_install");
   });
@@ -195,7 +195,7 @@ describe("P4-T00: Package storage schema", () => {
     try {
       const tables = daemonDb.prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-      ).all() as Array<{ name: string }>;
+      ).all() as { name: string }[];
 
       const tableNames = tables.map((t) => t.name);
       expect(tableNames).toContain("packages");
@@ -208,7 +208,7 @@ describe("P4-T00: Package storage schema", () => {
 
   // Test 14: install_journal has seq column after 010
   it("install_journal has seq column", () => {
-    const cols = db.pragma("table_info(install_journal)") as Array<{ name: string }>;
+    const cols = db.pragma("table_info(install_journal)") as { name: string }[];
     const names = cols.map((c) => c.name);
     expect(names).toContain("seq");
   });
@@ -231,7 +231,7 @@ describe("P4-T00: Package storage schema", () => {
     const { db: daemonDb } = await createDaemon({ dbPath: ":memory:" });
 
     try {
-      const cols = daemonDb.pragma("table_info(install_journal)") as Array<{ name: string }>;
+      const cols = daemonDb.pragma("table_info(install_journal)") as { name: string }[];
       expect(cols.map((c) => c.name)).toContain("seq");
     } finally {
       daemonDb.close();

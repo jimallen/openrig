@@ -21,13 +21,13 @@ import {
 } from "../src/domain/context-packs/profile-source-resolver.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 
-type RoutesEnv = {
+interface RoutesEnv {
   Variables: {
     contextPackLibrary: ContextPackLibraryService;
     profileSourceShelf: ProfileSourceShelf;
     libraryProfileSource: ProfileSourceShelf;
   };
-};
+}
 
 function spyShelf(inner: ContextPackShelf): { shelf: ContextPackShelf; readFileCalls: string[]; readManifestCalls: string[] } {
   const readFileCalls: string[] = [];
@@ -72,10 +72,10 @@ function writeManifest(packDir: string, yaml: string): void {
   writeFileSync(join(packDir, "manifest.yaml"), yaml, "utf-8");
 }
 
-function makeApp(roots: Array<{ path: string; sourceType: "builtin" | "user_file" | "workspace" }>, shelf: ContextPackShelf): Hono<RoutesEnv> {
+function makeApp(roots: { path: string; sourceType: "builtin" | "user_file" | "workspace" }[], shelf: ContextPackShelf): Hono<RoutesEnv> {
   const library = new ContextPackLibraryService({ roots, shelf });
   library.scan();
-  const app = new Hono<RoutesEnv>();
+  const app: Hono<RoutesEnv> = new Hono();
   app.use("*", async (c, next) => {
     c.set("contextPackLibrary", library);
     c.set("libraryProfileSource", createLibraryProfileSource(shelf));
@@ -422,9 +422,9 @@ describe("workspaces-h07j: shelf refuses escaping library atoms before reading b
       escapingAtomCount: number;
       escapingFileCount: number;
       escapingCount: number;
-      escapingAtoms: Array<{ packRef: string; atomId: string; address: string; resolvedTarget: string }>;
-      escapingFiles: Array<{ packRef: string; relativePath: string; resolvedTarget: string }>;
-      errors: Array<{ source: string; error: string }>;
+      escapingAtoms: { packRef: string; atomId: string; address: string; resolvedTarget: string }[];
+      escapingFiles: { packRef: string; relativePath: string; resolvedTarget: string }[];
+      errors: { source: string; error: string }[];
     };
 
     const realOutside = realpathSync(outsideSecret);

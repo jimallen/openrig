@@ -153,7 +153,7 @@ describe("rig provider status — usage windows", () => {
     expect(out.split("\n").filter((l) => l.includes("saved rig auth profiles"))).toEqual([
       "  saved rig auth profiles: not read (usage unknown); this reading is only the login active in the daemon's CODEX_HOME: personal, work",
     ]);
-    expect((JSON.parse((await run(["status", "--json"], port)).out) as { usage: Array<{ savedProfiles: unknown }> }).usage[0]!.savedProfiles).toEqual(savedProfiles);
+    expect((JSON.parse((await run(["status", "--json"], port)).out) as { usage: { savedProfiles: unknown }[] }).usage[0]!.savedProfiles).toEqual(savedProfiles);
     model = { ...MODEL, usage: [READING] };
     expect((await run(["status"], port)).out).not.toContain("saved rig auth profiles");
   });

@@ -676,7 +676,7 @@ function remoteRefusalPartial(hostId: string, status: number): Record<string, un
   return failedStep !== "none" ? { cross_host: { host: hostId }, failedStep } : { cross_host: { host: hostId } };
 }
 
-function selectFields<T extends object>(entries: readonly T[], fields: string[]): Array<Record<string, unknown>> {
+function selectFields<T extends object>(entries: readonly T[], fields: string[]): Record<string, unknown>[] {
   return entries.map((e) => {
     const record: Record<string, unknown> = Object.fromEntries(Object.entries(e));
     const out: Record<string, unknown> = {};
@@ -685,7 +685,7 @@ function selectFields<T extends object>(entries: readonly T[], fields: string[])
   });
 }
 
-function selectFanOutFields<T extends { hostId: string }>(entries: readonly T[], fields: string[]): Array<Record<string, unknown>> {
+function selectFanOutFields<T extends { hostId: string }>(entries: readonly T[], fields: string[]): Record<string, unknown>[] {
   return entries.map((e) => {
     const [selected] = selectFields([e], fields);
     return { ...selected, hostId: e.hostId };
@@ -739,7 +739,7 @@ export function formatDeclaredModel(model: string | null | undefined): string {
   return m.length > 0 ? m : "not-declared";
 }
 
-export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, unknown>> {
+export function compactNodeProjection(nodes: NodeEntry[]): Record<string, unknown>[] {
   return nodes.map((n) => {
     const attention = needsAttention(n);
     const compact: Record<string, unknown> = {
@@ -1850,7 +1850,7 @@ async function runFanOutPs(
     // structured status array. EVERY targeted host appears in hosts[] —
     // ok or not (no silent thinning).
     const hostStatuses = results.map(toPerHostStatus);
-    let items: Array<Record<string, unknown> | PsEntry | NodeEntry>;
+    let items: (Record<string, unknown> | PsEntry | NodeEntry)[];
     if (opts.nodes) {
       let narrowed = results.flatMap((r) =>
         r.ok && r.nodes ? r.nodes.map((row) => ({ ...row, hostId: r.host })) : [],
@@ -1893,7 +1893,7 @@ async function runFanOutPs(
     };
     const firstRefusal = results.find((r) => r.refusal !== undefined)?.refusal;
     if (firstRefusal !== undefined && printJsonRefusal(firstRefusal, { ...payload })) {
-      const seenHints = new Set<string>([refusalHintLines(firstRefusal).join("\n")]);
+      const seenHints: Set<string> = new Set([refusalHintLines(firstRefusal).join("\n")]);
       for (const r of results) {
         if (r.refusal === undefined) continue;
         const key = refusalHintLines(r.refusal).join("\n");
@@ -1914,7 +1914,7 @@ async function runFanOutPs(
         console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
       }
     }
-    const seenHints = new Set<string>();
+    const seenHints: Set<string> = new Set();
     for (const r of results) {
       if (r.refusal === undefined) continue;
       const key = refusalHintLines(r.refusal).join("\n");

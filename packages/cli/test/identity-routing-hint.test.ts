@@ -145,7 +145,7 @@ it("omits URL credentials, query and fragment from the additive hint", async () 
 it("bounds a hanging identity response with the actual DaemonClient timeout", async () => {
   vi.useFakeTimers();
   let started!: () => void;
-  const healthStarted = new Promise<void>((resolve) => { started = resolve; });
+  const healthStarted: Promise<void> = new Promise((resolve) => { started = resolve; });
   const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const reqUrl = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
     if (!reqUrl.endsWith("/healthz")) return new Response(JSON.stringify(original), { status: 404 });

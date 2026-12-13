@@ -41,7 +41,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 
-const cleanup: Array<() => void> = [];
+const cleanup: (() => void)[] = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
 const selections = ["unset", "default-looking", "alternate", "relative", "empty"] as const;
 type Selection = typeof selections[number];
@@ -68,7 +68,7 @@ function fixture(selection: Selection, separateHomes: boolean, populated: boolea
     : selection === "alternate" ? path.join(root, "selected-config") : selection === "empty" ? "" : "./relative-config";
   const configDir = path.resolve(cwd, env["CLAUDE_CONFIG_DIR"] ?? path.join(home, ".claude"));
   const statePath = env["CLAUDE_CONFIG_DIR"] === undefined ? path.join(home, ".claude.json") : path.join(configDir, ".claude.json");
-  const untouched = new Map<string, string>();
+  const untouched: Map<string, string> = new Map();
   for (const file of new Set([path.join(daemonHome, ".claude.json"), path.join(home, ".claude.json"), path.join(home, ".claude", ".claude.json")])) {
     if (file === statePath) continue;
     fs.mkdirSync(path.dirname(file), { recursive: true });

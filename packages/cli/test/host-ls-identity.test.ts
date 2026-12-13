@@ -67,7 +67,7 @@ describe("rig host ls — the hostId join key is visible, bound or not", () => {
     expect(addHostEntry({ id: "legacy-host", transport: "http", url: "http://b:7433" }).ok).toBe(true);
 
     const out = await capture(() => run(["ls", "--json"]));
-    const rows = JSON.parse(out.find((l) => l.trim().startsWith("["))!) as Array<Record<string, unknown>>;
+    const rows = JSON.parse(out.find((l) => l.trim().startsWith("["))!) as Record<string, unknown>[];
     const bound = rows.find((r) => r["id"] === "bound-host")!;
     const legacy = rows.find((r) => r["id"] === "legacy-host")!;
 

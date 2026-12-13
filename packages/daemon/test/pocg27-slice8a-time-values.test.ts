@@ -81,7 +81,7 @@ function readAstMemberType(relPath: string, ownerName: string, memberName: strin
   return found;
 }
 
-function makeFakeSliceFiles(proofEntries: Array<{ name: string; mtimeMs: number | null }>): SliceIndexerFiles {
+function makeFakeSliceFiles(proofEntries: { name: string; mtimeMs: number | null }[]): SliceIndexerFiles {
   const root = "/fake/workspace/slices";
   const sliceDir = `${root}/alpha`;
   const evidenceRoot = "/fake/workspace/dogfood-evidence";
@@ -114,7 +114,7 @@ function makeFakeSliceFiles(proofEntries: Array<{ name: string; mtimeMs: number 
   };
 }
 
-function makeIndexer(proofEntries: Array<{ name: string; mtimeMs: number | null }>): SliceIndexer {
+function makeIndexer(proofEntries: { name: string; mtimeMs: number | null }[]): SliceIndexer {
   const opts: SliceIndexerOpts = {
     slicesRoot: "/fake/workspace/slices",
     dogfoodEvidenceRoot: "/fake/workspace/dogfood-evidence",

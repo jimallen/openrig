@@ -97,7 +97,7 @@ function registryWith(prefs: Partial<HumanPrefs>) {
 
 function ensureFinalColumns(db: Database.Database): void {
   for (const table of ["queue_transitions", "queue_transitions_archive"]) {
-    const names = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((r) => r.name));
+    const names = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((r) => r.name));
     if (!names.has("owner_notification_kind")) db.exec(`ALTER TABLE ${table} ADD COLUMN owner_notification_kind TEXT`);
     if (!names.has("owner_notification_level")) db.exec(`ALTER TABLE ${table} ADD COLUMN owner_notification_level TEXT`);
   }
@@ -111,7 +111,7 @@ function ensureFinalColumns(db: Database.Database): void {
 // Quiet cells never mention (mention === (outcome === "interrupt") only).
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Cell = {
+interface Cell {
   pref: "A" | "B" | "C" | "D";
   availability: "available" | "focus" | "away" | "off";
   mode: "normal" | "escalation";
@@ -120,7 +120,7 @@ type Cell = {
   deferMinutes?: number;
   termination?: boolean;
   cite: string;
-};
+}
 
 const A = "available", F = "focus", W = "away", O = "off";
 const MATRIX: Cell[] = [
@@ -320,7 +320,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     return row;
   }
 
-  function wireWith(prefs: Partial<HumanPrefs>, posts: Array<Record<string, unknown>>) {
+  function wireWith(prefs: Partial<HumanPrefs>, posts: Record<string, unknown>[]) {
     const registry = registryWith(prefs);
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -351,7 +351,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
 
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = wireWith({ deliveryClass: "B", availability: "off" }, posts);
     try {
       wire.startServices?.();
@@ -375,7 +375,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = wireWith({ deliveryClass: "B", availability: "focus" }, posts);
     try {
       wire.startServices?.();
@@ -395,7 +395,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = wireWith({ deliveryClass: "C", availability: "available" }, posts);
     try {
       wire.startServices?.();
@@ -463,7 +463,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     });
   }
 
-  function digestWire(posts: Array<Record<string, unknown>>, opts?: { failFetch?: boolean }) {
+  function digestWire(posts: Record<string, unknown>[], opts?: { failFetch?: boolean }) {
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -592,13 +592,13 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const rows = await nParks(3);
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
-    const keys: Array<{ qid: string; key: string }> = [];
+    const keys: { qid: string; key: string }[] = [];
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       const key = alert.notificationKey ?? alert.qitemId;
       keys.push({ qid: alert.qitemId, key });
       recordDigestDecision(alert.qitemId, key, "4h");
     }
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = digestWire(posts);
     try {
       wire.startServices?.();
@@ -635,7 +635,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
     }
     // the human flips to A AFTER containment recorded the digest decisions
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = digestWire(posts);
     try {
       wire.startServices?.();
@@ -664,13 +664,13 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     await nParks(2);
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
-    const keys: Array<{ qid: string; key: string }> = [];
+    const keys: { qid: string; key: string }[] = [];
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       const key = alert.notificationKey ?? alert.qitemId;
       keys.push({ qid: alert.qitemId, key });
       recordDigestDecision(alert.qitemId, key, "4h");
     }
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const failing = digestWire(posts, { failFetch: true });
     try {
       failing.startServices?.();
@@ -717,7 +717,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
     }
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     let trackedC!: QueueItem;
     const failing = digestWire(posts, { failFetch: true });
     try {
@@ -737,11 +737,11 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       await new Promise((resolve) => setTimeout(resolve, 40));
       // pending decisions must be member-exclusive: no key in more than one
       const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending().filter((d) => d.decisionId.startsWith("digest:"));
-      const seen = new Map<string, number>();
+      const seen: Map<string, number> = new Map();
       for (const d of pending) {
         const key = (d.payload as { notificationKey?: string }).notificationKey;
         if (key) seen.set(key, (seen.get(key) ?? 0) + 1);
-        for (const m of ((d.payload as { memberReceipts?: Array<{ notificationKey: string }> }).memberReceipts ?? [])) {
+        for (const m of ((d.payload as { memberReceipts?: { notificationKey: string }[] }).memberReceipts ?? [])) {
           seen.set(m.notificationKey, (seen.get(m.notificationKey) ?? 0) + 1);
         }
       }
@@ -764,7 +764,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       // (The prior firstRows-only count with a <=1 receipt bound could not
       // refuse a zero-C outcome — the exact proof gap the HOLD named.)
       const tracked = [...firstRows, trackedC];
-      const memberAppearances = new Map<string, number>();
+      const memberAppearances: Map<string, number> = new Map();
       for (const post of posts) {
         const text = JSON.stringify(post);
         for (const row of tracked) {
@@ -881,12 +881,12 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
   }
 
   function markersOf(qitemId: string, prefix: string): string[] {
-    return (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid").all(qitemId) as Array<{ transition_note: string | null }>)
+    return (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid").all(qitemId) as { transition_note: string | null }[])
       .map((r) => r.transition_note ?? "")
       .filter((n) => n.startsWith(prefix));
   }
 
-  async function tickWithEngine(engineOutcome: { decision: string; resolved: boolean }, calls: Array<{ qitemId: string }>) {
+  async function tickWithEngine(engineOutcome: { decision: string; resolved: boolean }, calls: { qitemId: string }[]) {
     return runWakeLadderTick({
       db,
       queueRepo: repo,
@@ -906,7 +906,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
 
   it("DISPATCHED-TO-ENGINE: the rung records the engine decision and, on a resolved outcome, exhausts (RED at base: WakeLadderDeps has no deliveryEngine and the marker says cited-not-built)", async () => {
     const baton = await batonAtOperatorRung();
-    const calls: Array<{ qitemId: string }> = [];
+    const calls: { qitemId: string }[] = [];
     await tickWithEngine({ decision: "interrupt", resolved: true }, calls);
     expect(calls.length, "the operator rung must dispatch through the engine").toBe(1);
     const rungMarkers = markersOf(baton.qitemId, "escalation-rung:").filter((n) => n.includes('operator'));
@@ -919,7 +919,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
 
   it("NO SILENT ADVANCE (AM-F3): a DEFERRED outcome leaves the ladder unexhausted through the deferral; resolution exhausts it; the engine is dispatched exactly once across the episode", async () => {
     const baton = await batonAtOperatorRung();
-    const calls: Array<{ qitemId: string }> = [];
+    const calls: { qitemId: string }[] = [];
     await tickWithEngine({ decision: "interrupt", resolved: false }, calls);
     expect(calls.length).toBe(1);
     expect(markersOf(baton.qitemId, "ladder-exhausted:").length, "no advance past the operator rung while the engine's outcome is pending").toBe(0);
@@ -1019,7 +1019,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     rmSync(home, { recursive: true, force: true });
   });
 
-  function realWire(prefs: Partial<HumanPrefs>, posts: Array<Record<string, unknown>>) {
+  function realWire(prefs: Partial<HumanPrefs>, posts: Record<string, unknown>[]) {
     const registry = registryWith(prefs);
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -1044,7 +1044,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
   it("B-1: the deferred-fire payload dispatches the ADVERTISED op through the REAL dispatcher and reaches the delivery seam (RED at candidate: startup hardcodes outbound_post, which the capability refuses)", async () => {
     const mod = await operatorEngineModule();
     expect(mod, "operator-delivery-engine module must exist").not.toBeNull();
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = realWire({ deliveryClass: "A", availability: "available" }, posts);
     try {
       wire.startServices?.();
@@ -1091,14 +1091,14 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     repo.update({ qitemId: created.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${created.qitemId}:older-episode level=ALERT kind=human-required message_ts=1 thread_ts=1` });
     await runWakeLadderTick(tickDeps);
-    const exhaustedEarly = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
+    const exhaustedEarly = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as { transition_note: string | null }[])
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(exhaustedEarly.length, "a stale-episode receipt never closes the rung").toBe(0);
     // the DISPATCHED episode's receipt resolves
     repo.update({ qitemId: created.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${KEY} level=ALERT kind=human-required message_ts=2 thread_ts=2` });
     await runWakeLadderTick(tickDeps);
-    const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
+    const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as { transition_note: string | null }[])
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(exhausted.length).toBe(1);
   });
@@ -1122,13 +1122,13 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     };
     await runWakeLadderTick(tickDeps); // dispatches, marker keyed
     await runWakeLadderTick(tickDeps); // must NOT exhaust on the pre-marker receipt
-    const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
+    const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as { transition_note: string | null }[])
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(exhausted.length, "the pre-existing old-episode receipt must not close the NEW keyed rung").toBe(0);
     repo.update({ qitemId: created.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${KEY} level=ALERT kind=human-required message_ts=2 thread_ts=2` });
     await runWakeLadderTick(tickDeps);
-    const after = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
+    const after = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as { transition_note: string | null }[])
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(after.length).toBe(1);
   });
@@ -1147,7 +1147,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
   it("B-2 behavioral: the REAL tick with the PRODUCTION port drives an operator-rung escalation to dispatched-to-engine, the post lands, and the receipt resolves the ladder (RED at candidate: no production port exists)", async () => {
     const mod = await operatorEngineModule();
     expect(mod).not.toBeNull();
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = realWire({ deliveryClass: "B", availability: "available" }, posts);
     try {
       wire.startServices?.();
@@ -1168,13 +1168,13 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
         deliveryEngine: port,
       };
       await runWakeLadderTick(tickDeps);
-      const notes = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>).map((r) => r.transition_note ?? "");
+      const notes = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as { transition_note: string | null }[]).map((r) => r.transition_note ?? "");
       expect(notes.join("\n")).toContain("dispatched-to-engine");
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(posts.length, "the escalation post reaches the delivery seam through the real wire").toBe(1);
       // the S14 receipt now on the row resolves the episode on the next tick
       await runWakeLadderTick(tickDeps);
-      const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
+      const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as { transition_note: string | null }[])
         .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
       expect(exhausted.length, "receipt resolution exhausts — never silent, never premature").toBe(1);
     } finally {
@@ -1259,7 +1259,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
   it("B-3 delivery-seam guard: a deferral-fire payload for an already-receipted episode posts NOTHING (replay/second-decision belt — RED at candidate: it posts)", async () => {
     const mod = await operatorEngineModule();
     expect(mod).not.toBeNull();
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = realWire({ deliveryClass: "A", availability: "available" }, posts);
     try {
       wire.startServices?.();

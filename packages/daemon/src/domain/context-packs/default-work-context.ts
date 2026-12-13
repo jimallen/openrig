@@ -20,7 +20,7 @@ export interface WorkPieceMeta {
   source: "default" | "manifest";
 }
 /** Work metadata per atom id, in the order the atoms were decided. */
-export type WorkMetaEntries = Array<[atomId: string, meta: WorkPieceMeta]>;
+export type WorkMetaEntries = [atomId: string, meta: WorkPieceMeta][];
 
 const BOUNDED_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 

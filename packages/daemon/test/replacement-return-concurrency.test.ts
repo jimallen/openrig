@@ -45,9 +45,9 @@ it("serializes concurrent settlements from two database connections into one ret
       worker.once("message", resolve); worker.once("error", reject); worker.once("exit", (code) => { if (code !== 0) reject(new Error(`worker exited ${code}`)); });
     })));
     expect(results).toEqual(["done", "done"]);
-    const items = db.prepare("SELECT body FROM created_returns").all() as Array<{ body: string }>;
+    const items = db.prepare("SELECT body FROM created_returns").all() as { body: string }[];
     expect(items).toHaveLength(1);
-    const body = JSON.parse(items[0]!.body) as { absent: Array<{ id: string }> };
+    const body = JSON.parse(items[0]!.body) as { absent: { id: string }[] };
     expect(body.absent.map((row) => row.id).sort()).toEqual(["one", "two"]);
   } finally {
     await Promise.all(workers.map((worker) => worker.terminate()));

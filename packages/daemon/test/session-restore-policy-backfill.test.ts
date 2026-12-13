@@ -32,7 +32,7 @@ function beforeBackfill() {
   return db;
 }
 const policies = (db: Database.Database) =>
-  Object.fromEntries((db.prepare("SELECT id, restore_policy FROM sessions ORDER BY id").all() as Array<{ id: string; restore_policy: string }>).map((r) => [r.id, r.restore_policy]));
+  Object.fromEntries((db.prepare("SELECT id, restore_policy FROM sessions ORDER BY id").all() as { id: string; restore_policy: string }[]).map((r) => [r.id, r.restore_policy]));
 
 describe("109 session restore-policy backfill", () => {
   it("is registered in the canonical migration list", () => {

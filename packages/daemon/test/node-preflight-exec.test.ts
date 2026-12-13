@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * workspaces-pocg.3 step 4a (verify-qa2 probe 5): the preflight runtime probes are bounded to ten seconds, run through a shell, answer standard output as text and run inside
  * the named sync site. node:child_process is mocked, so no probe is run: the options the adapter hands execSync are read.
  */
-const calls: Array<{ command: string; options: { timeout?: number; encoding?: string; cwd?: string; stdio?: unknown } }> = [];
+const calls: { command: string; options: { timeout?: number; encoding?: string; cwd?: string; stdio?: unknown } }[] = [];
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   execSync: (command: string, options: { timeout?: number; encoding?: string; cwd?: string; stdio?: unknown }) => {

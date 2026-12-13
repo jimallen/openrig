@@ -558,7 +558,7 @@ describe("rig setup", () => {
   });
 
   it("uses the extended timeout budget for npm runtime installs", async () => {
-    const seenTimeouts = new Map<string, number | undefined>();
+    const seenTimeouts: Map<string, number | undefined> = new Map();
     let claudeInstalled = false;
     let codexInstalled = false;
     const deps = makeDeps({

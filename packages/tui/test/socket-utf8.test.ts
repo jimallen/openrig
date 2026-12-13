@@ -11,7 +11,7 @@ async function sendSplit(socketPath: string, bytes: Buffer, split: number): Prom
   client.setEncoding("utf8");
   try {
     await new Promise<void>((resolve, reject) => { client.once("connect", resolve); client.once("error", reject); });
-    const reply = new Promise<string>((resolve, reject) => {
+    const reply: Promise<string> = new Promise((resolve, reject) => {
       let text = "";
       client.on("data", (chunk) => { text += chunk.toString("utf8"); if (text.includes("\n")) resolve(text); });
       client.once("error", reject);

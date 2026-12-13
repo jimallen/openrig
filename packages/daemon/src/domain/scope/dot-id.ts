@@ -149,7 +149,7 @@ export function inferMissionDotId(
  *  Looks for `<PFX>.99.0.<m>` shapes and returns max(m)+1, starting
  *  at 1 when no peer exists. */
 export function nextEscapeBandOrdinal(
-  existingIds: ReadonlyArray<string | null>,
+  existingIds: readonly (string | null)[],
   projectPrefix: string = DEFAULT_PROJECT_PREFIX,
 ): number {
   let max = 0;

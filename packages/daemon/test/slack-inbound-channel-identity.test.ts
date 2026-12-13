@@ -4,7 +4,7 @@ import { handleEnvelope, InboundRouter, type SlackEvent } from "../src/domain/ga
 import { DeadLetterStore, SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
@@ -59,7 +59,7 @@ function deliver(router: InboundRouter, ev: SlackEvent) {
 describe("Slack inbound identity is channel-scoped", () => {
   it("does not treat another channel's in-flight event with the same ts as a duplicate", async () => {
     let release!: () => void;
-    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const blocked: Promise<void> = new Promise((resolve) => { release = resolve; });
     const { router, rows, callCount } = makeRouter([], () => blocked);
 
     const first = deliver(router, event("C1"));

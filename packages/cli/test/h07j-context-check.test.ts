@@ -142,7 +142,7 @@ describe("rig context check (workspaces-h07j dry count)", () => {
       escapingAtomCount: number;
       escapingFileCount: number;
       escapingCount: number;
-      escapingAtoms: Array<{ packRef: string; atomId: string; resolvedTarget: string }>;
+      escapingAtoms: { packRef: string; atomId: string; resolvedTarget: string }[];
     };
     expect(parsed.scannedPacks).toBe(2);
     expect(parsed.scannedAtoms).toBe(2);

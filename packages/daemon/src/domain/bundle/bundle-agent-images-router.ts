@@ -109,7 +109,7 @@ export function routeAgentImages(
   // Track basenames already routed so collisions surface as conflict
   // records, not silent overwrites (banked workflow_specs +
   // context_packs lessons).
-  const routedDirNames = new Set<string>();
+  const routedDirNames: Set<string> = new Set();
 
   for (const declared of input.declaredAgentImages) {
     const sourceAbs = nodePath.resolve(input.bundleRoot, declared);

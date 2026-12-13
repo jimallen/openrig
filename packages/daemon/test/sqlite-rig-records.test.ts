@@ -38,7 +38,7 @@ function fresh() {
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });
 
-const eventsOf = (db: Database.Database, type: string) => db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as Array<{ payload: string }>;
+const eventsOf = (db: Database.Database, type: string) => db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as { payload: string }[];
 /** Replace the events table by one that refuses every row: the write after the record's change fails, so the change must be rolled back. */
 const breakEvents = (db: Database.Database) => {
   db.exec("DROP TABLE events");
@@ -122,7 +122,7 @@ describe("RigRecords over SQLite: deleteRig", () => {
     const event = records.deleteRig(rig.id);
     expect(event).toMatchObject({ type: "rig.deleted", rigId: rig.id });
     expect(rigRepo.getRig(rig.id)).toBeNull();
-    const stored = db.prepare("SELECT seq, type FROM events WHERE type = 'rig.deleted'").all() as Array<{ seq: number; type: string }>;
+    const stored = db.prepare("SELECT seq, type FROM events WHERE type = 'rig.deleted'").all() as { seq: number; type: string }[];
     expect(stored.map((row) => row.seq)).toEqual([event.seq]);
   });
 
@@ -146,7 +146,7 @@ describe("RigRecords over SQLite: deleteRig", () => {
 
 const seat = (rigRepo: RigRepository, rigId: RigId, logicalId: string, podId?: string) =>
   rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "codex", cwd: "/tmp", ...(podId ? { podId } : {}) });
-const orderOf = (db: Database.Database) => (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((row) => row.type);
+const orderOf = (db: Database.Database) => (db.prepare("SELECT type FROM events ORDER BY seq").all() as { type: string }[]).map((row) => row.type);
 
 describe("RigRecords over SQLite: addEdge (U12a-2)", () => {
   it("stores the edge and rig.edge_added together and returns both", () => {
@@ -215,7 +215,7 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     expect(removed).toMatchObject({ type: "node.removed", nodeId: withCwd.id, cwd: "/q/.workspaces/dev-cwd" });
     const bare = records.removeNode(rig.id, without.id, []).find((event) => event.type === "node.removed");
     expect(bare && "cwd" in bare).toBe(false);
-    const stored = db.prepare("SELECT payload FROM events WHERE type = 'node.removed' ORDER BY seq").all() as Array<{ payload: string }>;
+    const stored = db.prepare("SELECT payload FROM events WHERE type = 'node.removed' ORDER BY seq").all() as { payload: string }[];
     expect(stored.map((row) => (JSON.parse(row.payload) as { cwd?: string }).cwd)).toEqual(["/q/.workspaces/dev-cwd", undefined]);
   });
 
@@ -310,7 +310,7 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
     });
     const rig = rigRepo.createRig("s-rig");
     const pod = new SqlitePodRepository(db).createPod(rig.id, "crew", "Crew");
-    const heard: Array<{ type: string; seq: number; podGone: boolean }> = [];
+    const heard: { type: string; seq: number; podGone: boolean }[] = [];
     bus.subscribe((event) => { if (event.type === "pod.deleted") heard.push({ type: event.type, seq: event.seq, podGone: new SqlitePodRepository(db).getPodsForRig(rig.id).length === 0 }); });
     const result = await lifecycle.shrinkPod(rig.id, pod.id);
     expect(result.ok && result.status, JSON.stringify(result)).toBe("ok");
@@ -332,7 +332,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
     const rig = rigRepo.createRig("r-rig");
     seat(rigRepo, rig.id, "keep.one");
     const gone = seat(rigRepo, rig.id, "gone.two");
-    const heard: Array<{ type: string; seq: number; nodeGone: boolean }> = [];
+    const heard: { type: string; seq: number; nodeGone: boolean }[] = [];
     bus.subscribe((event) => {
       if (event.type === "node.removed" || event.type === "topology.roster_recorded" || event.type === "session.detached") {
         heard.push({ type: event.type, seq: event.seq, nodeGone: rigRepo.getRig(rig.id)!.nodes.every((node) => node.id !== gone.id) });
@@ -340,7 +340,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
     });
     const result = await lifecycle.removeNode(rig.id, gone.id);
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const stored = db.prepare("SELECT seq, type FROM events ORDER BY seq").all() as Array<{ seq: number; type: string }>;
+    const stored = db.prepare("SELECT seq, type FROM events ORDER BY seq").all() as { seq: number; type: string }[];
     expect(stored.map((row) => row.type)).toContain("node.removed");
     expect(heard, "exactly the stored events, in order, each seen once").toEqual(stored.map((row) => ({ type: row.type, seq: row.seq, nodeGone: true })));
   });

@@ -72,8 +72,8 @@ export class LegacyBundleAssembler {
     }
 
     // Deduplicate packages by name + manifestHash, preserving all original sources
-    const seen = new Map<string, { pkg: PackageInput; sources: string[] }>();
-    const dedupedPackages: Array<{ pkg: PackageInput; sources: string[] }> = [];
+    const seen: Map<string, { pkg: PackageInput; sources: string[] }> = new Map();
+    const dedupedPackages: { pkg: PackageInput; sources: string[] }[] = [];
     for (const pkg of opts.packages) {
       const existing = seen.get(pkg.name);
       if (existing) {

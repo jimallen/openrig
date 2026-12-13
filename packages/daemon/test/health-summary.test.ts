@@ -33,11 +33,11 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
   afterEach(() => db.close());
 
   it("the context route reads the supplied samples and reports a missing port", async () => {
-    const app = new Hono<{ Variables: {
+    const app: Hono<{ Variables: {
       rigRepo: RigRepository;
       seatInventory: ReturnType<typeof inventoryOver>;
-      contextUsageStore: { healthSamples: { allCurrent: () => Array<{ usedPercentage: number; sampledAt: null }> } };
-    } }>();
+      contextUsageStore: { healthSamples: { allCurrent: () => { usedPercentage: number; sampledAt: null }[] } };
+    } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("rigRepo", rigRepo);
       c.set("seatInventory", inventoryOver(db));
@@ -55,11 +55,11 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
   it("the context route supplies the current clock for freshness", async () => {
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2000-01-01T00:00:00.000Z"));
     try {
-      const app = new Hono<{ Variables: {
+      const app: Hono<{ Variables: {
         rigRepo: RigRepository;
         seatInventory: ReturnType<typeof inventoryOver>;
-        contextUsageStore: { healthSamples: { allCurrent: () => Array<{ usedPercentage: number; sampledAt: ReturnType<typeof storedTimeOf> }> } };
-      } }>();
+        contextUsageStore: { healthSamples: { allCurrent: () => { usedPercentage: number; sampledAt: ReturnType<typeof storedTimeOf> }[] } };
+      } }> = new Hono();
       app.use("*", async (c, next) => {
         c.set("rigRepo", rigRepo);
         c.set("seatInventory", inventoryOver(db));

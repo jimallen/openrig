@@ -8,7 +8,7 @@ export interface FakePi {
   chargedSessions?: string[];
   requests?: PiOpenRouterRequest[];
   /** Latest sessions in answer order; defaults to each seat's session of its newest first entry. */
-  latest?: Array<{ seatSession: string; piSessionId: string }>;
+  latest?: { seatSession: string; piSessionId: string }[];
 }
 
 export function fakePiUsage(fake: FakePi): PiUsage & { asked: string[] } {

@@ -153,17 +153,17 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
   let replacing = false;
   let lastAutoReplaceAt = 0;
   let lastClosedByUsAt = 0;
-  const conns = new Set<Conn>();
+  const conns: Set<Conn> = new Set();
   let current: Conn | undefined;
   /** Our posts waiting for their echo: Slack ts → when we posted it (for its age) and its place
    *  in the order of registration (for which misses an echo forgives: several posts can register
    *  in the same millisecond). */
-  const expected = new Map<string, { at: number; seq: number }>();
+  const expected: Map<string, { at: number; seq: number }> = new Map();
   let registrations = 0;
   /** Event ts seen in the last few minutes, with the connection that received it and how many
    *  posts had registered when it arrived: an echo can arrive before the post's ts is
    *  registered, and it counts only for that connection. */
-  const recentEvents = new Map<string, { at: number; conn: Conn; seq: number }>();
+  const recentEvents: Map<string, { at: number; conn: Conn; seq: number }> = new Map();
   let pendingTimer: SocketInboundTimer | undefined;
   let openTimer: SocketInboundTimer | undefined;
   let retryTimer: SocketInboundTimer | undefined;
@@ -285,7 +285,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     }
   };
 
-  const done = new Promise<void>((resolveDone) => {
+  const done: Promise<void> = new Promise((resolveDone) => {
     const resolve = (): void => {
       cancelTimer(livenessTimer);
       pingChannel.unsubscribe(onPing);

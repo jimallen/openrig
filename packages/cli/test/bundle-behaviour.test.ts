@@ -205,8 +205,8 @@ describe("before-action bundle view", () => {
   it.each(["recommended", "all-claude", "all-codex", "all-pi"])("describes the shared synthetic %s configuration, without borrowing another preset", preset => {
     const configurations = parseYaml(fs.readFileSync(new URL("../../../docs/reference/schemas/fixtures/valid/configurations/openrig-dev.configurations.yaml", import.meta.url), "utf8")) as { presets: Record<string, Record<string, string>>; seats: Record<string, { runtimes: Record<string, string> }> };
     const mapping = configurations.presets[preset]!;
-    const files = new Map<string, string>();
-    const pods = new Map<string, Array<Record<string, unknown>>>();
+    const files: Map<string, string> = new Map();
+    const pods: Map<string, Record<string, unknown>[]> = new Map();
     for (const [seat, runtime] of Object.entries(mapping)) {
       const [pod, member] = seat.split(".") as [string, string];
       const profile = configurations.seats[seat]!.runtimes[runtime]!;

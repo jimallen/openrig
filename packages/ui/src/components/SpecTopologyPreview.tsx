@@ -34,8 +34,8 @@ function runtimeColor(runtime: string): string {
  * Simple grid layout for spec preview.
  * Groups by pod, lays pods out vertically, members horizontally within each pod.
  */
-function layoutNodes(graphNodes: SpecGraphData["nodes"]): Array<{ id: string; x: number; y: number }> {
-  const pods = new Map<string, typeof graphNodes>();
+function layoutNodes(graphNodes: SpecGraphData["nodes"]): { id: string; x: number; y: number }[] {
+  const pods: Map<string, typeof graphNodes> = new Map();
   const ungrouped: typeof graphNodes = [];
   for (const n of graphNodes) {
     if (n.pod) {
@@ -46,7 +46,7 @@ function layoutNodes(graphNodes: SpecGraphData["nodes"]): Array<{ id: string; x:
     }
   }
 
-  const positions: Array<{ id: string; x: number; y: number }> = [];
+  const positions: { id: string; x: number; y: number }[] = [];
   let y = 0;
 
   for (const [, members] of pods) {

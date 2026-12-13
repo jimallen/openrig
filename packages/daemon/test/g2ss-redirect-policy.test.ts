@@ -67,7 +67,7 @@ it("does not classify a body beyond the bounded inspection limit as guidance", a
   const body = JSON.stringify({ padding: "x".repeat(65_536), what_to_do: "Connect first." });
   expect(await guidedRedirectPolicy.stopAt(new Response(body, { status: 302 }))).toBe(false);
   expect(await guidedRedirectPolicy.stopAt(new Response("not json", { status: 302 }))).toBe(false);
-  const unreadable = new ReadableStream<Uint8Array>({ start(controller) { controller.error(new Error("unreadable")); } });
+  const unreadable: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) { controller.error(new Error("unreadable")); } });
   expect(await guidedRedirectPolicy.stopAt(new Response(unreadable, { status: 302 }))).toBe(false);
   const locked = new Response("{}", { status: 302 });
   const lock = locked.body!.getReader();
@@ -130,7 +130,7 @@ it("retains the caller's first-hop header representation for an injected transpo
 });
 
 it("strips a caller's credential before an injected transport follows a cross-origin redirect", async () => {
-  const seen: Array<string | null> = [];
+  const seen: (string | null)[] = [];
   const transport: typeof fetch = (input, init) => {
     seen.push(new Headers(init?.headers).get("authorization"));
     const url = input instanceof Request ? input.url : String(input);
@@ -143,7 +143,7 @@ it("strips a caller's credential before an injected transport follows a cross-or
 });
 
 it("returns a non-redirect injected stream without reading absent headers", async () => {
-  const body = new ReadableStream<Uint8Array>({ start(controller) { controller.close(); } });
+  const body: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) { controller.close(); } });
   const stream = new Response(body);
   Object.defineProperty(stream, "headers", { get() { throw new Error("headers were read"); } });
   const transport: typeof fetch = () => Promise.resolve(stream);

@@ -25,7 +25,7 @@ interface SnapshotResponse {
   rigId: string;
   data: {
     rig: { name: string };
-    nodes: Array<{ id: string }>;
+    nodes: { id: string }[];
     edges?: unknown[];
     topologyRoster?: { version: number; source: string; intendedNodeIds: string[] };
     nodeStartupContext: Record<string, unknown>;
@@ -41,7 +41,7 @@ interface RestoreResponse {
   rigResult?: string;
   preRestoreSnapshotId?: string | null;
   nodes?: unknown[];
-  blockers?: Array<Record<string, unknown>>;
+  blockers?: Record<string, unknown>[];
   remediation?: string[];
   currentIntendedSetVerdict?: unknown;
 }

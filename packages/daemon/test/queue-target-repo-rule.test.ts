@@ -17,7 +17,7 @@ import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-type Workspaces = Record<string, Array<{ id: string; repos: string[] | null }>>;
+type Workspaces = Record<string, { id: string; repos: string[] | null }[]>;
 
 function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}) {
   const db = createDb();
@@ -94,13 +94,13 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
       await h.repo.create({ qitemId: qitemId("s2"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w2", nudge: false });
       expect((await h.post("/api/queue/s1/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
       expect((await h.post("/api/queue/s2/handoff-and-complete", { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
-      const targets = (h.db.prepare("SELECT target_repo AS t FROM queue_items WHERE target_repo IS NOT NULL ORDER BY ts_created, rowid").all() as Array<{ t: string }>).map((r) => r.t);
+      const targets = (h.db.prepare("SELECT target_repo AS t FROM queue_items WHERE target_repo IS NOT NULL ORDER BY ts_created, rowid").all() as { t: string }[]).map((r) => r.t);
       expect(targets).toEqual(["repo-two", "repo-ok", "repo-ok"]);
     });
   });
 
   describe("it passes through, as a free-form tag, when the source has no declared workspace", () => {
-    const cases: Array<[string, Workspaces, string]> = [
+    const cases: [string, Workspaces, string][] = [
       ["a source session that is not a canonical seat name", { "rig-a": [{ id: "a1", repos: ["repo-ok"] }] }, "plainname"],
       ["a source rig this daemon does not know", { "rig-a": [{ id: "a1", repos: ["repo-ok"] }] }, "orch@rig-unknown"],
       ["a source rig with no workspace block", { "rig-a": [{ id: "a1", repos: null }] }, "orch@rig-a"],

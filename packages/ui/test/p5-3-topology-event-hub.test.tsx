@@ -142,7 +142,7 @@ describe("P5.3 shared topology event hub", () => {
       expect(instances).toHaveLength(1);
 
       // Host-derived 594-event qualifying burst (the useActivityFeed ps+summary types).
-      const burst: Array<[string, number]> = [
+      const burst: [string, number][] = [
         ["session.detached", 437], ["rig.deleted", 49], ["rig.expanded", 35],
         ["restore.completed", 35], ["node.claimed", 21], ["node.removed", 14], ["pod.deleted", 3],
       ];

@@ -1,14 +1,14 @@
 // workspaces-gy8r: the lines `rig seat unrepresented` prints, from GET /api/seat/representation. Pure, so the wording is tested without a daemon.
 
 export interface SeatRepresentationView {
-  seats: Array<{
+  seats: {
     rigName: string;
     logicalId: string;
     sessionName: string;
     state: "represented" | "unrepresented" | "unknown";
-    tasks?: Array<{ source: string; ref: string }>;
+    tasks?: { source: string; ref: string }[];
     reasons?: string[];
-  }>;
+  }[];
 }
 
 /** What the listing says, and the exit status: 0 when every seat is represented, 1 when one is unrepresented, 2 when none is unrepresented but one

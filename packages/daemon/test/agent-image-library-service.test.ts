@@ -199,7 +199,7 @@ files: []
       notes: "Installed via install()",
       files: [{ path: "supplement.md", role: "notes" }],
     };
-    const fileContents = new Map<string, string>([["supplement.md", "supplementary content"]]);
+    const fileContents: Map<string, string> = new Map([["supplement.md", "supplementary content"]]);
     const targetDir = lib.install(userRoot, manifest, fileContents);
     expect(existsSync(join(targetDir, "manifest.yaml"))).toBe(true);
     expect(existsSync(join(targetDir, "stats.json"))).toBe(true);

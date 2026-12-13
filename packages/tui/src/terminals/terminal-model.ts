@@ -22,12 +22,12 @@ export interface TerminalPreview {
   status: { available: boolean };
   composed: {
     id: string;
-    pages: Array<Array<{ seat: string; label: string; readOnly: boolean; paneCommand: string }>>;
-    opened: Array<{ seat: string }>;
-    absent: Array<{ seat: string; reason: string }>;
-    degraded: Array<{ seat: string; reason: string }>;
+    pages: { seat: string; label: string; readOnly: boolean; paneCommand: string }[][];
+    opened: { seat: string }[];
+    absent: { seat: string; reason: string }[];
+    degraded: { seat: string; reason: string }[];
   };
-  grids: Array<{ columns: number; rows: number; blanks: number }>;
+  grids: { columns: number; rows: number; blanks: number }[];
 }
 
 export interface TerminalRead {

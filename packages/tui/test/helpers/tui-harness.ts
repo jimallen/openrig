@@ -392,7 +392,7 @@ export const BREAKABLE_READS = {
   workflow_step_trails: { absent: ["DROP TABLE IF EXISTS workflow_step_trails"], broken: ["DROP TABLE IF EXISTS workflow_step_trails", "CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)"] },
 } as const;
 export type BreakableRead = keyof typeof BREAKABLE_READS;
-type ReadBreak = { readonly absent?: readonly string[]; readonly broken: readonly string[] };
+interface ReadBreak { readonly absent?: readonly string[]; readonly broken: readonly string[] }
 /** The constant statements for one table and mode, or undefined when the table has no such mode. queue_transition_wakes has no "absent": its reader
  *  learns whether the table exists once, when it is built (SqliteQueueWakes), so dropping the table under a running daemon reads as unreadable, not absent. */
 function breakStatements(table: BreakableRead, mode: "absent" | "broken"): readonly string[] | undefined {
@@ -414,7 +414,7 @@ export function seedBoundWorkflow(dbPath: string, scaffoldRoot: string): void {
   try {
     db.pragma("busy_timeout = 5000");
     db.transaction(() => {
-      const packets = db.prepare("SELECT qitem_id FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as Array<{ qitem_id: string }>;
+      const packets = db.prepare("SELECT qitem_id FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as { qitem_id: string }[];
       if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow needs exactly one slice queue item, found ${packets.length}`);
       const present = db.prepare("SELECT COUNT(*) AS n FROM workflow_instances WHERE instance_id = ?").get(BOUND_WORKFLOW_INSTANCE.instanceId) as { n: number };
       if (present.n !== 0) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow: the instance ${BOUND_WORKFLOW_INSTANCE.instanceId} already exists`);
@@ -435,7 +435,7 @@ export function claimHarnessSliceQitem(dbPath: string, scaffoldRoot: string): vo
   try {
     db.pragma("busy_timeout = 5000");
     db.transaction(() => {
-      const packets = db.prepare("SELECT qitem_id, state FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as Array<{ qitem_id: string; state: string }>;
+      const packets = db.prepare("SELECT qitem_id, state FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as { qitem_id: string; state: string }[];
       if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem needs exactly one slice queue item, found ${packets.length}`);
       if (packets[0]!.state !== "pending") throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem: the slice queue item is ${packets[0]!.state}, not pending`);
       db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(CLAIMED_SLICE_QITEM_AT, packets[0]!.qitem_id);
@@ -444,8 +444,8 @@ export function claimHarnessSliceQitem(dbPath: string, scaffoldRoot: string): vo
 }
 
 /** The break options, refused (TuiHarnessRefused) unless every table is on the closed list and every mode is "absent" or "broken". */
-export function checkBreakReads(breaks: Readonly<Record<string, string>>): Array<[BreakableRead, "absent" | "broken"]> {
-  const out: Array<[BreakableRead, "absent" | "broken"]> = [];
+export function checkBreakReads(breaks: Readonly<Record<string, string>>): [BreakableRead, "absent" | "broken"][] {
+  const out: [BreakableRead, "absent" | "broken"][] = [];
   for (const [table, mode] of Object.entries(breaks)) {
     if (!Object.hasOwn(BREAKABLE_READS, table)) throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${JSON.stringify(table)} is not one of ${Object.keys(BREAKABLE_READS).join(", ")}`);
     if (mode !== "absent" && mode !== "broken") throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${table}: mode ${JSON.stringify(mode)} is not "absent" or "broken"`);
@@ -469,7 +469,7 @@ export function harnessDbPath(scaffoldRoot: string, stateDir: string): string {
 }
 
 /** Applies the breaks to the harness's own database (the path from harnessDbPath), in one transaction, by the constant statements. */
-export function applyReadBreaks(dbPath: string, scaffoldRoot: string, breaks: ReadonlyArray<[BreakableRead, "absent" | "broken"]>): void {
+export function applyReadBreaks(dbPath: string, scaffoldRoot: string, breaks: readonly [BreakableRead, "absent" | "broken"][]): void {
   // verify-sec F1: the helper itself refuses a database that does not resolve, by realpath, under the scaffold.
   const db = new Database(insideScaffold(scaffoldRoot, dbPath, "the database"), { fileMustExist: true });
   try {
@@ -542,8 +542,8 @@ function stageFixture(name: string, dest: string): string {
   mkdirSync(dest, { mode: 0o700 });
   copy(relative(from, spec));
   if (typeof parsed.culture_file === "string") copy(normalize(parsed.culture_file));
-  const agents = new Set<string>();
-  const cwds = new Set<string>();
+  const agents: Set<string> = new Set();
+  const cwds: Set<string> = new Set();
   for (const pod of Array.isArray(parsed.pods) ? parsed.pods : []) {
     for (const m of isRecord<FixturePodKey>(pod) && Array.isArray(pod.members) ? pod.members : []) {
       if (isRecord<FixtureMemberKey>(m) && typeof m.agent_ref === "string") agents.add(normalize(m.agent_ref.slice("local:".length)));
@@ -663,7 +663,7 @@ export function topologyRoster(specPath: string): string[] {
  * With `allLaunchedIsFine`, a rig with no scripted members passes when every seat launched (the daemon-poll path after the CLI's
  * own request timed out, where a clean start has no other evidence).
  */
-export function launchesAsStaged(nodes: ReadonlyArray<{ logicalId: unknown; status: unknown } | null>, members: readonly string[], allLaunchedIsFine: boolean): boolean {
+export function launchesAsStaged(nodes: readonly ({ logicalId: unknown; status: unknown } | null)[], members: readonly string[], allLaunchedIsFine: boolean): boolean {
   const blocked: string[] = [];
   for (const n of nodes) {
     if (n === null || typeof n.logicalId !== "string") return false;
@@ -744,11 +744,11 @@ const STUB_SCRIPT_SUBPATH = join(".openrig", "stub", "script.json");
  * FIXTURE_ROOT/scripts, and no other member of the topology shares a scripted member's cwd (the runner reads its script from its
  * cwd, so a shared cwd would give the script to both). Not exported (verify-sec2, h896 review): startTuiHarness is its only caller.
  */
-function checkStubScripts(scripts: Readonly<Record<string, string>>, name: string): Array<[string, string, string]> {
+function checkStubScripts(scripts: Readonly<Record<string, string>>, name: string): [string, string, string][] {
   const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: stubScripts: ${why}`); };
   const spec = checkFixtureSource(name, FIXTURE_ROOT);
   const parsed: unknown = parseYaml(readFileSync(spec, "utf8"));
-  const members = new Map<string, string>();
+  const members: Map<string, string> = new Map();
   for (const pod of isRecord<FixtureRootKey>(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
     if (!isRecord<FixturePodKey>(pod) || typeof pod.id !== "string") continue;
     for (const m of Array.isArray(pod.members) ? pod.members : []) {
@@ -756,7 +756,7 @@ function checkStubScripts(scripts: Readonly<Record<string, string>>, name: strin
     }
   }
   const scriptsRoot = realpathSync(join(FIXTURE_ROOT, "scripts"));
-  const out: Array<[string, string, string]> = [];
+  const out: [string, string, string][] = [];
   for (const [member, name] of Object.entries(scripts)) {
     const cwd = members.get(member);
     if (cwd === undefined) return refuse(`${JSON.stringify(member)} is not a member of the topology (<pod>.<member>)`);
@@ -775,7 +775,7 @@ function checkStubScripts(scripts: Readonly<Record<string, string>>, name: strin
 
 /** Stops every harness, each attempted whatever the others did, and throws their failures together: a teardown that fails must fail
  *  the test that ran it, never be read as clean (verify-sec2 F4). */
-export async function stopHarnesses(harnesses: ReadonlyArray<Pick<TuiHarness, "stop">>): Promise<void> {
+export async function stopHarnesses(harnesses: readonly Pick<TuiHarness, "stop">[]): Promise<void> {
   const errors: unknown[] = [];
   for (const h of harnesses) await h.stop().catch((e: unknown) => errors.push(e));
   if (errors.length > 0) throw new AggregateError(errors, "tui harness: a harness did not stop cleanly");

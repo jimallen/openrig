@@ -132,8 +132,8 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, guidedRed
   it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
-    const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
-    const foreignHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
+    const homeHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
+    const foreignHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
     const foreign = await withServer((req, res) => {
       foreignHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
       res.writeHead(200, { "content-type": "application/json" });
@@ -218,8 +218,8 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
   it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
-    const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
-    const foreignHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
+    const homeHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
+    const foreignHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
     const foreign = await withServer((req, res) => {
       foreignHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
       res.writeHead(200, { "content-type": "application/json" });
@@ -335,8 +335,8 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, guidedRedire
   it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
-    const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
-    const foreignHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
+    const homeHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
+    const foreignHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
     let healthCalls = 0;
     const foreign = await withServer((req, res) => {
       foreignHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
@@ -465,8 +465,8 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
   it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
-    const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
-    const foreignHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
+    const homeHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
+    const foreignHeaders: { auth: string | undefined; seat: string | string[] | undefined }[] = [];
     const foreign = await withServer((req, res) => {
       foreignHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
       res.writeHead(200, { "content-type": "application/json" });

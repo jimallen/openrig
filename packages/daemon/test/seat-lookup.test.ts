@@ -20,7 +20,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const closers: Array<() => void> = [];
+const closers: (() => void)[] = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
 
 function world(): { db: Database.Database; rigs: RigRepository; sessions: SessionRegistry; lookup: SqliteSeatLookup } {

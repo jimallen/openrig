@@ -4,7 +4,7 @@ import { localConnectionOwnership } from "../src/adapters/connection-ownership.j
 import { safeCredentialFetch, verifiedHomeFetch } from "../src/adapters/verified-credential-fetch.js";
 
 it("does not inspect a loopback socket even when carrying a credential", async () => {
-  const received: Array<string | undefined> = [];
+  const received: (string | undefined)[] = [];
   const server = http.createServer((request, response) => { received.push(request.headers.authorization); response.end("ok"); });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {

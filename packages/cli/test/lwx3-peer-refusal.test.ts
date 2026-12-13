@@ -12,7 +12,7 @@ import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/sea
 afterEach(() => vi.unstubAllEnvs());
 
 it("explains when peer ownership cannot be proved before a write", async () => {
-  const seen: Array<string | string[] | undefined> = [];
+  const seen: (string | string[] | undefined)[] = [];
   const server = http.createServer((request, response) => {
     seen.push(request.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()]);
     response.writeHead(401, { "content-type": "application/json" });

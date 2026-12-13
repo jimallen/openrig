@@ -40,7 +40,7 @@ describe.skipIf(!findHc())("rig terminal open through the app provider, on a pri
   let scratch: HcScratch;
   let dir: string;
   let service: TerminalService;
-  const log = (): Array<{ argv: string[] }> => (fs.existsSync(path.join(dir, "calls.log")) ? fs.readFileSync(path.join(dir, "calls.log"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { argv: string[] }) : []);
+  const log = (): { argv: string[] }[] => (fs.existsSync(path.join(dir, "calls.log")) ? fs.readFileSync(path.join(dir, "calls.log"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { argv: string[] }) : []);
   const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
   const screen = async (name: string) => (await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
 

@@ -15,7 +15,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 /** Build an isolated restore fixture with saved seat history and mocked terminal effects. */
 function fixture(opts: { status?: string; noRow?: boolean; token?: string | null; policy?: string | undefined; kind?: Parameters<ReturnType<typeof createTestApp>["snapshotCapture"]["captureSnapshot"]>[1] } = {}) {
   const db = createFullTestDb(); databases.push(db);
-  const live = new Set<string>();
+  const live: Set<string> = new Set();
   const createSession = vi.fn((name: string) => { live.add(name); return Promise.resolve({ ok: true as const }); });
   const killSession = vi.fn((name: string) => { live.delete(name); return Promise.resolve({ ok: true as const }); });
   const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -68,7 +68,7 @@ describe("stopped-seat restore contract", () => {
     // Subset restore is permitted while sibling seats are already running.
     const result = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(result.status).toBe(409);
-    const body = (await result.json()) as { launched: Array<{ error: string }> };
+    const body = (await result.json()) as { launched: { error: string }[] };
     const error = body.launched[0]!.error;
     expect(error).toContain("rig seat launch 'dev.worker@stopped-review' --fresh --reason \"<why>\"");
     expect(error).toContain("The recorded token has not been verified");
@@ -85,7 +85,7 @@ describe("stopped-seat restore contract", () => {
     h.rigRepo.addNode(other.id, mintLogicalId("dev.worker"), { runtime: "claude-code", cwd: "/tmp" });
     const response = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(response.status).toBe(409);
-    const result = (await response.json()) as { launched: Array<{ error: string }> };
+    const result = (await response.json()) as { launched: { error: string }[] };
     const selector = /rig seat launch '([^']+)' --fresh/.exec(result.launched[0]!.error)![1]!;
     // This verb shares the fresh-launch seat resolver without starting a provider.
     const selected = await h.post(`/api/seat/set-model/${encodeURIComponent(selector)}`, {
@@ -114,10 +114,10 @@ describe("stopped-seat restore contract", () => {
   it("public preview predicts the same decision as apply", async () => {
     const h = fixture();
     const preview = await h.post(`/api/rigs/${h.rig.id}/launch-plan`);
-    const plan = (await preview.json()) as { nodes: Array<{ intendedAction: string; reason?: string }> };
+    const plan = (await preview.json()) as { nodes: { intendedAction: string; reason?: string }[] };
     const status = await (await h.app.request(`/api/rigs/${h.rig.id}/status`)).json();
-    const check = (await (await h.app.request("/api/restore-check?rig=stopped-review&no_queue=true&no_hooks=true")).json()) as { checks: Array<{ check: string; remediation?: string }> };
-    const upPlan = (await (await h.post("/api/up", { sourceRef: "stopped-review", plan: true })).json()) as { nodes: Array<{ intendedAction: string }> };
+    const check = (await (await h.app.request("/api/restore-check?rig=stopped-review&no_queue=true&no_hooks=true")).json()) as { checks: { check: string; remediation?: string }[] };
+    const upPlan = (await (await h.post("/api/up", { sourceRef: "stopped-review", plan: true })).json()) as { nodes: { intendedAction: string }[] };
     const applied = await h.post(`/api/rigs/${h.rig.id}/up`);
     const result = await applied.json();
     expect(result).toMatchObject({ nodes: [expect.objectContaining({ status: "awaiting-decision" })] });
@@ -185,8 +185,8 @@ describe("stopped-seat history and guidance", () => {
     updateResumeToken(h.sessionRegistry, later.id, "claude_id", "00000000-0000-4000-8000-000000000006", "hook");
     if (newerPolicy !== "resume_if_possible") h.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(newerPolicy, later.id);
     h.snapshotCapture.captureSnapshot(h.rig.id, "manual");
-    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json()) as { nodes: Array<{ intendedAction: string }> };
-    const applied = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: Array<{ status: string }> };
+    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json()) as { nodes: { intendedAction: string }[] };
+    const applied = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: { status: string }[] };
     expect(plan.nodes[0]?.intendedAction).toBe(expected);
     expect(applied.nodes[0]?.status).toBe(expected);
     expect(h.createSession).toHaveBeenCalledTimes(expected === "fresh-primed" ? 1 : 0);
@@ -195,8 +195,8 @@ describe("stopped-seat history and guidance", () => {
   it("--fresh overrides the decision in forecast and apply", async () => {
     const h = fixture();
     const body = { freshLogicalIds: ["dev.worker"] };
-    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`, body)).json()) as { nodes: Array<{ intendedAction: string }> };
-    const applied = (await (await h.post(`/api/rigs/${h.rig.id}/up`, body)).json()) as { nodes: Array<{ status: string }> };
+    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`, body)).json()) as { nodes: { intendedAction: string }[] };
+    const applied = (await (await h.post(`/api/rigs/${h.rig.id}/up`, body)).json()) as { nodes: { status: string }[] };
     expect(plan.nodes[0]?.intendedAction).toBe("fresh-primed");
     expect(applied.nodes[0]?.status).toBe("fresh-primed");
   });
@@ -209,7 +209,7 @@ describe("stopped-seat history and guidance", () => {
       delete data.activeSessionIdByNode;
       h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), h.snapshot.id);
     }
-    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json()) as { nodes: Array<{ intendedAction: string }> };
+    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json()) as { nodes: { intendedAction: string }[] };
     expect(plan.nodes[0]?.intendedAction).toBe("fresh-primed");
     expect(h.createSession).not.toHaveBeenCalled();
   });
@@ -217,7 +217,7 @@ describe("stopped-seat history and guidance", () => {
   it("quotes the rig name in restore-check's preview command", async () => {
     const h = fixture();
     h.db.prepare("UPDATE rigs SET name = 'stopped review' WHERE id = ?").run(h.rig.id);
-    const check = (await (await h.app.request("/api/restore-check?rig=stopped%20review&no_queue=true&no_hooks=true")).json()) as { checks: Array<{ check: string; remediation?: string }> };
+    const check = (await (await h.app.request("/api/restore-check?rig=stopped%20review&no_queue=true&no_hooks=true")).json()) as { checks: { check: string; remediation?: string }[] };
     const hint = check.checks.find((item) => item.check.endsWith(".resume-path"))?.remediation;
     expect(hint).toContain("rig up 'stopped review' --existing --plan");
   });

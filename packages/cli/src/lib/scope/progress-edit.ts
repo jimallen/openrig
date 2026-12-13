@@ -14,7 +14,7 @@ import { ScopeCliError } from "./types.js";
 
 export type ProgressStatus = "active" | "done" | "blocked";
 
-export const PROGRESS_STATUSES: ReadonlyArray<ProgressStatus> = ["active", "done", "blocked"];
+export const PROGRESS_STATUSES: readonly ProgressStatus[] = ["active", "done", "blocked"];
 
 export const DEFAULT_PROGRESS_SECTION = "Rail";
 
@@ -38,7 +38,7 @@ function indicatorToStatus(indicator: string): ProgressStatus {
  *  the 3-part error. The status vocabulary is the ONLY three the indexer
  *  understands. */
 export function parseStatus(raw: string): ProgressStatus {
-  if ((PROGRESS_STATUSES as ReadonlyArray<string>).includes(raw)) {
+  if ((PROGRESS_STATUSES as readonly string[]).includes(raw)) {
     return raw as ProgressStatus;
   }
   throw new ScopeCliError({

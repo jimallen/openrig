@@ -25,7 +25,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 // (a non-loopback home destination is checked before the credential is sent, and an unverified peer gets the request without it) is
 // unchanged. verifiedHomeFetch guards that header exactly as it guarded Authorization.
 it("checks a 100.x home destination and sends the seat credential only on a positive ownership result", async () => {
-  const seen: Array<string | string[] | undefined> = [];
+  const seen: (string | string[] | undefined)[] = [];
   const server = http.createServer((request, response) => {
     if (request.url === "/protected-probe") seen.push(request.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()]);
     response.writeHead(200, { "content-type": "application/json" });

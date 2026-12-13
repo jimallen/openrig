@@ -118,7 +118,7 @@ describe("S12 instance mission control", () => {
     const view = openInstance(snap);
     let screen = renderScreen(view.get(), snap, { cols, rows, nowMs: 0, colorMode: "none" });
     view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
-    const reached = new Set<string>();
+    const reached: Set<string> = new Set();
     let scrolledSeatRows = 0;
     for (let offset = 0; offset <= screen.contentMaxOffset; offset += 1) {
       screen = renderScreen(view.get(), snap, { cols, rows, nowMs: 0, colorMode: "none" });

@@ -132,8 +132,8 @@ export function navigatorDisplay(
   rows: ExplorerRow[],
   snap: FleetSnapshot,
   width: number,
-): { labels: string[]; metas: Array<NavigatorMeta[] | null> } {
-  const metas: Array<NavigatorMeta[] | null> = [];
+): { labels: string[]; metas: (NavigatorMeta[] | null)[] } {
+  const metas: (NavigatorMeta[] | null)[] = [];
   const labels = navigatorLabelsInner(rows, snap, width, metas);
   return { labels, metas };
 }
@@ -150,7 +150,7 @@ export function navigatorLabels(rows: ExplorerRow[], snap: FleetSnapshot, width:
   return navigatorDisplay(rows, snap, width).labels;
 }
 
-function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: number, metasOut: Array<NavigatorMeta[] | null>): string[] {
+function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: number, metasOut: (NavigatorMeta[] | null)[]): string[] {
   const depths = rows.map((row) => keyDepth(row));
   const isLast = rows.map((_, i) => {
     const depth = depths[i]!;

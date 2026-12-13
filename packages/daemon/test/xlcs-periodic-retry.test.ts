@@ -43,7 +43,7 @@ async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml
   expect(deliveries).toBe(1);
   now += 60_000;
   await scheduler.runTickNow();
-  const rows = db.prepare("SELECT evaluation_notes FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at").all(job.jobId) as Array<{ evaluation_notes: string | null }>;
+  const rows = db.prepare("SELECT evaluation_notes FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at").all(job.jobId) as { evaluation_notes: string | null }[];
   return { deliveries, firstAt, firstEvaluation, job: jobs.getByIdOrThrow(job.jobId), notes: rows.map((row) => row.evaluation_notes ? JSON.parse(row.evaluation_notes) as { transportReason?: string } : null) };
 }
 
@@ -94,7 +94,7 @@ describe("periodic reminder delivery retries", () => {
     const jobs = new SqliteWatchdogJobs(db);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
     let now = Date.parse(job.registeredAt!) + 604800000;
-    const ids: Array<string | undefined> = [];
+    const ids: (string | undefined)[] = [];
     const history = new SqliteWatchdogHistory(db);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), now: () => new Date(now),
@@ -123,7 +123,7 @@ describe("periodic reminder delivery retries", () => {
     const jobs = new SqliteWatchdogJobs(db);
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
     let now = Date.parse(job.registeredAt!) + 604800000;
-    const ids: Array<string | undefined> = [];
+    const ids: (string | undefined)[] = [];
     const history = new SqliteWatchdogHistory(db);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }), now: () => new Date(now),

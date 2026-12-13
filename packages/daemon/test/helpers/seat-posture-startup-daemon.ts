@@ -23,7 +23,7 @@ if (process.env["SPS_FIXED_NOW"] !== undefined) {
   });
 }
 const viaTransport = await daemon.deps.sessionTransport?.seatPostureFor(seat);
-const list = (await (await daemon.app.request(`/api/rigs/${rigId}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: unknown }>;
+const list = (await (await daemon.app.request(`/api/rigs/${rigId}/nodes`)).json()) as { canonicalSessionName?: string; seatPosture?: unknown }[];
 const viaRoute = list.find((n) => n.canonicalSessionName === seat)?.seatPosture ?? null;
 writeFileSync(out, JSON.stringify({ hasReaderInDeps: typeof daemon.deps.seatTerminalStatus === "function", viaTransport, viaRoute }));
 process.exit(0);

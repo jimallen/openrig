@@ -34,7 +34,7 @@ function write(root: string, relative: string, bytes: string): void {
 
 interface RefreshPluginReport {
   applied: boolean;
-  actions: Array<Record<string, unknown>>;
+  actions: Record<string, unknown>[];
   written: string[];
 }
 
@@ -78,20 +78,20 @@ interface MigrationReport {
   next?: string;
   issues?: MigrationIssue[];
   actions?: MigrationAction[];
-  freshSamples?: Array<Record<string, unknown>>;
-  legacyTails?: Array<Record<string, unknown>>;
+  freshSamples?: Record<string, unknown>[];
+  legacyTails?: Record<string, unknown>[];
 }
 
 interface PreimageManifest {
   appliedAt: string;
   status: string;
-  files: Array<{ originalPath: string; sha256: string; storedAs: string }>;
+  files: { originalPath: string; sha256: string; storedAs: string }[];
   libraryPlan?: Record<string, unknown>;
   library?: {
     sourceTreeDigest?: string;
     targetTreeDigest?: string;
-    sourceTreeInventory?: Array<Record<string, unknown>>;
-    copiedRoots?: Array<Record<string, unknown>>;
+    sourceTreeInventory?: Record<string, unknown>[];
+    copiedRoots?: Record<string, unknown>[];
     appliedAt?: string;
   };
   systemWorld?: Record<string, unknown>;
@@ -127,7 +127,7 @@ function runJsonFileResult<T = MigrationReport>(scriptPath: string, args: string
   return { status: result.status, body: JSON.parse(output) as T };
 }
 
-function writeRigInventory(root: string, entries: Array<Record<string, unknown>>): string {
+function writeRigInventory(root: string, entries: Record<string, unknown>[]): string {
   const fakeRig = path.join(root, "rig");
   fs.writeFileSync(fakeRig, `#!/bin/sh
 if [ "$*" = "ps --nodes -A --json --full" ]; then

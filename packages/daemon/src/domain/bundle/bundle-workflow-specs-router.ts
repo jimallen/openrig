@@ -108,7 +108,7 @@ export function routeWorkflowSpecs(
   // Track basenames already routed so duplicate-basename collisions (after
   // the basename-flatten) surface as conflict records rather than silent
   // overwrites with a false routedCount (banked B1 guard catch on d81456dc).
-  const routedBasenames = new Set<string>();
+  const routedBasenames: Set<string> = new Set();
 
   for (const declared of input.declaredWorkflowSpecs) {
     // Scanner-visibility prefilter: spec-library-workflow-scanner reads only

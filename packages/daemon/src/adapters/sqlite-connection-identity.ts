@@ -7,7 +7,7 @@
 import type Database from "better-sqlite3";
 import { UNAVAILABLE_SESSION_RECORDS } from "../domain/session-records.js";
 
-const connections = new WeakMap<object, Database.Database>();
+const connections: WeakMap<object, Database.Database> = new WeakMap();
 
 export interface SqliteConnectionHandle {
   sharesConnectionWith(handle: unknown): boolean;

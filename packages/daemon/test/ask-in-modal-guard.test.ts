@@ -22,7 +22,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 
 const SCRIPT = askInModalGuardScriptPath();
 /** The Stop hook's non-error continuation (hooks docs, "Stop decision control"). */
-type Continuation = { hookSpecificOutput: { hookEventName: string; additionalContext: string } };
+interface Continuation { hookSpecificOutput: { hookEventName: string; additionalContext: string } }
 const contextOf = (out: Continuation | null): string | undefined => out?.hookSpecificOutput.additionalContext;
 const guard = createRequire(import.meta.url)(SCRIPT) as {
   decide: (input: unknown, readTranscript?: (file: string) => string) => Continuation | null;
@@ -401,7 +401,7 @@ const hasGuard = (settings: string[]): boolean => {
 };
 
 describe("every Claude launch of a declaring seat carries the guard; an undeclared or kernel seat's does not", () => {
-  const CASES: Array<[string, Partial<NodeBinding>, boolean]> = [
+  const CASES: [string, Partial<NodeBinding>, boolean][] = [
     ["declared", { askInModal: true }, true],
     ["declared + remote control", { askInModal: true, remoteControl: true }, true],
     ["not declared", {}, false],

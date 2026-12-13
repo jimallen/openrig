@@ -370,7 +370,7 @@ function identifierMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo): boolea
  * The function a declaration name binds, when nothing can rebind it: `function f() {...}` never assigned, or `const f = () => ...` /
  * `const f = function ...`. Null for any other declaration (verify-sec, part 2 second review: a helper is the one its call resolves to).
  */
-const declaredFunctions = new WeakMap<ts.Identifier, ts.FunctionLikeDeclaration | null>();
+const declaredFunctions: WeakMap<ts.Identifier, ts.FunctionLikeDeclaration | null> = new WeakMap();
 function functionOfDeclaration(id: ts.Identifier): ts.FunctionLikeDeclaration | null {
   if (!declaredFunctions.has(id)) declaredFunctions.set(id, functionOfDeclarationUncached(id));
   return declaredFunctions.get(id) ?? null;
@@ -515,7 +515,7 @@ interface FileBindings {
   bindings: Map<ts.Identifier, Binding>;
   resolve: (ref: ts.Identifier) => ts.Identifier | "global" | null;
   /** Every declaration of `name` in the file, with its scope. */
-  declarations: (name: string) => Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>;
+  declarations: (name: string) => { id: ts.Identifier; scope: ts.Node; block: ts.Node | null }[];
 }
 
 /** Nodes that start a scope for the declarations the resolver tracks (function scope; block scope is checked separately). */
@@ -636,7 +636,7 @@ function mockOverrides(factory: ts.Expression | undefined, spec: string, fb: Fil
     if (defaultLevel && ts.isPropertyAccessExpression(s) && s.name.text === "default") return spreadOk(s.expression, false);
     return isOriginalCall(s) || (ts.isIdentifier(s) && originalHolder(s));
   };
-  const names = new Set<string>();
+  const names: Set<string> = new Set();
   const read = (o: ts.Expression, defaultLevel: boolean): boolean => {
     const x = bare(o);
     if (!ts.isObjectLiteralExpression(x)) return false;
@@ -665,13 +665,13 @@ function findConst(fn: ts.Node, name: string): ts.VariableDeclaration | null {
   return found;
 }
 
-const fileBindings = new WeakMap<ts.SourceFile, FileBindings>();
+const fileBindings: WeakMap<ts.SourceFile, FileBindings> = new WeakMap();
 /** The provenance bindings of one source, built once per parse. */
 function bindingsOf(source: ts.SourceFile): FileBindings {
   const cached = fileBindings.get(source);
   if (cached) return cached;
   // Every declaration name, by name, with its scope.
-  const decls = new Map<string, Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>>();
+  const decls: Map<string, { id: ts.Identifier; scope: ts.Node; block: ts.Node | null }[]> = new Map();
   const withStatement = { found: false };
   const gather = (n: ts.Node): void => {
     if (ts.isWithStatement(n)) withStatement.found = true;
@@ -684,9 +684,9 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
   };
   gather(source);
   // name -> scope -> its declarations there
-  const byScope = new Map<string, Map<ts.Node, Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>>>();
+  const byScope: Map<string, Map<ts.Node, { id: ts.Identifier; scope: ts.Node; block: ts.Node | null }[]>> = new Map();
   for (const [name, list] of decls) {
-    const m = new Map<ts.Node, Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>>();
+    const m: Map<ts.Node, { id: ts.Identifier; scope: ts.Node; block: ts.Node | null }[]> = new Map();
     for (const d of list) m.set(d.scope, [...(m.get(d.scope) ?? []), d]);
     byScope.set(name, m);
   }
@@ -753,7 +753,7 @@ interface FileTampering {
   /** What tampered with them, for the census's pinned list. */
   tampering: string[];
 }
-const fileTampering = new WeakMap<ts.SourceFile, FileTampering>();
+const fileTampering: WeakMap<ts.SourceFile, FileTampering> = new WeakMap();
 /** What in one source may replace a trusted provenance function, built once per parse. */
 function tamperingOf(ctx: Ctx): FileTampering {
   const source = ctx.source;
@@ -1050,7 +1050,7 @@ function shellDelete(call: ts.CallExpression, source: ts.SourceFile, firstWord?:
   const text = [firstWord ?? "", ...call.arguments.map((a) => a.getText(source))].join(" ");
   if (TREE_COMMANDS.test(text)) return "tree";
   // The words of the command: string literals in an args array, or a command string split on spaces.
-  const words: Array<string | null> = []; // null: a word that is not a literal
+  const words: (string | null)[] = []; // null: a word that is not a literal
   for (const [i, a] of call.arguments.entries()) {
     if (i === 0 && firstWord !== undefined) { words.push(...firstWord.split(/\s+/).filter(Boolean)); continue; } // the resolved command word
     const x = bare(a);
@@ -1072,7 +1072,7 @@ function shellDelete(call: ts.CallExpression, source: ts.SourceFile, firstWord?:
   return "single";
 }
 
-const parsed = new Map<string, ts.SourceFile | null>();
+const parsed: Map<string, ts.SourceFile | null> = new Map();
 /** Reads and parses a module once per run; null when there is no such file. */
 function loadModule(abs: string): ts.SourceFile | null {
   if (!parsed.has(abs)) {
@@ -1110,10 +1110,10 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
   };
 
   // Bindings that name a module of interest: fs namespaces, child_process namespaces, and imported functions (local -> imported name).
-  const fsNs = new Set<string>(); const cpNs = new Set<string>();
-  const destructured = new Set<ts.Node>(); // each destructured delete or spawn binding is one listed site
-  const deleteFns = new Map<string, string>(); // local name -> the delete function it is (from fs, or any export of a delete module)
-  const cpFns = new Map<string, string>(); // local name -> the child_process function it is
+  const fsNs: Set<string> = new Set(); const cpNs: Set<string> = new Set();
+  const destructured: Set<ts.Node> = new Set(); // each destructured delete or spawn binding is one listed site
+  const deleteFns: Map<string, string> = new Map(); // local name -> the delete function it is (from fs, or any export of a delete module)
+  const cpFns: Map<string, string> = new Map(); // local name -> the child_process function it is
   const moduleOf = (e: ts.Expression | undefined): string | null => {
     const x = e ? bare(e) : undefined;
     if (x && ts.isCallExpression(x) && (ts.isIdentifier(x.expression) && x.expression.text === "require" || isGetBuiltinModule(x.expression) || isModuleRequire(x.expression) || x.expression.kind === ts.SyntaxKind.ImportKeyword)

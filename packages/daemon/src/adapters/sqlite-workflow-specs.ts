@@ -124,7 +124,7 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
   replace(specId: string, write: WorkflowSpecWrite): void {
     const specJsonSet = this.hasSpecJsonColumn ? ", spec_json = ?" : "";
     const diagnosticSet = this.hasDiagnosticColumns ? ", status = 'valid', error_message = NULL" : "";
-    const params: Array<string | number | null> = [
+    const params: (string | number | null)[] = [
       write.name,
       write.version,
       write.purpose,
@@ -153,7 +153,7 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
   add(specId: string, write: WorkflowSpecWrite): void {
     const insertCols = this.hasSpecJsonColumn ? ", spec_json" : "";
     const insertPlaceholder = this.hasSpecJsonColumn ? ", ?" : "";
-    const params: Array<string | number | null> = [
+    const params: (string | number | null)[] = [
       specId,
       write.name,
       write.version,
@@ -293,7 +293,7 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
   listUnderFolder(folderPrefix: string): WorkflowSpecUnderFolder[] {
     const rows = this.db
       .prepare(`SELECT source_path, spec_id, name, version FROM workflow_specs WHERE source_path LIKE ?`)
-      .all(`${folderPrefix}%`) as Array<{ source_path: string; spec_id: string | null; name: string | null; version: string | null }>;
+      .all(`${folderPrefix}%`) as { source_path: string; spec_id: string | null; name: string | null; version: string | null }[];
     return rows.map((row) => ({ sourcePath: row.source_path, specId: row.spec_id, name: row.name, version: row.version }));
   }
 

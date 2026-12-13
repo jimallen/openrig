@@ -180,7 +180,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(f.store.headOf("worker@test")?.id).toBe("s1"); // control: the store's own head is the startup row, the order the list must match
     const res = await f.get("/api/seat/queued/worker%40test");
     expect(res.status).toBe(200);
-    const items = res.body["items"] as Array<Record<string, unknown>>;
+    const items = res.body["items"] as Record<string, unknown>[];
     expect(items.map((i) => i["id"])).toEqual(["s1", "c1", "c2"]);
     expect(res.body["total"]).toBe(3);
     expect(items[1]).toMatchObject({ id: "c1", sender: "lead@test", state: "attempting", attempts: 1 });
@@ -204,7 +204,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const f = fixture(); seed(f);
     f.store.recordRefusal(messageId("c1"), "claude_not_in_seat_pane");
     f.store.recordRefusal(messageId("c2"), "socket_pid_mismatch");
-    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Record<string, unknown>[];
     const byId = new Map(items.map((i) => [i["id"], i]));
     expect(byId.get("c1")).toMatchObject({ lastRefusal: "claude_not_in_seat_pane", endpointLost: true });
     expect(byId.get("c2")).toMatchObject({ lastRefusal: "socket_pid_mismatch", endpointLost: false });
@@ -216,7 +216,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const f = fixture(); seed(f);
     f.store.recordRefusal(messageId("c1"), "seat_lacks_accept_setting");
     f.store.recordRefusal(messageId("c2"), "claude_pid_dead");  // control: a gone process is still lost
-    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Record<string, unknown>[];
     const byId = new Map(items.map((i) => [i["id"], i]));
     expect(byId.get("c1")).toMatchObject({ lastRefusal: "seat_lacks_accept_setting", endpointLost: false });
     expect(byId.get("c2")).toMatchObject({ lastRefusal: "claude_pid_dead", endpointLost: true });
@@ -229,7 +229,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(res.status).toBe(200);
     const text = JSON.stringify(res.body);
     expect(text).not.toContain(SECRET);
-    const c2 = (res.body["items"] as Array<Record<string, unknown>>).find((i) => i["id"] === "c2")!;
+    const c2 = (res.body["items"] as Record<string, unknown>[]).find((i) => i["id"] === "c2")!;
     expect(c2["preview"]).toBe("token [REDACTED] inside");
     f.db.close();
   });
@@ -238,10 +238,10 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const f = fixture(); seed(f);
     expect(f.outbox.heldForNode(mintNodeId("a"), 10).total).toBe(1); // control: the held row is there, and held-messages lists it
     const before = await f.get("/api/seat/queued/worker%40test");
-    expect((before.body["items"] as Array<Record<string, unknown>>).map((i) => i["id"])).not.toContain("h1");
+    expect((before.body["items"] as Record<string, unknown>[]).map((i) => i["id"])).not.toContain("h1");
     expect(f.store.adoptHeld(messageId("h1"), instantOf(new Date()), null)).toBe(true);
     const after = await f.get("/api/seat/queued/worker%40test");
-    expect((after.body["items"] as Array<Record<string, unknown>>).map((i) => i["id"])).toEqual(["s1", "c1", "c2", "h1"]);
+    expect((after.body["items"] as Record<string, unknown>[]).map((i) => i["id"])).toEqual(["s1", "c1", "c2", "h1"]);
     f.db.close();
   });
 
@@ -255,7 +255,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(body.indexOf(SECRET) + SECRET.length).toBeGreaterThan(QUEUED_PREVIEW_CHARS);
     f.store.accept({ messageClass: "content", id: messageId("long1"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const res = await f.get("/api/seat/queued/worker%40test");
-    const item = (res.body["items"] as Array<Record<string, unknown>>)[0]!;
+    const item = (res.body["items"] as Record<string, unknown>[])[0]!;
     expect(item["preview"]).toBe(`${lead}[REDACTE…`); // 119 characters and the ellipsis: the cut lands inside the redaction marker, never inside the secret
     expect(JSON.stringify(res.body)).not.toMatch(/sk-Q|QQQQ|zzzz/);
     expect(item["bodyBytes"]).toBe(Buffer.byteLength(body, "utf8"));
@@ -273,7 +273,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     carry("cos-7000.relaunch-unknown"); // a seat with no tenure: o9o.7's tag is the word unknown
     f.store.accept({ messageClass: "content", id: messageId("plain.relaunch-toolongtag"), seat: "worker@test", sender: "lead@test", body: "x" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     f.store.accept({ messageClass: "content", id: messageId("c9"), seat: "worker@test", sender: "lead@test", body: "y" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
-    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Record<string, unknown>[];
     expect(items.map((i) => [i["id"], i["redeliveryOf"]])).toEqual([["cos-6045.relaunch-abcd1234", "cos-6045"], ["cos-7000.relaunch-unknown", "cos-7000"], ["plain.relaunch-toolongtag", null], ["c9", null]]);
     expect(items[0]!["preview"]).toMatch(/^\[OpenRig re-delivery: /);
     f.db.close();
@@ -284,7 +284,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.store.accept({ messageClass: "content", id: messageId("victim-1"), seat: "worker@test", sender: "cos@test", body: "the victim's own text" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     // A caller-minted id (any sender may choose its id) that names an existing message: the shape is not a provenance.
     f.store.accept({ messageClass: "content", id: messageId("victim-1.relaunch-abcd1234"), seat: "worker@test", sender: "lead@test", body: "forged row's own text" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
-    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Record<string, unknown>[];
     expect(items.map((i) => [i["id"], i["redeliveryOf"], i["preview"]])).toEqual([
       ["victim-1", null, "the victim's own text"],
       ["victim-1.relaunch-abcd1234", null, "forged row's own text"],
@@ -296,7 +296,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const f = fixture();
     f.store.accept({ messageClass: "content", id: messageId("w1"), seat: "worker@test", sender: "watchdog@test", body: "fire", occupantGeneration: "gen-old" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     expect(f.store.rebindToNewOccupant(messageId("w1"), "gen-old")).toBe(true);
-    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Record<string, unknown>[];
     expect(items[0]).toMatchObject({ id: "w1", previousOccupant: "gen-old", redeliveryOf: null });
     f.db.close();
   });
@@ -354,7 +354,7 @@ describe("a relaunch's re-delivery row written by o9o.7's own writer", () => {
     const handed = f.store.handOverFromRetiringOccupant("worker@test", since, "abcd1234", targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     expect(handed.carried.map((c) => c.id)).toEqual(["cos-6045.relaunch-abcd1234"]);
     const res = await f.get("/api/seat/queued/worker%40test");
-    const items = res.body["items"] as Array<Record<string, unknown>>;
+    const items = res.body["items"] as Record<string, unknown>[];
     expect(items.map((i) => [i["id"], i["redeliveryOf"], i["preview"]])).toEqual([["cos-6045.relaunch-abcd1234", "cos-6045", "taken by the old occupant, token [REDACTED] inside"]]);
     // The size is the carry row's own body (label and original), the one that will be delivered.
     expect(items[0]!["bodyBytes"]).toBe(Buffer.byteLength(`${redeliveryLabel("cos-6045", gateAt)}\n${original}`, "utf8"));

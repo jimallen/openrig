@@ -46,8 +46,8 @@ interface FakeTmux {
 }
 
 function fakeTmux(): FakeTmux {
-  const alive = new Map<string, boolean>();
-  const failing = new Set<string>();
+  const alive: Map<string, boolean> = new Map();
+  const failing: Set<string> = new Set();
   const killed: string[] = [];
   const adapter = stubOf<TmuxAdapter>({
     createSession: () => Promise.resolve({ ok: true as const }),
@@ -97,8 +97,8 @@ function lineageSnapshot(db: Database.Database, nodeId: string) {
   };
 }
 
-function eventsOfType(db: Database.Database, type: string): Array<Record<string, unknown>> {
-  const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as Array<{ payload: string }>;
+function eventsOfType(db: Database.Database, type: string): Record<string, unknown>[] {
+  const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as { payload: string }[];
   return rows.map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 }
 

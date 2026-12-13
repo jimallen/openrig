@@ -58,7 +58,7 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
     }
     const processes: WorktreeProcess[] = [];
     const failures: string[] = [];
-    const ancestryCache = new Map<number, ProcessAncestryNode | null>();
+    const ancestryCache: Map<number, ProcessAncestryNode | null> = new Map();
     let rootPidsPromise: Promise<ReadonlySet<number> | null> | null = null;
 
     const getRootPids = (): Promise<ReadonlySet<number> | null> => {
@@ -76,7 +76,7 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
 
     const loadAncestry = async (startPid: number): Promise<void> => {
       if (!io.statOf) return;
-      const seen = new Set<number>();
+      const seen: Set<number> = new Set();
       let cur = startPid;
       for (let depth = 0; depth < 64; depth++) {
         if (seen.has(cur)) return;

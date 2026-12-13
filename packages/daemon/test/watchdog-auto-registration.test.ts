@@ -426,7 +426,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       };
 
       const history = new WatchdogHistoryLog(db);
-      const deliveries: Array<{ targetSession: string; message: string }> = [];
+      const deliveries: { targetSession: string; message: string }[] = [];
       const deliver: DeliveryFn = (request) => {
         deliveries.push(request);
         return Promise.resolve({ status: "ok" });
@@ -499,7 +499,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
     const db = createFullTestDb();
     try {
       const { rig, node, sessionName } = seedCanonicalNode(db, "launch-rig");
-      const seen: Array<{ stage: string; status: string | undefined }> = [];
+      const seen: { stage: string; status: string | undefined }[] = [];
       const observer = {
         ensure(nodeId: string, seat: string) {
           const row = db.prepare("SELECT status FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY created_at DESC LIMIT 1")

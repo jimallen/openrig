@@ -76,7 +76,7 @@ function tui(mode: () => Mode = () => "serve") {
 
 const served = async (): Promise<CostBody> => (await (await costApp(() => db).request(COST_ROUTE)).json()) as CostBody;
 /** Every row in every table, so a read that wrote anything shows up. */
-const storeState = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>)
+const storeState = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[])
   .map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]);
 
 describe("System → Cost through the TUI", () => {

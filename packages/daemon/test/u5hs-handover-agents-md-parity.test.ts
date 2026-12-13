@@ -137,8 +137,8 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const launchGenerations = testLaunchGenerations(db);
 
-  const alive = new Set<string>();
-  const panes = new Map<string, string>();
+  const alive: Set<string> = new Set();
+  const panes: Map<string, string> = new Map();
   let paneCmd = "sh";
   let nextPane = 1;
   const signalPaneProcess = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -350,7 +350,7 @@ async function upThenMoveToV2(f: Fixture, culture: string) {
   return { agentsMd, initial };
 }
 
-const RUNTIME_OF = new WeakMap<Fixture, NonClaudeRuntime>();
+const RUNTIME_OF: WeakMap<Fixture, NonClaudeRuntime> = new WeakMap();
 function fixture(runtime: NonClaudeRuntime): Fixture {
   const f = makePrivateFixture(runtime);
   RUNTIME_OF.set(f, runtime);

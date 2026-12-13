@@ -171,7 +171,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
   it("F2: a topology whose member writes outside the private roots, or that is not a stub fixture, or that names a file outside its tree, is refused", () => {
     const base = fs.readFileSync(TOPOLOGY, "utf8");
     expect(() => checkFixtureTopology(base), "control: the fixture itself").not.toThrow();
-    const variants: Array<[string, string]> = [
+    const variants: [string, string][] = [
       ["an absolute member cwd", base.replace("cwd: .", "cwd: /tmp/elsewhere")],
       ["a member cwd that climbs out", base.replace("cwd: .", "cwd: ../..")],
       ["a runtime that is not stub", base.replace("runtime: stub", "runtime: claude-code")],
@@ -276,7 +276,7 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
   });
 
   it("startTuiHarness refuses a script for a member the topology lacks, a script that is not a name or does not exist, and a shared cwd", async () => {
-    const refusals: Array<[string, Record<string, string>, string, RegExp]> = [
+    const refusals: [string, Record<string, string>, string, RegExp][] = [
       ["no such member", { "dev.nobody": "launch-exit" }, "topo-tui-blocked", /stubScripts: .* is not a member of the topology/],
       ["a path, not a name", { "dev.refused": "../launch-exit" }, "topo-tui-blocked", /stubScripts: .* is not a script name/],
       ["a name with its extension", { "dev.refused": "launch-exit.json" }, "topo-tui-blocked", /stubScripts: .* is not a script name/],
@@ -295,7 +295,7 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
   });
 
   it("onlyStagedBlocked accepts a partial up only when exactly the scripted seats need attention and the rest launched", () => {
-    const up = (nodes: Array<[string, string]>, status = "partial", stage = "blocked"): string => JSON.stringify({
+    const up = (nodes: [string, string][], status = "partial", stage = "blocked"): string => JSON.stringify({
       // As the daemon sends it (bootstrap-orchestrator): the blocked import_rig carries code attention_required beside its nodes.
       status, stages: [{ stage: "import_rig", status: stage, detail: { code: "attention_required", nodes: nodes.map(([logicalId, s]) => ({ logicalId, status: s })) } }],
     });

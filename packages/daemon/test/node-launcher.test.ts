@@ -56,7 +56,7 @@ function setupDb(): Database.Database {
 function mockTmuxAdapter(overrides?: {
   createSession?: (name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>;
   killSession?: (name: string) => Promise<TmuxResult>;
-  listPanes?: (target: string) => Promise<Array<{ id: string }>>;
+  listPanes?: (target: string) => Promise<{ id: string }[]>;
 }): TmuxAdapter {
   const listPanes = overrides?.listPanes;
   return stubOf<TmuxAdapter>({
@@ -156,8 +156,8 @@ describe("NodeLauncher", () => {
     const createSession = vi.spyOn(tmux, "createSession");
     let release!: () => void;
     let entered!: () => void;
-    const waiting = new Promise<void>((resolve) => { release = resolve; });
-    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const waiting: Promise<void> = new Promise((resolve) => { release = resolve; });
+    const started: Promise<void> = new Promise((resolve) => { entered = resolve; });
     const replacement = guard.lifecycle([node.id], async () => {
       entered();
       await waiting;
@@ -299,7 +299,7 @@ describe("NodeLauncher", () => {
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     rigRepo.addNode(rig.id, mintLogicalId("build-impl"), { role: "worker", runtime: "claude-code" });
 
-    const captured: Array<{ name: string; env?: Record<string, string> | undefined }> = [];
+    const captured: { name: string; env?: Record<string, string> | undefined }[] = [];
     const createSession = vi.fn(
       (name: string, _cwd?: string, env?: Record<string, string>) => {
         captured.push({ name, env });
@@ -363,7 +363,7 @@ describe("NodeLauncher", () => {
     const bindingRow = (nodeId: string) => db.prepare(
       "SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?",
     ).get(nodeId) as { attachment_type: string; tmux_pane: string | null; terminal_address: string | null };
-    const hcHost = (listPanes: () => Promise<Array<{ id: string }>>): TmuxAdapter => Object.assign(mockTmuxAdapter({ listPanes }), { hostKind: "hc" as const });
+    const hcHost = (listPanes: () => Promise<{ id: string }[]>): TmuxAdapter => Object.assign(mockTmuxAdapter({ listPanes }), { hostKind: "hc" as const });
 
     it("an hc launch files the terminal address, not a tmux pane", async () => {
       const { rig, node } = seedRigWithNode();
@@ -387,7 +387,7 @@ describe("NodeLauncher", () => {
 
   describe("workspaces-pocg.10.5.3: the launch transaction's identity record goes through the SeatWriter port", () => {
     class RecordingWriter extends SqliteSeatWriter {
-      readonly verdicts: Array<{ id: SeatId; identity: SeatIdentity }> = [];
+      readonly verdicts: { id: SeatId; identity: SeatIdentity }[] = [];
       failWith: Error | null = null;
       override recordIdentityVerdict(id: SeatId, identity: SeatIdentity): ReturnType<SqliteSeatWriter["recordIdentityVerdict"]> {
         this.verdicts.push({ id, identity });
@@ -1271,7 +1271,7 @@ describe("NodeLauncher", () => {
         expect(createSpy.mock.calls[0]![1]).toBe(seatDir);
       });
 
-      const refused: Array<[string, () => { rigName: string; project: string; seatDir: string }]> = [
+      const refused: [string, () => { rigName: string; project: string; seatDir: string }][] = [
         ["a rig not named for the project folder", () => ({ rigName: "someone-else", project: path.join(scratch, "myproj"), seatDir: path.join(scratch, "myproj", ".workspaces", "dev-impl") })],
         ["another seat's folder under .workspaces", () => ({ rigName: "myproj", project: path.join(scratch, "myproj"), seatDir: path.join(scratch, "myproj", ".workspaces", "dev-other") })],
         ["a folder outside .workspaces", () => ({ rigName: "myproj", project: path.join(scratch, "myproj"), seatDir: path.join(scratch, "myproj", "elsewhere", "dev-impl") })],

@@ -9,7 +9,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 function memFs() {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p: string) => { const v = files.get(p); if (v === undefined) throw new Error("ENOENT"); return v; },
@@ -46,7 +46,7 @@ function harness(opts: { admitted?: boolean; failCreates?: number; newerRoot?: s
       : ts === "400.7" ? { threadTs: "400.0", seat: "other@rig", conversationId: "qitem-ask-2" }
       : null,
   });
-  const deadLetter = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);
+  const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore("/d.jsonl", fs, clock);
   const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
     queue: {
       createQitem: (input) => {

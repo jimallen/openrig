@@ -10,8 +10,8 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { FakeContextUsageSources } from "./helpers/fake-context-usage-sources.js";
 
 const seat = sessionName("owner@rig");
-type Fixture = { source: ContextUsageSources; putCanonical(text: string): void; putLegacy(text: string): void; blockCanonical(): void; putCodex(lines: string): void; corruptCodex(): void; close(): void };
-const cases: Array<[string, () => Fixture]> = [
+interface Fixture { source: ContextUsageSources; putCanonical(text: string): void; putLegacy(text: string): void; blockCanonical(): void; putCodex(lines: string): void; corruptCodex(): void; close(): void }
+const cases: [string, () => Fixture][] = [
   ["memory", () => { const source = new FakeContextUsageSources(); return { source, putCanonical: (text) => source.putCanonical(seat, text),
     putLegacy: (text) => source.putLegacy(seat, text), blockCanonical: () => source.blockCanonical(seat), putCodex: (lines) => source.putCodex("thread", lines), corruptCodex: () => source.corruptCodex(), close: () => {} }; }],
   ["node", () => {

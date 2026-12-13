@@ -14,16 +14,16 @@ export interface WorkflowGuidanceFiles {
 }
 
 type Mapping = Record<string, unknown>;
-type Source = { kind: string; path: string; sha256: string; binding: "matches-bound" | "differs-from-bound" | "not-bound" };
-type Component = { id: string; owner?: string; admission?: string };
+interface Source { kind: string; path: string; sha256: string; binding: "matches-bound" | "differs-from-bound" | "not-bound" }
+interface Component { id: string; owner?: string; admission?: string }
 /** A workflow's method guidance at one position: its sources, the rendered lines, and with `full` the stories, components, edges and teaching. */
 export interface WorkflowGuidance {
   state: string; selectionSource: string | null; catalogSource: string | null; catalogPath: string | null; catalogHash: string | null;
   sources: Source[]; position: string; ownerSession: string | null; unknowns: string[]; expansionCommand: string; lines: string[];
-  stories?: Array<{ address: string; text: string }>;
+  stories?: { address: string; text: string }[];
   components?: Component[];
-  edges?: Array<{ from: string; to: string; when?: string }>;
-  teaching?: Array<Component & { address: string; text: string }>;
+  edges?: { from: string; to: string; when?: string }[];
+  teaching?: (Component & { address: string; text: string })[];
 }
 export interface GuidanceInput {
   instanceId: string;
@@ -61,11 +61,11 @@ const describeScalar = (value: unknown): string => {
 
 /** Current authored advice. No component cursor, scheduler, cache or adoption write. */
 export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
-  const unknowns: string[] = [], sources: Source[] = [], stories: Array<{ address: string; text: string }> = [];
-  const bound = Array.isArray(input.binding?.["sources"]) ? input.binding["sources"] as Array<{kind: string; path: string; sha256: string}> : [];
+  const unknowns: string[] = [], sources: Source[] = [], stories: { address: string; text: string }[] = [];
+  const bound = Array.isArray(input.binding?.["sources"]) ? input.binding["sources"] as {kind: string; path: string; sha256: string}[] : [];
   const refs = [...new Set([...(input.contextRefs ?? []), ...bound.filter(s => s.kind !== "slice").map(s => s.path)])];
-  const manifests: Array<{kind: string; path: string; document: Mapping}> = [];
-  let components: Component[] = [], edges: Array<{from: string; to: string; when?: string}> = [];
+  const manifests: {kind: string; path: string; document: Mapping}[] = [];
+  let components: Component[] = [], edges: {from: string; to: string; when?: string}[] = [];
   let selectionSource: string | null = null, catalogSource: string | null = null, catalog: unknown = null;
   let catalogPath: string | null = null, catalogHash: string | null = null;
   let selected = false, selectionInvalid = false;
@@ -143,7 +143,7 @@ export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
         text: typeof intent === "string" ? intent : resolveAddress(text, ["intent"]).text});
     } catch (error) { unknowns.push(source.path + ": original intent unavailable: " + String(error)); }
   }
-  const teaching: Array<Component & { address: string; text: string }> = [];
+  const teaching: (Component & { address: string; text: string })[] = [];
   let catalogMapping: Mapping | null = null;
   if (selected && !selectionInvalid) {
     try {

@@ -477,7 +477,7 @@ describe("SnapshotRepository", () => {
     });
 
     it("skips a snapshot with missing sessionName on a session and considers next", () => {
-      const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: Array<{ sessionName?: string }> };
+      const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: { sessionName?: string }[] };
       broken.sessions[0]!.sessionName = "";
       insertRaw("s-no-session-name", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
       const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
@@ -488,7 +488,7 @@ describe("SnapshotRepository", () => {
     });
 
     it("skips a snapshot with missing nodeId on a session and considers next", () => {
-      const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: Array<{ nodeId?: string }> };
+      const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: { nodeId?: string }[] };
       delete broken.sessions[0]!.nodeId;
       insertRaw("s-no-node-id", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
       const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());

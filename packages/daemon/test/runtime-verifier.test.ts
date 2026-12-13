@@ -118,7 +118,7 @@ describe("RuntimeVerifier", () => {
 
   it("a running core on another generation -> error, however it says so", async () => {
     const exec = createMockExec({ "hc --version": "hc 0.1.16" });
-    const answers: Array<[() => Promise<HcHello>, string]> = [
+    const answers: [() => Promise<HcHello>, string][] = [
       [() => Promise.resolve(hello({ generation: HC_GENERATION + 1 })), "the hc core speaks generation 2, this build 1"],
       [() => Promise.reject(new HcError("this core speaks generation 2", "unsupported_generation", -32000)), "the hc core refused generation 1"],
     ];
@@ -210,7 +210,7 @@ describe("RuntimeVerifier", () => {
     await verifier.verifyHc();
 
     const rows = db.prepare("SELECT * FROM runtime_verifications WHERE runtime = ?")
-      .all("hc") as Array<{ id: string }>;
+      .all("hc") as { id: string }[];
 
     expect(rows).toHaveLength(1);
   });
@@ -319,7 +319,7 @@ describe("RuntimeVerifier", () => {
 
     // All persisted with canonical names
     const rows = db.prepare("SELECT runtime FROM runtime_verifications ORDER BY runtime")
-      .all() as Array<{ runtime: string }>;
+      .all() as { runtime: string }[];
     const names = rows.map((r) => r.runtime).sort();
     expect(names).toEqual(["claude-code", "codex", "hc"]);
   });

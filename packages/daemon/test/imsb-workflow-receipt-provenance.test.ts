@@ -42,7 +42,7 @@ import { testHostRegistryPath, testSharedDocsRigsRoot } from "./helpers/host-env
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const fn of cleanups.splice(0)) fn();
 });
@@ -86,7 +86,7 @@ function setupLifecycleWorld() {
     watchdogJobsRepo: jobs,
   });
 
-  const app = new Hono<{ Variables: { workflowRuntime: typeof runtime; eventBus: typeof bus } }>();
+  const app: Hono<{ Variables: { workflowRuntime: typeof runtime; eventBus: typeof bus } }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("workflowRuntime", runtime);
     c.set("eventBus", bus);

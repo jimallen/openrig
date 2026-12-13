@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
 const GUIDED_OK = { ok: true, ...GUIDED_REFUSAL } as const;
 const RIG_SUMMARY = { status: 200, body: [{ id: "rig-1", name: "ob79", nodeCount: 1 }] };
@@ -156,13 +156,13 @@ async function initGitRepoWithWorktree(root: string): Promise<string> {
 }
 
 describe("workspaces-ob79.10 Slice 1: queue human-mode API refusal parity", () => {
-  const queueRows: Array<{
+  const queueRows: {
     name: string;
     args: string[];
     target: string;
     env?: Record<string, string> | undefined;
     forbidAfter?: string[];
-  }> = [
+  }[] = [
     { name: "queue create", args: ["queue", "create", "--id", "q-h1", "--destination", "a@ob79", "--body", "hi"], target: "POST /api/queue/create" },
     {
       name: "queue create --verify stops before poll",
@@ -217,7 +217,7 @@ describe("workspaces-ob79.10 Slice 1: queue human-mode API refusal parity", () =
 });
 
 describe("workspaces-ob79.10 Slice 1: stream & terminal human-mode API refusal parity", () => {
-  const rows: Array<{ name: string; args: string[]; target: string }> = [
+  const rows: { name: string; args: string[]; target: string }[] = [
     { name: "stream emit", args: ["stream", "emit", "--source", "ob79@stub", "--body", "hi"], target: "POST /api/stream/emit" },
     { name: "stream list", args: ["stream", "list"], target: "GET /api/stream/list?limit=100" },
     { name: "stream show", args: ["stream", "show", "s-1"], target: "GET /api/stream/s-1" },
@@ -378,7 +378,7 @@ describe("workspaces-ob79.10 Slice 1: rig-mode, chatroom, and slack human-mode A
     },
   };
 
-  const modeRows: Array<{ name: string; args: string[]; target: string; prereqs?: Record<string, Answer>; forbidAfter?: string[] }> = [
+  const modeRows: { name: string; args: string[]; target: string; prereqs?: Record<string, Answer>; forbidAfter?: string[] }[] = [
     { name: "mode set defaults", args: ["mode", "set", "focus", "--scope", "rig", "--qualifier", "ob79", "--confirm"], target: "GET /api/rig-mode/defaults", forbidAfter: ["PUT /api/rig-mode/bindings/rig/ob79"] },
     { name: "mode set put", args: ["mode", "set", "focus", "--scope", "rig", "--qualifier", "ob79", "--confirm"], target: "PUT /api/rig-mode/bindings/rig/ob79", prereqs: { "GET /api/rig-mode/defaults": modeDefaultsOk } },
     { name: "mode show", args: ["mode", "show"], target: "GET /api/rig-mode/bindings" },
@@ -412,7 +412,7 @@ describe("workspaces-ob79.10 Slice 1: rig-mode, chatroom, and slack human-mode A
     }
   }, 30_000);
 
-  const chatRows: Array<{ name: string; args: string[]; target: string; prereqs?: Record<string, Answer>; forbidAfter?: string[] }> = [
+  const chatRows: { name: string; args: string[]; target: string; prereqs?: Record<string, Answer>; forbidAfter?: string[] }[] = [
     { name: "chatroom send resolveRigId", args: ["chatroom", "send", "ob79", "hello"], target: "GET /api/rigs/summary", forbidAfter: ["POST /api/rigs/rig-1/chat/send"] },
     { name: "chatroom send", args: ["chatroom", "send", "ob79", "hello"], target: "POST /api/rigs/rig-1/chat/send", prereqs: { "GET /api/rigs/summary": RIG_SUMMARY } },
     { name: "chatroom history", args: ["chatroom", "history", "ob79"], target: "GET /api/rigs/rig-1/chat/history?limit=50", prereqs: { "GET /api/rigs/summary": RIG_SUMMARY } },

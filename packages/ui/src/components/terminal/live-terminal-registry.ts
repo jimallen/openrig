@@ -22,7 +22,7 @@ export class LiveTerminalRegistry {
   /** Live keys in insertion order — index 0 is the OLDEST (evicted first). */
   private order: string[] = [];
   /** key -> its revert-to-static callback (run on eviction). */
-  private reverts = new Map<string, () => void>();
+  private reverts: Map<string, () => void> = new Map();
   private readonly cap: number;
 
   constructor(cap: number) {

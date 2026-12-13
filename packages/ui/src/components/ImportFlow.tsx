@@ -35,7 +35,7 @@ interface InstantiateResult {
   rigId: string;
   specName: string;
   specVersion: string;
-  nodes: Array<{ logicalId: string; status: string; error?: string }>;
+  nodes: { logicalId: string; status: string; error?: string }[];
 }
 
 interface ImportFlowProps {

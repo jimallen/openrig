@@ -440,7 +440,7 @@ describe("RigSpec schema (pod-aware)", () => {
   });
 
   it("member agent_ref shipped: that is absolute, climbs out, or is empty is rejected with the grammar's reason", () => {
-    const cases: Array<[string, RegExp]> = [
+    const cases: [string, RegExp][] = [
       ["shipped:/abs/agents/x", /agent_ref: shipped: ref must be a path relative to the installed OpenRig's specs folder \(got "shipped:\/abs\/agents\/x"\)$/],
       ["shipped:../x", /agent_ref: shipped: ref must stay inside the installed OpenRig's specs folder \(got "shipped:\.\.\/x"\)$/],
       ["shipped:", /agent_ref: shipped: ref must have a path$/],

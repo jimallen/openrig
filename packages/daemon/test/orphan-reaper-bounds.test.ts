@@ -23,7 +23,7 @@ function sources(dir: string): string[] {
 const code = (text: string): string[] => text.split("\n").map((l) => l.replace(/^\s*\/\/.*$/, "").replace(/\s\/\/.*$/, "")).filter((l) => l.trim() !== "");
 
 /** Every `waitGone(` call (not its declaration) in a file's code lines, with its second argument's text. */
-function waitGoneCalls(file: string): Array<{ line: string; bound: string }> {
+function waitGoneCalls(file: string): { line: string; bound: string }[] {
   return code(readFileSync(file, "utf8")).flatMap((line) => {
     if (/export (async )?function waitGone|import .*waitGone/.test(line)) return [];
     return [...line.matchAll(/waitGone\(([^,()]+(?:\.[A-Za-z]+)?),\s*(waitBound\([\d_]+\)\.ms|[\w.]+)\)/g)].map((m) => ({ line: line.trim(), bound: m[2]! }));

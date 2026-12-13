@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const hostInterfaces = vi.hoisted(() => ({ list: [] as Array<{ address: string; internal: boolean; family: string }> }));
+const hostInterfaces = vi.hoisted(() => ({ list: [] as { address: string; internal: boolean; family: string }[] }));
 vi.mock("node:os", async (importActual) => {
   const actual = await importActual<typeof import("node:os")>();
   const networkInterfaces = () => ({ fixture: hostInterfaces.list.map((i) => ({ ...i, netmask: "", mac: "", cidr: null })) });

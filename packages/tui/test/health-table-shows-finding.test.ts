@@ -39,7 +39,7 @@ function systemSnapshot(): FleetSnapshot {
 }
 
 /** The table's lines for one finding: its row and the lines that continue it, up to the next row or the table's end. */
-function rowBlock(lines: Array<{ text: string; action?: unknown }>, severityWord: string): string[] {
+function rowBlock(lines: { text: string; action?: unknown }[], severityWord: string): string[] {
   const start = lines.findIndex((line) => line.text.startsWith(severityWord));
   expect(start, `the ${severityWord} row`).toBeGreaterThanOrEqual(0);
   const block = [lines[start]!.text];
@@ -48,7 +48,7 @@ function rowBlock(lines: Array<{ text: string; action?: unknown }>, severityWord
 }
 
 /** The SIGNAL column of a finding's lines, read by the header's own column positions (the row's first line also holds SCOPE and AGE). */
-function signalText(lines: Array<{ text: string }>, block: string[]): string {
+function signalText(lines: { text: string }[], block: string[]): string {
   const header = lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("SCOPE"))!.text;
   const from = header.indexOf("SIGNAL"), to = header.indexOf("SCOPE");
   return block.map((line, i) => (i === 0 ? line.slice(from, to) : line.slice(from))).join(" ");

@@ -130,13 +130,13 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     pods: [{ id: "dev", label: "Dev", edges: [], members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }] }],
   });
   const archivedAt = (id: string) => (db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(id) as { archived_at: string | null } | undefined)?.archived_at;
-  const rigsNamed = () => (db.prepare("SELECT id, archived_at FROM rigs WHERE name = 'test-rig' ORDER BY created_at").all() as Array<{ id: string; archived_at: string | null }>);
+  const rigsNamed = () => (db.prepare("SELECT id, archived_at FROM rigs WHERE name = 'test-rig' ORDER BY created_at").all() as { id: string; archived_at: string | null }[]);
   /** The rig.archived / rig.unarchived rows of the event log, in order. */
-  const archiveLog = () => (db.prepare("SELECT type, rig_id AS rigId FROM events WHERE type IN ('rig.archived', 'rig.unarchived') ORDER BY seq").all() as Array<{ type: string; rigId: string }>);
+  const archiveLog = () => (db.prepare("SELECT type, rig_id AS rigId FROM events WHERE type IN ('rig.archived', 'rig.unarchived') ORDER BY seq").all() as { type: string; rigId: string }[]);
   const told: PersistedEvent[] = [];
   eventBus.subscribe((event) => { told.push(event); });
   const toldArchive = () => told.filter((e) => e.type === "rig.archived" || e.type === "rig.unarchived").map((e) => ({ type: e.type, rigId: e.rigId }));
-  const sessionStatusOf = (rigId: string) => (db.prepare("SELECT s.status FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?").all(rigId) as Array<{ status: string }>).map((r) => r.status);
+  const sessionStatusOf = (rigId: string) => (db.prepare("SELECT s.status FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?").all(rigId) as { status: string }[]).map((r) => r.status);
   return { db, rigRepo, inst, another, tmux, priorGeneration, yaml, archivedAt, rigsNamed, archiveLog, toldArchive, sessionStatusOf };
 }
 
@@ -146,7 +146,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
     ["tmux reports no server running on the daemon's socket", () => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default", server: "not_running" })],
     // workspaces-91qk: the typed answer decides, whatever words the terminal used.
     ["the terminal reports its server not running in other words", () => Promise.resolve({ state: "transport_unavailable", cause: "the terminal server is down", server: "not_running" })],
-  ] as Array<[string, Probe]>)("archives the prior generation when %s, and the new seat resolves", async (_label, probe) => {
+  ] as [string, Probe][])("archives the prior generation when %s, and the new seat resolves", async (_label, probe) => {
     const f = setup(probe);
     const oldId = f.priorGeneration();
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
@@ -171,7 +171,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
     ["the cause merely mentions no server running, with no typed answer", () => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" })],
     ["another tmux transport error", () => Promise.resolve({ state: "transport_unavailable", cause: "error connecting to /tmp/tmux-501/default (Permission denied)" })],
     ["the probe throws", () => Promise.reject(new Error("timed out"))],
-  ] as Array<[string, Probe]>)("keeps the prior generation and creates nothing when %s", async (_label, probe) => {
+  ] as [string, Probe][])("keeps the prior generation and creates nothing when %s", async (_label, probe) => {
     const f = setup(probe);
     const oldId = f.priorGeneration();
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
@@ -266,7 +266,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
 });
 
 describe("#141 P1 correction: concurrent same-name imports", () => {
-  function gate() { let release!: () => void; const wait = new Promise<void>((r) => { release = r; }); return { wait, release }; }
+  function gate() { let release!: () => void; const wait: Promise<void> = new Promise((r) => { release = r; }); return { wait, release }; }
 
   it("two compositions on one connection exclude the same in-flight import", async () => {
     const g = gate(); let calls = 0;
@@ -456,7 +456,7 @@ describe("workspaces-7qaq: a replaced generation is archived through the lifecyc
     const f = setup(() => Promise.resolve({ state: "absent" }));
     try {
       const oldId = f.priorGeneration();
-      let toldAtHook: Array<{ type: string; rigId: string }> = [];
+      let toldAtHook: { type: string; rigId: string }[] = [];
       const result = await f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => { toldAtHook = f.toldArchive(); return Promise.resolve({ ok: true }); } });
       expect(result.ok).toBe(true);
       expect(toldAtHook).toEqual([{ type: "rig.archived", rigId: oldId }]);
@@ -498,7 +498,7 @@ describe("workspaces-7qaq: a replaced generation is archived through the lifecyc
       const newId = f.rigsNamed().find((rig) => rig.archived_at === null)?.id;
       expect(newId).toBeDefined();
       expect(newId).not.toBe(oldId);
-      const rows = f.db.prepare("SELECT n.rig_id AS rigId, c.digest, c.revoke_reason AS reason, c.revoked_at IS NOT NULL AS revoked FROM seat_credentials c JOIN nodes n ON n.id = c.node_id ORDER BY c.id").all() as Array<{ rigId: string; digest: string; reason: string | null; revoked: number }>;
+      const rows = f.db.prepare("SELECT n.rig_id AS rigId, c.digest, c.revoke_reason AS reason, c.revoked_at IS NOT NULL AS revoked FROM seat_credentials c JOIN nodes n ON n.id = c.node_id ORDER BY c.id").all() as { rigId: string; digest: string; reason: string | null; revoked: number }[];
       expect(rows.filter((row) => row.rigId === oldId).map(({ digest, reason, revoked }) => ({ digest, reason, revoked }))).toEqual([{ digest: "digest-old", reason: "archived", revoked: 1 }]);
       // Exactly the one launch credential of the new generation's one seat, live.
       expect(rows.filter((row) => row.rigId === newId).map(({ reason, revoked }) => ({ reason, revoked }))).toEqual([{ reason: null, revoked: 0 }]);

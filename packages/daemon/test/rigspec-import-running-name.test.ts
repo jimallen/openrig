@@ -63,12 +63,12 @@ describe("import/materialize routes — rig_name_running is a 409 conflict on EV
   // The table: every production route that surfaces an instantiate/materialize
   // outcome, driven identically. Adding a sibling handler without adding a row
   // here is the drift this test exists to catch.
-  const ROUTES: Array<{
+  const ROUTES: {
     label: string;
     path: string;
     yaml: (name: string) => string;
     headers: (name: string) => Record<string, string>;
-  }> = [
+  }[] = [
     {
       label: "pod-aware POST /api/rigs/import (round-1 control)",
       path: "/api/rigs/import",

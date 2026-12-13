@@ -70,16 +70,16 @@ describe("restore-check and restore agree about a seat's own saved startup row (
   const checkGreenWhereRestoreWarns = (name: string) => name.includes("; listed; no spec source; damaged after") || name.endsWith("[listed, no spec source]");
 
   // OF-39: what the own row's runtime column holds.
-  const RUNTIMES: Array<[string, string]> = [["codex", "codex"], ["empty", ""], ["unknown runtime", "no-such-runtime"]];
+  const RUNTIMES: [string, string][] = [["codex", "codex"], ["empty", ""], ["unknown runtime", "no-such-runtime"]];
   // OF-41: valid JSON of the wrong shape.
-  const SHAPES: Array<[string, string, string]> = [
+  const SHAPES: [string, string, string][] = [
     ["actions {}", "startup_actions_json", "{}"],
     ["actions null", "startup_actions_json", "null"],
     ["actions [{}]", "startup_actions_json", "[{}]"],
     ["files {}", "resolved_files_json", "{}"],
     ["projection [1]", "projection_entries_json", "[1]"],
   ];
-  const CORRUPTIONS: Array<[string, string, string]> = [
+  const CORRUPTIONS: [string, string, string][] = [
     ...RUNTIMES.map(([n, v]) => [`own runtime ${n}`, "runtime", v] as [string, string, string]),
     ...SHAPES,
   ];
@@ -156,10 +156,10 @@ describe("restore-check and restore agree about a seat's own saved startup row (
   // copy than restore replays: it validates (or fails to validate) files restore will not use, so it is green for a restore that
   // stops, or red for one that would have come up. The expected outcomes below are restated from the rule above, written before
   // the rows were first run.
-  type Steps = {
+  interface Steps {
     damage(): void; heal(): void; dropRow(): void; capture(): string; down(): Promise<string>; goneFile(snapshotId: string): void;
-  };
-  const TWO_SNAPSHOT_ROWS: Array<[string, (t: Steps) => Promise<Record<string, string>>, Outcome, "S1" | "S2" | null]> = [
+  }
+  const TWO_SNAPSHOT_ROWS: [string, (t: Steps) => Promise<Record<string, string>>, Outcome, "S1" | "S2" | null][] = [
     ["row damaged now; S1's copy is clean, S2 and S3 are damaged: S1's is the only usable copy", async (t) => {
       const S1 = await t.down(); t.damage(); return { S1, S2: t.capture(), S3: t.capture() };
     }, "ok", "S1"],

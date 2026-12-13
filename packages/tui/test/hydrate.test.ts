@@ -446,7 +446,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
   });
 
   it("gives failed, attention, and needs-input truth precedence over terminal active/idle", async () => {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
 
     const nodes = [
       { ...base, logicalId: "dev.failed", startupStatus: "failed", lifecycleState: "attention_required", terminalActive: true },
@@ -477,7 +477,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     expect(output.lines.find((line) => /\bmissing\s/.test(line))).not.toContain("run ▸");
   });
   it("shows confirmed missing sessions as detached unless lifecycle still requires attention", async () => {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const nodes = [
       {
         ...base,
@@ -540,7 +540,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
       { qitemId: "qitem-p1", state: "in-progress", destinationSession: "dev-impl@myrig", blockedOn: null, handedOffTo: null, tier: null, tags: null, summary: "parked?", body: "", claimedAt: "2026-08-02T09:00:00.000Z", tsUpdated: "2026-08-02T09:00:00.000Z" },
     ];
     // the daemon serves the impl seat's activity word (activityState.display); the qa seat serves none
-    const nodes = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>).map((n) => (n["logicalId"] === "dev.impl" ? { ...n, activityState: { activity: "idle", display: "idle" } } : n));
+    const nodes = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[]).map((n) => (n["logicalId"] === "dev.impl" ? { ...n, activityState: { activity: "idle", display: "idle" } } : n));
     const snap = await hydrateSnapshot(fixtureClient({}, { "/api/queue/list?state=in-progress": inProgress, "/api/rigs/01JRIG/nodes": nodes }));
 
     // seatActivity: one entry per agent seat WITH a canonical session (svc.db has
@@ -743,7 +743,7 @@ describe("S05 authored source and observed consumers", () => {
 describe("a seat whose launch did not complete reads as blocked, with the daemon's reason and fix (workspaces-f4v)", () => {
   const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR f4v-refused no seat login; After resolving it in dev-launch@myrig, run: rig seat continue 'dev-launch@myrig'";
   async function launchSnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const nodes = [
       // as served for a refused stub launch on a private daemon (zc4 survey, release-7 58ab4538b)
       { ...base, logicalId: "dev.launch", canonicalSessionName: "dev-launch@myrig", sessionStatus: "detached", startupStatus: "attention_required", lifecycleState: "attention_required",
@@ -822,7 +822,7 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
 
 describe("a running seat whose activity is unknown reads unknown, never idle (workspaces-6j1)", () => {
   async function activitySnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" };
     const nodes = [
       // as served for a seat whose hooks cannot be tied to its launch (zc4 survey: generation_unverifiable)
@@ -870,7 +870,7 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
 
 describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)", () => {
   async function stoppedSnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     // as served after `rig down` (zc4 survey, rig-alpha): exited, unbound, intentionallyStopped true, startup still ready
     const exited = { ...base, sessionStatus: "exited", storedSessionStatus: "exited", startupStatus: "ready", lifecycleState: "detached",
       terminalActive: null, agentActivity: null, activityState: null, latestError: null };
@@ -907,7 +907,7 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
 describe("the summaries count seats of unknown activity apart from those needing attention (workspaces-fr2)", () => {
   const PS_DOWNRIG = { rigId: "01JDOWN", name: "downrig", attentionCount: 0 };
   async function mixSnap(withUnknown: boolean) {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
     const nodes = [
       { ...running, logicalId: "dev.ask", canonicalSessionName: "dev-ask@myrig", agentActivity: { state: "needs_input" }, terminalActive: null },
@@ -947,7 +947,7 @@ describe("the summaries count seats of unknown activity apart from those needing
 
   // workspaces-egy6.6 (HEX-003): the count is the daemon's own (/api/ps attentionCount), never a regex over the TUI's status words.
   async function loopSnap(ps: unknown, asking = false) {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
     const nodes = [
       { ...running, logicalId: "dev.loop", canonicalSessionName: "dev-loop@myrig", agentActivity: { state: "running" }, terminalActive: null, modelErrorLoop: { failed: 5 } },
@@ -989,7 +989,7 @@ describe("the summaries count seats of unknown activity apart from those needing
 describe("a blocked launch offers no run ▸, and its detail says where the daemon's fix runs (workspaces-daw)", () => {
   const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR daw-refused no seat login; After resolving it in dev-launch@myrig, run: rig seat continue 'dev-launch@myrig'";
   async function blockedSnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const nodes = [
       // as served for a refused stub launch on a private daemon (daw probe, release-7 e7d9e7394): its session is gone
       { ...base, logicalId: "dev.launch", canonicalSessionName: "dev-launch@myrig", sessionStatus: "detached", startupStatus: "attention_required", lifecycleState: "attention_required",
@@ -1046,8 +1046,8 @@ describe("the seat detail's activity line says what the seat's runtime hook says
   const hook = { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook", evidence: "permission_prompt", eventAt: "2026-11-20T20:50:05.704Z",
     rawEvent: "Notification", rawSubtype: "permission_prompt", runtime: "stub", fallback: false, stale: false, generationProvenance: "resolved" };
   const unarbitrated = { activity: "unknown", display: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null };
-  async function detail(nodes: Array<Record<string, unknown>>, name: string) {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+  async function detail(nodes: Record<string, unknown>[], name: string) {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
     const snap = await hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes.map((node) => ({ ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", terminalActive: null, ...node })) }));
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     view.dispatch({ type: "drill", resource: "agent", name, target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });

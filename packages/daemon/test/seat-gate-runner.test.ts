@@ -16,7 +16,7 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
   let dir: string;
   let log: string;
   let session: string;
-  let rpc: Array<Record<string, unknown>>;
+  let rpc: Record<string, unknown>[];
   let lines: string[];
   let sidecars: PiRunnerState[];
   let core: RunnerCore;

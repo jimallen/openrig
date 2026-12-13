@@ -8,8 +8,8 @@ import { qualifyLogicalId } from "./logical-id.js";
 export type SourceState = "draft" | "file_preview" | "library_item";
 
 export interface SpecGraphData {
-  nodes: Array<{ id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }>;
-  edges: Array<{ source: string; target: string; kind: string }>;
+  nodes: { id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }[];
+  edges: { source: string; target: string; kind: string }[];
 }
 
 // -- RigSpec review --
@@ -19,18 +19,18 @@ export interface RigSpecServicesReview {
   composeFile: string;
   projectName?: string | undefined;
   downPolicy?: string | undefined;
-  waitFor: Array<{
+  waitFor: {
     service?: string | undefined;
     url?: string | undefined;
     tcp?: string | undefined;
     condition?: "healthy" | undefined;
-  }>;
+  }[];
   surfaces?: {
-    urls?: Array<{ name: string; url: string }> | undefined;
-    commands?: Array<{ name: string; command: string }> | undefined;
+    urls?: { name: string; url: string }[] | undefined;
+    commands?: { name: string; command: string }[] | undefined;
   };
   composePreview?: {
-    services: Array<{ name: string; image?: string }>;
+    services: { name: string; image?: string }[];
   };
 }
 
@@ -48,20 +48,20 @@ interface RigSpecReviewBase {
 
 export interface PodAwareRigSpecReview extends RigSpecReviewBase {
   format: "pod_aware";
-  pods: Array<{
+  pods: {
     id: string;
     namespace?: string | undefined;
     label?: string | undefined;
-    members: Array<{ id: string; agentRef: string; runtime: string; profile?: string | undefined }>;
-    edges: Array<{ from: string; to: string; kind: string }>;
-  }>;
-  edges: Array<{ from: string; to: string; kind: string }>;
+    members: { id: string; agentRef: string; runtime: string; profile?: string | undefined }[];
+    edges: { from: string; to: string; kind: string }[];
+  }[];
+  edges: { from: string; to: string; kind: string }[];
 }
 
 export interface LegacyRigSpecReview extends RigSpecReviewBase {
   format: "legacy";
-  nodes: Array<{ id: string; runtime: string; role?: string | undefined; model?: string | undefined }>;
-  edges: Array<{ from: string; to: string; kind: string }>;
+  nodes: { id: string; runtime: string; role?: string | undefined; model?: string | undefined }[];
+  edges: { from: string; to: string; kind: string }[];
 }
 
 export type RigSpecReview = PodAwareRigSpecReview | LegacyRigSpecReview;
@@ -74,7 +74,7 @@ export interface AgentSpecReview {
   name: string;
   version: string;
   description?: string | undefined;
-  profiles: Array<{ name: string; description?: string | undefined }>;
+  profiles: { name: string; description?: string | undefined }[];
   resources: {
     skills: string[];
     guidance: string[];
@@ -82,8 +82,8 @@ export interface AgentSpecReview {
     subagents: string[];
   };
   startup: {
-    files: Array<{ path: string; required: boolean }>;
-    actions: Array<{ type: string; value: string }>;
+    files: { path: string; required: boolean }[];
+    actions: { type: string; value: string }[];
   };
   raw: string;
 }
@@ -204,7 +204,7 @@ export class SpecReviewService {
     let services: RigSpecServicesReview | undefined;
     const rawServices = obj["services"] as Record<string, unknown> | undefined;
     if (rawServices && typeof rawServices === "object" && rawServices["kind"] === "compose") {
-      const rawWaitFor = (rawServices["wait_for"] as Array<Record<string, unknown>>) ?? [];
+      const rawWaitFor = (rawServices["wait_for"] as Record<string, unknown>[]) ?? [];
       const rawSurfaces = rawServices["surfaces"] as Record<string, unknown> | undefined;
 
       services = {
@@ -220,8 +220,8 @@ export class SpecReviewService {
         })),
         ...(rawSurfaces ? {
           surfaces: {
-            urls: (rawSurfaces["urls"] as Array<{ name: string; url: string }>) ?? undefined,
-            commands: (rawSurfaces["commands"] as Array<{ name: string; command: string }>) ?? undefined,
+            urls: (rawSurfaces["urls"] as { name: string; url: string }[]) ?? undefined,
+            commands: (rawSurfaces["commands"] as { name: string; command: string }[]) ?? undefined,
           },
         } : {}),
       };

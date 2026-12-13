@@ -144,10 +144,10 @@ describe("a wake on a seat the pump serves", () => {
     return { qitemId: created.qitemId, wakeId: `wake-intent-${created.qitemId}` };
   }
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown>;
-  const rowsFor = (qitemId: string) => db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ?").all(qitemId) as Array<{ outbox_id: string }>;
+  const rowsFor = (qitemId: string) => db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ?").all(qitemId) as { outbox_id: string }[];
   const item = (id: string) => db.prepare("SELECT state, last_nudge_result FROM queue_items WHERE qitem_id = ?").get(id) as { state: string; last_nudge_result: string | null };
-  const notes = (id: string) => (db.prepare("SELECT transition_note AS n FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id").all(id) as Array<{ n: string | null }>).map((r) => r.n ?? "");
-  const escalations = () => db.prepare(`SELECT qitem_id, state FROM queue_items WHERE tags LIKE ?`).all(`%"${WAKE_ESCALATION_TAG}"%`) as Array<{ qitem_id: string; state: string }>;
+  const notes = (id: string) => (db.prepare("SELECT transition_note AS n FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id").all(id) as { n: string | null }[]).map((r) => r.n ?? "");
+  const escalations = () => db.prepare(`SELECT qitem_id, state FROM queue_items WHERE tags LIKE ?`).all(`%"${WAKE_ESCALATION_TAG}"%`) as { qitem_id: string; state: string }[];
   const advance = (minutes: number) => { nowMs += minutes * MINUTE; };
   /** Rows are stamped by wall clock at accept, so a fixture's age is written on them. */
   const age = (qitemId: string, minutes: number) => {
@@ -337,13 +337,13 @@ describe("a wake on a seat the pump serves", () => {
 
     it("U20-M6: the pump's rows are read in the order they were written (rowid), not by outbox id: the newest row decides", async () => {
       const { qitemId, wakeId } = await baton();
-      const cols = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((c) => c.name);
+      const cols = (db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).map((c) => c.name);
       const first = row(wakeId);
       db.prepare("UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = 'the first wake ended', ack_evidence = NULL WHERE outbox_id = ?").run(wakeId);
       // The newer row sorts BEFORE the first by outbox id ("aaa-" < "wake-intent-"), so only the write order puts it last.
       db.prepare(`INSERT INTO outbox_entries (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
         .run(...cols.map((c) => (c === "outbox_id" ? `aaa-${wakeId}` : c === "message_state" ? "received" : c === "message_id" ? `aaa-${typeof first["message_id"] === "string" ? first["message_id"] : wakeId}` : c === "message_closed_reason" ? null : (first[c] ?? null))));
-      expect((db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? ORDER BY rowid").all(qitemId) as Array<{ outbox_id: string }>).map((r) => r.outbox_id)).toEqual([wakeId, `aaa-${wakeId}`]);
+      expect((db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? ORDER BY rowid").all(qitemId) as { outbox_id: string }[]).map((r) => r.outbox_id)).toEqual([wakeId, `aaa-${wakeId}`]);
       expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });
 

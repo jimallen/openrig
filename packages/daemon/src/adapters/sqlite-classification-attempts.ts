@@ -137,7 +137,7 @@ export class SqliteClassificationAttempts implements ClassificationAttempts {
           ORDER BY s.ts_emitted, s.stream_sort_key
           LIMIT ?`,
       )
-      .all(...params) as Array<{ stream_item_id: string; ts_emitted: string; stream_sort_key: string; source_session: string }>;
+      .all(...params) as { stream_item_id: string; ts_emitted: string; stream_sort_key: string; source_session: string }[];
     const more = rows.length > query.limit;
     const page = rows.slice(0, query.limit).map((r) => ({
       streamItemId: r.stream_item_id,

@@ -33,14 +33,14 @@ interface FakeFile { content: string; isFile?: boolean; nlink?: number; size?: n
 
 /** An in-memory GuardedReadOps: `links` maps a path to its real path (absent = the path is real), `files` holds real files. */
 class FakeReader implements GuardedReadOps {
-  links = new Map<string, string>();
-  files = new Map<string, FakeFile>();
-  unopenable = new Set<string>();
+  links: Map<string, string> = new Map();
+  files: Map<string, FakeFile> = new Map();
+  unopenable: Set<string> = new Set();
   /** Bytes appended to every read of a file (a file that grows while it is read). */
-  growth = new Map<string, string>();
+  growth: Map<string, string> = new Map();
   opened: string[] = [];
   closed: number[] = [];
-  private fds = new Map<number, { path: string; pos: number }>();
+  private fds: Map<number, { path: string; pos: number }> = new Map();
   private nextFd = 10;
 
   realpath(path: string): string {
@@ -293,7 +293,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       readText: () => { throw new Error("readText is not how a spec source is loaded"); },
       read: () => answer,
     });
-    const cases: Array<[SpecSourceRead, string]> = [
+    const cases: [SpecSourceRead, string][] = [
       [{ kind: "absent" }, `${file} does not exist (or a link on its path leads nowhere).`],
       [{ kind: "refused", message: "more than one hard link" }, `${file} was refused: more than one hard link.`],
       [{ kind: "unreadable", code: "EACCES", message: "denied" }, `${file} could not be read (EACCES).`],

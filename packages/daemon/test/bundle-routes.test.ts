@@ -26,16 +26,16 @@ const reader = createNodeFileIo().reader;
 interface BundleRoutingSummary {
   routedCount: number;
   rejectedCount: number;
-  records: Array<{ id?: string; status: string }>;
+  records: { id?: string; status: string }[];
 }
 
 interface BundleManifestJson {
   name: string;
   schemaVersion?: number;
   createdAt?: string;
-  agents: Array<{ name: string }>;
+  agents: { name: string }[];
   skills?: string[];
-  plugins: Array<{ id: string }>;
+  plugins: { id: string }[];
   workflowSpecs?: string[];
   contextPacks?: string[];
   agentImages?: string[];
@@ -73,19 +73,19 @@ interface BundleRouteBody {
   digestValid?: boolean;
   integrityResult: { passed: boolean };
   manifest: BundleManifestJson;
-  stages: Array<{ stage: string; detail: { source?: string } }>;
-  failures: Array<{ reason: string; required?: string; actual?: string; description?: string }>;
+  stages: { stage: string; detail: { source?: string } }[];
+  failures: { reason: string; required?: string; actual?: string; description?: string }[];
   resolutions: unknown[];
-  conflicts: Array<{ kind: string; bundleRigName?: string; collisionWith: { rigId?: string; rigName?: string } }>;
+  conflicts: { kind: string; bundleRigName?: string; collisionWith: { rigId?: string; rigName?: string } }[];
   total: number;
-  records: Array<{
+  records: {
     bundlePath?: string;
     targetRigName: string;
     targetRigId?: string;
     installedAt: string;
     outcome?: string;
     daemonVersion?: string;
-  }>;
+  }[];
   skillsRouting: BundleRoutingSummary;
   pluginsRouting: BundleRoutingSummary;
   workflowSpecsRouting: BundleRoutingSummary;
@@ -135,7 +135,7 @@ exports:
 // layout closely enough for plan mode to succeed on the valid cases.
 async function writeBundleArchive(dir: string, name: string, projectBlock: string | null, schemaVersion: 1 | 2 = 1): Promise<string> {
   const staging = path.join(dir, `${name}-staging`);
-  let contentFiles: Array<{ rel: string; body: string }>;
+  let contentFiles: { rel: string; body: string }[];
   let manifestLines: string[];
   if (schemaVersion === 2) {
     const agentBody = [
@@ -439,7 +439,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ specPath, bundleName: "evt-bundle", bundleVersion: "1.0", outputPath }),
     });
 
-    const events = db.prepare("SELECT type, payload FROM events WHERE type = 'bundle.created'").all() as Array<{ type: string; payload: string }>;
+    const events = db.prepare("SELECT type, payload FROM events WHERE type = 'bundle.created'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
     const payload = JSON.parse(events[0]!.payload) as { bundleName?: string };
     expect(payload.bundleName).toBe("evt-bundle");
@@ -1554,7 +1554,7 @@ describe("Bundle API routes", () => {
     bootstrapThrows?: Error;
     expectedOutcome: "success" | "failed" | "partial";
     expectedRigId?: string;
-  }): Promise<{ records: Array<Record<string, unknown>>; total: number }> {
+  }): Promise<{ records: Record<string, unknown>[]; total: number }> {
     const { specPath } = seedPackage();
     const bundlePath = path.join(tmpDir, `${opts.bundleName}.rigbundle`);
     const targetRoot = fs.mkdtempSync(path.join(os.tmpdir(), `${opts.bundleName}-target-`));
@@ -2533,7 +2533,7 @@ describe("Bundle API routes", () => {
           expect(scanResult.valid).toBe(1);
           expect(scanResult.errors).toBe(0);
           // Confirm the cached row matches the fixture's workflow.id + version.
-          const cached = scanDb.prepare(`SELECT name, version FROM workflow_specs ORDER BY name, version`).all() as Array<{ name: string; version: string }>;
+          const cached = scanDb.prepare(`SELECT name, version FROM workflow_specs ORDER BY name, version`).all() as { name: string; version: string }[];
           expect(cached.length).toBeGreaterThanOrEqual(1);
           const found = cached.find((r) => r.name === "bundle-routed-test");
           expect(found).toBeDefined();

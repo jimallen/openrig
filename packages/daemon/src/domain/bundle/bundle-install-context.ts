@@ -8,13 +8,13 @@ import type { RigId } from "../rig-id.js";
 
 export interface BundleInstallContext {
   offered: { name: string; version: string | null; source: string };
-  existing: Array<{ rigId: RigId; name: string; state: "running" | "stopped"; source: string | null; version: null }>;
+  existing: { rigId: RigId; name: string; state: "running" | "stopped"; source: string | null; version: null }[];
   resolutions: string[];
 }
 
 /** Choose relevant installed teams in the domain, retaining the legacy lazy reads. */
 export function bundleInstallContextFromRows(
-  rigName: string, offered: BundleInstallContext["offered"], rigs: Array<{ id: RigId; name: string }>,
+  rigName: string, offered: BundleInstallContext["offered"], rigs: { id: RigId; name: string }[],
   unarchived: ReadonlySet<RigId>, running: (id: RigId) => number,
   sourceOf: (id: RigId) => string | null, adviceHandleOf: (id: RigId) => string,
 ): BundleInstallContext {

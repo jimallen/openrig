@@ -8,14 +8,14 @@ import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 /** Walk every non-test, non-dist .ts under a package's src/, returning [absPath, contents]. */
-function srcFiles(pkg: string): Array<[string, string]> {
+function srcFiles(pkg: string): [string, string][] {
   // cwd-INDEPENDENT: derive the path from THIS test file's location, never process.cwd(). The old
   // `path.resolve(process.cwd(), "..", pkg, "src")` vacuously returned [] when vitest ran from the repo
   // root, silently no-op'ing the grep-guards below (clause 1's `.toEqual([])` would false-green). See the
   // P18 guard rework in send.test.ts for the same fix.
   const here = path.dirname(fileURLToPath(import.meta.url)); // .../packages/cli/test
   const root = path.resolve(here, "..", "..", pkg, "src");   // .../packages/<pkg>/src
-  const out: Array<[string, string]> = [];
+  const out: [string, string][] = [];
   const walk = (dir: string): void => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, e.name);

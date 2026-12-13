@@ -43,7 +43,7 @@ describe("o9o.29: a stub script's readiness", () => {
 
 /** A stub adapter on its runner path, with a fake filesystem holding the sidecar and a fake pane. */
 function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts?: { joinWrappedLines?: boolean }) => string) {
-  const files = new Map<string, string>([["/r.js", ""]]);
+  const files: Map<string, string> = new Map([["/r.js", ""]]);
   const tmux = Object.assign(mockTmuxAdapter(), {
     sendShellCommand: () => Promise.resolve({ ok: true as const }),
     capturePaneContent: (_pane: string, _lines?: number, opts?: { joinWrappedLines?: boolean }) => Promise.resolve(capture ? capture(opts) : pane),
@@ -133,7 +133,7 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     child = execFile("node", ["--import", "tsx", RUNNER, "--session-name", "dev@rig", "--cwd", dir, "--launch-id", "launch-9", "--posture", "floor"], { env });
     child.stdout?.on("data", (d) => { out += String(d); });
     child.stderr?.on("data", (d) => { out += String(d); });
-    const exit = new Promise<number | null>((done) => child!.on("exit", (code) => done(code)));
+    const exit: Promise<number | null> = new Promise((done) => child!.on("exit", (code) => done(code)));
     return { out: () => out, exit };
   }
 

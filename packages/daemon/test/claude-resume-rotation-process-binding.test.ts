@@ -63,7 +63,7 @@ describe("resume launch marker binds the reporting process", () => {
       updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
       const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
       const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-      const app = new Hono<{ Variables: Record<string, unknown> }>();
+      const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       app.use("*", async (c, next) => {
         c.set("agentActivityStore", activity);
@@ -114,7 +114,7 @@ describe("resume launch marker binds the reporting process", () => {
       // rather than erase that attention class with the preceding polling probe.
       new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, sessionName: name, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch", observedAt: instantOf(new Date()), evidence: { registeredPane: "%1", observedPid: 100, observedCommand: "bash", matchedLayer: null } });
       const clear = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus, agentActivityStore: activity, tmux, listProcesses, sendVerify: () => { return Promise.reject(new Error("unexpected input")); } });
-      const admin = new Hono<{ Variables: Record<string, unknown> }>();
+      const admin: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       admin.use("*", async (c,next) => { c.set("seatAttentionReconciler", clear); c.set("terminalBearerToken", "fixture"); await next(); });
       admin.route("/api/sessions", sessionAdminRoutes);
       const cleared = await admin.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });

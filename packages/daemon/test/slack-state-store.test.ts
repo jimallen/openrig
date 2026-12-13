@@ -3,7 +3,7 @@ import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gatew
 
 // In-memory FS fake — models append/write/read + a fixed clock, no real disk.
 function memFs(): StateFsOps & { files: Map<string, string> } {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     files,
     readFileIfPresent(p: string) { return files.get(p) ?? null; },
@@ -87,7 +87,7 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
 
   it("B2: readAll() is NON-destructive — a crash after read but before replaceAll loses nothing", () => {
     const fsx = memFs();
-    const d = new DeadLetterStore<{ ts: string }>("/s/dead.jsonl", fsx, clock);
+    const d: DeadLetterStore<{ ts: string }> = new DeadLetterStore("/s/dead.jsonl", fsx, clock);
     d.append({ ts: "1.1" }, 1);
     const before = fsx.files.get("/s/dead.jsonl");
     const read = d.readAll(); // begin a retry pass…
@@ -100,7 +100,7 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
 
   it("replaceAll() atomically leaves ONLY the still-failing set (temp-write + rename)", () => {
     const fsx = memFs();
-    const d = new DeadLetterStore<{ ts: string }>("/s/dead.jsonl", fsx, clock);
+    const d: DeadLetterStore<{ ts: string }> = new DeadLetterStore("/s/dead.jsonl", fsx, clock);
     d.append({ ts: "a" }, 1);
     d.append({ ts: "b" }, 1);
     const all = d.readAll();
@@ -115,7 +115,7 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
 
   it("zero-drop across MANY failing retries (read → replaceAll with attempts+1)", () => {
     const fsx = memFs();
-    const d = new DeadLetterStore<{ ts: string }>("/s/dead.jsonl", fsx, clock);
+    const d: DeadLetterStore<{ ts: string }> = new DeadLetterStore("/s/dead.jsonl", fsx, clock);
     d.append({ ts: "1.1" }, 1);
     for (let round = 0; round < 5; round++) {
       const entries = d.readAll();

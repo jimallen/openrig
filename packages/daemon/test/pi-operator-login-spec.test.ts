@@ -152,7 +152,7 @@ describe("both launch paths pass the host setting and the seat's declaration to 
   const SESSION_FILE = `${STATE_ROOT}/${SESSION}/sessions/s.jsonl`;
   const DIR = "/home/me/.pi/agent";
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
-    const dirs = new Set<string>();
+    const dirs: Set<string> = new Set();
     return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }

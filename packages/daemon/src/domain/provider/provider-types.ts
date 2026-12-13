@@ -26,19 +26,19 @@ export type BindingAnomalyKind = "same_account_on_n_seats" | "seat_with_no_accou
  * First-class binding anomalies — server-computed, not derived client-side. A discriminated
  * union carrying EXACTLY the locked §1 fields for each variant (nothing added).
  */
-export type SameAccountOnNSeatsAnomaly = {
+export interface SameAccountOnNSeatsAnomaly {
   kind: "same_account_on_n_seats";
   count: number;
   seats: string[];
   evidence: string;
   asOf: string;
-};
-export type SeatWithNoAccountAnomaly = {
+}
+export interface SeatWithNoAccountAnomaly {
   kind: "seat_with_no_account";
   seat: string;
   evidence: string;
   asOf: string;
-};
+}
 export type BindingAnomaly = SameAccountOnNSeatsAnomaly | SeatWithNoAccountAnomaly;
 
 /**
@@ -221,7 +221,7 @@ export interface UsageWindowRow {
   seatSession?: string;
   /** Claude: other seats whose fresh readings of this window disagree (a reset more than 60 s apart), with their own
    *  numbers, so which login is where can be read from the row. Present only when they disagree. */
-  disagreeingSeats?: Array<{ seatSession: string; usedPercent: number; resetsAt: string | null; observedAt: string }>;
+  disagreeingSeats?: { seatSession: string; usedPercent: number; resetsAt: string | null; observedAt: string }[];
   level: "ok" | "nearing" | "exhausted" | "unknown";
   levelReason?: string;
   freshness: "fresh" | "stale" | "unavailable";

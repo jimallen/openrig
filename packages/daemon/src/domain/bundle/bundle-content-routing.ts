@@ -34,7 +34,7 @@ export interface BundleContentRouting {
   agentImagesRouting?: RouteAgentImagesResult | undefined;
   /** The bundle's project in the workspace catalog, and this rig's association with it. */
   projectRegistration?: ProjectRegistrationResult;
-  routingFailures?: Array<{ kind: BundleContentKind; error: string }>;
+  routingFailures?: { kind: BundleContentKind; error: string }[];
 }
 
 export interface BundleContentRoutingOptions {
@@ -47,7 +47,7 @@ export interface BundleContentRoutingOptions {
   /** What the five content routers copy with (built by the adapter, never here). */
   routerFiles: BundleRouterFiles;
   /** Called after context packs were routed, so the live library can rescan them. Returns the scan's per-pack errors. */
-  onContextPacksRouted?: () => { errors?: Array<{ source: string; error: string }> } | undefined;
+  onContextPacksRouted?: () => { errors?: { source: string; error: string }[] } | undefined;
   /** The daemon's settings, for the workspace and context roots the contents land in (workspaces-6ul). DEFAULT_SETTINGS has no
    *  home, so without it each path-routed kind is recorded as a failure, never routed to an invented path. */
   settings?: SettingsReader;
@@ -87,7 +87,7 @@ export async function routeBundleContents(
 ): Promise<BundleContentRouting> {
   const routing: BundleContentRouting = {};
   const settings = opts.settings ?? DEFAULT_SETTINGS;
-  const failures: Array<{ kind: BundleContentKind; error: string }> = [];
+  const failures: { kind: BundleContentKind; error: string }[] = [];
   const attempt = <T>(kind: BundleContentKind, run: () => T): T | undefined => {
     try {
       return run();

@@ -197,7 +197,7 @@ describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice cl
       const refreshed = rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
       expect(refreshed.effort).toBe("low");
       expect(refreshed.effortChoice ?? null).toBeNull();
-      const events = db.prepare("SELECT payload FROM events WHERE type = 'node.effort_changed' AND node_id = ?").all(node.id) as Array<{ payload: string }>;
+      const events = db.prepare("SELECT payload FROM events WHERE type = 'node.effort_changed' AND node_id = ?").all(node.id) as { payload: string }[];
       expect(events).toHaveLength(1);
       expect(JSON.parse(events[0]!.payload)).toMatchObject({ from: "high", to: null });
     } finally {
@@ -275,7 +275,7 @@ describe("workspaces-43k2.25 F139 — SqliteSessionRecords.tenureLedgerAvailable
 
 describe("workspaces-43k2.25 F144 — routes/sessions.ts preview resolves maybe-node-id before minting LogicalId", () => {
   function buildPreviewApp() {
-    const calls: Array<{ sessionName: string; lines?: number | undefined }> = [];
+    const calls: { sessionName: string; lines?: number | undefined }[] = [];
     const transport = {
       capture(sessionName: string, opts?: { lines?: number }) {
         calls.push({ sessionName, lines: opts?.lines });

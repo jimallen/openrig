@@ -544,7 +544,7 @@ describe("SeatAttentionReconciler", () => {
         const completed = db.prepare(
           "SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed' AND seq > ? ORDER BY seq DESC LIMIT 1",
         ).get(rigId, started.seq) as { payload: string };
-        const node = (JSON.parse(completed.payload) as { result: { nodes: Array<{ nodeId: string; status: "failed" | "attention_required" }> } })
+        const node = (JSON.parse(completed.payload) as { result: { nodes: { nodeId: string; status: "failed" | "attention_required" }[] } })
           .result.nodes.find((entry) => entry.nodeId === nodeId)!;
         const evidence = { tmux: true, fgProcess: "claude", resumeTokenUsed: true, paneState: "usable" as const };
         eventBus.emit({

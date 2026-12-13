@@ -48,7 +48,7 @@ describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
       const result = spawnSync(process.execPath, [join(process.cwd(), "dist", "bin-wrapper.js"), "crash-cart", "--json"], { env, encoding: "utf8", timeout: 15000 });
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(1);
-      const output = JSON.parse(result.stdout) as { state: string; discovery: { header: { hostId: string }; foundOnHost: Array<{ rigId: string; rigName: string }> } };
+      const output = JSON.parse(result.stdout) as { state: string; discovery: { header: { hostId: string }; foundOnHost: { rigId: string; rigName: string }[] } };
       expect(output.state).toBe("down");
       expect(output.discovery.header.hostId).toBe("private-host");
       expect(output.discovery.foundOnHost).toMatchObject([{ rigId: "rig-private", rigName: "private-rig" }]);

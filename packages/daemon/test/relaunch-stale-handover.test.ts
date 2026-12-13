@@ -70,7 +70,7 @@ const HOUR = 60 * 60_000;
 class RecordingGate implements SeatGate {
   private readonly store: MessageStore;
   readonly version = 3;
-  private readonly records = new Map<string, string>();
+  private readonly records: Map<string, string> = new Map();
   constructor(store: MessageStore) {
     this.store = store;
   }
@@ -113,7 +113,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "ulss-seat-"));
     launchOk = false;
     now = Date.now();
-    const alive = new Set<string>();
+    const alive: Set<string> = new Set();
     const ok = { ok: true as const };
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
       createSession: vi.fn((name: string) => { alive.add(name); return Promise.resolve(ok); }),
@@ -193,7 +193,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     }
   };
   const openCarries = () => (db.prepare("SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND message_state NOT IN ('received', 'undeliverable')")
-    .all(SEAT) as Array<{ id: string }>).filter((row) => carryOriginOf(row.id) !== null).map((row) => carryOriginOf(row.id));
+    .all(SEAT) as { id: string }[]).filter((row) => carryOriginOf(row.id) !== null).map((row) => carryOriginOf(row.id));
   const relaunch = (handOverSince?: string) => service.launchFresh({ seatRef: SEAT, fresh: true, stop: true, reason: "ulss", ...(handOverSince ? { handOverSince } : {}) });
 
   it("the reported case: a HANDOVER.md four days old and a launch that fails re-deliver nothing older than the launch, and name what they left", async () => {

@@ -50,7 +50,7 @@ it("loopback client sends without inspecting the connected socket", async () => 
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
-    const observed: Array<{ local: { address: string; port: number }; peer: { address: string; port: number } }> = [];
+    const observed: { local: { address: string; port: number }; peer: { address: string; port: number } }[] = [];
     const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: (socket) => {
@@ -156,7 +156,7 @@ it("verifies ownership of a live loopback TCP peer through the host OS inspector
   const server = net.createServer();
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   let accepted: Socket | undefined;
-  const acceptedReady = new Promise<void>((resolve) => {
+  const acceptedReady: Promise<void> = new Promise((resolve) => {
     server.once("connection", (sock) => { accepted = sock; resolve(); });
   });
   const address = server.address();
@@ -236,7 +236,7 @@ it("does not write an already-cancelled loopback request", async () => {
 
 it("doctor reaches loopback without inspecting ownership, and sends no token (workspaces-06u5)", async () => {
   const { fetchProtectedDoctorHostRows } = await import("../src/commands/doctor.js");
-  const seen: Array<string | undefined> = [];
+  const seen: (string | undefined)[] = [];
   const server = http.createServer((request, response) => {
     seen.push(request.headers.authorization);
     response.writeHead(200, { "content-type": "application/json" });
@@ -261,7 +261,7 @@ it("doctor reaches loopback without inspecting ownership, and sends no token (wo
 
 it("follows same-origin loopback redirects without ownership checks", async () => {
   const { verifiedHomeFetch } = await import("../src/verified-home-fetch.js");
-  const seen: Array<{ path: string | undefined; auth: string | undefined }> = [];
+  const seen: { path: string | undefined; auth: string | undefined }[] = [];
   const server = http.createServer((request, response) => {
     seen.push({ path: request.url, auth: request.headers.authorization });
     if (request.url === "/first") { response.writeHead(302, { location: "/second" }); response.end(); return; }
@@ -309,7 +309,7 @@ it("does not forward the home token across a redirect to another origin", async 
 
 it("preserves fetch redirect method rules for 302 and 307", async () => {
   const { verifiedHomeFetch } = await import("../src/verified-home-fetch.js");
-  const seen: Array<{ path: string | undefined; method: string | undefined; body: string }> = [];
+  const seen: { path: string | undefined; method: string | undefined; body: string }[] = [];
   const server = http.createServer((request, response) => {
     let body = "";
     request.setEncoding("utf8");

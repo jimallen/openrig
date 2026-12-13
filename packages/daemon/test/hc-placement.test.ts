@@ -10,14 +10,14 @@ type Seat = HcTerminal & { keep?: boolean };
 
 /** A core that holds terminals by hcTerminalName and answers the four methods placement uses. */
 class FakeCore {
-  terminals = new Map<string, Seat>();
+  terminals: Map<string, Seat> = new Map();
   calls: [string, Record<string, unknown>][] = [];
   failList: Error | null = null;
   failGet: Error | null = null;
   /** What the app does when a terminal is labelled: adopts it and turns core keep on (guide). */
   adoptTurnsKeepOn = false;
   /** address -> reads of terminal.get left before the app's labels go (a park the app applies later). */
-  stripAfter = new Map<string, number>();
+  stripAfter: Map<string, number> = new Map();
 
   add(seat: string, over: Partial<Seat> = {}, address = `t${this.terminals.size + 1}`): void {
     this.terminals.set(hcTerminalName(seat), {

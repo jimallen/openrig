@@ -44,7 +44,7 @@ export function validateChannelMap(cfg: ChannelMapConfig, opts: { allowUnknownFi
   const map = cfg.channelMap;
   if (map === undefined) return;
   if (!Array.isArray(map)) throw new Error("channelMap must be an array of { match, channel } entries");
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const [index, entry] of map.entries()) {
     const where = `channelMap[${index}]`;
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${where} must be an object { match, channel }`);
@@ -99,7 +99,7 @@ export interface MappedChannel {
 /** Every unique channel the connector posts to, the default first. */
 export function mappedChannels(cfg: ChannelMapConfig): MappedChannel[] {
   const out: MappedChannel[] = [];
-  const byChannel = new Map<string, MappedChannel>();
+  const byChannel: Map<string, MappedChannel> = new Map();
   if (cfg.channel) {
     const d = { channel: cfg.channel, isDefault: true, matches: [] as string[] };
     out.push(d);

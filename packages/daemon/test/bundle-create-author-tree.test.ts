@@ -54,7 +54,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
   let root: string;
   let outside: string;
   let staging: string;
-  const writers: Array<ReturnType<typeof spawn>> = [];
+  const writers: ReturnType<typeof spawn>[] = [];
 
   beforeEach(() => {
     db = createDb();
@@ -329,14 +329,14 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
   it("in-memory writer: vendors declared skill tree purely through injected ports, preserves mode, resists post-guard swap, and refuses symlink escape with zero disk I/O", () => {
     const srcRoot = "/mem/src";
     const dstRoot = "/mem/stage";
-    const files = new Map<string, { bytes: Buffer; mode: number }>([
+    const files: Map<string, { bytes: Buffer; mode: number }> = new Map([
       [`${srcRoot}/bundle.yaml`, { bytes: Buffer.from("skills:\n  - skills/s/SKILL.md\n"), mode: 0o644 }],
       [`${srcRoot}/skills/s/SKILL.md`, { bytes: Buffer.from("# s\n"), mode: 0o644 }],
       [`${srcRoot}/skills/s/run.sh`, { bytes: Buffer.from("#!/bin/sh\necho ok\n"), mode: 0o755 }],
     ]);
-    const dirs = new Set<string>([srcRoot, `${srcRoot}/skills`, `${srcRoot}/skills/s`]);
-    const symlinks = new Map<string, string>();
-    const written = new Map<string, { bytes: Buffer; mode: number | undefined }>();
+    const dirs: Set<string> = new Set([srcRoot, `${srcRoot}/skills`, `${srcRoot}/skills/s`]);
+    const symlinks: Map<string, string> = new Map();
+    const written: Map<string, { bytes: Buffer; mode: number | undefined }> = new Map();
     const ensuredDirs: string[] = [];
 
     const memDeps: VendoredTreeDeps = {
@@ -345,7 +345,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
       isDirectory: (p) => dirs.has(p),
       readDir: (p) => {
         const prefix = p.endsWith("/") ? p : `${p}/`;
-        const seen = new Map<string, "directory" | "file" | "symlink">();
+        const seen: Map<string, "directory" | "file" | "symlink"> = new Map();
         for (const [linkPath] of symlinks) {
           if (linkPath.startsWith(prefix) && !linkPath.slice(prefix.length).includes("/")) {
             seen.set(linkPath.slice(prefix.length), "symlink");
@@ -407,7 +407,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
 
       const isolatedBundleIo = createNodeBundleIo({ openrigHome: () => root, tempDir: () => isolatedTemp });
       const makeSpy = vi.spyOn(isolatedBundleIo.writer, "makeUniqueDirectory");
-      const routeApp = new Hono<{ Variables: Record<string, unknown> }>();
+      const routeApp: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       routeApp.use("*", async (c, next) => { c.set("bundleIo", isolatedBundleIo); await next(); });
       routeApp.route("/api/bundles", bundleRoutes);
 
@@ -445,7 +445,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
 
       const isolatedBundleIo = createNodeBundleIo({ openrigHome: () => root, tempDir: () => isolatedTemp });
       const makeSpy = vi.spyOn(isolatedBundleIo.writer, "makeUniqueDirectory");
-      const routeApp = new Hono<{ Variables: Record<string, unknown> }>();
+      const routeApp: Hono<{ Variables: Record<string, unknown> }> = new Hono();
       routeApp.use("*", async (c, next) => { c.set("bundleIo", isolatedBundleIo); await next(); });
       routeApp.route("/api/bundles", bundleRoutes);
 

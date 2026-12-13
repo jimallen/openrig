@@ -37,7 +37,7 @@ describe("fix 2 — host attribution on node records", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
     expect(res.status).toBe(200);
-    const nodes = (await res.json()) as Array<{ hostSelfId?: string | null }>;
+    const nodes = (await res.json()) as { hostSelfId?: string | null }[];
     expect(nodes.length).toBeGreaterThan(0);
     for (const n of nodes) expect(n.hostSelfId).toBe("host-84c37990");
     db.close();
@@ -50,7 +50,7 @@ describe("fix 2 — host attribution on node records", () => {
     const { app } = createTestApp(db);
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
-    const nodes = (await res.json()) as Array<Record<string, unknown>>;
+    const nodes = (await res.json()) as Record<string, unknown>[];
     expect(nodes.length).toBeGreaterThan(0);
     for (const n of nodes) {
       expect("hostSelfId" in n).toBe(true);

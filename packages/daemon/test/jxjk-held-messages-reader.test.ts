@@ -45,14 +45,14 @@ function fixture() {
 const LIST = `/api/seat/held-messages/${encodeURIComponent(OWNER)}`;
 const ONE = `${LIST}?id=held-1`;
 // Readers that are not the seat: another seat that sent the messages, a seat of the same rig, the operator seat, no seat at all.
-const OTHERS: Array<[string, string | null]> = [["the sender", "lead@test"], ["a seat of the same rig", "sibling@test"], ["the operator seat", "operator@kernel"], ["no seat", null]];
+const OTHERS: [string, string | null][] = [["the sender", "lead@test"], ["a seat of the same rig", "sibling@test"], ["the operator seat", "operator@kernel"], ["no seat", null]];
 
 describe("workspaces-jxjk: held messages show their bodies only to the seat they are held for", () => {
   it("the seat itself reads every held body, in the list and by id", async () => {
     const f = fixture();
     const list = await f.send("GET", LIST, OWNER);
     expect(list.status).toBe(200);
-    const page = await list.json() as { items: Array<{ outboxId: string; body?: string; bodyWithheld?: unknown }>; total: number };
+    const page = await list.json() as { items: { outboxId: string; body?: string; bodyWithheld?: unknown }[]; total: number };
     expect(page.total).toBe(2);
     expect(page.items.map((r) => r.body)).toEqual([`${SECRET}-1`, `${SECRET}-2`]);
     expect(page.items.some((r) => "bodyWithheld" in r)).toBe(false);
@@ -67,7 +67,7 @@ describe("workspaces-jxjk: held messages show their bodies only to the seat they
     expect(res.status).toBe(200);
     const text = await res.text();
     expect(text).not.toContain(SECRET);
-    const page = JSON.parse(text) as { items: Array<Record<string, unknown>>; total: number };
+    const page = JSON.parse(text) as { items: Record<string, unknown>[]; total: number };
     expect(page.total).toBe(2);
     expect(page.items.map((r) => r["outboxId"])).toEqual(["held-1", "held-2"]);
     for (const row of page.items) {
@@ -95,9 +95,9 @@ describe("workspaces-jxjk: held messages show their bodies only to the seat they
     expect(alias.status).toBe(200);
     const text = await alias.text();
     expect(text).not.toContain(SECRET);
-    expect((JSON.parse(text) as { items: Array<Record<string, unknown>> }).items.every((r) => (r["bodyWithheld"] as { shownOnlyTo?: string } | undefined)?.shownOnlyTo === OWNER)).toBe(true);
+    expect((JSON.parse(text) as { items: Record<string, unknown>[] }).items.every((r) => (r["bodyWithheld"] as { shownOnlyTo?: string } | undefined)?.shownOnlyTo === OWNER)).toBe(true);
     const seat = await f.send("GET", "/api/seat/held-messages/a", OWNER);
-    expect((await seat.json() as { items: Array<{ body?: string }> }).items.map((r) => r.body)).toEqual([`${SECRET}-1`, `${SECRET}-2`]);
+    expect((await seat.json() as { items: { body?: string }[] }).items.map((r) => r.body)).toEqual([`${SECRET}-1`, `${SECRET}-2`]);
   });
 
   it("retiring a held message returns its body only to the seat; anyone else gets the entry marked", async () => {

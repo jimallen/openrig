@@ -26,11 +26,11 @@ const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPD
 const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
 const capture = (rigId: string, kind = "auto-pre-down") => h.snapshotCapture.captureSnapshot(mintRigId(rigId), kind).id;
 interface EditableSnapshotData {
-  nodeStartupContext?: Record<string, { resolvedStartupFiles?: Array<Record<string, unknown>> | Record<string, unknown> }>;
+  nodeStartupContext?: Record<string, { resolvedStartupFiles?: Record<string, unknown>[] | Record<string, unknown> }>;
 }
 
 const breakCopies = () => {
-  for (const row of h.db.prepare("SELECT id, data FROM snapshots").all() as Array<{ id: string; data: string }>) {
+  for (const row of h.db.prepare("SELECT id, data FROM snapshots").all() as { id: string; data: string }[]) {
     const data = JSON.parse(row.data) as EditableSnapshotData;
     for (const key of Object.keys(data.nodeStartupContext ?? {})) {
       const entry = data.nodeStartupContext?.[key];
@@ -228,7 +228,7 @@ describe("re-check G2 and R3", () => {
     const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s0) as { data: string }).data) as EditableSnapshotData;
     for (const key of Object.keys(data.nodeStartupContext ?? {})) {
       const entry = data.nodeStartupContext![key]!;
-      const files = entry.resolvedStartupFiles as Array<Record<string, unknown>>;
+      const files = entry.resolvedStartupFiles as Record<string, unknown>[];
       entry.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
     }
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s0);
@@ -246,11 +246,11 @@ describe("re-check G2 and R3", () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
     await h.down(seat.rigId);
-    for (const row of h.db.prepare("SELECT id, data FROM snapshots").all() as Array<{ id: string; data: string }>) {
+    for (const row of h.db.prepare("SELECT id, data FROM snapshots").all() as { id: string; data: string }[]) {
       const data = JSON.parse(row.data) as EditableSnapshotData;
       for (const key of Object.keys(data.nodeStartupContext ?? {})) {
         const entry = data.nodeStartupContext![key]!;
-        const files = entry.resolvedStartupFiles as Array<Record<string, unknown>>;
+        const files = entry.resolvedStartupFiles as Record<string, unknown>[];
         entry.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
       }
       h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), row.id);
@@ -290,7 +290,7 @@ describe("tie-break pin (review probe A2): two usable copies with the same creat
     policyFresh(seat.nodeId);
     const s1 = await h.down(seat.rigId);
     // s2: a second valid context with one more optional file, so the two copies are told apart by what is delivered.
-    const files = JSON.parse((h.db.prepare("SELECT resolved_files_json AS f FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { f: string }).f) as Array<{ absolutePath: string; [key: string]: unknown }>;
+    const files = JSON.parse((h.db.prepare("SELECT resolved_files_json AS f FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { f: string }).f) as { absolutePath: string; [key: string]: unknown }[];
     const extra = path.join(path.dirname(files[0]!.absolutePath), "extra-B.md");
     fs.writeFileSync(extra, "# extra B\n");
     setCol(seat.nodeId, "resolved_files_json", JSON.stringify([...files, { ...files[0], path: "guidance/extra-B.md", absolutePath: extra, required: false }]));

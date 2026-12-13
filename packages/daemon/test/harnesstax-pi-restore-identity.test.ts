@@ -81,7 +81,7 @@ function buildPiRestoreOrchestrator(opts: {
     podRepo: new SqlitePodRepository(db),
   });
   const host = fixedHostEnvironment();
-  const createdSessions = new Set<string>();
+  const createdSessions: Set<string> = new Set();
   const tmuxAdapter: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
     hasSession: (name: string) => Promise.resolve(createdSessions.has(name)),
     probeSession: (name: string) => Promise.resolve(createdSessions.has(name) ? { state: "present" as const } : { state: "absent" as const }),

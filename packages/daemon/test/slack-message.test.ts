@@ -257,7 +257,7 @@ describe("#1013 — a workflow gate parked on a human seat renders the question,
     // Each value keeps 32 characters, an ellipsis, its last 33 and a 12-hex digest, cut before escaping, so no escape or emoji is split.
     expect(m.text).toMatch(new RegExp(`Workflow w{32}…w{33} #[0-9a-f]{12} · instance (&lt;){32}…(&lt;){33} #[0-9a-f]{12} · step (\u{1F600}){32}…(\u{1F600}){33} #[0-9a-f]{12}`, "u"));
     expect(m.text).not.toContain("w".repeat(34));
-    const context = m.blocks[1] as { type: string; elements: Array<{ text: string }> };
+    const context = m.blocks[1] as { type: string; elements: { text: string }[] };
     expect(context.type).toBe("context");
     expect(m.text).toContain(context.elements[0]!.text);
     expect(m.text.length).toBeLessThanOrEqual(SLACK_TEXT_CAP);

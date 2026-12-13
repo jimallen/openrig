@@ -540,7 +540,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     //    emittedEventTypes order, updateFrontier BEFORE trailLog.record, and F002 in-txn reads.
     const dag = await runtime.instantiate({ specPath: dagPath, rootObjective: "S19 dag fail order", createdBySession: "owner@rig" });
     const dagOps: string[] = [];
-    const inTxnReads: Array<{ fn: string; inTxn: boolean }> = [];
+    const inTxnReads: { fn: string; inTxn: boolean }[] = [];
     const origListFailures = runtime.instanceStore.listFailureOccurrences.bind(runtime.instanceStore);
     const origListBindings = runtime.instanceStore.listFrontierBindings.bind(runtime.instanceStore);
     const origGetById = queue.getById.bind(queue);

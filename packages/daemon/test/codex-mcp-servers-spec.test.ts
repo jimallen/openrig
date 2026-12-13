@@ -142,7 +142,7 @@ describe("mcp_servers: rig preflight judges where the executable lives", () => {
 
 describe("mcp_servers: disclosure and expansion", () => {
   it("bundle behaviour lists a declared server under alsoRuns, as a host program started at launch", () => {
-    const files = new Map<string, string>([
+    const files: Map<string, string> = new Map([
       ["rig.yaml", "name: demo\nversion: '1'\npods:\n- id: verify\n  members:\n  - id: ops\n    agent_ref: local:agents/w\n    profile: default\n    runtime: codex\n    cwd: .\n    mcp_servers:\n      lsp: {command: /opt/mcpls/bin/mcpls, enabled_tools: [get_hover]}\n"],
       ["agents/w/agent.yaml", "name: w\nversion: '1'\nprofiles:\n  default: {}\n"],
     ]);

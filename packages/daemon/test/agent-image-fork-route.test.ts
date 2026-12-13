@@ -94,14 +94,14 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     ).run(ulid(), node.id, sessionName, new Date().toISOString());
   }
 
-  type ForkAppEnv = {
+  interface ForkAppEnv {
     Variables: {
       podInstantiator?: PodRigInstantiator;
       agentImageLibrary?: AgentImageLibraryService;
       snapshotCapturer?: SnapshotCapturer;
       seatAdmission?: SeatAdmission;
     };
-  };
+  }
 
   function buildApp(opts: {
     addMember: (rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>;
@@ -113,7 +113,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     /** workspaces-0zo6 (verify-qa r2): replaces the fakes' target-rig lookup. */
     targetRig?: (rigId: string) => { name: string; seats: ReadonlySet<string> } | null;
   }): Hono<ForkAppEnv> {
-    const app = new Hono<ForkAppEnv>();
+    const app: Hono<ForkAppEnv> = new Hono();
     const podInstantiator = stubOf<PodRigInstantiator>({ addMemberToPod: vi.fn(opts.addMember) });
     app.use("*", async (c, next) => {
       c.set("podInstantiator", podInstantiator);
@@ -217,7 +217,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     describe("a kept image is discarded on every exit after capture that creates no seat (0zo6)", () => {
       const OPEN = { kind: "known" as const, tasks: [taskRef("workspaces-gy8r")!] };
       const CLOSED = { kind: "known" as const, tasks: [] };
-      const tracker = (...answers: Array<typeof OPEN | typeof CLOSED>) => {
+      const tracker = (...answers: (typeof OPEN | typeof CLOSED)[]) => {
         const calls = { n: 0 };
         const admission: SeatAdmission = { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve(answers[Math.min(calls.n++, answers.length - 1)]!) }) };
         return { admission, calls };

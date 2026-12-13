@@ -63,7 +63,7 @@ function world(db: Database.Database): World {
   seat["t1"] = rigRepo.addNode(rigB, mintLogicalId("t1")).id;
   const runtimes: Record<string, string> = { s1: "claude-code", s2: "codex", s3: "pi", s5: "codex", s6: "claude-code", t1: "pi" };
   for (const [name, runtime] of Object.entries(runtimes)) db.prepare("UPDATE nodes SET runtime = ?, cwd = ? WHERE id = ?").run(runtime, `/w/${name}`, seat[name]);
-  const hasCodeMode = (db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === "code_mode");
+  const hasCodeMode = (db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[]).some((c) => c.name === "code_mode");
   for (const r of ROWS) {
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at, intentionally_stopped) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(r.id, seat[r.seat], r.name, r.status, r.origin ?? "launched", r.at, r.stopped ?? 0);
@@ -74,7 +74,7 @@ function world(db: Database.Database): World {
   return { db, registry, records, rigA, rigB, seat: seatOf };
 }
 
-const ids = (xs: Array<{ sessionId: string }>): string[] => xs.map((x) => x.sessionId);
+const ids = (xs: { sessionId: string }[]): string[] => xs.map((x) => x.sessionId);
 
 describe("session reads: the port and the registry's copy answer alike, and both answer what is expected", () => {
   it("records the restore policy only on the requested session", () => {
@@ -93,7 +93,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     w.db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE id IN ('a1', 'b3')").run();
     w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at, intentionally_stopped) VALUES (?, ?, ?, 'exited', '2020-01-01', ?)").run("unmarked", w.seat("s3"), "unmarked", 0);
     w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at, intentionally_stopped) VALUES (?, ?, ?, 'exited', '2020-01-01', ?)").run("other-rig", w.seat("t1"), "other-rig", 1);
-    const legacy = w.db.prepare("SELECT s.id FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'exited' AND s.intentionally_stopped = 1").all(w.rigA) as Array<{ id: string }>;
+    const legacy = w.db.prepare("SELECT s.id FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'exited' AND s.intentionally_stopped = 1").all(w.rigA) as { id: string }[];
     expect(w.records.deliberatelyStoppedIdsOfRig(w.rigA)).toEqual(new Set(legacy.map((row) => row.id)));
     expect(w.records.deliberatelyStoppedIdsOfRig(w.rigA)).toEqual(new Set(["a2", "b3"]));
     expect(w.records.deliberatelyStoppedIdsOfRig(w.rigB)).toEqual(new Set(["other-rig"]));
@@ -267,7 +267,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     ins("k0", "k-adopted", "running", "claimed", "2020-01-01 00:00:01");
     ins("a0", "k-exited", "exited", "launched", "2020-01-01 00:00:00");
     ins("k7", "k-claimed-exited", "exited", "claimed", "2020-01-01 00:00:00");
-    const onS6 = (xs: Array<{ sessionId: string; nodeId: string }>): string[] => xs.filter((x) => x.nodeId === w.seat("s6")).map((x) => x.sessionId);
+    const onS6 = (xs: { sessionId: string; nodeId: string }[]): string[] => xs.filter((x) => x.nodeId === w.seat("s6")).map((x) => x.sessionId);
     // older: live rows that are not the seat's newest row; the exited a0 and k7 are not live; f2 (detached) is not live
     expect(onS6(w.records.olderLiveSessionsOfRig(w.rigA))).toEqual(["f1", "k0", "k1", "k9"]);
     // superseded: live rows with a later live row; a0 and k7 are exited

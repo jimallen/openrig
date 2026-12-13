@@ -193,7 +193,7 @@ describe("multi-rig-layout: prefixRigData (P5.2-3 cross-rig prefixing)", () => {
   });
 
   it("preserves and prefixes parentId for react-flow parent/child nodes", () => {
-    const rawNodes: Array<{ id: string; data: Record<string, unknown>; parentId?: string }> = [
+    const rawNodes: { id: string; data: Record<string, unknown>; parentId?: string }[] = [
       { id: "podGroup-1", data: {} },
       { id: "agent-1", data: {}, parentId: "podGroup-1" },
     ];

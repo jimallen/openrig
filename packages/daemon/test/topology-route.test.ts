@@ -51,7 +51,7 @@ interface BootstrapCall {
 
 const databases: Database.Database[] = [];
 
-function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: string; errors: string[]; stages?: Array<{ status: string }> } } = {}) {
+function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: string; errors: string[]; stages?: { status: string }[] } } = {}) {
   const db = createFullTestDb();
   databases.push(db);
   const startupPorts = testSeatStartupPorts(db).startupStore;
@@ -193,7 +193,7 @@ describe("POST /api/up — topology branch", () => {
       body: JSON.stringify({ sourceRef: manifest }),
     });
     expect(res.status).toBe(500);
-    const data = (await res.json()) as { ok: boolean; entries: Array<Record<string, unknown>> };
+    const data = (await res.json()) as { ok: boolean; entries: Record<string, unknown>[] };
     expect(data.ok).toBe(false);
     expect(data.entries[0]).toMatchObject({ status: "ok" });
     expect(data.entries[1]).toMatchObject({ status: "failed", error: "Stage IMPORT_RIG failed: boom" });

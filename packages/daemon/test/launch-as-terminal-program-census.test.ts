@@ -25,7 +25,7 @@ type Flags = readonly string[];
  *  Claude command is run by the script as a child (`/bin/sh <script>` stays the terminal's program until the agent ends, as the pump's agent check
  *  expects: see isSeatAgent); a classic Claude may be an rc alias or function, so its launch is sourced in the pane shell, which then ends. */
 const RUNNER: Flags = ["asTerminalProgram", "execInScript", "stageIfLong"];
-const SITES: Array<{ file: string; flags: Flags; why: string }> = [
+const SITES: { file: string; flags: Flags; why: string }[] = [
   { file: "adapters/agy-runtime-adapter.ts", flags: RUNNER, why: "Antigravity CLI (agy) launch" },
   { file: "adapters/agy-runtime-adapter.ts", flags: RUNNER, why: "Antigravity CLI (agy) launch, bare command when routing cannot fit" },
   { file: "adapters/agy-resume.ts", flags: RUNNER, why: "Antigravity CLI (agy) resume" },
@@ -93,9 +93,9 @@ describe("every launch of an agent into a seat's terminal says it is the termina
 
   it("the census finds exactly the classified launch sites, file by file, and the population is not empty (a new or removed call fails here)", () => {
     expect(calls.length, "the population filtered: a zero here is a wrong filter, not a clean tree").toBe(19);
-    const counted = new Map<string, number>();
+    const counted: Map<string, number> = new Map();
     for (const call of calls) counted.set(call.file, (counted.get(call.file) ?? 0) + 1);
-    const known = new Map<string, number>();
+    const known: Map<string, number> = new Map();
     for (const site of SITES) known.set(site.file, (known.get(site.file) ?? 0) + 1);
     expect([...counted.entries()].sort()).toEqual([...known.entries()].sort());
     expect(counted.size, "files").toBe(9);
@@ -103,7 +103,7 @@ describe("every launch of an agent into a seat's terminal says it is the termina
 
   // One row per call, in file order: the n-th call of a file is the n-th row of that file's table. A launch that drops the option, or passes a
   // different set (a classic Claude without `sourceInPane`, a runner without `execInScript`), fails its own row and no other.
-  const ordinal = new Map<string, number>();
+  const ordinal: Map<string, number> = new Map();
   const rows = calls.map((call) => {
     const n = ordinal.get(call.file) ?? 0;
     ordinal.set(call.file, n + 1);

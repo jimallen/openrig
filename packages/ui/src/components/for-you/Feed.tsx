@@ -57,7 +57,7 @@ import {
 import type { MissionControlVerb } from "../mission-control/hooks/useMissionControlAction.js";
 import type { JSX } from "react";
 
-const LENS_CHIPS: Array<{ id: FeedCardKind | "all"; label: string }> = [
+const LENS_CHIPS: { id: FeedCardKind | "all"; label: string }[] = [
   { id: "all", label: "All" },
   { id: "action-required", label: "Action req" },
   { id: "approval", label: "Approvals" },
@@ -111,7 +111,7 @@ function qitemIdForCard(card: FeedCardModel): string | null {
   return asString(payload.qitemId) ?? asString(payload.qitem_id) ?? null;
 }
 
-const FEED_ACTION_OUTCOME_VERBS = new Set<MissionControlVerb>([
+const FEED_ACTION_OUTCOME_VERBS: Set<MissionControlVerb> = new Set([
   "approve",
   "deny",
   "route",
@@ -145,7 +145,7 @@ function actionOutcomeFromAudit(row: AuditEntry): FeedActionOutcome | null {
 }
 
 function actionOutcomeMap(rows: AuditEntry[]): Map<string, FeedActionOutcome> {
-  const byQitemId = new Map<string, FeedActionOutcome>();
+  const byQitemId: Map<string, FeedActionOutcome> = new Map();
   for (const row of rows) {
     if (!row.qitemId || byQitemId.has(row.qitemId)) continue;
     const outcome = actionOutcomeFromAudit(row);
@@ -360,7 +360,7 @@ export function Feed(): JSX.Element {
     return slicesQuery.data.slices;
   }, [slicesQuery.data]);
   const proofSliceNames = useMemo(() => {
-    const names = new Set<string>();
+    const names: Set<string> = new Set();
     for (const card of cards) {
       if (card.kind !== "shipped") continue;
       const qitemId = qitemIdForCard(card);

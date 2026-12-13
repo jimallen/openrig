@@ -31,7 +31,7 @@ export class DaemonAnswersRefused extends Error {}
 export function checkDaemonAnswers(answers: unknown): ReadonlyMap<string, DaemonAnswer> {
   const refuse = (why: string): never => { throw new DaemonAnswersRefused(`tui harness: refused: daemonAnswers: ${why}`); };
   if (typeof answers !== "object" || answers === null || Array.isArray(answers)) return refuse("not a map of route to answer");
-  const out = new Map<string, DaemonAnswer>();
+  const out: Map<string, DaemonAnswer> = new Map();
   for (const [route, answer] of Object.entries(answers as Record<string, unknown>)) {
     if (!ANSWER_ROUTE.test(route)) refuse(`${JSON.stringify(route)} is not a route (a method and an exact path without a query, such as "GET /api/rigs/summary")`);
     if (answer === "no-answer") { out.set(route, answer); continue; }
@@ -69,8 +69,8 @@ export async function startDaemonAnswerServer(answers: ReadonlyMap<string, Daemo
   const target = new URL(upstream);
   if (target.protocol !== "http:" || target.hostname !== "127.0.0.1") throw new DaemonAnswersRefused(`tui harness: refused: the answer server forwards only to a loopback http daemon, not ${upstream}`);
   const currentAnswers = new Map(answers);
-  const counts = new Map<string, number>();
-  const passed = new Map<string, number>();
+  const counts: Map<string, number> = new Map();
+  const passed: Map<string, number> = new Map();
   const forward = (req: IncomingMessage, res: ServerResponse): void => {
     const headers = { ...req.headers, host: target.host };
     const out = request({ host: target.hostname, port: target.port, method: req.method, path: req.url, headers }, (answer) => {

@@ -35,7 +35,7 @@ globalThis.fetch = mockFetch;
 interface HostsPayload {
   ownName: string;
   selected: string;
-  hosts: Array<{ id: string; transport: string; url?: string; selected: boolean; status: string }>;
+  hosts: { id: string; transport: string; url?: string; selected: boolean; status: string }[];
 }
 
 const HOSTS_TWO: HostsPayload = {
@@ -47,7 +47,7 @@ const HOSTS_TWO: HostsPayload = {
   ],
 };
 
-function wireFetch(opts: { hosts?: HostsPayload; settings?: Record<string, unknown>; feedHostSubscriptions?: Array<{ hostId: string; enabled: boolean }> } = {}) {
+function wireFetch(opts: { hosts?: HostsPayload; settings?: Record<string, unknown>; feedHostSubscriptions?: { hostId: string; enabled: boolean }[] } = {}) {
   mockFetch.mockImplementation((url: string, init?: RequestInit) => {
     if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
     if (url === "/api/hosts") {

@@ -47,7 +47,7 @@ eventsRoute.get("/", (c) => {
       }
     });
 
-    const aborted = new Promise<void>((resolve) => {
+    const aborted: Promise<void> = new Promise((resolve) => {
       stream.onAbort(() => resolve());
     });
 

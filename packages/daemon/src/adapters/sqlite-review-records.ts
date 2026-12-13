@@ -45,13 +45,13 @@ export class SqliteReviewRecords implements ReviewRecords {
           `SELECT instance_id, workflow_name, status, current_step_id, current_frontier_json
            FROM workflow_instances WHERE status IN ('failed','active','waiting')`,
         )
-        .all() as Array<{
+        .all() as {
         instance_id: string;
         workflow_name: string;
         status: string;
         current_step_id: string | null;
         current_frontier_json: string;
-      }>;
+      }[];
       return { kind: "available", instances: rows.map((row) => ({
         instanceId: row.instance_id,
         workflowName: row.workflow_name,
@@ -66,7 +66,7 @@ export class SqliteReviewRecords implements ReviewRecords {
   }
 
   listSessionRuntimes(): Map<string, string> {
-    const out = new Map<string, string>();
+    const out: Map<string, string> = new Map();
     if (!this.tableExists("sessions") || !this.tableExists("nodes")) return out;
     try {
       const rows = this.db
@@ -75,7 +75,7 @@ export class SqliteReviewRecords implements ReviewRecords {
            FROM sessions s JOIN nodes n ON n.id = s.node_id
            WHERE s.session_name IS NOT NULL`,
         )
-        .all() as Array<{ session_name: SessionName; runtime: string | null }>;
+        .all() as { session_name: SessionName; runtime: string | null }[];
       for (const r of rows) if (r.runtime) out.set(r.session_name, r.runtime);
     } catch {
       /* degrade to unknown runtimes */

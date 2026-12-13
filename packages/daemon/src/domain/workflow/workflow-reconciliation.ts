@@ -27,9 +27,9 @@ export interface GraphReconciliation {
   boundVersion: string;
   proposedVersion: string | null;
   compatible: boolean;
-  changes: Array<{ kind: string; ref: string; fields?: string[] }>;
+  changes: { kind: string; ref: string; fields?: string[] }[];
   reasons: string[];
-  composition: { mode: string; explanation: string; boundSlices: string[]; executableSteps: Array<{ id: string; dependsOn: string[] }> };
+  composition: { mode: string; explanation: string; boundSlices: string[]; executableSteps: { id: string; dependsOn: string[] }[] };
   nextAction: string;
   applyCommand?: string;
   operationKey?: string;
@@ -56,7 +56,7 @@ const sourcesOf = (instance: WorkflowInstance): LifecycleSourceDigest[] => Array
   : [];
 // One comparison cache per spec cache: the daemon's runtime, CLI/TUI reads and the execution view share the runtime's spec cache
 // (startup.ts), so they share its comparisons. workspaces-pocg.9.52: it was keyed by the connection handle; the domain holds none now.
-const caches = new WeakMap<WorkflowSpecCache, Map<string, { signature: string; result: ReturnType<typeof compare> }>>();
+const caches: WeakMap<WorkflowSpecCache, Map<string, { signature: string; result: ReturnType<typeof compare> }>> = new WeakMap();
 
 /** One derived comparison for CLI/TUI. Unchanged reads stat bound inputs,
  * not recompile every proof/manifest; replacement, deletion and revision invalidate it. */
@@ -177,8 +177,8 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
       view.changes.push({ kind: "step-removed", ref: step.id });
       view.reasons.push("Step " + step.id + " cannot be removed; preserve its obligation and record an attributed disposition.");
     } else if (!same(step, next)) {
-      const stepMap = new Map<string, unknown>(Object.entries(step));
-      const nextMap = new Map<string, unknown>(Object.entries(next));
+      const stepMap: Map<string, unknown> = new Map(Object.entries(step));
+      const nextMap: Map<string, unknown> = new Map(Object.entries(next));
       view.changes.push({ kind: "step-changed", ref: step.id, fields: [...new Set([...stepMap.keys(), ...nextMap.keys()])].filter(key => !same(stepMap.get(key), nextMap.get(key))) });
       if (protectedIds.has(step.id)) view.reasons.push("Step " + step.id + " already has completed, live or failed work. Its judgment/custody needs explicit reconsideration; restore this step and revise unstarted successors.");
     }

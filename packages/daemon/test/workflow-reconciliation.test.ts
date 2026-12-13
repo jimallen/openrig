@@ -67,7 +67,7 @@ interface TestProject {
 interface TestPlan {
   kind: string;
   metadata: { name: string };
-  composition: { slices: Array<{ ref: string; order: number }> };
+  composition: { slices: { ref: string; order: number }[] };
   sdlc: { catalog: { address: string } };
   lifecycle: { profile: string; mode: string; workflow: TestWorkflow };
 }
@@ -129,7 +129,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.explanation).toContain("not automatic nested children");
     expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles)).toBe(view);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" });
-    const lifecycleInstances = execution["lifecycle_instances"] as Array<{ reconciliation: unknown }>;
+    const lifecycleInstances = execution["lifecycle_instances"] as { reconciliation: unknown }[];
     expect(lifecycleInstances[0]!.reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
     const receipt = reviseGraph(bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache, nodeLifecycleFiles);
@@ -178,7 +178,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
   it("recovers an applied HTTP operation after response loss and unreadable authored input without duplicate effects", async () => {
     const run = await progressed(); steps().find(s => s.id === "finish")!.objective = "New evidence"; save();
     const input = apply(run.instanceId);
-    const app = new Hono<{ Variables: { workflowRuntime: WorkflowRuntime } }>(); app.use("*", async (c, next) => { c.set("workflowRuntime", runtime); await next(); }); app.route("/api/workflow", workflowRoutes());
+    const app: Hono<{ Variables: { workflowRuntime: WorkflowRuntime } }> = new Hono(); app.use("*", async (c, next) => { c.set("workflowRuntime", runtime); await next(); }); app.route("/api/workflow", workflowRoutes());
     // Discard the successful response body: the caller learns the effect only via the public operation route.
     const reply = await app.request("/api/workflow/" + run.instanceId + "/revision", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
     expect(reply.status).toBe(200);
@@ -286,7 +286,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
   it("S18 subscriber notification: reviseGraph notifies EventBus subscribers post-commit and never notifies on rollback", async () => {
     const run = await progressed();
     steps().find(s => s.id === "finish")!.objective = "Subscriber check"; save();
-    const seen: Array<{ type: string; operationKey?: string }> = [];
+    const seen: { type: string; operationKey?: string }[] = [];
     bus.subscribe((ev) => {
       if (ev.type === "workflow.revised") seen.push({ type: ev.type, operationKey: ev.operationKey });
     });

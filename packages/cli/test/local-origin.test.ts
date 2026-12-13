@@ -25,7 +25,7 @@ function seed(id: string, file = dbPath) {
   db.prepare("INSERT INTO self_host_identity VALUES (1, ?, '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')").run(id); db.close();
 }
 function client(targetId?: string) {
-  const requests: Array<{url: string; headers: Record<string,string>}> = [];
+  const requests: {url: string; headers: Record<string,string>}[] = [];
   const factory = (url: string) => new DaemonClient(url, { fetchImpl: ((input, init) => {
     const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     requests.push({url: reqUrl, headers: Object.fromEntries(new Headers(init?.headers).entries())});
@@ -70,7 +70,7 @@ describe("direct endpoint attribution", () => {
   it("does not send a token on the loopback locality health probe", async () => {
     seed("vm-origin");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-origin-token");
-    const requests: Array<{ url: string; authorization: string | null }> = [];
+    const requests: { url: string; authorization: string | null }[] = [];
     const fetchImpl: typeof fetch = (url, init) => {
       const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
       requests.push({ url: address, authorization: new Headers(init?.headers).get("authorization") });

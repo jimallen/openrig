@@ -270,7 +270,7 @@ describe("seats added to an existing rig by expand and import --target-rig: seat
     body: POD_YAML,
   });
   const nodeCount = () => (db.prepare("SELECT COUNT(*) AS n FROM nodes").get() as { n: number }).n;
-  const taskRefs = (rigId: string) => Object.fromEntries((db.prepare("SELECT logical_id, task_ref FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rigId) as Array<{ logical_id: string; task_ref: string | null }>).map((r) => [r.logical_id, r.task_ref]));
+  const taskRefs = (rigId: string) => Object.fromEntries((db.prepare("SELECT logical_id, task_ref FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rigId) as { logical_id: string; task_ref: string | null }[]).map((r) => [r.logical_id, r.task_ref]));
 
   it("an expand with no task is refused task_required and creates no node, launched or not", async () => {
     const rig = setup.rigRepo.createRig("test-rig");

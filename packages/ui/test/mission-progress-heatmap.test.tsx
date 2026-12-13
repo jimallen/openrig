@@ -128,7 +128,7 @@ function withRouter(ui: React.ReactNode) {
 describe("MissionProgressHeatmap (slice 13.5)", () => {
   it("HG-1: renders N rows × M acceptance cells in a grid shape", async () => {
     const rows = [makeRow("alpha", "active"), makeRow("beta", "done")];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       [
         "alpha",
         makeDetail("alpha", [
@@ -161,7 +161,7 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
 
   it("HG-2: done cells take the slice's status tone; not-done cells render outline-only", async () => {
     const rows = [makeRow("alpha", "active")];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       [
         "alpha",
         makeDetail("alpha", [
@@ -194,7 +194,7 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
 
   it("HG-2 (blocked tone): blocked-status slice rows mark done cells with the danger tone", async () => {
     const rows = [makeRow("blockedSlice", "blocked")];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       [
         "blockedSlice",
         makeDetail("blockedSlice", [
@@ -214,7 +214,7 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
 
   it("HG-2 (case-insensitive slice status): capitalized Active still renders info-toned cells", async () => {
     const rows = [makeRow("capitalActive", "Active")];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       ["capitalActive", makeDetail("capitalActive", [{ text: "a1", done: true }])],
     ]);
     const { findByTestId } = withRouter(
@@ -228,7 +228,7 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
 
   it("HG-2 (legend): legend renders all five state -> color samples", async () => {
     const rows = [makeRow("alpha", "active")];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       ["alpha", makeDetail("alpha", [{ text: "a1", done: true }])],
     ]);
     const { findByTestId } = withRouter(
@@ -255,7 +255,7 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
       makeRow("doneSlice", "done"),
       makeRow("blockedSlice", "blocked"),
     ];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       ["activeSlice", makeDetail("activeSlice", [{ text: "a1", done: true }])],
       ["doneSlice", makeDetail("doneSlice", [{ text: "b1", done: true }])],
       ["blockedSlice", makeDetail("blockedSlice", [{ text: "c1", done: true }])],
@@ -298,7 +298,7 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
 
   it("renders the tally column with done/total + percentage when acceptance items exist", async () => {
     const rows = [makeRow("alpha", "active")];
-    const detailsByName = new Map<string, SliceDetail>([
+    const detailsByName: Map<string, SliceDetail> = new Map([
       [
         "alpha",
         makeDetail("alpha", [

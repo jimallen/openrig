@@ -125,7 +125,7 @@ export class RigSpecExporter {
     const nodeIdToPodId = new Map(rig.nodes.map((n) => [n.id, n.podId]));
 
     // Group nodes by podId
-    const nodesByPod = new Map<string, typeof rig.nodes>();
+    const nodesByPod: Map<string, typeof rig.nodes> = new Map();
     for (const node of rig.nodes) {
       if (node.podId) {
         const list = nodesByPod.get(node.podId) ?? [];

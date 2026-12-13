@@ -63,8 +63,8 @@ export function tmuxExecCalls(file: string, source: string): TmuxCall[] {
 }
 
 /** Every `"-c", "tmux …"` shell string in a text (code or generated code), with whether it carries -f /dev/null. */
-export function shellTmuxStrings(file: string, source: string): Array<{ file: string; line: number; noConfig: boolean }> {
-  const out: Array<{ file: string; line: number; noConfig: boolean }> = [];
+export function shellTmuxStrings(file: string, source: string): { file: string; line: number; noConfig: boolean }[] {
+  const out: { file: string; line: number; noConfig: boolean }[] = [];
   source.split("\n").forEach((line, i) => {
     for (const m of line.matchAll(/["'`]-c["'`],\s*["'`](tmux\s[^"'`]*)/g)) out.push({ file, line: i + 1, noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(m[1]!) });
   });
@@ -80,15 +80,15 @@ const literalText = (node: ts.Node): string | null =>
  * operand is read when it is a string or template literal, or an identifier bound to one in the same file; one built at run time
  * is not read (a boundary, said in the hand-back). Each command runs from `tmux` to the next shell separator.
  */
-export function dashCScriptTmux(file: string, source: string): Array<{ file: string; line: number; command: string; noConfig: boolean }> {
+export function dashCScriptTmux(file: string, source: string): { file: string; line: number; command: string; noConfig: boolean }[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(js|mjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
-  const consts = new Map<string, ts.Node>();
+  const consts: Map<string, ts.Node> = new Map();
   const collect = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && literalText(node.initializer) !== null) consts.set(node.name.text, node.initializer);
     ts.forEachChild(node, collect);
   };
   collect(sf);
-  const out: Array<{ file: string; line: number; command: string; noConfig: boolean }> = [];
+  const out: { file: string; line: number; command: string; noConfig: boolean }[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isArrayLiteralExpression(node)) {
       node.elements.forEach((el, i) => {
@@ -207,7 +207,7 @@ const TMUX_BIN = spawnSync("sh", ["-c", "command -v tmux"], { encoding: "utf8" }
 
 describe.skipIf(!TMUX_BIN)("C. a server the scaffold's wrapper starts loads no config planted in its HOME (workspaces-4bm)", () => {
   const scaffolds: HermeticScaffold[] = [];
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   afterEach(() => {
     for (const stop of stops.splice(0)) { try { stop(); } catch { /* gone */ } }
     for (const s of scaffolds.splice(0)) s.cleanup();

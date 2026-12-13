@@ -11,7 +11,7 @@ import { GUARD_GROUP } from "./helpers/claude-guard.js";
 
 interface ClaudeSettings {
   permissions?: { allow?: string[]; ask?: string[] };
-  hooks: { PreToolUse: Array<{ hooks: Array<{ type: string; command: string; timeout?: number }> }> };
+  hooks: { PreToolUse: { hooks: { type: string; command: string; timeout?: number }[] }[] };
 }
 
 interface HookOutput {

@@ -84,12 +84,12 @@ describe("workspaces-6u1l.7: printSeatError malformed bodies (14 changed cases +
     }
   }
 
-  const malformedCases: Array<{
+  const malformedCases: {
     name: string;
     body: Record<string, unknown>;
     expectedLine: (status: number) => string;
     forbidden: string[];
-  }> = [
+  }[] = [
     {
       name: "numeric message falls back instead of printing 42",
       body: { message: 42 },
@@ -561,7 +561,7 @@ describe("workspaces-6u1l.7: mock-daemon-client.ts G6 and runtime response valid
     const client = asDaemonClient({
       get: vi.fn(() => Promise.resolve({ status: 307, data: guidedArray })),
     });
-    const res = await client.get<Array<{ id: number }> & { what_to_do?: string }>("/api/queue/q1/transitions");
+    const res = await client.get<{ id: number }[] & { what_to_do?: string }>("/api/queue/q1/transitions");
     expect(res.status).toBe(307);
     expect(Array.isArray(res.data)).toBe(true);
     expect(res.data[0]).toEqual({ id: 1 });

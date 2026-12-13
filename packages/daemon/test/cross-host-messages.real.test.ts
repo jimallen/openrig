@@ -90,7 +90,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       read: (id: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown> | undefined),
       count: () => withDb((c) => (c.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n),
       lines: (f: string) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean),
-      registry: (entries: Array<{ id: string; url: string }>) => writeFileSync(join(home, "hosts.yaml"), `hosts:\n${entries.map((e) => `  - id: ${e.id}\n    transport: http\n    url: ${e.url}\n`).join("")}`),
+      registry: (entries: { id: string; url: string }[]) => writeFileSync(join(home, "hosts.yaml"), `hosts:\n${entries.map((e) => `  - id: ${e.id}\n    transport: http\n    url: ${e.url}\n`).join("")}`),
     };
   }
   type Host = ReturnType<typeof host>;
@@ -453,7 +453,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await start(far);
     await state(far, farId, "undeliverable");
     await state(near, "m7", "undeliverable", 30_000);
-    const items = near.withDb((c) => c.prepare("SELECT destination_session AS d, body FROM queue_items").all() as Array<{ d: string; body: string }>);
+    const items = near.withDb((c) => c.prepare("SELECT destination_session AS d, body FROM queue_items").all() as { d: string; body: string }[]);
     expect(items.length).toBe(1);
     expect(items[0]!.d).toBe(lead);
     expect(items[0]!.body).toContain("never arrives");

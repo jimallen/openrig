@@ -22,7 +22,7 @@ interface AddMemberResponse {
     podId: string;
     podNamespace: string;
     node: { logicalId: string; nodeId: string; status: string; error?: string; sessionName?: string };
-    edges?: Array<{ from: string; to: string; kind: string }>;
+    edges?: { from: string; to: string; kind: string }[];
     warnings?: string[];
   };
   code?: string;

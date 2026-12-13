@@ -24,7 +24,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 
-const open: Array<{ close(): void }> = [];
+const open: { close(): void }[] = [];
 afterEach(() => { for (const db of open.splice(0)) db.close(); vi.restoreAllMocks(); });
 
 async function wakeThenLadderRetry(failAt: "enter" | "paste") {

@@ -12,13 +12,13 @@ export type TriageStatus = "red" | "yellow" | "green";
  *  @openrig/daemon dep; the light-TUI fence). */
 export interface TriageCheckInput {
   seat: string;
-  entries: Array<{
+  entries: {
     check: string;
     status: TriageStatus;
     evidence: string;
     remediation: string;
     remediationSafe?: boolean;
-  }>;
+  }[];
 }
 
 /** A triage row = a seat + the failing check it needs resolved. */

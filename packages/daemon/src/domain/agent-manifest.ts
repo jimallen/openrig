@@ -132,9 +132,9 @@ function validateLifecycle(raw: unknown, prefix: string): { errors: string[]; ad
 
 // -- Resource validation --
 
-function validateResourcePaths(resources: Array<{ id: string; path: string }>, category: string): string[] {
+function validateResourcePaths(resources: { id: string; path: string }[], category: string): string[] {
   const errors: string[] = [];
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   for (let i = 0; i < resources.length; i++) {
     const r = resources[i]!;
     if (!r.id || typeof r.id !== "string") {
@@ -295,14 +295,14 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
         if (!Array.isArray(items)) {
           errors.push(`resources.${category}: must be an array`);
         } else {
-          const entries = items as Array<Record<string, unknown>>;
+          const entries = items as Record<string, unknown>[];
 
           if (category === "plugins") {
             // Plugin entries have a different shape (id + source object) — validate inline
             errors.push(...validatePluginResources(entries));
             allLocalIds[category] = new Set(entries.map((e) => e["id"] as string).filter(Boolean));
           } else {
-            errors.push(...validateResourcePaths(entries as Array<{ id: string; path: string }>, category));
+            errors.push(...validateResourcePaths(entries as { id: string; path: string }[], category));
             allLocalIds[category] = new Set(entries.map((e) => e["id"] as string).filter(Boolean));
           }
 
@@ -390,7 +390,7 @@ function validatePluginSkillSelection(uses: Record<string, unknown>, prefix: str
       errors.push(`${field}.${pluginRef}: must be a list of skill names (an empty list projects none of its skills)`);
       continue;
     }
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     for (const name of names as unknown[]) {
       if (typeof name !== "string" || !name.trim()) {
         errors.push(`${field}.${pluginRef}: skill names must be non-empty strings (got ${JSON.stringify(name)})`);
@@ -535,9 +535,9 @@ function normalizePluginResource(raw: Record<string, unknown>): PluginResource {
   return result;
 }
 
-function validatePluginResources(entries: Array<Record<string, unknown>>): string[] {
+function validatePluginResources(entries: Record<string, unknown>[]): string[] {
   const errors: string[] = [];
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
     if (!entry["id"] || typeof entry["id"] !== "string") {

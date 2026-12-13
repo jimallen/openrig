@@ -55,7 +55,7 @@ export interface SeatTasks {
 }
 
 export type SeatRepresentation =
-  | { readonly state: "represented"; readonly tasks: ReadonlyArray<{ readonly source: string; readonly ref: TaskRef }> }
+  | { readonly state: "represented"; readonly tasks: readonly { readonly source: string; readonly ref: TaskRef }[] }
   | { readonly state: "unrepresented" }
   | { readonly state: "unknown"; readonly reasons: readonly string[] };
 
@@ -72,9 +72,9 @@ export const NO_TRACKER_PREFIX = "tracker not configured";
  */
 export async function representationOf(seat: TaskSeat, sources: readonly SeatTasks[]): Promise<SeatRepresentation> {
   if (sources.length === 0) return { state: "unknown", reasons: [NO_TASK_SOURCE] };
-  const tasks: Array<{ source: string; ref: TaskRef }> = [];
+  const tasks: { source: string; ref: TaskRef }[] = [];
   const reasons: string[] = [];
-  const untracked = new Set<SeatTasks>();
+  const untracked: Set<SeatTasks> = new Set();
   for (const source of sources) {
     let reading: SeatTasksReading;
     try {

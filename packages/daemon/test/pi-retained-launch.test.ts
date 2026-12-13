@@ -50,7 +50,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
   const writeSpec = (extra: string) => writeFileSync(specPath,
     `version: "0.2"\nname: jims-team\npods:\n  - id: verify\n    label: Verify\n    members:\n      - id: ops\n        runtime: pi\n        agent_ref: local:agents/ops\n        profile: default\n        cwd: .\n${extra}`);
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
-    const dirs = new Set<string>();
+    const dirs: Set<string> = new Set();
     return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }

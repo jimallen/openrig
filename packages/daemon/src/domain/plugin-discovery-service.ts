@@ -204,7 +204,7 @@ export interface VendoredPluginFolder {
   entry: string;
   pluginPath: string;
   manifestNames: string[];
-  hooks: Array<{ identity: string; hooksPath: string }>;
+  hooks: { identity: string; hooksPath: string }[];
 }
 
 /** The port the duplicate rule reads folders through. Must not throw on what it finds. */
@@ -444,7 +444,7 @@ export class PluginDiscoveryService {
   findUsedBy(pluginId: string): AgentReference[] {
     const refs: AgentReference[] = [];
     const roots = new Set([this.opts.specLibraryDir, ...(this.opts.additionalSpecLibraryDirs ?? [])]);
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const candidates = [...roots].flatMap((root) => walkAgentYamls(this.opts.guardedRead, this.opts.files, root));
     for (const candidate of candidates) {
       if (seen.has(candidate.path)) continue;
@@ -694,7 +694,7 @@ function removeObsoleteLabRefocusCommands(registry: Record<string, unknown>): bo
   if (!isObject(registry["hooks"])) return false;
 
   let changed = false;
-  const kept: Array<[string, unknown]> = [];
+  const kept: [string, unknown][] = [];
   for (const [event, rawGroups] of Object.entries(registry["hooks"])) {
     if (!Array.isArray(rawGroups)) {
       if (isObsoleteLabRefocusHook(rawGroups)) {
@@ -758,7 +758,7 @@ export function selectIgnoredVendoredPlugins(folders: readonly VendoredPluginFol
     folder.entry === CANONICAL_CORE_PLUGIN ? 0 : folder.manifestNames.includes(folder.entry) ? 1 : 2;
   const ordered = [...folders].sort((a, b) => rank(a) - rank(b) || (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0));
 
-  const claimed = new Map<string, { pluginPath: string; hooksPath: string }>();
+  const claimed: Map<string, { pluginPath: string; hooksPath: string }> = new Map();
   const ignored: IgnoredVendoredPlugin[] = [];
   for (const folder of ordered) {
     const clash = folder.hooks.find((hook) => claimed.has(hook.identity));

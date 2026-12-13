@@ -304,7 +304,7 @@ const PROVIDER_LABELS: Record<SetupProvider, string> = { claude: "Claude Code", 
 /** `--providers`: the person's choice, comma-separated (`claude`, `codex`, `claude,codex` or `both`). */
 export function parseSetupProviders(value: string): SetupProvider[] | { error: string } {
   const names = value.split(",").map((name) => name.trim().toLowerCase()).filter(Boolean);
-  const chosen = new Set<SetupProvider>();
+  const chosen: Set<SetupProvider> = new Set();
   for (const name of names) {
     if (name === "both") { chosen.add("claude"); chosen.add("codex"); }
     else if (isVendor(name)) chosen.add(name);

@@ -510,7 +510,7 @@ describe("S06 lifecycle productization", () => {
       resumeErr = err;
     }
     expect(resumeErr).toMatchObject({ code: "failure_occurrence_required" });
-    const candidates = (resumeErr as { details?: { candidates?: Array<{ occurrenceId: string }> } }).details?.candidates ?? [];
+    const candidates = (resumeErr as { details?: { candidates?: { occurrenceId: string }[] } }).details?.candidates ?? [];
     for (const packet of packets) {
       expect(candidates.some((c) => c.occurrenceId === packet.packetId)).toBe(true);
     }
@@ -530,7 +530,7 @@ describe("S06 lifecycle productization", () => {
       sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
-    }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{ instance_id: string; frontier_packets: Array<{ wake: unknown }> }>; sources: Record<string, { wakes_unreadable?: string }> };
+    }, { mission: "release-0.5.9" }) as { lifecycle_instances: { instance_id: string; frontier_packets: { wake: unknown }[] }[]; sources: Record<string, { wakes_unreadable?: string }> };
     const mine = execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId)!;
     expect(mine.frontier_packets[0]!.wake).toBeNull();
     expect(execution.sources["queue_db"]?.wakes_unreadable).toBe("wake table unreadable");
@@ -552,10 +552,10 @@ describe("S06 lifecycle productization", () => {
       sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
-    }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{
+    }, { mission: "release-0.5.9" }) as { lifecycle_instances: {
       instance_id: string;
-      frontier_packets: Array<{ targeted_action: string }>;
-    }> };
+      frontier_packets: { targeted_action: string }[];
+    }[] };
     const acceptanceAction = execution.lifecycle_instances.find((item) => item.instance_id === accepted.instance.instanceId)!.frontier_packets[0]!.targeted_action;
     expect(acceptanceAction).toContain("--acceptance-candidate 'abc123'");
     expect(acceptanceAction).toContain("--acceptance-verdict 'CLEAR'");
@@ -637,10 +637,10 @@ describe("S06 lifecycle productization", () => {
       sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
-    }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{
+    }, { mission: "release-0.5.9" }) as { lifecycle_instances: {
       instance_id: string;
-      failure_occurrences: Array<{ occurrence_id: string; targeted_action: string | null }>;
-    }> };
+      failure_occurrences: { occurrence_id: string; targeted_action: string | null }[];
+    }[] };
     const projected = execution.lifecycle_instances.find((item) => item.instance_id === created.instance.instanceId)!;
     expect(projected.failure_occurrences).toMatchObject([{
       occurrence_id: left.packetId,
@@ -723,7 +723,7 @@ describe("S06 lifecycle productization", () => {
       `SELECT qitem_id FROM queue_items
        WHERE tags LIKE ? AND state IN ('pending', 'in-progress', 'blocked')
        ORDER BY qitem_id`,
-    ).all(`%"instance:${created.instance.instanceId}"%`) as Array<{ qitem_id: string }>;
+    ).all(`%"instance:${created.instance.instanceId}"%`) as { qitem_id: string }[];
     expect(liveRows.map((row) => row.qitem_id)).toEqual([view.frontier[0]!.packetId]);
     expect(db.prepare(`SELECT count(*) AS n FROM workflow_frontier_bindings WHERE instance_id = ?`).get(created.instance.instanceId)).toEqual({ n: 1 });
   });

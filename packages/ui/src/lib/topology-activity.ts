@@ -70,11 +70,11 @@ export interface ParsedTopologyEvent {
     sourceSession: string;
     targetSession: string;
   } | undefined;
-  sessions: Array<{
+  sessions: {
     session: string;
     state: ActivityRingState;
     flash?: ActivityFlash;
-  }>;
+  }[];
 }
 
 export interface TopologyRecentNodeActivity {
@@ -107,8 +107,8 @@ export interface HotPotatoEdgeData {
 }
 
 export function buildTopologySessionIndex(entries: readonly TopologySessionIndexEntry[]): TopologySessionIndex {
-  const byNodeId = new Map<string, TopologySessionIndexEntry>();
-  const bySession = new Map<string, TopologySessionIndexEntry | null>();
+  const byNodeId: Map<string, TopologySessionIndexEntry> = new Map();
+  const bySession: Map<string, TopologySessionIndexEntry | null> = new Map();
 
   const addKey = (key: string | null | undefined, entry: TopologySessionIndexEntry) => {
     const clean = key?.trim();
@@ -379,12 +379,12 @@ export function applyHotPotatoEdges(
   packets: readonly HotPotatoPacket[],
   opts: { reducedMotion: boolean },
 ): Edge[] {
-  const latestPacketByPair = new Map<string, HotPotatoPacket>();
+  const latestPacketByPair: Map<string, HotPotatoPacket> = new Map();
   for (const packet of packets) {
     latestPacketByPair.set(makeSessionPairKey(packet.sourceNodeId, packet.targetNodeId), packet);
   }
 
-  const matchedPairs = new Set<string>();
+  const matchedPairs: Set<string> = new Set();
   const output = edges.map((edge) => {
     const key = makeSessionPairKey(edge.source, edge.target);
     const packet = latestPacketByPair.get(key) ?? null;

@@ -142,7 +142,7 @@ describe("rig up: the partially_restored explainer stays CLI-owned (workspaces-3
     const withGaps: Record<string, boolean> = {};
     for (const status of NON_RUNNING_LAUNCH_STATUSES) {
       const body = restoredBody("partially_restored", status);
-      (body["nodes"] as Array<Record<string, unknown>>)[0]!["guidanceGaps"] = ["role"];
+      (body["nodes"] as Record<string, unknown>[])[0]!["guidanceGaps"] = ["role"];
       upReply = body;
       const { out } = await run("up");
       withGaps[status] = out.includes("not fully restored: dev.impl");

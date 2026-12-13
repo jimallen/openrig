@@ -37,11 +37,11 @@ export interface StarterSpecFiles {
 
 export interface StarterSpecLoadResult {
   /** Specs newly seeded into the cache during this call. */
-  loaded: Array<{ name: string; version: string; sourcePath: string }>;
+  loaded: { name: string; version: string; sourcePath: string }[];
   /** Specs that were already cached (operator override or prior startup). */
-  skipped: Array<{ name: string; version: string; sourcePathInCache: string }>;
+  skipped: { name: string; version: string; sourcePathInCache: string }[];
   /** Specs that failed to parse / load — surfaced for diagnostic logging. */
-  errors: Array<{ sourcePath: string; code: string; message: string }>;
+  errors: { sourcePath: string; code: string; message: string }[];
 }
 
 export interface StarterSpecLoaderOpts {

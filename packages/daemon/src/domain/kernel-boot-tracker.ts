@@ -259,7 +259,7 @@ export class KernelBootTracker {
   /** A relaunch or `rig seat continue` adds a session row for the same node, so only each node's
    *  newest row is the seat's current startup status. */
   private latestSessionByNode(rigId: RigId): Map<string, Session> {
-    const latestByNode = new Map<string, Session>();
+    const latestByNode: Map<string, Session> = new Map();
     for (const s of this.deps.sessionRecords.sessionsOfRig(rigId)) {
       const prior = latestByNode.get(s.nodeId);
       if (!prior || s.createdAt > prior.createdAt || (s.createdAt === prior.createdAt && s.id > prior.id)) {
@@ -275,7 +275,7 @@ export class KernelBootTracker {
   private rosterRecovered(): boolean {
     if (!this.expectedSeats) return false;
     try {
-      const readySeats = new Set<string>();
+      const readySeats: Set<string> = new Set();
       for (const rig of this.deps.rigRepo.findUnarchivedRigsByName("kernel")) {
         const latest = this.latestSessionByNode(rig.id);
         for (const node of this.deps.rigRepo.getRig(rig.id)?.nodes ?? []) {

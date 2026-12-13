@@ -27,7 +27,7 @@ const expected: Record<string, string[]> = {
 };
 function classified(source: string, required: readonly string[]): boolean {
   const parsed = ts.createSourceFile("site.ts", source, ts.ScriptTarget.Latest, true);
-  const names = new Set<string>();
+  const names: Set<string> = new Set();
   function visit(node: ts.Node) {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) names.add(node.expression.name.text);
     ts.forEachChild(node, visit);

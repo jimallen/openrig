@@ -24,7 +24,7 @@ export class SqliteOperatingPostureRecords implements OperatingPostureRecords {
   }
 
   findRigIdsByIdOrName(value: string): string[] {
-    const rows = this.db.prepare("SELECT id FROM rigs WHERE id = ? OR name = ?").all(value, value) as Array<{ id: string }>;
+    const rows = this.db.prepare("SELECT id FROM rigs WHERE id = ? OR name = ?").all(value, value) as { id: string }[];
     return rows.map((row) => row.id);
   }
 

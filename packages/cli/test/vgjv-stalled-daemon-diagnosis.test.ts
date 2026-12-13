@@ -64,14 +64,14 @@ interface TestServer {
   port: number;
   sendHits: number;
   healthzHits: number;
-  healthzHeaders: Array<http.IncomingHttpHeaders>;
+  healthzHeaders: http.IncomingHttpHeaders[];
   close: () => Promise<void>;
 }
 
 async function startServer(
   onHealthz: (req: http.IncomingMessage, res: http.ServerResponse) => void,
 ): Promise<TestServer> {
-  const openSockets = new Set<Socket>();
+  const openSockets: Set<Socket> = new Set();
   const state: TestServer = {
     url: "",
     port: 0,
@@ -686,7 +686,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
 
     // 3. rig start --last (start.ts:720) — pre-send vs post-send (zero casts, real local HTTP server)
     async function runStartWithRestoreErr(restoreErr: Error): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
-      const openSockets = new Set<Socket>();
+      const openSockets: Set<Socket> = new Set();
       const srv = http.createServer((req, res) => {
         if (req.url === "/api/rigs/summary") {
           res.writeHead(200, { "content-type": "application/json" }).end(
@@ -768,7 +768,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
 
     // 4. rig up (up.ts:531 printHonestTimeout) — pre-send vs post-send (zero casts, real local HTTP server)
     async function runUpWithErrNoCast(upErr: Error): Promise<{ err: string[]; exitCode: number | undefined }> {
-      const openSockets = new Set<Socket>();
+      const openSockets: Set<Socket> = new Set();
       const srv = http.createServer((req, res) => {
         if (req.url === "/api/rigs/summary") {
           res.writeHead(200, { "content-type": "application/json" }).end(

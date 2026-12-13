@@ -58,21 +58,21 @@ export interface RenderInstance {
   /** Named broken joins; never collapse these to an apparently actionable row. */
   unknowns?: string[];
   /** OF-159: an item whose saved columns the daemon could not read carries only `qitemId`, `unreadable` and `inspectCommand`. */
-  exceptionObligations?: Array<{ qitemId: string; ownerSession?: string; state?: string; evidenceRef?: string | null; inspectCommand: string; unreadable?: unknown }>;
+  exceptionObligations?: { qitemId: string; ownerSession?: string; state?: string; evidenceRef?: string | null; inspectCommand: string; unreadable?: unknown }[];
   exceptionReadiness?: {
     selection: { state: string; role: string | null; source: string; entryRole: string | null };
-    routes: Array<{ exceptionClass: string; state: string; roleResolution: string; destinationSession: string | null; position: string | null; resolvedVia: string | null; message: string }>;
+    routes: { exceptionClass: string; state: string; roleResolution: string; destinationSession: string | null; position: string | null; resolvedVia: string | null; message: string }[];
     nextAction: string;
   } | null;
   reconciliation?: {
     status: string; adopted: boolean | null; boundDigest: string | null; proposedDigest: string | null;
     composition: { mode: string; explanation: string; boundSlices: string[]; executableSteps: unknown[] };
-    changes: Array<{ kind: string; ref: string; fields?: string[] }>; reasons: string[];
+    changes: { kind: string; ref: string; fields?: string[] }[]; reasons: string[];
     nextAction: string; applyCommand?: string; operationKey?: string;
   };
   lifecycleBinding?: { graphSource?: { mode?: string; profileSource?: string | null; missionSource?: string | null } } | null;
-  boundaryObligations?: Array<{ stepId: string; required: boolean; state: string; receiptState: string;
-    receipt: { evidenceRef: string; actorSession: string; closedAt: string } | null }>;
+  boundaryObligations?: { stepId: string; required: boolean; state: string; receiptState: string;
+    receipt: { evidenceRef: string; actorSession: string; closedAt: string } | null }[];
 
 }
 

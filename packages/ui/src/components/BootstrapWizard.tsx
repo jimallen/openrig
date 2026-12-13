@@ -92,7 +92,7 @@ export function BootstrapWizard(): JSX.Element {
   // Extract install plan from plan result
   const planStage = planResult?.stages.find((s) => s.stage === "build_install_plan");
   const planDetail = planStage?.detail as {
-    actions?: Array<{ key: string; requirementName: string; classification: string; commandPreview: string | null }>;
+    actions?: { key: string; requirementName: string; classification: string; commandPreview: string | null }[];
   } | undefined;
   const actions = planDetail?.actions ?? [];
   const isPlanBlocked = planStage?.status === "blocked";

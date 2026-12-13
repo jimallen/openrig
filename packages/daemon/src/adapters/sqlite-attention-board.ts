@@ -13,10 +13,10 @@ export class SqliteAttentionBoard implements ComposedAttentionBoard {
   }
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
   activeRigIds(): string[] {
-    return (this.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as Array<{ id: string }>).map((row) => row.id);
+    return (this.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as { id: string }[]).map((row) => row.id);
   }
   recentBoundWorkflowIds(): string[] {
-    return (this.db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at DESC LIMIT 201").all() as Array<{ instance_id: string }>).map((row) => row.instance_id);
+    return (this.db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at DESC LIMIT 201").all() as { instance_id: string }[]).map((row) => row.instance_id);
   }
   rigName(rigId: string): string | null {
     return (this.db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined)?.name ?? null;

@@ -10,7 +10,7 @@ import { buildDefaultDoctorDeps, setupCommand, type SetupDeps } from "../src/com
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown; headers?: Record<string, string> };
+interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
 const GUIDED_OK = { ok: true, ...GUIDED_REFUSAL } as const;
 const SUMMARY_ARCHIVED = "GET /api/rigs/summary?includeArchived=true";
@@ -34,13 +34,13 @@ function expectJsonRefusal(
 }
 
 describe("workspaces-ob79.8: 12 early-wave commands refuse guided 2xx in --json mode", () => {
-  type EarlyRow = {
+  interface EarlyRow {
     name: string;
     args: string[];
     target: string;
     responses?: Record<string, Answer | Answer[]>;
     fileContent?: string;
-  };
+  }
   const earlyRows: EarlyRow[] = [
     { name: "add resolveRigHandle", args: ["add", "ob79", "pod", "$HOME/ob79.yaml"], target: SUMMARY_ARCHIVED, fileContent: "name: ob79\nruntime: codex\npod:\n  namespace: ob79\n" },
     { name: "add post member", args: ["add", "ob79", "pod", "$HOME/ob79.yaml"], target: "POST /api/rigs/ob79/pods/pod/members", responses: { [SUMMARY_ARCHIVED]: RIG_LIST }, fileContent: "name: ob79\nruntime: codex\npod:\n  namespace: ob79\n" },

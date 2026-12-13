@@ -55,7 +55,7 @@ describe("native endpoint storage boundary", () => {
   it("reconciles the transcripts supplied by the endpoint store at boot", () => {
     const endpoints = new FakeNativeEndpoints();
     endpoints.put(sampleEndpoint());
-    const calls: Array<[string, Array<string | null>]> = [];
+    const calls: [string, (string | null)[]][] = [];
     const gate: NativeSeatGate = {
       reconcile: (seat, transcripts) => { calls.push([seat, transcripts]); return { received: [], cleared: [] }; },
       seenBy: () => null,
@@ -95,10 +95,10 @@ function sampleEndpoint(): NativeEndpointRow {
 interface Fake {
   db: Database.Database; outbox: OutboxHandler; inbox: ClaudeNativeInbox;
   enabled: boolean; panePid: number | null; procs: ProcessRow[]; sockets: Set<string>;
-  writes: Array<{ path: string; lines: unknown[] }>; writeResult: "none" | "all" | "partial"; onWrite?: () => void;
+  writes: { path: string; lines: unknown[] }[]; writeResult: "none" | "all" | "partial"; onWrite?: () => void;
   files: Map<string, string>; liveGen: string | null; clock: { t: number };
   probe: { version: string | null; literal: boolean; replacedSinceStart: boolean; nameEnvelope?: boolean };
-  settled: Array<{ id: string; kind: string; detail: string | null }>;
+  settled: { id: string; kind: string; detail: string | null }[];
 }
 
 function seed(db: Database.Database) {
@@ -118,10 +118,10 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
   const f = {
     db, outbox: new OutboxHandler(db), enabled: true, panePid: 100,
     procs: [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: ACCEPT_ARGS }] as ProcessRow[],
-    sockets: new Set([SOCK]), writes: [] as Array<{ path: string; lines: unknown[] }>, writeResult: "all",
+    sockets: new Set([SOCK]), writes: [] as { path: string; lines: unknown[] }[], writeResult: "all",
     files: new Map<string, string>(), liveGen: "gen-1", clock: { t: Date.parse("2026-10-30T12:00:00.000Z") },
     probe: { version: "2.1.314", literal: true, replacedSinceStart: false },
-    settled: [] as Array<{ id: string; kind: string; detail: string | null }>,
+    settled: [] as { id: string; kind: string; detail: string | null }[],
   } as Fake;
   f.inbox = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), eventLog: new SqliteRigEventLog(db),
     endpoints: new SqliteNativeEndpoints(db), sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
@@ -485,7 +485,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
 
   describe("a file replaced since the process started (lsof then names a bare /claude)", () => {
     async function replaced(runningVersion: NativeInboxDeps["runningVersion"], probe = { ...good, replacedSinceStart: true }) {
-      const seen: Array<[string | null, number]> = [];
+      const seen: [string | null, number][] = [];
       const f = make({
         resolveExecPath: () => Promise.resolve(PATH_A),
         probeBinary: () => Promise.resolve(probe),
@@ -613,8 +613,8 @@ describe("ncomms-3d: the sender-name envelope", () => {
 
 describe("the seat's gate", () => {
   function gated(over?: Partial<NativeInboxDeps>) {
-    const calls = { reconcile: [] as Array<Array<string | null>>, marked: [] as string[] };
-    const answers = { received: [] as Array<{ id: string; nonce: string }>, cleared: [] as Array<{ id: string; nonce: string }>,
+    const calls = { reconcile: [] as (string | null)[][], marked: [] as string[] };
+    const answers = { received: [] as { id: string; nonce: string }[], cleared: [] as { id: string; nonce: string }[],
       seen: null as { agentPid: number | null; durable: boolean } | null };
     const gate: NativeSeatGate = {
       reconcile: (_seat, transcripts) => { calls.reconcile.push(transcripts); return { received: answers.received, cleared: answers.cleared }; },
@@ -1396,7 +1396,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
 // OF-180 N2: a native row that sits unacked with no boundary is named once (a managed override would look like this).
 describe("OF-180 N2: a stalled native row is named once", () => {
   async function stalled(over?: Partial<NativeInboxDeps>) {
-    const calls: Array<{ id: string; ageMs: number }> = [];
+    const calls: { id: string; ageMs: number }[] = [];
     const f = make({ onStalled: (r, ageMs) => { calls.push({ id: r.outboxId, ageMs }); }, ...over });
     await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);

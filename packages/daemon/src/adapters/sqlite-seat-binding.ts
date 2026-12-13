@@ -9,7 +9,7 @@ export type SeatBindingWrite = SeatBindingTarget;
 
 function bindingColumns(db: Database.Database): { terminalAddress: boolean; externalSessionName: boolean } {
   const cols = new Set(
-    (db.prepare("SELECT name FROM pragma_table_info('bindings')").all() as Array<{ name: string }>).map((r) => r.name),
+    (db.prepare("SELECT name FROM pragma_table_info('bindings')").all() as { name: string }[]).map((r) => r.name),
   );
   return {
     terminalAddress: cols.has("terminal_address"),

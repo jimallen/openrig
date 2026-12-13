@@ -26,8 +26,8 @@ import type { JSX } from "react";
 
 function groupByWorkflow(
   rows: WorkflowInstanceWithDeadline[],
-): Array<{ key: string; name: string; version: string; rows: WorkflowInstanceWithDeadline[] }> {
-  const byKey = new Map<string, WorkflowInstanceWithDeadline[]>();
+): { key: string; name: string; version: string; rows: WorkflowInstanceWithDeadline[] }[] {
+  const byKey: Map<string, WorkflowInstanceWithDeadline[]> = new Map();
   for (const r of rows) {
     const key = `${r.workflowName}:${r.workflowVersion}`;
     if (!byKey.has(key)) byKey.set(key, []);
@@ -58,7 +58,7 @@ export function WorkflowsPage(): JSX.Element {
   const instantiatedNames = new Set(rows.map((r) => `${r.workflowName}:${r.workflowVersion}`));
   const idleSpecs = (specsData?.specs ?? []).filter((s) => !instantiatedNames.has(`${s.name}:${s.version}`));
   // OF-136: cached specs the daemon listed but could not read in full (name:version -> damaged columns).
-  const damagedSpecs = new Map<string, string[]>();
+  const damagedSpecs: Map<string, string[]> = new Map();
   for (const s of specsData?.specs ?? []) {
     const cols = damagedColumns(s);
     if (cols.length > 0) damagedSpecs.set(`${s.name}:${s.version}`, cols);

@@ -12,7 +12,7 @@ import { stubChildProcess } from "./helpers/stub-child-process.js";
 describe("rig edge", () => {
   let server: http.Server;
   let port: number;
-  let sent: Array<{ method: string; url: string; body: unknown }>;
+  let sent: { method: string; url: string; body: unknown }[];
   let reply: { status: number; body: unknown };
 
   beforeAll(async () => {

@@ -15,7 +15,7 @@ export interface NotifyDrainStatus {
  * in sequence, and the watermark covers every row delivered or poisoned through it. */
 export class EventBus {
   private readonly log: RigEventLog;
-  private subscribers = new Set<Subscriber>();
+  private subscribers: Set<Subscriber> = new Set();
   private drainingNotifyRows = false;
   private notifyingSubscribers = false;
   private drainScheduled = false;

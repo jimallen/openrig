@@ -76,7 +76,7 @@ export function modelLoopRecoveredBody(seat: string, sessionName: string, since:
 
 export class SeatModelErrorLoopNotifier {
   private readonly deps: ModelErrorLoopNoticeDeps;
-  private readonly episodes = new Map<string, Episode>();
+  private readonly episodes: Map<string, Episode> = new Map();
   private readonly log: (line: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
@@ -102,7 +102,7 @@ export class SeatModelErrorLoopNotifier {
     if (this.running) return;
     this.running = true;
     try {
-      const live = new Set<string>();
+      const live: Set<string> = new Set();
       for (const entry of this.deps.inventory()) {
         if (entry.runtime !== "pi" || entry.storedSessionStatus !== "running" || !entry.canonicalSessionName) continue;
         const session = entry.canonicalSessionName;

@@ -83,7 +83,7 @@ interface ReviewBody {
     staleBehind: number | null;
   };
   delivered: {
-    items: Array<{ proof: unknown[]; verified: string }>;
+    items: { proof: unknown[]; verified: string }[];
     proofDirPath: string;
     lock: unknown;
   };
@@ -97,7 +97,7 @@ interface ReviewBody {
     provenance: string;
   };
   rows: ReviewAgentRow[];
-  ledger: Array<{ green: boolean }>;
+  ledger: { green: boolean }[];
   cutComplete: boolean;
   cutCompleteBasis: string;
   board: unknown[];
@@ -224,8 +224,8 @@ describe("GET /api/review/*", () => {
     const second = await app.request("/api/review/mission/two");
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
-    expect((await readJson(first) as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["First mission"]);
-    expect((await readJson(second) as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["Second mission"]);
+    expect((await readJson(first) as { board: { title: string }[] }).board.map((row) => row.title)).toEqual(["First mission"]);
+    expect((await readJson(second) as { board: { title: string }[] }).board.map((row) => row.title)).toEqual(["Second mission"]);
   });
 
   it("composes the ONE structure on the wire: intent verbatim, DELIVERED verified from the recorded QA comparison, no superseded keys", async () => {

@@ -641,7 +641,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   // the token is gone no call carries an Authorization, a leftover variable ignored.
   it("R2 HIGH-2 CLI — every generation-record read and transport send/capture goes through DaemonClient, with no token [workspaces-06u5]", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
-    const authedCalls: Array<{ kind: string; authorization: string | null }> = [];
+    const authedCalls: { kind: string; authorization: string | null }[] = [];
     const base = consumptionDeps(w);
     const inner = base.clientFactory("http://fixture");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-walk-terminal-leftover");

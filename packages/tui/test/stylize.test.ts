@@ -19,7 +19,7 @@ function screenFor(...commands: string[]) {
   return renderScreen(s.get(), snap, { cols: 140, rows: 34 });
 }
 
-const VIEWS: Array<[string, string[]]> = [
+const VIEWS: [string, string[]][] = [
   ["topology table", ["rig openrig-build"]],
   ["topology overview", ["rig openrig-build", "tab overview"]],
   ["agent detail", ["agent dev50.driver"]],

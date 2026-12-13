@@ -582,7 +582,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
 
   // workspaces-o9o.1: a seat whose agent_ref is `shipped:<rel>` shows the builtin agent spec at `<rel>/agent.yaml` in the
   // library (the running install's specs folder), matched by path, not "No agent spec available".
-  function mockShipped(agentRef: string, entries: Array<Record<string, unknown>>) {
+  function mockShipped(agentRef: string, entries: Record<string, unknown>[]) {
     mockFetch.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/nodes/")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...NODE_DETAIL, agentRef }) });
       if (typeof url === "string" && url === "/api/specs/library?kind=agent") return Promise.resolve({ ok: true, json: () => Promise.resolve(entries) });

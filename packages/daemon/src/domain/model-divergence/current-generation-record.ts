@@ -59,7 +59,7 @@ export type ClaudeRecordSelection =
  *  the two existing walkers are module-private in the codex adapter and the refresher; a shared
  *  extraction is a cleanup for calmer water.) */
 function findDescendants(processes: ProcessRow[], parentPid: number, matches: (command: string) => boolean): number[] {
-  const byParent = new Map<number, ProcessRow[]>();
+  const byParent: Map<number, ProcessRow[]> = new Map();
   for (const p of processes) {
     const list = byParent.get(p.ppid) ?? [];
     list.push(p);
@@ -96,7 +96,7 @@ export async function paneClaudeSessionIdArgument(
   const processes = await deps.listProcesses();
   const claudePids = findDescendants(processes, panePid, commandBasenameIs(programOfNative("claude-code")));
   if (claudePids.length === 0) return { ok: false, reason: `no claude process under the live pane of ${sessionTarget}` };
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   for (const pid of claudePids) {
     const command = processes.find((p) => p.pid === pid)?.command ?? "";
     const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
@@ -161,7 +161,7 @@ export async function resolveIdentityVerifiedClaudeRecord(
   if (claudePids.length === 0) {
     return { ok: false, reason: `no claude process under verified pane ${binding.tmuxPane}` };
   }
-  const paneIds = new Set<string>();
+  const paneIds: Set<string> = new Set();
   for (const pid of claudePids) {
     const command = processes.find((process) => process.pid === pid)?.command ?? "";
     const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
@@ -226,7 +226,7 @@ export async function resolveLiveCodexThreadId(
   const processes = await deps.listProcesses();
   const codexPids = findDescendants(processes, panePid, commandBasenameIs("codex"));
   if (codexPids.length === 0) return { ok: false, reason: `no codex process under the live pane of ${sessionTarget}` };
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   for (const pid of codexPids) {
     const threadId = await deps.readThreadIdByPid(pid, processes.find((p) => p.pid === pid)?.startedAt);
     if (threadId) ids.add(threadId);

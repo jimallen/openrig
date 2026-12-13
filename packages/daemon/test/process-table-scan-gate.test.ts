@@ -13,7 +13,7 @@ import { foregroundGroupProgramsOf, nativeInboxListerOf } from "../src/adapters/
 /** A scan the test finishes by hand; `starts` counts how many times the gate started it. */
 function manualScans(): { scan: (label: string) => () => Promise<string>; starts: string[]; finish: (i: number, out: string) => void; fail: (i: number, err: Error) => void } {
   const starts: string[] = [];
-  const settles: Array<{ resolve: (s: string) => void; reject: (e: Error) => void }> = [];
+  const settles: { resolve: (s: string) => void; reject: (e: Error) => void }[] = [];
   return {
     starts,
     scan: (label) => () => {

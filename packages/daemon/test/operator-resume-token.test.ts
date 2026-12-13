@@ -39,7 +39,7 @@ function makeHarness(initial: Partial<FakeState> = {}) {
 
   let inTx = false;
   const order: string[] = [];
-  const writtenCalls: Array<{ sessionId: string; resumeType: string; token: string; provenance: "operator"; allowHeldByOtherSeat: boolean }> = [];
+  const writtenCalls: { sessionId: string; resumeType: string; token: string; provenance: "operator"; allowHeldByOtherSeat: boolean }[] = [];
   const appendedEvents: OperatorResumeTokenSetEvent[] = [];
   const notified: PersistedEvent[] = [];
 

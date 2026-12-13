@@ -21,7 +21,7 @@ for (const dir of ["/", "/ws", "/a", "/a/b", "/a/b/c"]) io.seedDirectory(dir);
 const reader = io.reader;
 
 /** Roots are absolute, so path.resolve against the catalog's directory returns them untouched. */
-function catalog(...projects: Array<{ id: string; root: string }>): void {
+function catalog(...projects: { id: string; root: string }[]): void {
   io.seed(CATALOG, `projects:\n${projects.map((p) => `  - id: ${p.id}\n    root: ${p.root}\n`).join("")}`);
 }
 function infer(cwd: string, warnings: string[] = []) {

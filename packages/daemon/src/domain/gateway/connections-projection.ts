@@ -29,21 +29,21 @@ export interface ConnectionConfigurationRead {
 export interface ConnectionHuman {
   browserKey: string; entityId: string; address: string; displayName: string | null; class: HumanFragment["class"]; away: boolean | null;
   deliveryClass: HumanPrefs["deliveryClass"]; availability: NonNullable<HumanPrefs["availability"]>; excluded: boolean | null;
-  bindings: Array<{
+  bindings: {
     browserKey: string; kind: HumanConnectorBinding["kind"]; ref: string | null; role: HumanConnectorBinding["role"]; handle: string | null;
     credentialReference: boolean;
-  }>;
+  }[];
 }
 
 /** Passive evidence of the Slack connection: the instance settings, the configuration and its source, the running wire, the last
  *  verification, and the registered humans. */
 export interface ConnectionsProjection {
   observedAt: string; home: string | null; pid: number; settingsSource: string | null;
-  settings: Array<{ key: "host.name" | "workspace.root" | "workspace.operator_seat_name"; value: string | null; source: string }>;
+  settings: { key: "host.name" | "workspace.root" | "workspace.operator_seat_name"; value: string | null; source: string }[];
   configSource: { state: string; path: string | null; sourceState: ConnectionConfigurationRead["sourceState"] };
   configuration: {
     enabled: boolean; channel: string | null; inboundDestination: string | null; outboundDestinations: (string | null)[];
-    channelMap: Array<{ match: string | null; channel: string | null }>;
+    channelMap: { match: string | null; channel: string | null }[];
     postLevel: SlackConnectorConfig["minimumLevelThatPosts"]; interruptLevel: SlackConnectorConfig["minimumLevelThatInterrupts"];
     botToken: string; appToken: string;
   } | null;

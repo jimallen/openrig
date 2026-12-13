@@ -36,7 +36,7 @@ describe.skipIf(!findHc())("forged status text on a runner's pane, private hc co
   const state = async (name: string) => (await get(name)).status?.state ?? null;
   /** Every distinct status the terminal shows over `ms`. */
   async function observe(name: string, ms: number): Promise<Set<string | null>> {
-    const seen = new Set<string | null>();
+    const seen: Set<string | null> = new Set();
     const end = Date.now() + ms;
     while (Date.now() < end) { seen.add(await state(name)); await sleep(50); }
     return seen;

@@ -32,8 +32,8 @@ function sequenced(snaps: FleetSnapshot[]): () => Promise<FleetSnapshot> {
 describe("refresh owner — load lifecycle (guard round-5 finding 1)", () => {
   it("refresh START exposes in-flight (drawn immediately) and SETTLE clears it, replacing the snapshot", async () => {
     let release!: (s: FleetSnapshot) => void;
-    const gate = new Promise<FleetSnapshot>((r) => { release = r; });
-    const frames: Array<{ inFlight: boolean; settled: boolean }> = [];
+    const gate: Promise<FleetSnapshot> = new Promise((r) => { release = r; });
+    const frames: { inFlight: boolean; settled: boolean }[] = [];
     const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => frames.push(live.load()), now: () => 0 });
     // before any refresh: nothing has answered yet — un-settled, not in flight
     expect(live.load()).toEqual({ inFlight: false, settled: false });
@@ -90,7 +90,7 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
 
   it("a real in-flight cold start renders the braille spinner at the root, ANIMATES across frames, and marks motion-active", async () => {
     let release!: (s: FleetSnapshot) => void;
-    const gate = new Promise<FleetSnapshot>((r) => { release = r; });
+    const gate: Promise<FleetSnapshot> = new Promise((r) => { release = r; });
     const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => {}, now: () => 0 });
     const done = live.refresh();
     const frame = composed(live);
@@ -129,7 +129,7 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
 
   it("reduced motion renders the honest STATIC loading mark on the in-flight cold start, with no motion-active", async () => {
     let release!: (s: FleetSnapshot) => void;
-    const gate = new Promise<FleetSnapshot>((r) => { release = r; });
+    const gate: Promise<FleetSnapshot> = new Promise((r) => { release = r; });
     const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => {}, now: () => 0 });
     const done = live.refresh();
     process.env["OPENRIG_REDUCED_MOTION"] = "1";

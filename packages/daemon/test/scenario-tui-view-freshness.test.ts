@@ -12,7 +12,7 @@ const ok: ActionResult = { code: 0, stdout: "", stderr: "" };
 
 describe("the runner hands each surface read its expect's start time", () => {
   it("an expect's reads carry since = the runner clock when that expect began", async () => {
-    const seen: Array<number | undefined> = [];
+    const seen: (number | undefined)[] = [];
     let t = 1_000;
     const scenario = (validateScenario({ scenario: "s", topology: "./t.yaml", steps: [
       { up: {} },
@@ -30,7 +30,7 @@ describe("the runner hands each surface read its expect's start time", () => {
 
 describe("an equals expect's reads carry the same since", () => {
   it("every surface an equality reads is handed the runner clock when that expect began", async () => {
-    const seen: Array<[string, number | undefined]> = [];
+    const seen: [string, number | undefined][] = [];
     let t = 1_000;
     const scenario = (validateScenario({ scenario: "s", topology: "./t.yaml", steps: [
       { up: {} },

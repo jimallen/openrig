@@ -263,7 +263,7 @@ function useProjectScopeRollup(missionId: string | null, loadDetails: boolean) {
   }, [list.data, missionId]);
   const details = useSliceDetails(loadDetails ? rows.map((slice) => slice.name) : []);
   const qitemIds = useMemo(() => {
-    const ids = new Set<string>();
+    const ids: Set<string> = new Set();
     for (const detail of details.itemsByName.values()) {
       if (Array.isArray(detail.qitemIds)) {
         detail.qitemIds.forEach((qitemId) => ids.add(qitemId));
@@ -499,7 +499,7 @@ function ScopeStoryRollup({
 
 
 function aggregateTopology(detailsByName: Map<string, SliceDetail>): SliceDetail["topology"] {
-  const rigs = new Map<string, { rigId: string; rigName: string; sessionNames: Set<string> }>();
+  const rigs: Map<string, { rigId: string; rigName: string; sessionNames: Set<string> }> = new Map();
   for (const detail of detailsByName.values()) {
     if (!detail.topology || !Array.isArray(detail.topology.affectedRigs)) continue;
     for (const rig of detail.topology.affectedRigs) {

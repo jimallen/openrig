@@ -29,7 +29,7 @@ const INVALIDATE_FLOOR_MS = 150;
 // shipped topology-events hub pattern), rather than opening a stream per hook.
 let eventSource: EventSource | null = null;
 let refCount = 0;
-const listeners = new Set<() => void>();
+const listeners: Set<() => void> = new Set();
 
 function ensureConnected(): void {
   if (eventSource || typeof EventSource === "undefined") return;

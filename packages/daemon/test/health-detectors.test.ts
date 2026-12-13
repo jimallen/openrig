@@ -36,7 +36,7 @@ interface ReplayCorpus {
       window: { startedAt: string; endedAt: string };
       lineage: string;
       transitionIds: number[];
-      autoUnparks: Array<{ transitionId: number; observedAt: string; blockerId: string }>;
+      autoUnparks: { transitionId: number; observedAt: string; blockerId: string }[];
       clearingTransition: { transitionId: number; observedAt: string; state: string; closureReason: string };
       watchdog: { jobId: string; registeredAt: string; policy: string; directiveScope: string };
     };
@@ -51,10 +51,10 @@ interface ReplayCorpus {
       technicalReview: { reviewedAt: string; source: { artifact: string } };
       governingAuthorityEvidence: { availability: string; reason: string };
     };
-    ordinaryControls: Array<{
+    ordinaryControls: {
       id: string;
       kind: "queue-transition" | "watchdog-history" | "work-graph" | "context-usage";
-      events: Array<{
+      events: {
         sourceOrder: number;
         observedAt: string | null;
         state?: string;
@@ -62,8 +62,8 @@ interface ReplayCorpus {
         candidate?: string;
         usedPercentage?: number | null;
         fresh?: boolean;
-      }>;
-    }>;
+      }[];
+    }[];
   };
 }
 
@@ -597,14 +597,14 @@ describe("daemon health projection route", () => {
         total: number;
         limit: number;
         truncated: boolean;
-        records: Array<{
+        records: {
           id: string;
           detector: string;
           scope: HealthScope;
           status: string;
           severity: string;
           startedAt: string;
-        }>;
+        }[];
       };
       expect(body).toMatchObject({
         schema: "openrig.health-list/v0alpha1",
@@ -708,7 +708,7 @@ describe("daemon health projection route", () => {
           transcript_path, sampled_at, updated_at
         ) VALUES (?, ?, ?, 'known', NULL, 'codex_token_count_jsonl', 97, 3, 250000, 206000, 5000, NULL, NULL, ?, ?)`)
         .run(node.id, session.id, session.sessionName, iso(10), iso(10));
-      const body = (await (await setup.app.request(`/api/health?scope_type=seat&scope_id=${node.id}`)).json()) as { records: Array<{ startedAt: string }> };
+      const body = (await (await setup.app.request(`/api/health?scope_type=seat&scope_id=${node.id}`)).json()) as { records: { startedAt: string }[] };
       expect(body.records).toHaveLength(1);
       expect(body.records[0]!.startedAt).toBe(firstText);
     } finally {

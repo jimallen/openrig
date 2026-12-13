@@ -63,7 +63,7 @@ export interface LifecycleCompilation {
   operationKeyInput: string | null;
   compiledInputDigest: string;
   sources: LifecycleSourceDigest[];
-  dependencies: Array<{ stepId: string; dependsOn: string[] }>;
+  dependencies: { stepId: string; dependsOn: string[] }[];
   graphSource: LifecycleGraphSource;
   workflowSpec: WorkflowSpec | null;
   advisories: string[];

@@ -63,7 +63,7 @@ describe("GET /api/seat/representation (workspaces-gy8r)", () => {
   };
 
   it("lists each seat with its state, tasks or reasons, and passes ?rig through", async () => {
-    const asked: Array<string | undefined> = [];
+    const asked: (string | undefined)[] = [];
     const reader: SeatRepresentationReader = {
       read: (rig) => {
         asked.push(rig);

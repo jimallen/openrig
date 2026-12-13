@@ -25,7 +25,7 @@ const MESSAGE_ID = "u11a1-seat-auth-message";
 
 type Route = "cancel-message" | "cancel-redeliveries";
 type Composition = "same-connection" | "outbox-same-rig/app-split" | "outbox-split/app-same-rig";
-type Cell = { status: number; state: string | null };
+interface Cell { status: number; state: string | null }
 
 const openDbs: Database.Database[] = [];
 afterEach(() => { for (const db of openDbs.splice(0)) if (db.open) db.close(); });
@@ -92,7 +92,7 @@ describe("the cancel routes' rig-membership question is asked over the outbox's 
     }
   }
   it("the matrix prints its measurement (the log the CoS reads)", async () => {
-    const rows: Array<Record<string, unknown>> = [];
+    const rows: Record<string, unknown>[] = [];
     for (const route of ["cancel-message", "cancel-redeliveries"] as const) {
       for (const composition of ["same-connection", "outbox-same-rig/app-split", "outbox-split/app-same-rig"] as const) {
         for (const actor of ["anonymous", "named"] as const) rows.push({ route, composition, actor, ...(await cell(route, composition, actor)) });

@@ -183,7 +183,7 @@ export const SURFACES: Surface[] = [
  * Dialogs the twin cannot open, with why: every dialog component (dialogComponents) is scanned through a SURFACES entry
  * or named here, and so is every drawer kind and image-dialog opener the inventory counts. Each is a gap in the scan.
  */
-export const DIALOGS_NOT_SCANNED: Array<{ dialog: string; reason: string }> = [
+export const DIALOGS_NOT_SCANNED: { dialog: string; reason: string }[] = [
   { dialog: "SharedDetailDrawer system", reason: "no opener: nothing in src sets a \"system\" selection (dead code, reported in workspaces-tfl)" },
   { dialog: "ProofImageViewer (TestsVerificationTab)", reason: "TestsVerificationTab is mounted nowhere in src (dead code, reported in workspaces-tfl); the same viewer is scanned from a feed card" },
   { dialog: "SnapshotPanel", reason: "mounted nowhere in src (dead code, reported in workspaces-tfl)" },
@@ -202,7 +202,7 @@ export function dialogComponentOf(surface: Surface): string | null {
  * that mentions a dialog does not make one. `files`: path -> source.
  */
 export function dialogComponents(files: Record<string, string>): string[] {
-  const out = new Set<string>();
+  const out: Set<string> = new Set();
   for (const [file, text] of Object.entries(files)) {
     if (file.includes("/components/ui/")) continue;
     const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
@@ -214,7 +214,7 @@ export function dialogComponents(files: Record<string, string>): string[] {
 }
 
 /** Routes the twin has no fixture for, with why. Each is a gap in the scan, reported as one. */
-export const NOT_SCANNED: Array<{ pattern: string; reason: string }> = [];
+export const NOT_SCANNED: { pattern: string; reason: string }[] = [];
 
 /** Every `path: "..."` in a routes source (src/routes.tsx). */
 export function routePatterns(routesSource: string): string[] {
@@ -222,7 +222,7 @@ export function routePatterns(routesSource: string): string[] {
 }
 
 /** Route patterns neither scanned nor listed as not scanned. Empty when the scan accounts for every route. */
-export function unaccountedRoutes(patterns: string[], surfaces: Surface[], notScanned: Array<{ pattern: string }>): string[] {
+export function unaccountedRoutes(patterns: string[], surfaces: Surface[], notScanned: { pattern: string }[]): string[] {
   const covered = new Set([...surfaces.map((s) => s.pattern), ...notScanned.map((n) => n.pattern)]);
   return patterns.filter((p) => !covered.has(p));
 }
@@ -263,7 +263,7 @@ export interface RuleSummary {
   helpUrl: string;
   /** Total offending elements, across surfaces and themes. */
   nodes: number;
-  hits: Array<{ surface: string; theme: Theme; nodes: number; targets: string[] }>;
+  hits: { surface: string; theme: Theme; nodes: number; targets: string[] }[];
 }
 
 const IMPACT_RANK: Record<Impact, number> = { critical: 0, serious: 1, moderate: 2, minor: 3 };
@@ -271,7 +271,7 @@ const rank = (i: Impact | null) => (i === null ? 4 : IMPACT_RANK[i]);
 
 /** Violations folded by rule: most severe first, then most elements, then rule id. A failed scan contributes nothing here. */
 export function summarizeByRule(records: ScanRecord[]): RuleSummary[] {
-  const rules = new Map<string, RuleSummary>();
+  const rules: Map<string, RuleSummary> = new Map();
   for (const r of records) {
     if (!r.ok) continue;
     for (const v of r.violations) {
@@ -288,9 +288,9 @@ export function summarizeByRule(records: ScanRecord[]): RuleSummary[] {
 /** The report: totals, one section per rule (surfaces and themes it hit), then the failed scans and the routes not scanned. */
 export function renderMarkdown(
   records: ScanRecord[],
-  notScanned: Array<{ pattern: string; reason: string }>,
+  notScanned: { pattern: string; reason: string }[],
   meta: { axeVersion: string; commit: string; ruleSet?: "default" | "all" },
-  dialogsNotScanned: Array<{ dialog: string; reason: string }> = [],
+  dialogsNotScanned: { dialog: string; reason: string }[] = [],
 ): string {
   const ok = records.filter((r) => r.ok);
   const failed = records.filter((r): r is Extract<ScanRecord, { ok: false }> => !r.ok);

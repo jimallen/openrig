@@ -43,7 +43,7 @@ describe("Slack private-file download size bound", () => {
     let oversizedSent = 0;
     let oversizedFinished = false;
     let recordClosed!: () => void;
-    const oversizedClosed = new Promise<void>((resolve) => { recordClosed = resolve; });
+    const oversizedClosed: Promise<void> = new Promise((resolve) => { recordClosed = resolve; });
     const server = http.createServer((req, res) => {
       const oversized = req.url === "/large";
       const total = oversized ? maxBytes * 16 : maxBytes;

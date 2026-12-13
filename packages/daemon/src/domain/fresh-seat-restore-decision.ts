@@ -30,7 +30,7 @@ export function asReplayContext(context: FreshStartupContext): NodeStartupSnapsh
   };
 }
 
-type LiveRig = { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> };
+interface LiveRig { rig: { name: string }; nodes: { id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }[] }
 
 /**
  * What pre-restore validation checks for a seat this restore starts fresh, read as restoreNodeUnisolated will act (see
@@ -237,7 +237,7 @@ export async function predictListedSeatRefusals(
   deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: RigId): LiveRig | null } },
   input: { rigId: RigId; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; snapshot: SnapshotData | null; exists: (path: string) => boolean },
 ): Promise<Map<LogicalId, string>> {
-  const refusals = new Map<LogicalId, string>();
+  const refusals: Map<LogicalId, string> = new Map();
   const rig = deps.rigRepo.getRig(input.rigId);
   if (!rig) return refusals;
   for (const logicalId of input.freshLogicalIds) {

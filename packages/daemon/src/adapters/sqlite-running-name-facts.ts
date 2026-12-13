@@ -28,6 +28,6 @@ export class SqliteRunningNameFacts implements RunningNameFacts {
     return (this.db.prepare(`
       SELECT b.tmux_session AS name FROM bindings b JOIN nodes n ON n.id = b.node_id WHERE n.rig_id = ? AND b.tmux_session IS NOT NULL
       UNION SELECT s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?
-    `).all(rigId, rigId) as Array<{ name: string }>).map((row) => row.name);
+    `).all(rigId, rigId) as { name: string }[]).map((row) => row.name);
   }
 }

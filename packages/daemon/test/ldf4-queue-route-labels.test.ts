@@ -243,9 +243,9 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
       };
       priorSeatItems: EnrichedQueueRow[];
       workCandidates: {
-        next: Array<{ qitemId: string | null; destinationNodeId?: string | null; destinationNodeStatus?: string }>;
-        held: Array<{ qitemId: string | null; destinationNodeId?: string | null; destinationNodeStatus?: string }>;
-        unknown: Array<{ qitemId: string | null }>;
+        next: { qitemId: string | null; destinationNodeId?: string | null; destinationNodeStatus?: string }[];
+        held: { qitemId: string | null; destinationNodeId?: string | null; destinationNodeStatus?: string }[];
+        unknown: { qitemId: string | null }[];
       };
     };
 

@@ -151,7 +151,7 @@ describe("planClaudeLaunch: the launch a Claude write settles", () => {
 });
 
 describe("attributeResumeIdentity: read the snapshot, decide, apply", () => {
-  interface Calls { facts: unknown[]; writes: string[]; holds: Array<{ generation: string; identity: HookResumeIdentity }> }
+  interface Calls { facts: unknown[]; writes: string[]; holds: { generation: string; identity: HookResumeIdentity }[] }
   function fixture(f: ResumeIdentityFacts): { records: SessionRecords; launches: LaunchStanding; calls: Calls } {
     const calls: Calls = { facts: [], writes: [], holds: [] };
     const { inFlight, ...recordFacts } = f;

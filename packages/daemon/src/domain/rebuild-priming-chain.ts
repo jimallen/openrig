@@ -22,7 +22,7 @@ export function buildRebuildPrimingChain(
   ports: { shelf: SeatRecapShelf; markers: RestorePendingMarkerSource },
   seatRef: string,
   opts: { topologyRoot: string; openrigHome: string },
-): { artifacts: Array<{ address: string; label: string }> } | { emptyReason: string } {
+): { artifacts: { address: string; label: string }[] } | { emptyReason: string } {
   const parsed = parseSessionName(seatRef);
   if (parsed.kind !== "canonical") {
     return { emptyReason: `seat ref '${seatRef}' did not parse as canonical <seat>@<rig> — no durable chain resolved, never guessed` };
@@ -53,7 +53,7 @@ export function buildRebuildPrimingChain(
  *   declared with an honest invalid label — named, never fabricated;
  * - no marker → no packet leg (the rest of the chain stands alone).
  */
-function restorePacketLeg(markers: RestorePendingMarkerSource, seatRef: string, openrigHome: string): Array<{ address: string; label: string }> {
+function restorePacketLeg(markers: RestorePendingMarkerSource, seatRef: string, openrigHome: string): { address: string; label: string }[] {
   // Same sanitization the precompact hook applies when writing the marker key.
   const key = seatRef.replace(/[^a-zA-Z0-9_.@-]/g, "_");
   const markerPath = join(openrigHome, "compaction", "restore-pending", `${key}.json`);

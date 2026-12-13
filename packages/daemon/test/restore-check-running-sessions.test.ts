@@ -63,7 +63,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     forceSessionStatus(h.sessionRegistry, row.id, "running");
     if (archived) h.db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), other.id);
   }
-  type Seat = { rigId: string; nodeId: string; sessionName: string };
+  interface Seat { rigId: string; nodeId: string; sessionName: string }
   interface Row {
     name: string;
     /** DB shaping BEFORE the capture, so the snapshot is the one a pre-down capture of this state writes. */

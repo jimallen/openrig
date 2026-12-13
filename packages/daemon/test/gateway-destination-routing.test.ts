@@ -69,7 +69,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
     ownerNotificationLevelsSchema, rigArchiveSchema, occupantTenuresSchema, outboxTargetNodeSchema,
   ]);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const sends: Array<{ session: string; text: string }> = [];
+  const sends: { session: string; text: string }[] = [];
   const repo = composeQueueRepository(db, bus, {
     transport: {
       send: (sessionName: string, text: string) => {
@@ -365,7 +365,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   }
 
   function memStore() {
-    const m = new Set<string>();
+    const m: Set<string> = new Set();
     return { load: () => m, mark: (k: string) => { m.add(k); } };
   }
 
@@ -378,7 +378,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   }) {
     const posts: string[] = [];
     const logs: string[] = [];
-    const postedTexts: Array<{ text: string; ts: string }> = [];
+    const postedTexts: { text: string; ts: string }[] = [];
     const postStatuses = [...(opts?.postStatuses ?? [])];
     const transport = slackTransportFromFetch((url: string, init?: RequestInit): Promise<Response> => {
       if (url.includes("chat.postMessage")) {
@@ -430,7 +430,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   });
 
   it("TRANSPORT FAILURE WRITES THE LEDGER: a failed post invokes the transport-failed receipt callback with the error", async () => {
-    const failures: Array<{ cls: string; detail: string }> = [];
+    const failures: { cls: string; detail: string }[] = [];
     const { deliver } = deliverHarness({
       postStatus: 500,
       onTransportFailed: (_p, cls, detail) => failures.push({ cls, detail }),
@@ -463,7 +463,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   });
 
   it("PENDING RECEIPT STORE FAILURE CANNOT SUPPRESS A HEALTHY AUTHORITATIVE LEDGER WRITE", async () => {
-    const attemptedIds = new Set<string>();
+    const attemptedIds: Set<string> = new Set();
     const attemptedStore = {
       load: () => attemptedIds,
       mark: (key: string) => {

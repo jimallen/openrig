@@ -6,7 +6,7 @@ import { DaemonClient } from "../src/daemon-client.js";
 
 describe("TUI terminal open carries the terminal bearer", () => {
   it("sends Authorization on POST /api/terminal/open, read fresh from the header source on each call", async () => {
-    const seen: Array<{ url: string; auth: string | null }> = [];
+    const seen: { url: string; auth: string | null }[] = [];
     let token = "first-token";
     const client = new DaemonClient({
       baseUrl: "http://fixture",

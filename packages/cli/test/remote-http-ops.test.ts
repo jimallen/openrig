@@ -9,8 +9,8 @@ import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
-function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }> } {
-  const calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }> = [];
+function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: { method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }[] } {
+  const calls: { method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }[] = [];
   return Object.assign(asDaemonClient({
     baseUrl: "http://remote:7433",
     get: (path: string, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
@@ -394,7 +394,7 @@ describe("rig whoami --all-hosts fan-out", () => {
     const { stdout } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--all-hosts", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join("")) as { hosts: Array<{ ok: boolean; identity: { installRoot: string } }> };
+    const parsed = JSON.parse(stdout.join("")) as { hosts: { ok: boolean; identity: { installRoot: string } }[] };
     expect(parsed.hosts).toBeDefined();
     expect(parsed.hosts.length).toBe(2);
     expect(parsed.hosts[0]!.ok).toBe(true);
@@ -421,7 +421,7 @@ describe("rig whoami --all-hosts fan-out", () => {
     const { stdout } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--hosts", "ssh-host", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join("")) as { hosts?: Array<{ host: string; ok: boolean }> };
+    const parsed = JSON.parse(stdout.join("")) as { hosts?: { host: string; ok: boolean }[] };
     const ssh = parsed.hosts?.find((h) => h.host === "ssh-host");
     expect(ssh).toBeDefined();
     expect(ssh!.ok).toBe(false);

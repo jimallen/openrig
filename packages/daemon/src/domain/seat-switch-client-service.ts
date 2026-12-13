@@ -76,7 +76,7 @@ export type SeatSwitchClientResult =
       /** Attached clients, surfaced on the ambiguous / not-found paths so the
        *  operator can re-run with an explicit --client. */
       clients?: ClientRef[];
-      matches?: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }>;
+      matches?: { rig_name: string; logical_id: LogicalId; current_occupant: string | null }[];
     };
 
 /** What retargeting a human's terminal client asks of the terminal: whether the session lives, its windows, the clients, and the switch. */

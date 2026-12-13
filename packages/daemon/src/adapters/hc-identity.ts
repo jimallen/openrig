@@ -268,7 +268,7 @@ export class HcIdentity {
   /** Every live terminal's pid and foreground name in one call, keyed by address. Null when the core cannot be read. */
   async readAllPaneProcesses(): Promise<Map<string, { pid: number; command: string | null }> | null> {
     try {
-      const out = new Map<string, { pid: number; command: string | null }>();
+      const out: Map<string, { pid: number; command: string | null }> = new Map();
       for (const terminal of await this.listLive()) {
         if (terminal.pid == null || terminal.pid <= 0) continue;
         out.set(terminal.address, { pid: terminal.pid, command: terminal.foreground?.name.trim() || null });
@@ -319,9 +319,9 @@ export class HcIdentity {
 
   private async readListing(at: number): Promise<SessionWindowSnapshot | null> {
     try {
-      const sessions = new Set<string>();
-      const activity = new Map<string, number>();
-      const targets = new Map<string, string>();
+      const sessions: Set<string> = new Set();
+      const activity: Map<string, number> = new Map();
+      const targets: Map<string, string> = new Map();
       for (const terminal of (await this.listLive()).filter(isSeat)) {
         const session = terminal.labels[SEAT_LABEL]!;
         sessions.add(session);

@@ -355,7 +355,7 @@ export function SpecsTreeView(): JSX.Element {
 // contain N skills and stay expandable; canonical skills don't.
 
 interface SkillsTreeProps {
-  skills: Array<{ id: string; name: string; source: string; files: Array<{ name: string; path: string }> }>;
+  skills: { id: string; name: string; source: string; files: { name: string; path: string }[] }[];
   loading: boolean;
   activeSkillId: string | null;
   expandedCategories: Record<string, boolean>;
@@ -392,7 +392,7 @@ function SkillsTree({ skills, loading, activeSkillId, expandedCategories, onTogg
       </ul>
     );
   }
-  const byCategory = new Map<string, typeof skills>();
+  const byCategory: Map<string, typeof skills> = new Map();
   for (const skill of skills) {
     const cat = extractCategory(skill.id);
     const list = byCategory.get(cat) ?? [];

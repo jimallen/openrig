@@ -41,12 +41,12 @@ export function createSeatTerminalStatusReader(
   const timeoutMs = options.timeoutMs ?? SEAT_TERMINAL_STATUS_TIMEOUT_MS;
   const cacheMs = options.cacheMs ?? SEAT_TERMINAL_STATUS_CACHE_MS;
   const now = options.now ?? Date.now;
-  const cache = new Map<string, { at: number; value: SeatTerminalStatus | null }>();
+  const cache: Map<string, { at: number; value: SeatTerminalStatus | null }> = new Map();
 
   const read = async (seat: string): Promise<SeatTerminalStatus | null> => {
     let timer: NodeJS.Timeout | undefined;
     try {
-      const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), timeoutMs); });
+      const timeout: Promise<never> = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), timeoutMs); });
       const call = client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) }, { timeoutMs });
       // Promise.race subscribes to `call`, so a read that loses the race and fails later is handled there, not unhandled.
       const terminal = await Promise.race([call, timeout]);

@@ -20,7 +20,7 @@ import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 
 /** The route's context, typed, so the test sets it without cast escapes. */
-type ProfileRouteEnv = { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } };
+interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
 
 const MANIFEST = `
 name: world-install
@@ -86,7 +86,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
   it("composes HANDOVER with a SEAT-TREE-homed recap assembled by address, source label visible", async () => {
     const res = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ atomId: string; sourceKind: string; text: string }> };
+    const body = await res.json() as { pieces: { atomId: string; sourceKind: string; text: string }[] };
     expect(body.pieces.map((p) => p.atomId)).toEqual(["welcome", "recap"]);
     const recap = body.pieces.find((p) => p.atomId === "recap")!;
     expect(recap.sourceKind).toBe("seat");
@@ -97,7 +97,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
   it("every piece carries its sha256 so profile and walk are hash-exact-comparable (Test-A door gate)", async () => {
     const res = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ text: string; sha256: string }> };
+    const body = await res.json() as { pieces: { text: string; sha256: string }[] };
     const { createHash } = await import("node:crypto");
     for (const p of body.pieces) {
       expect(p.sha256).toBe(createHash("sha256").update(p.text, "utf8").digest("hex"));
@@ -107,7 +107,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
   it("FRESH composes without the seat tree (no rig/seat params needed when no tree atom selects)", async () => {
     const res = await app.request(url("situation=fresh&runtime=claude"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ atomId: string }> };
+    const body = await res.json() as { pieces: { atomId: string }[] };
     expect(body.pieces.map((p) => p.atomId)).toEqual(["welcome"]);
   });
 
@@ -146,7 +146,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     const res = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
     const body = await res.json() as {
-      pieces: Array<{ atomId: string; provenance: { nominalPath: string; realPath: string; escapesRoot: boolean } }>;
+      pieces: { atomId: string; provenance: { nominalPath: string; realPath: string; escapesRoot: boolean } }[];
       provenanceWarnings: string[];
     };
     const recap = body.pieces.find((p) => p.atomId === "recap")!;
@@ -175,7 +175,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     expect(((await denied.json()) as { message: string }).message).toMatch(/seat/i);
     const granted = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(granted.status).toBe(200);
-    const body = await granted.json() as { pieces: Array<{ atomId: string; provenance: { realPath: string } }> };
+    const body = await granted.json() as { pieces: { atomId: string; provenance: { realPath: string } }[] };
     expect(body.pieces.find((p) => p.atomId === "recap")!.provenance.realPath).toContain(join("rigs", "r1", "seats", "s1"));
   });
 
@@ -192,7 +192,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     const res = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
     const body = await res.json() as {
-      pieces: Array<{ atomId: string; provenance: { escapesRoot: boolean } }>;
+      pieces: { atomId: string; provenance: { escapesRoot: boolean } }[];
       provenanceWarnings: string[];
     };
     expect(body.pieces.find((p) => p.atomId === "recap")!.provenance.escapesRoot).toBe(false);
@@ -239,7 +239,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
       writeFileSync(join(libRoot, "packs", "world", "manifest.yaml"), withMission);
       const granted = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1&mission=release-x"));
       expect(granted.status).toBe(200);
-      const body = await granted.json() as { pieces: Array<{ atomId: string; sourceKind: string; text: string }> };
+      const body = await granted.json() as { pieces: { atomId: string; sourceKind: string; text: string }[] };
       const watch = body.pieces.find((p) => p.atomId === "watch")!;
       expect(watch.sourceKind).toBe("mission");
       expect(watch.text).toContain("W-99 lives here");
@@ -270,7 +270,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
       const res = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(res.status).toBe(200);
       const body = await res.json() as {
-        pieces: Array<{
+        pieces: {
           atomId: string;
           address: string;
           sourceKind: string;
@@ -278,7 +278,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
           source?: string;
           text: string;
           provenance: { nominalPath: string };
-        }>;
+        }[];
       };
       const work = body.pieces.filter((piece) => piece.source === "default");
       expect(work.map(({ altitude, address, sourceKind }) => ({ altitude, address, sourceKind }))).toEqual([
@@ -335,13 +335,13 @@ missions:
       const res = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(res.status).toBe(200);
       const body = await res.json() as {
-        pieces: Array<{
+        pieces: {
           address: string;
           altitude?: string;
           source?: string;
           text: string;
           provenance: { nominalPath: string };
-        }>;
+        }[];
       };
       const projectPieces = body.pieces.filter((piece) => piece.altitude === "project");
       expect(projectPieces.map(({ address, source }) => ({ address, source }))).toEqual([
@@ -401,7 +401,7 @@ missions:
       const res = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(res.status).toBe(200);
       const body = await res.json() as {
-        pieces: Array<{ address: string; altitude?: string; source?: string; text: string }>;
+        pieces: { address: string; altitude?: string; source?: string; text: string }[];
       };
       const projectPieces = body.pieces.filter((piece) => piece.altitude === "project");
       expect(projectPieces).toMatchObject([
@@ -442,7 +442,7 @@ missions:
       const baselineRes = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(baselineRes.status).toBe(200);
       const baseline = await baselineRes.json() as {
-        pieces: Array<{ atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }>;
+        pieces: { atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }[];
       };
 
       writeFileSync(join(workspace, "project.yaml"), `schema: openrig.project/v0alpha1
@@ -455,7 +455,7 @@ missions:
       const invalidRes = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(invalidRes.status).toBe(200);
       const invalid = await invalidRes.json() as {
-        pieces: Array<{ atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }>;
+        pieces: { atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }[];
         warnings?: string[];
         provenanceWarnings: string[];
       };
@@ -503,7 +503,7 @@ missions:
       const baselineRes = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(baselineRes.status).toBe(200);
       const baseline = await baselineRes.json() as {
-        pieces: Array<{ atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }>;
+        pieces: { atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }[];
       };
 
       writeFileSync(join(workspace, "project.yaml"), `schema: openrig.project/v0alpha1
@@ -516,7 +516,7 @@ missions:
       const invalidRes = await app.request(url("situation=fresh&runtime=codex&mission=release-x&slice=10-work-install"));
       expect(invalidRes.status).toBe(200);
       const invalid = await invalidRes.json() as {
-        pieces: Array<{ atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }>;
+        pieces: { atomId: string; address: string; altitude?: string; source?: string; text: string; sha256: string }[];
         warnings?: string[];
         provenanceWarnings: string[];
       };
@@ -659,7 +659,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     buildApp(true);
     const res = await app.request(profileUrl("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ atomId: string; sourceKind: string; text: string }> };
+    const body = await res.json() as { pieces: { atomId: string; sourceKind: string; text: string }[] };
     expect(body.pieces.map((p) => p.atomId)).toEqual([
       "world-from-primitives", "permission-self-sleep", "what-this-is-for", "ontology", "harness-power-use", "a-competent-turn", "recap",
     ]);
@@ -672,7 +672,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     buildApp(true);
     const res = await app.request(profileUrl("situation=post-compaction&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ atomId: string; sourceKind: string }> };
+    const body = await res.json() as { pieces: { atomId: string; sourceKind: string }[] };
     expect(body.pieces.map((p) => p.atomId)).toEqual([
       "ontology", "what-you-can-do", "reference-material", "a-competent-turn", "recap",
     ]);
@@ -691,7 +691,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     buildApp(false);
     const res = await app.request(profileUrl("situation=post-compaction&runtime=claude&rig=r1&seat=s1"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ atomId: string }>; warnings: string[]; skipped: unknown };
+    const body = await res.json() as { pieces: { atomId: string }[]; warnings: string[]; skipped: unknown };
     expect(body.pieces.map((p) => p.atomId)).toEqual(["ontology", "what-you-can-do", "reference-material", "a-competent-turn"]);
     expect(body.warnings).toEqual(["no seat recap for s1@r1; read your newest restore map"]);
     expect(body.skipped).toEqual([{ atomId: "recap", address: "seat:RECAP.md" }]);
@@ -718,7 +718,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     for (const situation of ["post-compaction", "handover"]) {
       const res = await app.request(profileUrl(`situation=${situation}&runtime=claude&rig=r1&seat=s1`));
       expect(res.status).toBe(200);
-      const body = await res.json() as { pieces: Array<{ atomId: string; writtenAt?: string }>; warnings: string[] };
+      const body = await res.json() as { pieces: { atomId: string; writtenAt?: string }[]; warnings: string[] };
       expect(body.pieces.filter((p) => p.writtenAt !== undefined).map((p) => [p.atomId, p.writtenAt]))
         .toEqual([["recap", "2026-08-26T12:00:00.000Z"]]);
       expect(body.warnings).toEqual([]);
@@ -729,7 +729,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     buildApp(true);
     const res = await app.request(profileUrl("situation=fresh&runtime=claude"));
     expect(res.status).toBe(200);
-    const body = await res.json() as { pieces: Array<{ atomId: string }> };
+    const body = await res.json() as { pieces: { atomId: string }[] };
     expect(body.pieces.map((p) => p.atomId)).toEqual([
       "world-from-primitives", "permission-self-sleep", "what-this-is-for", "ontology", "harness-power-use", "a-competent-turn",
     ]);

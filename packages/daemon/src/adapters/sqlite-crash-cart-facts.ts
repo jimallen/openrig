@@ -83,14 +83,14 @@ function readFoundOnHost(db: Database.Database): RigFound[] {
        WHERE r.archived_at IS NULL
        ORDER BY r.name ASC`,
     )
-    .all() as Array<{
+    .all() as {
     rigId: RigId;
     rigName: string;
     seatCount: number;
     runningCount: number;
     resumableCount: number;
     lastActiveAt: string | null;
-  }>;
+  }[];
   return rows.map((r) => ({
     rigId: r.rigId,
     rigName: r.rigName,
@@ -112,7 +112,7 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
          WHERE state = 'in-progress'
          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`,
       )
-      .all() as Array<{
+      .all() as {
       qitemId: QitemId;
       destinationSession: string;
       sourceSession: string;
@@ -122,7 +122,7 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
       tsUpdated: string;
       destination_node_id: string | null;
       destination_node_recorded: number;
-    }>;
+    }[];
     const isPriorNode = createSqlitePriorNodeFilter(db);
     return rows
       .filter((r) => !isPriorNode(r.destinationSession, r))
@@ -144,7 +144,7 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
        WHERE state = 'in-progress'
        ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`,
     )
-    .all() as Array<{
+    .all() as {
     qitemId: QitemId;
     destinationSession: string;
     sourceSession: string;
@@ -152,7 +152,7 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
     claimedAt: string | null;
     summary: string | null;
     tsUpdated: string;
-  }>;
+  }[];
   return rows.map((r) => ({
     qitemId: r.qitemId,
     destinationSession: r.destinationSession,

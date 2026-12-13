@@ -66,7 +66,7 @@ export function healthSelectedContext(files: HealthEvidenceFiles, workspace: str
       } catch (error) { result.push({ ...base, state: "unavailable", reason: String(error) }); }
     }
   };
-  for (const [root, name] of [[workspace, "project.yaml"], ...(missionRoot ? [[missionRoot, "mission.yaml"]] : [])] as Array<[string, string]>) {
+  for (const [root, name] of [[workspace, "project.yaml"], ...(missionRoot ? [[missionRoot, "mission.yaml"]] : [])] as [string, string][]) {
     const path = join(root, name);
     try {
       const file = readAuthorityFile(files, workspace, path);

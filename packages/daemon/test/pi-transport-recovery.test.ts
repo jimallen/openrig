@@ -176,7 +176,7 @@ describe("o9o.13: a Pi seat recovers from a failed model connection (real runner
 // ── The rules, on the core with fake effects ────────────────────────────────
 
 function core() {
-  const rpc: Array<Record<string, unknown>> = [];
+  const rpc: Record<string, unknown>[] = [];
   const lines: string[] = [];
   const sidecars: PiRunnerState[] = [];
   const restarts: string[] = [];
@@ -194,7 +194,7 @@ function core() {
   c.start();
   feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: "/s/session.jsonl", sessionId: "sid" } });
   /** One run: a user prompt, then the assistant messages given, then the run's end. */
-  const turn = (...assistant: Array<Record<string, unknown>>) => {
+  const turn = (...assistant: Record<string, unknown>[]) => {
     feed({ type: "agent_start" });
     for (const a of assistant) {
       feed({ type: "message_start", message: { role: "assistant", ...a } });
@@ -299,7 +299,7 @@ describe("o9o.13: what a recovery leaves behind", () => {
       const session = path.join(dir, "s.jsonl");
       fs.writeFileSync(session, `${JSON.stringify({ type: "session", version: 3, id: "x", timestamp: "2026-01-02T03:04:05.000Z", cwd: dir })}\n`);
       const log = seatGateLogPath(dir);
-      const rpc: Array<Record<string, unknown>> = [];
+      const rpc: Record<string, unknown>[] = [];
       const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {},
         writeSidecar: () => {}, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => {} } as RunnerIo;
       const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log) });
@@ -328,7 +328,7 @@ describe("o9o.13 (verify-qa review): messages held during a restart", () => {
     const session = path.join(dir, "s.jsonl");
     fs.writeFileSync(session, `${JSON.stringify({ type: "session", version: 3, id: "x", timestamp: "2026-01-02T03:04:05.000Z", cwd: dir })}\n`);
     const log = seatGateLogPath(dir);
-    const rpc: Array<Record<string, unknown>> = [];
+    const rpc: Record<string, unknown>[] = [];
     const lines: string[] = [];
     let stopped = 0;
     const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: (l: string) => { lines.push(l); }, mirrorAppend: () => {}, postActivity: () => {},

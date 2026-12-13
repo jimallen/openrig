@@ -13,7 +13,7 @@ const SELF = "openrig-vm.taile8a08.ts.net";
 
 function guarded(opts: Partial<BrowserBoundaryOptions> = {}) {
   const lines: string[] = [];
-  const decisions: Array<{ outcome: string; code?: string }> = [];
+  const decisions: { outcome: string; code?: string }[] = [];
   let hits = 0;
   const app = new Hono();
   app.use("/api/*", browserBoundary({

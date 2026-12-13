@@ -122,7 +122,7 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
   const podNamespaceById = new Map(pods.map((pod) => [pod.id, pod.namespace]));
 
   // Collect unique pods for group nodes
-  const podNodes = new Map<string, string[]>(); // podId → node IDs
+  const podNodes: Map<string, string[]> = new Map(); // podId → node IDs
 
   const nodes: RFNode[] = rigNodes.map((node, index) => {
     // Find latest session for this node by ULID ordering (max session.id)

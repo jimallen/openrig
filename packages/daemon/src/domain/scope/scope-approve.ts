@@ -446,7 +446,7 @@ function resolveExplicitPlanLockArtifacts(
   scopePath: string,
 ): ReturnType<typeof derivePlanLockArtifacts> {
   const out: ReturnType<typeof derivePlanLockArtifacts> = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const ref of raw) {
     if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) {
       throw new ScopeApproveError(

@@ -76,7 +76,7 @@ const SEAT = "dev-impl@race-rig";
 class RecordingGate implements SeatGate {
   private readonly store: MessageStore;
   readonly version = 3;
-  private readonly records = new Map<string, string>();
+  private readonly records: Map<string, string> = new Map();
   constructor(store: MessageStore) {
     this.store = store;
   }
@@ -91,7 +91,7 @@ class RecordingGate implements SeatGate {
 }
 
 class RecordingHop implements LastHop {
-  readonly sent: Array<{ body: string; ids: readonly string[] }> = [];
+  readonly sent: { body: string; ids: readonly string[] }[] = [];
   attempt(message: SeatMessage): Promise<LastHopResult> {
     this.sent.push({ body: message.body, ids: message.ids });
     return Promise.resolve({ kind: "sent" });
@@ -118,7 +118,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = Object.assign(mockTmuxAdapter(), {
       createSession: vi.fn((name: string) => { alive.add(name); panes.set(name, "%fresh"); return Promise.resolve({ ok: true as const }); }),
       killSession: vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); panes.delete(name); return Promise.resolve({ ok: true }); }),
@@ -369,7 +369,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
 /** A promise and the hand that settles it: a step the test holds open while it does something else. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
+  const promise: Promise<T> = new Promise((r) => { resolve = r; });
   return { promise, resolve };
 }
 

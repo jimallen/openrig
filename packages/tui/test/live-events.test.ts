@@ -17,7 +17,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 
 function sseServer(): Promise<{ server: Server; url: string; push: (data: unknown) => void; pushRaw: (frame: string) => void; connections: () => number }> {
   return new Promise((resolve) => {
-    const sockets = new Set<import("node:http").ServerResponse>();
+    const sockets: Set<import("node:http").ServerResponse> = new Set();
     const server = createServer((req, res) => {
       if (!req.url!.endsWith("/api/events")) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
@@ -52,7 +52,7 @@ function until(cond: () => boolean, ms = 2_000): Promise<void> {
 describe("S19 AM-R18 — the subscription path", () => {
   it("each pushed oracle change fires onEvent with the notification payload (no activity fields consumed)", async () => {
     const { server, url, push, connections } = await sseServer();
-    const events: Array<{ type: string; seq?: number }> = [];
+    const events: { type: string; seq?: number }[] = [];
     const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: (e) => events.push(e) });
     try {
       await until(() => connections() === 1);
@@ -171,7 +171,7 @@ describe("S19 AM-R18 — the subscription path", () => {
 describe("standard SSE notification framing", () => {
   function controlledStream() {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
+    const body: ReadableStream<Uint8Array> = new ReadableStream({ start(c) { controller = c; } });
     return { response: new Response(body), write: (s: string) => controller.enqueue(new TextEncoder().encode(s)) };
   }
 
@@ -231,7 +231,7 @@ describe("bounded activity stream frames", () => {
   function controlledStream(rejectCancel = false) {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const cancel = vi.fn(() => rejectCancel ? Promise.reject(new Error("cancel failed")) : undefined);
-    const body = new ReadableStream<Uint8Array>({ start(c) { controller = c; }, cancel });
+    const body: ReadableStream<Uint8Array> = new ReadableStream({ start(c) { controller = c; }, cancel });
     return { response: new Response(body), cancel, write: (s: string) => controller.enqueue(new TextEncoder().encode(s)) };
   }
 
@@ -290,7 +290,7 @@ describe("bounded activity stream frames", () => {
   it("reconnects without waiting for underlying oversized-frame cancellation", async () => {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     let finish!: () => void;
-    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const pending: Promise<void> = new Promise(resolve => { finish = resolve; });
     const cancel = vi.fn(() => pending);
     const response = new Response(new ReadableStream<Uint8Array>({ start(c) { controller = c; }, cancel }));
     const statuses: string[] = [];

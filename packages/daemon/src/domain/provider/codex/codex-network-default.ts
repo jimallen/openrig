@@ -139,7 +139,7 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
     // The launch flag `-s workspace-write` is `sandbox_mode` for the server; plugins and apps are
     // switched off for the reader only. app-server serves stdio by default.
     const args = ["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"];
-    const answers = new Map<number, Record<string, unknown>>();
+    const answers: Map<number, Record<string, unknown>> = new Map();
     const decision = await conversation.converse<CodexNetworkDecision>({ args, cwd, env, inheritEnvironment: true, deadlineMs, graceMs, maxOutputBytes }, {
       start: (send) => { send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_network_default", version: "1.0.0" }, capabilities: { experimentalApi: true } } }); },
       onResponse: (message, send) => {

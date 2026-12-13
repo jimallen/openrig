@@ -230,7 +230,7 @@ export function readCatalogGitState(catalogRoot: string, reads: CatalogRepositor
   const repoRoot = reads.repositoryRoot(catalogRoot);
   if (repoRoot === null) throw new Error(`managed skill catalog is not inside a readable Git repository: ${catalogRoot}`);
   const rel = nodePath.relative(tree.realpath(repoRoot), tree.realpath(catalogRoot)).split(nodePath.sep).join("/");
-  const dirtyDirs = new Set<string>();
+  const dirtyDirs: Set<string> = new Set();
   for (const path of reads.changedPaths(repoRoot, rel || ".")) {
     const inCatalog = !rel ? path : path.startsWith(`${rel}/`) ? path.slice(rel.length + 1) : null;
     if (inCatalog === null || inCatalog === "") continue;
@@ -264,8 +264,8 @@ function scanCatalog(catalogRoot: string, reads: CatalogRepositoryReads, tree: C
     throw new Error(`managed skill catalog root must be a real directory, not a symlink: ${catalogRoot}`);
   }
   const { revision, dirtyDirs, committedName } = readCatalogGitState(catalogRoot, reads, tree);
-  const skills = new Map<string, Omit<CatalogSkill, "selectedBy">>();
-  const skipped = new Map<string, string>();
+  const skills: Map<string, Omit<CatalogSkill, "selectedBy">> = new Map();
+  const skipped: Map<string, string> = new Map();
   // A folder that is a skill now or at HEAD, with working-tree bytes that are not the committed revision: it is not
   // projected, and nothing else is affected. It answers to every name it has had, so a selection by its committed
   // name finds it after a rename, a deleted SKILL.md or a deleted folder. Any other dirty folder isn't a skill.
@@ -430,12 +430,12 @@ export function resolveSkillLoadout(input: {
     return { ok: false, errors: [{ code: "selector_invalid", message: (err as Error).message }] };
   }
 
-  const selected = new Map<string, SkillSelectionSource[]>();
+  const selected: Map<string, SkillSelectionSource[]> = new Map();
   for (const [source, ids] of [
     ["system", system],
     ["topology", input.topologySkills ?? []],
     ["project", project],
-  ] as Array<[SkillSelectionSource, string[]]>) {
+  ] as [SkillSelectionSource, string[]][]) {
     for (const id of ids) {
       const sources = selected.get(id) ?? [];
       if (!sources.includes(source)) sources.push(source);
@@ -472,7 +472,7 @@ export function resolveSkillLoadout(input: {
 
   const entries: CatalogSkill[] = [];
   const skipped: SkippedCatalogSkill[] = [];
-  const reported = new Set<string>();
+  const reported: Set<string> = new Set();
   for (const [id, selectedBy] of [...selected.entries()].sort(([a], [b]) => compareBytes(a, b))) {
     const skill = catalog.skills.get(id);
     const dirtyDir = skill ? undefined : catalog.skipped.get(id);
@@ -902,7 +902,7 @@ function planGitIgnoreFile(input: {
   path: string;
   begin: string;
   end: string;
-  targets: Array<{ path: string; directory: boolean }>;
+  targets: { path: string; directory: boolean }[];
   coveragePaths: string[];
 }): GitIgnorePlan | null {
   // workspaces-727: a managed Git ignore file is rewritten only as a plain file. A symbolic link there (a dotfiles layout) is refused
@@ -1248,7 +1248,7 @@ export function reconcileSkillLoadout(input: {
   effectiveEntries.sort((a, b) => compareBytes(a.id, b.id));
 
   // An edit to OpenRig's own copy of a plugin skill is kept too, under the same record.
-  const keptOwned = new Set<string>();
+  const keptOwned: Set<string> = new Set();
   for (const skill of effectiveEntries) {
     const target = nodePath.join(targetRoot, skill.id);
     const prior = owned.get(skill.id);
@@ -1380,7 +1380,7 @@ export function reconcileSkillLoadout(input: {
     return { ok: true, applied: false, freshLaunchRequired: false, runtime: input.runtime, targetRoot, manifestPath, receipts, removed: [], errors: [] };
   }
   const removed: string[] = [];
-  const rollback: Array<{ target: string; backup: string | null }> = [];
+  const rollback: { target: string; backup: string | null }[] = [];
   let stagingRoot: string | null = null;
   const appliedGitIgnores: GitIgnorePlan[] = [];
   try {

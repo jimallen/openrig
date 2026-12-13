@@ -119,7 +119,7 @@ export function planRigTabs(rig: string, seats: readonly string[]): PlannedTab[]
   }
   if (new Set(seats).size !== seats.length) throw new Error("a seat appears twice");
   const lead = pickLead(seats);
-  const pods = new Map<string, string[]>();
+  const pods: Map<string, string[]> = new Map();
   for (const seat of seats) {
     if (seat === lead) continue;
     const pod = seatPod(seat);
@@ -141,7 +141,7 @@ export function planKernelTabs(humanSeat: string): PlannedTab[] {
 
 /** The labels each seat of a plan carries. */
 export function planLabels(rig: string, tabs: readonly PlannedTab[]): Map<string, Record<string, string>> {
-  const out = new Map<string, Record<string, string>>();
+  const out: Map<string, Record<string, string>> = new Map();
   for (const tab of tabs) for (const seat of tab.seats) out.set(seat, placementLabels(rig, tab.name));
   return out;
 }

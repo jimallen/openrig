@@ -96,7 +96,7 @@ export function compareSpecToLive(spec: Topology, live: Topology): ConformanceRe
 }
 
 /** Pods and seats as the SPEC declares them. */
-export function topologyFromRigSpec(spec: { pods: ReadonlyArray<{ id?: unknown; members: ReadonlyArray<{ id?: unknown }> }> }): Topology {
+export function topologyFromRigSpec(spec: { pods: readonly { id?: unknown; members: readonly { id?: unknown }[] }[] }): Topology {
   const pods: string[] = [];
   const seats: string[] = [];
   for (const pod of spec.pods ?? []) {
@@ -136,7 +136,7 @@ export function topologyFromLiveLogicalIds(logicalIds: readonly (string | null |
  * artifact, so it needs the same comparison. It does not need a second comparator: a legacy rig is
  * just a topology with no pod level, and `compareSpecToLive` already handles an empty pod list.
  */
-export function topologyFromLegacyRigSpec(spec: { nodes?: ReadonlyArray<{ id?: unknown }> }): Topology {
+export function topologyFromLegacyRigSpec(spec: { nodes?: readonly { id?: unknown }[] }): Topology {
   const seats: string[] = [];
   for (const node of spec.nodes ?? []) {
     if (typeof node?.id === "string" && node.id.trim() !== "") seats.push(node.id.trim());

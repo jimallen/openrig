@@ -233,7 +233,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     const slice = indexer.get("phased-slice")!;
     const payload = projector.project(slice);
 
-    const phaseByQitem = new Map<string, string | null>();
+    const phaseByQitem: Map<string, string | null> = new Map();
     for (const event of payload.story.events) {
       if (event.qitemId) phaseByQitem.set(event.qitemId, event.phase);
     }

@@ -53,11 +53,11 @@ function responseForStub(status: number, data: unknown): Response {
 }
 
 class StubDaemonClient extends DaemonClient {
-  private readonly methods = new Map<string, MethodStub>();
+  private readonly methods: Map<string, MethodStub> = new Map();
   private readonly homeFetchStub: DaemonClient["homeFetch"] | undefined;
 
   constructor(stubs: object, homeFetchStub?: DaemonClient["homeFetch"]) {
-    const entries = new Map<string, unknown>(Object.entries(stubs));
+    const entries: Map<string, unknown> = new Map(Object.entries(stubs));
     const rawBaseUrl = entries.get("baseUrl");
     const baseUrl = typeof rawBaseUrl === "string"
       ? rawBaseUrl

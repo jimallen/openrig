@@ -58,7 +58,7 @@ function propValue(obj: ts.ObjectLiteralExpression, name: string): ts.Expression
 }
 
 function collectTopLevelStringConsts(sf: ts.SourceFile): Map<string, string> {
-  const map = new Map<string, string>();
+  const map: Map<string, string> = new Map();
   for (const stmt of sf.statements) {
     if (!ts.isVariableStatement(stmt)) continue;
     for (const decl of stmt.declarationList.declarations) {
@@ -151,7 +151,7 @@ function sendPathRoots(sf: ts.SourceFile): ts.Node[] {
 
 /** Extract every error code thrown by `TargetNodeAdmissionError` or `DeliveryGuardError` that SessionTransport forwards as a send refusal reason. */
 function extractForwardedErrorCodes(): Set<string> {
-  const codes = new Set<string>();
+  const codes: Set<string> = new Set();
   const targetNodeSf = ts.createSourceFile("target-node.ts", readFileSync(TARGET_NODE_URL, "utf8"), ts.ScriptTarget.Latest, true);
   const walkTarget = (n: ts.Node) => {
     if (ts.isPropertyDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === "code" && n.initializer && ts.isStringLiteral(n.initializer)) {
@@ -182,7 +182,7 @@ function extractForwardedErrorCodes(): Set<string> {
 function extractSendPathRefusalReasons(sf: ts.SourceFile, includeForwardedErrorCodes = true): Set<string> {
   const constMap = collectTopLevelStringConsts(sf);
   const hcRefusal = findFunction(sf, "hcRefusal");
-  const reasons = new Set<string>();
+  const reasons: Set<string> = new Set();
 
   const walk = (node: ts.Node) => {
     if (ts.isObjectLiteralExpression(node)) {
@@ -232,7 +232,7 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
 } {
   const constMap = collectTopLevelStringConsts(sf);
   const violations: ReasonViolation[] = [];
-  const matchedSites = new Map<string, number[]>();
+  const matchedSites: Map<string, number[]> = new Map();
   const recordSite = (reason: string, line: number) => {
     const list = matchedSites.get(reason) ?? [];
     list.push(line);
@@ -281,7 +281,7 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
 
   // Map helper functions in sendUnguarded like `const changedRecipient = (sent = false) => ({ ..., reason: "target_runtime_conflict" })`
   // so calls such as `changedRecipient(true)` in the post-paste region are caught.
-  const helperReasons = new Map<string, string[]>();
+  const helperReasons: Map<string, string[]> = new Map();
   const collectHelpers = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isArrowFunction(node.initializer)) {
       const reasons: string[] = [];

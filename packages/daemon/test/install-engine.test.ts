@@ -464,7 +464,7 @@ describe("InstallEngine", () => {
     ]);
 
     // Verify seq backfilled
-    const rows = upgradeDb.prepare("SELECT id, seq FROM install_journal WHERE install_id = ? ORDER BY seq").all("i1") as Array<{ id: string; seq: number }>;
+    const rows = upgradeDb.prepare("SELECT id, seq FROM install_journal WHERE install_id = ? ORDER BY seq").all("i1") as { id: string; seq: number }[];
     expect(rows).toHaveLength(3);
     expect(rows[0]!.seq).toBe(1);
     expect(rows[1]!.seq).toBe(2);

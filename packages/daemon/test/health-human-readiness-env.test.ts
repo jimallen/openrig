@@ -155,7 +155,7 @@ describe("Health human readiness through Gateway's supplied environment", () => 
     const token = fakeToken("route");
     const query = makeHumanReadinessQuery({ home, credentialFiles: NO_CREDENTIAL_FILES, env: { SLACK_BOT_TOKEN: token },
       slackTransport: slackTransportFromFetch(() => Promise.reject(new Error(`probe failed: ${token}`))), configFiles: nodeSlackConfigFiles });
-    const app = new Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }>();
+    const app: Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }> = new Hono();
     app.use("*", async (c, next) => { c.set("gatewaySubsystem", { status: () => ({ state: "active" }) }); await next(); });
     app.route("/", gatewayRoutes({ home, humanReadinessQuery: query }));
     const response = await app.request("/human/alex/readiness");

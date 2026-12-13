@@ -11,7 +11,7 @@ import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { launchStatusIsRunning } from "@openrig/daemon/launch-status";
 import { answerShowsAction, isPlanAnswer, notAPlanMessage, planSupportRefusal } from "../launch-plan-guard.js";
 
-type LaunchResponse = {
+interface LaunchResponse extends Record<string, unknown> {
   ok: boolean;
   rigId?: string;
   nodeId?: string;
@@ -20,18 +20,18 @@ type LaunchResponse = {
   error?: string;
   message?: string;
   code?: string;
-  launched?: Array<{ nodeId: string; logicalId: string; status: string; error?: string }>;
-  held?: Array<{ nodeId: string; logicalId: string; reason: string }>;
-  alreadyRunning?: Array<{ nodeId: string; logicalId: string }>;
-  failedTargets?: Array<{ nodeId: string; logicalId: string; reason: string }>;
-  targetNodes?: Array<{ nodeId: string; logicalId: string }>;
+  launched?: { nodeId: string; logicalId: string; status: string; error?: string }[];
+  held?: { nodeId: string; logicalId: string; reason: string }[];
+  alreadyRunning?: { nodeId: string; logicalId: string }[];
+  failedTargets?: { nodeId: string; logicalId: string; reason: string }[];
+  targetNodes?: { nodeId: string; logicalId: string }[];
   snapshotSelection?: { snapshotId: string; kind: string; createdAt: string; ageMs: number; mode: "explicit" | "automatic"; rationale: string; newerUsableAlternative: unknown };
   nonTargetEffects?: { mode: "unchanged" | "detach_and_hold"; reason: string | null; affected: unknown[] };
   planOnly?: boolean;
   // OPR.0.4.3.28 correction — non-blocking launch warnings (e.g. liveness_probe_unknown: launched
   // despite a failed tmux liveness probe). Surfaced as human output WITHOUT a non-zero exit.
   warnings?: string[];
-};
+}
 
 // workspaces-z79g: the daemon's launch routes answer only after the restore has run, and a restore takes longer than the client's
 // 5 s default deadline (measured about 10 s on Sparky and stu), so every seat relaunch used to print "did not respond in time ... outcome

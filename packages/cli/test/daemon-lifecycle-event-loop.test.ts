@@ -51,7 +51,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
   it("returns an unhealthy status within the existing deadline when a 403 body never completes", async () => {
     let requests = 0;
     let markClosed: () => void = () => {};
-    const closed = new Promise<void>((resolve) => { markClosed = resolve; });
+    const closed: Promise<void> = new Promise((resolve) => { markClosed = resolve; });
     const server = createServer((_request, response) => {
       requests++;
       response.once("close", markClosed);

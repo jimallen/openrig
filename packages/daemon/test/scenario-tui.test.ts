@@ -54,7 +54,7 @@ function listenStateServer(path: string): Promise<net.Server> {
 function fakeProc(): TuiProcessLike & { exit(code: number): void; killed: boolean } {
   let exited = false;
   let resolveExit!: (c: number | null) => void;
-  const exitedPromise = new Promise<number | null>((r) => { resolveExit = r; });
+  const exitedPromise: Promise<number | null> = new Promise((r) => { resolveExit = r; });
   const p = {
     exited: exitedPromise,
     hasExited: () => exited,

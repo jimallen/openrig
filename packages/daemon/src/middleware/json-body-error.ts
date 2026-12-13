@@ -4,7 +4,7 @@ import { UnreadableRowError } from "../domain/unreadable-row.js";
 
 // Errors thrown by c.req.json() while parsing the request body. Kept by
 // identity, so no other SyntaxError is ever mistaken for a bad body.
-const bodyParseErrors = new WeakSet<object>();
+const bodyParseErrors: WeakSet<object> = new WeakSet();
 
 /**
  * Records the error when `c.req.json()` fails to parse the request body. The

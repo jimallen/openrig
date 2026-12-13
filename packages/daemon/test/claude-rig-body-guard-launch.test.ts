@@ -24,8 +24,8 @@ import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-m
 import { stubOf } from "./helpers/tmux-stub.js";
 
 const TEAM = JSON.stringify({ permissions: { allow: ["Bash(rig:*)"], deny: ["Bash(chmod:*)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "team-hook", timeout: 5 }] }] } });
-type SettingsJson = { permissions?: unknown; hooks: { PreToolUse: unknown[] }; [key: string]: unknown };
-type HookDecisionJson = { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason?: string } };
+interface SettingsJson { permissions?: unknown; hooks: { PreToolUse: unknown[] }; [key: string]: unknown }
+interface HookDecisionJson { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason?: string } }
 const parseSettings = (raw: string) => JSON.parse(raw) as SettingsJson;
 const parseHookOut = (raw: string) => JSON.parse(raw) as HookDecisionJson;
 
@@ -99,7 +99,7 @@ describe("withRigBodyGuard", () => {
     expect(parseSettings(out[1]!).hooks.PreToolUse).toEqual([null, { matcher: "X", hooks: "s" }, GUARD_GROUP]);
   });
   it("a custom script path is used", () => {
-    const firstGroup = parseSettings(withRigBodyGuard([], "/x/y z.cjs")[1]!).hooks.PreToolUse[0] as { hooks: Array<{ command: string }> };
+    const firstGroup = parseSettings(withRigBodyGuard([], "/x/y z.cjs")[1]!).hooks.PreToolUse[0] as { hooks: { command: string }[] };
     expect(firstGroup.hooks[0]!.command.endsWith(` sh '${process.execPath}' '/x/y z.cjs' 3`)).toBe(true);
   });
   it("the refusal names a missing script and is null when it is there", () => {
@@ -251,7 +251,7 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
   // o9o.173 (verify-sec review 2): the long path had its own copy of the decoding rules, and it drifted. Over 16 KB a shell line
   // continuation (k\ then a newline then ill, which the shell joins into kill) ran, while the short path refused it. One
   // spelling list now goes through BOTH paths, as the raw hook JSON Claude Code sends, and both must answer alike.
-  const SPELLINGS: Array<[string, 0 | 2]> = [
+  const SPELLINGS: [string, 0 | 2][] = [
     ["pkill -f vitest", 2],
     ["k''ill 12345", 2],
     ["k\\\\ill 12345", 2],             // JSON k\\ill: the shell's k\ill
@@ -433,7 +433,7 @@ describe("composition order with the native-inbox key", () => {
 });
 
 // ---- the launch matrix ------------------------------------------------------------------------------------------------------------------
-type Variant = { name: string; binding: Partial<NodeBinding>; nativeInbox: boolean; expectsKey?: string | undefined };
+interface Variant { name: string; binding: Partial<NodeBinding>; nativeInbox: boolean; expectsKey?: string | undefined }
 const VARIANTS: Variant[] = [
   { name: "plain", binding: {}, nativeInbox: false },
   { name: "team default", binding: { teamPermissionDefault: true }, nativeInbox: false, expectsKey: "permissions" },
@@ -463,7 +463,7 @@ function classicSettings(cmd: string): string[] {
 function expectGuardMerged(settingsJsons: string[], variant?: Variant) {
   expect(settingsJsons, "exactly one --settings per command string").toHaveLength(1);
   const s = parseSettings(settingsJsons[0]!);
-  const groups = s.hooks.PreToolUse as Array<{ hooks: Array<{ command: string }> }>;
+  const groups = s.hooks.PreToolUse as { hooks: { command: string }[] }[];
   expect(groups.filter((g) => g.hooks.some((h) => h.command.includes("rig-body-guard.cjs"))), "the guard group is present once").toHaveLength(1);
   expect(groups[groups.length - 1]).toEqual(GUARD_GROUP);
   if (variant?.expectsKey) expect(s[variant.expectsKey], `${variant.name}: the launch's own setting survives`).toBeDefined();

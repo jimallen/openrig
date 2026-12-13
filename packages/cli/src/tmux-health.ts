@@ -19,7 +19,7 @@ export { HC_GENERATION, HC_OLDEST_ACCEPTED_VERSION, HC_TESTED_VERSION, HC_TESTED
  * `--skill` is here from spike 1+2, which saw it start one; on 0.1.18 it printed the manual and started none (two probes). It
  * stays listed: an accepted older hc may still start one, and an extra entry only makes a test arm a guard it may not need.
  */
-export const HC_CORE_AUTOSTART: ReadonlyArray<readonly string[]> = [["ls"], ["run"], ["get"], ["server", "status"], ["schema"], ["--skill"]];
+export const HC_CORE_AUTOSTART: readonly (readonly string[])[] = [["ls"], ["run"], ["get"], ["server", "status"], ["schema"], ["--skill"]];
 
 /** Whether `hc <args>` is one of HC_CORE_AUTOSTART: the args begin with one of its entries. */
 export function startsHcCore(args: readonly string[]): boolean {

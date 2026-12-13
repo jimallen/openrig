@@ -254,7 +254,7 @@ export interface ReviewSettledCandidate {
 /** Candidate trail for retention: stored times are preserved for the age decision. */
 export interface RetentionTransitionCandidate {
   qitemId: QitemId;
-  trail: Array<[number, string]>;
+  trail: [number, string][];
 }
 
 /** Domain-level transition log features whose absence changes a public Queue outcome. */
@@ -286,9 +286,9 @@ export interface QueueTransitions {
   /** Live handoffs at or after a stored-text floor, in stored-text descending order. */
   reviewSettledCandidates(floor: string): ReviewSettledCandidate[];
   /** Custody verification notes from the live and archived logs, with store errors propagated. */
-  custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null>;
+  custodyVerificationNotesOf(qitemId: QitemId, prefix: string): (string | null)[];
   /** Live transition notes for stuck-sweep ladder classification, newest first. */
-  sweepLadderNotesOf(qitemId: QitemId): Array<string | null>;
+  sweepLadderNotesOf(qitemId: QitemId): (string | null)[];
   /** The latest non-bookkeeping transition, or the latest transition if all are bookkeeping. */
   sweepLastTransitionOf(qitemId: QitemId, bookkeepingActors: readonly string[]): { note: string | null; at: StoredTime } | null;
   /** Live transition times for a destination and note prefix, preserving stored text; storage errors propagate. */
@@ -296,7 +296,7 @@ export interface QueueTransitions {
   /** Whether the live log records a parked-owner wake delivery failure; an unreadable or absent table throws. */
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean;
   /** All live transition notes of an item for pickup classification; absent table is empty. */
-  pickupNotesOf(qitemId: QitemId): Array<string | null>;
+  pickupNotesOf(qitemId: QitemId): (string | null)[];
   /** Live-log markers for one qitem after an exclusive transition id, oldest first; absent table is empty. */
   ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[];
   /** The activity view; absent transition history is empty, unreadable history throws. */

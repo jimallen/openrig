@@ -32,7 +32,7 @@ export function decodeQueueDestinationTarget(row: DestinationTargetColumns): Tar
 
 export function queueItemsHasDestinationNodeColumns(db: Database.Database): boolean {
   try {
-    const cols = new Set((db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map((row) => row.name));
+    const cols = new Set((db.prepare("PRAGMA table_info(queue_items)").all() as { name: string }[]).map((row) => row.name));
     return cols.has("destination_node_id") && cols.has("destination_node_recorded");
   } catch {
     return false;
@@ -42,7 +42,7 @@ export function queueItemsHasDestinationNodeColumns(db: Database.Database): bool
 export function dbHasSeatTopologyTables(db: Database.Database): boolean {
   try {
     const tables = new Set(
-      (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes', 'sessions')").all() as Array<{ name: string }>).map((row) => row.name),
+      (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes', 'sessions')").all() as { name: string }[]).map((row) => row.name),
     );
     return tables.has("rigs") && tables.has("nodes") && tables.has("sessions");
   } catch {
@@ -62,7 +62,7 @@ export function createSqlitePriorNodeFilter(
   opts?: { readonly seatDirectory?: SeatDirectory },
 ): (destinationSession: string, row: DestinationTargetColumns, liveNodeId?: NodeId) => boolean {
   const directory = opts?.seatDirectory ?? (dbHasSeatTopologyTables(db) ? new DbSeatDirectory(db, RECORDED_TARGETS_ONLY_GENERATIONS) : null);
-  const cache = new Map<string, DestinationNodeStatus>();
+  const cache: Map<string, DestinationNodeStatus> = new Map();
   return (destinationSession, row, liveNodeId) => {
     const target = decodeQueueDestinationTarget(row);
     if (target.kind === "unrecorded") return false;

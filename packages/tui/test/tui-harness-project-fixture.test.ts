@@ -109,7 +109,7 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
   };
   const columns = (dbPath: string, table: string): string[] => {
     const db = new Database(dbPath, { readonly: true });
-    try { return (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name); } finally { db.close(); }
+    try { return (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name); } finally { db.close(); }
   };
 
   it("takes only the four tables on the list, in the two modes", () => {
@@ -211,7 +211,7 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
   let root: string;
   beforeEach(() => { root = mkdtempSync(join(tmpdir(), "shud-db-")); });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
-  const makeDb = (qitems: Array<[string, string]>): string => {
+  const makeDb = (qitems: [string, string][]): string => {
     const dbPath = join(root, "scenario.db");
     const db = new Database(dbPath);
     db.exec(`CREATE TABLE queue_items (qitem_id TEXT, summary TEXT);
@@ -221,9 +221,9 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
     db.close();
     return dbPath;
   };
-  const rows = (dbPath: string): Array<Record<string, unknown>> => {
+  const rows = (dbPath: string): Record<string, unknown>[] => {
     const db = new Database(dbPath, { readonly: true });
-    try { return db.prepare("SELECT * FROM workflow_instances").all() as Array<Record<string, unknown>>; } finally { db.close(); }
+    try { return db.prepare("SELECT * FROM workflow_instances").all() as Record<string, unknown>[]; } finally { db.close(); }
   };
 
   it("inserts one active instance whose frontier is exactly the slice qitem, with the constant id, name and step", () => {
@@ -280,7 +280,7 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
   let root: string;
   beforeEach(() => { root = mkdtempSync(join(tmpdir(), "b5qy1-claim-")); });
   afterEach(() => { rmSync(root, { recursive: true, force: true }); });
-  const makeDb = (dir: string, qitems: Array<[string, string, string]>): string => {
+  const makeDb = (dir: string, qitems: [string, string, string][]): string => {
     const dbPath = join(dir, "scenario.db");
     const db = new Database(dbPath);
     db.exec("CREATE TABLE queue_items (qitem_id TEXT PRIMARY KEY, summary TEXT, state TEXT, claimed_at TEXT)");
@@ -288,9 +288,9 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
     db.close();
     return dbPath;
   };
-  const read = (dbPath: string): Array<Record<string, unknown>> => {
+  const read = (dbPath: string): Record<string, unknown>[] => {
     const db = new Database(dbPath, { readonly: true });
-    try { return db.prepare("SELECT qitem_id, state, claimed_at FROM queue_items ORDER BY qitem_id").all() as Array<Record<string, unknown>>; } finally { db.close(); }
+    try { return db.prepare("SELECT qitem_id, state, claimed_at FROM queue_items ORDER BY qitem_id").all() as Record<string, unknown>[]; } finally { db.close(); }
   };
 
   it("claims exactly the fixture's qitem and no other row", () => {
@@ -310,7 +310,7 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
       process.stdout.write("locked\\n");
       setTimeout(() => { db.exec("COMMIT"); db.close(); }, 700);`;
     const child = spawn(process.execPath, ["-e", script, db], { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] });
-    const exited = new Promise<number | null>((resolve) => { child.once("exit", resolve); });
+    const exited: Promise<number | null> = new Promise((resolve) => { child.once("exit", resolve); });
     try {
       await new Promise<void>((resolve, reject) => {
         child.stdout.once("data", () => resolve());

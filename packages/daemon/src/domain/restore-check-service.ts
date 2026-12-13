@@ -260,7 +260,7 @@ export interface RestoreCheckDeps {
    *  session probe). Optional: without it checkWithLiveness() behaves like check(). */
   probeSeatLiveness?: ((sessionName: string) => Promise<SeatLiveness>) | undefined;
   /** Get all rigs as summaries */
-  listRigs: () => Array<{ rigId: RigId; name: string; hasServices?: boolean }>;
+  listRigs: () => { rigId: RigId; name: string; hasServices?: boolean }[];
   /** OF-152: the rig lookup advice names rigs by (ids across every rig, archived included; names among unarchived ones).
    *  Absent: advice reads `listRigs`, which knows no archived rig. */
   rigRefs?: RigRefLookup;
@@ -301,7 +301,7 @@ export interface RestoreCheckDeps {
   /** OF-62: the seats whose saved node row is damaged (session source / package list not what was written), with the
    *  reasons (node-row-damage.ts, the predicate restore's pre-restore snapshot refuses on). Optional so the service
    *  stays framework-free; production wires it (routes/restore-check.ts). Without it damage is not judged. */
-  getSavedRowDamage?: (rigId: RigId) => Array<{ logicalId: LogicalId; damage: string[] }>;
+  getSavedRowDamage?: (rigId: RigId) => { logicalId: LogicalId; damage: string[] }[];
   /** OF-32 follow-up: restore's own decisions about saved startup contexts and listed seats. */
   restoreParity?: RestoreParityDeps | undefined;
   /** OF-40 review: restore's own classification of the rig's DB-running session rows against tmux
@@ -385,9 +385,9 @@ export class RestoreCheckService {
    */
   async checkWithLiveness(opts: RestoreCheckOpts): Promise<RestoreCheckResult> {
     const probe = this.deps.probeSeatLiveness;
-    const liveness = new Map<string, SeatLiveness>();
+    const liveness: Map<string, SeatLiveness> = new Map();
     if (probe) {
-      const names = new Set<string>();
+      const names: Set<string> = new Set();
       try {
         for (const rig of this.deps.listRigs()) {
           if (opts.rig && rig.name !== opts.rig) continue;
@@ -410,7 +410,7 @@ export class RestoreCheckService {
     const classify = this.deps.classifyRunningSessions;
     const probe = this.deps.probeSeatLiveness;
     if (!classify || !probe) return byRig;
-    let rigs: Array<{ rigId: RigId; name: string }>;
+    let rigs: { rigId: RigId; name: string }[];
     try { rigs = this.deps.listRigs(); } catch { return byRig; }
     for (const rig of rigs) {
       if (opts.rig && rig.name !== opts.rig) continue;
@@ -431,7 +431,7 @@ export class RestoreCheckService {
     const parity = this.deps.restoreParity;
     const listed = opts.freshLogicalIds ?? [];
     if (!parity || listed.length === 0) return byRig;
-    let rigs: Array<{ rigId: RigId; name: string }>;
+    let rigs: { rigId: RigId; name: string }[];
     try { rigs = this.deps.listRigs(); } catch { return byRig; /* check() reports the same read failure as unknown */ }
     for (const rig of rigs) {
       if (opts.rig && rig.name !== opts.rig) continue;
@@ -460,13 +460,13 @@ export class RestoreCheckService {
     const deferredAssessmentChecks: CheckEntry[] = [];
     const rigRollupInputs: RigRollupInput[] = [];
     const recoveryRigInputs: RecoveryRigInput[] = [];
-    const restoreInputsByRig = new Map<string, { snapshot: { id: string; kind: string } | null; error?: string | undefined }>();
-    const launchRuleByRig = new Map<string, LaunchRule>();
-    const restoreRefusedByRig = new Map<string, boolean>();
-    const restoreRunningRowsByRig = new Map<string, RecoveryRigInput["restoreRunningRows"]>();
-    const restoreRunningRowNamesByRig = new Map<string, string[]>();
-    const restoreRunningRowOwnersByRig = new Map<string, Record<string, string>>();
-    const restoreRunningRowOwnerRigIdsByRig = new Map<string, Record<string, string>>();
+    const restoreInputsByRig: Map<string, { snapshot: { id: string; kind: string } | null; error?: string | undefined }> = new Map();
+    const launchRuleByRig: Map<string, LaunchRule> = new Map();
+    const restoreRefusedByRig: Map<string, boolean> = new Map();
+    const restoreRunningRowsByRig: Map<string, RecoveryRigInput["restoreRunningRows"]> = new Map();
+    const restoreRunningRowNamesByRig: Map<string, string[]> = new Map();
+    const restoreRunningRowOwnersByRig: Map<string, Record<string, string>> = new Map();
+    const restoreRunningRowOwnerRigIdsByRig: Map<string, Record<string, string>> = new Map();
 
     // Host-level checks — daemon probe throw produces unknown (not not_restorable).
     // Daemon definitely-down (healthy=false, negative text) is red/not_restorable.
@@ -485,7 +485,7 @@ export class RestoreCheckService {
     checks.push(hostInfraCheck.check);
 
     // Get rigs — probe error produces unknown, not not_restorable
-    let rigs: Array<{ rigId: RigId; name: string; hasServices?: boolean }>;
+    let rigs: { rigId: RigId; name: string; hasServices?: boolean }[];
     try {
       rigs = this.deps.listRigs();
     } catch (err) {
@@ -684,7 +684,7 @@ export class RestoreCheckService {
   private checkSavedRows(rig: { rigId: RigId; name: string }): CheckEntry | null {
     if (!this.deps.getSavedRowDamage) return null;
     const check = `rig.${rig.name}.saved-rows`;
-    let damaged: Array<{ logicalId: LogicalId; damage: string[] }>;
+    let damaged: { logicalId: LogicalId; damage: string[] }[];
     try {
       damaged = this.deps.getSavedRowDamage(rig.rigId);
     } catch (err) {

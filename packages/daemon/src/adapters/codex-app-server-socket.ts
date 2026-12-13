@@ -10,7 +10,7 @@ class RpcError extends Error {}
 class Rpc {
   private readonly ws: WebSocket;
   private next = 1;
-  private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+  private readonly pending: Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }> = new Map();
   private constructor(ws: WebSocket) {
     this.ws = ws;
     ws.on("message", (data) => {
@@ -56,7 +56,7 @@ export class CodexAppServerSocket implements CodexSeatServer {
       rpc = await Rpc.connect(this.pathOf(seat));
       const loaded = await rpc.call("thread/loaded/list", {});
       if (!object(loaded) || !Array.isArray(loaded.data) || loaded.data.length === 0 || !loaded.data.every((id: unknown) => typeof id === "string") || loaded.nextCursor != null) throw new Error("ambiguous loaded threads");
-      const candidates: Array<{ id: string; metadata: JsonObject }> = [];
+      const candidates: { id: string; metadata: JsonObject }[] = [];
       for (const id of loaded.data) {
         // A title-generator thread can remain loaded alongside the TUI. Exclude it only with all three positive identifiers.
         const metadata = await rpc.call("thread/read", { threadId: id, includeTurns: false });
@@ -66,7 +66,7 @@ export class CodexAppServerSocket implements CodexSeatServer {
       }
       if (candidates.length !== 1) throw new Error("ambiguous loaded threads");
       const { id } = candidates[0]!;
-      const queued: string[] = []; let cursor: string | null = null; const seen = new Set<string>();
+      const queued: string[] = []; let cursor: string | null = null; const seen: Set<string> = new Set();
       do {
         if (seen.size >= 256) throw new Error("queue exceeds page limit");
         const page = await rpc.call("thread/queue/list", { threadId: id, cursor });

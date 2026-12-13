@@ -209,14 +209,14 @@ export class ContextUsageStore {
   }
 
   /** Batch get context usage for multiple nodes. Session-aware per entry. */
-  getForNodes(entries: Array<{ nodeId: string; currentSessionName: SessionName | null }>): Map<string, ContextUsage> {
-    const result = new Map<string, ContextUsage>();
+  getForNodes(entries: { nodeId: string; currentSessionName: SessionName | null }[]): Map<string, ContextUsage> {
+    const result: Map<string, ContextUsage> = new Map();
     if (entries.length === 0) return result;
 
     const nodeIds = entries.map((e) => e.nodeId);
 
     const rows = this.records.getMany(nodeIds.map(mintNodeId));
-    const rowMap = new Map<string, ContextUsageRecord>(rows.map((row) => [row.nodeId, row]));
+    const rowMap: Map<string, ContextUsageRecord> = new Map(rows.map((row) => [row.nodeId, row]));
 
     for (const entry of entries) {
       if (!entry.currentSessionName) {

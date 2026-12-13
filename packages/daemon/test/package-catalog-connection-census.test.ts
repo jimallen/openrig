@@ -25,7 +25,7 @@ function walkTsFiles(dir: string): string[] {
 
 function inspectPackageInstall(filePath: string): { identifiers: Set<string>; newCount: number } {
   const sf = ts.createSourceFile(filePath, readFileSync(filePath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const identifiers = new Set<string>();
+  const identifiers: Set<string> = new Set();
   let newCount = 0;
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) identifiers.add(node.text);

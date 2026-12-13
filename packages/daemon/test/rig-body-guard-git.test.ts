@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(here, "..", "assets", "plugins", "openrig-core");
 const require = createRequire(import.meta.url);
 const guard = require(join(pluginRoot, "hooks", "scripts", "rig-body-guard.cjs")) as {
-  check: (command: unknown) => { block: boolean; violations: Array<{ kind: string; command: string | null }>; reason: string };
+  check: (command: unknown) => { block: boolean; violations: { kind: string; command: string | null }[]; reason: string };
   hookDecision: (raw: string) => { output: { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } } | null; note: string | null };
 };
 

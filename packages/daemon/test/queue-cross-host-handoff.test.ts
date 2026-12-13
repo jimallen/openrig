@@ -216,7 +216,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
   });
 
   it.each(["handoff", "handoff-and-complete"])("mn5k: %s cross-host forwards steer to the origin's create, and leaves it out when not asked", async (verb) => {
-    const bodies: Array<Record<string, unknown>> = [];
+    const bodies: Record<string, unknown>[] = [];
     const fetchImpl: typeof fetch = (_url, init) => {
       const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
       bodies.push(body);
@@ -626,7 +626,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
   const retry = (h: ReturnType<typeof fullHarness>, verb: string, over: Record<string, unknown> = {}) =>
     post(h.app, `/api/queue/source/${verb}`, { fromSession: "worker@rig", toSession: "next@rig", hostId: "self", nudge: true, ...over });
 
-  type Out = { closed: { state: string; closureTarget: string }; created: { qitemId: string; body: string; createWarning?: { code: string } }; error?: string };
+  interface Out { closed: { state: string; closureTarget: string }; created: { qitemId: string; body: string; createWarning?: { code: string } }; error?: string }
   const verbs = [["handoff", "handed-off"], ["handoff-and-complete", "done"]] as const;
 
   it.each(verbs)("%s: an interrupted self-forward closes toward its committed successor; no second successor or nudge", async (verb, terminalState) => {

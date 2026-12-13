@@ -94,7 +94,7 @@ describe("workspaces-ggqr: LOCKED trees are kept quietly and sweep dedup keys on
     const rigA = rigId("rig-dobby");
     const rigs: SweepRig[] = [{ rigId: rigA, rigName: "dobby-backend", seatCwds: ["/r/.workspaces/exec-cos"] }];
     const filed: SweepNotice[] = [];
-    const ledger = new Map<RigId, string>();
+    const ledger: Map<RigId, string> = new Map();
     const closedBodies: string[] = [];
     let ageMinutes = 12;
     const dirtyExp = makeTree({ path: "/r/.rig-worktrees/exp-dirty", dirtyEntries: 1 });

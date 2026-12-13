@@ -172,7 +172,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
     }, 60_000 * MAX_LOAD_SCALE);
 
     // One row per step. `expected` is what the second life does with a resend of the same id.
-    const steps: Array<{ row: string; crash?: string; mode?: string; resend: "reaches the agent" | "is dropped" }> = [
+    const steps: { row: string; crash?: string; mode?: string; resend: "reaches the agent" | "is dropped" }[] = [
       { row: "torn intent: killed mid-append, nothing sent", crash: "torn:intent", resend: "reaches the agent" },
       { row: "between intent and send", crash: "after:intent", resend: "reaches the agent" },
       { row: "between send and record, Pi kept nothing", mode: "lost", resend: "reaches the agent" },

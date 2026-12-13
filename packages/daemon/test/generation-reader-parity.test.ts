@@ -39,7 +39,7 @@ describe("generation reader parity across capture, rehydrate and restore-check",
         FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
         WHERE n.rig_id = ? AND t.generation_ordinal =
           (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)`)
-        .all(id) as Array<{ nodeId: NodeId; generation: string }>;
+        .all(id) as { nodeId: NodeId; generation: string }[];
       const legacy = new SqliteSessionRecords(db);
       const legacyRead = vi.spyOn(legacy, "currentGenerationsOfRig").mockImplementation(original);
       const port = new SqliteSessionRecords(db);

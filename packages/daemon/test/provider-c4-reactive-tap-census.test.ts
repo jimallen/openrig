@@ -44,7 +44,7 @@ interface Fixture {
   sessionName: string;
 }
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
@@ -392,7 +392,7 @@ describe("Slice-04 C4 — production reactive activity tap", () => {
     expect(fs.existsSync(entry), "production reactive tap module must exist").toBe(true);
     if (!fs.existsSync(entry)) return;
 
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const visit = (file: string): void => {
       if (seen.has(file)) return;
       seen.add(file);

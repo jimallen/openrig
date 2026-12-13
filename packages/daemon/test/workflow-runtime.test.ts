@@ -272,14 +272,14 @@ describe("WorkflowRuntime facade + FR-1 KEEP-fence pins (OPR.0.4.6.WF1)", () => 
 
   it("FR-1b determinism pin: N identical (spec, instance) inputs produce the IDENTICAL routing decision — step, owner, closure shape", async () => {
     const N = 5;
-    const decisions: Array<{
+    const decisions: {
       nextStepId: string | null;
       nextOwnerSession: string | null;
       closureReason: string;
       packetState: string | undefined;
       packetClosureReason: string | null | undefined;
       packetClosureTarget: string | null | undefined;
-    }> = [];
+    }[] = [];
 
     for (let i = 0; i < N; i++) {
       const inst = await runtime.instantiate({

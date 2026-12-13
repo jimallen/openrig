@@ -40,7 +40,7 @@ describe("guided crash-cart health evidence", () => {
   });
 
   it("bounds a stalled response body by the probe deadline", async () => {
-    const body = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("{")); } });
+    const body: ReadableStream<Uint8Array> = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("{")); } });
     const started = Date.now();
     const result = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 503 })), timeoutMs: 40 });
     expect(result).toEqual({ result: "not-openrig", status: 503 });
@@ -66,7 +66,7 @@ describe("guided crash-cart health evidence", () => {
 
   it("stops consuming chunks once the body exceeds the byte limit", async () => {
     let pulls = 0;
-    const body = new ReadableStream<Uint8Array>({ pull(controller) { pulls++; controller.enqueue(new Uint8Array(4096)); if (pulls === 100) controller.close(); } });
+    const body: ReadableStream<Uint8Array> = new ReadableStream({ pull(controller) { pulls++; controller.enqueue(new Uint8Array(4096)); if (pulls === 100) controller.close(); } });
     const response = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 403 })) });
     expect(response.result).toBe("not-openrig");
     expect(pulls).toBeLessThan(10);

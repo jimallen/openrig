@@ -117,7 +117,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const rotated = "00000000-0000-4000-8000-000000001077";
     const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-    const hooks = new Hono<{ Variables: Record<string, unknown> }>();
+    const hooks: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     hooks.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     hooks.use("*", async (c, next) => {
       c.set("tmuxAdapter", tmux);
@@ -218,7 +218,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     const clear = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: activity, tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
       sendVerify: () => { return Promise.reject(new Error("unexpected input from clear-attention")); } });
-    const admin = new Hono<{ Variables: Record<string, unknown> }>();
+    const admin: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     admin.use("*", async (c, next) => {
       c.set("seatAttentionReconciler", clear);
       c.set("terminalBearerToken", "fixture"); await next();

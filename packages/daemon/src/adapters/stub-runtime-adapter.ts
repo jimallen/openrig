@@ -93,7 +93,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
   private sleep: (ms: number) => Promise<void>;
   private newLaunchId: () => string;
   private readonly daemonHome: string | undefined;
-  private readonly launchRecords = new Map<string, StubLaunchRecord>();
+  private readonly launchRecords: Map<string, StubLaunchRecord> = new Map();
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -119,7 +119,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
-    const failed: Array<{ effectiveId: string; error: string }> = [];
+    const failed: { effectiveId: string; error: string }[] = [];
 
     for (const entry of plan.entries) {
       if (entry.classification === "no_op") {
@@ -140,7 +140,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
   async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
     const warnings: string[] = [];
     let delivered = 0;
-    const failed: Array<{ path: string; error: string }> = [];
+    const failed: { path: string; error: string }[] = [];
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 

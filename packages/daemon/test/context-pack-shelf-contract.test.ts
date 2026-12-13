@@ -13,16 +13,16 @@ import type {
 
 /** In-memory shelf: absolute path -> content, directories implied by their files and `dirs`. */
 class FakeShelf implements ContextPackShelf {
-  readonly files = new Map<string, string>();
-  readonly dirs = new Set<string>();
-  readonly links = new Set<string>();
+  readonly files: Map<string, string> = new Map();
+  readonly dirs: Set<string> = new Set();
+  readonly links: Set<string> = new Set();
   failPlaceWith: Error | null = null;
   removed: string[] = [];
   private isDir(p: string): boolean { return this.dirs.has(p) || [...this.files.keys()].some((f) => f.startsWith(`${p}/`)); }
   rootPlace(): RootPlace { return { kind: "one" }; }
   rootExists(rootPath: string): boolean { return this.isDir(rootPath); }
   subdirectoryNames(dir: string): string[] {
-    const names = new Set<string>();
+    const names: Set<string> = new Set();
     for (const p of [...this.dirs, ...this.files.keys()]) {
       if (!p.startsWith(`${dir}/`)) continue;
       const rest = p.slice(dir.length + 1);

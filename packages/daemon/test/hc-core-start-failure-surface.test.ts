@@ -58,7 +58,7 @@ describe("connectHcCore reports a refused core start, and a recovery resets it",
     const env: NodeJS.ProcessEnv = { PATH: `${dir}:${PATH}` };  // no HOME, no XDG_*, no HC_SOCKET: refused on every platform
     const socketPath = join(dir, "nothing-listens-here.sock");
     const logs: string[] = [];
-    const reports: Array<string | null> = [];
+    const reports: (string | null)[] = [];
     const watch = await connectHcCore({ socketPath, env, log: (m) => logs.push(m), firstAttemptMs: 300, onCoreStartFailure: (why) => reports.push(why) });
     try {
       const failures = () => logs.filter((m) => m.includes("core_start_failed")).length;
@@ -77,7 +77,7 @@ describe("connectHcCore reports a refused core start, and a recovery resets it",
   }, 30_000 * MAX_LOAD_SCALE);
   it("clears the report when the core turns up by another route (a core started by someone else), not only by a start of ours", async () => {
     const socketPath = join(dir, "core.sock");
-    const reports: Array<string | null> = [];
+    const reports: (string | null)[] = [];
     const logs: string[] = [];
     const watch = await connectHcCore({ socketPath, env: { PATH: `${dir}:${PATH}` }, log: (m) => logs.push(m), firstAttemptMs: 300, onCoreStartFailure: (why) => reports.push(why) });
     const sockets: Socket[] = [];

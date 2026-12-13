@@ -233,7 +233,7 @@ describe("CoreSizeSource", () => {
     const dir = mkdtempSync(join(tmpdir(), "hc-size-"));
     const path = join(dir, "c.sock");
     const requests: Request[] = [];
-    const sockets = new Set<Socket>();
+    const sockets: Set<Socket> = new Set();
     const server = createServer((socket) => {
       sockets.add(socket);
       socket.on("close", () => sockets.delete(socket));
@@ -589,7 +589,7 @@ describe("HcViewer.view", () => {
     it("says nothing more once closed, even when a reconnect attempt was in flight", async () => {
       const opener = new FakeOpener();
       let release!: () => void;
-      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const gate: Promise<void> = new Promise((resolve) => { release = resolve; });
       const open = opener.open.bind(opener);
       let attempts = 0;
       opener.open = async (params, handlers) => { if (++attempts === 2) await gate; return open(params, handlers); };

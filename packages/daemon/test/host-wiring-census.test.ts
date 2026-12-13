@@ -10,7 +10,7 @@ import { join, relative } from "node:path";
 const SRC = join(import.meta.dirname, "..", "src");
 
 /** `arg`: which argument carries the host; `how`: `key` = a `host` property at the top level of that object literal, `positional` = that argument is a host expression (not absent, not `undefined`). */
-type Site = { symbol: string; kind: "new" | "call"; minSites: number; arg: number; how: "key" | "positional"; capabilityKey?: "terminalOptions" };
+interface Site { symbol: string; kind: "new" | "call"; minSites: number; arg: number; how: "key" | "positional"; capabilityKey?: "terminalOptions" }
 const SITES: Site[] = [
   { symbol: "composeSessionTransport", kind: "call", minSites: 2, arg: 1, how: "key" },
   { symbol: "SessionTransport", kind: "new", minSites: 1, arg: 0, how: "key" },

@@ -41,7 +41,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(done => { resolve = done; });
+  const promise: Promise<T> = new Promise(done => { resolve = done; });
   return { promise, resolve };
 }
 const blocked: ReadinessResult = { ready: false, code: "trust_gate", reason: "fixture trust prompt" };

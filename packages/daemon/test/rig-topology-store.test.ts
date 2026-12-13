@@ -115,7 +115,7 @@ describe("SQLite topology store contract", () => {
   it("S27 (workspaces-pocg.9, U10) AST boundary: sqlite-rig-materialization-store holds zero persistWithinTransaction tokens and uses appendEventInTransaction", () => {
     const full = fileURLToPath(new URL("../src/adapters/sqlite-rig-materialization-store.ts", import.meta.url));
     const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    const tokens = new Set<string>();
+    const tokens: Set<string> = new Set();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node) || ts.isStringLiteral(node)) tokens.add(node.text);
       ts.forEachChild(node, visit);

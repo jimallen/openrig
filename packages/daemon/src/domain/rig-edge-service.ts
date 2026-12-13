@@ -20,12 +20,12 @@ export function launchPrecedence(kind: string, sourceId: NodeId, targetId: NodeI
 export function wouldCreateLaunchCycle(edges: readonly { kind: string; sourceId: NodeId; targetId: NodeId }[], added: { kind: string; sourceId: NodeId; targetId: NodeId }): boolean {
   const precedence = launchPrecedence(added.kind, added.sourceId, added.targetId);
   if (!precedence) return false;
-  const next = new Map<NodeId, NodeId[]>();
+  const next: Map<NodeId, NodeId[]> = new Map();
   for (const edge of edges) {
     const p = launchPrecedence(edge.kind, edge.sourceId, edge.targetId);
     if (p) next.set(p.first, [...(next.get(p.first) ?? []), p.then]);
   }
-  const seen = new Set<NodeId>();
+  const seen: Set<NodeId> = new Set();
   const stack = [precedence.then];
   while (stack.length > 0) {
     const at = stack.pop()!;

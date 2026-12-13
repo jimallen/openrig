@@ -467,7 +467,7 @@ release rather than from the repository.
         return;
       }
       const records = Array.isArray(res.data["records"])
-        ? (res.data["records"] as Array<{ installedAt?: string; targetRigName?: string; outcome?: string; bundlePath?: string }>)
+        ? (res.data["records"] as { installedAt?: string; targetRigName?: string; outcome?: string; bundlePath?: string }[])
         : [];
       if (records.length === 0) {
         console.log("No bundle install audit records found.");
@@ -486,7 +486,7 @@ release rather than from the repository.
   return cmd;
 }
 
-const ROUTING_LABELS: Array<[string, string]> = [
+const ROUTING_LABELS: [string, string][] = [
   ["contextPacksRouting", "Context packs"],
   ["skillsRouting", "Skills"],
   ["pluginsRouting", "Plugins"],
@@ -496,7 +496,7 @@ const ROUTING_LABELS: Array<[string, string]> = [
 
 /** Render the daemon's reason verbatim, including continuation guidance when available. */
 export function startupAttentionSummary(data: Record<string, unknown>): string[] {
-  const stages = data["stages"] as Array<{ detail?: { attentionNodes?: Array<{ sessionName?: string; logicalId?: string; reason?: string }> } }> | undefined;
+  const stages = data["stages"] as { detail?: { attentionNodes?: { sessionName?: string; logicalId?: string; reason?: string }[] } }[] | undefined;
   const lines: string[] = [];
   for (const stage of Array.isArray(stages) ? stages : []) {
     const nodes = stage?.detail?.attentionNodes;
@@ -514,7 +514,7 @@ export function startupAttentionSummary(data: Record<string, unknown>): string[]
 export function bundleRoutingSummary(data: Record<string, unknown>): string[] {
   const lines: string[] = [];
   for (const [key, label] of ROUTING_LABELS) {
-    const routing = data[key] as { routedCount?: number; records?: Array<{ declaredPath?: string; id?: string; status?: string; detail?: string }> } | undefined;
+    const routing = data[key] as { routedCount?: number; records?: { declaredPath?: string; id?: string; status?: string; detail?: string }[] } | undefined;
     if (!routing || typeof routing.routedCount !== "number") continue;
     const rejected = (routing.records ?? []).filter((r) => r.status !== "routed");
     const detail = rejected.length > 0 ? `; not routed: ${rejected.map((r) => `${r.declaredPath ?? r.id ?? "?"} (${r.status ?? "?"})`).join(", ")}` : "";

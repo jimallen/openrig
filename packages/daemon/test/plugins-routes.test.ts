@@ -61,7 +61,7 @@ function writeCodexPluginManifest(pluginDir: string, manifest: Record<string, un
 }
 
 function createApp(service: PluginDiscoveryService): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("pluginDiscoveryService", service);
     await next();
@@ -109,7 +109,7 @@ describe("plugins HTTP routes", () => {
 
       const res = await createApp(env.service).request("/api/plugins");
       expect(res.status).toBe(200);
-      const body = await res.json() as Array<{ name: string; source: string; runtimes: string[] }>;
+      const body = await res.json() as { name: string; source: string; runtimes: string[] }[];
       expect(body).toHaveLength(2);
       const names = body.map((p) => p.name).sort();
       expect(names).toEqual(["github", "openrig-core"]);
@@ -129,12 +129,12 @@ describe("plugins HTTP routes", () => {
 
       const claudeRes = await createApp(env.service).request("/api/plugins?runtime=claude");
       expect(claudeRes.status).toBe(200);
-      const claudeBody = await claudeRes.json() as Array<{ name: string }>;
+      const claudeBody = await claudeRes.json() as { name: string }[];
       expect(claudeBody.map((p) => p.name)).toEqual(["claude-only"]);
 
       const codexRes = await createApp(env.service).request("/api/plugins?runtime=codex");
       expect(codexRes.status).toBe(200);
-      const codexBody = await codexRes.json() as Array<{ name: string }>;
+      const codexBody = await codexRes.json() as { name: string }[];
       expect(codexBody.map((p) => p.name)).toEqual(["codex-only"]);
     });
 
@@ -153,14 +153,14 @@ describe("plugins HTTP routes", () => {
 
       // Without ?cwd — no rig-cwd discoveries.
       const baseRes = await createApp(env.service).request("/api/plugins");
-      const base = await baseRes.json() as Array<{ source: string }>;
+      const base = await baseRes.json() as { source: string }[];
       expect(base.some((p) => p.source === "rig-cwd")).toBe(false);
 
       // With ?cwd=<path> — rig-tool surfaces.
       const cwdRes = await createApp(env.service).request(
         `/api/plugins?cwd=${encodeURIComponent(rigCwd)}`,
       );
-      const cwdPlugins = await cwdRes.json() as Array<{ name: string; source: string }>;
+      const cwdPlugins = await cwdRes.json() as { name: string; source: string }[];
       const rigCwdSubset = cwdPlugins.filter((p) => p.source === "rig-cwd");
       expect(rigCwdSubset).toHaveLength(1);
       expect(rigCwdSubset[0]?.name).toBe("rig-tool");
@@ -184,7 +184,7 @@ describe("plugins HTTP routes", () => {
         `/api/plugins?cwd=${encodeURIComponent(rigCwd)}`,
       );
       expect(listRes.status).toBe(200);
-      const list = await listRes.json() as Array<{ id: string; source: string }>;
+      const list = await listRes.json() as { id: string; source: string }[];
       const rigCwdEntry = list.find((p) => p.source === "rig-cwd");
       expect(rigCwdEntry).toBeDefined();
       const rigCwdId = rigCwdEntry!.id;
@@ -212,11 +212,11 @@ describe("plugins HTTP routes", () => {
       });
 
       const vendoredRes = await createApp(env.service).request("/api/plugins?source=vendored");
-      const vendored = await vendoredRes.json() as Array<{ name: string }>;
+      const vendored = await vendoredRes.json() as { name: string }[];
       expect(vendored.map((p) => p.name)).toEqual(["vended"]);
 
       const cacheRes = await createApp(env.service).request("/api/plugins?source=claude-cache");
-      const cache = await cacheRes.json() as Array<{ name: string }>;
+      const cache = await cacheRes.json() as { name: string }[];
       expect(cache.map((p) => p.name)).toEqual(["cached"]);
     });
 
@@ -259,8 +259,8 @@ describe("plugins HTTP routes", () => {
       const body = await res.json() as {
         entry: { name: string };
         claudeManifest: { name: string };
-        skills: Array<{ name: string }>;
-        hooks: Array<{ runtime: string; events: string[] }>;
+        skills: { name: string }[];
+        hooks: { runtime: string; events: string[] }[];
       };
       expect(body.entry.name).toBe("openrig-core");
       expect(body.claudeManifest?.name).toBe("openrig-core");
@@ -304,7 +304,7 @@ describe("plugins HTTP routes", () => {
       }
       const res = await createApp(env.service).request("/api/plugins/openrig-core/used-by");
       expect(res.status).toBe(200);
-      const refs = await res.json() as Array<{ agentName: string; profiles: string[]; kind: string }>;
+      const refs = await res.json() as { agentName: string; profiles: string[]; kind: string }[];
       expect(refs.map(ref => ref.agentName).sort()).toEqual(["bare-user", "shared-user"]);
       expect(refs.every(ref => ref.kind === "consumer" && ref.profiles.join() === "default")).toBe(true);
     });
@@ -333,14 +333,14 @@ describe("plugins HTTP routes", () => {
         expect(existsSync(join(env.root, ".openrig/specs"))).toBe(false);
         const libraryRes = await app.request("/api/specs/library?kind=agent");
         expect(libraryRes.status).toBe(200);
-        const library = await libraryRes.json() as Array<{ name: string; sourcePath: string }>;
+        const library = await libraryRes.json() as { name: string; sourcePath: string }[];
         expect(library).toContainEqual(expect.objectContaining({
           name: "legacy-only-agent", sourcePath: join(legacySpecs, "agents/legacy-only-agent/agent.yaml"),
         }));
         seedAgent(primarySpecs, "primary-agent");
         const res = await app.request("/api/plugins/openrig-core/used-by");
         expect(res.status).toBe(200);
-        const refs = await res.json() as Array<{ agentName: string; sourcePath: string }>;
+        const refs = await res.json() as { agentName: string; sourcePath: string }[];
         expect(refs).toContainEqual(expect.objectContaining({
           agentName: "legacy-only-agent", sourcePath: join(legacySpecs, "agents/legacy-only-agent/agent.yaml"),
         }));
@@ -359,7 +359,7 @@ describe("plugins HTTP routes", () => {
       try {
         const res = await app.request("/api/plugins/openrig-core/used-by");
         expect(res.status).toBe(200);
-        const refs = await res.json() as Array<{ agentName: string; profiles: string[]; kind: string }>;
+        const refs = await res.json() as { agentName: string; profiles: string[]; kind: string }[];
         expect(refs).toContainEqual(expect.objectContaining({ agentName: "conveyor-lead", profiles: ["default"], kind: "consumer" }));
         expect(refs).toContainEqual(expect.objectContaining({ agentName: "shared", profiles: [], kind: "definition" }));
       } finally {
@@ -377,7 +377,7 @@ describe("plugins HTTP routes", () => {
       });
       const res = await createApp(service).request("/api/plugins/openrig-core/used-by");
       expect(res.status).toBe(200);
-      const refs = await res.json() as Array<{ agentName: string; sourcePath: string; profiles: string[]; kind: string }>;
+      const refs = await res.json() as { agentName: string; sourcePath: string; profiles: string[]; kind: string }[];
       const shared = refs.filter((ref) => ref.sourcePath === join(builtinSpecs, "agents/shared/agent.yaml"));
       expect(shared).toHaveLength(1);
       expect(shared[0]?.agentName).toBe("shared");
@@ -434,7 +434,7 @@ startup:
 
       const res = await createApp(env.service).request("/api/plugins/openrig-core/used-by");
       expect(res.status).toBe(200);
-      const body = await res.json() as Array<{ agentName: string; profiles: string[] }>;
+      const body = await res.json() as { agentName: string; profiles: string[] }[];
       expect(body).toHaveLength(1);
       expect(body[0]?.agentName).toBe("advisor-lead");
       expect(body[0]?.profiles.sort()).toEqual(["default", "review"]);
@@ -456,7 +456,7 @@ startup:
       });
 
       const listRes = await createApp(env.service).request("/api/plugins");
-      const list = await listRes.json() as Array<{ source: string }>;
+      const list = await listRes.json() as { source: string }[];
       const sources = list.map((p) => p.source).sort();
       expect(sources).toEqual(["claude-cache", "codex-cache", "vendored"]);
     });

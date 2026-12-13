@@ -14,7 +14,7 @@ interface AddMemberResponse {
   result?: {
     podNamespace?: string;
     node?: { logicalId?: string; status?: string };
-    edges?: Array<{ from: string; to: string; kind: string }>;
+    edges?: { from: string; to: string; kind: string }[];
   };
 }
 
@@ -149,7 +149,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const rig = await seedRigWithPod();
     await addMember(rig.id, "infra", terminalMember("server2"));
 
-    const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as Array<{ payload: string }>;
+    const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as { payload: string }[];
     const logicalIds = added.map((e) => (JSON.parse(e.payload) as { logicalId?: string }).logicalId);
     expect(logicalIds).toContain("infra.server2");
   });
@@ -188,7 +188,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const body = await readBody(res);
     expect(body.result?.edges).toEqual([{ from: "infra.server2", to: "infra.server", kind: "delegates_to" }]);
 
-    const rows = db.prepare("SELECT kind FROM edges WHERE rig_id = ?").all(rig.id) as Array<{ kind: string }>;
+    const rows = db.prepare("SELECT kind FROM edges WHERE rig_id = ?").all(rig.id) as { kind: string }[];
     expect(rows.some((r) => r.kind === "delegates_to")).toBe(true);
   });
 

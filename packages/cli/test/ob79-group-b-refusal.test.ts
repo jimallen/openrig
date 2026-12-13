@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type Row = { name: string; args: string[]; target: string; responses?: Record<string, Answer | Answer[]>; host?: boolean };
+interface Answer { status: number; body: unknown }
+interface Row { name: string; args: string[]; target: string; responses?: Record<string, Answer | Answer[]>; host?: boolean }
 const summary = "GET /api/rigs/summary?includeArchived=true";
 const rigList = { status: 200, body: [{ id: "ob79", name: "ob79" }] };
 const nodes = "GET /api/rigs/ob79/nodes";
@@ -111,7 +111,7 @@ it.each([302, 403, 503])("grow stops after the first member receives a guided HT
     const result = await daemon.run(["grow", "ob79", "first", "second", "--pod", "main", "--agent-ref", "path:/agents/reviewer"]);
     expect(daemon.requests.filter((entry) => entry === target)).toHaveLength(1);
     expect(result.exit).toBe(1);
-    const document = JSON.parse(result.stdout) as { nodes?: Array<{ logicalId: string; status: string }> };
+    const document = JSON.parse(result.stdout) as { nodes?: { logicalId: string; status: string }[] };
     expect(document).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
     if (status !== 302) {
       expect(document.nodes).toEqual([expect.objectContaining({ logicalId: "main.first", status: "failed" })]);

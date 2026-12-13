@@ -37,12 +37,12 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 
 interface DoctorReportFixture {
   workspaceRoot: string;
-  checks: Array<{
+  checks: {
     check: string;
     status: "ok" | "warn" | "fail";
     message: string;
     fixHint?: string;
-  }>;
+  }[];
   summary: { ok: number; warn: number; fail: number };
   daemonResolvedAt: string;
 }

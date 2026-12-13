@@ -25,7 +25,7 @@ function argumentTexts(name: string): string[] {
 }
 
 /** Every class or function the host reaches, and how many times startup builds or calls it. */
-const HOST_TAKERS: Array<[name: string, calls: number]> = [
+const HOST_TAKERS: [name: string, calls: number][] = [
   ["BundleSourceResolver", 1],
   ["PodBundleSourceResolver", 1],
   ["composeBootstrapOrchestrator", 1],
@@ -43,28 +43,28 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["CodexThreadIdResolver", 2],
 ];
 
-const CLI_PROBE_TAKERS: Array<[name: string, calls: number]> = [
+const CLI_PROBE_TAKERS: [name: string, calls: number][] = [
   ["composeClaudeManagedLaunch", 1],
   ["codexDaemonSupportProbe", 2],
   ["ClaudePermissionModeCache", 1],
   ["TmuxOptionDefaultsApplier", 1],
 ];
 
-const WORKSPACE_REPOSITORY_TAKERS: Array<[name: string, calls: number]> = [
+const WORKSPACE_REPOSITORY_TAKERS: [name: string, calls: number][] = [
   ["ReviewGatherer", 1],
 ];
 
-const APP_SERVER_TAKERS: Array<[name: string, calls: number]> = [
+const APP_SERVER_TAKERS: [name: string, calls: number][] = [
   ["codexNetworkDefaultReader", 1],
   ["codexUsageReader", 1],
 ];
 
 describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {
   it("the SQLite compositions forward the host to both services", () => {
-    const hostValuesInNew = (relPath: string, className: string): Array<string | undefined> => {
+    const hostValuesInNew = (relPath: string, className: string): (string | undefined)[] => {
       const text = readFileSync(fileURLToPath(new URL(relPath, import.meta.url)), "utf8");
       const sf = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true);
-      const values: Array<string | undefined> = [];
+      const values: (string | undefined)[] = [];
       const visit = (node: ts.Node): void => {
         if (ts.isNewExpression(node) && node.expression.getText(sf) === className) {
           const first = node.arguments?.[0];

@@ -8,8 +8,8 @@ const CRED = `orseat1_${"q".repeat(43)}`;
 const HOME_TAILNET = { tailnetAddress: "100.64.7.8", recordedHost: null, port: 7433 };
 afterEach(() => { vi.unstubAllEnvs(); });
 
-function recording(): { seen: Array<string | null>; fetchImpl: typeof fetch } {
-  const seen: Array<string | null> = [];
+function recording(): { seen: (string | null)[]; fetchImpl: typeof fetch } {
+  const seen: (string | null)[] = [];
   const fetchImpl = ((_url: string | URL | Request, init?: RequestInit) => {
     seen.push(new Headers(init?.headers).get("x-openrig-seat-credential"));
     return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));

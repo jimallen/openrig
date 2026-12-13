@@ -54,7 +54,7 @@ interface WaitProgress {
   lastValue: string | undefined;
   changes: number;
 }
-const progress = new WeakMap<object, WaitProgress>();
+const progress: WeakMap<object, WaitProgress> = new WeakMap();
 
 class WaitBound {
   readonly startedAt: number;

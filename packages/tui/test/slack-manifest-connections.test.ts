@@ -23,7 +23,7 @@ let manifestRoute: boolean;
 let config: typeof DEFAULT_CONFIG;
 
 function makeClient(): DaemonClient {
-  const http = new Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string; connector: { outboundReady: boolean; inboundReady: boolean; configurationDigest: string } }; restart: ReturnType<typeof vi.fn> } } }>();
+  const http: Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string; connector: { outboundReady: boolean; inboundReady: boolean; configurationDigest: string } }; restart: ReturnType<typeof vi.fn> } } }> = new Hono();
   http.use("*", async (c, next) => {
     c.set("gatewaySubsystem", { status: () => ({ state: "active", connector: { outboundReady: false, inboundReady: false, configurationDigest: channelStateDigest(config) } }), restart: external });
     await next();
@@ -43,10 +43,10 @@ function makeClient(): DaemonClient {
 }
 const hydrate = (client: DaemonClient) =>
   hydrateSnapshot(client, undefined, null, null, "fixture", { section: "connections", viewTab: "table", drill: [] });
-const text = (lines: Array<{ text: string }>) => lines.map((l) => l.text).join("\n");
+const text = (lines: { text: string }[]) => lines.map((l) => l.text).join("\n");
 const screenText = (lines: string[]) => lines.join("\n");
 /** The link rows: from the first row that starts the URL, through the rows that continue it. */
-function linkRows(lines: Array<{ text: string }>): string {
+function linkRows(lines: { text: string }[]): string {
   const start = lines.findIndex((l) => l.text.startsWith("https://api.slack.com/apps?"));
   let joined = "";
   for (let i = start; i >= 0 && i < lines.length && !lines[i]!.text.startsWith(" "); i++) joined += lines[i]!.text;

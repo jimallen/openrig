@@ -176,7 +176,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
 
   it("first contact: learns the selfHostId, records via the injected learner, reports pass", async () => {
     const { doctorLegs } = await import("../src/commands/host.js");
-    const calls: Array<[string, string]> = [];
+    const calls: [string, string][] = [];
     const rows = await doctorLegs(anonHost, {
       ...baseDeps,
       httpGet: () => Promise.resolve(({ status: 200, body: JSON.stringify({ status: "ok", selfHostId: "host-84c37990" }) })),

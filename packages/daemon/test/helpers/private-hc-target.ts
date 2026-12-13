@@ -32,7 +32,7 @@ const STATE_AT_LOAD = process.env["XDG_STATE_HOME"];
 const HOME_AT_LOAD = process.env["HOME"];
 
 /** The resolved temp roots this process made with mkPrivateHcRoot. */
-const ownRoots = new Set<string>();
+const ownRoots: Set<string> = new Set();
 
 /**
  * Records `root`, a folder the caller has just made with mkdtempSync, as this process's own (the record holds its resolved form; the
@@ -80,7 +80,7 @@ const strictlyInside = (root: string, path: string): boolean => {
 const names = (dir: string): string[] => { try { return readdirSync(dir); } catch { return []; } };
 const resolved = (path: string): string | null => { try { return realpathSync(path); } catch { return null; } };
 
-const absolute = (dirs: Array<string | undefined>): string[] => dirs.filter((d): d is string => typeof d === "string" && isAbsolute(d));
+const absolute = (dirs: (string | undefined)[]): string[] => dirs.filter((d): d is string => typeof d === "string" && isAbsolute(d));
 const accountRuntimeDirs = (): string[] => {
   const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
   return absolute([RUNTIME_AT_LOAD, uid === undefined ? undefined : `/run/user/${uid}`]);
@@ -92,7 +92,7 @@ const accountStateHomes = (): string[] => absolute([STATE_AT_LOAD, HOME_AT_LOAD 
  * passes fake dirs of its own.
  */
 export function liveHcInstall(runtimeDirs: string[] = accountRuntimeDirs(), stateHomes: string[] = accountStateHomes()): LiveHcInstall {
-  const sessions = new Set<string>(["default"]);
+  const sessions: Set<string> = new Set(["default"]);
   // `<runtime>/herdr-core/<session>.sock`: the session is the name less its trailing `.sock`, by hcSocketFileName's exact inverse (a
   // session may have dots in its name, so nothing else is cut). A holder's `<session>.holder.<id>.sock` (hc's own naming, seen on
   // Sparky) also names its session, which is refused too; the inverse alone refuses `<session>.holder.<id>` as well.

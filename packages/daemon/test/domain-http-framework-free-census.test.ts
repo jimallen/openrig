@@ -77,7 +77,7 @@ describe("the domain is free of the HTTP framework", () => {
   };
   const reachesHttp = (entry: string, read: (file: string) => string | undefined, exportsMap: Record<string, string> = daemonExports): string[] => {
     const hits: string[] = [];
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const walk = (file: string, via: string): void => {
       if (seen.has(file)) return;
       seen.add(file);

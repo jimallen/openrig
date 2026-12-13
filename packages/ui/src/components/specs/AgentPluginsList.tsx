@@ -48,7 +48,7 @@ export function AgentPluginsList({ pluginIds }: AgentPluginsListProps): JSX.Elem
     );
   }
 
-  const lookup = new Map<string, PluginEntry>();
+  const lookup: Map<string, PluginEntry> = new Map();
   for (const entry of discovered) lookup.set(entry.id, entry);
 
   return (

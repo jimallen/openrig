@@ -34,8 +34,8 @@ export interface ParkedSeatDiagnosisView {
   parked: boolean | "indeterminate";
   activity: { value: string; needsInput: { count: number; reason: string | null } };
   obligations: {
-    items: Array<{ qitemId: QitemId; state: string; summary: string | null }>;
-    held: Array<{ qitemId: QitemId; healthy: boolean }>;
+    items: { qitemId: QitemId; state: string; summary: string | null }[];
+    held: { qitemId: QitemId; healthy: boolean }[];
   };
 }
 
@@ -147,10 +147,10 @@ interface RowEpisodeState {
  *  does not close (the ladder owns the failure; the consumer never re-attempts).
  *  REFUSED marks the refusal cell for as long as the episode stays open. */
 function rowEpisode(transitions: RowTransitionView[], idsHash: string, seat: string, generation: string | null): RowEpisodeState {
-  const closed = new Set<string>();
-  const refusedKeys = new Set<string>();
-  const failedKeys = new Set<string>();
-  const deliveredKeys = new Set<string>();
+  const closed: Set<string> = new Set();
+  const refusedKeys: Set<string> = new Set();
+  const failedKeys: Set<string> = new Set();
+  const deliveredKeys: Set<string> = new Set();
   let openKey: string | null = null;
   let lastKey: string | null = null;
   let lastGeneration: string | null = null;
@@ -214,7 +214,7 @@ function changedSince(listTransitions: (qitemId: QitemId) => RowTransitionView[]
 /** Every open reserve key on a row, across all obligation-set hashes — the set a
  *  not-parked observation must close. */
 function openKeysOnRow(transitions: RowTransitionView[]): string[] {
-  const closed = new Set<string>();
+  const closed: Set<string> = new Set();
   const open: string[] = [];
   for (let i = transitions.length - 1; i >= 0; i--) {
     const note = transitions[i]!.transitionNote ?? "";
@@ -227,7 +227,7 @@ function openKeysOnRow(transitions: RowTransitionView[]): string[] {
 }
 
 /** Open positive refusals and the exact obligation set reserved before delivery. */
-export function openPromptRefusals(transitions: RowTransitionView[]): Array<{ key: string; ids: string[]; refusedAt: string }> {
+export function openPromptRefusals(transitions: RowTransitionView[]): { key: string; ids: string[]; refusedAt: string }[] {
   return openKeysOnRow(transitions).flatMap(key => {
     const refusal = transitions.find(t => t.transitionNote?.startsWith(REFUSED_PREFIX) && keyOfNote(t.transitionNote) === key);
     if (!refusal) return [];
@@ -251,7 +251,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
       // The episode stays OPEN either way — the consumer never re-attempts.
       // A delivered wake is recorded too: only that lets a later repeat for the same set wait.
       const recent = deps.history.listForJob(job.jobId, Math.min(deps.history.countForJob(job.jobId), 25));
-      const rowTransitions = new Map<string, RowTransitionView[]>();
+      const rowTransitions: Map<string, RowTransitionView[]> = new Map();
       for (const e of recent) {
         if (e.outcome !== "sent" || !e.deliveryStatus) continue;
         const n = e.evaluationNotes ?? {};
@@ -284,7 +284,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
       }
 
       const closures: string[] = [];
-      const skipped: Array<{ seat: string; why: string }> = [];
+      const skipped: { seat: string; why: string }[] = [];
       const seats = [...d.seats].sort((a, b) => a.sessionName.localeCompare(b.sessionName));
 
       for (const seat of seats) {

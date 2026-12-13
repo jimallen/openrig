@@ -19,7 +19,7 @@ function spec(home?: string) {
   return RigSpecSchema.normalize({ version: "0.2", name: "domain-plan", pods: [{ id: "dev", label: "Dev", continuity_policy: { enabled: true, sync_triggers: ["manual"] }, members: [{ id: "impl", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/", ...(home ? { claude_config_dir: home } : {}) }], edges: [] }], edges: [] });
 }
 
-const conflicts: Array<{ conflict: MaterializeConflict; message: string }> = [
+const conflicts: { conflict: MaterializeConflict; message: string }[] = [
   { conflict: { kind: "pod_exists", pod: "dev", rig: "rig" }, message: "Pod id 'dev' already exists in rig 'rig'" },
   { conflict: { kind: "logical_id_exists", logicalId: logicalId("dev.impl"), rig: "rig" }, message: "Logical ID 'dev.impl' already exists in rig 'rig'" },
   { conflict: { kind: "existing_pod_missing", pod: "dev", rig: "rig" }, message: "Existing pod 'dev' not found in rig 'rig'" },
@@ -73,7 +73,7 @@ describe("pure topology materialization conflict and edge decisions", () => {
     attachment: { ok: true as const, value: undefined },
   });
   const basePlan = () => ({
-    pods: [{ id: "dev", label: "Dev", members: [memberPlan("dev.impl")], edges: [] as Array<{ from: string; to: string; kind: string }> }],
+    pods: [{ id: "dev", label: "Dev", members: [memberPlan("dev.impl")], edges: [] as { from: string; to: string; kind: string }[] }],
   });
 
   it("returns pod_exists unless existingPodNamespace names that pod, ignoring flat logical ids without a dot", () => {

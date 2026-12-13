@@ -166,7 +166,7 @@ export function createDeliveryReviewHarness(tag: string) {
   const agent = (s: F, id: string) => s.log().filter((l) => l.startsWith(`agent ${id} `));
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const screen = async (s: F) => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text;
-  const queueItems = (s: F) => s.withDb((c) => c.prepare("SELECT destination_session AS d, body FROM queue_items").all() as Array<{ d: string; body: string }>);
+  const queueItems = (s: F) => s.withDb((c) => c.prepare("SELECT destination_session AS d, body FROM queue_items").all() as { d: string; body: string }[]);
 
   /** A Claude seat with an endpoint, so its prompts have a known transcript, as every registered seat has. */
   const withEndpoint = async (s: F) => {

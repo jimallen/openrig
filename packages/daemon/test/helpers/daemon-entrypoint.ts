@@ -227,7 +227,7 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
 }
 
 /** Each test daemon's private HOME (testDaemonUserHome), removed by killIfRunning and when the daemon exits. */
-const USER_HOMES = new WeakMap<ChildProcess, string>();
+const USER_HOMES: WeakMap<ChildProcess, string> = new WeakMap();
 
 /** Terminate a spawned daemon: SIGKILL only a child that is still running. Its private HOME goes now, not only when the exit is
  *  seen: a test file can end before that event arrives, and the HOME is beside the caller's own temp folder. */

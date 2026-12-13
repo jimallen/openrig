@@ -122,7 +122,7 @@ function readBlobs(repoRoot: string, entries: TreeEntry[]): Map<string, string> 
     input,
     maxBuffer: 128 * 1024 * 1024,
   });
-  const result = new Map<string, string>();
+  const result: Map<string, string> = new Map();
   let pos = 0;
   for (const entry of entries) {
     const nl = buf.indexOf(0x0a, pos);
@@ -176,7 +176,7 @@ export function computeDiff(
 
   // added_flags: PRE-EXISTING commands that gained flags (keyed by full command
   // path) and/or new subcommands (keyed by their existing top-level command).
-  const flagsByCommand = new Map<string, Set<string>>();
+  const flagsByCommand: Map<string, Set<string>> = new Map();
   for (const entry of addedFlagEntries) {
     const { command, flag } = splitFlagEntry(entry);
     if (newTopCommands.has(firstToken(command))) continue; // new command -> flags implied by added_commands
@@ -184,7 +184,7 @@ export function computeDiff(
     if (!flagsByCommand.has(command)) flagsByCommand.set(command, new Set());
     flagsByCommand.get(command)!.add(flag);
   }
-  const subsByTop = new Map<string, Set<string>>();
+  const subsByTop: Map<string, Set<string>> = new Map();
   for (const p of addedCmdPaths) {
     if (!p.includes(" ")) continue; // brand-new top-level command (added_commands)
     const top = firstToken(p);
@@ -192,7 +192,7 @@ export function computeDiff(
     if (!subsByTop.has(top)) subsByTop.set(top, new Set());
     subsByTop.get(top)!.add(p.split(" ").slice(1).join(" "));
   }
-  const changedCommands = new Set<string>([...flagsByCommand.keys(), ...subsByTop.keys()]);
+  const changedCommands: Set<string> = new Set([...flagsByCommand.keys(), ...subsByTop.keys()]);
   const added_flags: AddedFlagsEntry[] = [...changedCommands].sort().map((command) => {
     const entry: AddedFlagsEntry = { command };
     const fl = flagsByCommand.get(command);

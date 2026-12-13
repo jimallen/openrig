@@ -17,7 +17,7 @@ export interface ConfigEntry {
 }
 export interface ConfigRead {
   observedAt: string; home: string | null; readOnly: boolean;
-  sources: Array<{ id: string; state: string; path: string | null; detail: string }>;
+  sources: { id: string; state: string; path: string | null; detail: string }[];
   entries: ConfigEntry[]; exclusions: string[];
 }
 export const CONFIG_CATEGORIES = [

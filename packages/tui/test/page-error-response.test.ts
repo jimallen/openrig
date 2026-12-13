@@ -77,7 +77,7 @@ describe("page error response ownership", () => {
 
   it("returns the cached read while discarded response cancellation is still pending", async () => {
     let finish!: () => void;
-    const pending = new Promise<void>(resolve => { finish = resolve; });
+    const pending: Promise<void> = new Promise(resolve => { finish = resolve; });
     const cancel = vi.fn(() => pending);
     const page = new PageRead(() => 0);
     const signal = new AbortController().signal;

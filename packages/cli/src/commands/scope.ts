@@ -1119,11 +1119,11 @@ function buildAuditCommand(): Command {
 
         const slicesDir = path.join(missionDir, "slices");
         const dogfoodEvidenceRoot = defaultDogfoodEvidenceRoot(missionsRoot);
-        const sliceResults: Array<{
+        const sliceResults: {
           name: string;
           result: ReturnType<typeof classifyScopeItem>;
           attestations?: AttestationLineage | undefined;
-        }> = [];
+        }[] = [];
 
         if (fs.existsSync(slicesDir)) {
           for (const entry of fs.readdirSync(slicesDir)) {
@@ -1309,7 +1309,7 @@ function defaultDogfoodEvidenceRoot(missionsRoot: string): string {
 // OPR.0.4.4.19 FR-10 (C1 backstop input) — list the slice's proof/ markdown
 // artifacts with raw frontmatter. Media files are exempt by construction.
 // Undefined when the dir is absent/unreadable so the classifier stays inert.
-function listProofArtifactsForAudit(proofDir: string): Array<{ path: string; frontmatterRaw: string | null }> | undefined {
+function listProofArtifactsForAudit(proofDir: string): { path: string; frontmatterRaw: string | null }[] | undefined {
   if (!fs.existsSync(proofDir)) return undefined;
   try {
     return fs.readdirSync(proofDir)
@@ -1869,7 +1869,7 @@ function buildMissionRepairCommand(): Command {
         // FR-4: conform mandatory frontmatter — mission first (mints+persists
         // the mission id), then each slice (child ids derive from the now-
         // persisted parent id).
-        const conformed: Array<{ scope: "mission" | "slice"; name: string; frontmatter: FrontmatterConformResult }> = [];
+        const conformed: { scope: "mission" | "slice"; name: string; frontmatter: FrontmatterConformResult }[] = [];
         if (missionSpec) {
           const fm = conformReadmeFrontmatter(missionSpec, () => ensureMissionId(mission, missionsRoot));
           ensureConventionFrontmatter(missionSpec, mission.name);

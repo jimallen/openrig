@@ -188,7 +188,7 @@ function writeInstallAudit(opts: {
   targetRigName?: string | undefined;
   cliVersion?: string | undefined;
   bundleManifest?: Record<string, unknown>;
-  routingFailures?: Array<{ kind: string; error: string }> | undefined;
+  routingFailures?: { kind: string; error: string }[] | undefined;
 }): void {
   try {
     const writer = new BundleAuditWriter({
@@ -476,7 +476,7 @@ bundleRoutes.post("/inspect", async (c) => {
       if (!validation.valid) {
         return c.json({ error: `Invalid v2 manifest: ${validation.errors.join("; ")}`, digestValid }, 200);
       }
-      const agents = (rawParsed["agents"] as Array<Record<string, unknown>>).map((a) => ({
+      const agents = (rawParsed["agents"] as Record<string, unknown>[]).map((a) => ({
         name: a["name"] as string,
         version: (a["version"] as string) ?? "",
         path: a["path"] as string,
@@ -517,7 +517,7 @@ bundleRoutes.post("/inspect", async (c) => {
           ? (rawParsed["skills"] as unknown[]).filter((s): s is string => typeof s === "string")
           : undefined,
         plugins: Array.isArray(rawParsed["plugins"])
-          ? (rawParsed["plugins"] as Array<Record<string, unknown>>).filter((p) => p && typeof p === "object")
+          ? (rawParsed["plugins"] as Record<string, unknown>[]).filter((p) => p && typeof p === "object")
           : undefined,
         workflowSpecs: Array.isArray(rawParsed["workflow_specs"])
           ? (rawParsed["workflow_specs"] as unknown[]).filter((s): s is string => typeof s === "string")

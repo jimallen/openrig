@@ -75,7 +75,7 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     if (seat !== null) new SqliteSeatWriter(this.db, new SessionRegistry(sessions)).clearBinding(seat);
   }
 
-  unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {
+  unstoppedLatestEndedSessionsOfRig(rigId: RigId): { id: string; nodeId: NodeId; sessionName: SessionName }[] {
     const rows = this.db.prepare<[RigId], { id: string; node_id: NodeId; session_name: SessionName }>(`
       SELECT s.id, s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE n.rig_id = ? AND s.status IN ('exited', 'detached')
@@ -86,7 +86,7 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     return rows.map((row) => ({ id: row.id, nodeId: row.node_id, sessionName: row.session_name }));
   }
 
-  otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }> {
+  otherActiveRigNodeCwds(rigId: RigId): { rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }[] {
     const rows = this.db.prepare<[RigId], { rig_id: RigId; runtime: string | null; cwd: string; session_name: SessionName | null }>(`
       SELECT n.rig_id, n.runtime, n.cwd,
         (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
@@ -97,7 +97,7 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
     return rows.map((row) => ({ rigId: row.rig_id, runtime: row.runtime, cwd: row.cwd, sessionName: row.session_name }));
   }
 
-  distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }> {
+  distinctNodeCwdsOfRig(rigId: RigId): { runtime: string | null; cwd: string | null; sessionName: SessionName | null }[] {
     const rows = this.db.prepare<[RigId], { runtime: string | null; cwd: string | null; session_name: SessionName | null }>(`
       SELECT n.runtime, n.cwd,
         (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name

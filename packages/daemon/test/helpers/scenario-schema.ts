@@ -126,7 +126,7 @@ export interface ValidatedScenario {
   scenario: string;
   topology: string;
   env?: Record<string, unknown> | undefined;
-  steps: Array<Record<string, unknown>>;
+  steps: Record<string, unknown>[];
 }
 
 export type ValidationResult =
@@ -196,7 +196,7 @@ export function validateScenario(
       scenario: doc["scenario"] as string,
       topology: doc["topology"] as string,
       env: doc["env"] as Record<string, unknown> | undefined,
-      steps: doc["steps"] as Array<Record<string, unknown>>,
+      steps: doc["steps"] as Record<string, unknown>[],
     },
   };
 }
@@ -244,7 +244,7 @@ function validateEnvStepCrossRequirements(
   steps: unknown[],
   push: (code: ValidationErrorCode, message: string, path: string) => void,
 ): void {
-  const surfacesRead = new Set<string>();
+  const surfacesRead: Set<string> = new Set();
   let drivesTui = false;
   steps.forEach((step) => {
     if (!isPlainObject(step)) return;

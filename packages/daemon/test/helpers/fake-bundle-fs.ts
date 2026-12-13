@@ -7,16 +7,16 @@ import type {
 // The domain rules are driven against it, and bundle-ports-contract.test.ts runs the same invariants over it and over the node adapters, so it
 // cannot drift from them unseen. It deliberately promises NO order from listFiles/listDirectory (`order: "reverse"` returns them backwards).
 
-type StoredFile = { bytes: Uint8Array; mode: number };
-type StoredEntry = { path: string; kind: ArchiveEntryKind; b64: string };
+interface StoredFile { bytes: Uint8Array; mode: number }
+interface StoredEntry { path: string; kind: ArchiveEntryKind; b64: string }
 
 const posix = nodePath.posix;
 
 export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleArchiveStore {
   private readonly options: { order?: "reverse" | "insertion" };
-  readonly files = new Map<string, StoredFile>();
-  readonly dirs = new Map<string, string>();
-  readonly links = new Map<string, string>();
+  readonly files: Map<string, StoredFile> = new Map();
+  readonly dirs: Map<string, string> = new Map();
+  readonly links: Map<string, string> = new Map();
   /** Every path removeTree was asked to delete, in order. */
   readonly removed: string[] = [];
   /** The entries the last `create` was handed, in the order handed. */
@@ -79,7 +79,7 @@ export class FakeBundleFs implements BundleFileReader, BundleFileWriter, BundleA
 
   listDirectory(path: string): readonly DirectoryListing[] {
     const prefix = `${path}/`;
-    const names = new Map<string, PathKind>();
+    const names: Map<string, PathKind> = new Map();
     for (const p of this.files.keys()) if (p.startsWith(prefix) && !p.slice(prefix.length).includes("/")) names.set(p.slice(prefix.length), "file");
     for (const p of this.links.keys()) if (p.startsWith(prefix) && !p.slice(prefix.length).includes("/")) names.set(p.slice(prefix.length), "link");
     for (const p of this.dirs.keys()) if (p.startsWith(prefix) && !p.slice(prefix.length).includes("/")) names.set(p.slice(prefix.length), "directory");

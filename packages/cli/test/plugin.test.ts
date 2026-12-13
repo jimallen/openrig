@@ -204,7 +204,7 @@ describe("rig plugin CLI (slice 3.4)", () => {
       });
 
       expect(exitCode).toBeUndefined();
-      const parsed = JSON.parse(logs.join("\n")) as Array<{ id: string }>;
+      const parsed = JSON.parse(logs.join("\n")) as { id: string }[];
       expect(parsed).toHaveLength(1);
       expect(parsed[0]?.id).toBe("openrig-core");
     });
@@ -361,7 +361,7 @@ describe("rig plugin CLI (slice 3.4)", () => {
       });
 
       expect(exitCode).toBeUndefined();
-      const parsed = JSON.parse(logs.join("\n")) as Array<{ agentName: string; sourcePath: string; profiles: string[] }>;
+      const parsed = JSON.parse(logs.join("\n")) as { agentName: string; sourcePath: string; profiles: string[] }[];
       expect(parsed).toHaveLength(1);
       expect(parsed[0]?.agentName).toBe("advisor-lead");
       expect(parsed[0]?.sourcePath).toBe("/home/op/.openrig/specs/agents/advisor/lead/agent.yaml");

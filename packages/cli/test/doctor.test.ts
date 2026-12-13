@@ -417,7 +417,7 @@ describe("rig doctor", () => {
       program.parseAsync(["node", "rig", "doctor", "--json"]),
     );
 
-    const parsed = JSON.parse(logs.join("\n")) as { healthy: boolean; checks: Array<{ name: string; status: string }> };
+    const parsed = JSON.parse(logs.join("\n")) as { healthy: boolean; checks: { name: string; status: string }[] };
     expect(parsed.healthy).toBe(true);
     expect(Array.isArray(parsed.checks)).toBe(true);
     expect(parsed.checks.length).toBeGreaterThan(0);
@@ -436,7 +436,7 @@ describe("rig doctor", () => {
       program.parseAsync(["node", "rig", "doctor", "--json"]),
     );
 
-    const parsed = JSON.parse(logs.join("\n")) as { healthy: boolean; checks: Array<{ name: string; status: string }> };
+    const parsed = JSON.parse(logs.join("\n")) as { healthy: boolean; checks: { name: string; status: string }[] };
     const writableCheck = parsed.checks.find((check) => check.name === "writable_home");
     expect(parsed.healthy).toBe(false);
     expect(writableCheck?.status).toBe("fail");

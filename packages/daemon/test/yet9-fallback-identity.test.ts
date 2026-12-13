@@ -18,7 +18,7 @@ import { parseSeatCredentialEnforce } from "../src/domain/seat-identity/seat-act
 import { createTestApp } from "./helpers/test-app.js";
 
 const THIS_HOST = "100.64.0.5";
-type Peer = { remote: string; local: string };
+interface Peer { remote: string; local: string }
 const ANOTHER_TAILNET_HOST: Peer = { remote: "100.64.0.9", local: THIS_HOST };
 
 function world() {

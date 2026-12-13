@@ -74,7 +74,7 @@ export function seatEnvironment(seat: Readonly<Record<string, string>> = {}, dae
 export interface SeatLaunchRecord { cwd?: string; env?: Readonly<Record<string, string>>; hints?: SeatLaunchHints }
 
 export class SeatLaunchRecords {
-  private readonly records = new Map<string, SeatLaunchRecord>();
+  private readonly records: Map<string, SeatLaunchRecord> = new Map();
   private rebuild: ((identity: Readonly<Record<string, string>>) => Record<string, string>) | undefined;
   private credentials: RespawnCredentialIssuer | undefined;
 

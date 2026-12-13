@@ -15,7 +15,7 @@ export interface BootstrapRunNotices {
 /** What a bootstrap reached, as far as its run's outcome needs it. */
 export interface BootstrapOutcome {
   status: BootstrapStatus;
-  stages: ReadonlyArray<{ status: string }>;
+  stages: readonly { status: string }[];
   rigId?: RigId | undefined;
   errors: readonly string[];
 }

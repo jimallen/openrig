@@ -236,7 +236,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   }
 
   // Body parse under the SAME still-armed deadline, raced explicitly.
-  const abortRace = new Promise<never>((_resolve, reject) => {
+  const abortRace: Promise<never> = new Promise((_resolve, reject) => {
     const onAbort = () => reject(new Error("body read aborted"));
     if (controller.signal.aborted) onAbort();
     else controller.signal.addEventListener("abort", onAbort, { once: true });
@@ -319,7 +319,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
     return { ok: false, kind: "network", detail: redactHostUrlInText((err as Error).message, host) };
   }
 
-  const abortRace = new Promise<never>((_resolve, reject) => {
+  const abortRace: Promise<never> = new Promise((_resolve, reject) => {
     const onAbort = () => reject(new Error("body read aborted"));
     if (controller.signal.aborted) onAbort();
     else controller.signal.addEventListener("abort", onAbort, { once: true });

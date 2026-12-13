@@ -58,7 +58,7 @@ function hookReadSkillFiles(): string[] {
     ...fs.readdirSync(nodePath.join(PLUGIN_ROOT, "hooks")).filter((name) => name.endsWith(".json")).map((name) => nodePath.join("hooks", name)),
     ...fs.readdirSync(nodePath.join(PLUGIN_ROOT, "hooks", "scripts"), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => nodePath.join("hooks", "scripts", e.name)),
   ];
-  const found = new Set<string>();
+  const found: Set<string> = new Set();
   for (const source of sources) {
     for (const match of fs.readFileSync(nodePath.join(PLUGIN_ROOT, source), "utf8").matchAll(/skills\/([a-z0-9-]+)\/([A-Za-z0-9._/-]+\.[a-z]+)/g)) {
       found.add(`skills/${match[1]}/${match[2]}`);

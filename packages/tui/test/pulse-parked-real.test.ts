@@ -15,7 +15,7 @@ function command(h: TuiHarness, text: string): void {
   h.keys("enter");
 }
 
-interface ParkedRead { ok?: boolean; rig?: { seats?: Array<{ sessionName?: unknown; parked?: unknown; obligations?: { openCount?: unknown; unhealthyHeldCount?: unknown } }> } }
+interface ParkedRead { ok?: boolean; rig?: { seats?: { sessionName?: unknown; parked?: unknown; obligations?: { openCount?: unknown; unhealthyHeldCount?: unknown } }[] } }
 
 describe.skipIf(!canRunTuiHarness())("PULSE's PARKED section follows the daemon's parked diagnosis, in a real terminal (workspaces-egy6.7)", () => {
   const started: TuiHarness[] = [];

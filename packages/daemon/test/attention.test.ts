@@ -43,7 +43,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   let healthAvailable = true;
   const service = new HealthProjectionService([{ read: () => { if (!healthAvailable) throw new Error("health fixture unavailable"); return [health, health]; } }, ...extraHealth(health)]);
   const board = new SqliteAttentionBoard(db);
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", seatInventoryMiddleware(inventoryOver(db)));
   app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {

@@ -315,7 +315,7 @@ describe("a carried project's files stay owner-writable in staging, whatever the
 
 describe("R3: every tar entry type reaches the domain as an ArchiveEntryKind, with the refusal contract unchanged", () => {
   // tar's own type name -> the kind the bundle sees -> the refusal for an entry at "agents/x/e" (null: accepted)
-  const TABLE: ReadonlyArray<[string | undefined, string, string | null]> = [
+  const TABLE: readonly [string | undefined, string, string | null][] = [
     ["File", "file", null], ["OldFile", "file", null], ["ContiguousFile", "file", null], ["Directory", "directory", null],
     ["SymbolicLink", "symlink", "SymbolicLink: agents/x/e"], ["Link", "hardlink", "Link: agents/x/e"],
     ["FIFO", "fifo", "FIFO: agents/x/e"], ["CharacterDevice", "character-device", "CharacterDevice: agents/x/e"],

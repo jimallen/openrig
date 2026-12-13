@@ -16,7 +16,7 @@ const captured = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "
 const SESSION = "dev-impl@relayrig";
 const TOKEN = "hook-token-" + "o9o124";
 
-interface Run { routes: Array<{ path: string; body: Record<string, unknown> }>; seen: number; stdout: string; code: number | null }
+interface Run { routes: { path: string; body: Record<string, unknown> }[]; seen: number; stdout: string; code: number | null }
 
 let root: string;
 let server: Server;

@@ -37,7 +37,7 @@ const INSERT_WRITE = /INSERT\s+INTO\s+sessions\s*\([^)]*\bstartup_status\b/i;
 
 describe("the StartupStatus rule has one owner and one enforcer", () => {
   it("the census covers the daemon's, the cli's and the tui's source (the population is printed, not assumed)", () => {
-    const perPackage = new Map<string, number>();
+    const perPackage: Map<string, number> = new Map();
     for (const f of files) perPackage.set(f.rel.split("/")[0]!, (perPackage.get(f.rel.split("/")[0]!) ?? 0) + 1);
     expect(files.length, `files scanned: ${JSON.stringify([...perPackage])}`).toBeGreaterThan(300);
     expect(files.some((f) => f.rel === OWNER), "the owner is in the population").toBe(true);

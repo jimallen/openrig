@@ -30,7 +30,7 @@ function mapDb(): Database.Database {
   return db;
 }
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
@@ -273,7 +273,7 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
 
   it("posts, reconciles an ambiguous earlier attempt and uploads in the payload's channel, never the default", async () => {
     const fsx = memFs();
-    const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
+    const calls: { method: string; body: Record<string, unknown> }[] = [];
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       const method = new URL(url).pathname.split("/").pop() ?? "";
       const raw = typeof init?.body === "string" ? init.body : "";

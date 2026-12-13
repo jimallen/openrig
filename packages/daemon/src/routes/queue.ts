@@ -111,7 +111,7 @@ function destinationNodeMetaFor(
 function withDestinationNodeMeta<T extends { qitemId: QitemId; destinationSession: string }>(
   repo: QueueRepository,
   items: readonly T[],
-): Array<T & QueueDestinationNodeMeta> {
+): (T & QueueDestinationNodeMeta)[] {
   if (items.length === 0) return [];
   const targets = repo.destinationTargetsByIds(items.map((item) => item.qitemId));
   const classify = listingDestinationClassifier((destination, recorded) => repo.classifyDestinationTarget(destination, recorded));
@@ -909,7 +909,7 @@ export function queueRoutes(): Hono {
     const enrichedInProgress = withDestinationNodeMeta(repo, repo.listInProgressForDestination(session));
     const currentInProgress = enrichedInProgress.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
 
-    const priorById = new Map<QitemId, QueueItem & QueueDestinationNodeMeta>();
+    const priorById: Map<QitemId, QueueItem & QueueDestinationNodeMeta> = new Map();
     for (const item of [...enrichedRecent, ...enrichedInProgress]) {
       if (isPriorNodeDestination(item.destinationNodeStatus) && !priorById.has(item.qitemId)) {
         priorById.set(item.qitemId, item);
@@ -959,7 +959,7 @@ export function queueRoutes(): Hono {
       const currentNext = nextRaw.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
       const heldTruncated = currentHeld.length > WORK_CANDIDATE_LIST_LIMIT;
       const nextTruncated = currentNext.length > WORK_CANDIDATE_LIST_LIMIT;
-      const candidateMetaById = new Map<QitemId, QueueDestinationNodeMeta>();
+      const candidateMetaById: Map<QitemId, QueueDestinationNodeMeta> = new Map();
       for (const item of [...currentInProgress, ...currentHeld, ...currentNext]) {
         candidateMetaById.set(item.qitemId, {
           destinationNodeId: item.destinationNodeId,

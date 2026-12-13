@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 it("sends a loopback write with a seat credential despite an unsafe home token and without inspecting the socket", async () => {
   const home = mkdtempSync(join(tmpdir(), "98yn-cli-"));
-  const received: Array<{ auth?: string | undefined; seat?: string | undefined; body: string }> = [];
+  const received: { auth?: string | undefined; seat?: string | undefined; body: string }[] = [];
   const server = http.createServer((request, response) => {
     let body = "";
     request.on("data", (part: Buffer) => { body += part.toString(); });
@@ -39,7 +39,7 @@ it("sends a loopback write with a seat credential despite an unsafe home token a
 
 // workspaces-06u5 (D3): the activity hook token is deleted, so the proof carries no Authorization, whatever a leftover variable holds.
 it("submits a loopback startup proof without inspecting the socket, and with no token", async () => {
-  const received: Array<string | undefined> = [];
+  const received: (string | undefined)[] = [];
   const server = http.createServer((request, response) => {
     received.push(request.headers.authorization);
     response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, oriented: "verified", nodeId: "n", challengeId: "c" }));

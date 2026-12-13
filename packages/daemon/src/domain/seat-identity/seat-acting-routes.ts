@@ -24,7 +24,7 @@ export function isSeatActingRoute(value: string): value is SeatActingRoute {
 /** The setting's value (comma- or space-separated route ids) as the set of enforcing routes, and the ids that name no acting route (a typo
  *  enforces nothing and is reported, never guessed into a route). */
 export function parseSeatCredentialEnforce(raw: string): { routes: ReadonlySet<SeatActingRoute>; unknown: string[] } {
-  const routes = new Set<SeatActingRoute>();
+  const routes: Set<SeatActingRoute> = new Set();
   const unknown: string[] = [];
   for (const id of raw.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean)) {
     if (isSeatActingRoute(id)) routes.add(id);

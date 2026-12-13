@@ -26,9 +26,9 @@ interface PendingScan {
 export class ProcessTableScanGate {
   private readonly maxConcurrentScans: number;
   /** Kinds with a scan running now. */
-  private readonly running = new Set<string>();
+  private readonly running: Set<string> = new Set();
   /** The next scan of each kind, not yet started; every caller of that kind who asks before it starts shares it. */
-  private readonly next = new Map<string, PendingScan>();
+  private readonly next: Map<string, PendingScan> = new Map();
   /** Kinds waiting for a start, in the order they were first asked for. */
   private readonly order: string[] = [];
 
@@ -43,7 +43,7 @@ export class ProcessTableScanGate {
     if (waiting) return waiting.answer;
     let resolve!: (output: string) => void;
     let reject!: (err: unknown) => void;
-    const answer = new Promise<string>((res, rej) => { resolve = res; reject = rej; });
+    const answer: Promise<string> = new Promise((res, rej) => { resolve = res; reject = rej; });
     this.next.set(kind, { kind, scan, answer, resolve, reject });
     this.order.push(kind);
     this.startWhatMay();

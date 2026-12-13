@@ -46,7 +46,7 @@ const MOVED_VERDICT_SYMBOLS = [
   "SeatIdentityVerdict",
   "identityVerdictConfirmsSessionMissing",
 ] as const;
-const MOVED_VERDICT_SYMBOL_SET = new Set<string>(MOVED_VERDICT_SYMBOLS);
+const MOVED_VERDICT_SYMBOL_SET: Set<string> = new Set(MOVED_VERDICT_SYMBOLS);
 const VERDICT_LEAF_SPEC_RE = /(?:^|\/)seat-identity-verdict(?:\.(?:js|ts))?$/;
 const ALLOWED_LEAF_IMPORTS = new Set(["../node-id.js", "../time-values.js"]);
 

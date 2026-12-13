@@ -58,7 +58,7 @@ describe("seat startup records", () => {
       const rows = db.prepare(`SELECT id, kind, created_at, NOT json_valid(data) AS damaged,
         CASE WHEN json_valid(data) THEN json_extract(data, '$.nodes') END AS nodes,
         CASE WHEN json_valid(data) THEN json_extract(data, '$.nodeStartupContext') END AS ctx
-        FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC`).all("rig-one") as Array<{ id: string; kind: string; created_at: string; damaged: number; nodes: string | null; ctx: string | null }>;
+        FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC`).all("rig-one") as { id: string; kind: string; created_at: string; damaged: number; nodes: string | null; ctx: string | null }[];
       const expected = rows.map((row) => ({ id: row.id, kind: row.kind, createdAt: storedTimeOf(row.created_at), damaged: !!row.damaged,
         nodes: row.nodes ? parseJson(row.nodes) : null, contexts: row.ctx ? parseJson(row.ctx) : null }));
       const records = new SqliteSeatStartupRecords(db);

@@ -40,7 +40,7 @@ function harness() {
   repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
   repo.attachTransport({ send });
-  const app = new Hono<{ Variables: { queueRepo: QueueRepository; eventBus: EventBus } }>();
+  const app: Hono<{ Variables: { queueRepo: QueueRepository; eventBus: EventBus } }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo", repo);
     c.set("eventBus", bus);
@@ -48,7 +48,7 @@ function harness() {
   });
   app.route("/api/queue", queueRoutes());
   const pending: Promise<Response>[] = [];
-  const posted: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const posted: { path: string; body: Record<string, unknown> }[] = [];
   const fetchImpl: typeof fetch = (input, init) => {
     const url = input instanceof Request ? input.url : input.toString();
     const raw = typeof init?.body === "string" ? init.body : "{}";

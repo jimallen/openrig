@@ -176,7 +176,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => Promise.resolve().then(() => {
         if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" };
@@ -255,7 +255,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
   const skillsDir = () => path.join(workdir, homeDir, "skills");
   const onDisk = () => (fs.existsSync(skillsDir()) ? fs.readdirSync(skillsDir()) : []).sort();
   const retarget = (sha: string) => { fs.unlinkSync(current); fs.symlinkSync(path.join(root, "releases", sha), current); };
-  const driftEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'seat.skills_drift_observed' ORDER BY seq").all() as Array<{ payload: string }>)
+  const driftEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'seat.skills_drift_observed' ORDER BY seq").all() as { payload: string }[])
     .map((row) => JSON.parse(row.payload) as Record<string, unknown>);
   const status = () => {
     const result = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SESSION);
@@ -538,7 +538,7 @@ edges: []
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
-    const alive = new Set<string>();
+    const alive: Set<string> = new Set();
     const tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => Promise.resolve().then(() => { if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" }; alive.add(name); return { ok: true as const }; })),
       killSession: vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); return Promise.resolve({ ok: true }); }),
@@ -604,7 +604,7 @@ edges: []
     });
 
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
-    const rows = db.prepare("SELECT seq, type, payload FROM events WHERE type IN ('seat.skills_drift_observed', 'restore.completed') ORDER BY seq").all() as Array<{ seq: number; type: string; payload: string }>;
+    const rows = db.prepare("SELECT seq, type, payload FROM events WHERE type IN ('seat.skills_drift_observed', 'restore.completed') ORDER BY seq").all() as { seq: number; type: string; payload: string }[];
     const drifts = rows.filter((r) => r.type === "seat.skills_drift_observed").map((r) => JSON.parse(r.payload) as Record<string, unknown>);
     expect(drifts.map((d) => [d["logicalId"], d["nodeId"], d["extra"], d["missing"]]).sort()).toEqual([
       ["dev.impl", nodes.impl, ["gamma"], ["beta"]],

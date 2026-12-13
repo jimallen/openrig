@@ -24,7 +24,7 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.
 let hasTmux = false;
 try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); hasTmux = true; } catch { /* optional dependency */ }
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length) { try { cleanups.pop()!(); } catch { /* best effort */ } } });
 
 let counter = 0;
@@ -232,7 +232,7 @@ describe("reapWhenOwnerDies", () => {
   }, 60_000 * MAX_LOAD_SCALE);
 });
 
-const stopVariants: Array<[string, (socket: string, env: NodeJS.ProcessEnv, options?: TmuxStopOptions) => Promise<void>]> = [
+const stopVariants: [string, (socket: string, env: NodeJS.ProcessEnv, options?: TmuxStopOptions) => Promise<void>][] = [
   ["async", stopOwnedTmuxServer],
   ["sync", (socket, env, options) => Promise.resolve().then(() => stopOwnedTmuxServerSync(socket, env, options))],
 ];
@@ -620,7 +620,7 @@ esac
 
   // A start that fails after detaching the daemon: found by daemon.json, by the port it listens on, or (Linux) by the
   // scaffold's home in its environment.
-  const failedStartCases: Array<{ name: string; mode: Mode; skip?: boolean }> = [
+  const failedStartCases: { name: string; mode: Mode; skip?: boolean }[] = [
     { name: "daemon.json written", mode: { failStart: true } },
     { name: "no daemon.json, found by its listening port", mode: { failStart: true, writeState: false, listen: true } },
     { name: "no daemon.json and no port, found by the scaffold's home in its environment (Linux)", mode: { failStart: true, writeState: false }, skip: !hasProcFs() },
@@ -1029,7 +1029,7 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
     const victim = identity(victimPid);
     cleanups.push(() => { if (sameProcess(victim)) { try { process.kill(victim.pid, "SIGKILL"); } catch { /* gone */ } } });
     expect(sameProcess(victim), "positive control: the victim runs while its worker lives").toBe(true);
-    const parents = new Map<number, number>();
+    const parents: Map<number, number> = new Map();
     for (const line of execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" }).split("\n")) {
       const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
       if (m) parents.set(Number(m[1]), Number(m[2]));

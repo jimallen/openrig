@@ -322,7 +322,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
   private hasWatchdogQuietSkipColumns(): boolean {
     if (!this.hasTable("watchdog_history")) return false;
     const cols = new Set(
-      (this.db.prepare("PRAGMA table_info(watchdog_history)").all() as Array<{ name: string }>).map((r) => r.name),
+      (this.db.prepare("PRAGMA table_info(watchdog_history)").all() as { name: string }[]).map((r) => r.name),
     );
     return cols.has("outcome") && cols.has("skip_reason") && cols.has("evaluation_notes");
   }
@@ -339,7 +339,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
              )
              SELECT j FROM jobs WHERE j IS NOT NULL`,
           )
-          .all() as Array<{ j: string }>)
+          .all() as { j: string }[])
       : (this.db
           .prepare(
             `WITH RECURSIVE jobs(j) AS (
@@ -349,7 +349,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
              )
              SELECT j FROM jobs WHERE j IS NOT NULL`,
           )
-          .all(fromJobId) as Array<{ j: string }>);
+          .all(fromJobId) as { j: string }[]);
     return rows.map((r) => r.j);
   }
 
@@ -381,7 +381,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
          )
          SELECT n FROM nodes WHERE n IS NOT NULL`,
       )
-      .all() as Array<{ n: string }>;
+      .all() as { n: string }[];
     return rows.map((r) => r.n);
   }
 
@@ -406,7 +406,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
          )
          SELECT l FROM lanes WHERE l IS NOT NULL`,
       )
-      .all() as Array<{ l: string }>;
+      .all() as { l: string }[];
     return rows.map((r) => r.l);
   }
 
@@ -416,7 +416,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
    *  - lane='provider_window': MAX(id) per (seat_session, window, source) via idx_usage_samples_window_latest.
    */
   private usageKeptLatestIds(lane: string): Set<number> {
-    const kept = new Set<number>();
+    const kept: Set<number> = new Set();
     if (lane === "context") {
       const rows = this.db
         .prepare(
@@ -429,7 +429,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
            SELECT (SELECT MAX(id) FROM usage_samples WHERE lane = 'context' AND seat_session = seats.s) AS id
              FROM seats WHERE s IS NOT NULL`,
         )
-        .all() as Array<{ id: number | null }>;
+        .all() as { id: number | null }[];
       for (const r of rows) if (r.id !== null) kept.add(r.id);
       return kept;
     }
@@ -444,7 +444,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
            )
            SELECT s FROM seats WHERE s IS NOT NULL`,
         )
-        .all() as Array<{ s: string }>;
+        .all() as { s: string }[];
       const windowsStmt = this.db.prepare(
         `WITH RECURSIVE wins(w) AS (
            SELECT MIN(window) FROM usage_samples WHERE lane = 'provider_window' AND seat_session = ? AND window IS NOT NULL
@@ -460,9 +460,9 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
           ORDER BY id DESC`,
       );
       for (const { s } of seats) {
-        const windows = windowsStmt.all(s, s) as Array<{ w: string }>;
+        const windows = windowsStmt.all(s, s) as { w: string }[];
         for (const { w } of windows) {
-          const seenSources = new Set<string>();
+          const seenSources: Set<string> = new Set();
           for (const row of rowsDescStmt.iterate(s, w) as Iterable<{ id: number; source: string | null }>) {
             const srcKey = row.source ?? "\u0000null";
             if (!seenSources.has(srcKey)) {
@@ -584,7 +584,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     const { total } = this.db
       .prepare("SELECT count(*) AS total FROM watchdog_history WHERE outcome = 'skipped'")
       .get() as { total: number };
-    const jobBounds = new Map<string, string | null>();
+    const jobBounds: Map<string, string | null> = new Map();
     for (const jobId of this.distinctWatchdogJobIds()) {
       jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
@@ -802,13 +802,13 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     let lastPos: GeneralWatchdogCursor | null = null;
     let stoppedEarly = false;
 
-    type GeneralCandidateRow = {
+    interface GeneralCandidateRow {
       rid: number;
       history_id: string;
       evaluated_at: unknown;
       skip_reason: unknown;
       evaluation_notes: unknown;
-    };
+    }
 
     for (const jobId of this.distinctWatchdogJobIds(parsedCursor?.jobId)) {
       if (stoppedEarly) break;
@@ -816,7 +816,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       if (bound === null) continue;
       const auditedBound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob);
 
-      const openStreams: Array<() => Iterable<GeneralCandidateRow>> = [];
+      const openStreams: (() => Iterable<GeneralCandidateRow>)[] = [];
       if (parsedCursor !== null && jobId === parsedCursor.jobId) {
         const cursorAtIsPastBound = typeof parsedCursor.at === "string" && parsedCursor.at >= bound;
         if (!cursorAtIsPastBound) {
@@ -869,7 +869,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     if (!this.hasWatchdogQuietSkipColumns()) {
       return { deletedRows: 0, scannedRows: 0, keptUnreadableRows: 0, nextCursor: null };
     }
-    const jobBounds = new Map<string, string | null>();
+    const jobBounds: Map<string, string | null> = new Map();
     for (const jobId of this.distinctWatchdogJobIds()) {
       jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
@@ -903,16 +903,16 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     let lastPos: QuietSkipWatchdogCursor | null = null;
     let stoppedEarly = false;
 
-    type QuietCandidateRow = {
+    interface QuietCandidateRow {
       rid: number;
       history_id: string;
       job_id: string;
       evaluated_at: unknown;
       skip_reason: unknown;
       evaluation_notes: unknown;
-    };
+    }
 
-    const openStreams: Array<() => Iterable<QuietCandidateRow>> = [];
+    const openStreams: (() => Iterable<QuietCandidateRow>)[] = [];
     if (parsedCursor !== null) {
       const cursorAtIsPastCutoff = typeof parsedCursor.at === "string" && parsedCursor.at >= plan.watchdogQuietSkipCutoffIso;
       if (!cursorAtIsPastCutoff) {

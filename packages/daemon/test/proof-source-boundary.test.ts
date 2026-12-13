@@ -70,7 +70,7 @@ it("uses only the existing recursive watcher when the policy root is the same di
 
 // workspaces-o9o.38: the claim follows the port's evidence, never the watcher's own word.
 function evidenceWatcher(gaps: { current: string[] | null }) {
-  const errors: Array<(err: Error) => void> = [];
+  const errors: ((err: Error) => void)[] = [];
   const port: SourceTreeWatcher = {
     watch: (_dir, _options, _onChange, onError) => { errors.push(onError); return { close() {} }; },
     unwatched: () => gaps.current,

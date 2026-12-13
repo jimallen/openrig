@@ -21,7 +21,7 @@ export const DELIVERY_DIGEST_FLUSH_POLICY = "delivery-digest-flush";
 interface RegistrySurfaceLike {
   loadHumanRegistry: (home: string) => {
     ok: boolean;
-    entities?: Array<{ entityId: string; address: string }>;
+    entities?: { entityId: string; address: string }[];
   };
 }
 
@@ -51,7 +51,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
   // mintable; an enqueued mint redrives to transport truth). Excluding
   // in-flight members makes overlap structurally impossible, so a growing
   // member set can never double-deliver the pending ones.
-  const inFlight = new Set<string>();
+  const inFlight: Set<string> = new Set();
   try {
     for (const key of input.digestMemberships.pendingNotificationKeys()) inFlight.add(key);
   } catch { /* unreadable buffer: fail open to selection; the dispatcher's stable-id idempotence still guards the same-set case */ }

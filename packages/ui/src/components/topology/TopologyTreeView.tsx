@@ -93,7 +93,7 @@ function SeatLeaf({ rigId, logicalId, label, runtime, isActive }: {
 function PodBranch({ rigId, podName, seats, activeRigId, activePodName, activeLogicalId }: {
   rigId: string;
   podName: string;
-  seats: Array<{ logicalId: string; label: string; runtime?: string | null }>;
+  seats: { logicalId: string; label: string; runtime?: string | null }[];
   activeRigId: string | null;
   activePodName: string | null;
   activeLogicalId: string | null;
@@ -164,7 +164,7 @@ function RigBranch({ rigId, rigName, activeRigId, activePodName, activeLogicalId
   // even if user lands on a deep URL without manually expanding the rig.
   const eagerFetch = open || shouldAutoExpand;
   const { data: nodes } = useNodeInventory(eagerFetch ? rigId : null);
-  const podsMap = new Map<string, Array<{ logicalId: string; label: string; runtime?: string | null }>>();
+  const podsMap: Map<string, { logicalId: string; label: string; runtime?: string | null }[]> = new Map();
   for (const n of nodes ?? []) {
     const pod = inferPodName(n.logicalId) ?? "default";
     if (!podsMap.has(pod)) podsMap.set(pod, []);
@@ -289,7 +289,7 @@ function HostBranch({ hostId, label, chip, isSelected, isLocal, onSelect, rigs, 
   isSelected: boolean;
   isLocal: boolean;
   onSelect: () => void;
-  rigs: Array<{ id: string; name: string }> | undefined;
+  rigs: { id: string; name: string }[] | undefined;
   rigsError: string | null;
   rigsLoading: boolean;
   children?: ReactNode;

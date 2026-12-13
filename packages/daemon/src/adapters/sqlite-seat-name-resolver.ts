@@ -3,13 +3,13 @@ import { nodeId } from "../domain/node-id.js";
 import { resolveSeatName, type SeatNameCandidate, type SeatNameResolution } from "../domain/seat-name-resolution.js";
 import { storedInstantOf } from "../domain/time-values.js";
 
-const rigsArchivedAtCache = new WeakMap<Database.Database, boolean>();
+const rigsArchivedAtCache: WeakMap<Database.Database, boolean> = new WeakMap();
 
 /** Whether `rigs` has `archived_at`. Positive-only per-handle cache (matches sqlite-binding-pane.ts:3-15): a later migration on the same handle is seen. */
 export function rigsHasArchivedAt(db: Database.Database): boolean {
   let known = rigsArchivedAtCache.get(db);
   if (known === undefined) {
-    known = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
+    known = (db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[]).some((column) => column.name === "archived_at");
     if (known) rigsArchivedAtCache.set(db, known);
   }
   return known;
@@ -19,7 +19,7 @@ export function rigsHasArchivedAt(db: Database.Database): boolean {
 export function resolveStoredSeatName(db: Database.Database, name: string, options?: { includeUnreadableArchives?: boolean }): SeatNameResolution {
   const at = name.lastIndexOf("@");
   const rigName = at > 0 ? name.slice(at + 1) : null;
-  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('bindings', 'sessions')").all() as Array<{ name: string }>).map((row) => row.name));
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('bindings', 'sessions')").all() as { name: string }[]).map((row) => row.name));
   const hasArchive = rigsHasArchivedAt(db);
   const bindingValue = tables.has("bindings") ? "(SELECT b.tmux_session FROM bindings b WHERE b.node_id = n.id AND b.tmux_session IS NOT NULL LIMIT 1)" : "NULL";
   const bindingMatch = tables.has("bindings") ? "EXISTS (SELECT 1 FROM bindings b WHERE b.node_id = n.id AND b.tmux_session = :name)" : "0";
@@ -30,9 +30,9 @@ export function resolveStoredSeatName(db: Database.Database, name: string, optio
       CASE WHEN ${sessionMatch} THEN 1 ELSE 0 END AS exact
     FROM nodes n JOIN rigs r ON r.id = n.rig_id
     WHERE :rigName IS NULL OR r.name = :rigName OR ${bindingMatch} OR ${sessionMatch}`)
-    .all({ name, rigName }) as Array<{
+    .all({ name, rigName }) as {
       nodeId: string; logicalId: string; rigName: string; archivedAt: string | null; bound: string | null; exact: number;
-    }>;
+    }[];
   const candidates: SeatNameCandidate[] = rows.map((row) => ({
     nodeId: nodeId(row.nodeId), logicalId: row.logicalId, rigName: row.rigName,
     archived: row.archivedAt !== null, bound: row.bound, recordedNames: row.bound === null && row.exact ? [name] : [],

@@ -51,10 +51,10 @@ function incomingBodyStream(res: http.IncomingMessage): ReadableStream<Uint8Arra
 
 const FOLLOW_ALL_REDIRECTS: RedirectPolicy = { stopAt: () => Promise.resolve(false) };
 
-function headerPairs(headers: RequestInit["headers"]): Array<[string, string]> {
+function headerPairs(headers: RequestInit["headers"]): [string, string][] {
   if (headers === undefined) return [];
   if (headers instanceof Headers) return [...headers.entries()];
-  if (Array.isArray(headers)) return (headers as Array<[string, string]>).map(([k, v]): [string, string] => [String(k), String(v)]);
+  if (Array.isArray(headers)) return (headers as [string, string][]).map(([k, v]): [string, string] => [String(k), String(v)]);
   return Object.entries(headers as Record<string, string>);
 }
 

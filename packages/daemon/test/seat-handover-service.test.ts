@@ -378,7 +378,7 @@ describe("SeatHandoverService", () => {
       const result = await newService(hcTmux()).handover({ seatRef: "dev-impl@seat-rig", reason: "hc-f1", source: "fresh", operator: "orch-lead@seat-rig" });
       expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
       expect(db.prepare("SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual({ attachment_type: "hc", terminal_address: bound });
-      const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(node.id) as Array<{ payload: string }>;
+      const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(node.id) as { payload: string }[];
       expect(failed.map((row) => (JSON.parse(row.payload) as { terminalAddress: string | null }).terminalAddress)).toEqual([named]);
     });
 
@@ -401,7 +401,7 @@ describe("SeatHandoverService", () => {
     const SEAT = "dev-impl@seat-rig";
     let leaseRoot = "";
     let leases: SeatLeaseStore;
-    let asked: Array<readonly RelaunchCheckName[]>;
+    let asked: (readonly RelaunchCheckName[])[];
     beforeEach(() => {
       leaseRoot = mkdtempSync(`${tmpdir()}/o9o93-leases-`);
       leases = new SeatLeaseStore(leaseRoot);
@@ -653,7 +653,7 @@ describe("SeatHandoverService", () => {
             ('q-retired-watchdog', '2026-04-24T18:00:00Z', '2026-04-24T18:00:00Z',
              'orch@seat-rig', ?, 'pending', 'urgent', 'deep', '["gate:guard"]', 'retired target')`,
         ).run(retiredSession);
-        const deliveries: Array<{ targetSession: string; message: string }> = [];
+        const deliveries: { targetSession: string; message: string }[] = [];
         const deliver: DeliveryFn = (request) => {
           deliveries.push(request);
           return Promise.resolve({ status: "ok" });
@@ -720,7 +720,7 @@ describe("SeatHandoverService", () => {
     const activeRoleJobs = jobsRepo.listActive().filter((job) =>
       job.policy === "idle-gate-qitem" && job.targetGeneration === null
     );
-    const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const deliveries: { targetSession: string; message: string }[] = [];
     const deliver: DeliveryFn = (request) => {
       deliveries.push(request);
       return Promise.resolve({ status: "ok" });
@@ -978,7 +978,7 @@ describe("SeatHandoverService", () => {
     // A spy on a prototype outlives its test unless restored: without this the getStatus row's spy threw in every later test.
     afterEach(() => { vi.restoreAllMocks(); });
     const throwAfterCommit = (step: string) => { throw new Error(`injected ${step} failure`); };
-    const rows: Array<[string, () => SeatHandoverService]> = [
+    const rows: [string, () => SeatHandoverService][] = [
       ["control (nothing throws)", () => newService()],
       ["activityOracle.declareOccupantSwap", () => { declareOccupantSwap.mockImplementation(() => throwAfterCommit("oracle")); return newService(); }],
       ["eventBus.notifySubscribers", () => {
@@ -1007,7 +1007,7 @@ describe("SeatHandoverService", () => {
       const svc = build();
       const outcome = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "21u5-f2", source: "fresh" }).then(
         (result) => ({ result }), (error: unknown) => ({ error }));
-      const events = (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((event) => event.type);
+      const events = (db.prepare("SELECT type FROM events ORDER BY seq").all() as { type: string }[]).map((event) => event.type);
       expect(events).toContain("seat.handover_completed");
       expect(events).not.toContain("seat.handover_failed");
       const row = db.prepare("SELECT handover_result FROM nodes WHERE id = ?").get(node.id) as { handover_result: string | null };
@@ -1483,8 +1483,8 @@ describe("SeatHandoverService", () => {
     expect(hasSession).not.toHaveBeenCalled();
     // The seat's binding is unchanged — commit never ran.
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
-    const beforeRows = JSON.parse(before) as Record<string, unknown> & { events: unknown[]; nodes: Array<Record<string, unknown>> };
-    const afterRows = JSON.parse(durableRows()) as Record<string, unknown> & { events: Array<{ type: string; payload: string }>; nodes: Array<Record<string, unknown>> };
+    const beforeRows = JSON.parse(before) as Record<string, unknown> & { events: unknown[]; nodes: Record<string, unknown>[] };
+    const afterRows = JSON.parse(durableRows()) as Record<string, unknown> & { events: { type: string; payload: string }[]; nodes: Record<string, unknown>[] };
     // workspaces-21u5: the retiree was terminated before the respawn failed, so the failure is written on the seat; on tmux the binding stays.
     expect(afterRows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
     expect(JSON.parse(afterRows.events[1]!.payload)).toMatchObject({ code: "successor_create_failed", terminalAddress: null });
@@ -1504,7 +1504,7 @@ describe("SeatHandoverService", () => {
 
     await expect(throwing.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" })).rejects.toThrow("injected recap failure");
 
-    const rows = JSON.parse(durableRows()) as { events: Array<{ type: string; payload: string }>; nodes: Array<Record<string, unknown>> };
+    const rows = JSON.parse(durableRows()) as { events: { type: string; payload: string }[]; nodes: Record<string, unknown>[] };
     expect(rows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
     expect(JSON.parse(rows.events[1]!.payload)).toMatchObject({ code: "handover_failed", message: "injected recap failure" });
     expect(rows.nodes.find((row) => row["id"] === node.id)).toMatchObject({ handover_result: "failed" });
@@ -1750,7 +1750,7 @@ describe("SeatHandoverService", () => {
     const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
     let releaseReady!: () => void;
-    const readyGate = new Promise<void>((resolve) => { releaseReady = resolve; });
+    const readyGate: Promise<void> = new Promise((resolve) => { releaseReady = resolve; });
     checkReady.mockImplementation(async () => {
       await readyGate;
       return { ready: true };

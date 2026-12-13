@@ -290,7 +290,7 @@ ${over}`);
   });
 
   it("rejects bad enums and shapes: taxonomy, empty situations, purpose, runtime, order, priority, half a probe", () => {
-    const cases: Array<[string, RegExp]> = [
+    const cases: [string, RegExp][] = [
       ["taxonomy: cosmos", /taxonomy/],
       ["situations: []", /situations/],
       ["purpose: girth", /purpose/],

@@ -65,7 +65,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
   function harness() {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const calls: Array<{ session: string; text: string }> = [];
+    const calls: { session: string; text: string }[] = [];
     const transport: QueueNudgeTransport = { send(session: string, text: string) { calls.push({ session, text }); return Promise.resolve({ ok: true, verified: true }); } };
     const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachTransport(transport);

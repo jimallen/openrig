@@ -18,7 +18,7 @@ function typed(line: unknown): string {
 
 
 function fixture(fail?: string, scriptPath = "/tmp/launch 'quoted'.sh", alternate?: string[]) {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   let names = 0;
   const writeFile = vi.fn<TmuxFileOps["writeFile"]>((path, text) => {
     files.set(path, text);

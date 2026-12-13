@@ -35,7 +35,7 @@ export type BundleCreateRefusal =
   | { readonly kind: "packages-uncovered"; readonly missing: readonly string[] }
   | { readonly kind: "configuration-mismatch" };
 
-type Refused<R extends BundleCreateRefusal["kind"]> = { readonly kind: "refuse"; readonly refusal: Extract<BundleCreateRefusal, { kind: R }> };
+interface Refused<R extends BundleCreateRefusal["kind"]> { readonly kind: "refuse"; readonly refusal: Extract<BundleCreateRefusal, { kind: R }> }
 
 /** The request as the route read it from the wire: strings already coerced, the source identity still raw. */
 export interface BundleCreateRequestFacts {
@@ -97,7 +97,7 @@ export type LegacyBundleContentsDecision =
 export function decideLegacyBundleContents(spec: LegacyRigSpec, request: LegacyBundleContentsRequest): LegacyBundleContentsDecision {
   if (request.contextPackCount > 0) return { kind: "refuse", refusal: { kind: "legacy-cannot-carry-context-pack" } };
   if (request.projectDir) return { kind: "refuse", refusal: { kind: "legacy-cannot-carry-project" } };
-  const allRefs = new Set<string>();
+  const allRefs: Set<string> = new Set();
   for (const node of spec.nodes) {
     if (node.packageRefs) for (const ref of node.packageRefs) allRefs.add(ref);
   }

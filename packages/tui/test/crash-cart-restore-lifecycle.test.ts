@@ -41,7 +41,7 @@ function scriptedClient(statuses: RestoreFleetStatus[]): { client: RestoreLifecy
 
 describe("driveRestoreLifecycle", () => {
   it("HIGH-3: emits a frame EVERY poll — a mid-run running frame is observed, not only completion", async () => {
-    const frames: Array<{ phase: string; done: boolean; fully: number }> = [];
+    const frames: { phase: string; done: boolean; fully: number }[] = [];
     const { client } = scriptedClient([
       status({ done: false, counts: { fully_restored: 1 } }), // 1 rig done, fleet still running
       status({ done: false, counts: { fully_restored: 2 } }), // 2 rigs done, still running
@@ -117,7 +117,7 @@ describe("driveRestoreLifecycle", () => {
 
   it("HIGH-1 (r1 q2): the error counter RESETS on a good poll — scattered blips never accumulate to a detach", async () => {
     // error, ok, error, ok, error, done — 3 errors total but never 2 in a row; maxConsecutiveErrors:2.
-    const seq: Array<"err" | "ok" | "done"> = ["err", "ok", "err", "ok", "err", "done"];
+    const seq: ("err" | "ok" | "done")[] = ["err", "ok", "err", "ok", "err", "done"];
     let i = 0;
     const client: RestoreLifecycleClient = {
       restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-s" }),
@@ -144,7 +144,7 @@ describe("driveRestoreLifecycle", () => {
   });
 
   it("HIGH-1 (r1 q1): reattach+cancel POSTs cancel AND emits a frame — observable confirmation, not a silent POST", async () => {
-    const frames: Array<{ cancelled: boolean }> = [];
+    const frames: { cancelled: boolean }[] = [];
     let cancelCalled = false;
     const client: RestoreLifecycleClient = {
       restoreFleet: () => Promise.resolve({ fleetAttemptId: "unused" }),

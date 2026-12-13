@@ -29,9 +29,9 @@ function makeDeps(opts?: {
   routes?: Record<string, StubResponse>;
 }): {
   deps: WorkflowDeps;
-  calls: Array<{ method: string; path: string; body?: unknown }>;
+  calls: { method: string; path: string; body?: unknown }[];
 } {
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const calls: { method: string; path: string; body?: unknown }[] = [];
   const routes = opts?.routes ?? {};
   return {
     calls,

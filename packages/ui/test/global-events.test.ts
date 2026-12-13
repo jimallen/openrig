@@ -6,7 +6,7 @@ import { useGlobalEvents } from "../src/hooks/useGlobalEvents.js";
 
 // Mock EventSource
 let mockEventSource: { addEventListener: ReturnType<typeof vi.fn>; close: ReturnType<typeof vi.fn> };
-let messageHandlers: Array<(event: { data: string }) => void> = [];
+let messageHandlers: ((event: { data: string }) => void)[] = [];
 
 vi.stubGlobal("EventSource", class MockEventSource {
   constructor() {

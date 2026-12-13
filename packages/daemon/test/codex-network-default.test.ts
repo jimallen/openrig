@@ -23,7 +23,7 @@ const SESSION_FLAG = { name: { type: "sessionFlags" }, version: "sha256:session"
 const USER_FILE = { name: { type: "user", file: "/home/u/.codex/config.toml", profile: null }, version: "sha256:user" };
 
 function configRead(over: { config?: Record<string, unknown>; origins?: Record<string, unknown> } = {}) {
-    const layers: Array<Record<string, unknown>> = [SESSION_FLAG, USER_FILE];
+    const layers: Record<string, unknown>[] = [SESSION_FLAG, USER_FILE];
     return {
       config: { sandbox_mode: "workspace-write", sandbox_workspace_write: null, default_permissions: null, profile: null, approval_policy: null, ...over.config },
       origins: { sandbox_mode: SESSION_FLAG, ...over.origins },

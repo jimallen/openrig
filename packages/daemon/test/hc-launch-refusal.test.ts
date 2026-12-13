@@ -20,7 +20,7 @@ const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "rea
 const coreText = "no holder: holder build elf:aaaa differs from core build elf:bbbb s3cret-marker";
 const unavailable = () => new HcError(coreText, "unavailable", -32000, "run hc server restart on this machine, then retry");
 
-type Status = { version: string; holder: unknown; holders: unknown[] };
+interface Status { version: string; holder: unknown; holders: unknown[] }
 const noHolder: Status = { version: "0.1.15", holder: null, holders: [] };
 const withHolder: Status = { version: "0.1.15", holder: { pid: 1, terminals: 1, current: true, instance: "i" }, holders: [{ pid: 1 }] };
 

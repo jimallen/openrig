@@ -40,7 +40,7 @@ afterEach(() => {
 
 describe("approveSlice — Packet-1 payload shape", () => {
   it("posts scopeTier/scopePath/actorSession/approvalScope to /api/scope/approve", async () => {
-    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
     vi.stubGlobal("fetch", (url: string, init: { body: string }) => {
       calls.push({ url, body: JSON.parse(init.body) as Record<string, unknown> });
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 201 }));

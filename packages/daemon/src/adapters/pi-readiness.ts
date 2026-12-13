@@ -32,7 +32,7 @@ export function providerEntryAuth(entry: unknown): "none" | "bearing" | "unknown
   if (["apiKey", "oauth", "headers", "authHeader", "baseUrl"].some((field) => entry[field] !== undefined)) return "bearing";
   const carries = (model: unknown): "none" | "bearing" | "unknown" =>
     !object(model) ? "unknown" : model.baseUrl !== undefined || model.headers !== undefined ? "bearing" : "none";
-  const parts: Array<"none" | "bearing" | "unknown"> = [];
+  const parts: ("none" | "bearing" | "unknown")[] = [];
   if (entry.models !== undefined) {
     if (!Array.isArray(entry.models)) return "unknown";
     parts.push(...entry.models.map(carries));
@@ -278,7 +278,7 @@ export function piCredentialLaunchGate(source: PiCredentialSource, extensions: P
  *  per-request credential, so a request's credential is established by two of these, taken before and after
  *  it (see judgeChargeProvenance). Metadata only: credential files are classified, never used; settings are
  *  read only for extension entries; extension directories are listed, never loaded. */
-export type PiCredentialEvidence = {
+export interface PiCredentialEvidence {
   at: number;
   source: PiCredentialSource;
   /** Whether a Pi extension could load (and so register a provider or a runtime key): Pi 1.3.0 discovers
@@ -294,7 +294,7 @@ export type PiCredentialEvidence = {
   modelsOpenRouterEntry: "none" | "present" | "unknown";
   /** Identity of every file and directory above, so a change between two observations is visible. */
   fingerprint: string;
-};
+}
 
 export function piCredentialEvidence(opts: {
   agentDir: string;

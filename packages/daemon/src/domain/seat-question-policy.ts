@@ -34,7 +34,7 @@ const RECOMMENDED = /\(recommended\)/i;
 const UNSAFE_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
 
 export type AnswerPlan =
-  | { kind: "answer"; answers: Record<string, string>; chosen: Array<{ question: string; chosen: string }> }
+  | { kind: "answer"; answers: Record<string, string>; chosen: { question: string; chosen: string }[] }
   | { kind: "held"; reason: string };
 
 /** What a dialog's `tool_input` supports answering. Every question must be single-select with exactly one "(Recommended)" option, and
@@ -43,8 +43,8 @@ export function planAnswer(toolInput: unknown): AnswerPlan {
   const questions = (toolInput as { questions?: unknown } | null)?.questions;
   if (!Array.isArray(questions) || questions.length === 0) return { kind: "held", reason: "the dialog has no questions this daemon can read" };
   const answers: Record<string, string> = Object.create(null) as Record<string, string>;
-  const seen = new Set<string>();
-  const chosen: Array<{ question: string; chosen: string }> = [];
+  const seen: Set<string> = new Set();
+  const chosen: { question: string; chosen: string }[] = [];
   for (const rawQ of questions as unknown[]) {
     const q = rawQ !== null && typeof rawQ === "object"
       ? rawQ as { question?: unknown; multiSelect?: unknown; options?: unknown }
@@ -175,7 +175,7 @@ export interface SeatQuestionRepository {
   /** Records that an auto-answer's note to the human is filed. */
   markNoted(id: string, atIso: Instant): boolean;
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). */
-  autoAnsweredSince(sinceIso: Instant): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }>;
+  autoAnsweredSince(sinceIso: Instant): { id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }[];
   /** The rig's stored wait in minutes: null is the default, 0 is off. */
   rigWaitMinutes(rigId: RigId): number | null;
 }
@@ -239,7 +239,7 @@ export class SeatQuestionService {
     return `qa-${createHash("sha256").update(`${nodeId}\0${requestId}`).digest("hex").slice(0, 32)}`;
   }
 
-  private readonly active = new Map<string, number>();
+  private readonly active: Map<string, number> = new Map();
   private activeTotal = 0;
   private stopped = false;
 
@@ -357,7 +357,7 @@ export class SeatQuestionService {
     try { await writing; } finally { this.recording.delete(row.id); }
   }
 
-  private readonly recording = new Map<string, Promise<void>>();
+  private readonly recording: Map<string, Promise<void>> = new Map();
 
   private async write(row: SeatQuestionRow): Promise<void> {
     const chosen = Object.entries(row.answers ?? {}).map(([question, picked]) => ({ question, chosen: picked }));

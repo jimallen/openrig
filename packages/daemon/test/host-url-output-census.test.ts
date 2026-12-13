@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const allowedRawUrlUses = new Map<string, number>([
+const allowedRawUrlUses: Map<string, number> = new Map([
   ["packages/daemon/src/domain/hosts/host-url-display.ts", 1],
   ["packages/daemon/src/host-url-transport-surface.ts", 1],
   ["packages/daemon/src/domain/hosts/hosts-registry-writer.ts", 3],

@@ -48,7 +48,7 @@ describe("registerBundleProject", () => {
   }
 
   function entries() {
-    return (parseYaml(fs.readFileSync(catalogPath, "utf-8")) as { projects: Array<Record<string, unknown>> }).projects;
+    return (parseYaml(fs.readFileSync(catalogPath, "utf-8")) as { projects: Record<string, unknown>[] }).projects;
   }
 
   it("beside a user's project: adds the bundle's entry and leaves the user's entry and comments as they were", () => {
@@ -307,7 +307,7 @@ describe("registerBundleProject", () => {
     const result = registerBundleProject({ fileIo: createNodeFileIo(), bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath: outside, workspaceRoot: workspace });
 
     expect(result.status).toBe("registered");
-    const catalog = parseYaml(fs.readFileSync(outside, "utf-8")) as { projects: Array<{ id: string; root: string }> };
+    const catalog = parseYaml(fs.readFileSync(outside, "utf-8")) as { projects: { id: string; root: string }[] };
     expect(path.resolve(path.dirname(outside), catalog.projects[0]!.root)).toBe(workspace);
     expect(path.resolve(path.dirname(outside), catalog.projects[1]!.root)).toBe(path.join(projectsRoot, "openrig"));
   });

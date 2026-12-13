@@ -724,7 +724,7 @@ describe("TerminalSessionBroker - concurrent attach failure (honest close)", () 
 describe("TerminalSessionBroker - teardown during seed (honest close)", () => {
   it("a late attach blocked in seed while the session dies closes honestly (1001) and is NOT added", async () => {
     let releaseCapture!: () => void;
-    const blocked = new Promise<string | null>((res) => { releaseCapture = () => res("late-screen"); });
+    const blocked: Promise<string | null> = new Promise((res) => { releaseCapture = () => res("late-screen"); });
     let captureCalls = 0;
     let alive = true;
     let evicted = 0;
@@ -867,7 +867,7 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
 /** A tmux double whose startPipePane waits until `release()`, recording the output file it was handed. */
 function heldOpen(overrides: Partial<BrokerTmux> = {}) {
   let release!: () => void;
-  const opened = new Promise<void>((r) => { release = r; });
+  const opened: Promise<void> = new Promise((r) => { release = r; });
   const seen: { file: string | null } = { file: null };
   const stopPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
   const tmux = makeTmux({
@@ -901,7 +901,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
 
   it("a subscriber detached while its seed is pending is never added, and the broker tears down", async () => {
     let releaseCapture!: () => void;
-    const captured = new Promise<string | null>((r) => { releaseCapture = () => r("screen"); });
+    const captured: Promise<string | null> = new Promise((r) => { releaseCapture = () => r("screen"); });
     const seen: { file: string | null } = { file: null };
     let captureStarted = false;
     let evicted = 0;
@@ -946,7 +946,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
 
   it("the last live viewer leaving while another is still seeding does not end the broker: the late viewer joins live", async () => {
     let releaseCapture!: () => void;
-    const blocked = new Promise<string | null>((r) => { releaseCapture = () => r("late-screen"); });
+    const blocked: Promise<string | null> = new Promise((r) => { releaseCapture = () => r("late-screen"); });
     let captureCalls = 0;
     const seen: { file: string | null } = { file: null };
     let evicted = 0;

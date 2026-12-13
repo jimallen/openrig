@@ -33,20 +33,20 @@ type ExecutionLane = Record<string, unknown> & Partial<Record<"activity", unknow
 type ExecutionSequence = Record<string, unknown> & Partial<Record<"next_up" | "work_rows" | "blocked_on_rows" | "source", unknown>>;
 
 export interface ExecutionViewSnap {
-  readiness?: { historicalStatus?: string | null; revision: string; state: string; slices: Array<{ scope: string; readiness: import("../scopes/scopes-model.js").ReadinessSnap }> };
+  readiness?: { historicalStatus?: string | null; revision: string; state: string; slices: { scope: string; readiness: import("../scopes/scopes-model.js").ReadinessSnap }[] };
   view: "execution";
   mission: string;
   derived_at?: string | undefined;
   sources: ExecutionSource;
   q1_lanes: ExecutionLane[];
   q2_sequencing: ExecutionSequence[];
-  q3_care?: Array<Record<string, unknown>> | undefined;
-  q4_ladder: Array<Record<string, unknown>>;
-  q5_park: Array<Record<string, unknown>>;
+  q3_care?: Record<string, unknown>[] | undefined;
+  q4_ladder: Record<string, unknown>[];
+  q5_park: Record<string, unknown>[];
   q6_parallelism?: Record<string, unknown> | undefined;
   /** S06: existing workflow engine facts joined to the selected mission. */
   lifecycle_instances?: WorkflowInstance[] | undefined;
-  planning_guidance?: Array<{ label: string; text: string; source: string; wave?: string }>;
+  planning_guidance?: { label: string; text: string; source: string; wave?: string }[];
 }
 
 const INDETERMINATE = "INDETERMINATE";
@@ -172,8 +172,8 @@ interface SliceFacts {
   care: Record<string, unknown> | null;
   scope: SliceScopeSnap | null;
   lane: Record<string, unknown> | null;
-  work: Array<Record<string, unknown>>;
-  plannedOwners: Array<{ component: string; owner: string; source: string }>;
+  work: Record<string, unknown>[];
+  plannedOwners: { component: string; owner: string; source: string }[];
   park: Record<string, unknown> | null;
 }
 
@@ -209,8 +209,8 @@ function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopes
       care: care.find((item) => item["slice_id"] === id) ?? null,
       scope,
       lane,
-      work: Array.isArray(seq[seqIndex]?.["work_rows"]) ? seq[seqIndex]["work_rows"] as Array<Record<string, unknown>> : lane ? [lane] : [],
-      plannedOwners: (seq[seqIndex]?.["planned_owners"] ?? []) as Array<{ component: string; owner: string; source: string }>,
+      work: Array.isArray(seq[seqIndex]?.["work_rows"]) ? seq[seqIndex]["work_rows"] as Record<string, unknown>[] : lane ? [lane] : [],
+      plannedOwners: (seq[seqIndex]?.["planned_owners"] ?? []) as { component: string; owner: string; source: string }[],
       park: lane ? parks.find((item) => item["qitem_id"] === lane["qitem_id"]) ?? null : null,
     };
   }).sort((a, b) => a.order - b.order);
@@ -317,7 +317,7 @@ function sliceAction(execution: ExecutionViewSnap, slice: SliceFacts): Action {
 }
 
 function countWords(slices: SliceFacts[]): string {
-  const counts = new Map<string, number>();
+  const counts: Map<string, number> = new Map();
   for (const slice of slices) counts.set(stateWord(slice), (counts.get(stateWord(slice)) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([word, n]) => `${n} ${word}`).join(", ");
 }
@@ -390,7 +390,7 @@ function planningLines(execution: ExecutionViewSnap, width: number, wave?: strin
 
 /** workspaces-b5qy.1: the two reads behind the mission's motion that the daemon names when they fail (sources.queue_db.transitions_unreadable, wakes_unreadable).
  *  The daemon's fixed short reason is shown as served (it never carries the store's own text); an absent field says nothing, since the daemon omits it when the read answered. */
-const UNREAD_SOURCE_FIELDS: ReadonlyArray<readonly [string, string]> = [["transitions_unreadable", "transition history"], ["wakes_unreadable", "armed wakes"]];
+const UNREAD_SOURCE_FIELDS: readonly (readonly [string, string])[] = [["transitions_unreadable", "transition history"], ["wakes_unreadable", "armed wakes"]];
 
 /** verify-screen F1: the warning wraps as its neighbours do (wrapDetailLines), never clipped, so no width loses the reason or the clause after it.
  *  The mark keeps its warn token on the first row; a continuation row is plain bright text. */
@@ -433,7 +433,7 @@ function waveRows(execution: ExecutionViewSnap, wave: string, members: SliceFact
 interface BasisGroup { basis: string; where: string; members: string[] }
 
 function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]): BasisGroup[] {
-  const groups = new Map<string, BasisGroup>();
+  const groups: Map<string, BasisGroup> = new Map();
   const add = (where: string, member: string, basis: unknown) => {
     if (typeof basis !== "string") return;
     const key = `${where}|${basis}`;
@@ -538,7 +538,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
       { text: `${needsHuman.map((slice) => slice.id).join(", ")} · ${problemText(first)}`, token: "bright" },
     ], sliceAction(execution, first), width));
   }
-  const waves = new Map<string, SliceFacts[]>();
+  const waves: Map<string, SliceFacts[]> = new Map();
   for (const slice of slices) waves.set(waveOf(slice), [...(waves.get(waveOf(slice)) ?? []), slice]);
   for (const [wave, members] of waves) lines.push(...waveRows(execution, wave, members, width));
   const provenanceAction = attributed || unknown > 0 ? open("evidence") : open("sources");
@@ -646,7 +646,7 @@ function unavailableRows(detail: SliceDetailSnap, parts: Record<string, string>,
 function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = hostTimeZone()): ContentLine[] {
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
   const gaps = unavailableRows(detail, { story_phase_tags: "phase tags", workflow_spec: "workflow spec", story_transitions: "transitions", story_action_log: "operator actions" }, width);
-  const latest = new Map<string, SliceDetailSnap["story"]["events"][number]>();
+  const latest: Map<string, SliceDetailSnap["story"]["events"][number]> = new Map();
   for (const event of detail.story.events) if (event.actorSession) {
     const previous = latest.get(event.actorSession);
     if (!previous) {

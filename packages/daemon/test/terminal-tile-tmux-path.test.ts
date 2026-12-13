@@ -96,7 +96,7 @@ function service(resolveLocalHc?: TerminalServiceDeps["resolveLocalHc"]): { svc:
 // The service hands the composer the hc path the daemon resolved, so a provider started with a narrower PATH still runs
 // the attach (#707). Only an absolute path is used; the old tmux resolver is never read.
 describe("#707 the service passes the resolved hc to the composer", () => {
-  const cases: Array<[string, TerminalServiceDeps["resolveLocalHc"] | undefined, string]> = [
+  const cases: [string, TerminalServiceDeps["resolveLocalHc"] | undefined, string][] = [
     ["an absolute path", () => "/usr/local/bin/hc", `'/usr/local/bin/hc' attach -- '${hcName("a@r")}'`],
     ["an absolute path from an async probe", () => Promise.resolve("/opt/homebrew/bin/hc"), `'/opt/homebrew/bin/hc' attach -- '${hcName("a@r")}'`],
     ["a bare name", () => "hc", `hc attach -- '${hcName("a@r")}'`],

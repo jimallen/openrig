@@ -43,9 +43,9 @@ export function countPaletteClasses(uiDir: string, srcDir = join(uiDir, "src")):
 
 export interface BaselineDrift {
   /** Above the baseline: a palette class that is new, or used more often in a file. */
-  raised: Array<{ key: string; count: number; allowed: number }>;
+  raised: { key: string; count: number; allowed: number }[];
   /** Below the baseline: palette classes were removed, so the entry must shrink. */
-  stale: Array<{ key: string; count: number; allowed: number }>;
+  stale: { key: string; count: number; allowed: number }[];
 }
 
 export function compareToBaseline(counts: PaletteCounts, baseline: PaletteCounts): BaselineDrift {

@@ -60,10 +60,10 @@ export class SeatStructuralActivityService {
   private readonly captureLines: number;
   private readonly staleAfterMs: number;
   private composerParsers: RuntimePaneComposerParsers | undefined;
-  private readonly latestBySession = new Map<string, StructuralObservation>();
+  private readonly latestBySession: Map<string, StructuralObservation> = new Map();
   /** For the idle skip (OF-176), per cached observation: when its capture was ISSUED (epoch ms; the pane was read no
    *  earlier, so output after this instant cannot be older than it), and which window/pane `=<session>:` resolved to. */
-  private readonly capturedAtBySession = new Map<string, { issuedAt: number; target: string | undefined }>();
+  private readonly capturedAtBySession: Map<string, { issuedAt: number; target: string | undefined }> = new Map();
   private timer: ReturnType<typeof setInterval> | null = null;
   private sweeping = false; // single-flight guard: one whole-fleet sweep at a time (MUST-FIX 2)
   private bannerEmitter:
@@ -179,7 +179,7 @@ export class SeatStructuralActivityService {
     this.sweeping = true;
     try {
       const rows = listSeats();
-      const live = new Set<string>(rows.map((r) => r.sessionName));
+      const live: Set<string> = new Set(rows.map((r) => r.sessionName));
       const runtimeBySession = new Map(rows.map((r) => [r.sessionName, r.runtime] as const));
       for (const s of Array.from(this.latestBySession.keys())) {
         if (!live.has(s)) this.latestBySession.delete(s); // release memory + never serve a stale read

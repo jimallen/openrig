@@ -55,7 +55,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     port.insert(instance("a1", AT, bound("k-a1")));
     port.insert(instance("unbound", AT, null));
     db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = '{bad' WHERE instance_id = 'a2'").run();
-    const raw = db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at, instance_id").all() as Array<{ instance_id: string }>;
+    const raw = db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at, instance_id").all() as { instance_id: string }[];
     const listed = port.listLifecycleBound();
     expect(listed.map((i) => i.instanceId)).toEqual(raw.map((r) => r.instance_id));
     expect(listed.map((i) => i.instanceId)).toEqual(["a1", "a2", "b"]);
@@ -128,7 +128,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     port.insert(instance("i2", AT, null));
     const q = qitemId("q-1");
     port.insertFrontierBinding({ instanceId: "i1", packetId: q, stepId: "s9", branchDrive: 0, hopCount: 0, hopsBaseline: 0, createdAt: instantOf(AT) });
-    const base = db.prepare("SELECT f.step_id, i.instance_id, i.bound_rig, i.lifecycle_binding_json FROM workflow_frontier_bindings f JOIN workflow_instances i ON i.instance_id = f.instance_id WHERE f.packet_id = ?").all(q) as Array<Record<string, unknown>>;
+    const base = db.prepare("SELECT f.step_id, i.instance_id, i.bound_rig, i.lifecycle_binding_json FROM workflow_frontier_bindings f JOIN workflow_instances i ON i.instance_id = f.instance_id WHERE f.packet_id = ?").all(q) as Record<string, unknown>[];
     expect(port.findFrontierMembership(q)).toEqual(base.map((r) => ({ stepId: r["step_id"], instanceId: r["instance_id"], boundRig: r["bound_rig"], lifecycleBindingJson: r["lifecycle_binding_json"] })));
     expect(port.findFrontierMembership(q)).toHaveLength(1);
     expect(port.findFrontierMembership(qitemId("q-none"))).toEqual([]);
@@ -145,7 +145,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     trails.append(entry("t2", "s-hand", "handoff"));
     trails.append(entry("t3", "s-fail", "failed"));
     trails.append(entry("t4", "s-wait", "waiting"));
-    const base = (db.prepare("SELECT step_id FROM workflow_step_trails WHERE instance_id = ? AND closure_reason IN ('done', 'handoff')").all("i") as Array<{ step_id: string }>).map((r) => r.step_id).sort();
+    const base = (db.prepare("SELECT step_id FROM workflow_step_trails WHERE instance_id = ? AND closure_reason IN ('done', 'handoff')").all("i") as { step_id: string }[]).map((r) => r.step_id).sort();
     expect(store.listCompletedStepIds("i").sort()).toEqual(base);
     expect(base).toEqual(["s-done", "s-hand"]);
     expect(store.listCompletedStepIds("nobody")).toEqual([]);

@@ -18,7 +18,7 @@ export function useNeedsInputSeats(): UseQueryResult<NeedsInputSeatEntry[], Erro
     queryFn: async () => {
       const psRes = await fetch("/api/ps");
       if (!psRes.ok) return [];
-      const rigs = (await psRes.json()) as Array<{ rigId: string }>;
+      const rigs = (await psRes.json()) as { rigId: string }[];
       const allSeats: NeedsInputSeatEntry[] = [];
       for (const rig of rigs) {
         let nodes: NodeInventoryEntry[];

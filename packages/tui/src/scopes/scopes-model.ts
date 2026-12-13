@@ -12,12 +12,12 @@ export interface ScopeLocksSnap { spec: { by: string; at: string } | null; deliv
 export interface ReadinessSnap {
   configured: boolean; state: string; revision: string;
   issues?: string[];
-  history?: Array<{ ref: string; id: string; verdict: string; previous: string | null }>;
-  items: Array<{ id: string; index: number; text: string; state: string; reason: string; judgment: {
+  history?: { ref: string; id: string; verdict: string; previous: string | null }[];
+  items: { id: string; index: number; text: string; state: string; reason: string; judgment: {
     id: string; actor?: string; at?: string; verdict?: string; previous?: string | null;
     subject?: { kind: string; ref: string; comparison?: string | undefined };
-    evidence?: Array<{ ref: string; sha256: string }>;
-  } | null }>;
+    evidence?: { ref: string; sha256: string }[];
+  } | null }[];
 }
 export interface SliceScopeSnap {
   error?: string;
@@ -181,8 +181,8 @@ function itemState(detail: SliceScopeSnap, item: ScopeContractItem): string {
   return detail.readiness?.configured ? detail.readiness.items.find(i => item.id !== undefined && i.id === item.id)?.state.toUpperCase() ?? "UNKNOWN" : item.paired ? "PAIRED" : "OPEN";
 }
 /** Current evidence comes only from the served judgment; drops retain every round. */
-function proofEvidence(detail: SliceScopeSnap, item: ScopeContractItem): Array<{ text: string; token: Token }> {
-  const lines: Array<{ text: string; token: Token }> = [];
+function proofEvidence(detail: SliceScopeSnap, item: ScopeContractItem): { text: string; token: Token }[] {
+  const lines: { text: string; token: Token }[] = [];
   const current = detail.readiness?.configured
     ? detail.readiness.items.find(i => item.id !== undefined && i.id === item.id) : undefined;
   const judgment = current?.judgment;

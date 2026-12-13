@@ -22,7 +22,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 // Slice relPath -> { proofMd?: string; proofEntries?: [...] }. Absent proofMd = 404.
-const SLICES: Record<string, { proofMd?: string; proofEntries?: Array<{ name: string; type: "file" | "dir"; size: number | null; mtime: string | null }> }> = {
+const SLICES: Record<string, { proofMd?: string; proofEntries?: { name: string; type: "file" | "dir"; size: number | null; mtime: string | null }[] }> = {
   // populated PASS — real-capture shape (`**Verdict: PASS**`) + 2 captures
   "missions/m/slices/16-brief": {
     // includes an INLINE image in the Intent->Proof table (the real PROOF.md shape),

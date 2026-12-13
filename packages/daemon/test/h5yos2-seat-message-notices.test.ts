@@ -34,7 +34,7 @@ function world() {
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const rows = (destination: string) => db.prepare("SELECT qitem_id AS id, summary, evidence_ref AS evidenceRef, body FROM queue_items WHERE destination_session = ?")
-    .all(destination) as Array<{ id: string; summary: string | null; evidenceRef: string | null; body: string }>;
+    .all(destination) as { id: string; summary: string | null; evidenceRef: string | null; body: string }[];
   const wakes = () => (db.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n;
   return { db, repo, rows, wakes };
 }

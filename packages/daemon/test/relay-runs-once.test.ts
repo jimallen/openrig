@@ -72,7 +72,7 @@ const both = (script: (typeof SCRIPTS)[number], payload: Record<string, unknown>
 const posts = (route: string, event?: string) => arrivals.filter((a) => a.route === route && (!event || a.body["hookEvent"] === event));
 
 const QUESTIONS = [{ question: "Ship it?", header: "Ship", multiSelect: false, options: [{ label: "Yes (Recommended)", description: "y" }, { label: "No", description: "n" }] }];
-const EVENTS: Array<[string, Record<string, unknown>]> = [
+const EVENTS: [string, Record<string, unknown>][] = [
   ["SessionStart", { hook_event_name: "SessionStart", source: "startup" }],
   ["UserPromptSubmit", { hook_event_name: "UserPromptSubmit", prompt: "hello" }],
   ["PreToolUse", { hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash_0001" }],

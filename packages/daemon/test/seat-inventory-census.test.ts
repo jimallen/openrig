@@ -159,7 +159,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
       "dev.damaged": null,
       "dev.never": null,
     };
-    const byId = (entries: Array<{ logicalId: string; lastRestart?: unknown }>) => Object.fromEntries(entries.map((e) => [e.logicalId, e.lastRestart ?? null]));
+    const byId = (entries: { logicalId: string; lastRestart?: unknown }[]) => Object.fromEntries(entries.map((e) => [e.logicalId, e.lastRestart ?? null]));
     expect(byId(inventory.ofRig(rig.id))).toEqual(expected);
     expect(byId(inventory.ofAllRigs().get(rig.id) ?? [])).toEqual(expected);
   });

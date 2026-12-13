@@ -97,8 +97,8 @@ export interface InstanceTouchingPackets {
 
 /** The facts a lifecycle step's obligation is judged from: its closures (oldest first) and the packets bound to it, with the packet's queue state. */
 export interface LifecycleObligationFacts {
-  closures: Array<{ stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime; identityProvenance?: IdentityProvenance | null }>;
-  packets: Array<{ stepId: string; packetId: QitemId; queueState: string | null }>;
+  closures: { stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime; identityProvenance?: IdentityProvenance | null }[];
+  packets: { stepId: string; packetId: QitemId; queueState: string | null }[];
 }
 
 export interface CommitLifecycleRevisionInput {
@@ -161,5 +161,5 @@ export interface WorkflowInstances {
   /** OF-168: the first instance (by id) whose lifecycle binding is not valid JSON yet still names this operation key as the daemon wrote it, or null. */
   findDamagedBindingNamingOperation(operationKey: string): string | null;
   /** The instances that hold this packet in a frontier binding, with the instance's bound rig and its lifecycle binding as the stored text (the caller reads it and names damage). More than one is the caller's "ambiguous membership". */
-  findFrontierMembership(packetId: QitemId): Array<{ stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }>;
+  findFrontierMembership(packetId: QitemId): { stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }[];
 }

@@ -145,7 +145,7 @@ export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
   }, [forest.nodes, expanded]);
 
   const centerById = useMemo(() => {
-    const m = new Map<string, number>();
+    const m: Map<string, number> = new Map();
     for (const r of layout.rows) m.set(r.node.qitemId, r.centerY);
     return m;
   }, [layout.rows]);

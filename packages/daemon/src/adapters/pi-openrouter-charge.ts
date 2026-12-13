@@ -108,16 +108,16 @@ export const OPENROUTER_CHARGE_MAX_ATTEMPTS = 5;
 export const OPENROUTER_CHARGE_MAX_POSTS = 5;
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000];
 
-type Pending = { piSessionId: string; entryId: string; generationId: string; attempts: number; provenance: ChargeProvenance; last?: string };
-type Unposted = { piSessionId: string; charge: PiProviderCharge; posts: number };
+interface Pending { piSessionId: string; entryId: string; generationId: string; attempts: number; provenance: ChargeProvenance; last?: string }
+interface Unposted { piSessionId: string; charge: PiProviderCharge; posts: number }
 
 export class OpenRouterChargeLookup {
   private readonly io: ChargeLookupIo;
   private readonly retryDelaysMs: number[];
   private readonly queue: Pending[] = [];
   /** Keys queued, being looked up, or finished (stored by the daemon). */
-  private readonly known = new Set<string>();
-  private readonly unposted = new Map<string, Unposted>();
+  private readonly known: Set<string> = new Set();
+  private readonly unposted: Map<string, Unposted> = new Map();
   private running = false;
   private flushScheduled = false;
 
@@ -132,7 +132,7 @@ export class OpenRouterChargeLookup {
 
   /** Queue the own OpenRouter requests among facts the daemon has stored, each with its credential provenance;
    *  `charged` already have a charge there. */
-  enqueue(piSessionId: string, items: Array<{ fact: PiUsageFact; provenance: ChargeProvenance }>, charged: ReadonlySet<string>): void {
+  enqueue(piSessionId: string, items: { fact: PiUsageFact; provenance: ChargeProvenance }[], charged: ReadonlySet<string>): void {
     for (const { fact, provenance } of items) {
       if (fact.origin !== "own") continue; // a fork's history belongs to its parent occupant
       const target = openRouterChargeTarget(fact);
@@ -165,7 +165,7 @@ export class OpenRouterChargeLookup {
   /** Post the outcomes not yet acknowledged, per Pi session. What the daemon didn't acknowledge is posted again
    *  later on its own schedule (never looked up again), up to a cap, then given up with a notice. */
   private async flush(): Promise<void> {
-    const bySession = new Map<string, Unposted[]>();
+    const bySession: Map<string, Unposted[]> = new Map();
     for (const item of this.unposted.values()) bySession.set(item.piSessionId, [...(bySession.get(item.piSessionId) ?? []), item]);
     for (const [piSessionId, sessionItems] of bySession) for (const items of chunkUsagePost(sessionItems)) {
       // OF-90: a post carries at most USAGE_MAX_FACTS charges within the daemon's byte cap (chunkUsagePost); a chunk

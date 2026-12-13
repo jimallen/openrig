@@ -62,7 +62,7 @@ export interface SettingsResponse {
   settings: Partial<Record<SettingsKey, ResolvedSetting>>;
   /** OPR.0.4.4.15 — additive dynamic-class enumeration: persisted per-host
    *  feed subscriptions. Absent on pre-slice daemons (defensive-optional). */
-  feedHostSubscriptions?: Array<{ hostId: string; enabled: boolean }>;
+  feedHostSubscriptions?: { hostId: string; enabled: boolean }[];
 }
 
 async function fetchSettings(): Promise<SettingsResponse> {
@@ -142,8 +142,8 @@ export function useResetSetting(): UseMutationResult<SettingChangeResult, Error,
 export interface InitWorkspaceResponse {
   root: string;
   rootCreated: boolean;
-  subdirs: Array<{ name: string; path: string; created: boolean }>;
-  files: Array<{ relPath: string; absPath: string; created: boolean; skipped: "exists" | null }>;
+  subdirs: { name: string; path: string; created: boolean }[];
+  files: { relPath: string; absPath: string; created: boolean; skipped: "exists" | null }[];
   dryRun: boolean;
 }
 

@@ -105,9 +105,9 @@ interface ScanFindings {
 export function scanSourceForRawRigSpecNormalize(sourceText: string, fileName: string): ScanFindings {
   const sf = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
-  const schemaIdentifiers = new Set<string>();
-  const namespaceIdentifiers = new Set<string>();
-  const resolverIdentifiers = new Set<string>();
+  const schemaIdentifiers: Set<string> = new Set();
+  const namespaceIdentifiers: Set<string> = new Set();
+  const resolverIdentifiers: Set<string> = new Set();
 
   const isModuleExpr = (expr: ts.Expression): boolean => {
     const unwrapped = unwrapExpr(expr);
@@ -268,8 +268,8 @@ describe("workspaces-j6qm.2: daemon spec-reader host-overlay AST census", () => 
     expect(files.length).toBeGreaterThan(100);
 
     const violations: string[] = [];
-    const allowlistObserved = new Map<string, number>();
-    const readerResolved = new Map<string, boolean>();
+    const allowlistObserved: Map<string, number> = new Map();
+    const readerResolved: Map<string, boolean> = new Map();
 
     for (const fullPath of files) {
       const rel = path.relative(DAEMON_SRC_ROOT, fullPath).split(path.sep).join("/");

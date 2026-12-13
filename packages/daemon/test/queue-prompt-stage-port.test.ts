@@ -30,7 +30,7 @@ describe("Queue prompt stage reads", () => {
         SELECT 1 FROM queue_items a WHERE a.state IN ('pending','in-progress','blocked')
         AND json_valid(a.tags) AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = ?)
         AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = 'recovery-for:' || q.qitem_id)))`)
-      .all(`${prefix}%`, tag) as Array<{ qitem_id: string; destination_session: string }>;
+      .all(`${prefix}%`, tag) as { qitem_id: string; destination_session: string }[];
     const found = items.promptRefusalCandidates(prefix, tag);
     expect(found).toEqual(original.map(row => ({ qitemId: qitemId(row.qitem_id), destinationSession: row.destination_session })));
     expect(found).toHaveLength(2);
@@ -55,7 +55,7 @@ describe("Queue prompt stage reads", () => {
     const { db, items, add } = fixture();
     add("z-first", "pending", JSON.stringify([tag])); add("a-object", "blocked", JSON.stringify({ value: tag }));
     add("closed", "done", JSON.stringify([tag])); add("damaged", "pending", `["${tag}",`); add("null", "pending", null); add("suffix", "pending", JSON.stringify([`${tag}x`]));
-    const original = db.prepare(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`).all(tag) as Array<{ qitem_id: string }>;
+    const original = db.prepare(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`).all(tag) as { qitem_id: string }[];
     const found = items.openPromptAggregateIds(tag);
     expect(found).toEqual(original.map(row => qitemId(row.qitem_id)));
     expect(found).toHaveLength(2);

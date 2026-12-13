@@ -27,11 +27,11 @@ it("retains new and still-failing events across overlapping retries while succes
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
   const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
-  const dead = new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs);
+  const dead: DeadLetterStore<SlackEvent> = new DeadLetterStore(join(home, "dead.jsonl"), nodeStateFs);
   let started!: () => void;
   let release!: () => void;
-  const downloading = new Promise<void>((resolve) => { started = resolve; });
-  const released = new Promise<void>((resolve) => { release = resolve; });
+  const downloading: Promise<void> = new Promise((resolve) => { started = resolve; });
+  const released: Promise<void> = new Promise((resolve) => { release = resolve; });
   const server = createServer((_req, res) => {
     started();
     void released.then(() => {

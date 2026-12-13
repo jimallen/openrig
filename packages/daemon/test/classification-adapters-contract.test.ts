@@ -54,7 +54,7 @@ describe("classification adapters (real SQLite)", () => {
   afterEach(() => db.close());
 
   const seedItem = (id: string, at?: string): void => { stream.emit({ streamItemId: id, sourceSession: "src@rig", body: `body ${id}`, ...(at ? { tsEmitted: at } : {}) }); };
-  const eventTypes = (): string[] => (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((r) => r.type);
+  const eventTypes = (): string[] => (db.prepare("SELECT type FROM events ORDER BY seq").all() as { type: string }[]).map((r) => r.type);
   const insertDecision = (over: Partial<NewClassificationAttempt> = {}): { kind: "insert"; attempt: NewClassificationAttempt } => ({
     kind: "insert",
     attempt: { attemptId: "A1", ...ID, executionId: "E1", leaseId: "L1", classifierSession: "c@rig", at: AT, ...over },
@@ -299,7 +299,7 @@ describe("classification adapters (real SQLite)", () => {
     const collectTokens = (relPath: string): Set<string> => {
       const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
       const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-      const tokens = new Set<string>();
+      const tokens: Set<string> = new Set();
       const visit = (node: ts.Node): void => {
         if (ts.isIdentifier(node) || ts.isStringLiteral(node)) tokens.add(node.text);
         ts.forEachChild(node, visit);

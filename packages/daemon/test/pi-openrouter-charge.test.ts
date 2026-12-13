@@ -69,7 +69,7 @@ function pipeline(opts: {
   header?: string;
 } = {}) {
   const d = opts.db ?? (() => { const fresh = createDb(); migrate(fresh, ALL_MIGRATIONS); dbs.push(fresh); return fresh; })();
-  const hono = new Hono<{ Variables: Record<string, unknown> }>();
+  const hono: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   hono.use("*", async (c, next) => {
     c.set("agentActivityStore", { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) });
     c.set("activityHookToken", TOKEN);
@@ -80,8 +80,8 @@ function pipeline(opts: {
   const post = (path: string, body: unknown, token = TOKEN) => hono.request(`/api/activity/${path}`, {
     method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   const lookups: string[] = [];
-  const attempts = new Map<string, number>();
-  const timers: Array<() => void> = [];
+  const attempts: Map<string, number> = new Map();
+  const timers: (() => void)[] = [];
   // Observations: the first (at start) is before every fixture entry; later ones fall between the entries.
   let observations = 0;
   const evidence = (): PiCredentialEvidence => ({
@@ -202,7 +202,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
   });
 
   it("lookup failure says unavailable, with the reason, and keeps the estimate; ordinary work continues", async () => {
-    const cases: Array<[string, (id: string, n: number) => GenerationReply, string]> = [
+    const cases: [string, (id: string, n: number) => GenerationReply, string][] = [
       ["never found", () => ({ status: 404, body: null }), `not available after ${OPENROUTER_CHARGE_MAX_ATTEMPTS} lookups (last: HTTP 404)`],
       ["refused", () => ({ status: 401, body: null }), "the generating key can't read this generation (HTTP 401)"],
       ["malformed", () => ({ status: 200, body: { data: { id: "gen-x-1", total_cost: "free" } } }), "malformed reply: no total_cost"],
@@ -252,7 +252,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
   });
 
   it("F1: an extension that could supply the credential, a file that changed, or a request before the runner observed: unavailable", async () => {
-    const cases: Array<[Parameters<typeof pipeline>[0], string]> = [
+    const cases: [Parameters<typeof pipeline>[0], string][] = [
       [{ extensions: () => "present" }, `a Pi extension was configured when observed at ${at(0)}, and Pi keeps what it loaded until it restarts or reloads`],
       [{ extensions: () => "unknown" }, `Pi's extension configuration couldn't be checked when observed at ${at(0)}, and Pi keeps what it loaded until it restarts or reloads`],
       [{ fingerprint: (() => { let n = 0; return () => `v${n++}`; })() }, "Pi's credential or extension files changed around the request"],
@@ -277,12 +277,12 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     expect(p.rows()).toEqual([]);
     up = true;
     await p.refresh([turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" }), turn("a2", 3, { cost: 0.02, responseId: "gen-x-2" })]);
-    expect((p.rows() as Array<{ entry_id: string }>).map((r) => r.entry_id)).toEqual(["a1", "a2"]);
+    expect((p.rows() as { entry_id: string }[]).map((r) => r.entry_id)).toEqual(["a1", "a2"]);
     expect(p.lookups).toEqual(["gen-x-1", "gen-x-2"]); // the stored-later outcome wasn't looked up twice
   });
 
   it("R2-F1: an extension seen once taints the runner process: later entries stay unavailable even after its files are gone", async () => {
-    const seen: Array<PiCredentialEvidence["extensions"]> = ["none", "present", "none", "none"]; // launch, refresh 1, 2, 3
+    const seen: PiCredentialEvidence["extensions"][] = ["none", "present", "none", "none"]; // launch, refresh 1, 2, 3
     let i = 0;
     const p = pipeline({ extensions: () => seen[Math.min(i++, seen.length - 1)]! });
     await p.refresh([turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" })]);
@@ -359,7 +359,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
 
   it("R2-F1: the production runner's first observation is the one taken before Pi was spawned", async () => {
     const launch: PiCredentialEvidence = { at: Date.parse(at(0)), source: MANAGED, extensions: "present", modelsOpenRouterEntry: "none", fingerprint: "x" };
-    const posted: Array<{ fact: { entryId: string }; provenance: { ok: boolean } }> = [];
+    const posted: { fact: { entryId: string }; provenance: { ok: boolean } }[] = [];
     const io: RunnerIo = { sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
       sessionFileExists: () => true, now: () => at(0), readFirstLine: () => JSON.stringify({ type: "session", version: 3, id: "s", timestamp: at(0), cwd: "/w" }),
       postUsageFacts: () => Promise.resolve({ charged: [] }), enqueueChargeLookups: (_s, items) => { posted.push(...items); },
@@ -619,7 +619,7 @@ describe("contract pieces", () => {
   });
 
   it("the production fetcher asks the documented endpoint with the key in the Authorization header only, bounded by a timeout", async () => {
-    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const seen: { url: string; init: RequestInit }[] = [];
     const fake = asFetch((url, init) => {
       seen.push({ url, init: init ?? {} });
       return Promise.resolve(new Response(JSON.stringify(generation("gen-1-a", 0.1).body), { status: 200 }));

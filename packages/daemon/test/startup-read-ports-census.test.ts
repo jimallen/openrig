@@ -32,8 +32,8 @@ it("accounts for each production startup reader constructor and composition-root
 it("builds rig repository, snapshot capture and both startup-reader paths on the same production connection", () => {
   const source = ts.createSourceFile("startup.ts", readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf8"), ts.ScriptTarget.Latest, true);
   const found: Record<string, string[]> = { RigRepository: [], SqliteSeatRehydrateCapture: [], sqliteStartupReadPorts: [], composeRestoreOrchestrator: [] };
-  const aliases = new Map<string, string>();
-  const ambiguous = new Set<string>();
+  const aliases: Map<string, string> = new Map();
+  const ambiguous: Set<string> = new Set();
   const collectAliases = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isIdentifier(node.initializer)) {
       if (aliases.has(node.name.text)) ambiguous.add(node.name.text);
@@ -43,7 +43,7 @@ it("builds rig repository, snapshot capture and both startup-reader paths on the
   };
   collectAliases(source);
   const connection = (expression: string): string => {
-    const visited = new Set<string>();
+    const visited: Set<string> = new Set();
     while (expression !== "db" && aliases.has(expression) && !ambiguous.has(expression) && !visited.has(expression)) {
       visited.add(expression);
       expression = aliases.get(expression)!;

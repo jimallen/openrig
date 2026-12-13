@@ -50,7 +50,7 @@ export interface SteeringPayload {
   priorityStack: PriorityStackPayload | null;
   roadmapRail: RoadmapRailPayload | null;
   laneRails: LaneRailPayload[];
-  unavailableSources: Array<{ section: string; reason: string; envVar?: string }>;
+  unavailableSources: { section: string; reason: string; envVar?: string }[];
 }
 
 export interface SteeringUnavailable {

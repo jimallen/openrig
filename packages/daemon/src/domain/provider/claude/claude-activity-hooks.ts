@@ -86,7 +86,7 @@ export function deriveRelayEvents(fs: ActivityHookFsRead, manifestPath: string |
   try { manifest = JSON.parse(fs.readFile(manifestPath)); } catch { return []; }
   const hooks = isPlainObject(manifest) && isPlainObject(manifest["hooks"]) ? (manifest["hooks"]) : {};
   const out: ActivityRelayEvent[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   for (const [event, groups] of Object.entries(hooks)) {
     if (seen.has(event) || !Array.isArray(groups)) continue;
     for (const group of groups as unknown[]) {

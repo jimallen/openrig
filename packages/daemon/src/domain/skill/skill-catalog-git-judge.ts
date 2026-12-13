@@ -95,11 +95,11 @@ export function catalogGitProblemWith(
   if (dirs.kind === "unresolved") return `the managed skill catalog root ${catalogRoot} is in a git repository git could not resolve (${dirs.why}), so it cannot be judged`;
   // Each entry: a folder, what it is, its object folder (a git directory's objects/, or the borrowed store itself), and whether an
   // alternates file named it (a path written there is always judged as written; verify-sec, 2nd review).
-  const queue: Array<[string, string, string, boolean]> = [
+  const queue: [string, string, string, boolean][] = [
     [dirs.gitDir, "the managed skill catalog's git directory", nodePath.join(dirs.gitDir, "objects"), false],
     [dirs.commonDir, "the managed skill catalog's git common directory", nodePath.join(dirs.commonDir, "objects"), false],
   ];
-  const judged = new Set<string>();
+  const judged: Set<string> = new Set();
   while (queue.length > 0) {
     const [dir, what, objects, written] = queue.shift()!;
     let real: string;

@@ -363,7 +363,7 @@ describe("rig health — daemon-backed read-only projection", () => {
     })}\n`;
 
     try {
-      const results: Array<{ present: boolean; bytes: string | null; output: unknown }> = [];
+      const results: { present: boolean; bytes: string | null; output: unknown }[] = [];
       for (const args of [["--instance", "--json"], ["explain", "health-stale", "--json"]]) {
         writeFileSync(STATE_FILE, staleState, "utf8");
         const result = await run(args);

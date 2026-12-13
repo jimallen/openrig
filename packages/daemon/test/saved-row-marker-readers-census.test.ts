@@ -22,7 +22,7 @@ function nodeRowReaders(): Map<string, Set<string>> {
   const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } })!;
   const program = ts.createProgram({ rootNames: config.fileNames, options: config.options });
   const checker = program.getTypeChecker();
-  const out = new Map<string, Set<string>>();
+  const out: Map<string, Set<string>> = new Map();
   for (const file of program.getSourceFiles()) {
     if (!file.fileName.startsWith(SRC)) continue;
     const visit = (n: ts.Node): void => {

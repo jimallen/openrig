@@ -59,7 +59,7 @@ export function evidenceFromHookActivity(input: {
 }
 
 // Per-source monotonic seq for ingested hook evidence (the relay does not mint one).
-const hookEvidenceSeq = new Map<string, number>();
+const hookEvidenceSeq: Map<string, number> = new Map();
 function nextHookSeq(key: string): number {
   const next = (hookEvidenceSeq.get(key) ?? 0) + 1;
   hookEvidenceSeq.set(key, next);
@@ -519,11 +519,11 @@ activityRoutes.get("/parked", (c) => {
   const oracle = c.get("seatActivityService");
   const queueRepo = c.get("queueRepo") as
     | {
-        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{
+        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => {
           qitemId: QitemId;
           state: string;
           summary?: string | null;
-        }>;
+        }[];
         destinationTargetsByIds?: (ids: readonly QitemId[]) => ReadonlyMap<QitemId, import("../domain/seat-messaging/target-node.js").TargetNode>;
         getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue/queue-wake-repository.js").ParkWakeStatus | null;
       }

@@ -119,7 +119,7 @@ function makeFakeChild(pid: number): ChildProcess {
 function makeStartOwnedDeps(overrides?: Partial<LifecycleDeps>) {
   const child = makeFakeChild(12345);
   let spawned = false;
-  const written = new Map<string, string>();
+  const written: Map<string, string> = new Map();
   const deps: LifecycleDeps = {
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => {
@@ -185,7 +185,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     const port = 17433;
     const supervisorPid = 91001;
     const daemonPid = 91002;
-    const alivePids = new Set<number>([supervisorPid]);
+    const alivePids: Set<number> = new Set([supervisorPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
     execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${supervisorPid}\n` : "");
@@ -218,7 +218,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     vi.useFakeTimers();
     const port = 17434;
     const supervisorPid = 92001;
-    const alivePids = new Set<number>([supervisorPid]);
+    const alivePids: Set<number> = new Set([supervisorPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
     execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${supervisorPid}\n` : "");
@@ -254,7 +254,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     vi.useFakeTimers();
     const port = 17435;
     const supervisorPid = 93001;
-    const alivePids = new Set<number>([supervisorPid]);
+    const alivePids: Set<number> = new Set([supervisorPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
     execMock.launchctl = (args) => (args?.[0] === "kickstart" ? `${supervisorPid}\n` : "");
@@ -289,7 +289,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     const port = 17436;
     const supervisorPid = 94001;
     const daemonPid = 94002;
-    const alivePids = new Set<number>([supervisorPid, daemonPid]);
+    const alivePids: Set<number> = new Set([supervisorPid, daemonPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
     execMock.launchctl = (args) => {
@@ -440,7 +440,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     const port = 17437;
     const supervisorPid = 95001;
     const unrelatedPid = 95099;
-    const alivePids = new Set<number>([supervisorPid, unrelatedPid]);
+    const alivePids: Set<number> = new Set([supervisorPid, unrelatedPid]);
     stubProcessKill(alivePids);
     const fixture = makeLaunchdFixture(port);
     execMock.launchctl = (args) => {

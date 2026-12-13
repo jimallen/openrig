@@ -189,7 +189,7 @@ export function WorkspacePortfolioPanel(): JSX.Element {
 
   const missions = useMemo<ProjectMissionGroup[]>(() => {
     if (!data || "unavailable" in data) return [];
-    const buckets = new Map<string, ProjectMissionGroup["slices"]>();
+    const buckets: Map<string, ProjectMissionGroup["slices"]> = new Map();
     for (const slice of data.slices) {
       const row = projectSliceFromListEntry(slice);
       const key = row.missionId ?? row.railItem ?? "unsorted";

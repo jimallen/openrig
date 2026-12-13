@@ -11,7 +11,7 @@ import type { SessionName } from "../../src/domain/session-name.js";
  * {@link SessionNameMatch} carries read them by `id`.
  */
 export function findLatestSessionNameMatch(db: Database.Database, sessionName: string): SessionNameMatch | null {
-  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes')").all() as Array<{ name: string }>).map((t) => t.name));
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes')").all() as { name: string }[]).map((t) => t.name));
   if (tables.has("rigs") && tables.has("nodes")) return findSessionNameMatches(db, sessionName)[0] ?? null;
   // A partial schema (no topology tables to carry an archive flag) has nothing to set aside: newest row wins,
   // as these lookups behaved before they became archive-aware.
@@ -28,9 +28,9 @@ export function findLatestSessionNameMatch(db: Database.Database, sessionName: s
  * deterministic. Without topology tables there is no archive flag to honour and the newest binding answers.
  */
 export function findBindingNodeLiveFirst(db: Database.Database, tmuxSession: string): string | null {
-  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes')").all() as Array<{ name: string }>).map((t) => t.name));
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes')").all() as { name: string }[]).map((t) => t.name));
   const hasArchive = tables.has("rigs") && tables.has("nodes")
-    && (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
+    && (db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[]).some((column) => column.name === "archived_at");
   const row = (hasArchive
     ? db.prepare(`
         SELECT b.node_id AS node_id
@@ -74,19 +74,19 @@ export function resolveRunningSeat(db: Database.Database, seatName: string): str
  * nothing is archived. Throws when `rigs`/`nodes` are absent, like the join it replaces; the caller
  * decides how to fail.
  */
-export function findComposedSeatNodes(db: Database.Database, rigName: string, seat: string): Array<{ node_id: NodeId; archived: boolean }> {
-  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
+export function findComposedSeatNodes(db: Database.Database, rigName: string, seat: string): { node_id: NodeId; archived: boolean }[] {
+  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[]).some((column) => column.name === "archived_at");
   const rows = db.prepare(`
     SELECT n.id AS node_id, ${hasArchive ? "(r.archived_at IS NOT NULL)" : "0"} AS archived
       FROM nodes n JOIN rigs r ON r.id = n.rig_id
      WHERE r.name = ? AND REPLACE(n.logical_id, '.', '-') = ?
-  `).all(rigName, seat) as Array<{ node_id: NodeId; archived: number }>;
+  `).all(rigName, seat) as { node_id: NodeId; archived: number }[];
   return rows.map((row) => ({ node_id: row.node_id, archived: row.archived === 1 }));
 }
 
 /** Whether a node belongs to an archived rig. A schema without topology/archive columns has none. */
 export function isNodeInArchivedRig(db: Database.Database, nodeId: NodeId): boolean {
-  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
+  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[]).some((column) => column.name === "archived_at");
   if (!hasArchive) return false;
   const row = db.prepare("SELECT r.archived_at AS archived_at FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?").get(nodeId) as { archived_at: string | null } | undefined;
   return row?.archived_at != null;

@@ -12,7 +12,7 @@ import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.
 it.each([false,true])("QA: recorded-A socket send with name switch during connection=%s", async (switchNode) => {
  const dir=mkdtempSync(join(tmpdir(),"qa-zylv-race-")), path=join(dir,"socket"), http=createServer(), ws=new WebSocketServer({server:http});
  let connections=0, current=nodeId("A"); const writes:string[]=[];
- ws.on("connection",socket=>{const n=++connections; socket.on("message",raw=>{const bytes = Buffer.isBuffer(raw) ? raw : Array.isArray(raw) ? Buffer.concat(raw) : Buffer.from(raw); const req=JSON.parse(bytes.toString("utf8")) as {id?:number;method:string;params?:{input?:Array<{text:string}>}}; if(req.id===undefined)return;
+ ws.on("connection",socket=>{const n=++connections; socket.on("message",raw=>{const bytes = Buffer.isBuffer(raw) ? raw : Array.isArray(raw) ? Buffer.concat(raw) : Buffer.from(raw); const req=JSON.parse(bytes.toString("utf8")) as {id?:number;method:string;params?:{input?:{text:string}[]}}; if(req.id===undefined)return;
   if(switchNode && n===2 && req.method==="initialize") current=nodeId("B");
   let result:unknown={}; if(req.method==="thread/loaded/list") result={data:["thread"],nextCursor:null};
   else if(req.method==="thread/read") result={thread:{status:{type:switchNode && n>=3 ? "busy" : "idle"},turns:[]}};

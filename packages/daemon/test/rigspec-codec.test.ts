@@ -55,9 +55,9 @@ describe("RigSpec codec (pod-aware)", () => {
   it("preserves pod/member/edge ordering", () => {
     const yaml = RigSpecCodec.serialize(VALID_RIG);
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
-    const pods = parsed["pods"] as Array<Record<string, unknown>>;
+    const pods = parsed["pods"] as Record<string, unknown>[];
     expect(pods[0]!["id"]).toBe("dev");
-    const members = pods[0]!["members"] as Array<Record<string, unknown>>;
+    const members = pods[0]!["members"] as Record<string, unknown>[];
     expect(members[0]!["id"]).toBe("impl");
     expect(members[1]!["id"]).toBe("qa");
   });

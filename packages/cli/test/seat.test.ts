@@ -553,7 +553,7 @@ describe("rig seat status", () => {
 
     expect(exitCode).toBeUndefined();
     expect(paths).toEqual(["/api/seat/handover/dev-impl%40seat-rig"]);
-    const parsed = JSON.parse(logs.join("\n")) as { phases: Array<{ id: string }> };
+    const parsed = JSON.parse(logs.join("\n")) as { phases: { id: string }[] };
     expect(parsed).toMatchObject({
       ok: true,
       dryRun: true,

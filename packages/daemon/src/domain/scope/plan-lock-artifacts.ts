@@ -28,7 +28,7 @@ export function derivePlanLockArtifacts(
   nodeFileName: "SPEC.md" | "README.md" = "SPEC.md",
 ): LockedArtifact[] {
   const out: LockedArtifact[] = [];
-  const seen = new Set<string>(); // dedup by NORMALIZED path; first source wins
+  const seen: Set<string> = new Set(); // dedup by NORMALIZED path; first source wins
 
   // Slice-relative + posix-normalize: reject absolute `/…` and `../`-escape, and
   // collapse `mockups/./d.png` and `mockups/d.png` to one entry (first wins).

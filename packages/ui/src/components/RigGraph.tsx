@@ -96,12 +96,12 @@ export function RigGraph({
   // Hook data is typed as unknown[]; cast inline to known shape.
   const { rawNodes, rawEdges } = useMemo(() => {
     if (!podScope) return { rawNodes: allRawNodes, rawEdges: allRawEdges };
-    type RigNodeShape = {
+    interface RigNodeShape {
       id: string;
       type?: string;
       data?: { logicalId?: string; podId?: string | null; podNamespace?: string | null };
-    };
-    const allowedNodeIds = new Set<string>();
+    }
+    const allowedNodeIds: Set<string> = new Set();
     const filteredNodes = (allRawNodes as RigNodeShape[]).filter((n) => {
       if (n.type === "podGroup" || n.type === "group") {
         const matches =
@@ -192,7 +192,7 @@ export function RigGraph({
 
   // Apply tree layout + entrance animation to nodes
   const rfNodes = useMemo(() => {
-    const podDisplayNames = new Map<string, string>();
+    const podDisplayNames: Map<string, string> = new Map();
     for (const node of rawNodes as Node[]) {
       if (!node.parentId) {
         continue;

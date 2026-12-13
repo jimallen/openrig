@@ -19,7 +19,7 @@ describe("bounded queue creation-time reads", () => {
   afterEach(() => db.close());
 
   it("uses the migrated creation index through the queue read hint", () => {
-    const index = db.prepare("PRAGMA index_info('idx_queue_items_ts_created')").all() as Array<{name:string}>;
+    const index = db.prepare("PRAGMA index_info('idx_queue_items_ts_created')").all() as {name:string}[];
     expect(index.map((row) => row.name)).toEqual(["ts_created"]);
     db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','s@r','human@kernel','pending','test')").run();
     expect(repo.list({limit:1}).map((row) => row.qitemId)).toEqual(["q"]);
@@ -36,7 +36,7 @@ describe("bounded queue creation-time reads", () => {
       insert.run(`q-${String(i).padStart(2,"0")}`,stamp,stamp,i % 3 === 0 ? "done" : "pending");
     }
     const order = "stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC";
-    const ids = (sql: string, ...args: unknown[]) => (db.prepare(sql).all(...args) as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
+    const ids = (sql: string, ...args: unknown[]) => (db.prepare(sql).all(...args) as { qitem_id: string }[]).map((row) => row.qitem_id);
     if (site === "default") expect(repo.list({ limit: 5 }).map((row) => row.qitemId)).toEqual(ids(`SELECT qitem_id FROM queue_items ORDER BY ${order} LIMIT ?`,5));
     else if (site === "active-first") expect(repo.list({ asSession: "human@kernel", limit: 5 }).map((row) => row.qitemId)).toEqual(ids(`SELECT qitem_id FROM queue_items WHERE destination_session=? OR source_session=? ORDER BY CASE WHEN state IN ('pending','in-progress','blocked') THEN 0 ELSE 1 END, ${order} LIMIT ?`,"human@kernel","human@kernel",5));
     else expect(repo.listAttention({ limit: 5 }).map((row) => row.qitemId)).toEqual(ids(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND (is_human_seat_session(destination_session)=1 OR (state='blocked' AND is_human_seat_session(blocked_on)=1)) AND COALESCE(human_intent,'decision') <> 'update' ORDER BY ${order} LIMIT ?`,5));
@@ -70,7 +70,7 @@ describe("bounded queue creation-time reads", () => {
       if (scenario === "sign-led" && i===1) stamp = "+010000-01-01T00:00:00.000Z";
       insert.run(`done-${i}`,stamp,stamp,"done");
     }
-    const expected = db.prepare("SELECT qitem_id FROM queue_items WHERE destination_session=? OR source_session=? ORDER BY CASE WHEN state IN ('pending','in-progress','blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST,qitem_id DESC LIMIT 5").all("human@kernel","human@kernel") as Array<{qitem_id:string}>;
+    const expected = db.prepare("SELECT qitem_id FROM queue_items WHERE destination_session=? OR source_session=? ORDER BY CASE WHEN state IN ('pending','in-progress','blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST,qitem_id DESC LIMIT 5").all("human@kernel","human@kernel") as {qitem_id:string}[];
     expect(repo.list({asSession:"human@kernel",limit:5}).map(row=>row.qitemId)).toEqual(expected.map(row=>row.qitem_id));
   });
 

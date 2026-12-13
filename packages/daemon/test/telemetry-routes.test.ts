@@ -101,7 +101,7 @@ describe("telemetry routes", () => {
     const app = appWith(seeded(), NOW);
     const res = await app.request("/api/telemetry/usage/series?seat=burner%40r");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { rows: Array<Record<string, unknown>> };
+    const body = (await res.json()) as { rows: Record<string, unknown>[] };
     expect(body.rows.length).toBe(2);
     expect(body.rows[0]!["seatSession"]).toBe("burner@r");
     expect(JSON.stringify(body).toLowerCase()).not.toContain("account");
@@ -112,7 +112,7 @@ describe("telemetry routes", () => {
     const res = await app.request("/api/telemetry/usage/top?window_hours=4&top=10");
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      ranked: Array<{ seatSession: string; tokensPerHour: number }>;
+      ranked: { seatSession: string; tokensPerHour: number }[];
       unknown: unknown[];
       totalRankedSeats: number;
     };

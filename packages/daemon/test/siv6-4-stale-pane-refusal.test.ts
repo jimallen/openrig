@@ -22,7 +22,7 @@ const LIVE_COMPOSER = ["", "› Ask Codex to do anything", "", "  gpt-6-astra xh
  *  echoed in the pane, and Enter starts Codex, which draws `afterLaunch`. */
 function fakePane(afterLaunch: string[], opts: { before?: string[] } = {}) {
   const lines = [...(opts.before ?? OLD_REFUSAL)];
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   let names = 0;
   let buffer = "";
   let typed = false;

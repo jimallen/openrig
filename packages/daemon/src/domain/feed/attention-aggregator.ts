@@ -38,7 +38,7 @@ export interface AttentionAggregatorDeps {
   /** The SAME query the shipped /api/queue/list?attention=1 route runs. */
   listLocalAttention: () => AttentionItem[];
   /** settings-store.listFeedHostSubscriptions (the G15-P1 dynamic class). */
-  listSubscriptions: () => Array<{ hostId: string; enabled: boolean }>;
+  listSubscriptions: () => { hostId: string; enabled: boolean }[];
   /** S11's shared reader — called lazily, only when a remote sub exists. */
   loadRegistry: () => HostRegistryLoadResult;
   /** workspaces-o9o.161: the remote daemons, through the domain's port (the HTTP adapter carries fetch). */
@@ -120,7 +120,7 @@ export async function aggregateAttention(deps: AttentionAggregatorDeps): Promise
   }
 
   const reg = deps.loadRegistry();
-  const outcomes = new Array<PerHostOutcome>(subs.length);
+  const outcomes: PerHostOutcome[] = new Array<PerHostOutcome>(subs.length);
   let next = 0;
   const cap = Math.max(1, Math.min(deps.concurrency ?? ATTENTION_FANOUT_CONCURRENCY, subs.length));
   const workers = Array.from({ length: cap }, async () => {

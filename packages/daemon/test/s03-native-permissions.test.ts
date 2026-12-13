@@ -172,7 +172,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     { sender: "real-operator", operator: " human@example.test ", expected: "real-operator" },
     { sender: "real-operator", operator: undefined, expected: "real-operator" },
   ])("real HTTP route audits header or fallback: %j", async ({ sender, operator, expected }) => {
-    const f = fixture(); const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const f = fixture(); const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       const seatWriter = new SqliteSeatWriter(f.db, f.registry);
       const sessionRecords = new SqliteSessionRecords(f.db);

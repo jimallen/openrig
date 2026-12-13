@@ -94,7 +94,7 @@ function compareFleetRows(a: FleetNeedsYouItem, b: FleetNeedsYouItem): number {
  *  session strings) — distinct rig names across a host's agent rows is a
  *  structured parse of that grammar, never prose. */
 function distinctRigCount(agents: AgentRow[]): number {
-  const rigs = new Set<string>();
+  const rigs: Set<string> = new Set();
   for (const a of agents) {
     const at = a.sessionName.lastIndexOf("@");
     if (at > 0 && at < a.sessionName.length - 1) rigs.add(a.sessionName.slice(at + 1));
@@ -120,8 +120,8 @@ export function unionFleet(
   registryError?: string,
 ): ComposedFleet {
   // The Q4 one-count Set — the one place. Key = `${hostId}|${identity}`.
-  const seen = new Map<string, FleetNeedsYouItem>();
-  const perHostRows = new Map<string, FleetNeedsYouItem[]>();
+  const seen: Map<string, FleetNeedsYouItem> = new Map();
+  const perHostRows: Map<string, FleetNeedsYouItem[]> = new Map();
   for (const host of inputs) {
     for (const scoped of host.scopedNeedsYou) {
       for (const item of scoped.items) {
@@ -142,7 +142,7 @@ export function unionFleet(
   for (const hostRows of perHostRows.values()) hostRows.sort(compareFleetRows);
 
   // Rollup math computed FROM the deduped rows (header-math-checkable).
-  const byKind = new Map<string, number>();
+  const byKind: Map<string, number> = new Map();
   let needsYouCount = 0;
   let exceptionCount = 0;
   for (const r of rows) {
@@ -173,7 +173,7 @@ export function unionFleet(
     };
     if (!input || status.status !== "ok") return base;
     const hostRows = perHostRows.get(status.hostId) ?? [];
-    const hostKinds = new Map<string, number>();
+    const hostKinds: Map<string, number> = new Map();
     let hostNeedsYou = 0;
     for (const r of hostRows) {
       if (r.derived) hostKinds.set(r.derived.kind, (hostKinds.get(r.derived.kind) ?? 0) + 1);
@@ -348,7 +348,7 @@ export async function composeFleet(deps: FleetComposeDeps): Promise<ComposedFlee
   }
 
   const hostIds = reg.registry.hosts.map((h) => h.id);
-  const outcomes = new Array<PerHostOutcome>(hostIds.length);
+  const outcomes: PerHostOutcome[] = new Array<PerHostOutcome>(hostIds.length);
   let next = 0;
   const cap = Math.max(1, Math.min(deps.concurrency ?? FLEET_FANOUT_CONCURRENCY, Math.max(hostIds.length, 1)));
   const workers = Array.from({ length: cap }, async () => {

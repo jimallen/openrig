@@ -100,7 +100,7 @@ describe.runIf(findHc() !== null)("a scenario daemon never reaches a herdr-app o
     scaffold = undefined;
   });
 
-  type Status = { providers: Array<{ name: string; status: { available: boolean }; liveness: { alive: boolean; detail?: string } }> };
+  interface Status { providers: { name: string; status: { available: boolean }; liveness: { alive: boolean; detail?: string } }[] }
   const status = async (d: ScenarioDaemon): Promise<Status> => {
     const out = await runRig(["terminal", "status", "--json"], d.readEnv, RIG_BIN, 60_000);
     expect(out.code, out.stdout + out.stderr).toBe(0);

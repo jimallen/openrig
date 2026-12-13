@@ -15,7 +15,7 @@ export type StartupOperationOutcome<T> = { ran: true; value: T } | { ran: false 
  * One instance is composed per daemon (in its startup bundle), so "same instance" is "same daemon".
  */
 export class StartupOperations {
-  private readonly running = new Set<StartupOperationKey>();
+  private readonly running: Set<StartupOperationKey> = new Set();
 
   async exclusive<T>(key: StartupOperationKey, action: () => Promise<T>): Promise<StartupOperationOutcome<T>> {
     if (this.running.has(key)) return { ran: false };

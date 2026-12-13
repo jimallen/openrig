@@ -256,7 +256,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
 
   it("(6) routing_table_changed emits with the ADDITIVE re-route detail", async () => {
     const { instanceId, entryPacket } = await instantiate();
-    const seen: Array<Record<string, unknown>> = [];
+    const seen: Record<string, unknown>[] = [];
     bus.subscribe((e) => {
       if (e.type === "workflow.routing_table_changed") seen.push(Object.fromEntries(Object.entries(e)));
     });

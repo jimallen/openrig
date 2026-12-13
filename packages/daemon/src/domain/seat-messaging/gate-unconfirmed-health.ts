@@ -5,7 +5,7 @@ export const GAVE_UP_WINDOW_MS: number = 24 * 60 * 60 * 1000;
 
 /** What the daemon's gate gave up on (OF-243): a long message's part whose text was not on the agent's file after every resend allowed. Read-only. */
 export interface GaveUpSource {
-  gaveUp(sinceMs: number): Array<{ seat: string; id: string; at: string }>;
+  gaveUp(sinceMs: number): { seat: string; id: string; at: string }[];
 }
 
 export class GateUnconfirmedHealthSource implements HealthObservationSource {

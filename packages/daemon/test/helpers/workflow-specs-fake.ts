@@ -18,7 +18,7 @@ const fromWrite = (specId: string, w: WorkflowSpecWrite, status = "valid"): Stor
 });
 
 export function fakeWorkflowSpecs(seed: StoredWorkflowSpec[] = []): FakeWorkflowSpecs {
-  const rows = new Map<string, StoredWorkflowSpec>();
+  const rows: Map<string, StoredWorkflowSpec> = new Map();
   const asked: string[] = [];
   for (const r of seed) rows.set(r.specId, r);
   const all = () => [...rows.values()];

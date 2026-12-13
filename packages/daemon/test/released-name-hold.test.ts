@@ -56,7 +56,7 @@ function createDb(): Database.Database {
 }
 
 /** Each OpenRig move that retires the releasing seat's parked row, as its production caller makes it. */
-const SUPERSEDING_MOVES: ReadonlyArray<readonly [string, (w: World) => void]> = [
+const SUPERSEDING_MOVES: readonly (readonly [string, (w: World) => void])[] = [
   ["node launch (sqlite-node-launcher-storage.ts registerOccupant launched)", (w) => {
     expect(w.writer.registerOccupant(DEV, { kind: "launched", sessionName: sessionName("dev-impl@r1"), options: {} }).kind).toBe("registered");
   }],
@@ -96,7 +96,7 @@ describe("workspaces-5rq6: a released adopted session's name after its seat's ro
 
   it.each(SUPERSEDING_MOVES)("%s: every lookup answers exactly as it did for the parked row (each ownerOtherThan caller's answer)", (_move, supersede) => {
     const w = released();
-    const lookups: ReadonlyArray<OwnerLookup | undefined> = [
+    const lookups: readonly (OwnerLookup | undefined)[] = [
       undefined, { ignoreArchived: true }, { ignoreArchived: false }, KILL, { countReleased: true, ignoreArchived: false },
       { ...KILL, excludeNodeIds: [N_DEV] },
     ];

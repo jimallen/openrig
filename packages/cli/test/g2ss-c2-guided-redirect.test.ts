@@ -55,7 +55,7 @@ function workerCandidateVersion(): string {
 }
 
 // One row per daemon-response printer site; shadow verbs share one site but use distinct routes.
-const rows: Array<{ name: string; args: string[]; target: string; alwaysJson?: boolean; opened?: boolean }> = [
+const rows: { name: string; args: string[]; target: string; alwaysJson?: boolean; opened?: boolean }[] = [
   { name: "project shadow status", args: ["project", "shadow-status"], target: "GET /api/projects/shadow", alwaysJson: true },
   { name: "project shadow drain", args: ["project", "shadow-drain"], target: "POST /api/projects/shadow/drain", alwaysJson: true },
   { name: "project shadow stop", args: ["project", "shadow-stop"], target: "POST /api/projects/shadow/stop", alwaysJson: true },

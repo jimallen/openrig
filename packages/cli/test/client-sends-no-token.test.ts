@@ -36,7 +36,7 @@ function homeIn(state: TokenState): void {
 }
 
 function recordingClient(url: string) {
-  const seen: Array<{ method: string; authorization: string | null }> = [];
+  const seen: { method: string; authorization: string | null }[] = [];
   const fetchImpl: typeof fetch = (_input, init) => {
     seen.push({ method: (init?.method ?? "GET").toUpperCase(), authorization: new Headers(init?.headers).get("authorization") });
     return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));

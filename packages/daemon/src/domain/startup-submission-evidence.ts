@@ -81,7 +81,7 @@ export interface StartupSubmissionDiagnostic {
   /** Zero-based index in the authored action list, when applicable. */
   actionIndex?: number;
   /** `look` is set only when our collapsed paste was looked at again: 0 for the first look, n for the last. */
-  observations: Array<StartupSubmissionEvidence & { phase: "initial" | "guarded_retry" | "after_retry"; look?: number }>;
+  observations: (StartupSubmissionEvidence & { phase: "initial" | "guarded_retry" | "after_retry"; look?: number })[];
   /** Transport result only; ok does not assert model consumption. */
   retry: "not_run" | "ok" | "refused_or_failed" | "threw";
 }

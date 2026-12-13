@@ -139,7 +139,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
   });
 
   it("POST /register returns 201 + persists job + emits watchdog.job_registered", async () => {
-    const captured: Array<{ type: string }> = [];
+    const captured: { type: string }[] = [];
     bus.subscribe((e) => captured.push(e));
     const res = await app.request("/api/watchdog/register", {
       method: "POST",
@@ -212,7 +212,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     jobsRepo.register({ ...validRegisterBody, targetSession: "b@rig" });
     const res = await app.request("/api/watchdog/list");
     expect(res.status).toBe(200);
-    const list = (await res.json()) as Array<{ targetSession: string }>;
+    const list = (await res.json()) as { targetSession: string }[];
     expect(list).toHaveLength(2);
   });
 
@@ -253,14 +253,14 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     });
     const res = await app.request(`/api/watchdog/${job.jobId}/status`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { job: { jobId: string }; recentHistory: Array<{ outcome: string }> };
+    const body = (await res.json()) as { job: { jobId: string }; recentHistory: { outcome: string }[] };
     expect(body.job.jobId).toBe(job.jobId);
     expect(body.recentHistory).toHaveLength(1);
     expect(body.recentHistory[0]?.outcome).toBe("sent");
   });
 
   it("POST /:job_id/stop stops job + emits watchdog.job_stopped", async () => {
-    const captured: Array<{ type: string }> = [];
+    const captured: { type: string }[] = [];
     bus.subscribe((e) => captured.push(e));
     const job = jobsRepo.register(validRegisterBody);
     const res = await app.request(`/api/watchdog/${job.jobId}/stop`, {

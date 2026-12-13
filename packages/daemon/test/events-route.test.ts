@@ -16,7 +16,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
  * Read SSE lines from a streaming response until we have enough or timeout.
  * Returns parsed SSE events as { id, data } objects.
  */
-type SSEEvent = { id: string; data: string };
+interface SSEEvent { id: string; data: string }
 
 /** Appends the complete SSE blocks in `buffer` (separated by a blank line) to `events`; returns the incomplete tail. */
 function takeSSEBlocks(buffer: string, events: SSEEvent[]): string {

@@ -19,7 +19,7 @@ function fsWhoseLstatThrows(error: Error): NodeFsProjectionLike {
   };
 }
 
-const readers: ReadonlyArray<readonly [string, (error: Error) => (path: string) => unknown]> = [
+const readers: readonly (readonly [string, (error: Error) => (path: string) => unknown])[] = [
   ["lstatMode (guardedFileOpsFrom)", (e) => (path) => guardedFileOpsFrom(fsWhoseLstatThrows(e), () => 1000, () => "x", () => 1).lstatMode(path)],
   ["pathEntry (guardedFileOpsFrom)", (e) => (path) => guardedFileOpsFrom(fsWhoseLstatThrows(e), () => 1000, () => "x", () => 1).pathEntry(path)],
   ["entryAt (projectionFileOpsFrom)", (e) => (path) => projectionFileOpsFrom(fsWhoseLstatThrows(e)).entryAt(path)],

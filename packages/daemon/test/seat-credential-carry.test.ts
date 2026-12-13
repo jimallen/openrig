@@ -14,7 +14,7 @@ import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const CRED = `orseat1_${"c".repeat(43)}`;
-const cleanup: Array<() => void> = [];
+const cleanup: (() => void)[] = [];
 afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
 
 describe("workspaces-8en0: Claude's managed launch (env -i) forwards the seat credential by reference", () => {

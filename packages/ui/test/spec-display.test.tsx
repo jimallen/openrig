@@ -113,7 +113,7 @@ describe("RigSpecDisplay", () => {
   });
 
   it("calls onMemberClick handler when member button is clicked", () => {
-    const clicks: Array<{ podId: string; memberId: string }> = [];
+    const clicks: { podId: string; memberId: string }[] = [];
 
     render(
       <RigSpecDisplay

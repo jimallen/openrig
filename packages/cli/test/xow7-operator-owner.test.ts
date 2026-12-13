@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { DaemonClient, remoteDaemonClient } from "../src/client.js";
 
 it("only sends a caller-supplied Authorization to a connection owned by the current user", async () => {
-  const seen: Array<string | undefined> = [];
+  const seen: (string | undefined)[] = [];
   const server = http.createServer((request, response) => {
     if (request.url === "/operator-probe") seen.push(request.headers.authorization);
     response.writeHead(200, { "content-type": "application/json" });

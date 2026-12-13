@@ -74,8 +74,8 @@ function baseValidSpec(): Record<string, unknown> {
 
 function withMember(spec: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
   const next = JSON.parse(JSON.stringify(spec)) as Record<string, unknown>;
-  const pods = next["pods"] as Array<Record<string, unknown>>;
-  const members = pods[0]!["members"] as Array<Record<string, unknown>>;
+  const pods = next["pods"] as Record<string, unknown>[];
+  const members = pods[0]!["members"] as Record<string, unknown>[];
   members[0] = { ...members[0], ...override };
   return next;
 }
@@ -920,7 +920,7 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
     type ExpansionDeps = ConstructorParameters<typeof RigExpansionServiceType>[0];
     const fakeRigRepo = stubOf<ExpansionDeps["rigRepo"]>({ findRigById: () => ({ rig: stubOf<NonNullable<ReturnType<RigRepository["findRigById"]>>["rig"]>({ name: "rig-x" }), archived: false }), getRig: () => stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>>({ rig: stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>["rig"]>({ name: "rig-x" }), nodes: [] }) });
     const fakeEventBus = stubOf<ExpansionDeps["eventBus"]>({ emit: vi.fn() });
-    const capturedSpecs: Array<Record<string, unknown>> = [];
+    const capturedSpecs: Record<string, unknown>[] = [];
     const fakePodInstantiator = stubOf<ExpansionDeps["podInstantiator"]>({
       materializeStructured: (raw) => {
         capturedSpecs.push(raw as Record<string, unknown>);
@@ -954,7 +954,7 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
     });
     expect(result.ok).toBe(true);
     expect(capturedSpecs).toHaveLength(1);
-    const spec = capturedSpecs[0]! as { pods: Array<{ members: Array<Record<string, unknown>> }> };
+    const spec = capturedSpecs[0]! as { pods: { members: Record<string, unknown>[] }[] };
     const member = spec.pods[0]!.members[0]!;
     const ss = member["session_source"] as { mode: string; ref: { kind: string; value: string } } | undefined;
     expect(ss).toBeDefined();
@@ -1012,7 +1012,7 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
     const { piSeatPaths } = await import("../src/adapters/pi-runner-protocol.js");
 
     const files: Record<string, string> = {};
-    const dirs = new Set<string>();
+    const dirs: Set<string> = new Set();
     let typedCommand = "";
     const tmux = stubOf<TmuxAdapter>({
       sendText: vi.fn((_t: string, text: string) => {

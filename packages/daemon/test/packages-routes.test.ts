@@ -27,10 +27,10 @@ interface ValidateManifestSummary {
   summary: string;
   runtimes: string[];
   exportCounts: { skills: number };
-  roles: Array<{ name: string; description: string }>;
+  roles: { name: string; description: string }[];
   requirements: {
-    cliTools: Array<{ name: string }>;
-    systemPackages: Array<{ name: string }>;
+    cliTools: { name: string }[];
+    systemPackages: { name: string }[];
   };
 }
 
@@ -64,8 +64,8 @@ interface InstallResponse {
   installId: string;
   packageId: string;
   packageName: string;
-  applied: Array<{ exportType: string }>;
-  policyRejected: Array<{ entry: { exportType: string } }>;
+  applied: { exportType: string }[];
+  policyRejected: { entry: { exportType: string } }[];
   verification: { passed: boolean };
   code?: string;
   error?: string;
@@ -992,8 +992,8 @@ requirements:
 
   // === PUX-T00: Event emission tests ===
 
-  function getEvents(database: Database.Database): Array<{ type: string; payload: string }> {
-    return database.prepare("SELECT type, payload FROM events ORDER BY seq").all() as Array<{ type: string; payload: string }>;
+  function getEvents(database: Database.Database): { type: string; payload: string }[] {
+    return database.prepare("SELECT type, payload FROM events ORDER BY seq").all() as { type: string; payload: string }[];
   }
 
   // --- Test 20: Install emits package.installed event ---
@@ -1082,7 +1082,7 @@ requirements:
     const decoder = new TextDecoder();
     let buffer = "";
     const bound = waitBound(1_000);
-    const sseEvents: Array<{ id: string; data: string }> = [];
+    const sseEvents: { id: string; data: string }[] = [];
 
     while (sseEvents.length < 1) {
       if (bound.expired()) throw waitTimedOut("no SSE event reached the global stream after the install", bound);
@@ -1179,7 +1179,7 @@ requirements:
     const decoder = new TextDecoder();
     let buffer = "";
     const deadline = Date.now() + 500;
-    const sseEvents: Array<{ data: string }> = [];
+    const sseEvents: { data: string }[] = [];
 
     while (Date.now() < deadline) {
       const { value, done } = await Promise.race([
@@ -1298,7 +1298,7 @@ requirements:
       listFiles: (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true })
         .filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name))),
     };
-    const cases: Array<{ name: string; arrange: () => void; request: Record<string, unknown> }> = [
+    const cases: { name: string; arrange: () => void; request: Record<string, unknown> }[] = [
       { name: "plan failure (unknown role)", arrange: () => writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT }), request: { roleName: "nonexistent" } },
       { name: "content conflict", arrange: () => {
         writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });

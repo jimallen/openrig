@@ -13,7 +13,7 @@ export function useGlobalEvents(): { connected: boolean } {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const pendingInvalidations = new Set<string>();
+    const pendingInvalidations: Set<string> = new Set();
 
     const unsubscribeStatus = subscribeTopologyEventStatus(status => {
       setConnected(status.connected);

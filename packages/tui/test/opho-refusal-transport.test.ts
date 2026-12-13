@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 
 const hint = "Connect this host to the private network before retrying.";
-const cases: Array<[string, (client: DaemonClient) => Promise<unknown>]> = [
+const cases: [string, (client: DaemonClient) => Promise<unknown>][] = [
   ["GET rig summary", client => client.rigsSummary()],
   ["POST node launch", client => client.launchNode("rig", "operator.agent")],
   ["startup request", client => client.startupRequest("/rig")],

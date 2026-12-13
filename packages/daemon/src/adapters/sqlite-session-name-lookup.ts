@@ -22,11 +22,11 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
   }
 
   private hasArchive(): boolean {
-    return (this.db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
+    return (this.db.prepare("PRAGMA table_info(rigs)").all() as { name: string }[]).some((column) => column.name === "archived_at");
   }
 
   private hasTopology(): boolean {
-    const tables = new Set((this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes')").all() as Array<{ name: string }>).map((row) => row.name));
+    const tables = new Set((this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('rigs', 'nodes')").all() as { name: string }[]).map((row) => row.name));
     return tables.has("rigs") && tables.has("nodes");
   }
 
@@ -124,7 +124,7 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
         SELECT b.node_id AS node_id, (r.archived_at IS NOT NULL) AS archived
         FROM bindings b JOIN nodes n ON n.id = b.node_id JOIN rigs r ON r.id = n.rig_id
         WHERE b.tmux_session = ? ORDER BY b.id DESC
-      `).all(name) as Array<{ node_id: NodeId; archived: number }>;
+      `).all(name) as { node_id: NodeId; archived: number }[];
       return selectSessionBinding(rows.map((row) => ({ nodeId: row.node_id, archived: row.archived === 1 })));
     }
     const row = this.db.prepare("SELECT node_id FROM bindings WHERE tmux_session = ? ORDER BY id DESC LIMIT 1")
@@ -141,7 +141,7 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
 
   runningSeat(name: string): string | null { return runningSeatIfLive(name, this.running(name)); }
 
-  composedSeats(rigName: string, seat: string): Array<{ nodeId: NodeId; archived: boolean }> {
+  composedSeats(rigName: string, seat: string): { nodeId: NodeId; archived: boolean }[] {
     return this.db.transaction(() => {
       const resolved = resolveStoredSeatName(this.db, `${seat}@${rigName}`);
       const nodes = resolved.kind === "none" ? [] : resolved.kind === "unique" ? [resolved.nodeId] : resolved.nodeIds;

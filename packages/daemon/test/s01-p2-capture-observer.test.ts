@@ -201,7 +201,7 @@ describe("S01/S02 P2 capture observer", () => {
       let release!: () => void;
       let started!: () => void;
       let verifyCalls = 0;
-      const postStarted = new Promise<void>((r) => { started = r; });
+      const postStarted: Promise<void> = new Promise((r) => { started = r; });
       const t = terminal({ capture: async (_target, lines) => {
         clock += 1000;
         if (lines === 30 && ++verifyCalls === 1) {

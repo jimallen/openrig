@@ -8,7 +8,7 @@ import type { FleetSnapshot } from "../src/types.js";
 // ellipsis (as the rig table does) and the state is kept in full; the full name stays in the header, breadcrumb and detail. This is an
 // exception, for rig rows only, to the S19 rule that an Explorer identity never ellipsises (agent rows keep that rule).
 
-function fleet(rigs: Array<{ name: string; state?: string }>): FleetSnapshot {
+function fleet(rigs: { name: string; state?: string }[]): FleetSnapshot {
   return {
     ...emptySnapshot(),
     hydratedAt: "2031-01-01T00:00:00.000Z",

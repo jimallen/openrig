@@ -77,7 +77,7 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
       headers: { "x-openrig-session": "dev-a@rig-a" },
     });
     expect(res.status).toBe(200);
-    const body = await res.json() as { ok: boolean; rig: { parked: boolean | string; scope?: { rig: string; resolvedFrom: string }; seats: Array<{ sessionName: string }> } };
+    const body = await res.json() as { ok: boolean; rig: { parked: boolean | string; scope?: { rig: string; resolvedFrom: string }; seats: { sessionName: string }[] } };
     const names = body.rig.seats.map((s) => s.sessionName);
     expect(names).toEqual(["dev-a@rig-a"]); // candidate returned BOTH rigs
     expect(body.rig.parked).toBe(false);    // candidate said PARKED off rig-b's obligation
@@ -86,7 +86,7 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
 
   it("an explicit ?rig= coordinate scopes to that rig — rig-b IS parked on its own obligation", async () => {
     const res = await app.request("/api/activity/parked?rig=rig-b");
-    const body = await res.json() as { rig: { parked: boolean; scope?: { rig: string; resolvedFrom: string }; seats: Array<{ sessionName: string; parked: boolean | string }> } };
+    const body = await res.json() as { rig: { parked: boolean; scope?: { rig: string; resolvedFrom: string }; seats: { sessionName: string; parked: boolean | string }[] } };
     expect(body.rig.seats.map((s) => s.sessionName)).toEqual(["dev-b@rig-b"]);
     expect(body.rig.parked).toBe(true);
     expect(body.rig.scope).toEqual({ rig: "rig-b", resolvedFrom: "query-param" });

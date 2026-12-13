@@ -433,12 +433,12 @@ export function pidsWithEnv(entry: string): number[] {
 
 function pidsWithEnvDarwin(entry: string): number[] {
   const listing = spawnSync("ps", ["-axEwwo", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
-  const argv = new Map<number, string>();
+  const argv: Map<number, string> = new Map();
   for (const line of spawnSync("ps", ["-axwwo", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (m) argv.set(Number(m[1]), m[2]!);
   }
-  const seeds = new Set<number>();
+  const seeds: Set<number> = new Set();
   for (const line of listing.split("\n")) {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);
     if (!m) continue;
@@ -448,7 +448,7 @@ function pidsWithEnvDarwin(entry: string): number[] {
     seeds.add(pid);
   }
   if (seeds.size === 0) return [];
-  const parent = new Map<number, number>();
+  const parent: Map<number, number> = new Map();
   for (const line of spawnSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
     if (m) parent.set(Number(m[1]), Number(m[2]));

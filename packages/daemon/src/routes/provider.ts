@@ -20,7 +20,7 @@ import { getDefaultOpenRigPath } from "../openrig-compat.js";
 // unsafe precheck is a 200 verdict; switch business outcomes are 200 payloads; an unwired service
 // is a loud 503 (never an empty/fabricated four-block). No collection or policy logic lives here.
 
-const VALID_PROVIDERS = new Set<string>(VENDORS);
+const VALID_PROVIDERS: Set<string> = new Set(VENDORS);
 
 export interface ProviderRoutesOptions {
   /** Tests shorten the deadlines and pin the clock; production uses the named defaults. */

@@ -19,7 +19,7 @@ interface FakeSendResult {
 }
 
 class FakeSessionTransport {
-  public calls: Array<{ sessionName: string; text: string }> = [];
+  public calls: { sessionName: string; text: string }[] = [];
   public response: FakeSendResult = { ok: true, sessionName: "x" };
   send(sessionName: string, text: string): Promise<FakeSendResult> {
     this.calls.push({ sessionName, text });
@@ -86,7 +86,7 @@ files:
     const app = buildApp();
     const res = await app.request("/api/context-packs/library");
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ name: string }>;
+    const body = await res.json() as { name: string }[];
     expect(body).toHaveLength(1);
     expect(body[0]!.name).toBe("smoke");
   });
@@ -103,7 +103,7 @@ files:
     const app = buildApp();
     const res = await app.request("/api/context-packs/library/sync", { method: "POST" });
     expect(res.status).toBe(200);
-    const body = await res.json() as { count: number; entries: Array<{ name: string }> };
+    const body = await res.json() as { count: number; entries: { name: string }[] };
     expect(body.count).toBe(1);
     expect(body.entries[0]!.name).toBe("p1");
   });
@@ -409,7 +409,7 @@ files:
     const app = buildApp();
     const res = await app.request(`/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent("packs/walkme")}`);
     expect(res.status).toBe(200);
-    const body = await res.json() as { ref: string; pieces: Array<{ path: string; content: string }>; missingFiles: Array<{ path: string }>; text: string; bytes: number };
+    const body = await res.json() as { ref: string; pieces: { path: string; content: string }[]; missingFiles: { path: string }[]; text: string; bytes: number };
     expect(body.ref).toBe("packs/walkme");
     expect(body.pieces.map((p) => p.path)).toEqual(["intro.md", "steps.md"]);
     expect(body.pieces.map((p) => p.content)).toEqual(["INTRO-BODY", "STEPS-BODY"]);

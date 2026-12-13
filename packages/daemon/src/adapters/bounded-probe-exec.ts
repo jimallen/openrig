@@ -46,7 +46,7 @@ export function boundedProbeExec(
     child.stdout?.on("data", (chunk: string) => { if (stdout.length < MAX_OUTPUT_BYTES) stdout += chunk; });
     child.stderr?.on("data", (chunk: string) => { if (stderr.length < MAX_OUTPUT_BYTES) stderr += chunk; });
     let settled = false;
-    const exited = new Promise<void>((r) => {
+    const exited: Promise<void> = new Promise((r) => {
       if (child.exitCode !== null || child.signalCode !== null) r();
       else child.once("exit", () => r());
     });
@@ -89,7 +89,7 @@ export function boundedProbeExec(
       settled = true;
       clearTimeout(timer);
       const open = () => [child.stdout, child.stderr].filter((stream) => stream && !stream.readableEnded);
-      const drained = new Promise<void>((r) => {
+      const drained: Promise<void> = new Promise((r) => {
         let pending = 0;
         const done = () => { pending -= 1; if (pending <= 0) r(); };
         for (const stream of open()) { pending += 1; stream!.once("end", done); }

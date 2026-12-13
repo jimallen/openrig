@@ -69,7 +69,7 @@ export const nativeInboxListerOf = (table: ProcessTable) => async (): Promise<Pr
 
 /** The processes of a process group, while it is its terminal's foreground group: each one's OS name and argv[0]. Empty when it is not, which
  *  is what a bare prompt with an agent in the background looks like, and when `ps` cannot answer: nothing may be typed on doubt. */
-export const foregroundGroupProgramsOf = (table: ProcessTable) => async (pgid: number): Promise<Array<{ name: string; argv0: string }>> => {
+export const foregroundGroupProgramsOf = (table: ProcessTable) => async (pgid: number): Promise<{ name: string; argv0: string }[]> => {
   let stdout: string;
   try {
     stdout = await table.snapshot("foreground-groups");
@@ -82,8 +82,8 @@ export const foregroundGroupProgramsOf = (table: ProcessTable) => async (pgid: n
 };
 
 /** `comm` is one word on Linux, and may be a full path with spaces on macOS: the split that matters is to `args`, whose first word is argv[0]. */
-export function parseForegroundGroup(ps: string, pgid: number): Array<{ name: string; argv0: string }> {
-  const out: Array<{ name: string; argv0: string }> = [];
+export function parseForegroundGroup(ps: string, pgid: number): { name: string; argv0: string }[] {
+  const out: { name: string; argv0: string }[] = [];
   for (const line of ps.split("\n")) {
     const m = /^\s*(\d+)\s+(-?\d+)\s+(.*)$/.exec(line);
     if (!m || Number(m[1]) !== pgid || Number(m[2]) !== pgid) continue;
@@ -244,7 +244,7 @@ export function transcriptRunningVersion(transcriptPath: string | null, since: D
     readSync(fd, buf, 0, length, st.size - length);
     const lines = buf.toString("utf8").split("\n");
     if (st.size > length) lines.shift(); // the first line of a tail is cut
-    const versions = new Set<string>();
+    const versions: Set<string> = new Set();
     for (let i = lines.length - 1; i >= 0; i--) {
       let record: { version?: unknown; timestamp?: unknown };
       try { record = JSON.parse(lines[i]!) as typeof record; } catch { continue; }

@@ -81,7 +81,7 @@ describe("no bearer goes out (workspaces-06u5)", () => {
     vi.stubEnv("ILU0_S4_PROD_TOKEN", "from-process-prod");
     vi.stubEnv("OPENRIG_AUTH_BEARER_TOKEN", "from-process-operator");
     try {
-      const seen: Array<string | undefined> = [];
+      const seen: (string | undefined)[] = [];
       const host = await serve((req, res) => { seen.push(req.headers.authorization); json({ ok: 1 })(req, res); });
       expect((await nodeRemoteDaemonClient().requestJson({ ...host }, "/x", { method: "GET", timeoutMs: 2_000 })).ok).toBe(true);
       expect((await nodeRemoteDaemonClient().requestRaw({ ...host }, "/x", { timeoutMs: 2_000 })).ok).toBe(true);

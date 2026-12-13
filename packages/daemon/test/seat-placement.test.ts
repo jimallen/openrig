@@ -140,7 +140,7 @@ describe("herdrAppSeatView (workspaces-rang)", () => {
 
   describe("through the real herdr-app CLI adapter", () => {
     const cli = (out: Awaited<ReturnType<HerdrAppExec>>) => {
-      const runs: Array<{ args: string[]; timeoutMs: number }> = [];
+      const runs: { args: string[]; timeoutMs: number }[] = [];
       const exec: HerdrAppExec = (_file, args, timeoutMs) => { runs.push({ args, timeoutMs }); return Promise.resolve(out); };
       return { runs, view: herdrAppSeatView(createHerdrAppCli("/bin/herdr-app", exec, 5000)) };
     };
@@ -201,7 +201,7 @@ describe("hcSeatTerminals (workspaces-rang)", () => {
   const term = (session: string, address: string, labelled = session) =>
     ({ address, name: hcTerminalName(session), labels: { [SEAT_LABEL]: labelled }, argv: [], cwd: "/", state: "live", created_ms: 0, screen: "", cols: 80, rows: 24 });
   const client = (answer: () => Promise<unknown>) => {
-    const calls: Array<{ method: string; params: unknown; options: unknown }> = [];
+    const calls: { method: string; params: unknown; options: unknown }[] = [];
     return { calls, c: { call: <T,>(method: string, params?: unknown, options?: unknown) => { calls.push({ method, params, options }); return answer() as Promise<T>; } } };
   };
 

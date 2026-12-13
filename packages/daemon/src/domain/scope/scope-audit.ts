@@ -69,7 +69,7 @@ export interface ScopeAuditInput {
   // caller has no proof-dir context; the check is inert (no false findings).
   // Media files (video/screenshot) are exempt by construction — callers list
   // .md artifacts only.
-  proofArtifacts?: Array<{ path: string; frontmatterRaw: string | null }> | undefined;
+  proofArtifacts?: { path: string; frontmatterRaw: string | null }[] | undefined;
   // OPR.0.4.4.19 FR-10 (C7 backstop) — whether IMPLEMENTATION-PRD.md exists
   // at the slice root. Undefined = inert (caller has no fs context).
   implementationPrdExists?: boolean;
@@ -103,20 +103,20 @@ export function sliceStatusIsActive(status: string | null | undefined): boolean 
 
 export interface MissionDependencyGraph {
   mission: { id: string | null; name: string; dependsOn: string[] };
-  nodes: Array<{ id: string; name: string; dependsOn: string[] }>;
+  nodes: { id: string; name: string; dependsOn: string[] }[];
   ready: string[];
-  waiting: Array<{ id: string; on: string[] }>;
-  advisories: Array<{
+  waiting: { id: string; on: string[] }[];
+  advisories: {
     id: string;
     dependency?: string;
     kind: "invalid_field" | "invalid_dependency" | "outside_parent" | "missing_sibling" | "missing_id";
     message: string;
-  }>;
+  }[];
 }
 
 export interface MissionDependencyGraphInput {
   mission: { id: string | null; name: string; dependsOn: unknown };
-  slices: Array<{ id: string | null; name: string; dependsOn: unknown; active: boolean }>;
+  slices: { id: string | null; name: string; dependsOn: unknown; active: boolean }[];
 }
 
 /** Pure advisory graph derivation shared by mission graph and both audit surfaces.

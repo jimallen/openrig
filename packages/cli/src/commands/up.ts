@@ -389,7 +389,7 @@ release rather than from the repository.
       let specSourceRef: string | undefined;
       // Cache rig summaries so we can both detect ambiguity AND derive lifecycleState
       // for "Recovering ..." vs "Turning on ..." wording (post-L2).
-      let rigSummariesCache: Array<{ id: string; name: string; lifecycleState?: string }> | null = null;
+      let rigSummariesCache: { id: string; name: string; lifecycleState?: string }[] | null = null;
       let summaryRefusal: unknown;
       let summaryRefusalStatus = 403;
       let summaryWasRefused = false;
@@ -407,7 +407,7 @@ release rather than from the repository.
       const fetchRigSummaries = async () => {
         if (rigSummariesCache !== null) return rigSummariesCache;
         try {
-          const res = await client.get<Array<{ id: string; name: string; lifecycleState?: string }>>("/api/rigs/summary");
+          const res = await client.get<{ id: string; name: string; lifecycleState?: string }[]>("/api/rigs/summary");
           if (isGuidedRedirect(res) || isDaemonRefusal(res) || res.status === 403) {
             summaryWasRefused = true;
             summaryRefusal = res.data;
@@ -434,7 +434,7 @@ release rather than from the repository.
         const activeMatch = activeSummaries.some((r) => r.name === name);
         if (!activeMatch) {
           try {
-            const archRes = await client.get<Array<{ id: string; name: string }>>(
+            const archRes = await client.get<{ id: string; name: string }[]>(
               "/api/rigs/summary?archived=only",
             );
             if (isGuidedRedirect(archRes) || isDaemonRefusal(archRes) || archRes.status === 403) {
@@ -720,7 +720,7 @@ release rather than from the repository.
         // A project rig whose project already has a stopped rig: resume it or start fresh,
         // as chosen by --on-existing or asked on a terminal, then run that choice.
         if (res.status === 409 && res.data["code"] === "project_rig_exists") {
-          const stage = ((res.data["stages"] as Array<{ stage: string; detail?: { rigName?: string } }>) ?? [])
+          const stage = ((res.data["stages"] as { stage: string; detail?: { rigName?: string } }[]) ?? [])
             .find((st) => st.stage === "resolve_spec");
           const rigName = stage?.detail?.rigName;
           const explanation = ((res.data["errors"] as string[]) ?? [])[0] ?? "This project already has a stopped rig.";
@@ -800,7 +800,7 @@ release rather than from the repository.
       // OPR.0.4.4.11 — topology aggregate rendering (full success OR honest
       // partial; the daemon returns the same closed {rigRef, host, status,
       // error?} entries either way, skipped entries explicitly present).
-      const topoEntries = res.data["entries"] as Array<{ rigRef: string; host: string; status: string; error?: string }> | undefined;
+      const topoEntries = res.data["entries"] as { rigRef: string; host: string; status: string; error?: string }[] | undefined;
       if (typeof res.data["topology"] === "string" && Array.isArray(topoEntries)) {
         const topoOk = res.data["ok"] === true;
         console.log(
@@ -822,7 +822,7 @@ release rather than from the repository.
         if (error && typeof error === "object" && typeof error.fact === "string"
           && typeof error.consequence === "string" && typeof error.action === "string") {
           for (const line of formatThreePart(error as ThreePartRejection)) console.error(line);
-          const nodes = res.data["attentionNodes"] as Array<{ logicalId: string; sessionName?: string; reason: string }> | undefined;
+          const nodes = res.data["attentionNodes"] as { logicalId: string; sessionName?: string; reason: string }[] | undefined;
           for (const node of nodes ?? []) {
             console.error(`  ${node.logicalId}${node.sessionName ? ` (${node.sessionName})` : ""}: ${node.reason}`);
           }
@@ -863,7 +863,7 @@ release rather than from the repository.
         // File disposition and generation recovery matter on every failure,
         // including validation and preflight refusals after materialization.
         for (const warning of (res.data["warnings"] as string[]) ?? []) console.error(`  warning: ${warning}`);
-        const stages = (res.data["stages"] as Array<{ stage: string; status: string }>) ?? [];
+        const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
         for (const s of stages) {
           console.log(`  ${s.stage}: ${s.status}`);
         }
@@ -886,7 +886,7 @@ release rather than from the repository.
         } else if (res.data["wouldCaptureCurrentState"] === true) {
           console.log(`Snapshot: none usable — apply would first capture current DB state as an auto-rehydrate snapshot.`);
         }
-        const planNodes = (res.data["nodes"] as Array<{ logicalId: string; intendedAction: string; reattach?: { sessionName: string }; reason?: string; tokenState?: string; provenance?: string | null; lastVerified?: string | null; freshRequired?: boolean; runtimePrompt?: string; wouldRefuse?: string; warning?: string }>) ?? [];
+        const planNodes = (res.data["nodes"] as { logicalId: string; intendedAction: string; reattach?: { sessionName: string }; reason?: string; tokenState?: string; provenance?: string | null; lastVerified?: string | null; freshRequired?: boolean; runtimePrompt?: string; wouldRefuse?: string; warning?: string }[]) ?? [];
         for (const n of planNodes) {
           // OF-163: a seat apply would reattach (its adopted session left running by rig down) is named as such.
           console.log(`  ${n.logicalId}: ${n.reattach ? "reattach" : n.intendedAction}${n.reason ? ` — ${n.reason}` : ""}`);
@@ -928,7 +928,7 @@ release rather than from the repository.
         }
         console.log(`Rig "${rigName ?? rigId}" restored (ID: ${rigId})`);
         if (rigResult) console.log(`Result: ${rigResult}`);
-        const nodes = (res.data["nodes"] as Array<{ logicalId: string; status: string; error?: string; requestedFresh?: boolean; guidanceGaps?: string[]; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string }; paneTail?: string }>) ?? [];
+        const nodes = (res.data["nodes"] as { logicalId: string; status: string; error?: string; requestedFresh?: boolean; guidanceGaps?: string[]; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string }; paneTail?: string }[]) ?? [];
         for (const n of nodes) {
           // OPR.0.3.4.2 — the five-term vocabulary renders distinctly; the
           // awaiting-decision reason is part of the line (not a dead end).
@@ -1015,7 +1015,7 @@ release rather than from the repository.
         }
       } else {
         // Fresh boot handoff
-        const stages = (res.data["stages"] as Array<{ stage: string; status: string }>) ?? [];
+        const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
         for (const s of stages) {
           console.log(`  ${s.stage}: ${s.status}`);
         }

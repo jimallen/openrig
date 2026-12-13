@@ -40,7 +40,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function recordArray(v: unknown): Array<Record<string, unknown>> {
+function recordArray(v: unknown): Record<string, unknown>[] {
   return Array.isArray(v) ? v.filter(isRecord) : [];
 }
 
@@ -127,14 +127,14 @@ describe("connected workflow journey", () => {
     const blocker = await f.queue.create({ sourceSession: owner, destinationSession: "review@example", body: "Inspect candidate evidence", summary: "Candidate evidence from review", nudge: false });
     await f.runtime.project({ instanceId: run.instance.instanceId, currentPacketId: run.entryQitemId, actorSession: owner, exit: "waiting", resultNote: "Waiting for candidate evidence from review", blockedOn: blocker.qitemId });
     view.dispatch({ type: "content-scroll", delta: -100 }); await save("waiting");
-    const frontier = snap.execution!.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>;
+    const frontier = snap.execution!.lifecycle_instances![0]!.frontier_packets as Record<string, unknown>[];
     expect(frontier[0]).toMatchObject({ queue_state: "blocked", blocked_on: blocker.qitemId, wake: { kind: "timer", phase: "armed", live: true }, wake_schedule: { interval_seconds: 300 }, latest_transition: { actor_session: owner } });
     detail = workflowDetail(snap.execution!, `packet:${run.entryQitemId}`, 60)!.map((l) => l.text).join("\n");
     expect(detail).toContain("Candidate evidence from review");
     expect(detail).toContain("300 seconds");
     f.queue.update({ qitemId: blocker.qitemId, actorSession: "review@example", state: "done", closureReason: "no-follow-on" });
     await save("resumed");
-    const resumed: FrontierPacket = (snap.execution!.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!;
+    const resumed: FrontierPacket = (snap.execution!.lifecycle_instances![0]!.frontier_packets as Record<string, unknown>[])[0]!;
     expect(resumed.queue_state).toBe("pending");
     // Current YAML changing does not silently replace the compiled graph being shown.
     writeFileSync(join(f.root, "project.yaml"), f.projectBytes + "\n# later edit\n");
@@ -169,7 +169,7 @@ describe("connected workflow journey", () => {
     const body = workflowDetail(execution, `workflow:${run.instance.instanceId}`, 100)!.map((l) => l.text).join("\n");
     expect(body).toContain("Optional successor");
     expect(body).toContain("0 step bindings");
-    const missing: FrontierPacket = (execution.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!;
+    const missing: FrontierPacket = (execution.lifecycle_instances![0]!.frontier_packets as Record<string, unknown>[])[0]!;
     expect(missing.targeted_action).toBe("INDETERMINATE");
     expect(workflowDetail(execution, "packet:missing-after-refresh", 100)).toBeNull();
   });

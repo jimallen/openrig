@@ -57,7 +57,7 @@ export class SeatLostHealthSource implements HealthObservationSource {
   private readonly deps: SeatLostHealthDeps;
   readonly name = "seat-lost";
   readonly detectors: string[] = ["seat.lost"];
-  private readonly firstSeen = new Map<string, string>();
+  private readonly firstSeen: Map<string, string> = new Map();
 
   constructor(deps: SeatLostHealthDeps) {
     this.deps = deps;
@@ -66,7 +66,7 @@ export class SeatLostHealthSource implements HealthObservationSource {
   read(): readonly HealthDetectorObservation[] {
     const evaluatedAt = (this.deps.now ?? (() => new Date()))().toISOString();
     const lost = this.deps.inventory().filter(isLost);
-    const current = new Set<string>();
+    const current: Set<string> = new Set();
     const observations: HealthDetectorObservation[] = [];
     for (const entry of lost) {
       const verdict = entry.identityVerdict!;

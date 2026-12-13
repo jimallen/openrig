@@ -171,7 +171,7 @@ describe("workspaces-pocg.27 Slice 7b: PiUsage Ledger & ContextUsageSources", ()
       codexDb.close();
     }
 
-    const timeCases: Array<string | undefined> = [
+    const timeCases: (string | undefined)[] = [
       "2026-10-12T12:00:00.000Z",
       "2026-10-12T12:00:00Z",
       "2026-10-12T14:00:00+02:00",

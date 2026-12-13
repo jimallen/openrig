@@ -39,7 +39,7 @@ const REGISTRY: HostRegistry = { hosts: [{ id: "vps-b", transport: "http", url: 
 process.env["XMLYB"] = "remote-token";
 
 describe("the cross-host handoff re-drive guard follows the queue's terminal-state set (workspaces-xmly)", () => {
-  const dbs: Array<{ close: () => void }> = [];
+  const dbs: { close: () => void }[] = [];
   afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
 
   function harness() {
@@ -105,7 +105,7 @@ export function classifyPairLine(file: string, line: string): PairUse {
   return "predicate";
 }
 
-function pairLines(): Array<{ file: string; n: number; line: string; use: PairUse }> {
+function pairLines(): { file: string; n: number; line: string; use: PairUse }[] {
   const files = spawnSync("git", ["-C", REPO, "ls-files", "packages/daemon/src", "packages/cli/src", "packages/tui/src"], { encoding: "utf8" }).stdout
     .split("\n").filter((f) => /\.(ts|tsx|mts|cts)$/.test(f));
   return files.flatMap((file) => readFileSync(join(REPO, file), "utf8").split("\n").flatMap((line, i) => (PAIR.test(line) ? [{ file, n: i + 1, line, use: classifyPairLine(file, line) }] : [])));

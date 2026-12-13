@@ -24,7 +24,7 @@ const WIDGET_CHARS = ["(", ")", "[", "]", "{", "}", '"', "'", "`"];
 const TYPED_SHAPE = /^(\. |\/bin\/sh )\/[A-Za-z0-9_./-]+$/;
 
 function harness(paneShell: string | ((typedSoFar: string[], scriptFor: (line: string) => string) => string) = "zsh", tmpPrefix = "/tmp") {
-  const writes: Array<{ path: string; content: string }> = [];
+  const writes: { path: string; content: string }[] = [];
   const commands: string[] = [];
   let n = 0;
   const fileOps: TmuxFileOps = {

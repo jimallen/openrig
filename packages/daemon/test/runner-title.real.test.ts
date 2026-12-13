@@ -63,7 +63,7 @@ describe.skipIf(!findHc())("a Pi seat's title through a private hc core", () => 
   }, 60_000);
 
   it("mechanism: the detected program is the app of the last OSC 7501 record; hc keeps A-Z a-z 0-9 . _ + - up to 32, drops other characters, and loses the whole record at 33", async () => {
-    const cases: Array<[string, string]> = [["g-ok", "verify-qa.eztrack"], ["g-32", "a".repeat(32)], ["g-at", "verify-qa@eztrack"], ["g-up", "Verify-QA.EzTrack"], ["g-33", "a".repeat(33)]];
+    const cases: [string, string][] = [["g-ok", "verify-qa.eztrack"], ["g-32", "a".repeat(32)], ["g-at", "verify-qa@eztrack"], ["g-up", "Verify-QA.EzTrack"], ["g-33", "a".repeat(33)]];
     for (const [name, app] of cases) {
       await scratch.client().call("terminal.run", {
         argv: ["/bin/sh", "-c", `printf '\\033]7501;state=idle:app=%s\\033\\\\' '${app}'; sleep 30`], name, no_parent: true, no_notify: true, outlive_parent: true,
@@ -135,7 +135,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await startRunner("ot-pane", [], "verify-qa@eztrack");
     await until(() => screen("ot-pane"), (t) => t.includes(PI_RUNNER_READY_MARKER), "the READY marker");
     const detected = () => {
-      const parsed = JSON.parse(scratch.run(["ls", "--json"]).stdout) as { terminals: Array<{ name: string; agent: string }> };
+      const parsed = JSON.parse(scratch.run(["ls", "--json"]).stdout) as { terminals: { name: string; agent: string }[] };
       return Promise.resolve(parsed.terminals.find((t) => t.name === "ot-pane")!.agent);
     };
     // The symptom (reopened): the header read "pi-runner", the detected program, whatever the title was.

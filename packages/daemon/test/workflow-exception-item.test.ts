@@ -73,10 +73,10 @@ const SPEC_HUMAN_ONLY = SPEC_WITH_ORCH.replace(
 ).replace("id: wf5-exc-pipeline", "id: wf5-exc-humanonly");
 
 
-function exceptionRows(db: Database.Database): Array<Record<string, unknown>> {
+function exceptionRows(db: Database.Database): Record<string, unknown>[] {
   return db
     .prepare(`SELECT * FROM queue_items WHERE tags LIKE '%workflow-exception%'`)
-    .all() as Array<Record<string, unknown>>;
+    .all() as Record<string, unknown>[];
 }
 
 describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {

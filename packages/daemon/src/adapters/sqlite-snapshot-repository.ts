@@ -113,7 +113,7 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
 
   /** Every snapshot of the rig, newest first. A row whose saved data is damaged is listed too, flagged `unreadable`
    *  with `data: null` (it is not restorable, and it is not hidden either). */
-  listSnapshots(rigId: RigId, opts?: SnapshotListOptions): Array<Snapshot | UnreadableSnapshot> {
+  listSnapshots(rigId: RigId, opts?: SnapshotListOptions): (Snapshot | UnreadableSnapshot)[] {
     let sql = "SELECT * FROM snapshots WHERE rig_id = ?";
     const params: unknown[] = [rigId];
 

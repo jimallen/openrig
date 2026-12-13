@@ -166,7 +166,7 @@ describe("MessageLedger takes its outbox as a port", () => {
   it("S22 (workspaces-pocg.9): domain/seat-messaging/message-ledger.ts holds zero runInTransaction identifiers and uses the acceptMessage decider port", () => {
     const full = fileURLToPath(new URL("../src/domain/seat-messaging/message-ledger.ts", import.meta.url));
     const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    const ids = new Set<string>();
+    const ids: Set<string> = new Set();
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node)) ids.add(node.text);
       ts.forEachChild(node, visit);
@@ -178,7 +178,7 @@ describe("MessageLedger takes its outbox as a port", () => {
   });
 
   it("S22: in-memory MessageLedgerStorage drives accept decider (new, idempotent repeat, conflict, freezeBody, no_table) without SQLite", () => {
-    const rows = new Map<string, PriorAcceptedMessage>();
+    const rows: Map<string, PriorAcceptedMessage> = new Map();
     const recorded: OutboxRecordInput[] = [];
     let acceptCalls = 0;
     const memStorage: MessageLedgerStorage = {
@@ -355,7 +355,7 @@ describe("no file outside the adapters and the composition roots builds the mess
 
   // The ledger factory is composed at startup; domain consumers hold the injected bundle.
   // pocg.17 moved the classes to adapters/ and handed in the two fallbacks pocg.20 left (queue-repository's pump reader, the RSI outbox source's questions).
-  const PENDING = new Set<string>();
+  const PENDING: Set<string> = new Set();
   it("outside the routes, only the files still owed to pocg.17 and U13b construct them (the list only falls)", () => {
     const hits = all.filter((f) => inScope(f.n) && !f.n.startsWith("routes/") && BUILD.test(code(f.text))).map((f) => f.n).sort();
     expect(hits.filter((n) => !PENDING.has(n)), "a new construction site outside the pinned list").toEqual([]);

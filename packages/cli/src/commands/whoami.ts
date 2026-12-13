@@ -257,11 +257,11 @@ export interface BoundedPeers {
  * `peersOmitted: 0`.
  */
 export function boundPeers(data: Record<string, unknown>, bound: number, allPeersCommand: string): BoundedPeers {
-  const peers = Array.isArray(data["peers"]) ? (data["peers"] as Array<Record<string, unknown> | null>) : [];
+  const peers = Array.isArray(data["peers"]) ? (data["peers"] as (Record<string, unknown> | null)[]) : [];
   if (peers.length <= bound) return { peers, omitted: 0, note: data["peersNote"] };
   const id = (data["identity"] ?? {}) as Record<string, unknown>;
   const edges = (data["edges"] ?? {}) as { outgoing?: WhoamiEdge[]; incoming?: WhoamiEdge[] };
-  const linked = new Set<unknown>([
+  const linked: Set<unknown> = new Set([
     ...(Array.isArray(edges.outgoing) ? edges.outgoing : []).map((edge) => edge?.to?.logicalId),
     ...(Array.isArray(edges.incoming) ? edges.incoming : []).map((edge) => edge?.from?.logicalId),
   ]);
@@ -699,7 +699,7 @@ async function runHttpWhoami(
       return;
     }
 
-    const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
+    const psRes = await client.get<{ rigId: string; name: string }[]>("/api/ps");
     const psStep = classifyStatus(psRes.status);
     if (handleWhoamiGuidedRefusal(psRes, Boolean(opts.json), {
       cross_host: { host: host.id },
@@ -762,7 +762,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
     host: string;
     ok: boolean;
     failedStep: string;
-    identity?: { url: string; installRoot: string; rigs: Array<{ id: string; name: string }> };
+    identity?: { url: string; installRoot: string; rigs: { id: string; name: string }[] };
     error?: string;
     refusal?: unknown;
   }
@@ -796,7 +796,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
             refusal: (isGuidedRedirect(infoRes) || infoHint !== null) ? infoPayload : undefined,
           };
         }
-        const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
+        const psRes = await client.get<{ rigId: string; name: string }[]>("/api/ps");
         const psStep = classifyStatus(psRes.status);
         const psPayload = decodeRefusalPayload(psRes.data);
         const psRec = asPlainRecord(psPayload);
@@ -839,7 +839,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
 
   if (opts.json) {
     if (firstRefusal !== undefined && printJsonRefusal(firstRefusal, { hosts: publicResults })) {
-      const seenHints = new Set<string>([refusalHintLines(firstRefusal).join("\n")]);
+      const seenHints: Set<string> = new Set([refusalHintLines(firstRefusal).join("\n")]);
       for (const r of results) {
         if (r.refusal === undefined) continue;
         const key = refusalHintLines(r.refusal).join("\n");
@@ -861,7 +861,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
       }
     }
-    const seenHints = new Set<string>();
+    const seenHints: Set<string> = new Set();
     for (const r of results) {
       if (r.refusal === undefined) continue;
       const key = refusalHintLines(r.refusal).join("\n");

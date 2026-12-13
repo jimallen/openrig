@@ -38,7 +38,7 @@ export interface WhoamiResult {
     resolvedSpecName: string | null;
     resolvedSpecVersion: string | null;
   };
-  peers: Array<{
+  peers: {
     logicalId: LogicalId;
     sessionName: string | null;
     runtime: string;
@@ -58,7 +58,7 @@ export interface WhoamiResult {
      * peers.
      */
     reachable: boolean;
-  }>;
+  }[];
   /**
    * OPR.99.0.6.1 — the peers[] roster contract, stated in-band so a fresh
    * agent cannot misread the field. `peers[]` is the same-rig ROSTER excluding
@@ -68,8 +68,8 @@ export interface WhoamiResult {
    */
   peersNote: string;
   edges: {
-    outgoing: Array<{ kind: string; to: { logicalId: LogicalId; sessionName: string | null } }>;
-    incoming: Array<{ kind: string; from: { logicalId: LogicalId; sessionName: string | null } }>;
+    outgoing: { kind: string; to: { logicalId: LogicalId; sessionName: string | null } }[];
+    incoming: { kind: string; from: { logicalId: LogicalId; sessionName: string | null } }[];
   };
   transcript: {
     enabled: boolean;
@@ -323,7 +323,7 @@ export class WhoamiService {
     const edgeRows = this.records.listEdgesForRig(nodeRow.rigId);
 
     // Build node ID → logicalId + sessionName map
-    const nodeMap = new Map<string, { logicalId: LogicalId; sessionName: string | null }>();
+    const nodeMap: Map<string, { logicalId: LogicalId; sessionName: string | null }> = new Map();
     for (const n of rig.nodes) {
       nodeMap.set(n.id, {
         logicalId: n.logicalId,

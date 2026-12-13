@@ -38,7 +38,7 @@ export function buildStallApp(db: Database.Database): Hono<{ Variables: Record<s
   const psService = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
   const { rigEdges } = createTestApp(db);
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", seatInventoryMiddleware(inventory));
   app.use("*", async (c, next) => {
     setContextValue(c, "rigEdges", rigEdges);

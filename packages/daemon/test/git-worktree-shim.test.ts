@@ -307,7 +307,7 @@ describe("git-worktree-shim", () => {
 
     // Every word git would read as an option that the shim does not know, inside or outside path alike: unique prefixes
     // of the options it knows (git accepts each), clusters, and an attached-value cluster. Git never runs.
-    const UNCLASSIFIED: Array<[string[], string]> = [
+    const UNCLASSIFIED: [string[], string][] = [
       [["--det"], "--det"], [["--detac"], "--detac"], [["--for"], "--for"], [["--no-chec"], "--no-chec"],
       [["--rea", "x"], "--rea"], [["--lock", "--rea", "x"], "--rea"], [["--qui"], "--qui"], [["--orph"], "--orph"],
       [["-fd"], "-fd"], [["-fB", "feat"], "-fB"], [["--some-future-option"], "--some-future-option"],
@@ -1223,7 +1223,7 @@ describe("git-worktree-shim", () => {
     const openrigHome = path.join(fakeOs, ".openrig");
     await fs.mkdir(openrigHome, { recursive: true });
 
-    const captured: Array<{ name: string; env?: Record<string, string> | undefined }> = [];
+    const captured: { name: string; env?: Record<string, string> | undefined }[] = [];
     const createSession = vi.fn((name: string, _c?: string, env?: Record<string, string>) => {
       captured.push({ name, env });
       return Promise.resolve({ ok: true as const });

@@ -100,7 +100,7 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
 
   // The checker's answers below are pure per type, and one module-scope value reaches thousands of types (a framework app object: 6 M visits over 213 k distinct types, measured at 6e670a19a). Asking
   // each question once per type, not once per visit, is what keeps this census inside its limit under gate load; every rule in `holds` is unchanged.
-  const assignable = new Map<ts.Type, boolean>();
+  const assignable: Map<ts.Type, boolean> = new Map();
   const required = checker.getPropertiesOfType(portType).filter((property) => !(property.flags & ts.SymbolFlags.Optional)).map((property) => property.name);
   if (required.length === 0) throw new Error("the census cannot read SessionRecords' members");
   const isPort = (type: ts.Type): boolean => {
@@ -112,13 +112,13 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
     }
     return answer;
   };
-  const propertiesOf = new Map<ts.Type, ts.Symbol[]>();
+  const propertiesOf: Map<ts.Type, ts.Symbol[]> = new Map();
   const propertiesOfType = (type: ts.Type): ts.Symbol[] => {
     let list = propertiesOf.get(type);
     if (!list) { list = checker.getPropertiesOfType(type).filter((property) => property.name !== "prototype"); propertiesOf.set(type, list); }
     return list;
   };
-  const propertyTypes = new Map<ts.Symbol, ts.Type | null>();
+  const propertyTypes: Map<ts.Symbol, ts.Type | null> = new Map();
   const typeOf = (property: ts.Symbol): ts.Type | null => {
     let known = propertyTypes.get(property);
     if (known === undefined) {
@@ -130,7 +130,7 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
   };
   // A walk answers "does this type, to this depth, hold a port". `true` is a real path and is kept. `false` is kept only when no cycle cut (a type already on the walk's `seen` set) happened inside it, because a
   // cut false is "not yet explored here", not "does not hold".
-  const answers = new Map<ts.Type, [boolean | undefined, boolean | undefined, boolean | undefined]>();
+  const answers: Map<ts.Type, [boolean | undefined, boolean | undefined, boolean | undefined]> = new Map();
   let cuts = 0;
   const holds = (type: ts.Type, depth: number, seen: Set<ts.Type>): boolean => {
     const known = answers.get(type)?.[depth];
@@ -308,7 +308,7 @@ describe("no module-level session-records state in src", () => {
 
 /** Every class that asks who owns a session name: how many constructions src holds, the edge composer that builds it, and the startup call that supplies sessionRecords. Each has 17 to 47 constructions in tests, so it keeps a default of
  *  UNAVAILABLE_SESSION_RECORDS and this census is what proves production passes a real one. */
-const TAKERS: Array<[name: string, composer: string, constructions: number, callerFile: string, serviceFile: string]> = [
+const TAKERS: [name: string, composer: string, constructions: number, callerFile: string, serviceFile: string][] = [
   ["RigLifecycleService", "composeRigLifecycleService", 1, "startup.ts", "domain/rig-lifecycle-service.ts"],
   ["RigTeardownOrchestrator", "composeRigTeardownOrchestrator", 1, "startup.ts", "domain/rig-teardown.ts"],
 ];

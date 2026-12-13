@@ -22,14 +22,14 @@ export class SqliteWatchdogRegistrationFacts implements WatchdogRegistrationFact
   coverageCandidates(): WatchdogCoverageCandidate[] {
     const rows = this.db.prepare(
       `SELECT node_id, session_name, status FROM sessions ORDER BY created_at DESC, id DESC`,
-    ).all() as Array<{ node_id: NodeId; session_name: SessionName; status: string }>;
+    ).all() as { node_id: NodeId; session_name: SessionName; status: string }[];
     return rows.map(row => ({ nodeId: row.node_id, sessionName: row.session_name, status: row.status }));
   }
 
   aliasCandidates(nodeId: NodeId): SessionName[] {
     const rows = this.db.prepare(
       `SELECT session_name FROM sessions WHERE node_id = ? ORDER BY created_at ASC, id ASC`,
-    ).all(nodeId) as Array<{ session_name: SessionName }>;
+    ).all(nodeId) as { session_name: SessionName }[];
     return rows.map(row => row.session_name);
   }
 }

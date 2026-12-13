@@ -213,7 +213,7 @@ describe("checkRemotePath — the shell-inert charset wall (G18-P3) + absolute-o
     if (!result.ok) expect(result.error).toContain("'😀'");
   });
   it("rejects every shell-interpretable character class, TEACHING the offending char", () => {
-    const cases: Array<[string, string]> = [
+    const cases: [string, string][] = [
       ["/srv/a b.md", "a space"],
       ["/srv/$HOME/x", "'$'"],
       ["/srv/`id`.md", "'`'"],

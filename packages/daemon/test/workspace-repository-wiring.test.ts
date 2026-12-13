@@ -87,7 +87,7 @@ describe("no module-level workspace-repository state in src", () => {
 /** Every class that reaches git through the workspace repository: how many constructions src holds, where its repository comes in (an options property, or a positional argument), and
  *  whether the TYPE requires it (then the compiler is the census; the row still checks the value is real). The optional ones have 30 to 160 constructions in tests, so they keep a
  *  default of UNAVAILABLE_WORKSPACE_REPOSITORY and this census is what proves production passes a real one. */
-const TAKERS: Array<[name: string, constructions: number, how: { prop: string } | { positional: number }, required: boolean]> = [
+const TAKERS: [name: string, constructions: number, how: { prop: string } | { positional: number }, required: boolean][] = [
   ["ClaudeCodeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["CodexRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["PiRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
@@ -152,7 +152,7 @@ describe("every production construction of a workspace-repository reader hands i
   it.each(TAKERS.filter(([, , , required]) => required))("%s requires it in its type: no question mark and no default, so omitting it does not compile", (name, _n, how) => {
     const dep = "prop" in how ? how.prop : "workspaceRepository";
     const owner = files.find(({ source }) => source.statements.some((st) => ts.isClassDeclaration(st) && st.name?.text === name))!;
-    const members: Array<{ questionToken?: ts.Node; initializer?: ts.Node }> = [];
+    const members: { questionToken?: ts.Node; initializer?: ts.Node }[] = [];
     const visit = (n: ts.Node): void => {
       if ((ts.isPropertySignature(n) || ts.isParameter(n) || ts.isPropertyDeclaration(n)) && n.name.getText(owner.source) === dep) members.push(n);
       ts.forEachChild(n, visit);
@@ -188,7 +188,7 @@ describe("every production construction of a workspace-repository reader hands i
 });
 
 /** The free functions that ask the repository: it is a required parameter (the compiler enforces that); each production call must hand a real value at its position (never undefined, never a comment). */
-const FREE_READERS: Array<[name: string, calls: number, position: number]> = [
+const FREE_READERS: [name: string, calls: number, position: number][] = [
   ["excludeNewGeneratedFiles", 2, 0],
   ["prepareProjectRigWorkspaces", 2, 0],
   ["recreateProjectRigWorkspace", 1, 0],

@@ -68,7 +68,7 @@ export function refusedMessageId(id: unknown): string | null {
 }
 
 /** A route's answer to a body that cannot be sent as written: 400, nothing sent. */
-type BodyRefusal = { ok: false; reason: string; error: string };
+interface BodyRefusal { ok: false; reason: string; error: string }
 
 /**
  * workspaces-eb1z.2: `rig send --replace-key` (the Supersession, workspaces-eb1z.1). The key is minted here, at the route, the

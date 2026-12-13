@@ -82,7 +82,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
     writer.recordIdentityVerdict(QA, OBSERVED);
     db.prepare("INSERT INTO seat_identity_verdicts (node_id, verdict, observed_at) VALUES ('N-ORPHAN', 'verified', '2026-11-24T09:00:00.000Z')").run();
     writer.keepIdentityVerdictsOnly([DEV, seatId(RIG, logicalId("dev.gone"))]);
-    expect((db.prepare("SELECT node_id FROM seat_identity_verdicts").all() as Array<{ node_id: string }>).map((r) => r.node_id)).toEqual(["N-DEV"]);
+    expect((db.prepare("SELECT node_id FROM seat_identity_verdicts").all() as { node_id: string }[]).map((r) => r.node_id)).toEqual(["N-DEV"]);
   });
 
   it("keepIdentityVerdictsOnly with an absent verdict table has nothing to drop; any other failure is not swallowed", () => {

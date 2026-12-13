@@ -32,7 +32,7 @@ describe("the six time fields keep their served and stored bytes (workspaces-yn3
     const res = await app.request("/api/rigs/summary?includeArchived=true");
     expect(res.status).toBe(200);
     const text = await res.text();
-    const rows = JSON.parse(text) as Array<Record<string, unknown>>;
+    const rows = JSON.parse(text) as Record<string, unknown>[];
     const row = rows.find((r) => r["id"] === rig.id)!;
     expect(row, "positive control: the rig is listed").toBeDefined();
     expect(row["latestSnapshotAt"]).toBe(DAMAGED);
@@ -43,7 +43,7 @@ describe("the six time fields keep their served and stored bytes (workspaces-yn3
 
   it("an unarchived rig with no snapshot serves both summary times as null", async () => {
     const rig = repo.createRig("bare-rig");
-    const rows = await (await app.request("/api/rigs/summary")).json() as Array<Record<string, unknown>>;
+    const rows = await (await app.request("/api/rigs/summary")).json() as Record<string, unknown>[];
     const row = rows.find((r) => r["id"] === rig.id)!;
     expect(row["latestSnapshotAt"]).toBeNull();
     expect(row["archivedAt"]).toBeNull();

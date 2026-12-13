@@ -1277,11 +1277,11 @@ export class SettingsStore implements SettingsReader {
    *  aggregator's read). Reserved segments and non-conforming shapes are
    *  WARNED and IGNORED (the ratified guard: operator error surfaces
    *  visibly, never misparses, never rejects the whole config). */
-  listFeedHostSubscriptions(): Array<{ hostId: string; enabled: boolean }> {
+  listFeedHostSubscriptions(): { hostId: string; enabled: boolean }[] {
     const fc = this.readConfigFile();
     const subs = getNestedValue(fc, ["feed", "subscriptions"]);
     if (subs === null || subs === undefined || typeof subs !== "object" || Array.isArray(subs)) return [];
-    const out: Array<{ hostId: string; enabled: boolean }> = [];
+    const out: { hostId: string; enabled: boolean }[] = [];
     for (const [segment, node] of Object.entries(subs as Record<string, unknown>)) {
       if (node === null || typeof node !== "object" || Array.isArray(node)) continue; // flat toggle leaves — not host nodes
       if (FEED_HOST_RESERVED_SEGMENTS.has(segment) || !/^[A-Za-z0-9_-]+$/.test(segment)) {
@@ -1397,7 +1397,7 @@ export interface NamedPair {
 
 export function parseNamedPairs(raw: string): NamedPair[] {
   if (!raw || !raw.trim()) return [];
-  const out = new Map<string, string>();
+  const out: Map<string, string> = new Map();
   for (const pair of raw.split(",")) {
     const trimmed = pair.trim();
     if (!trimmed) continue;

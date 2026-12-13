@@ -14,15 +14,15 @@ interface NodeResponseLike {
   removeListener(event: "finish" | "close", listener: () => void): unknown;
 }
 
-const requestHandles = new WeakMap<object, object>();
+const requestHandles: WeakMap<object, object> = new WeakMap();
 
 /** The framework edge can correlate a request, without giving the observer the request itself. */
 export function requestPhaseHandleFor(request: object): object | undefined {
   return requestHandles.get(request);
 }
 
-function diagnosticHeaders(rawHeaders: readonly string[]): Array<readonly [string, string]> {
-  const pairs: Array<readonly [string, string]> = [];
+function diagnosticHeaders(rawHeaders: readonly string[]): (readonly [string, string])[] {
+  const pairs: (readonly [string, string])[] = [];
   for (let i = 0; i < rawHeaders.length; i += 2) {
     const name = rawHeaders[i];
     if (typeof name === "string" && name.toLowerCase() === DIAGNOSTIC_ATTEMPT_HEADER) pairs.push([name, rawHeaders[i + 1] ?? ""]);

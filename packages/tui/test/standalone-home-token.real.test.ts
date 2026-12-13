@@ -37,7 +37,7 @@ it("a directly launched TUI reads from its daemon with no token, a leftover vari
     expect(tokened).toEqual([]);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
-      const exited = new Promise<void>((done) => child.once("exit", () => done()));
+      const exited: Promise<void> = new Promise((done) => child.once("exit", () => done()));
       child.stdin.write("q");
       await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 3000))]);
       if (child.exitCode === null && child.signalCode === null) {

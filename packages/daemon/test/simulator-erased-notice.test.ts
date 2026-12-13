@@ -26,7 +26,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
-function fakeSimctl(devices: Array<{ udid: string; name: string; state?: string; size: number }>, failErase: string[] = []) {
+function fakeSimctl(devices: { udid: string; name: string; state?: string; size: number }[], failErase: string[] = []) {
   const exec: SimctlExec = (args) => {
     if (args[0] === "list") return Promise.resolve(JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-27-1": devices.map((d) => ({ udid: d.udid, name: d.name, state: d.state ?? "Shutdown", isAvailable: true, dataPathSize: d.size })) } }));
     if (args[0] === "erase") { if (failErase.includes(args[1]!)) return Promise.reject(new Error("erase failed")); return Promise.resolve(""); }
@@ -42,7 +42,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   let eventBus: EventBus;
   let queue: ComposedQueueRepository;
   let log: string[];
-  let created: Array<Parameters<NoticeQueue["create"]>[0]>;
+  let created: Parameters<NoticeQueue["create"]>[0][];
 
   beforeEach(() => {
     db = createFullTestDb();
@@ -67,7 +67,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, mintNodeId(nodes[id].id), "delegates_to"); }
     return { rig, nodes };
   }
-  const items = () => db.prepare("SELECT qitem_id, source_session, destination_session, body, priority, tags, last_nudge_attempt FROM queue_items ORDER BY qitem_id").all() as Array<Record<string, string | null>>;
+  const items = () => db.prepare("SELECT qitem_id, source_session, destination_session, body, priority, tags, last_nudge_attempt FROM queue_items ORDER BY qitem_id").all() as Record<string, string | null>[];
 
   it("a sweep that erases several devices of one rig sends the Chief of Staff ONE notice listing every device, routine, no wake", async () => {
     eztrack();

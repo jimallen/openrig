@@ -56,12 +56,12 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
   const withDb = <T>(fn: (db: Database.Database) => T): T => { const d = new Database(join(ctx.scaffold!.stateDir, "scenario.db")); try { return fn(d); } finally { d.close(); } };
   const storedRole = () => withDb((d) => {
     const row = d.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = (SELECT id FROM nodes WHERE logical_id = 'dev.impl')").get() as { resolved_files_json: string };
-    return (JSON.parse(row.resolved_files_json) as Array<{ path: string; absolutePath: string }>).find((f) => f.path === "guidance/role.md")!.absolutePath;
+    return (JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string }[]).find((f) => f.path === "guidance/role.md")!.absolutePath;
   });
   const recordedSource = () => withDb((d) => (d.prepare("SELECT spec_source_path AS p FROM rigs WHERE name = ?").get(rigName) as { p: string | null }).p);
-  const changeEvents = (): Array<Record<string, unknown>> =>
+  const changeEvents = (): Record<string, unknown>[] =>
     withDb((d) =>
-      (d.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed'").all() as Array<{ payload: string }>)
+      (d.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed'").all() as { payload: string }[])
         .map((e) => JSON.parse(e.payload) as Record<string, unknown>),
     );
   const seatRows = () => withDb((d) => JSON.stringify(["nodes", "sessions", "node_startup_context"].map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1`).all())));
@@ -103,7 +103,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     // has since moved on to B.
     retarget("B");
     withDb((d) => {
-      const files = (JSON.parse((d.prepare("SELECT resolved_files_json AS j FROM node_startup_context").get() as { j: string }).j) as Array<{ absolutePath: string }>)
+      const files = (JSON.parse((d.prepare("SELECT resolved_files_json AS j FROM node_startup_context").get() as { j: string }).j) as { absolutePath: string }[])
         .map((f) => ({ ...f, absolutePath: f.absolutePath.replace(join(root, "current"), join(root, "rel", "A")) }));
       d.prepare("UPDATE node_startup_context SET resolved_files_json = ?").run(JSON.stringify(files));
       d.prepare("UPDATE rigs SET spec_source_path = NULL WHERE name = ?").run(rigName);

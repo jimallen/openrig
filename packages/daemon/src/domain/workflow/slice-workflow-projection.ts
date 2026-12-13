@@ -77,7 +77,7 @@ export interface CurrentStepPayload {
   allowedExits: string[];
   /** Resolved next-step destinations from next_hop.suggested_roles
    *  mapped back to step ids. Empty array when no next_hop or no roles. */
-  allowedNextSteps: Array<{ stepId: string; role: string; reason: "next_hop" }>;
+  allowedNextSteps: { stepId: string; role: string; reason: "next_hop" }[];
   hopCount: number;
   instanceStatus: string;
 }
@@ -92,7 +92,7 @@ export function projectSpecGraph(
   currentStepId: string | null,
 ): SpecGraphPayload {
   const declaredOrder = spec.steps.map((s) => s.id);
-  const stepByRole = new Map<string, WorkflowStepSpec>();
+  const stepByRole: Map<string, WorkflowStepSpec> = new Map();
   for (const step of spec.steps) {
     if (!stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
   }
@@ -174,7 +174,7 @@ export function projectCurrentStep(
   if (!currentStepId) return null;
   const step = spec.steps.find((s) => s.id === currentStepId);
   if (!step) return null;
-  const stepByRole = new Map<string, WorkflowStepSpec>();
+  const stepByRole: Map<string, WorkflowStepSpec> = new Map();
   for (const s of spec.steps) {
     if (!stepByRole.has(s.actor_role)) stepByRole.set(s.actor_role, s);
   }

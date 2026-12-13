@@ -71,7 +71,7 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
       const client = await getClient(deps);
       if (!client) { process.exitCode = 1; return; }
 
-      const res = await client.get<Array<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }>>(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`);
+      const res = await client.get<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }[]>(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`);
       if (handleSnapshotGuidedRefusal(res)) return;
       if (isDaemonResponseError(res)) {
         console.error(`Failed to list snapshots: ${(res.data as { error?: string }).error ?? "unknown error"}`);

@@ -34,7 +34,7 @@ function census(program: ts.Program, root: string): Census {
   };
   const parts = (t: ts.Type): readonly ts.Type[] => (t.isUnion() ? t.types : [t]);
   // Whether a value's type carries a RigRepository within `depth` properties: only those values are worth a contextual-type question.
-  const carries = new Map<string, boolean>();
+  const carries: Map<string, boolean> = new Map();
   const carriesRepository = (t: ts.Type, depth: number): boolean => {
     const key = `${(t as { id?: number }).id ?? checker.typeToString(t)}:${depth}`;
     const known = carries.get(key);

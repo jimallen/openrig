@@ -74,7 +74,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
                AND wi.current_frontier_json LIKE '%"' || q.qitem_id || '"%')`);
     return (function* (): Iterable<RetentionTransitionCandidate> {
       for (const row of candidates.iterate(...states, dayCeiling) as Iterable<{ qitemId: string; trail: string }>) {
-        yield { qitemId: mintQitemId(row.qitemId), trail: JSON.parse(row.trail) as Array<[number, string]> };
+        yield { qitemId: mintQitemId(row.qitemId), trail: JSON.parse(row.trail) as [number, string][] };
       }
     })();
   }
@@ -96,7 +96,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     this.db = db;
     bindSqliteConnection(this, db);
     const columns = new Set(
-      (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((c) => c.name),
+      (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as { name: string }[]).map((c) => c.name),
     );
     this.hasLiveTable = columns.size > 0;
     this.hasIdentityProvenanceColumn = columns.has("identity_provenance");
@@ -106,7 +106,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const fields = ["transition_id", "qitem_id", "ts", "state", "transition_note", "actor_session",
       "closure_reason", "closure_target", "identity_provenance", "owner_notification_kind", "owner_notification_level"];
     const archiveColumns = new Set(
-      (db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as Array<{ name: string }>).map((c) => c.name),
+      (db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as { name: string }[]).map((c) => c.name),
     );
     const sources = ([
       ["queue_transitions", columns],
@@ -121,10 +121,10 @@ export class SqliteQueueTransitions implements QueueTransitions {
   archiveSelected(ids: readonly QitemId[], archivedAt: TimeText): number {
     if (ids.length === 0) return 0;
     const activeColumns = new Set(
-      (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((row) => row.name),
+      (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as { name: string }[]).map((row) => row.name),
     );
     const archiveColumns = new Set(
-      (this.db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as Array<{ name: string }>).map((row) => row.name),
+      (this.db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as { name: string }[]).map((row) => row.name),
     );
     if (activeColumns.has("identity_provenance") && !archiveColumns.has("identity_provenance")) {
       throw new Error("queue-retention: archive lacks identity_provenance; apply migrations before archiving");
@@ -177,7 +177,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
   closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null> {
     const table = source === "live" ? "queue_transitions" : "queue_transitions_archive";
     const rows = this.db.prepare(`SELECT ts FROM ${table} WHERE qitem_id = ? AND transition_note = 'closure-overdue'`)
-      .all(id) as Array<{ ts: string | null }>;
+      .all(id) as { ts: string | null }[];
     return (function* () { for (const { ts } of rows) yield ts == null ? null : storedTimeOf(ts); })();
   }
 
@@ -208,7 +208,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const rows = this.db.prepare(`SELECT transition_note FROM queue_transitions
         WHERE qitem_id = ? AND (transition_note LIKE 'slack-owner-notification-posted %'
                              OR transition_note LIKE 'slack-owner-notification-transport-failed %')
-        ORDER BY transition_id DESC`).all(id) as Array<{ transition_note: string }>;
+        ORDER BY transition_id DESC`).all(id) as { transition_note: string }[];
     return rows.map(row => row.transition_note);
   }
 
@@ -228,7 +228,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     if (!tableExists("queue_transitions")) return [];
     let hasSummary = false;
     if (tableExists("queue_items")) {
-      try { hasSummary = (this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).some(c => c.name === "summary"); }
+      try { hasSummary = (this.db.prepare("PRAGMA table_info(queue_items)").all() as { name: string }[]).some(c => c.name === "summary"); }
       catch { hasSummary = false; }
     }
     const summaryJoin = hasSummary ? "LEFT JOIN queue_items q ON q.qitem_id = t.qitem_id" : "";
@@ -236,22 +236,22 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const rows = this.db.prepare(`SELECT t.qitem_id AS qitem_id, t.ts AS ts, t.actor_session AS actor_session,
       t.closure_target AS closure_target, ${summary} FROM queue_transitions t ${summaryJoin}
       WHERE t.closure_reason = 'handed_off_to' AND t.ts >= ? ORDER BY t.ts DESC`)
-      .all(floor) as Array<{ qitem_id: string; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
+      .all(floor) as { qitem_id: string; ts: string; actor_session: string; closure_target: string | null; summary: string | null }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), at: storedTimeOf(r.ts), actorSession: r.actor_session,
       closureTarget: r.closure_target, summary: r.summary }));
   }
 
-  custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null> {
+  custodyVerificationNotesOf(qitemId: QitemId, prefix: string): (string | null)[] {
     const rows = this.db.prepare(`SELECT transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE ?
        UNION ALL
        SELECT transition_note FROM queue_transitions_archive WHERE qitem_id = ? AND transition_note LIKE ?`)
-      .all(qitemId, `${prefix}%`, qitemId, `${prefix}%`) as Array<{ transition_note: string | null }>;
+      .all(qitemId, `${prefix}%`, qitemId, `${prefix}%`) as { transition_note: string | null }[];
     return rows.map(row => row.transition_note);
   }
 
-  sweepLadderNotesOf(qitemId: QitemId): Array<string | null> {
+  sweepLadderNotesOf(qitemId: QitemId): (string | null)[] {
     const rows = this.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC")
-      .all(qitemId) as Array<{ transition_note: string | null }>;
+      .all(qitemId) as { transition_note: string | null }[];
     return rows.map(row => row.transition_note);
   }
 
@@ -266,7 +266,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[] {
     const rows = this.db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
-      WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${notePrefix}%`) as Array<{ ts: string }>;
+      WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${notePrefix}%`) as { ts: string }[];
     return rows.map(r => storedTimeOf(r.ts));
   }
 
@@ -274,16 +274,16 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return this.db.prepare("SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1").get(qitemId) !== undefined;
   }
 
-  pickupNotesOf(qitemId: QitemId): Array<string | null> {
+  pickupNotesOf(qitemId: QitemId): (string | null)[] {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return [];
-    const rows = this.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(qitemId) as Array<{ transition_note: string | null }>;
+    const rows = this.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(qitemId) as { transition_note: string | null }[];
     return rows.map(r => r.transition_note);
   }
 
   ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[] {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return [];
     const rows = this.db.prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id")
-      .all(qitemId, after) as Array<{ ts: string; transition_note: string | null }>;
+      .all(qitemId, after) as { ts: string; transition_note: string | null }[];
     return rows.map(r => ({ ts: storedTimeOf(r.ts), note: r.transition_note }));
   }
 
@@ -297,10 +297,10 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const rows = this.db.prepare(`SELECT t.transition_id, t.qitem_id, t.ts, t.state, t.actor_session, t.transition_note,
       q.destination_session, q.source_session FROM queue_transitions t JOIN queue_items q ON t.qitem_id = q.qitem_id
       WHERE ${fixtureClause} ${rigClause} ORDER BY stored_instant_ms(t.ts) DESC NULLS LAST, t.transition_id DESC LIMIT ?`)
-      .all(...(rigPattern ? [rigPattern, rigPattern] : []), opts.limit) as Array<{
+      .all(...(rigPattern ? [rigPattern, rigPattern] : []), opts.limit) as {
         transition_id: number; qitem_id: QitemId; ts: string; state: string; actor_session: string;
         transition_note: string | null; destination_session: string; source_session: string;
-      }>;
+      }[];
     return rows.map(r => ({ transitionId: r.transition_id, qitemId: r.qitem_id, ts: storedTimeOf(r.ts), state: r.state,
       actorSession: r.actor_session, transitionNote: r.transition_note, destinationSession: r.destination_session, sourceSession: r.source_session }));
   }
@@ -391,7 +391,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const family = this.db.prepare(`WITH RECURSIVE lineage(id) AS (
       SELECT ? UNION SELECT q.qitem_id FROM queue_items q JOIN lineage l ON q.handed_off_from = l.id
       WHERE stored_instant_ms(q.ts_created) IS NULL OR stored_instant_ms(q.ts_created) <= stored_instant_ms(?) LIMIT 1001
-    ) SELECT id FROM lineage`).all(qitemId, end) as Array<{ id: string }>;
+    ) SELECT id FROM lineage`).all(qitemId, end) as { id: string }[];
     if (family.length > 1000) throw new Error("health_checkpoint_lineage_limit");
     // workspaces-hxz2 S19: as listForQitemWindow, the days in SQL and the window on the Instant.
     const statement = this.db.prepare(`SELECT * FROM ${this.historySource}
@@ -418,7 +418,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const activeRigWhere = archiveWhereClause("archived_at");
     const rigNames = scope.kind === "rig"
       ? [scope.rig]
-      : (this.db.prepare(`SELECT name FROM rigs${activeRigWhere ? ` WHERE ${activeRigWhere}` : ""} ORDER BY name`).all() as Array<{ name: string }>).map((row) => row.name);
+      : (this.db.prepare(`SELECT name FROM rigs${activeRigWhere ? ` WHERE ${activeRigWhere}` : ""} ORDER BY name`).all() as { name: string }[]).map((row) => row.name);
     if (rigNames.length === 0) return [];
     const knownRigs = new Set(rigNames);
     const sessionPatterns = rigNames.map((rig) => `%@${rig.replace(/%/g, "\\%").replace(/_/g, "\\_")}`);
@@ -524,21 +524,21 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const claimMs = Date.parse(claimedAt);
     const rows = this.db.prepare(
       "SELECT ts FROM queue_transitions WHERE qitem_id = ? AND transition_note IS NOT 'claimed'",
-    ).all(qitemId) as Array<{ ts: string }>;
+    ).all(qitemId) as { ts: string }[];
     return rows.filter(({ ts }) => { const at = storedTimeOf(ts).at; return at !== null && Date.parse(at) > claimMs; }).length;
   }
 
   listForStory(qitemIds: readonly QitemId[]): StoryTransition[] {
     if (qitemIds.length === 0 || !this.logStored()) return [];
     const hasProvenance = (
-      this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>
+      this.db.prepare("PRAGMA table_info(queue_transitions)").all() as { name: string }[]
     ).some((c) => c.name === "identity_provenance");
     const provenanceColumn = hasProvenance ? "identity_provenance" : "NULL AS identity_provenance";
     const rows = this.db.prepare(
       `SELECT qitem_id, ts, state, transition_note, actor_session, closure_reason, ${provenanceColumn}
          FROM queue_transitions WHERE qitem_id IN (${qitemIds.map(() => "?").join(",")})
          ORDER BY stored_instant_ms(ts) ASC NULLS LAST, transition_id`,
-    ).all(...qitemIds) as Array<{ qitem_id: QitemId; ts: string; state: string; transition_note: string | null; actor_session: string; closure_reason: string | null; identity_provenance: string | null }>;
+    ).all(...qitemIds) as { qitem_id: QitemId; ts: string; state: string; transition_note: string | null; actor_session: string; closure_reason: string | null; identity_provenance: string | null }[];
     return rows.map((r) => ({
       qitemId: r.qitem_id,
       ts: r.ts,
@@ -590,7 +590,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
         `SELECT transition_note FROM ${this.historySource}
           WHERE qitem_id = ? AND transition_note LIKE 'slack-owner-notification-posted %'`,
       )
-      .all(qitemId) as Array<{ transition_note: string }>;
+      .all(qitemId) as { transition_note: string }[];
     return rows.some((row) => row.transition_note.split(/\s+/).includes(`notification_key=${notificationKey}`));
   }
 

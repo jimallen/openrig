@@ -21,7 +21,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 const VERSION_DEPENDENT = new Set([0x302e, 0x302f, 0x16ff0, 0x16ff1]);
 
 /** Strings whose width the core decides differently by version. [string, cells hc 0.1.16 draws it in (code points added up), cells hc 0.1.17 draws it in (one cluster)]. */
-const SEQUENCES: ReadonlyArray<[string, number, number]> = [
+const SEQUENCES: readonly [string, number, number][] = [
   ["🇺🇸", 4, 2], // regional-indicator flag
   ["1️⃣", 1, 2], // keycap
   ["👨‍👩‍👧", 6, 2], // ZWJ family

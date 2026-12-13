@@ -31,7 +31,7 @@ function loadRecorder() {
 function loadWorkerSink() {
   return import("../src/adapters/slow-op-worker-sink.js");
 }
-async function readRecords(logPath: string): Promise<Array<Record<string, unknown>>> {
+async function readRecords(logPath: string): Promise<Record<string, unknown>[]> {
   const text = await fs.promises.readFile(logPath, "utf8").catch(() => "");
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
 }

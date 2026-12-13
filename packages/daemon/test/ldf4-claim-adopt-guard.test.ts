@@ -76,7 +76,7 @@ function setupWorld() {
   const goneSession = sessions.registerSession(goneNode.id, mintSessionName("build-gone@openrig"));
   forceSessionStatus(sessions, goneSession.id, "running");
 
-  const app = new Hono<{ Variables: { queueRepo: typeof queue } }>();
+  const app: Hono<{ Variables: { queueRepo: typeof queue } }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo", queue);
     await next();

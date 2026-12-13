@@ -258,7 +258,7 @@ describe("rig spec", () => {
     const program = new Command();
     program.addCommand(rigCommand(deps));
     const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "audit", "/x/rig.yaml", "--json"]));
-    const result = JSON.parse(logs.join("\n")) as { findings: Array<{ kind: string; message: string }> };
+    const result = JSON.parse(logs.join("\n")) as { findings: { kind: string; message: string }[] };
     const stale = result.findings.find((f) => f.kind === "stale_culture_seat_id");
     expect(stale).toBeDefined();
     expect(stale!.message).toContain("dev1.impl");
@@ -271,7 +271,7 @@ describe("rig spec", () => {
     const program = new Command();
     program.addCommand(rigCommand(deps));
     const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "audit", "/x/rig.yaml", "--json"]));
-    const result = JSON.parse(logs.join("\n")) as { findings: Array<{ kind: string }> };
+    const result = JSON.parse(logs.join("\n")) as { findings: { kind: string }[] };
     expect(result.findings.map((f) => f.kind)).not.toContain("stale_culture_seat_id");
   });
 

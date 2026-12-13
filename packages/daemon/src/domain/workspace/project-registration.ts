@@ -177,7 +177,7 @@ function addRigText(source: string, projectId: string, rigName: string): string 
   if (rigsLine < 0) return null;
   lines[rigsLine] = lines[rigsLine]!.replace(/\[([^\]]*)\]/, (_m, inside: string) => `[${inside.trim() ? `${inside.trimEnd()}, ` : ""}${scalar(rigName)}]`);
   const edited = lines.join("");
-  const before = (parseDocument(source).toJS() as { projects?: Array<Record<string, unknown>> } | null)?.projects;
+  const before = (parseDocument(source).toJS() as { projects?: Record<string, unknown>[] } | null)?.projects;
   const after = parseDocument(edited);
   if (!Array.isArray(before) || after.errors.length > 0) return null;
   const expected = before.map((p) => (p["id"] === projectId ? { ...p, rigs: [...((p["rigs"] as unknown[]) ?? []), rigName] } : p));

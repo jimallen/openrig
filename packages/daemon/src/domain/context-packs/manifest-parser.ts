@@ -223,7 +223,7 @@ function parseAtoms(raw: unknown, files: ContextPackManifestFile[], sourcePath: 
   }
   const declaredFiles = new Set(files.map((f) => f.path));
   const atoms: ContextPackAtom[] = [];
-  const seenIds = new Set<string>();
+  const seenIds: Set<string> = new Set();
   for (let i = 0; i < raw.length; i++) {
     const entry: unknown = raw[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
@@ -390,12 +390,12 @@ function parseAtoms(raw: unknown, files: ContextPackManifestFile[], sourcePath: 
   // outside the ContextPackError channel this module promises — and depth is
   // attacker-choosable (packs install from URLs, slice-07 R4); no recursion
   // threshold is safe across Node versions/platforms, so there isn't one.
-  const state = new Map<string, "visiting" | "done">();
+  const state: Map<string, "visiting" | "done"> = new Map();
   const byId = new Map(atoms.map((atom) => [atom.id, atom]));
   for (const root of atoms) {
     if (state.get(root.id) === "done") continue;
     // Each frame tracks how far through its requires list it has walked.
-    const stack: Array<{ id: string; next: number }> = [{ id: root.id, next: 0 }];
+    const stack: { id: string; next: number }[] = [{ id: root.id, next: 0 }];
     state.set(root.id, "visiting");
     while (stack.length > 0) {
       const frame = stack[stack.length - 1]!;
@@ -447,7 +447,7 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
   }
 
   const atomsById = new Map(atoms.map((atom) => [atom.id, atom]));
-  const seenProfileIds = new Set<string>();
+  const seenProfileIds: Set<string> = new Set();
   const profiles: ContextPackProfile[] = [];
 
   for (let i = 0; i < raw.length; i++) {
@@ -487,9 +487,9 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
       throw profileError(sourcePath, i, "'phases' must be a non-empty array");
     }
     const phases: ContextPackProfile["phases"] = [];
-    const seenPhaseIds = new Set<string>();
-    const selectedAtoms = new Set<string>();
-    const selectedContext = new Set<string>();
+    const seenPhaseIds: Set<string> = new Set();
+    const selectedAtoms: Set<string> = new Set();
+    const selectedContext: Set<string> = new Set();
 
     for (let j = 0; j < phasesRaw.length; j++) {
       const phaseRaw: unknown = phasesRaw[j];

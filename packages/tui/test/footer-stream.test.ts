@@ -16,7 +16,7 @@ function screenAt(view: ReturnType<typeof createViewState>, snap: FleetSnapshot)
 }
 const footerOf = (lines: string[]) => lines.filter((l) => l.startsWith("≋ "));
 
-type Place = { name: string; go: (v: ReturnType<typeof createViewState>) => void };
+interface Place { name: string; go: (v: ReturnType<typeof createViewState>) => void }
 const PLACES: Place[] = [
   ...SECTION_REGISTRY.map((s) => ({ name: s.name, go: (v: ReturnType<typeof createViewState>) => v.dispatch({ type: "jump", section: s.name }) })),
   { name: "pulse", go: (v) => v.dispatch({ type: "tab", tab: "pulse" }) },
@@ -69,7 +69,7 @@ describe("the stream tail is the live loop's read, carried across pages", () => 
     let scope = "page:a";
     const pages: string[] = [];
     let tails = 0;
-    const timers: Array<() => void> = [];
+    const timers: (() => void)[] = [];
     const live = createLiveRefresh({
       scopeKey: () => scope,
       hydrate: () => { pages.push(scope); return Promise.resolve({ ...emptySnapshot(), stream: [] }); },

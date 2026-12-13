@@ -43,7 +43,7 @@ export function workspaceScaffoldDirs(): string[] {
   return [...WORKSPACE_DIRS];
 }
 
-export function workspaceScaffoldFiles(): Array<{ relPath: string; content: string }> {
+export function workspaceScaffoldFiles(): { relPath: string; content: string }[] {
   return [
     { relPath: "SPEC.md", content: PROJECT_SPEC },
     { relPath: "project.yaml", content: PROJECT_MANIFEST },
@@ -73,8 +73,8 @@ export interface InitWorkspaceResult {
   ok: boolean;
   root: string;
   rootCreated: boolean;
-  subdirs: Array<{ name: string; path: string; created: boolean }>;
-  files: Array<{ relPath: string; absPath: string; created: boolean; skipped: "exists" | null }>;
+  subdirs: { name: string; path: string; created: boolean }[];
+  files: { relPath: string; absPath: string; created: boolean; skipped: "exists" | null }[];
   conflicts: InitializationConflict[];
   dryRun: boolean;
 }

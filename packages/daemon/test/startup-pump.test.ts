@@ -149,7 +149,7 @@ describe("startup text through the pump", () => {
     ...overrides,
   });
 
-  const rows = () => db.prepare("SELECT * FROM outbox_entries WHERE sender_session = 'startup@system' ORDER BY rowid").all() as Array<Record<string, unknown>>;
+  const rows = () => db.prepare("SELECT * FROM outbox_entries WHERE sender_session = 'startup@system' ORDER BY rowid").all() as Record<string, unknown>[];
   const typed = () => attempts.map((a) => a.body);
 
   it("a gated seat takes each file from the pump, lane 0, bound to its occupant, and each goes only after the last was recorded", async () => {

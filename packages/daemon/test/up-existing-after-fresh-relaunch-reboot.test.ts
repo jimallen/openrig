@@ -96,7 +96,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   // The harness tmux fake cannot observe a resumed Claude pane, so a restored seat reads attention_required here with
   // that one reason; what must not appear is a refusal, a seat left awaiting a decision, or a failed seat.
   const OBSERVATION = "Claude resume observation unavailable";
-  const outcome = (body: { nodes?: Array<{ logicalId: string; status: string; error?: string }> }) =>
+  const outcome = (body: { nodes?: { logicalId: string; status: string; error?: string }[] }) =>
     [...(body.nodes ?? [])].sort((a, b) => a.logicalId.localeCompare(b.logicalId)).map((n) => [n.logicalId, n.status, (n.error ?? OBSERVATION).startsWith(OBSERVATION)]);
 
   it.each([
@@ -106,7 +106,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   ] as const)("brings the rig back with rig up --existing, no hand-picked snapshot: %s", async (_label, afterReboot) => {
     const rig = await rebootThenRigDown(afterReboot);
     const up = await post("/api/up", { sourceRef: rig.name });
-    const body = await up.json() as { status?: string; error?: string; snapshotKind?: string; nodes?: Array<{ logicalId: string; status: string; error?: string }> };
+    const body = await up.json() as { status?: string; error?: string; snapshotKind?: string; nodes?: { logicalId: string; status: string; error?: string }[] };
     expect({ status: up.status, error: body.error, nodes: outcome(body) }).toEqual({
       status: 200,
       error: undefined,
@@ -135,7 +135,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const down = await post("/api/down", { rigId: rig.id, force: true });
     expect(down.status).toBe(200);
     const up = await post("/api/up", { sourceRef: rig.name });
-    const body = await up.json() as { error?: string; nodes?: Array<{ logicalId: string; status: string }> };
+    const body = await up.json() as { error?: string; nodes?: { logicalId: string; status: string }[] };
     expect({ status: up.status, error: body.error }).toEqual({ status: 200, error: undefined });
     const screenOutcome = body.nodes?.find((n) => n.logicalId === "screen")?.status;
     expect(screenOutcome).toBe("awaiting-decision");
@@ -157,7 +157,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const down = await post("/api/down", { rigId: rig.id, force: true });
     expect(down.status).toBe(200);
     const up = await post("/api/up", { sourceRef: rig.name });
-    const body = await up.json() as { error?: string; nodes?: Array<{ logicalId: string; status: string }> };
+    const body = await up.json() as { error?: string; nodes?: { logicalId: string; status: string }[] };
     expect({ status: up.status, error: body.error }).toEqual({ status: 200, error: undefined });
     expect(body.nodes?.find((n) => n.logicalId === "arch")?.status).toBe("awaiting-decision");
     expect(sentTexts().some((text) => text.includes("arch-earlier-native"))).toBe(false);
@@ -165,7 +165,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
   it("`rig restore-check` forecasts the same restore: no older-occupant refusal, no active-occupant ambiguity", async () => {
     const rig = await rebootThenRigDown({ cos: "running", arch: "running", screen: "detached" });
-    const body = await (await app.request(`/api/restore-check?rig=${rig.name}&noQueue=true&noHooks=true`)).json() as { checks: Array<{ check: string; evidence?: string }> };
+    const body = await (await app.request(`/api/restore-check?rig=${rig.name}&noQueue=true&noHooks=true`)).json() as { checks: { check: string; evidence?: string }[] };
     const text = JSON.stringify(body.checks.filter((c) => c.check.startsWith(`rig.${rig.name}.`)));
     expect(text).not.toContain("older occupant");
     expect(text).not.toContain("Active-occupant ambiguity");
@@ -174,7 +174,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   it("gets `rig up --existing --fresh <seat>` past the rig-level gate too", async () => {
     const rig = await rebootThenRigDown({ cos: "running", arch: "running", screen: "detached" });
     const up = await post("/api/up", { sourceRef: rig.name, freshLogicalIds: ["screen"] });
-    const body = await up.json() as { error?: string; nodes?: Array<{ logicalId: string; status: string; error?: string }> };
+    const body = await up.json() as { error?: string; nodes?: { logicalId: string; status: string; error?: string }[] };
     expect({ status: up.status, error: body.error }).toEqual({ status: 200, error: undefined });
     const screen = body.nodes?.find((n) => n.logicalId === "screen");
     expect(screen?.status).not.toBe("awaiting-decision");
@@ -187,7 +187,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
   // The cause, one level down: what a snapshot of a part-detached rig records as each seat's occupant.
   describe("the occupant a snapshot records for a seat whose row the host loss detached", () => {
-    function seatWith(rigName: string, statuses: Array<"running" | "detached" | "exited">) {
+    function seatWith(rigName: string, statuses: ("running" | "detached" | "exited")[]) {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
       const rows = statuses.map((status) => {
@@ -331,7 +331,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   describe("matchesSnapshotOccupants refuses every stale snapshot the new rules could admit", () => {
     const match = (rigId: string, snapshot: Parameters<typeof matchesSnapshotOccupants>[3]) =>
       matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(mintRigId(rigId))!, snapshot, new SqliteSessionRecords(db));
-    const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: Array<{ id: string; status: string }>) => unknown[]) =>
+    const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: { id: string; status: string }[]) => unknown[]) =>
       ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions) } }) as typeof snapshot;
 
     function stoppedSuccessor(name: string) {
@@ -425,7 +425,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     sessionRegistry.markIntentionallyStopped(sessionRegistry.registerSession(node.id, mintSessionName("seat@n8")).id);
     // One detached row remains a persisted session, so current-state recovery is eligible and the forecast runs.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'terminal')").run(node.id);
-    const body = await (await app.request(`/api/restore-check?rig=${rig.name}&noQueue=true&noHooks=true`)).json() as { checks: Array<{ check: string; evidence?: string }> };
+    const body = await (await app.request(`/api/restore-check?rig=${rig.name}&noQueue=true&noHooks=true`)).json() as { checks: { check: string; evidence?: string }[] };
     const preconditions = body.checks.find((c) => c.check === `rig.${rig.name}.restore-preconditions`);
     expect(preconditions).toBeDefined();
     expect(JSON.stringify(preconditions)).not.toContain("Active-occupant ambiguity");

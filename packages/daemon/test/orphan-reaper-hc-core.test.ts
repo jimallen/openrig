@@ -20,7 +20,7 @@ import { assertPrivateHcTarget, liveHcInstall, mkPrivateHcRoot, type LiveHcInsta
 import { PrivateCore } from "./hc-private-core.js";
 import { hcSessionOfSocketFileName, hcSocketFileName, resolveHcSocket } from "../src/adapters/hc-client.js";
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -263,7 +263,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
   it("arm() refuses, arming nothing, with HC_SESSION unset or empty, with no hc binary given, or with a root this process did not make", () => {
     const core = standInCore(0);
     const label = `lk-refuse-${process.pid}`;
-    const cases: Array<[string, NodeJS.ProcessEnv, string, string, RegExp]> = [
+    const cases: [string, NodeJS.ProcessEnv, string, string, RegExp][] = [
       ["HC_SESSION unset", { XDG_RUNTIME_DIR: core.runtimeDir }, core.dir, core.hc, /HC_SESSION is unset or empty/],
       ["HC_SESSION empty", { XDG_RUNTIME_DIR: core.runtimeDir, HC_SESSION: "" }, core.dir, core.hc, /HC_SESSION is unset or empty/],
       ["HC_SESSION default", { XDG_RUNTIME_DIR: core.runtimeDir, HC_SESSION: "default" }, core.dir, core.hc, /live hc install uses/],

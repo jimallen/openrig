@@ -28,7 +28,7 @@ vi.mock("../../cli/src/daemon-lifecycle.js", () => ({
 const BODY = "Complete assignment\n" + "東京 🧭 preserve every byte\n".repeat(150);
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
+  const promise: Promise<T> = new Promise((r) => { resolve = r; });
   return { promise, resolve };
 }
 
@@ -55,14 +55,14 @@ function harness() {
   const bus = new EventBus(new SqliteRigEventLog(db));
   const repo = composeQueueRepository(db, bus, { validateRig: () => true });
   repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo", repo);
     c.set("eventBus", bus);
     await next();
   });
   app.route("/api/queue", queueRoutes());
-  const requests: Array<{ path: string; body: Record<string, unknown>; stderr: string[] }> = [];
+  const requests: { path: string; body: Record<string, unknown>; stderr: string[] }[] = [];
   const pending: Promise<Response>[] = [];
   const stdout: string[] = [];
   const stderr: string[] = [];
@@ -119,7 +119,7 @@ function harness() {
     networkEndpoint: (url: string) => { endpoint = url; },
     delayNext: (gate: Promise<void>) => { beforeNextRequest = gate; },
     corruptNext: () => { corruptNextResponse = true; },
-    rows: () => db.prepare("SELECT qitem_id, state, body, handed_off_from FROM queue_items ORDER BY rowid").all() as Array<{ qitem_id: string; state: string; body: string; handed_off_from: string | null }>,
+    rows: () => db.prepare("SELECT qitem_id, state, body, handed_off_from FROM queue_items ORDER BY rowid").all() as { qitem_id: string; state: string; body: string; handed_off_from: string | null }[],
   };
 }
 

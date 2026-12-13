@@ -128,7 +128,7 @@ function isMostRecent(lines: string[], index: number): boolean {
  * only when a new banner (different reset text) appears. Bounded so idle
  * daemons cannot grow it without limit.
  */
-const lastRecordedBySession = new Map<string, string | null>();
+const lastRecordedBySession: Map<string, string | null> = new Map();
 const LAST_RECORDED_CAP = 1000;
 
 /**

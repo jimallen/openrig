@@ -230,7 +230,7 @@ describe("configuredSeatAccounts — each state", () => {
 });
 
 /** Seed live seats (rig + pod + node + running session) into node-inventory. */
-function seedSeats(db: Database.Database, seats: Array<{ id: string; session: string; runtime: string }>) {
+function seedSeats(db: Database.Database, seats: { id: string; session: string; runtime: string }[]) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "r");
   db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-1", "rig-1", "dev", "Dev");
   for (const s of seats) {
@@ -321,7 +321,7 @@ describe("seatAccounts on the production path (samples, registry reads, config d
   const minutes = (m: number) => new Date(Date.parse(ASOF) + m * 60_000).toISOString();
   const RESET = minutes(180);
 
-  function prod(opts: { seats: Array<{ id: string; session: string; runtime: string }>; registry?: { body: string; mode: number }; profiles?: { names: string[]; folderMode: number }; env?: Record<string, string> }) {
+  function prod(opts: { seats: { id: string; session: string; runtime: string }[]; registry?: { body: string; mode: number }; profiles?: { names: string[]; folderMode: number }; env?: Record<string, string> }) {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     seedSeats(db, opts.seats);

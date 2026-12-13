@@ -403,7 +403,7 @@ describe("FR-5 check #6 — optional slice docs", () => {
     fs.writeFileSync(path.join(missions, "m1", "slices", "ok-slice", "README.md"), "");
     const result = checkOptionalSliceDocs({ reader, missionsRoot: missions });
     expect(result.status).toBe("warn");
-    const bare = result.evidence?.["bareSlices"] as Array<{ mission: string; slice: string }>;
+    const bare = result.evidence?.["bareSlices"] as { mission: string; slice: string }[];
     expect(bare).toHaveLength(1);
     expect(bare[0]?.slice).toBe("bare-slice");
   });
@@ -452,7 +452,7 @@ describe("FR-5 check #7 — mission notes presence", () => {
     fs.writeFileSync(path.join(missions, "with-notes", "MISSION_NOTES.md"), "");
     const result = checkMissionNotesPresence({ reader, missionsRoot: missions });
     expect(result.status).toBe("warn");
-    const missing = result.evidence?.["missing"] as Array<{ mission: string }>;
+    const missing = result.evidence?.["missing"] as { mission: string }[];
     expect(missing.map((m) => m.mission).sort()).toEqual(["no-notes-1", "no-notes-2"]);
     expect(result.fixHint).toContain("rig scope mission create");
   });
@@ -463,7 +463,7 @@ describe("FR-5 check #7 — mission notes presence", () => {
     fs.mkdirSync(path.join(missions, "real"), { recursive: true });
     fs.symlinkSync(path.join(missions, "real"), path.join(missions, "link"));
     const result = checkMissionNotesPresence({ reader, missionsRoot: missions });
-    const missing = result.evidence?.["missing"] as Array<{ mission: string }>;
+    const missing = result.evidence?.["missing"] as { mission: string }[];
     expect(missing.map((m) => m.mission)).toEqual(["real"]);
   });
 
@@ -613,7 +613,7 @@ describe("OPR.0.4.4.23 check #8 — SDLC convention sections", () => {
     fs.writeFileSync(path.join(missions, "m1", "slices", "ok-slice", "README.md"), CONVENTION_BODY);
     const result = checkSdlcConventionSections({ reader, missionsRoot: missions });
     expect(result.status).toBe("warn");
-    const offenders = result.evidence?.["offenders"] as Array<{ slice: string; missing: string[] }>;
+    const offenders = result.evidence?.["offenders"] as { slice: string; missing: string[] }[];
     expect(offenders).toHaveLength(1);
     expect(offenders[0]?.slice).toBe("old-shape");
     expect(offenders[0]?.missing).toEqual(["## Intent", "## Mini-requirements", "## Proof contract"]);

@@ -111,7 +111,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
   const occurrences = (haystack: string, needle: string) => haystack.split(needle).length - 1;
   /** What a sweep over the one row this verdict leaves would settle (an outbox that records what it is told to). */
   async function sweepOnce(d: HcDelivery, outcome: HcDeliveryOutcome) {
-    const settled: Array<{ state: string; detail: string | null | undefined }> = [];
+    const settled: { state: string; detail: string | null | undefined }[] = [];
     if (outcome.state !== "waiting" && outcome.state !== "unknown") return settled;
     const row: OutboxEntry = {
       outboxId: "wake-f1", senderSession: "planner@rig", destinationSession: outcome.pending.seat, body: "x", tags: null, urgency: "routine",
@@ -255,7 +255,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
 
     /** A sweep over the one row the verdict leaves, with an outbox that records what it was told to settle. */
     async function sweepVerdict(d: HcDelivery, outcome: HcDeliveryOutcome) {
-      const settled: Array<{ state: string; detail: string | null | undefined }> = [];
+      const settled: { state: string; detail: string | null | undefined }[] = [];
       if (outcome.state !== "waiting" && outcome.state !== "unknown") return settled;
       const row: OutboxEntry = {
         outboxId: "wake-1", senderSession: "planner@rig", destinationSession: outcome.pending.seat, body: "x", tags: null, urgency: "routine",

@@ -305,15 +305,15 @@ export class SqliteSeatWriter implements SeatWriter {
    *  its verdict, there is no foreign key) included. Only an absent table is swallowed; any other failure is the caller's to see. */
   keepIdentityVerdictsOnly(live: readonly SeatId[]): void {
     this.db.transaction(() => {
-      const nodes = new Set<string>();
+      const nodes: Set<string> = new Set();
       const resolve = this.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?");
       for (const seat of live) {
         const row = resolve.get(seat.rig, seat.logicalId) as { id: string } | undefined;
         if (row) nodes.add(row.id);
       }
-      let stored: Array<{ node_id: string }>;
+      let stored: { node_id: string }[];
       try {
-        stored = this.db.prepare("SELECT node_id FROM seat_identity_verdicts").all() as Array<{ node_id: string }>;
+        stored = this.db.prepare("SELECT node_id FROM seat_identity_verdicts").all() as { node_id: string }[];
       } catch (error) {
         if (error instanceof Error && error.message.includes('no such table: seat_identity_verdicts')) return;
         throw error;

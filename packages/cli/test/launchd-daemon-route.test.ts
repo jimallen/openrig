@@ -155,7 +155,7 @@ describe("waitForLaunchdDaemon invariants (workspaces-3ctl)", () => {
     ).rejects.toThrow(/supervisor pid 234 exited/);
   });
 
-  const mismatches: ReadonlyArray<readonly [string, DaemonState]> = [
+  const mismatches: readonly (readonly [string, DaemonState])[] = [
     ["port", { ...state, port: 9999 }],
     ["db", { ...state, db: "/private/other.sqlite" }],
     ["host", { ...state, host: "127.0.0.2" }],

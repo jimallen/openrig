@@ -78,7 +78,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1" });
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     app.use("*", async (c, next) => {
       c.set("tmuxAdapter", { getPanePid: () => Promise.resolve(100) });

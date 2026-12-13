@@ -47,7 +47,7 @@ describe("OF-45 node-detail route: an unreadable saved startup row does not fail
     });
   });
 
-  const cases: Array<{ kind: string; text: string; reason: (column: Column) => string }> = [
+  const cases: { kind: string; text: string; reason: (column: Column) => string }[] = [
     { kind: "not JSON", text: "{not json", reason: (c) => `${c} is not JSON` },
     { kind: "JSON null", text: "null", reason: (c) => `${c} is not a list` },
     { kind: "wrong shape (an object, not a list)", text: JSON.stringify({ path: "role.md" }), reason: (c) => `${c} is not a list` },
@@ -88,7 +88,7 @@ describe("OF-45 node-detail route: an unreadable saved startup row does not fail
 // OF-45 census: the node-detail route loads the rig first (getRig -> rowToNode), which parsed two more saved columns of
 // the node row bare. The same one-bad-row 500 reached through them, on this route and on every route that loads the rig.
 describe("OF-45 node-detail route: a damaged saved node row (package_refs, session_source_json) does not fail the route", () => {
-  const damage: Array<{ column: "package_refs" | "session_source_json"; kind: string; text: string; expected: Record<string, unknown> }> = [
+  const damage: { column: "package_refs" | "session_source_json"; kind: string; text: string; expected: Record<string, unknown> }[] = [
     { column: "package_refs", kind: "not JSON", text: "{not json", expected: { packageRefs: [] } },
     { column: "package_refs", kind: "JSON null", text: "null", expected: { packageRefs: [] } },
     { column: "package_refs", kind: "wrong shape (a list holding a number)", text: "[1]", expected: { packageRefs: [] } },

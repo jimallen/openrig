@@ -146,7 +146,7 @@ describe("wiring: one LaunchGenerations instance", () => {
   // The construction census (U12c-4c review N2): every `new InMemoryLaunchLedger()` / `new LaunchGenerations()` in src is found by the TypeScript parser, wherever it sits and however it is spelled,
   // and each must be inside a function body (never module scope) of startup.ts, the composition root; the domain file that declares the classes is the only other place that names them.
   const CONSTRUCTED = new Set(["InMemoryLaunchLedger", "LaunchGenerations"]);
-  type Site = { file: string; cls: string; moduleScope: boolean };
+  interface Site { file: string; cls: string; moduleScope: boolean }
   function constructionSites(file: string, text: string): Site[] {
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     const out: Site[] = [];

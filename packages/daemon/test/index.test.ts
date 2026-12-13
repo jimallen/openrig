@@ -24,7 +24,7 @@ vi.mock("../src/startup.js", () => ({
 // (sparky has a tailnet address; a CI box does not).
 const tailnetIp = vi.hoisted(() => ({ value: null as string | null }));
 const ownershipTestRoot = vi.hoisted(() => ({ value: "" }));
-const claimedDatabasePaths = vi.hoisted((): Array<{ dbPath: string; device: bigint; inode: bigint }> => []);
+const claimedDatabasePaths = vi.hoisted((): { dbPath: string; device: bigint; inode: bigint }[] => []);
 vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/daemon-database-claim.js")>();
   const { realpathSync } = await import("node:fs");
@@ -490,7 +490,7 @@ describe("daemon startServer", () => {
     const { startServer } = await import("../src/index.js");
     await startServer(7441);
     expect(claimedDatabasePaths.length).toBeGreaterThan(0);
-    const liveKeys = new Set<string>();
+    const liveKeys: Set<string> = new Set();
     for (const claimed of claimedDatabasePaths) {
       expect(fs.existsSync(claimed.dbPath), `claimed database was deleted while its lock is still held: ${claimed.dbPath}`).toBe(true);
       const st = fs.statSync(claimed.dbPath, { bigint: true });

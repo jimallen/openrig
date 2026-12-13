@@ -58,7 +58,7 @@ export function loadCurrentQitemsForSessions(
   sessionNames: string[],
   liveNodeBySession?: ReadonlyMap<string, NodeId>,
 ): Map<string, CurrentQitemSummary[]> {
-  const out = new Map<string, CurrentQitemSummary[]>();
+  const out: Map<string, CurrentQitemSummary[]> = new Map();
   const rows = liveNodeBySession
     ? items.currentInProgressForSessions(sessionNames, undefined, liveNodeBySession)
     : items.currentInProgressForSessions(sessionNames);
@@ -482,7 +482,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // virtue of the existing idx_queue_items_destination_state index. The
   // helper is exported so it can be unit-tested without spinning up the
   // full route stack.
-  const liveNodeBySession = new Map<string, NodeId>();
+  const liveNodeBySession: Map<string, NodeId> = new Map();
   for (const n of inventoryWithActivity) {
     if (n.canonicalSessionName) liveNodeBySession.set(n.canonicalSessionName, n.nodeId);
   }
@@ -768,7 +768,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
     return c.json({ error: "pod is required with id and members[]" }, 400);
   }
 
-  const crossPodEdges = Array.isArray(body["crossPodEdges"]) ? body["crossPodEdges"] as Array<{ from: string; to: string; kind: string }> : undefined;
+  const crossPodEdges = Array.isArray(body["crossPodEdges"]) ? body["crossPodEdges"] as { from: string; to: string; kind: string }[] : undefined;
   const rigRoot = typeof body["rigRoot"] === "string" ? body["rigRoot"] : undefined;
 
   const result = await expansionService.expand({
@@ -837,7 +837,7 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
     return c.json({ ok: false, code: "validation_failed", errors: ["edges: must be an array of { from, to, kind }"] }, 400);
   }
   const edges = Array.isArray(rawEdges)
-    ? (rawEdges as Array<{ from: string; to: string; kind: string }>)
+    ? (rawEdges as { from: string; to: string; kind: string }[])
     : undefined;
 
   // Optional rig culture file for the added seat (`rig add --culture`). A PRESENT value that is not a

@@ -45,9 +45,9 @@ const TOKEN = "hook-token-" + "0k8";
 const REQUEST = "req-second-colour-01";
 
 /** The context the activity routes read, typed, so the test sets it with no cast. */
-type RouteEnv = { Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string; seatQuestions: SeatQuestionService } };
+interface RouteEnv { Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string; seatQuestions: SeatQuestionService } }
 
-type Questions = Array<{ question: string; header: string; options: Array<{ label: string; description: string }>; multiSelect: boolean }>;
+type Questions = { question: string; header: string; options: { label: string; description: string }[]; multiSelect: boolean }[];
 /** The trial's second question, as the seat's code asked it. */
 const SECOND_COLOUR: Questions = [{
   question: "Second colour?", header: "Colour", multiSelect: false,

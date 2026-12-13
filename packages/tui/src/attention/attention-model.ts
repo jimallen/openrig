@@ -8,9 +8,9 @@ import { urgencyWord } from "../words.js";
 
 /** The bounded, confirmed-delivery projection served by S02; no client classification. */
 export interface DeliveredHumanUpdates {
-  items: Array<{ qitemId: string; summary: string | null; body: string; humanDetail: string | null;
+  items: { qitemId: string; summary: string | null; body: string; humanDetail: string | null;
     destinationSession: string; sourceSession: string; tags: string[] | null; unreadable?: unknown; evidenceRef: string | null;
-    deliveredAt: string; deliveryReceipt: string }>;
+    deliveredAt: string; deliveryReceipt: string }[];
   limit: number;
   truncated: boolean;
 }

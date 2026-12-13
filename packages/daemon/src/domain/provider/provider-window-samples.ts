@@ -1,13 +1,13 @@
 import { timeTextOf, type TimeText } from "../time-values.js";
 import type { ProviderSignal } from "./provider-types.js";
 
-type ProviderWindowSample = {
+interface ProviderWindowSample {
   seatSession: string;
   window: "five_hour" | "weekly";
   usedPercent: number | null;
   resetsAt: TimeText | null;
   asOf: string;
-};
+}
 
 /** Map the read model's statusline signals to window-sample inputs. Only the two
  *  normalized subscription windows ride the series; rows without a seat identity

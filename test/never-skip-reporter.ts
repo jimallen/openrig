@@ -66,7 +66,7 @@ export function findingsFor(test: ReportedTest, file: string, allow: readonly Al
   if (test.options.fails) out.push(`${file} > ${path}: it.fails (an expected failure counts as a pass); fix the behaviour or delete the test`);
   if (test.options.mode === "todo") out.push(`${file} > ${path}: todo; write the test or delete it`);
   else if (test.result().state === "skipped") {
-    const markers: Array<ReportedTest | ReportedSuite> = [test];
+    const markers: (ReportedTest | ReportedSuite)[] = [test];
     for (let p = test.parent; p.type !== "module"; p = p.parent) if (p.options.mode === "skip") markers.push(p);
     if (!markers.some((m) => allow.some((e) => covers(e, file, titlePath(m))))) {
       out.push(`${file} > ${path}: skipped, and no allow-list entry covers it (test/never-skip-allowlist.json)`);
@@ -80,7 +80,7 @@ export default class NeverSkipReporter implements Reporter {
 
   onInit(vitest: Vitest): void { this.vitest = vitest; }
 
-  onTestRunEnd(modules: ReadonlyArray<TestModule>): void {
+  onTestRunEnd(modules: readonly TestModule[]): void {
     if (this.vitest?.config.testNamePattern) {
       console.log("never-skip guard: off for this run (filtered by test name with -t)");
       return;

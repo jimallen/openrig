@@ -194,7 +194,7 @@ type QueueTransitionReads = Omit<QueueTransitions, "append">;
 
 function custodyVerifiedTargets(transitions: QueueTransitionReads, qitemId: QitemId): Set<string> {
   const notes = transitions.custodyVerificationNotesOf(qitemId, CUSTODY_VERIFIED_PREFIX);
-  const verified = new Set<string>();
+  const verified: Set<string> = new Set();
   for (const note of notes) {
     if (!note) continue;
     const token = note.slice(CUSTODY_VERIFIED_PREFIX.length).trim().split(/\s+/)[0];
@@ -289,7 +289,7 @@ function isFindingRow(item: QueueItem): boolean {
 }
 
 /** The latest moment (ms) among stored times, each read through the mint; null when none can be read (workspaces-8vpk S13). */
-function latestStoredMs(...values: Array<string | null | undefined>): number | null {
+function latestStoredMs(...values: (string | null | undefined)[]): number | null {
   let latest: number | null = null;
   for (const text of values) {
     const time = storedInstantMs(text);
@@ -369,7 +369,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // are what the routing and the finding rest on); it does not end the sweep for the rows beside it.
     // An unreadable row is also remembered: a row the sweep could not read is not a row that stopped being stuck, so its open
     // finding is left open below instead of being closed as "no longer detected".
-    const unreadableIds = new Set<string>();
+    const unreadableIds: Set<string> = new Set();
     const skipUnreadable = (row: { qitemId: QitemId; unreadable?: string[] }): boolean => {
       if (!row.unreadable) return false;
       unreadableIds.add(row.qitemId);
@@ -576,7 +576,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     }
     // Bound candidates before checking state; the adapter preserves the indexed day bound and retained-ID union.
     const custodyRows = deps.queueRepo.itemReads.custodySweepCandidates(custodyBoundDay, openDanglingIds);
-    const custodyIds = new Set<QitemId>();
+    const custodyIds: Set<QitemId> = new Set();
     for (const c of custodyRows) {
       const updated = storedInstantMs(c.updatedAt.text);
       if (c.dangling || (updated !== null && updated >= custodyCutoffMs)) custodyIds.add(c.qitemId);
@@ -595,7 +595,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         targets.push("(unspecified)");
       }
       const verified = custodyVerifiedTargets(deps.queueRepo.transitionLog, row.qitemId);
-      const unreadableSuccessors = new Set<string>();
+      const unreadableSuccessors: Set<string> = new Set();
       const verificationTargets = targets.filter((target) => {
         if (verified.has(target)) return false;
         if (target.startsWith("qitem-")) {
@@ -659,7 +659,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // Route: idempotent per (row, kind). An existing open finding refreshes its age; a
     // new one is created durable + waking (the create path's default nudge).
     const findings: StuckSweepFindingAction[] = [];
-    const liveDedupTags = new Set<string>();
+    const liveDedupTags: Set<string> = new Set();
     for (const rawCandidate of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
       const c = applyPriorSeatRouting(rawCandidate);
       const dedupTag = findingDedupTag(c.kind, c.row.qitemId);

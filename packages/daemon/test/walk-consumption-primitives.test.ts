@@ -54,7 +54,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The generation route reads these two from the app context (startup.ts builds them from the host's process table).
-type GenerationEnv = { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver; seatInventory: SeatInventory } };
+interface GenerationEnv { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver; seatInventory: SeatInventory } }
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
@@ -672,7 +672,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     expect(JSON.stringify(body)).not.toContain(SECRET);
     expect(body.totalBytes).toBe(Buffer.byteLength(raw, "utf8"));
     expect(body.suffix.endsWith("\n")).toBe(true);
-    const rec = JSON.parse(body.suffix.trimEnd()) as { message: { content: Array<{ text: string }> } };
+    const rec = JSON.parse(body.suffix.trimEnd()) as { message: { content: { text: string }[] } };
     expect(rec.message.content[0]!.text).toBe("export OPENAI_KEY=[REDACTED] then deploy");
   });
 
@@ -699,7 +699,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const run = "Q".repeat(44);
     seedSidecar("dev-esc@r", "gen-esc", userLine(`first line\n${run}`));
     const body = await suffixOf("dev-esc@r", 0);
-    const rec = JSON.parse(body.suffix.trimEnd()) as { message: { content: Array<{ text: string }> } };
+    const rec = JSON.parse(body.suffix.trimEnd()) as { message: { content: { text: string }[] } };
     expect(rec.message.content[0]!.text).toBe("first line\n[REDACTED]");
   });
 
@@ -804,7 +804,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     try {
       const db2 = createFullTestDb();
       const store2 = testContextUsageStore(db2, { host: fixedHostEnvironment(), stateDir: stateDir2 });
-      const authed = new Hono<GenerationEnv>();
+      const authed: Hono<GenerationEnv> = new Hono();
       authed.use("*", peerTrustGateMiddleware());
       authed.use("*", async (c, next) => {
         setContextValue(c, "contextUsageStore", store2);
@@ -820,7 +820,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
 
       const url = `/api/sessions/${encodeURIComponent("dev-z@r")}/generation-record`;
       const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
-      for (const headers of [{}, { Authorization: "Bearer anything" }] as Array<Record<string, string>>) {
+      for (const headers of [{}, { Authorization: "Bearer anything" }] as Record<string, string>[]) {
         const outside = await authed.request(url, { headers }, socket("192.168.1.20"));
         expect(outside.status).toBe(403);
         expect(await outside.json()).toMatchObject({ error: "outside_tailnet" });

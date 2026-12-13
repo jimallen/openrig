@@ -207,7 +207,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
       .teardown(mintRigId(rigId));
     expect(down.snapshotId).toBeTruthy();
     opts.betweenDownAndUp?.();
-    const fileAtHarnessStart: Array<string | null> = [];
+    const fileAtHarnessStart: (string | null)[] = [];
     const observe = () => { fileAtHarnessStart.push(fs.existsSync(guidanceFile) ? fs.readFileSync(guidanceFile, "utf-8") : null); };
     const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => { observe(); return Promise.resolve({ ok: true as const }); });
     const claudeResume = stubOf<ClaudeResumeAdapter>({
@@ -345,7 +345,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const { adapter } = await downThenUpExisting(rigId, guidanceFile);
     expect(adapter.project).toHaveBeenCalledTimes(1);
-    const entries = (adapter.project.mock.calls[0]![0] as { entries: Array<{ category: string; effectiveId: string }> }).entries;
+    const entries = (adapter.project.mock.calls[0]![0] as { entries: { category: string; effectiveId: string }[] }).entries;
     expect(entries.map((e) => [e.category, e.effectiveId])).toEqual([["runtime_resource", "activity-hooks"]]);
   });
 

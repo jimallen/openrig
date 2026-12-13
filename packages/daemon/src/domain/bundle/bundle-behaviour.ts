@@ -11,9 +11,9 @@ import { qualifyLogicalId } from "../logical-id.js";
 import { pluginTypeExcludes } from "../runtime.js";
 
 type ObjectValue = Record<string, unknown>;
-type SourceRef = { path: string; field?: string };
+interface SourceRef { path: string; field?: string }
 type Resolution = "archive" | "host_at_launch" | "unresolved";
-type Assembler = { openrigVersion: string; commit?: string };
+interface Assembler { openrigVersion: string; commit?: string }
 export interface BehaviourIdentity {
   source: ObjectValue | null;
   configurationId: string | null;
@@ -47,14 +47,14 @@ interface GeneratedBehaviour {
   schema: "openrig.bundle-behaviour/v1";
   state: "generated";
   identity: BehaviourIdentity;
-  team: Array<{ seat: string; pod: string; member: string; agentRef: string; profile: string; runtime: string; model?: string; cwd: string }>;
-  posture: Array<{ seat: string; shellAccess: string; selection: string; basis: "explicit" | "product_default" | "unresolved"; permissionPrompts?: "off" | "on" | "default"; firstRunWarnings?: { claudeBypass: "harness_asks_once" }; nonInterruptive?: "available"; nonInterruptiveDefault?: boolean; nativeEffect: "unknown"; sourceRefs: SourceRef[] }>;
+  team: { seat: string; pod: string; member: string; agentRef: string; profile: string; runtime: string; model?: string; cwd: string }[];
+  posture: { seat: string; shellAccess: string; selection: string; basis: "explicit" | "product_default" | "unresolved"; permissionPrompts?: "off" | "on" | "default"; firstRunWarnings?: { claudeBypass: "harness_asks_once" }; nonInterruptive?: "available"; nonInterruptiveDefault?: boolean; nativeEffect: "unknown"; sourceRefs: SourceRef[] }[];
   toldFiles: FileFact[];
   alsoRuns: FileFact[];
   writes: WriteFact[];
-  outsideAddresses: Array<{ domain: string; sourceRefs: SourceRef[] }>;
-  needs: Array<{ seat?: string; kind: string; name: string; commands?: string[]; versionConstraint?: string; status: "not_checked"; sourceRefs: SourceRef[] }>;
-  unknownBeforeLaunch: Array<{ seat?: string; subject: string; reason: string; sourceRefs: SourceRef[] }>;
+  outsideAddresses: { domain: string; sourceRefs: SourceRef[] }[];
+  needs: { seat?: string; kind: string; name: string; commands?: string[]; versionConstraint?: string; status: "not_checked"; sourceRefs: SourceRef[] }[];
+  unknownBeforeLaunch: { seat?: string; subject: string; reason: string; sourceRefs: SourceRef[] }[];
 }
 export type BundleBehaviour = GeneratedBehaviour | {
   schema: "openrig.bundle-behaviour/v1";
@@ -369,7 +369,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
       write(undefined, "project_files", "workspace.projects_root", String(object(manifest["project"])["id"]), refs, "materialize carried project if absent");
       write(undefined, "project_registration", "workspace.catalog_path", ".", refs, "register carried project and associate installed rig");
     }
-    const domains = new Map<string, SourceRef[]>();
+    const domains: Map<string, SourceRef[]> = new Map();
     for (const [p, content] of [...files].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
       for (const match of content.matchAll(/https?:\/\/[^\s<>"'`\])}]+/g)) {
         try {

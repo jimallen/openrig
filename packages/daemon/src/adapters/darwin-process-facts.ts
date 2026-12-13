@@ -58,7 +58,7 @@ export function parseDarwinEnvironment(commandOnly: string, withEnvironment: str
   if (command === "" || command.includes("\n") || full.includes("\n")) return null;
   if (!full.startsWith(`${command} `)) return null; // no environment shown (another uid's process), or not the same command line
   const tokens = full.slice(command.length + 1).split(" ");
-  const entries: Array<{ name: string; value: string; spaced: boolean }> = [];
+  const entries: { name: string; value: string; spaced: boolean }[] = [];
   for (const token of tokens) {
     if (ENTRY.test(token)) {
       const eq = token.indexOf("=");
@@ -71,7 +71,7 @@ export function parseDarwinEnvironment(commandOnly: string, withEnvironment: str
       last.spaced = true;
     }
   }
-  const names = new Set<string>();
+  const names: Set<string> = new Set();
   const env: ProcessFacts["env"] = {};
   const apiKeyEnvNames: string[] = [];
   for (const [index, entry] of entries.entries()) {

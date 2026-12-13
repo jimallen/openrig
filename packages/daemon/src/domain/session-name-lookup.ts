@@ -68,7 +68,7 @@ export interface SessionNameLookup {
   bindingNode(name: string): NodeId | null;
   running(name: string): boolean;
   runningSeat(name: string): string | null;
-  composedSeats(rigName: string, seat: string): Array<{ nodeId: NodeId; archived: boolean }>;
+  composedSeats(rigName: string, seat: string): { nodeId: NodeId; archived: boolean }[];
   isNodeArchived(node: NodeId): boolean;
   rigFacts(matches: readonly SessionNameCandidate[]): SessionNameRigFact[];
 }
@@ -84,7 +84,7 @@ export function selectNewestSessionMatch(matches: readonly SessionNameCandidate[
 }
 
 /** A rig is counted once even when several of its seats answer the same name. */
-export function sessionNameRigIds(matches: readonly SessionNameCandidate[]): Array<RigId | ""> {
+export function sessionNameRigIds(matches: readonly SessionNameCandidate[]): (RigId | "")[] {
   return Array.from(new Set(matches.map((match) => match.rigId)));
 }
 

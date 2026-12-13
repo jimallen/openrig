@@ -33,15 +33,15 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 const reader = createNodeFileIo().reader;
-type NavSlice = { dirName: string; intent?: string; error?: string };
-type NavMission = { mission: string; error?: string; slices: NavSlice[] };
-type NavBody = {
+interface NavSlice { dirName: string; intent?: string; error?: string }
+interface NavMission { mission: string; error?: string; slices: NavSlice[] }
+interface NavBody {
   error?: string;
   qitemIds?: string[];
   readErrors?: unknown[];
   missions?: NavMission[];
   projects?: ProjectRead[];
-};
+}
 let root: string, app: Hono<{ Variables: Record<string, unknown> }>, db: ReturnType<typeof createDb>, indexer: SliceIndexer;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }

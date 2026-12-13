@@ -41,7 +41,7 @@ export function isGateTag(tag: string): boolean {
 /** Gate roles declared by a qitem's tags (order-preserving, de-duplicated). */
 export function gateRolesOf(tags: readonly string[] | null | undefined): string[] {
   if (!tags) return [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const roles: string[] = [];
   for (const t of tags) {
     if (isGateTag(t)) {

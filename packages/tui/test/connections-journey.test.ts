@@ -24,13 +24,13 @@ const secret = "fixture-private-bot-value";
 const appSecret = "fixture-private-app-value";
 let config: typeof DEFAULT_CONFIG;
 let gateway: Record<string, unknown> & { state?: unknown; connector?: unknown };
-let observed: Array<{ path: string; method: string }>;
-type TestHttpEnv = {
+let observed: { path: string; method: string }[];
+interface TestHttpEnv {
   Variables: {
     gatewaySubsystem: { status: () => Record<string, unknown>; restart: ReturnType<typeof vi.fn> };
     settingsStore: ReturnType<typeof openSettingsStore>;
   };
-};
+}
 let http: Hono<TestHttpEnv>;
 let external: ReturnType<typeof vi.fn>;
 let client: DaemonClient;

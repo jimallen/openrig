@@ -58,7 +58,7 @@ describe("seats whose occupant of record has ended: every reader of the current 
   };
 
   // Shapes whose occupant of record ended: no live occupant, history holds a token.
-  const ended: Array<[string, Row[], number | null]> = [
+  const ended: [string, Row[], number | null][] = [
     ["a stopped fresh successor", ["superseded", "exited*"], 1],
     ["a fresh successor that ended without the stop mark", ["superseded", "exited"], 1],
     ["a seat stopped on purpose, no fresh launch", ["exited*"], null],
@@ -118,7 +118,7 @@ describe("seats whose occupant of record has ended: every reader of the current 
     const { rig } = seed("whole", ["superseded", "exited*"], 1);
     db.prepare("DELETE FROM snapshots WHERE rig_id = ?").run(rig.id);
     const up = await setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: rig.name }) });
-    const body = await up.json() as { error?: string; nodes?: Array<{ logicalId: string; status: string }> };
+    const body = await up.json() as { error?: string; nodes?: { logicalId: string; status: string }[] };
     expect({ status: up.status, error: body.error }).toEqual({ status: 200, error: undefined });
     expect(body.nodes?.find((n) => n.logicalId === "seat")?.status).toBe("awaiting-decision");
     const sent = vi.spyOn(setup.tmuxAdapter, "sendText").mock.calls.map((call) => String(call[1]));

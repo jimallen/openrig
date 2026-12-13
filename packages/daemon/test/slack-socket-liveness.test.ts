@@ -12,7 +12,7 @@ import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
-  const files = new Map<string, string>();
+  const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {

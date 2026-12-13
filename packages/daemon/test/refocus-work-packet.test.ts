@@ -167,7 +167,7 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
 });
 
 describe("currentParkContinuation — the held row's recorded plan, bounded", () => {
-  function log(states: Array<[string, string]>) {
+  function log(states: [string, string][]) {
     const db = createDb();
     migrate(db, [queueTransitionsSchema, queueTransitionsQitemIdOrderSchema]);
     const transitions = new SqliteQueueTransitions(db);
@@ -209,13 +209,13 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
     migrate(db, [queueTransitionsSchema, queueTransitionsQitemIdOrderSchema]);
     // The exact statement currentParkContinuation prepares.
     const plan = (db.prepare("EXPLAIN QUERY PLAN SELECT state, transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC")
-      .all("q-1") as Array<{ detail: string }>).map((row) => row.detail).join(" | ");
+      .all("q-1") as { detail: string }[]).map((row) => row.detail).join(" | ");
     expect(plan).toContain("idx_queue_transitions_qitem_id_order");
     expect(plan).not.toMatch(/TEMP B-TREE/i);
   });
 
   it("does not depend on the length of the row's earlier history", () => {
-    const history: Array<[string, string]> = [];
+    const history: [string, string][] = [];
     for (let i = 0; i < 2000; i++) history.push([i % 2 ? "in-progress" : "blocked", i % 2 ? "unparked" : `continuation: old ${i}`]);
     history.push(["in-progress", "claimed"], ["blocked", "continuation: current plan"], ["blocked", "episode note"]);
     expect(log(history).currentParkContinuation(mintQitemId("q-1"))).toBe("current plan");
@@ -460,7 +460,7 @@ describe("refocus hook — OPENRIG_REFOCUS_WORK_PACKET switch", () => {
     expect(argv).toContain("--packet");
     expect(argv).toContain("--work-candidates -");
     expect(argv).not.toContain("--work-start");
-    expect((JSON.parse(stdin) as { candidates: Array<{ mission: string }> }).candidates[0]!.mission).toBe("release-a");
+    expect((JSON.parse(stdin) as { candidates: { mission: string }[] }).candidates[0]!.mission).toBe("release-a");
   });
 
   it("when on with an older rig CLI that rejects the flag, falls back to the plain whoami (N2)", () => {

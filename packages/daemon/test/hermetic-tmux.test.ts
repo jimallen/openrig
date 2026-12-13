@@ -191,7 +191,7 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
     const pkgRoot = resolve(HERE, "..");
 
     const seatsAt = async (core: HcScratch): Promise<string> => {
-      const { terminals } = await core.client().call<{ terminals: Array<{ labels: Record<string, string> }> }>("terminal.list", {});
+      const { terminals } = await core.client().call<{ terminals: { labels: Record<string, string> }[] }>("terminal.list", {});
       return terminals.map((t) => t.labels[SEAT_LABEL]).filter((name): name is string => typeof name === "string").sort().join(",");
     };
 
@@ -201,7 +201,7 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
         argv: ["sleep", "600"], name: "sentinel-only", cwd: sentinel.root, labels: { sentinel: "1" },
         no_parent: true, no_notify: true, outlive_parent: true,
       });
-      const listed = async () => (await sentinel.client().call<{ terminals: Array<{ name: string }> }>("terminal.list", {})).terminals.map((t) => t.name).sort().join(",");
+      const listed = async () => (await sentinel.client().call<{ terminals: { name: string }[] }>("terminal.list", {})).terminals.map((t) => t.name).sort().join(",");
       const before = await listed();
       expect(before).toBe("sentinel-only"); // the sentinel is real and reachable
 

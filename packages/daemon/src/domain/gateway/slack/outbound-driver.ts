@@ -48,7 +48,7 @@ export interface OutboundPostPayload {
   /** v3 delivery-digest post metadata (set by delivery-digest-flush policy). */
   deliveryDigestPost?: boolean;
   digestId?: string;
-  memberReceipts?: Array<{ qitemId: string; notificationKey: string; level: string; kind: string }>;
+  memberReceipts?: { qitemId: string; notificationKey: string; level: string; kind: string }[];
 }
 
 export interface OutboundDriverDeps {
@@ -75,7 +75,7 @@ export interface SweepResult {
 
 export class SlackOutboundDriver {
   private readonly deps: OutboundDriverDeps;
-  private readonly inflight = new Set<string>();
+  private readonly inflight: Set<string> = new Set();
   private timer: ReturnType<typeof setInterval> | undefined;
   private sweeping = false;
 

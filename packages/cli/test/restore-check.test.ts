@@ -6,12 +6,12 @@ interface RestoreCheckJson {
   verdict: string;
   readiness: { status: string; [key: string]: unknown };
   continuity: { status: string; unprovenCapabilities: unknown[]; [key: string]: unknown };
-  rigs: Array<{ status: string; [key: string]: unknown }>;
+  rigs: { status: string; [key: string]: unknown }[];
   hostInfra: { status: string; evidence: string; [key: string]: unknown };
   counts: unknown;
-  checks: Array<{ check: string; status: string; evidence: string; remediation: string; [key: string]: unknown }>;
-  repairPacket: Array<{ blocking: boolean; safe?: boolean; command: string; [key: string]: unknown }> | null;
-  recovery: { status: string; actions: unknown[]; blocked: Array<{ scope: string; [key: string]: unknown }>; unknown: unknown[]; [key: string]: unknown };
+  checks: { check: string; status: string; evidence: string; remediation: string; [key: string]: unknown }[];
+  repairPacket: { blocking: boolean; safe?: boolean; command: string; [key: string]: unknown }[] | null;
+  recovery: { status: string; actions: unknown[]; blocked: { scope: string; [key: string]: unknown }[]; unknown: unknown[]; [key: string]: unknown };
 }
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";

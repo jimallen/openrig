@@ -22,7 +22,7 @@ function buildApp(opts: {
   eventBus: EventBus;
   projector: ViewProjector;
 }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.eventBus);
     c.set("viewProjector", opts.projector);
@@ -222,7 +222,7 @@ describe("views routes (PL-004 Phase B)", () => {
       while (!observed) {
         if (bound.expired()) throw waitTimedOut("no view.changed event reached the SSE consumer", bound, buffer);
         const readP = reader.read();
-        const tickP = new Promise<{ done: true; value: undefined }>((resolve) =>
+        const tickP: Promise<{ done: true; value: undefined }> = new Promise((resolve) =>
           setTimeout(() => resolve({ done: true, value: undefined }), 200),
         );
         const { done, value } = (await Promise.race([readP, tickP])) as { done: boolean; value?: Uint8Array };
@@ -291,7 +291,7 @@ describe("views routes (PL-004 Phase B)", () => {
       while (!observed) {
         if (bound.expired()) throw waitTimedOut("no view.changed event reached the SSE consumer", bound, buffer);
         const readP = reader.read();
-        const tickP = new Promise<{ done: true; value: undefined }>((resolve) =>
+        const tickP: Promise<{ done: true; value: undefined }> = new Promise((resolve) =>
           setTimeout(() => resolve({ done: true, value: undefined }), 200),
         );
         const { done, value } = (await Promise.race([readP, tickP])) as { done: boolean; value?: Uint8Array };

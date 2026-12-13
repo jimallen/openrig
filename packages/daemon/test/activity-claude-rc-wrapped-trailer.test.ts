@@ -114,7 +114,7 @@ describe("OF-35 classifyPaneActivity: a wrapped `/rc` line below the mode footer
     const UPDATE = "  ✘ Auto-update failed: no write permission to npm prefix · Run claude doctor";
     const FOCUS = "  tmux focus-events off · add 'set -g focus-events on' to ~/.tmux.conf and re…";
     const WEEKLY = "  You've used 96% of your weekly limit · resets 12pm (UTC)";
-    const cases: Array<[string, string[]]> = [
+    const cases: [string, string[]][] = [
       ["tmux focus-events", [FOCUS]],
       ["auto-update failed", [UPDATE]],
       ["weekly limit", [WEEKLY]],

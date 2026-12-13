@@ -50,7 +50,7 @@ it("rejects a relative configured Codex home in the kernel readiness resolver", 
 type RigRow = ReturnType<RigRepository["listRigs"]>[number];
 type SessionRow = ReturnType<SessionRecords["sessionsOfRig"]>[number];
 
-function makeRigRepo(existingRigs: Array<{ id?: string; name: string }>): RigRepository {
+function makeRigRepo(existingRigs: { id?: string; name: string }[]): RigRepository {
   const toRig = (r: { id?: string; name: string }) => stubOf<RigRow>({ id: mintRigId(r.id ?? r.name), name: r.name });
   return stubOf<RigRepository>({
     listRigs: () => existingRigs.map(toRig),
@@ -60,7 +60,7 @@ function makeRigRepo(existingRigs: Array<{ id?: string; name: string }>): RigRep
   });
 }
 
-function makeSessionRecords(sessionsByRig: Record<string, Array<{ sessionName: string; runtime?: string; startupStatus: string }>> = {}): SessionRecords {
+function makeSessionRecords(sessionsByRig: Record<string, { sessionName: string; runtime?: string; startupStatus: string }[]> = {}): SessionRecords {
   return stubOf<SessionRecords>({
     sessionsOfRig: (rigId: string) => (sessionsByRig[rigId] ?? []).map((s) => stubOf<SessionRow>({
       sessionName: mintSessionName(s.sessionName),
@@ -69,8 +69,8 @@ function makeSessionRecords(sessionsByRig: Record<string, Array<{ sessionName: s
   });
 }
 
-function makeEventBus(): { bus: EventBus; emitted: Array<{ type: string }> } {
-  const emitted: Array<{ type: string }> = [];
+function makeEventBus(): { bus: EventBus; emitted: { type: string }[] } {
+  const emitted: { type: string }[] = [];
   const bus = stubOf<EventBus>({
     emit: (event) => {
       emitted.push(event);
@@ -255,7 +255,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
     // Hold the bootstrap mock open so we can observe the in-flight
     // booting state deterministically before the promise resolves.
     let release: () => void = () => {};
-    const blocked = new Promise<void>((r) => { release = r; });
+    const blocked: Promise<void> = new Promise((r) => { release = r; });
     const bootstrapSpy = vi.fn<(opts: Parameters<BootstrapOrchestrator["bootstrap"]>[0]) => Promise<BootstrapResult>>(async () => {
       await blocked;
       return { runId: "t", status: "completed", stages: [], errors: [], warnings: [] };
@@ -368,7 +368,7 @@ describe("probeCodexReadiness — the kernel's Codex probe (#194)", () => {
   });
 
   it("reports unavailable when the provider's variable is missing or blank", async () => {
-    const envs: Array<Record<string, string>> = [{}, { AWS_BEARER_TOKEN_BEDROCK: "   " }];
+    const envs: Record<string, string>[] = [{}, { AWS_BEARER_TOKEN_BEDROCK: "   " }];
     for (const env of envs) {
       const probe = codexProbe({ config: BEDROCK_CONFIG, env, loggedIn: true });
       expect(await probeCodexReadiness(probe.deps)).toBe("unavailable");
@@ -570,7 +570,7 @@ describe("bootKernelIfNeeded — auth method visibility (OF-58)", () => {
 
   // Jim, 2026-10-26: warn when a seat's sign-in type can't be told apart (OF-61).
   async function bootLines(probe: { claudeCode: "ok" | "unavailable"; codex: "ok" | "unavailable"; claudeAuthMethod?: string }) {
-    const lines: Array<{ level: string; message: string }> = [];
+    const lines: { level: string; message: string }[] = [];
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
       probeRuntimes: () => Promise.resolve(probe),
       log: (level, message) => { lines.push({ level, message }); },

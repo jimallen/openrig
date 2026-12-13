@@ -24,7 +24,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
   let bus: EventBus;
   let jobsRepo: WatchdogJobsRepository;
   let log: WatchdogHistoryLog;
-  let deliveries: Array<{ targetSession: string; message: string }>;
+  let deliveries: { targetSession: string; message: string }[];
 
   beforeEach(() => {
     db = createDb();

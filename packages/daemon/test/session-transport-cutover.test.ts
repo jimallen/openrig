@@ -36,7 +36,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         insert.run(oldId, name);
         db.prepare("INSERT INTO bindings(id,node_id,attachment_type,tmux_session,tmux_pane) VALUES('b','n','tmux',?,'%1')").run(name);
         let release!: () => void;
-        const pendingProbe = new Promise<void>(resolve => { release = resolve; });
+        const pendingProbe: Promise<void> = new Promise(resolve => { release = resolve; });
         let now = start + 100;
         let started = false;
         const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),

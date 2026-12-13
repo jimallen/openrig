@@ -70,7 +70,7 @@ class InMemorySessionReconcilerStorage implements SessionReconcilerStorage {
   private readonly nodes: ReadonlyMap<string, SessionReconcilerNode>;
   readonly commits: ReconcileSeatCommitInput[] = [];
   readonly persistedEvents: PersistedEvent[] = [];
-  readonly committedVerdicts: Array<{ seatKey: SeatId; identity: SeatIdentity }> = [];
+  readonly committedVerdicts: { seatKey: SeatId; identity: SeatIdentity }[] = [];
   readonly committedInputs: ReconcileClaimedSeatInput[] = [];
   failCommitWith: Error | null = null;
   failEventAppendWith: Error | null = null;
@@ -104,7 +104,7 @@ class InMemorySessionReconcilerStorage implements SessionReconcilerStorage {
       throw new Error(reconciled.kind === "refused" ? reconciled.reason : `Seat ${commit.logicalId} no longer exists`);
     }
     const sessionId = reconciled.sessionId;
-    const pendingVerdicts: Array<{ seatKey: SeatId; identity: SeatIdentity }> = [];
+    const pendingVerdicts: { seatKey: SeatId; identity: SeatIdentity }[] = [];
     if (commit.buildIdentityVerdict) {
       const identity = commit.buildIdentityVerdict(sessionId);
       collaborators.seatWriter.recordIdentityVerdict(commit.seatKey, identity);
@@ -135,7 +135,7 @@ class StubSeatWriter implements Pick<SeatWriter, "reconcileClaimedSeat" | "recor
   nextOutcome: SeatReconcileOutcome = { kind: "reconciled", sessionId: ulid(), superseded: [], persistedEvent: null };
   failVerdictWith: Error | null = null;
   readonly receivedInputs: ReconcileClaimedSeatInput[] = [];
-  readonly recordedVerdicts: Array<{ id: SeatId; identity: SeatIdentity }> = [];
+  readonly recordedVerdicts: { id: SeatId; identity: SeatIdentity }[] = [];
 
   reconcileClaimedSeat(_id: SeatId, input: ReconcileClaimedSeatInput): SeatReconcileOutcome {
     this.receivedInputs.push(input);
@@ -170,7 +170,7 @@ function collectIdentifiers(relPath: string): Set<string> {
   const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
   const text = readFileSync(full, "utf8");
   const sf = ts.createSourceFile(full, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   const visit = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) ids.add(node.text);
     ts.forEachChild(node, visit);

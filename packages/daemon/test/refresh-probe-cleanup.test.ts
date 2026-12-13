@@ -20,7 +20,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
   private firstPane: number;
-  sessions = new Map<string, { id: string; pane: string; created: number }>();
+  sessions: Map<string, { id: string; pane: string; created: number }> = new Map();
   commands: string[] = [];
   listPanesFails = false;
   onCommand?: (command: string) => void;

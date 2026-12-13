@@ -21,12 +21,12 @@ const scratch: { dir: string; server: Server; sockets: Set<Socket> }[] = [];
 
 /** Track a server's connections so cleanup can end them: close() waits for every one. */
 function track(dir: string, server: Server): void {
-  const sockets = new Set<Socket>();
+  const sockets: Set<Socket> = new Set();
   server.on("connection", (socket) => { sockets.add(socket); socket.on("close", () => sockets.delete(socket)); });
   scratch.push({ dir, server, sockets });
 }
 
-interface Wire { socket: Socket; frames: Array<{ channel: number; kind: number; payload: Buffer }> }
+interface Wire { socket: Socket; frames: { channel: number; kind: number; payload: Buffer }[] }
 interface Core { path: string; wires: Wire[]; hellos: unknown[] }
 
 /** A fake framed core on a private socket. `onFrames` decides what each batch of client frames gets back. */

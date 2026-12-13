@@ -13,7 +13,7 @@ import {
 type Node = { kind: "file"; body: string; mode: number } | { kind: "directory" | "symlink" | "other" };
 
 class FakeShimFiles implements ShimFiles {
-  readonly nodes = new Map<string, Node>();
+  readonly nodes: Map<string, Node> = new Map();
   readonly calls: string[] = [];
   failWrite: Error | null = null;
 

@@ -27,7 +27,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 const A = "dev-a@solo-rig";
 const B = "dev-b@solo-rig";
-type Core = { live: string[]; down: boolean; getBoom?: boolean };
+interface Core { live: string[]; down: boolean; getBoom?: boolean }
 
 function fixture(seatNames = [A]) {
   const db = createFullTestDb(); databases.push(db);

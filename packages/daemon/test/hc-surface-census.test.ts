@@ -53,8 +53,8 @@ describe("the hc surface exports", () => {
 describe("the hc surface pulls in nothing heavy", () => {
   /** The files reached from the surface by relative import, and every non-relative specifier met on the way. */
   function closure(entry: string): { files: string[]; external: string[] } {
-    const seen = new Set<string>();
-    const external = new Set<string>();
+    const seen: Set<string> = new Set();
+    const external: Set<string> = new Set();
     const walk = (file: string): void => {
       if (seen.has(file)) return;
       seen.add(file);

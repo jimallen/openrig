@@ -11,9 +11,7 @@ const FIX_NOT_RUNNING = "Open the Herdr app on that machine's desktop, then run 
 
 /** One run of the tool. `missing`: no such binary. `timedOut`: no answer within the bound. `overflow`: it wrote more than OUTPUT_MAX_BYTES. On a timeout or
  *  an overflow, `code` is null and nothing it wrote is passed on. */
-export interface HerdrAppExec {
-  (file: string, args: string[], timeoutMs: number): Promise<{ code: number | null; stdout: string; stderr: string; missing?: boolean; timedOut?: boolean; overflow?: boolean }>;
-}
+export type HerdrAppExec = (file: string, args: string[], timeoutMs: number) => Promise<{ code: number | null; stdout: string; stderr: string; missing?: boolean; timedOut?: boolean; overflow?: boolean }>;
 
 /** The most a run may write to stdout and stderr together. */
 export const OUTPUT_MAX_BYTES: number = 4 * 1024 * 1024;

@@ -82,7 +82,7 @@ const sessions = new SessionRegistry(new SqliteSessionRecords(db));
 
 const nodeOfSeat = (name: string): string | null =>
   (db.prepare("SELECT n.id AS id FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE s.session_name = ? ORDER BY s.created_at DESC LIMIT 1").get(name) as { id: string } | undefined)?.id ?? null;
-const missing = () => (db.prepare("SELECT n.id AS id, s.session_name AS seat FROM nodes n JOIN sessions s ON s.node_id = n.id AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1) WHERE s.status IN ('running','detached')").all() as Array<{ id: string; seat: string }>)
+const missing = () => (db.prepare("SELECT n.id AS id, s.session_name AS seat FROM nodes n JOIN sessions s ON s.node_id = n.id AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1) WHERE s.status IN ('running','detached')").all() as { id: string; seat: string }[])
   .filter((row) => verdicts.identityForNode(mintNodeId(row.id))?.reason === "session_missing").map((row) => row.seat);
 async function pollInGap(phase: string, seat: string) {
   for (let i = 0; i < POLLS; i++) { await outside(() => reconciler.reconcileAll()); note({ kind: "poll", phase, seat, missing: missing() }); }
@@ -255,7 +255,7 @@ try {
     db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([file]), seeded.node.id);
     const personaMode = process.env["DW2Z_MODE"] ?? "normal";
     let successorPhase = false;
-    Object.defineProperty(adapter, "deliverStartup", { configurable: true, value: async (files: Array<typeof file>, _binding: unknown, sendText?: (text: string, startupFile: typeof file) => Promise<void>) => {
+    Object.defineProperty(adapter, "deliverStartup", { configurable: true, value: async (files: typeof file[], _binding: unknown, sendText?: (text: string, startupFile: typeof file) => Promise<void>) => {
       if (successorPhase && files.length) note({ kind: "persona-successor-delivery-attempt", paths: files.map((entry) => entry.path) });
       if (successorPhase && personaMode === "failed" && files.length) return { delivered: 0, failed: [{ path: files[0]!.path, error: "private fixture failure" }], deliveredRoleFiles: [] };
       const deliveredFiles = [];
@@ -311,7 +311,7 @@ try {
   } else if (op === "restore") {
     // rig down (snapshot, kill every terminal), then rig up --existing (restore from that snapshot): SEATS seats, all started fresh from their stored startup files
     // (the stub keeps no conversation to resume). The wall time of each step is noted: it is what a multi-seat restore holds its leases for, without a real agent's start-up.
-    const nodes: Array<{ id: string; logical: string }> = [];
+    const nodes: { id: string; logical: string }[] = [];
     const first = await seedSeat("lod-restore", "dev.s0", "dev-s0@lod-restore");
     seatName = "dev-s0@lod-restore"; controlNode = first.node.id; nodes.push({ id: first.node.id, logical: "dev.s0" });
     for (let i = 1; i < SEATS; i++) { const sibling = await seedSibling(first.rig.id, `dev.s${i}`, `dev-s${i}@lod-restore`); nodes.push({ id: sibling.node.id, logical: `dev.s${i}` }); }
@@ -382,7 +382,7 @@ try {
     Object.defineProperty(repo, "deleteRig", {
       configurable: true, writable: true,
       value: (rigId: string) => {
-        const nodeIds = (db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rigId) as Array<{ id: string }>).map((n) => n.id);
+        const nodeIds = (db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rigId) as { id: string }[]).map((n) => n.id);
         note({ kind: "rig-delete", nodes: nodeIds.length, heldNodes: nodeIds.filter((id) => guard.lifecycleHeld(mintNodeId(id))).length });
         return deleteRig(mintRigId(rigId));
       },

@@ -211,14 +211,14 @@ export class PodBundleSourceResolver {
         version: m["version"] as string,
         createdAt: m["created_at"] as string,
         rigSpec: m["rig_spec"] as string,
-        agents: (m["agents"] as Array<Record<string, unknown>>).map((a) => ({
+        agents: (m["agents"] as Record<string, unknown>[]).map((a) => ({
           name: a["name"] as string,
           version: a["version"] as string,
           path: a["path"] as string,
           originalRef: (a["original_ref"] as string) ?? "",
           hash: a["hash"] as string,
           importEntries: Array.isArray(a["import_entries"])
-            ? (a["import_entries"] as Array<Record<string, unknown>>).map((ie) => ({
+            ? (a["import_entries"] as Record<string, unknown>[]).map((ie) => ({
                 name: ie["name"] as string,
                 version: ie["version"] as string,
                 path: ie["path"] as string,
@@ -288,7 +288,7 @@ export class PodBundleInstaller {
       }
     })(extractedDir, "");
 
-    const conflicts = new Set<string>();
+    const conflicts: Set<string> = new Set();
     for (const rel of files) {
       const dest = nodePath.join(targetRoot, rel);
       if (!preserveConflicts) {

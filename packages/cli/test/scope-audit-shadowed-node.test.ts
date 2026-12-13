@@ -69,8 +69,8 @@ describe("rig scope audit — shadowed node file advisory (CLI twin)", () => {
     const { stdout } = await audit("both-mission");
     const report = JSON.parse(stdout.slice(stdout.indexOf("{"))) as {
       ok: boolean;
-      mission: { findings: Array<{ kind: string; severity: string; message: string }> };
-      slices: Array<{ name: string; findings: Array<{ kind: string; severity: string; message: string }> }>;
+      mission: { findings: { kind: string; severity: string; message: string }[] };
+      slices: { name: string; findings: { kind: string; severity: string; message: string }[] }[];
     };
 
     const m = report.mission.findings.find((f) => f.kind === "shadowed_node_file");

@@ -38,7 +38,7 @@ const NOTE = "\n\nThe rest of this brief follows in this thread.";
 const paragraph = (n: number) => `Paragraph ${n}: the plan touches <service> & its users 😀 and needs a yes. `.repeat(12);
 const longBody = `${Array.from({ length: 12 }, (_, i) => paragraph(i + 1)).join("\n\n")}\nAction: approve or hold.`;
 
-type Post = { text: string; blocks: Array<{ type: string; text?: { text: string } }>; thread_ts?: string };
+interface Post { text: string; blocks: { type: string; text?: { text: string } }[]; thread_ts?: string }
 type PostedMsg = Post & { ts: string };
 type ChannelPost = Post & { channel: string; ts: string };
 type PostedPartFn = (item: { qitemId: string }, ts: string, rootTs: string, channel?: string) => void;
@@ -308,7 +308,7 @@ describe("long human asks (#897)", () => {
 
   it("with a channel map, a retry finds a one-message ask already in its mapped channel and does not post it again", async () => {
     const { ask, body } = await askAtLabelLimit("mapped-landed");
-    const posted: Array<Post & { channel: string; ts: string }> = [];
+    const posted: (Post & { channel: string; ts: string })[] = [];
     const scanned: string[] = [];
     const lost = channelAware(posted, scanned, (n) => { if (n === 1) throw new Error("synthetic timeout after the post landed"); });
     const onPosted = vi.fn();
@@ -325,7 +325,7 @@ describe("long human asks (#897)", () => {
   });
 
   it("with a channel map, every part of a long ask goes to the mapped channel and is reported with it", async () => {
-    const posted: Array<Post & { channel: string; ts: string }> = [];
+    const posted: (Post & { channel: string; ts: string })[] = [];
     const onPostedPart = vi.fn<PostedPartFn>();
     const deliver = subsystemSlackDeliver({ ...stores("mapped-long"), botToken: "synthetic", channel: "C0DEFAULT", resolveChannel: () => "C0EXAMPLE2", pinChannel: true, sourceLabel: "fixture", transport: channelAware(posted, []), onPostedPart });
     expect(await deliver(decision("mapped-long", { body: longBody }))).toEqual({ ok: true });
@@ -337,7 +337,7 @@ describe("long human asks (#897)", () => {
 
   it("without a map, the first-message check still looks in the default channel only", async () => {
     const { ask, body } = await askAtLabelLimit("unmapped-landed");
-    const posted: Array<Post & { channel: string; ts: string }> = [];
+    const posted: (Post & { channel: string; ts: string })[] = [];
     const scanned: string[] = [];
     const lost = channelAware(posted, scanned, (n) => { if (n === 1) throw new Error("synthetic timeout after the post landed"); });
     const base = { ...stores("unmapped-landed"), botToken: "synthetic", channel: "C0DEFAULT", transport: lost };

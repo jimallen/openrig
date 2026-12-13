@@ -285,7 +285,7 @@ const OPTIONAL_STRING_FIELDS = [
   "classifierVersion", "taxonomyVersion", "candidateSetVersion",
 ] as const;
 /** IDs and versions must also be non-blank; free-text label fields may be any string. */
-const NON_BLANK_FIELDS = new Set<string>([
+const NON_BLANK_FIELDS: Set<string> = new Set([
   "attemptId", "executionId", "scopeRef", "duplicateOfStreamItemId",
   "classifierVersion", "taxonomyVersion", "candidateSetVersion",
 ]);

@@ -110,7 +110,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
 
   it("in-flight captures never exceed one sweep (N) across many ticks with held captures; resumes on release", async () => {
     const db = dbWith2RunningSeats();
-    const releasers: Array<() => void> = [];
+    const releasers: (() => void)[] = [];
     let started = 0;
     let inFlight = 0;
     let maxInFlight = 0;

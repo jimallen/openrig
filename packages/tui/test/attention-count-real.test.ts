@@ -24,7 +24,7 @@ describe.skipIf(!canRunTuiHarness())("the host view's attention count is the dae
       stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
     });
     started.push(h);
-    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as Array<{ rigId: string; name: string; attentionCount?: number }>;
+    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as { rigId: string; name: string; attentionCount?: number }[];
     const rig = ps.find((r) => r.name === "tui-blocked");
     expect(rig, `the daemon lists the fixture rig\n${JSON.stringify(ps)}`).toBeDefined();
     const daemonCount = rig!.attentionCount;
@@ -47,7 +47,7 @@ describe.skipIf(!canRunTuiHarness())("the host view's attention count is the dae
       stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
     });
     started.push(h);
-    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as Array<{ name: string; attentionCount?: number }>;
+    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as { name: string; attentionCount?: number }[];
     const daemonCount = ps.find((r) => r.name === "tui-blocked")?.attentionCount;
     expect(daemonCount, "positive control: the daemon counts seats here").toBeGreaterThan(0);
 

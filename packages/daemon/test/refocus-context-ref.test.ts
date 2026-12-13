@@ -190,7 +190,7 @@ describe("openrig-core refocus hook — context library refs", () => {
 describe("openrig-core refocus hook — S18 trigger and event contract", () => {
   function refocusEvents(path: string): string[] {
     const config = JSON.parse(readFileSync(path, "utf8")) as {
-      hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
+      hooks: Record<string, { hooks: { command: string }[] }[]>;
     };
     return Object.entries(config.hooks)
       .filter(([, entries]) => entries.some((entry) => entry.hooks.some((hook) => hook.command.includes('refocus.cjs'))))

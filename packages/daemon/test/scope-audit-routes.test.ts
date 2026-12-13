@@ -199,7 +199,7 @@ describe("GET /api/scope/audit", () => {
       for (const file of files) fs.writeFileSync(path.join(missionDir, file), file, "utf8");
 
       const response = await app.request(`/api/scope/audit?mission=${missionName}`);
-      const body = await response.json() as { mission: { findings: Array<{ kind: string; message: string }> } };
+      const body = await response.json() as { mission: { findings: { kind: string; message: string }[] } };
       const finding = body.mission.findings.find((item) => item.kind === "missing_mission_notes");
       expect(Boolean(finding), name).toBe(missing);
       if (finding) expect(finding.message).toMatch(/NOTES\.md.*MISSION_NOTES\.md/);
@@ -223,8 +223,8 @@ describe("GET /api/scope/audit", () => {
     const res = await app.request("/api/scope/audit?mission=both-mission");
     expect(res.status).toBe(200);
     const body = await res.json() as {
-      mission: { findings: Array<{ kind: string; severity: string; message: string }> };
-      slices: Array<{ name: string; findings: Array<{ kind: string; severity: string }> }>;
+      mission: { findings: { kind: string; severity: string; message: string }[] };
+      slices: { name: string; findings: { kind: string; severity: string }[] }[];
     };
 
     const m = body.mission.findings.find((f) => f.kind === "shadowed_node_file");
@@ -243,7 +243,7 @@ describe("GET /api/scope/audit", () => {
     fs.writeFileSync(path.join(missionDir, "PROGRESS.md"), "# Progress\n", "utf8");
 
     const res = await app.request("/api/scope/audit?mission=single-mission");
-    const body = await res.json() as { mission: { findings: Array<{ kind: string }> } };
+    const body = await res.json() as { mission: { findings: { kind: string }[] } };
     expect(body.mission.findings.some((f) => f.kind === "shadowed_node_file")).toBe(false);
   });
 
@@ -257,7 +257,7 @@ describe("GET /api/scope/audit", () => {
 
     const res = await app.request("/api/scope/audit?mission=test-mission");
     expect(res.status).toBe(200);
-    const body = await res.json() as { ok: boolean; slices: Array<{ name: string; findings: Array<{ kind: string }> }> };
+    const body = await res.json() as { ok: boolean; slices: { name: string; findings: { kind: string }[] }[] };
     expect(body.ok).toBe(false);
     const bare = body.slices.find((s) => s.name === "02-bare");
     expect(bare).toBeDefined();
@@ -276,7 +276,7 @@ describe("GET /api/scope/audit", () => {
 
     const res = await app.request("/api/scope/audit?mission=test-mission");
     expect(res.status).toBe(200);
-    const body = await res.json() as { ok: boolean; slices: Array<{ name: string; railStatus: string; findings: Array<{ kind: string }> }> };
+    const body = await res.json() as { ok: boolean; slices: { name: string; railStatus: string; findings: { kind: string }[] }[] };
     expect(body.ok).toBe(false);
     const orphan = body.slices.find((s) => s.name === "03-orphan");
     expect(orphan).toBeDefined();
@@ -359,7 +359,7 @@ describe("GET /api/scope/audit", () => {
     fs.writeFileSync(path.join(missionDir, "PROGRESS.md"), "# Progress\n", "utf8");
     fs.writeFileSync(path.join(missionDir, "NOTES.md"), "# Notes\n", "utf8");
     // [dir, status, stays active]. Statuses are in slices/, so only the status can make them inactive.
-    const rows: Array<[string, string, boolean]> = [
+    const rows: [string, string, boolean][] = [
       ["01-active", "active", true],
       ["02-done", "done", false],
       ["03-complete", "complete", false],
@@ -382,7 +382,7 @@ describe("GET /api/scope/audit", () => {
 
     const res = await app.request(`/api/scope/audit?mission=${missionName}`);
     expect(res.status).toBe(200);
-    const body = await res.json() as { graph?: { nodes: Array<{ name: string }> } };
+    const body = await res.json() as { graph?: { nodes: { name: string }[] } };
     expect(body.graph?.nodes.map((n) => n.name)).toEqual(rows.filter(([, , active]) => active).map(([name]) => name));
   });
 
@@ -396,7 +396,7 @@ describe("GET /api/scope/audit", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       ok: boolean;
-      mission: { findings: Array<{ kind: string; severity: string; path: string; remediation: string }> };
+      mission: { findings: { kind: string; severity: string; path: string; remediation: string }[] };
       totalFindings: number;
     };
     expect(body.ok).toBe(true);
@@ -417,7 +417,7 @@ describe("GET /api/scope/audit", () => {
     }
     const response = await app.request("/api/scope/audit?mission=two");
     expect(response.status).toBe(200);
-    const body = await response.json() as { slices: Array<{ name: string; findings: Array<{ kind: string }> }> };
+    const body = await response.json() as { slices: { name: string; findings: { kind: string }[] }[] };
     expect(body.slices.find((slice) => slice.name === "shared")?.findings.some((finding) => finding.kind === "missing_proof")).toBe(true);
   });
 
@@ -441,7 +441,7 @@ describe("GET /api/scope/audit", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       ok: boolean;
-      slices: Array<{ name: string; findings: Array<{ kind: string; severity: string; path: string; remediation: string }> }>;
+      slices: { name: string; findings: { kind: string; severity: string; path: string; remediation: string }[] }[];
       totalFindings: number;
     };
     expect(body.ok).toBe(true);
@@ -481,7 +481,7 @@ describe("GET /api/scope/audit", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       ok: boolean;
-      slices: Array<{ name: string; findings: Array<{ kind: string; severity: string; path: string; remediation: string }> }>;
+      slices: { name: string; findings: { kind: string; severity: string; path: string; remediation: string }[] }[];
       totalFindings: number;
     };
     expect(body.ok).toBe(true);
@@ -559,7 +559,7 @@ describe("qitem-43d69e17 — audit route total queue-scan load contract", () => 
     const body = await res.json() as {
       ok: boolean;
       mission: { name: string; railStatus: string };
-      slices: Array<{ name: string; railStatus: string; findings: Array<{ kind: string }> }>;
+      slices: { name: string; railStatus: string; findings: { kind: string }[] }[];
       totalFindings: number;
     };
     // Semantic parity: every slice audited and retained, shapes intact.

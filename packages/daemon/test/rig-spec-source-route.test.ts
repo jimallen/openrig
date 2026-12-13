@@ -123,7 +123,7 @@ describe("OF-102 rig spec-source route", () => {
   const set = (body: Record<string, unknown>, id = rigId, headers: Record<string, string> = {}, target: Hono = app) =>
     target.request(`/api/rigs/${id}/spec-source`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   const show = (id = rigId) => app.request(`/api/rigs/${id}/spec-source`);
-  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as { from: string | null; to: string | null; operator: string });
+  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed' ORDER BY seq").all() as { payload: string }[]).map((r) => JSON.parse(r.payload) as { from: string | null; to: string | null; operator: string });
   const seatState = () => JSON.stringify(["nodes", "sessions", "node_startup_context", "bindings"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
 
   it("where the daemon did not wire the rig records, POST answers 503 rig_records_unavailable, records nothing, and GET still shows", async () => {
@@ -202,7 +202,7 @@ describe("OF-102 rig spec-source route", () => {
   });
 
   it("subscribers are told of the committed change, once, and not of a repeat that changed nothing", async () => {
-    const told: Array<{ type: string }> = [];
+    const told: { type: string }[] = [];
     const unsubscribe = eventBus.subscribe((event) => { told.push(event); });
     const a = write("a/rig.yaml", GOOD);
     await set({ path: a, operator: "jim@ops" });
@@ -514,7 +514,7 @@ edges:
         const link = path.join(trusted, "links", "rig.yaml");
         fs.symlinkSync(real, link);
         for (const typed of [real, link]) {
-          const seen = new Set<string>();
+          const seen: Set<string> = new Set();
           const spy = <T>(read: (p: string) => T) => (p: string): T => { if (p.endsWith(`${path.sep}rig.yaml`)) seen.add(p); return read(p); };
           const io: PathJudgeIo = { ...PERMISSIVE_IO, lstat: spy((p) => PERMISSIVE_IO.lstat(p)), stat: spy((p) => PERMISSIVE_IO.stat(p)), realpath: spy((p) => PERMISSIVE_IO.realpath(p)) };
           const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ io }));

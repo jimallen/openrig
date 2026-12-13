@@ -12,7 +12,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => ({
 }));
 
 function setup() {
-  const posts: Array<{ path: string; body: unknown }> = [];
+  const posts: { path: string; body: unknown }[] = [];
   const client = {
     baseUrl: "http://selected-daemon:7433",
     get: vi.fn(() => Promise.resolve({ status: 200, data: { qitemId: "q1", state: "pending", destinationSession: "peer@rig" } })),

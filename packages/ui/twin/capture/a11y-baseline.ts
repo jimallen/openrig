@@ -21,7 +21,7 @@ export interface BaselineDrift {
   /** In the baseline and not violated now: fixed, so the baseline must shrink. */
   stale: BaselineEntry[];
   /** Scans that ran and failed: the run cannot judge them. */
-  failed: Array<{ scan: string; error: string }>;
+  failed: { scan: string; error: string }[];
   /** Scans the gate expects (every surface in every theme) that the run did not produce. */
   unscanned: string[];
 }
@@ -94,7 +94,7 @@ const entryKey = (e: BaselineEntry) => `${e.rule}\u0000${e.scan}\u0000${e.target
 
 /** a minus b, as multisets of entries. */
 function minus(a: BaselineEntry[], b: BaselineEntry[]): BaselineEntry[] {
-  const left = new Map<string, number>();
+  const left: Map<string, number> = new Map();
   for (const e of b) left.set(entryKey(e), (left.get(entryKey(e)) ?? 0) + 1);
   const out: BaselineEntry[] = [];
   for (const e of a) {

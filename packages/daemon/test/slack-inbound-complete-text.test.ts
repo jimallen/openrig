@@ -19,7 +19,7 @@ it("keeps complete short and long human briefs durable while bounding summaries 
   migrate(db, ALL_MIGRATIONS);
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
-  const deadLetter = new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs);
+  const deadLetter: DeadLetterStore<SlackEvent> = new DeadLetterStore(join(home, "dead.jsonl"), nodeStateFs);
   const router = new InboundRouter({
     queue: makeQueuePorts(repo), seen, deadLetter, destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),

@@ -336,7 +336,7 @@ interface ReplayCorpus {
   cases: {
     staleConductor: {
       transitionIds: number[];
-      autoUnparks: Array<{ transitionId: number }>;
+      autoUnparks: { transitionId: number }[];
       clearingTransition: { transitionId: number; state: string; closureReason: string };
     };
     signedQuiescence: {
@@ -358,12 +358,12 @@ interface ReplayCorpus {
     };
     naturalContextClear: {
       nativeResumeIdentity: string;
-      observations: Array<{ sourceOrder: number; state: string; usedPercentageRange: number[] }>;
+      observations: { sourceOrder: number; state: string; usedPercentageRange: number[] }[];
       stableSeatIdentity: boolean;
       inheritedQueueCustody: number;
       intervention: unknown;
     };
-    ordinaryControls: Array<{ id: string }>;
+    ordinaryControls: { id: string }[];
   };
 }
 

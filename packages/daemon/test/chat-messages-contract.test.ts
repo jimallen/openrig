@@ -86,7 +86,7 @@ describe.each(["sqlite", "fake"] as const)("chat messages contract (%s)", (kind)
 it("uses an injected chat port in the route and history search", async () => {
   const chat = new FakeChat(); const r = rigId("rig-a"); chat.send(r, "alice", "needle report");
   const search = vi.spyOn(chat, "searchChat"); const history = vi.spyOn(chat, "history");
-  const app = new Hono<{ Variables: { chatRepo: ChatMessages } }>();
+  const app: Hono<{ Variables: { chatRepo: ChatMessages } }> = new Hono();
   app.use("*", async (c, next) => { c.set("chatRepo", chat); await next(); });
   app.route("/api/rigs/:rigId/chat", chatRoutes());
   const response = await app.request("/api/rigs/rig-a/chat/history");

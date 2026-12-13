@@ -107,7 +107,7 @@ presets:
         status: string;
         preset?: string;
         configurationId?: string;
-        stages: Array<{ stage: string; detail?: { members?: Array<{ logicalId: string; runtime: string }> } }>;
+        stages: { stage: string; detail?: { members?: { logicalId: string; runtime: string }[] } }[];
       };
       expect(planHttp.status, JSON.stringify(planRes)).toBe(200);
       expect(planRes.status).toBe("planned");

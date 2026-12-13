@@ -163,7 +163,7 @@ describe("one attempt", () => {
 // leaves the seat at its prompt. Read as busy, every queued message waited behind it for hours (verify-qa@eztrack, 2026-11-27).
 describe("b0jr: a turn that ended in an error leaves the seat at rest", () => {
   function recorded(composer?: string, wholeScreen?: string) {
-    const typed: Array<{ length: number; ifStatus: string | undefined }> = [];
+    const typed: { length: number; ifStatus: string | undefined }[] = [];
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
       ? { state: "live", cols: 80, status: { state: "error" } }
       : { text: wholeScreen ?? (composer === undefined ? EMPTY : screen(composer)) }) as T) };

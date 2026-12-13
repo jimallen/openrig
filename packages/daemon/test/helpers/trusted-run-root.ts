@@ -12,7 +12,7 @@ import { join } from "node:path";
  */
 export const TRUSTED_RUN_ROOT_PREFIX = ".openrig-test-run-";
 
-export const runRoots = new Map<string, string>();
+export const runRoots: Map<string, string> = new Map();
 
 /**
  * Remove every run root this process made. The removal used to hang only on `process.once("exit")`, which does NOT fire in a vitest

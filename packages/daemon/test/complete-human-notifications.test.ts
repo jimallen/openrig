@@ -39,7 +39,7 @@ describe("complete human notifications", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let repo: ComposedQueueRepository;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "complete-human-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -100,7 +100,7 @@ describe("complete human notifications", () => {
   });
 
   it.each([false, true])("resumes only a missing/ambiguous supplemental part across reconstruction (landed=%s)", async (landed) => {
-    const posted: Array<{ text: string; ts: string; thread_ts?: string }> = [];
+    const posted: { text: string; ts: string; thread_ts?: string }[] = [];
     let calls = 0;
     const transport: SlackTransport = slackTransportFromFetch((url, init) => Promise.resolve().then(() => {
       if (!url.endsWith("chat.postMessage")) return reply({ ok: true, messages: posted });
@@ -143,7 +143,7 @@ describe("complete human notifications", () => {
     const item = await repo.create({ ...request, humanIntent: "update", body: "The release is ready. No action needed.", humanDetail: "Known limit: this is synthetic delivery proof.", tags: ["escalation"] });
     const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
-    const posts: Array<Record<string, unknown>> = [];
+    const posts: Record<string, unknown>[] = [];
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
     stops.push(() => wire.stop()); wire.startServices?.();
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
@@ -189,7 +189,7 @@ describe("complete human notifications", () => {
       expect(item.humanDetail).toBe(`Supplement ${i}`);
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", state: "done", closureReason: "no-follow-on", transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:fixture level=NOTICE kind=human-update message_ts=${i}.1` });
     }
-    const result = (await (await app.request("/api/queue/human-updates?limit=1")).json()) as { limit: number; truncated: boolean; items: Array<{ deliveryReceipt?: string }> };
+    const result = (await (await app.request("/api/queue/human-updates?limit=1")).json()) as { limit: number; truncated: boolean; items: { deliveryReceipt?: string }[] };
     expect(result).toMatchObject({ limit: 1, truncated: true }); expect(result.items).toHaveLength(1);
     expect(result.items[0]!.deliveryReceipt).toContain("kind=human-update");
     expect((await app.request("/api/queue/human-updates?limit=101")).status).toBe(400);

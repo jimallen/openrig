@@ -390,7 +390,7 @@ describe("Config CLI", () => {
     // Top-level prefixes are the first dotted segment OR first-two
     // segments for grouped namespaces like `ui.preview.*`,
     // `feed.subscriptions.*`, `runtime.codex.*`.
-    const prefixes = new Set<string>();
+    const prefixes: Set<string> = new Set();
     for (const key of VALID_KEYS) {
       const parts = key.split(".");
       // Group sub-namespaces under their second segment when there are

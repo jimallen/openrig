@@ -89,7 +89,7 @@ export interface EscapingAtomAudit {
   escapingCount: number;
   escapingAtoms: EscapingLibraryAtom[];
   escapingFiles: EscapingPackFile[];
-  errors: Array<{ source: string; error: string }>;
+  errors: { source: string; error: string }[];
 }
 
 /** Stable opaque id = `context-pack:<ref>` (Slice-03 Atom 5). The path-like ref
@@ -110,7 +110,7 @@ export class ContextPackLibraryService {
    *  ref across roots is last-root-wins here, so precedence holds everywhere
    *  (one row, one count, one resolution). Distinct refs with identical
    *  manifest name/version are independent entries by construction. */
-  private entriesByRef = new Map<string, ContextPackEntry>();
+  private entriesByRef: Map<string, ContextPackEntry> = new Map();
   private readonly roots: ContextPackLibraryRoot[];
   private readonly shelf: ContextPackShelf;
 
@@ -126,8 +126,8 @@ export class ContextPackLibraryService {
    *  make the outer pack's files ambiguous). Symlinked dirs are never
    *  traversed (dirent.isDirectory() is lstat-shaped — the pre-Atom-2
    *  semantics, carried into the recursion). */
-  private discoverPackDirs(rootPath: string): Array<{ packDir: string; ref: string }> {
-    const found: Array<{ packDir: string; ref: string }> = [];
+  private discoverPackDirs(rootPath: string): { packDir: string; ref: string }[] {
+    const found: { packDir: string; ref: string }[] = [];
     const walk = (dir: string): void => {
       for (const name of this.shelf.subdirectoryNames(dir)) {
         // Installer staging stays on the library filesystem for atomic rename.
@@ -146,10 +146,10 @@ export class ContextPackLibraryService {
   }
 
   /** Re-walk all roots, replace the in-memory index, return a count. */
-  scan(): { count: number; errors: Array<{ source: string; error: string }> } {
-    const nextByRef = new Map<string, ContextPackEntry>();
-    const claimedPackDirs = new Set<string>();
-    const errors: Array<{ source: string; error: string }> = [];
+  scan(): { count: number; errors: { source: string; error: string }[] } {
+    const nextByRef: Map<string, ContextPackEntry> = new Map();
+    const claimedPackDirs: Set<string> = new Set();
+    const errors: { source: string; error: string }[] = [];
 
     for (const root of this.roots) {
       // Invariant (workspaces-ijg2): a library root names one folder. A root the OS walks to one place and a join reads as
@@ -474,10 +474,10 @@ export class ContextPackLibraryService {
    */
   auditEscapingAtoms(): EscapingAtomAudit {
     const rootsSummary: EscapingAtomAuditRoot[] = [];
-    const claimedPackDirs = new Set<string>();
+    const claimedPackDirs: Set<string> = new Set();
     const escapingAtoms: EscapingLibraryAtom[] = [];
     const escapingFiles: EscapingPackFile[] = [];
-    const errors: Array<{ source: string; error: string }> = [];
+    const errors: { source: string; error: string }[] = [];
     let scannedPacks = 0;
     let scannedAtoms = 0;
     let scannedFiles = 0;

@@ -12,7 +12,7 @@ describe("the slow-operation request middleware", () => {
   // deterministic (the injectable-clock discipline, third instance after P6-C + VM-005). The "real server
   // actually uses this middleware" enable-path moves to the startup-wiring pin (startup-wiring-pins.test).
   it("composes request timing across health and unmatched routes (hermetic middleware contract)", async () => {
-    const requests: Array<{ site: string; durationMs: number }> = [];
+    const requests: { site: string; durationMs: number }[] = [];
     const recorder = { recordRequest(site: string, durationMs: number): void { requests.push({ site, durationMs }); } };
     let clock = 1000;
     const now = (): number => (clock += 5); // each now() advances 5ms → one 5ms tick brackets each request

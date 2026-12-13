@@ -149,7 +149,7 @@ export interface PiUsage {
   chargedEntryIds(piSessionId: string, entryIds: string[]): string[];
   /** Each Pi seat's latest Pi session: the one whose facts first arrived most recently (a late entry for an older session does not make it
    *  current again). One seat when named. Empty when the ledger is not held. */
-  latestSessions(seatSession?: string): Array<{ seatSession: string; piSessionId: string }>;
+  latestSessions(seatSession?: string): { seatSession: string; piSessionId: string }[];
   /** The seat's entries of that Pi session, by entry time then arrival. */
   sessionEntries(seatSession: string, piSessionId: string): PiUsageEntry[];
   /** Whether any OpenRouter charge outcome is recorded for that Pi session (false when the charges are not held). */

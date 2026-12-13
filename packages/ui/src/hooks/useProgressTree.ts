@@ -30,7 +30,7 @@ export interface ProgressFileNode {
 export interface ProgressTreeResult {
   files: ProgressFileNode[];
   aggregate: { totalFiles: number; totalRows: number; totalDone: number; totalBlocked: number; totalActive: number };
-  scannedRoots: Array<{ name: string; canonicalPath: string }>;
+  scannedRoots: { name: string; canonicalPath: string }[];
 }
 
 export interface ProgressUnavailable {

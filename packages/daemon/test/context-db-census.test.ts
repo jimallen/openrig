@@ -13,7 +13,7 @@ function walk(dir: string): string[] {
 }
 function sites(name: string, text: string): string[] {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
-  const keys = new Set<string>();
+  const keys: Set<string> = new Set();
   const unwrap = (node: ts.Expression): ts.Expression => {
     while (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) || ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) node = node.expression;
     return node;

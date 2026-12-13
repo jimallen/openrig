@@ -286,7 +286,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       const { app } = createTestApp(db, { activityHookToken: "tok", appDeps: { codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)) } });
       const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", ...(generation ? { OPENRIG_OCCUPANT_GENERATION: generation } : {}) }, () => new Date(now - 90 * SEC));
       expect((await app.request("/api/activity/hooks", { method: "POST", headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" }, body: JSON.stringify(body) })).status).toBe(200);
-      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: unknown }>;
+      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { canonicalSessionName?: string; seatPosture?: unknown }[];
       expect(nodes.find((n) => n.canonicalSessionName === SEAT)?.seatPosture).toMatchObject({ kind: "busy", tool: "exec", toolConfirmed: true });
       const detail = (await (await app.request(`/api/rigs/${rig.id}/nodes/cx1`)).json()) as { seatPosture?: unknown };
       expect(detail.seatPosture).toMatchObject({ kind: "busy", tool: "exec", toolConfirmed: true });

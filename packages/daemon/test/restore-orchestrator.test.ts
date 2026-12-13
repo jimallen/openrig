@@ -107,8 +107,8 @@ function mockOf<T extends object, K extends keyof T>(obj: T, key: K): T[K] {
 }
 
 type MutableSnapshotData = Omit<Snapshot["data"], "edges" | "nodeStartupContext" | "nodes" | "sessions"> & {
-  nodes: Array<Snapshot["data"]["nodes"][number] & { podId?: string | null }>;
-  sessions: Array<Snapshot["data"]["sessions"][number] & Record<string, unknown>>;
+  nodes: (Snapshot["data"]["nodes"][number] & { podId?: string | null })[];
+  sessions: (Snapshot["data"]["sessions"][number] & Record<string, unknown>)[];
   edges?: Snapshot["data"]["edges"];
   nodeStartupContext: Record<string, Record<string, unknown>>;
   topologyRoster?: unknown;
@@ -228,7 +228,7 @@ describe("RestoreOrchestrator", () => {
     claude?: ClaudeResumeAdapter;
     codex?: CodexResumeAdapter;
     pi?: PiResumeAdapter;
-    listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
+    listProcesses?: () => Promise<{ pid: number; ppid: number; command: string }[]>;
     serviceOrchestrator?: import("../src/domain/service-orchestrator.js").ServiceOrchestrator;
     eventBus?: EventBus;
     outboxPorts?: import("../src/domain/outbox-ports.js").OutboxPorts;
@@ -464,10 +464,10 @@ describe("RestoreOrchestrator", () => {
     ] as const)("OF-30: marks the launched session as a deliberate fresh start only for %s", async (_label, history, fresh, marked) => {
       const snap = absentSeat(history);
       const node = snap.data.nodes[0]!;
-      const before = new Set((db.prepare("SELECT id FROM sessions WHERE node_id = ?").all(node.id) as Array<{ id: string }>).map((r) => r.id));
+      const before = new Set((db.prepare("SELECT id FROM sessions WHERE node_id = ?").all(node.id) as { id: string }[]).map((r) => r.id));
       const result = await createOrchestrator({ tmux: mockTmux() }).restore(snap.id, { freshLogicalIds: fresh ? fresh.map((id) => mintLogicalId(id)) : undefined });
       expect(result.ok).toBe(true);
-      const created = (db.prepare("SELECT id, fresh_start FROM sessions WHERE node_id = ?").all(node.id) as Array<{ id: string; fresh_start: number }>).filter((r) => !before.has(r.id));
+      const created = (db.prepare("SELECT id, fresh_start FROM sessions WHERE node_id = ?").all(node.id) as { id: string; fresh_start: number }[]).filter((r) => !before.has(r.id));
       expect(created).toHaveLength(1);
       expect(created[0]!.fresh_start).toBe(marked);
     });
@@ -746,11 +746,11 @@ describe("RestoreOrchestrator", () => {
   });
 
   it("never resurrects an invalidated generation from delayed legacy Claude, Codex, or Pi resume", async () => {
-    const cases: Array<{
+    const cases: {
       runtime: "claude-code" | "codex" | "pi";
       resumeType: "claude_id" | "codex_id" | "pi_session_file";
       appliedLaunch: AppliedLaunchObservation;
-    }> = [
+    }[] = [
       { runtime: "claude-code", resumeType: "claude_id", appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") },
       { runtime: "codex", resumeType: "codex_id", appliedLaunch: observeCodexSandbox("-s workspace-write") },
       { runtime: "pi", resumeType: "pi_session_file", appliedLaunch: observePiResourceTrust("no-approve") },
@@ -763,7 +763,7 @@ describe("RestoreOrchestrator", () => {
       sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
       let releaseResume!: () => void;
-      const resumeGate = new Promise<void>((resolve) => { releaseResume = resolve; });
+      const resumeGate: Promise<void> = new Promise((resolve) => { releaseResume = resolve; });
       const resume = vi.fn(async () => {
         await resumeGate;
         return { ok: true as const, appliedLaunch: testCase.appliedLaunch };
@@ -973,7 +973,7 @@ describe("RestoreOrchestrator", () => {
       forceSessionStatus(sessionRegistry, session.id, "running");
       return snapshotCapture.captureSnapshot(rig.id, "manual").id;
     }
-    function shellHost(paneCommand: string, rows: Array<{ pid: number; ppid: number; command: string }>) {
+    function shellHost(paneCommand: string, rows: { pid: number; ppid: number; command: string }[]) {
       let ended = false;
       const killSession = vi.fn((): Promise<TmuxResult> => { ended = true; return Promise.resolve({ ok: true }); });
       const getPaneCommand = vi.fn((): Promise<string | null> => Promise.resolve(paneCommand));
@@ -3184,7 +3184,7 @@ describe("RestoreOrchestrator", () => {
 
         const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
         let release!: (outcome: { ok: false; code: "wait_timeout"; error: string }) => void;
-        const booting = new Promise<{ ok: false; code: "wait_timeout"; error: string }>((resolve) => { release = resolve; });
+        const booting: Promise<{ ok: false; code: "wait_timeout"; error: string }> = new Promise((resolve) => { release = resolve; });
         const boot = vi.fn(() => booting);
         const serviceOrchestrator: ServiceOrchestrator = stubOf<ServiceOrchestrator>({ boot });
         const tmux = Object.assign(mockTmux(), { deliveryGuard: guard });
@@ -3328,7 +3328,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.code).toBe("pre_restore_validation_failed");
-      expect((result as { result?: { blockers?: Array<{ code: string }> } }).result?.blockers?.map((b) => b.code)).toEqual(["checkpoint_missing_node_cwd"]);
+      expect((result as { result?: { blockers?: { code: string }[] } }).result?.blockers?.map((b) => b.code)).toEqual(["checkpoint_missing_node_cwd"]);
       expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
     });
 
@@ -4234,7 +4234,7 @@ describe("RestoreOrchestrator", () => {
       expect(launchHarness.mock.calls[0]![1].resumeToken).toBe("stale-claude-token");
 
       // Rollback assertions: launched session superseded, prior binding restored, no running session
-      const launchedSessions = db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC").all(node.id) as Array<{ id: string; status: string }>;
+      const launchedSessions = db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC").all(node.id) as { id: string; status: string }[];
       const runningSessions = launchedSessions.filter((s) => s.status === "running");
       expect(runningSessions).toHaveLength(0);
       const superseded = launchedSessions.filter((s) => s.status === "superseded");
@@ -5091,7 +5091,7 @@ describe("RestoreOrchestrator", () => {
       const responseNodes = "result" in result ? result.result.nodes : result.launched ?? [];
       expect(responseNodes.find((n) => n.logicalId === "agent-a")?.paneTail).toBe(tail);
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
-      const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as Array<{ payload: string }>;
+      const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as { payload: string }[];
       expect(rows).toHaveLength(1);
       expect(rows[0]!.payload).not.toContain("PANE-TAIL-SENTINEL");
       expect(rows[0]!.payload).not.toContain("paneTail");
@@ -5110,7 +5110,7 @@ describe("RestoreOrchestrator", () => {
     const syntheticKey = "AKIA" + "Q7XZ3M2B9K4L8P0R";
     const overlong = "SJRf4_LONG_" + "x".repeat(2000);
     const pane = `[${runtime}-runner] ERROR ${marker} \u001b[31mBearer ${syntheticKey}\u001b[0m\n${overlong}\nsecond line`;
-    const files = new Map<string, string>([["/runner.js", ""]]);
+    const files: Map<string, string> = new Map([["/runner.js", ""]]);
     const launchId = "launch-sjrf4";
     const exitState = JSON.stringify({ ready: false, launchId, updatedAt: "t", exited: { code: 1, at: "t" } });
     let launchCwd = WORK_DIR;
@@ -5177,7 +5177,7 @@ describe("RestoreOrchestrator", () => {
     const row = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").get(eventType) as { payload: string } | undefined;
     expect(row).toBeDefined();
     expect(row?.payload).not.toContain(marker);
-    const eventRows = db.prepare("SELECT type, payload FROM events").all() as Array<{ type: string; payload: string }>;
+    const eventRows = db.prepare("SELECT type, payload FROM events").all() as { type: string; payload: string }[];
     expect(eventRows.some((event) => event.type === eventType)).toBe(true);
     for (const event of eventRows) {
       expect(event.payload, event.type).not.toContain(marker);
@@ -5198,7 +5198,7 @@ describe("RestoreOrchestrator", () => {
     const syntheticKey = "AKIA" + "Q7XZ3M2B9K4L8P0R";
     const overlong = "L4JK8_LONG_" + "x".repeat(2000);
     const pane = `${prompt}\n\u001b[31m${marker}\u001b[0m Bearer ${syntheticKey}\n${overlong}\n> continue`;
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const tmux = mockTmux({
       getPaneCommand: vi.fn(() => Promise.resolve("agy")),
       capturePaneContent: vi.fn(() => Promise.resolve(pane)),
@@ -5249,7 +5249,7 @@ describe("RestoreOrchestrator", () => {
     expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
     expect(node?.attentionEvidence).not.toContain(marker);
     expect(event?.payload).toContain(code);
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[];
     for (const { name } of tables) {
       const rows = db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all();
       const stored = JSON.stringify(rows);
@@ -5274,7 +5274,7 @@ describe("RestoreOrchestrator", () => {
       getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
       capturePaneContent: vi.fn(() => Promise.resolve(pane)),
     });
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const fsOps: AgyAdapterFsOps = {
       readFile: (name) => { const value = files.get(name); if (value === undefined) throw new Error("ENOENT"); return value; },
       writeFile: (name, value) => { files.set(name, value); },
@@ -5298,7 +5298,7 @@ describe("RestoreOrchestrator", () => {
     expect(node?.paneTail).not.toContain(syntheticKey);
     expect(node?.paneTail).not.toContain("\u001b");
     expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
-    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[];
     for (const { name } of tables) {
       const rows = db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all();
       const stored = JSON.stringify(rows);
@@ -5327,7 +5327,7 @@ describe("RestoreOrchestrator", () => {
       expect(start).toHaveBeenCalled();
       expect(sqliteConnectionOf(sessionRecords.sessionNameLookup).sharesConnectionWith(db)).toBe(true);
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
-      const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as Array<{ payload: string }>;
+      const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as { payload: string }[];
       expect(rows).toHaveLength(1);
       expect((JSON.parse(rows[0]!.payload) as { result: { warnings: string[] } }).result.warnings).toEqual(expect.arrayContaining(warnings));
       expect(result.ok).toBe(true);
@@ -5687,7 +5687,7 @@ describe("RestoreOrchestrator", () => {
         expect(await orchestrator.reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId)).toMatchObject({ ok: true });
         return { orchestrator, seeded };
       }
-      const reconciledEvents = () => db.prepare("SELECT seq, payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as Array<{ seq: number; payload: string }>;
+      const reconciledEvents = () => db.prepare("SELECT seq, payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { seq: number; payload: string }[];
 
       it("control: with the event intact the second reconcile returns the same evidence and appends nothing", async () => {
         const { orchestrator, seeded } = await reconcileOnce();
@@ -5807,7 +5807,7 @@ describe("RestoreOrchestrator", () => {
         "SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed'"
       ).all(seeded.rig.id) as { payload: string }[];
       expect(completed).toHaveLength(1);
-      const parsed = JSON.parse(completed[0]!.payload) as { result: { nodes: Array<{ status: string }> } };
+      const parsed = JSON.parse(completed[0]!.payload) as { result: { nodes: { status: string }[] } };
       expect(parsed.result.nodes[0]!.status).toBe("failed");
     });
 
@@ -6363,7 +6363,7 @@ describe("RestoreOrchestrator", () => {
   function createOrchestrator2(
     tmux: TmuxAdapter,
     claude: ClaudeResumeAdapter,
-    listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>,
+    listProcesses?: () => Promise<{ pid: number; ppid: number; command: string }[]>,
   ) {
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), db });
     return composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
@@ -6491,7 +6491,7 @@ describe("RestoreOrchestrator", () => {
       const { rigId } = seedSeat({ logicalId: "worker-a", boundName: null }); // no binding → FR-5 fallback
       const tmux = mockTmux();
       const orch = createOrchestrator({ tmux });
-      const subsetEvents: Array<{ result?: { warnings?: string[] } }> = [];
+      const subsetEvents: { result?: { warnings?: string[] } }[] = [];
       const unsub = eventBus.subscribe((e) => {
         if (e.type === "restore.subset_completed") subsetEvents.push(e);
       });
@@ -6568,7 +6568,7 @@ describe("RestoreOrchestrator", () => {
         adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
-      const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as Array<{ path: string; absolutePath: string; ownerRoot: string; required: boolean; appliesOn: string[]; deliveryHint: string }>);
+      const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as { path: string; absolutePath: string; ownerRoot: string; required: boolean; appliesOn: string[]; deliveryHint: string }[]);
       const culture = delivered.filter((f) => f.path === "CULTURE-default.md");
       expect(culture.map((f) => f.absolutePath).sort()).toEqual([`${RUNNING_ASSETS}/guidance/CULTURE-default.md`, "/user-rig/CULTURE-default.md"].sort());
       expect(delivered.find((f) => f.path === "openrig-start.md")).toMatchObject({
@@ -6584,7 +6584,7 @@ describe("RestoreOrchestrator", () => {
         adapters: { "claude-code": adapter }, fsOps: { exists: () => true }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
-      const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as Array<{ absolutePath: string }>);
+      const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as { absolutePath: string }[]);
       expect(delivered.some((f) => f.absolutePath.startsWith("/old-openrig"))).toBe(false);
       expect(delivered.some((f) => f.absolutePath === `${RUNNING_ASSETS}/guidance/CULTURE-default.md`)).toBe(true);
     });
@@ -6619,7 +6619,7 @@ describe("RestoreOrchestrator", () => {
         adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
-      const projected = adapter.project.mock.calls.flatMap((c) => ((c[0] as { entries: Array<{ effectiveId: string; absolutePath: string }> }).entries));
+      const projected = adapter.project.mock.calls.flatMap((c) => ((c[0] as { entries: { effectiveId: string; absolutePath: string }[] }).entries));
       expect(projected.find((e) => e.effectiveId === "shared:claude-default-mcp")?.absolutePath).toBe(`${RUNNING_SPECS}/agents/shared/runtime/claude-mcp.fragment.json`);
       expect(projected.find((e) => e.effectiveId === "shared:openrig-core")?.absolutePath).toBe("/home/u/.openrig/plugins/openrig-core");
       if (result.ok) {
@@ -6641,7 +6641,7 @@ describe("RestoreOrchestrator", () => {
         adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
-      const delivered = deliverStartup.mock.calls.flatMap((c) => (c[0] as Array<{ absolutePath: string }>).map((f) => f.absolutePath));
+      const delivered = deliverStartup.mock.calls.flatMap((c) => (c[0] as { absolutePath: string }[]).map((f) => f.absolutePath));
       expect(delivered.sort()).toEqual([`${RUNNING_SPECS}/rigs/launch/kernel/culture/CULTURE.md`, "/user-rig/CULTURE-default.md"].sort());
     });
 
@@ -6660,7 +6660,7 @@ describe("RestoreOrchestrator", () => {
         fsOps: { exists: (p) => p.startsWith(RUNNING_SPECS) ? fs.existsSync(p) : notOld(p) },
       });
       expect(result.ok).toBe(true);
-      const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as Array<typeof culture>);
+      const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as typeof culture[]);
       expect(delivered).toEqual([{
         ...culture, absolutePath: `${RUNNING_SPECS}/rigs/launch/first-project/CULTURE.md`,
         ownerRoot: `${RUNNING_SPECS}/rigs/launch/first-project`,

@@ -38,8 +38,8 @@ describe("workspaces-3gvk: fleet rollup reads the newest rows through a bound on
     const service = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
     return (await service.rollupFleet()).rows.find((r) => r.rigName === "rig");
   };
-  const tipIds = () => (db.prepare(TIP).all({ like }) as Array<{ qitem_id: string }>).map((r) => r.qitem_id);
-  const textIds = () => (db.prepare(TEXT_TOP).all({ like }) as Array<{ qitem_id: string }>).map((r) => r.qitem_id);
+  const tipIds = () => (db.prepare(TIP).all({ like }) as { qitem_id: string }[]).map((r) => r.qitem_id);
+  const textIds = () => (db.prepare(TEXT_TOP).all({ like }) as { qitem_id: string }[]).map((r) => r.qitem_id);
 
   for (const [label, spacingMs] of [["2 s apart, all on one UTC day", 2_000], ["600 s apart, ~144 rows a day", 600_000]] as const) {
     it(`${label}: a newer row in SQLite spelling on the 100th row's day is read, though text order puts it outside the window`, async () => {

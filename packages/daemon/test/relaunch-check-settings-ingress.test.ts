@@ -13,11 +13,11 @@ describe("o9o.64: a fragment-only member route refuses relaunch_checks", () => {
   afterEach(() => { db.close(); });
 
   const member = (id: string, extra: Record<string, unknown> = {}) => ({ id, runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp", ...extra });
-  const expand = (rigId: string, members: Array<Record<string, unknown>>) => setup.app.request(`/api/rigs/${rigId}/expand`, {
+  const expand = (rigId: string, members: Record<string, unknown>[]) => setup.app.request(`/api/rigs/${rigId}/expand`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: ".", pod: { id: "infra", label: "Infra", edges: [], members } }),
   });
-  const nodesOf = (rigId: string) => (db.prepare("SELECT logical_id FROM nodes WHERE rig_id = ?").all(rigId) as Array<{ logical_id: string }>).map((r) => r.logical_id);
+  const nodesOf = (rigId: string) => (db.prepare("SELECT logical_id FROM nodes WHERE rig_id = ?").all(rigId) as { logical_id: string }[]).map((r) => r.logical_id);
 
   it.each([["relaunch_checks"], ["relaunchChecks"]])("expansion refuses %s by name, says where it goes, and creates nothing", async (key) => {
     const rig = setup.rigRepo.createRig(`expand-${key}`);

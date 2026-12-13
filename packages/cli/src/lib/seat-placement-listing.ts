@@ -1,7 +1,7 @@
 // workspaces-rang: the lines `rig seat unplaced` prints, from GET /api/seat/placement. Pure, so the wording is tested without a daemon.
 
 export interface SeatPlacementView {
-  seats: Array<{
+  seats: {
     rigName: string;
     logicalId: string;
     sessionName: string;
@@ -10,7 +10,7 @@ export interface SeatPlacementView {
     tab?: string;
     shownIn?: { space: string; tab: string } | null;
     reason?: string;
-  }>;
+  }[];
 }
 
 /** What the listing says, and the exit status: 0 when every seat is placed, 1 when one is unplaced, 2 when none is unplaced but one is unknown (the

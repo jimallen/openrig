@@ -37,7 +37,7 @@ export interface LsofCwdsIo {
 }
 
 /** Active child PIDs currently running via `systemCommandRunner` across all darwin cwd probes in this daemon. */
-const activeDarwinProbePids = new Set<number>();
+const activeDarwinProbePids: Set<number> = new Set();
 
 /** The output cap of one command: a cut-off listing could omit the very process standing in a worktree, so hitting it is a failure. */
 export const MAX_OUTPUT_BYTES: number = 64 * 1024 * 1024;
@@ -92,7 +92,7 @@ export interface LsofCwdRecord {
  */
 export function parseLsofCwds(stdout: string): { ok: true; records: LsofCwdRecord[] } | { ok: false; reason: string } {
   const records: LsofCwdRecord[] = [];
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   let pid: string | null = null;
   let cwd: string | null = null;
   const close = (): void => {
@@ -152,7 +152,7 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
   const runOnce = async (): Promise<ProcessCwds> => {
     if (io.platform !== "darwin") return { ok: false, reason: `process cwds are read with lsof on macOS only; ${io.platform} is unsupported` };
     if (!Number.isSafeInteger(io.uid) || io.uid < 0) return { ok: false, reason: `invalid current uid ${String(io.uid)}` };
-    const seenProbePids = new Set<number>();
+    const seenProbePids: Set<number> = new Set();
     const sampleOwnProbes = (): void => {
       const current = io.ownProbePids?.();
       if (current) for (const pid of current) seenProbePids.add(pid);
@@ -228,7 +228,7 @@ async function filterUnclassifiedMissingPids(
   if (!parsed.ok) {
     return { unclassified: [...missing], detail: `ps snapshot: ${parsed.reason}` };
   }
-  const probePids = new Set<number>(seenProbePids);
+  const probePids: Set<number> = new Set(seenProbePids);
   const currentProbes = io.ownProbePids?.();
   if (currentProbes) for (const pid of currentProbes) probePids.add(pid);
   const snapshotProvesUidPresent = [...parsed.nodes.values()].some((node) => node.uid === io.uid);

@@ -18,7 +18,7 @@ import type { WorkspaceSpec, WorkspaceKind, NodeWorkspaceInfo } from "./workspac
 export interface WhoamiWorkspaceBlock {
   workspaceRoot: string;
   activeRepo: string | null;
-  repos: Array<{ name: string; path: string; kind: WorkspaceKind }>;
+  repos: { name: string; path: string; kind: WorkspaceKind }[];
   knowledgeRoot: string | null;
   knowledgeKind: WorkspaceKind | null;
 }

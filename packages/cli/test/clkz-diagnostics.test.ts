@@ -3,7 +3,7 @@ import { checkedLsofOutput, connectionOwnership } from "../src/adapters/connecti
 
 const tuple = { local: { address: "127.0.0.1", port: 40000 }, peer: { address: "127.0.0.1", port: 7433 } };
 const exact = "p10\nu1000\nn127.0.0.1:7433->127.0.0.1:40000\n";
-type DiagnosticOwnership = { inspect?: (socket: typeof tuple) => { ok: boolean; reason?: string } };
+interface DiagnosticOwnership { inspect?: (socket: typeof tuple) => { ok: boolean; reason?: string } }
 
 const fixtures = [
   ["inspection-spawn-failed", { error: Object.assign(new Error("missing"), { code: "ENOENT" }), status: null, stderr: "", stdout: "" }],

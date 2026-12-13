@@ -37,7 +37,7 @@ function renderPluginDetail(pluginId: string) {
   );
 }
 
-function fileList(entries: Array<{ name: string; type: "dir" | "file" }>) {
+function fileList(entries: { name: string; type: "dir" | "file" }[]) {
   return {
     entries: entries.map((entry) => ({
       ...entry,

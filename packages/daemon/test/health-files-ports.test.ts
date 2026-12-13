@@ -70,7 +70,7 @@ describe("health file ports", () => {
   });
   it("keeps validation and no-op policy changes in the domain, publishing the history and replacement together", () => {
     let current: string | undefined;
-    const writes: Array<{ history: string; policy: string }> = [];
+    const writes: { history: string; policy: string }[] = [];
     const files: HealthPolicyFiles = {
       read: () => current,
       publish: (_id, history, policy) => { writes.push({ history, policy }); current = policy; },

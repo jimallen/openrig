@@ -13,7 +13,7 @@ const FILE = fileURLToPath(new URL("./restore-own-row-cli.integration.test.ts", 
 const code = (text: string): string[] => text.split("\n").map((l) => l.replace(/^\s*\/\/.*$/, "").replace(/\s\/\/.*$/, "")).filter((l) => l.trim() !== "");
 
 /** Every duration literal in the code that is a bound: `timeout: N`, a default `t = N`, or a trailing `}, N);` of an it/hook. */
-function bounds(lines: string[]): Array<{ line: string; text: string }> {
+function bounds(lines: string[]): { line: string; text: string }[] {
   return lines.flatMap((line) => [...line.matchAll(/(?:timeout: |\bt = |^\s*\}, )(\d[\d_]*)(?![\d_])( \* MAX_LOAD_SCALE)?/g)].map((m) => ({ line: line.trim(), text: m[0] + "" })));
 }
 

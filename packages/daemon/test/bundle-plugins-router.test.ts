@@ -4,10 +4,10 @@ import { routePlugins, type PluginsRouterFsOps, type RoutePluginsInput } from ".
 // Item 6 / slice-05 Checkpoint 7.3c: bundle-plugins-router pure-function tests.
 // Banked both-sides trust-boundary lesson applied: source + target containment.
 
-function mockFs(initial: { dirs?: string[]; files?: Record<string, string> } = {}): PluginsRouterFsOps & { _copyCalls: Array<{ src: string; dest: string }>; _mkdirpCalls: string[]; _dirs: Set<string> } {
-  const dirs = new Set<string>(initial.dirs ?? []);
-  const files = new Map<string, string>(Object.entries(initial.files ?? {}));
-  const copyCalls: Array<{ src: string; dest: string }> = [];
+function mockFs(initial: { dirs?: string[]; files?: Record<string, string> } = {}): PluginsRouterFsOps & { _copyCalls: { src: string; dest: string }[]; _mkdirpCalls: string[]; _dirs: Set<string> } {
+  const dirs: Set<string> = new Set(initial.dirs ?? []);
+  const files: Map<string, string> = new Map(Object.entries(initial.files ?? {}));
+  const copyCalls: { src: string; dest: string }[] = [];
   const mkdirpCalls: string[] = [];
   return {
     _copyCalls: copyCalls,

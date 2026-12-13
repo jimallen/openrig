@@ -122,7 +122,7 @@ export function createSeatSelfReportReader(deps: {
   now?: () => number;
 }): (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null {
   const now = deps.now ?? Date.now;
-  const lastSeq = new Map<string, number>(); // per seat: strictly increasing, whatever the wall clock does
+  const lastSeq: Map<string, number> = new Map(); // per seat: strictly increasing, whatever the wall clock does
   return (sessionName, seatNodeId) => {
     const runtime = deps.runtimeOf(seatNodeId);
     let evd: ActivityEvidence | null;

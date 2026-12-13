@@ -32,14 +32,14 @@ import * as cliCopy from "../../cli/src/session-name.js";
 import * as uiCopy from "../../ui/src/lib/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-type ContractCopy = {
+interface ContractCopy {
   parseSessionName: typeof daemonCopy.parseSessionName;
   isHumanSeatSessionRef: typeof daemonCopy.isHumanSeatSessionRef;
   sessionMemberLabel: typeof daemonCopy.sessionMemberLabel;
   sessionRigOf: typeof daemonCopy.sessionRigOf;
-};
+}
 
-const COPIES: Array<[string, ContractCopy]> = [
+const COPIES: [string, ContractCopy][] = [
   ["daemon", daemonCopy],
   ["cli", cliCopy],
   ["ui", uiCopy],

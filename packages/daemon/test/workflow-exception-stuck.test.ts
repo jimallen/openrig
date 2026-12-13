@@ -58,12 +58,12 @@ const SPEC = `workflow:
 `;
 
 
-function exceptionRows(db: Database.Database): Array<Record<string, unknown>> {
+function exceptionRows(db: Database.Database): Record<string, unknown>[] {
   return db
     .prepare(
       `SELECT * FROM queue_items WHERE tags LIKE '%exception:stuck_overdue%' ORDER BY ts_created`,
     )
-    .all() as Array<Record<string, unknown>>;
+    .all() as Record<string, unknown>[];
 }
 
 describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {

@@ -512,7 +512,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.prepare(`INSERT INTO queue_items(qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tags, body)
       SELECT 'qitem-later', ts_created, ?, source_session, destination_session, state, priority, tags, body FROM queue_items WHERE qitem_id='qitem-lane-31'`).run("2026-11-24 12:00:00");
     const slice = ((await show())["q2_sequencing"] as Record<string, unknown>[]).find((row) => row["slice_id"] === "OPR.9.9.31")!;
-    const ids = (slice["work_rows"] as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
+    const ids = (slice["work_rows"] as { qitem_id: string }[]).map((row) => row.qitem_id);
     expect(ids).toContain("qitem-later");
     expect(ids).toContain("qitem-lane-31");
     expect(ids.indexOf("qitem-later")).toBeLessThan(ids.indexOf("qitem-lane-31"));
@@ -853,10 +853,10 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     app.route("/api/views", viewsRoutes());
     const res = await app.request(`/api/views/execution?project=demo&mission=${MISSION}`);
     const result = (await res.json()) as {
-      rows: Array<{
-        q4_ladder: Array<{ adopted: { value: string } }>;
+      rows: {
+        q4_ladder: { adopted: { value: string } }[];
         sources: { build_info: { basis: string } };
-      }>;
+      }[];
     };
     expect(res.status, JSON.stringify(result)).toBe(200);
     expect(result.rows[0]!.q4_ladder).toHaveLength(3);

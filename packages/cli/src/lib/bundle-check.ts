@@ -54,7 +54,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
       return full;
     } catch { add("referenced_files", "finding", "Declared file is missing, unreadable or outside the bundle folder.", path.relative(root, path.resolve(base, relative))); return null; }
   };
-  const docs = Array.isArray(spec["docs"]) ? spec["docs"] as Array<{ path?: string }> : [];
+  const docs = Array.isArray(spec["docs"]) ? spec["docs"] as { path?: string }[] : [];
   const readme = docs.find(doc => typeof doc.path === "string" && /^readme(?:\.md)?$/i.test(path.basename(doc.path)));
   add("readme_in_docs", readme && fileRead(readme.path!) ? "pass" : "finding", readme ? "README must be readable and included through docs." : "Declare the bundle README in rig.yaml docs.");
   add("readme_coverage", "not_checked", "Read the README for purpose, seats, prerequisites, running, permissions, writes, stopping and cleanup; file presence cannot establish its completeness.");
@@ -67,7 +67,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
     if (Array.isArray(value)) { for (const entry of value) startupFiles(entry, base); return; }
     for (const [key, v] of Object.entries(value)) {
       if (key === "startup" && v && typeof v === "object") {
-        for (const file of (v as { files?: Array<{ path?: string }> }).files ?? []) if (typeof file.path === "string") fileRead(file.path, base);
+        for (const file of (v as { files?: { path?: string }[] }).files ?? []) if (typeof file.path === "string") fileRead(file.path, base);
       }
       if ((key === "file" || key === "culture_file") && typeof v === "string") fileRead(v, base);
       else if (typeof v === "object") startupFiles(v, base);
@@ -75,7 +75,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
   };
   startupFiles(spec);
 
-  const visited = new Set<string>();
+  const visited: Set<string> = new Set();
   let agentFindings = 0;
   const agent = (ref: unknown, from = root): void => {
     if (ref === "builtin:terminal") return;
@@ -92,12 +92,12 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
       const yaml = readGuardedPersonaFile(manifestPath);
       const valid = validateAgentSpecFromYaml(yaml);
       if (!valid.valid) { agentFindings++; add("portable_agents", "finding", valid.errors.join("; "), path.relative(root, dir)); return; }
-      const a = parseYaml(yaml) as { imports?: Array<{ ref?: string }>; resources?: Record<string, unknown> };
+      const a = parseYaml(yaml) as { imports?: { ref?: string }[]; resources?: Record<string, unknown> };
       startupFiles(a, dir);
       for (const imp of a.imports ?? []) agent(imp.ref, dir);
       for (const entries of Object.values(a.resources ?? {})) {
         if (!Array.isArray(entries)) continue;
-        for (const entry of entries as Array<{ path?: string; source?: { kind?: string; path?: string } }>) {
+        for (const entry of entries as { path?: string; source?: { kind?: string; path?: string } }[]) {
           if (typeof entry.path === "string") fileRead(entry.path, dir);
           else if (entry.source?.kind === "local" && typeof entry.source.path === "string") fileRead(entry.source.path, dir);
           else if (entry.source) add("host_resources", "not_checked", "Host-resolved plugin/resource availability is checked at launch, not by this author check.", path.relative(root, dir));
@@ -105,7 +105,7 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
       }
     } catch { agentFindings++; add("portable_agents", "finding", "Agent manifest could not be read or parsed.", path.relative(root, dir)); }
   };
-  for (const pod of spec["pods"] as Array<{ members: Array<{ agent_ref?: string }> }>) for (const member of pod.members) agent(member.agent_ref);
+  for (const pod of spec["pods"] as { members: { agent_ref?: string }[] }[]) for (const member of pod.members) agent(member.agent_ref);
   if (!agentFindings) add("portable_agents", "pass", "Declared agent refs/imports resolve inside this folder and their manifests validate.");
   if (!checks.slice(beforeReferences).some(c => c.ruleId === "referenced_files")) add("referenced_files", "pass", "Declared docs, startup files and agent resource paths checked for readability.");
 

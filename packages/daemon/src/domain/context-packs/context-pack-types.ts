@@ -60,9 +60,9 @@ export interface ContextPackAtom {
   taxonomy: (typeof ATOM_TAXONOMIES)[number];
   /** World-anatomy tags — enables compose-by-region (the measured
    *  post-compaction need was width: affordances + terrain). */
-  regions?: Array<(typeof ATOM_REGIONS)[number]>;
+  regions?: (typeof ATOM_REGIONS)[number][];
   /** The composition algebra's selector; never empty. */
-  situations: Array<(typeof ATOM_SITUATIONS)[number]>;
+  situations: (typeof ATOM_SITUATIONS)[number][];
   purpose: (typeof ATOM_PURPOSES)[number];
   /** Mini-req 3: never assume identical compaction loss. Default "any". */
   runtime: (typeof ATOM_RUNTIMES)[number];
@@ -91,15 +91,15 @@ export interface ContextPackAtom {
 export interface ContextPackProfilePhase {
   id: string;
   atoms?: string[];
-  context?: Array<(typeof CONTEXT_PROFILE_SOURCES)[number]>;
+  context?: (typeof CONTEXT_PROFILE_SOURCES)[number][];
 }
 
 /** A named, inspectable selection + sequence over one pack's atom graph. The
  * runtime is an applicability check, not a new content source. */
 export interface ContextPackProfile {
   id: string;
-  situations: Array<(typeof ATOM_SITUATIONS)[number]>;
-  runtimes: Array<(typeof CONTEXT_PROFILE_RUNTIMES)[number]>;
+  situations: (typeof ATOM_SITUATIONS)[number][];
+  runtimes: (typeof CONTEXT_PROFILE_RUNTIMES)[number][];
   phases: ContextPackProfilePhase[];
 }
 

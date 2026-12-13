@@ -93,7 +93,7 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
       expect(up.code).toBe(0);
 
       // What each seat's process was actually given, where the OS exposes it.
-      const { terminals } = await scratch.client().call<{ terminals: Array<{ pid?: number | null; labels: Record<string, string> }> }>("terminal.list", {});
+      const { terminals } = await scratch.client().call<{ terminals: { pid?: number | null; labels: Record<string, string> }[] }>("terminal.list", {});
       const seatTerminals = terminals.filter((t) => (t.labels[SEAT_LABEL] ?? "").includes("scn-baton"));
       expect(seatTerminals.length).toBeGreaterThan(0);
       const seen = seatTerminals.map((t) => (t.pid ? environOf(t.pid) : null)).filter((env): env is Record<string, string> => env !== null);

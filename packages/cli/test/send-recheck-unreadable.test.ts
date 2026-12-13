@@ -171,7 +171,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
       if (json) {
         const envelope = envelopeOf(result.stdout);
         expect(envelope["ok"]).toBe(false);
-        const rows = envelope["results"] as Array<Record<string, unknown>>;
+        const rows = envelope["results"] as Record<string, unknown>[];
         expect(rows.find(row => row["sessionName"] === session)).toMatchObject({ ok: false, outcome: "capture-refused" });
         const unexamined = rows.find(row => row["sessionName"] === "cleared-recheck");
         expect(unexamined).toMatchObject({ ok: false, outcome: "capture-unconfirmed" });
@@ -259,11 +259,11 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
   it("fan-out, json: the refused recipient's row is not a delivery and says unconfirmed; the aggregate counts only the cleared one", async () => {
     const { stdout, exitCode } = await run(["--to", "cleared-recheck,refused-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(stdout);
-    const rows = envelope["results"] as Array<Record<string, unknown>>;
+    const rows = envelope["results"] as Record<string, unknown>[];
     expect(rows.find((r) => r["sessionName"] === "refused-recheck")).toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
     expect(rows.find((r) => r["sessionName"] === "cleared-recheck")).toMatchObject({ ok: true });
     expect(envelope["sent"]).toBe(1);
-    const checks = envelope["effectChecks"] as Array<{ sessionName: string; effect: Record<string, unknown> }>;
+    const checks = envelope["effectChecks"] as { sessionName: string; effect: Record<string, unknown> }[];
     expect(checks.find((c) => c.sessionName === "refused-recheck")?.effect).toMatchObject({ remedy: "submitted-unconfirmed", whatToDo: FIXTURE_WHAT_TO_DO });
     expect(exitCode).toBe(1);
   });
@@ -301,7 +301,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     const json = await run(["--to", "cleared-recheck,guided200-recheck", "hello there", "--verify", "--json"]);
     const envelope = envelopeOf(json.stdout);
     expect(envelope["ok"]).toBe(false);
-    expect((envelope["results"] as Array<Record<string, unknown>>).find((r) => r["sessionName"] === "guided200-recheck"))
+    expect((envelope["results"] as Record<string, unknown>[]).find((r) => r["sessionName"] === "guided200-recheck"))
       .toMatchObject({ ok: false, verified: false, outcome: "submit-unconfirmed" });
     expect(envelope["sent"]).toBe(1);
     expect(json.exitCode).toBe(1);
@@ -399,7 +399,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     const envelope = envelopeOf(json.stdout);
     expect(envelope["ok"]).toBe(false);
     for (const seat of ["still-staged-recheck", "refused-submit"]) {
-      expect((envelope["results"] as Array<Record<string, unknown>>).find((r) => r["sessionName"] === seat))
+      expect((envelope["results"] as Record<string, unknown>[]).find((r) => r["sessionName"] === seat))
         .toMatchObject({ ok: false, verified: false, outcome: "staged-not-consumed" });
     }
     expect(json.exitCode).toBe(1);

@@ -33,7 +33,7 @@ export function sqliteConnectionForSeatInventory(inventory: SeatInventory): Sqli
 }
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
-  (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
+  (db.prepare(`PRAGMA table_info(${table})`).all() as { name?: string }[]).some((row) => row.name === column);
 
 // Database columns stop at this adapter; the inventory consumes seat facts.
 interface SqlSeatRow {
@@ -168,7 +168,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
       LEFT JOIN bindings b ON b.node_id = n.id
       WHERE s.status = 'running'
         AND s.session_name IS NOT NULL
-    `).all() as Array<{ session_name: SessionName; node_id: NodeId; runtime: string | null; attachment_type: string }>;
+    `).all() as { session_name: SessionName; node_id: NodeId; runtime: string | null; attachment_type: string }[];
     return rows.map((row) => ({ nodeId: row.node_id, sessionName: row.session_name, runtime: row.runtime, attachmentType: row.attachment_type }));
   }
 
@@ -274,9 +274,9 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   workspaceJsonOfAllRigs(): Map<string, string> {
-    const out = new Map<string, string>();
+    const out: Map<string, string> = new Map();
     try {
-      const rows = this.db.prepare("SELECT id, workspace_json FROM rigs").all() as Array<{ id: string; workspace_json: string | null }>;
+      const rows = this.db.prepare("SELECT id, workspace_json FROM rigs").all() as { id: string; workspace_json: string | null }[];
       for (const row of rows) if (row.workspace_json) out.set(row.id, row.workspace_json);
     } catch { /* column/table absent: empty, as the per-rig read answers null */ }
     return out;
@@ -327,7 +327,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     // restore.completed / restore.subset_completed are rig-scoped (no top-level nodeId), so the caller reads the payloads for node containment.
     return (this.db.prepare(
       "SELECT payload FROM events WHERE rig_id = ? AND type IN ('restore.completed', 'restore.subset_completed') AND seq > ? ORDER BY seq DESC",
-    ).all(rig, seq) as Array<{ payload: string }>).map((row) => row.payload);
+    ).all(rig, seq) as { payload: string }[]).map((row) => row.payload);
   }
 
   latestSessionCodeMode(node: NodeId): boolean {
@@ -352,7 +352,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId> {
-    const rows = this.db.prepare("SELECT id, logical_id FROM nodes WHERE rig_id = ?").all(rig) as Array<{ id: NodeId; logical_id: LogicalId }>;
+    const rows = this.db.prepare("SELECT id, logical_id FROM nodes WHERE rig_id = ?").all(rig) as { id: NodeId; logical_id: LogicalId }[];
     return new Map(rows.map((row) => [row.logical_id, row.id]));
   }
 
@@ -385,7 +385,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   recentEvents(node: NodeId, limit: number): SeatHistoryEvent[] {
-    const rows = this.db.prepare("SELECT seq, rig_id AS rigId, node_id AS nodeId, type, payload, created_at AS createdAt FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as Array<Omit<SeatHistoryEvent, "createdAt"> & { createdAt: string }>;
+    const rows = this.db.prepare("SELECT seq, rig_id AS rigId, node_id AS nodeId, type, payload, created_at AS createdAt FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as (Omit<SeatHistoryEvent, "createdAt"> & { createdAt: string })[];
     return rows.map((row) => ({ ...row, createdAt: storedTimeOf(row.createdAt) }));
   }
 
@@ -405,14 +405,14 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
         SELECT destination_session, state, destination_node_id, destination_node_recorded
         FROM queue_items
         WHERE state IN ('pending', 'in-progress', 'blocked')
-      `).all() as Array<{
+      `).all() as {
         destination_session: string;
         state: string;
         destination_node_id: string | null;
         destination_node_recorded: number;
-      }>;
+      }[];
       const isPriorNode = createSqlitePriorNodeFilter(this.db);
-      const out = new Map<string, AssignedWorkCounts>();
+      const out: Map<string, AssignedWorkCounts> = new Map();
       for (const r of rows) {
         if (isPriorNode(r.destination_session, r)) continue;
         const cur = out.get(r.destination_session) ?? {
@@ -438,8 +438,8 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     FROM queue_items
     WHERE state IN ('pending', 'in-progress', 'blocked')
     GROUP BY destination_session
-  `).all() as Array<{ destination_session: string; assigned_count: number; pending_count: number; in_progress_count: number; blocked_count: number }>;
-    const out = new Map<string, AssignedWorkCounts>();
+  `).all() as { destination_session: string; assigned_count: number; pending_count: number; in_progress_count: number; blocked_count: number }[];
+    const out: Map<string, AssignedWorkCounts> = new Map();
     for (const r of rows) {
       out.set(r.destination_session, {
         assignedWorkCount: r.assigned_count,

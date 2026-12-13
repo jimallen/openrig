@@ -126,7 +126,7 @@ type Block =
   | { type: "heading"; level: 1 | 2 | 3 | 4; text: string }
   | { type: "paragraph"; text: string }
   | { type: "code"; language: string | null; text: string; isMermaid: boolean }
-  | { type: "list"; ordered: boolean; items: Array<{ depth: number; text: string; ordinal: number | null }> }
+  | { type: "list"; ordered: boolean; items: { depth: number; text: string; ordinal: number | null }[] }
   | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "blank" };
 
@@ -169,7 +169,7 @@ function parseMarkdown(content: string): ParsedDocument {
     // List (bulleted or ordered).
     const firstListItem = LIST_ITEM_LINE.exec(line);
     if (firstListItem) {
-      const items: Array<{ depth: number; text: string; ordinal: number | null }> = [];
+      const items: { depth: number; text: string; ordinal: number | null }[] = [];
       const ordered = firstListItem[3] !== undefined;
       while (i < lines.length) {
         const m = LIST_ITEM_LINE.exec((lines[i]!));

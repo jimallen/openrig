@@ -9,7 +9,7 @@ afterEach(() => {
   process.exitCode = originalExitCode;
 });
 
-const HUMAN_GUARD_COMMANDS: Array<{ label: string; args: string[] }> = [
+const HUMAN_GUARD_COMMANDS: { label: string; args: string[] }[] = [
   { label: "ps", args: ["ps"] },
   { label: "queue list", args: ["queue", "list"] },
   { label: "seat status", args: ["seat", "status", "dev@ob79"] },

@@ -109,7 +109,7 @@ export function osOwnNames(hostName: () => string = osHostname): string[] {
 }
 
 function namesWithShortForm(names: string[]): string[] {
-  const out = new Set<string>();
+  const out: Set<string> = new Set();
   for (const raw of names) {
     const name = normalizeName(raw);
     if (!DNS_NAME.test(name)) continue;
@@ -140,7 +140,7 @@ export async function discoverTailscaleSelfNames(opts: {
 }
 
 function parseAllowedHosts(raw: string | undefined): Set<string> {
-  const out = new Set<string>();
+  const out: Set<string> = new Set();
   for (const item of (raw ?? "").split(",")) {
     const name = normalizeName(item);
     if (name && (DNS_NAME.test(name) || isIP(name) !== 0)) out.add(name);
@@ -152,9 +152,9 @@ function parseAllowedHosts(raw: string | undefined): Set<string> {
  *  any other `scheme://…` entry matches the identical string; a bare hostname matches
  *  that hostname on any scheme and port. */
 function parseAllowedOrigins(raw: string | undefined): { origins: Set<string>; hostnames: Set<string>; exact: Set<string> } {
-  const origins = new Set<string>();
-  const hostnames = new Set<string>();
-  const exact = new Set<string>();
+  const origins: Set<string> = new Set();
+  const hostnames: Set<string> = new Set();
+  const exact: Set<string> = new Set();
   for (const item of (raw ?? "").split(",")) {
     const entry = item.trim().toLowerCase();
     if (!entry) continue;
@@ -224,7 +224,7 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
   const allowedOrigins = parseAllowedOrigins(options.allowedOrigins);
   const ownNames = new Set(osOwnNames(options.hostName));
 
-  let discovered = new Set<string>();
+  let discovered: Set<string> = new Set();
   let lastDiscoveryAt = Number.NEGATIVE_INFINITY;
   let inflight: Promise<void> | null = null;
 
@@ -272,7 +272,7 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
     return allowedOrigins.origins.has(`${origin.scheme}://${origin.hostname}:${origin.port}`);
   };
 
-  const logged = new Set<string>();
+  const logged: Set<string> = new Set();
   let suppressionLogged = false;
   const logRefusal = (c: Context, code: BoundaryCode, value: string): void => {
     const key = `${code}|${value}`;

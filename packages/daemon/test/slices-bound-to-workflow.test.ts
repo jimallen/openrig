@@ -145,7 +145,7 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     const res = await app.request("/api/slices?boundToWorkflow=conveyor:1");
     expect(res.status).toBe(200);
     const body = await res.json() as {
-      slices: Array<{ name: string }>;
+      slices: { name: string }[];
       boundToWorkflow: { specName: string; specVersion: string; matched: number; total: number };
     };
     expect(body.slices.map((s) => s.name)).toEqual(["alpha"]);
@@ -183,7 +183,7 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     writeSlice(slicesRoot, "alpha", "alpha slice", []);
     writeSlice(slicesRoot, "beta", "beta slice", []);
     const res = await app.request("/api/slices");
-    const body = await res.json() as { slices: Array<{ name: string }>; boundToWorkflow: unknown };
+    const body = await res.json() as { slices: { name: string }[]; boundToWorkflow: unknown };
     expect(body.slices.map((s) => s.name).sort()).toEqual(["alpha", "beta"]);
     expect(body.boundToWorkflow).toBeNull();
   });

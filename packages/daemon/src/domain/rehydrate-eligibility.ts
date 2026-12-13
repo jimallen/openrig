@@ -116,7 +116,7 @@ export function decideRehydrateEligibility(
     blockers.push(NO_PERSISTED_SESSIONS);
   }
 
-  const sessionByNode = new Map<string, Array<{ resumeToken: string | null }>>();
+  const sessionByNode: Map<string, { resumeToken: string | null }[]> = new Map();
   for (const session of sessions) {
     const rows = sessionByNode.get(session.nodeId) ?? [];
     rows.push(session);

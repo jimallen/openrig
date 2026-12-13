@@ -72,7 +72,7 @@ describe("rig provider status --all-hosts", () => {
     const down = await closedPortUrl();
     // d's reading is older than its failed refresh: its windows carry a freshness reason; it serves a seats value too.
     const d = await host("d", { codex: { accountId: "acct-d" }, rewrite: (p, body) => p === "/api/provider/status"
-      ? { ...(body as object), usage: ((body as { usage: Array<Record<string, unknown>> }).usage).map((r) => ({ ...r, seats: "configured on 2 seats" })) } : body });
+      ? { ...(body as object), usage: ((body as { usage: Record<string, unknown>[] }).usage).map((r) => ({ ...r, seats: "configured on 2 seats" })) } : body });
     const hub = await host("hub", { registry: [a.entry(), b.entry(), c.entry(), off.entry(), { id: "down", transport: "http", url: down }, d.entry()] });
     for (const h of [a, b, c, d]) await refreshDirect(h);
     d.codex = { fail: { reason: "rpc_error", detail: "the app-server said no" } };
@@ -145,7 +145,7 @@ describe("rig provider status --all-hosts", () => {
     const b = await host("b");
     const hub = await host("hub", { registry: [a.entry(), b.entry()] });
     const { out } = await run(["status", "--hosts", "b", "--json"], hub);
-    expect((JSON.parse(out) as { hosts: Array<{ hostId: string }> }).hosts.map((h) => h.hostId)).toEqual(["local", "b"]);
+    expect((JSON.parse(out) as { hosts: { hostId: string }[] }).hosts.map((h) => h.hostId)).toEqual(["local", "b"]);
     expect(a.requests).toEqual([]);
     const unknown = await run(["status", "--hosts", "nope"], hub);
     expect([unknown.exitCode, unknown.err]).toEqual([1, "unknown host ids: nope"]);
@@ -213,7 +213,7 @@ describe("rig provider status --all-hosts", () => {
       "  - id: b", "    transport: http", `    url: ${b.url}`, "    bearer_file: /nonexistent/xhost-cli-bearer",
       "",
     ].join("\n"), { mode: 0o600 });
-    const sentAuthorization: Array<string | null> = [];
+    const sentAuthorization: (string | null)[] = [];
     const recording: typeof fetch = async (input, init) => {
       sentAuthorization.push(new Headers(init?.headers).get("authorization"));
       return fetch(input, init);
@@ -262,7 +262,7 @@ describe("round 2 through the CLI", () => {
     const hub = await nineSlowEntries();
     const got = await run(["status", "--all-hosts", "--refresh", "--json"], hub);
     expect(got.exitCode).toBe(1);
-    const view = JSON.parse(got.out) as { hosts: Array<{ hostId: string; usageReason?: string }> };
+    const view = JSON.parse(got.out) as { hosts: { hostId: string; usageReason?: string }[] };
     expect(view.hosts.filter((h) => h.usageReason === "not heard from within the view's 15 s").map((h) => h.hostId))
       .toEqual(["slow5", "slow6", "slow7", "slow8", "slow9"]);
     // Usage windows are off on the slow host, so each of its legs fails; one line per provider and host.
@@ -273,7 +273,7 @@ describe("round 2 through the CLI", () => {
   it("a host serving a malformed window: that host unavailable with the reason, the rest printed", async () => {
     const good = await host("good");
     const bad = await host("bad", { rewrite: (p, b) => p === "/api/provider/status"
-      ? { ...(b as object), usage: ((b as { usage: Array<Record<string, unknown>> }).usage).map((r) => ({ ...r, windows: [null] })) } : b });
+      ? { ...(b as object), usage: ((b as { usage: Record<string, unknown>[] }).usage).map((r) => ({ ...r, windows: [null] })) } : b });
     const hub = await host("hub", { registry: [good.entry(), bad.entry()] });
     await refreshDirect(good);
     const got = await run(["status", "--all-hosts"], hub);
@@ -299,7 +299,7 @@ describe("round 3 through the CLI", () => {
   for (let i = 0; i < 2_000; i++) deep = { d: deep };
 
   it("a malformed host of each rendered field class, or nested 2,000 deep: named unavailable, the rest printed, exit 0", async () => {
-    const bad: Array<[string, UsageHostOptions]> = [
+    const bad: [string, UsageHostOptions][] = [
       ["seats", { rewrite: withCodexRow((r) => ({ ...r, seats: TRAP })) }],
       ["plan", { rewrite: withCodexRow((r) => ({ ...r, identity: { ...(r["identity"] as Body), planType: TRAP } })) }],
       ["reason", { rewrite: firstWindow((w) => ({ ...w, freshnessReason: TRAP })) }],
@@ -346,7 +346,7 @@ describe("round 4 through the CLI", () => {
   }
 
   it("an identity carrying another provider's key with an unprintable value: named unavailable, the rest printed, exit 0", async () => {
-    const cases: Array<[string, UsageHostOptions]> = [
+    const cases: [string, UsageHostOptions][] = [
       ["codex-subscriptionType", { rewrite: withIdentity("codex", (id) => ({ ...id, subscriptionType: TRAP })) }],
       ["codex-orgId", { rewrite: withIdentity("codex", (id) => ({ ...id, accountId: null, workspaceId: null, orgId: TRAP })) }],
       ["codex-orgName", { rewrite: withIdentity("codex", (id) => ({ ...id, accountId: null, workspaceId: null, orgId: "org-x", orgName: TRAP })) }],

@@ -161,7 +161,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   });
   afterEach(() => { db.close(); fs.rmSync(seatDir, { recursive: true, force: true }); });
 
-  const relaunch = (extra: { despite?: Array<"lease" | "children">; handOverSince?: string } = {}) =>
+  const relaunch = (extra: { despite?: ("lease" | "children")[]; handOverSince?: string } = {}) =>
     service.launchFresh({ seatRef: SEAT, fresh: true, stop: true, reason: "relaunch checks", ...extra });
   /** workspaces-ulss: a handover file sets the since-time only when written within a day of the launch, which runs on the real clock. */
   const hoursAgo = (hours: number): string => new Date(Math.floor(Date.now() / 1000) * 1000 - hours * 3_600_000).toISOString();
@@ -367,7 +367,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   // workspaces-o9o.71: the TUI's explicit fresh action launches a seat whose pane it observed stopped (launchFresh stop:false). Nothing is
   // stopped there, but a lease the seat's work still holds is still held: the lease check runs on every fresh launch. The children check
   // needs a live agent, so with no pane it does not apply (and says so, without a warning).
-  const freshOfStoppedPane = (extra: { despite?: Array<"lease" | "children"> } = {}) =>
+  const freshOfStoppedPane = (extra: { despite?: ("lease" | "children")[] } = {}) =>
     service.launchFresh({ seatRef: SEAT, fresh: true, stop: false, reason: "TUI explicit fresh consent", ...extra });
 
   it("o9o.71: a fresh launch of a seat whose pane is gone refuses under a live lease, before anything is cleaned or started", async () => {

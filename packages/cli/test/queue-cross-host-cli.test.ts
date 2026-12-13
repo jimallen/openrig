@@ -28,8 +28,8 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   };
 });
 
-function makeDeps(): { deps: QueueDeps; calls: Array<{ method: string; path: string; body?: unknown }> } {
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+function makeDeps(): { deps: QueueDeps; calls: { method: string; path: string; body?: unknown }[] } {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
   return {
     calls,
     deps: {

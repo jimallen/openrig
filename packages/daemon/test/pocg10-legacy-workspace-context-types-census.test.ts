@@ -17,7 +17,7 @@ const WORKSPACE_EXPORTS = [
 ] as const;
 const CONTEXT_EXPORTS = ["ContextUnknownReason", "ContextUsage"] as const;
 const EXTRACTED_TYPES = [...LEGACY_EXPORTS, ...WORKSPACE_EXPORTS, ...CONTEXT_EXPORTS] as const;
-const EXTRACTED_SET = new Set<string>(EXTRACTED_TYPES);
+const EXTRACTED_SET: Set<string> = new Set(EXTRACTED_TYPES);
 const OWNER_MODULES = [
   { rel: "legacy-rigspec-types.ts", stem: "legacy-rigspec-types", exports: LEGACY_EXPORTS },
   { rel: "workspace/workspace-spec-types.ts", stem: "workspace-spec-types", exports: WORKSPACE_EXPORTS },

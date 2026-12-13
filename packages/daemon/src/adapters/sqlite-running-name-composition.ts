@@ -20,11 +20,11 @@ import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { sqliteConnectionForSeatInventory } from "./sqlite-seat-inventory-facts.js";
 
-const reservationsByConnection = new WeakMap<Database.Database, RigImportReservations>();
+const reservationsByConnection: WeakMap<Database.Database, RigImportReservations> = new WeakMap();
 function reservationsFor(db: Database.Database): RigImportReservations {
   let reservations = reservationsByConnection.get(db);
   if (!reservations) {
-    const names = new Set<string>();
+    const names: Set<string> = new Set();
     reservations = { tryReserve(name) { if (names.has(name)) return false; names.add(name); return true; }, release(name) { names.delete(name); } };
     reservationsByConnection.set(db, reservations);
   }

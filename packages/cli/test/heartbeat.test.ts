@@ -196,8 +196,8 @@ describe("rig heartbeat", () => {
     const parsed = JSON.parse(logs.join("\n")) as {
       windows: unknown;
       summary: { total: number; done: number };
-      items: Array<{ executionState: string }>;
-      nudgeResults: Array<{ id: string }>;
+      items: { executionState: string }[];
+      nudgeResults: { id: string }[];
     };
     expect(parsed.windows).toEqual({ firstProofSeconds: 7200, heartbeatSeconds: 7200 });
     expect(parsed.summary.total).toBe(1);
@@ -229,8 +229,8 @@ describe("rig heartbeat", () => {
     const parsed = JSON.parse(logs.join("\n")) as {
       windows: unknown;
       summary: { total: number; done: number };
-      items: Array<{ executionState: string }>;
-      nudgeResults: Array<{ id: string }>;
+      items: { executionState: string }[];
+      nudgeResults: { id: string }[];
     };
     expect(parsed.summary.done).toBe(1);
     expect(parsed.items[0]?.executionState).toBe("done");
@@ -310,7 +310,7 @@ describe("rig heartbeat", () => {
         body: "**State transitions:**\n- 2026-04-24T09:00:00Z - blocked",
       }),
     ]));
-    const sends: Array<{ session: string; text: string }> = [];
+    const sends: { session: string; text: string }[] = [];
     const cmd = heartbeatCommand({
       sharedDocsRoot: root,
       now: () => NOW,
@@ -330,8 +330,8 @@ describe("rig heartbeat", () => {
     const parsed = JSON.parse(logs.join("\n")) as {
       windows: unknown;
       summary: { total: number; done: number };
-      items: Array<{ executionState: string }>;
-      nudgeResults: Array<{ id: string }>;
+      items: { executionState: string }[];
+      nudgeResults: { id: string }[];
     };
     expect(parsed.nudgeResults).toHaveLength(2);
     expect(parsed.nudgeResults.map((result) => result.id).sort()).toEqual(["stalled", "unproven"]);

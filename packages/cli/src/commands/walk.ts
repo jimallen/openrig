@@ -31,8 +31,8 @@ import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 interface RefPiecesWire {
   ref: string;
-  pieces: Array<{ path: string; content: string }>;
-  missingFiles?: Array<{ path: string; role?: string }>;
+  pieces: { path: string; content: string }[];
+  missingFiles?: { path: string; role?: string }[];
   error?: string;
   message?: string;
 }
@@ -170,7 +170,7 @@ initial record is explicitly reported as unverified delivery.`)
           process.exitCode = 1;
           return;
         }
-        let profileIdentity: Array<{ atomId: string; address: string }> | null = null;
+        let profileIdentity: { atomId: string; address: string }[] | null = null;
         let pieces: WalkPiece[];
         if (opts.throughProfile) {
           if (!opts.situation) {
@@ -460,7 +460,7 @@ initial record is explicitly reported as unverified delivery.`)
   async function resolveProfilePieces(
     deps: WalkDeps,
     opts: { throughProfile?: string; situation?: string; runtime?: string; profile?: string; rig?: string; seatGrant?: string; mission?: string; slice?: string; budget?: string },
-  ): Promise<{ pieces: WalkPiece[]; identity: Array<{ atomId: string; address: string }> }> {
+  ): Promise<{ pieces: WalkPiece[]; identity: { atomId: string; address: string }[] }> {
     const client = await getClient(deps);
     const params = new URLSearchParams({ ref: opts.throughProfile!, situation: opts.situation!, runtime: opts.runtime ?? "claude" });
     if (opts.profile !== undefined) params.set("profile", opts.profile);
@@ -470,7 +470,7 @@ initial record is explicitly reported as unverified delivery.`)
     if (opts.slice !== undefined) params.set("slice", opts.slice);
     if (opts.budget !== undefined) params.set("budget", opts.budget);
     const res = await client.get<{
-      pieces?: Array<{ atomId: string; address: string; text: string }>;
+      pieces?: { atomId: string; address: string; text: string }[];
       warnings?: string[];
       message?: string; error?: string;
     }>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);

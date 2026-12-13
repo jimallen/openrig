@@ -181,7 +181,7 @@ interface GenerationRecordLine {
   message?: {
     role?: string;
     stop_reason?: string | null;
-    content?: Array<{ type?: string; text?: string; input?: unknown; command?: unknown }> | string;
+    content?: { type?: string; text?: string; input?: unknown; command?: unknown }[] | string;
   };
 }
 
@@ -200,7 +200,7 @@ function parseRecordLines(suffix: string): GenerationRecordLine[] {
   return out;
 }
 
-function contentBlocks(rec: GenerationRecordLine): Array<{ type?: string; text?: string; input?: unknown }> {
+function contentBlocks(rec: GenerationRecordLine): { type?: string; text?: string; input?: unknown }[] {
   const c = rec.message?.content;
   return Array.isArray(c) ? c : [];
 }
@@ -243,7 +243,7 @@ function assistantText(records: GenerationRecordLine[]): string {
 }
 
 interface UpNodeDetail {
-  stages?: Array<{ detail?: { nodes?: Array<{ logicalId?: string; status?: string }> } }>;
+  stages?: { detail?: { nodes?: { logicalId?: string; status?: string }[] } }[];
   attachCommand?: string;
   rigId?: string;
   status?: string;

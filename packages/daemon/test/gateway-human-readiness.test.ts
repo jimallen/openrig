@@ -49,7 +49,7 @@ describe("registered human primary-binding readiness", () => {
   });
 
   it("serves the same connector-neutral record through the gateway human route", async () => {
-    const app = new Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }>();
+    const app: Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("gatewaySubsystem", { status: () => ({ state: "active" }) });
       await next();

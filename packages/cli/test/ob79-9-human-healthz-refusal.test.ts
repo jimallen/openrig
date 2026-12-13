@@ -155,7 +155,7 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
   }, 20_000);
 
   it("does not send credentials or tokens to /healthz and never leaks them in printed guidance", async () => {
-    const observed: Array<{ method: string; url: string; headers: IncomingHttpHeaders }> = [];
+    const observed: { method: string; url: string; headers: IncomingHttpHeaders }[] = [];
     const server = createServer((req, res) => {
       observed.push({ method: req.method ?? "GET", url: req.url ?? "/", headers: { ...req.headers } });
       res.writeHead(403, { "content-type": "application/json" });
@@ -169,7 +169,7 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
     const cli = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
     try {
       const ctx = seedFixtures(home);
-      const checks: Array<{ args: string[]; extraEnv?: Record<string, string> }> = [
+      const checks: { args: string[]; extraEnv?: Record<string, string> }[] = [
         {
           args: ["preflight"],
           extraEnv: {

@@ -24,7 +24,7 @@ function okRead(rateLimits: unknown, observedAt = T0, account: unknown = ACCOUNT
 }
 
 /** A windows cache over a scripted reader and a settable clock. */
-function scripted(outcomes: Array<CodexUsageReadOutcome | (() => Promise<CodexUsageReadOutcome>)>) {
+function scripted(outcomes: (CodexUsageReadOutcome | (() => Promise<CodexUsageReadOutcome>))[]) {
   let now = T0;
   let reads = 0;
   const windows = new CodexUsageWindows({
@@ -55,12 +55,12 @@ describe("normalizeCodexUsage (Codex 0.153.4 shapes)", () => {
 
   it("with no usage account id: the workspace account/read reports (0.162.1's top-level workspaceRouting), else unresolved; never email", () => {
     const routed = { ...ACCOUNT_ANSWER, workspaceRouting: { chatgptAccountId: "ws-1", backendOrigin: "https://x", accountRoutingOverride: "us" } };
-    expect(normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0).ok && (normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0) as { readings: Array<{ identity: unknown }> }).readings[0]!.identity)
+    expect(normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0).ok && (normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0) as { readings: { identity: unknown }[] }).readings[0]!.identity)
       .toMatchObject({ accountId: null, workspaceId: "ws-1", source: "account/read workspace routing" });
     const r = normalizeCodexUsage(ACCOUNT_ANSWER, rateLimitsAnswer({ accountId: null }), T0);
     expect(r.ok && r.readings[0]!.identity).toMatchObject({ accountId: null, workspaceId: null, email: "dev@example.test", source: "unresolved" });
     // A usage account id wins over the workspace routing; workspaceRouting null and account null don't fail.
-    expect((normalizeCodexUsage(routed, rateLimitsAnswer({}), T0) as { readings: Array<{ identity: unknown }> }).readings[0]!.identity).toMatchObject({ accountId: "acct-1", workspaceId: null });
+    expect((normalizeCodexUsage(routed, rateLimitsAnswer({}), T0) as { readings: { identity: unknown }[] }).readings[0]!.identity).toMatchObject({ accountId: "acct-1", workspaceId: null });
     const bare = normalizeCodexUsage({ account: null, requiresOpenaiAuth: true, workspaceRouting: null }, rateLimitsAnswer({ accountId: null }), T0);
     expect(bare.ok && bare.readings[0]!.identity).toMatchObject({ email: null, planType: "plus", source: "unresolved" });
   });

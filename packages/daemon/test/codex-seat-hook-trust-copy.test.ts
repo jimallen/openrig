@@ -278,7 +278,7 @@ describe("OF-42 seat hook-trust copy", () => {
   // comparison against the recomputed hash were lost, an edited hook must still never read as
   // approved at the seat, because the seat would carry the stale hash that Codex rejects.
   it("an edited hook is never given a seat hash equal to the hash Codex computes for it now (command, timeout and matcher edits)", async () => {
-    const variants: Array<[string, string]> = [
+    const variants: [string, string][] = [
       [HOOKS.replace("/opt/bash-guard", "/opt/bash-guard-v2"), sha('{"event_name":"pre_tool_use","hooks":[{"async":false,"command":"/opt/bash-guard-v2","timeout":5,"type":"command"}],"matcher":"Bash"}')],
       [HOOKS.replace("timeout = 5", "timeout = 8"), sha('{"event_name":"pre_tool_use","hooks":[{"async":false,"command":"/opt/bash-guard","timeout":8,"type":"command"}],"matcher":"Bash"}')],
       [HOOKS.replace('matcher = "Bash"', 'matcher = "Write"'), sha('{"event_name":"pre_tool_use","hooks":[{"async":false,"command":"/opt/bash-guard","timeout":5,"type":"command"}],"matcher":"Write"}')],

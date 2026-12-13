@@ -42,7 +42,7 @@ export function nativeMarker(outboxId: string, nonce: string): string {
   return `[openrig-msg ${outboxId}:${nonce}]`;
 }
 /** Every marker a prompt carries, in order: its trailing lines only. A marker quoted in its text confirms nothing. */
-export function parseNativeMarkers(prompt: string): Array<{ id: string; nonce: string }> {
+export function parseNativeMarkers(prompt: string): { id: string; nonce: string }[] {
   return trailingMarkers(prompt);
 }
 
@@ -57,7 +57,7 @@ export interface ProcessRow { pid: number; ppid: number; args: string }
  *  daemon runs as it did before S2, on the ack alone. */
 export interface NativeSeatGate {
   /** Settles the seat's store against its transcripts: a record with no prompt is cleared, a prompt with no record is recorded. */
-  reconcile(sessionName: string, transcripts: Array<string | null>): { received: Array<{ id: string; nonce: string }>; cleared: Array<{ id: string; nonce: string }> };
+  reconcile(sessionName: string, transcripts: (string | null)[]): { received: { id: string; nonce: string }[]; cleared: { id: string; nonce: string }[] };
   /** The seat's record of this exact (id, nonce), or null. */
   seenBy(sessionName: string, marker: { id: string; nonce: string }): { agentPid: number | null; durable: boolean } | null;
   markReceived(sessionName: string, marker: { id: string; nonce: string }): void;
@@ -163,7 +163,7 @@ function newNonce(): string { return randomBytes(12).toString("hex"); }
  *  id order (the original order is not stored). Any other row is its own fallback. */
 function groupFallbacks(rows: OutboxEntry[]): NativeFallback[] {
   const out: NativeFallback[] = [];
-  const groups = new Map<string, NativeFallback>();
+  const groups: Map<string, NativeFallback> = new Map();
   for (const row of rows) {
     const wake = row.outboxId.startsWith(WAKE_INTENT_PREFIX);
     const key = wake ? JSON.stringify([row.destinationSession, row.senderSession, row.nativeWrittenAtText, row.targetNode]) : null;
@@ -183,8 +183,8 @@ function groupFallbacks(rows: OutboxEntry[]): NativeFallback[] {
 
 export class ClaudeNativeInbox {
   private readonly deps: NativeInboxDeps;
-  private readonly waiters = new Map<string, () => void>();
-  private readonly stalledReported = new Set<string>();
+  private readonly waiters: Map<string, () => void> = new Map();
+  private readonly stalledReported: Set<string> = new Set();
   private readonly now: () => Date;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly ackWindowMs: number;
@@ -273,8 +273,8 @@ export class ClaudeNativeInbox {
     } catch { return false; }
   }
 
-  private readonly lastReprobeMs = new Map<string, number>();
-  private readonly reprobing = new Set<Promise<void>>();
+  private readonly lastReprobeMs: Map<string, number> = new Map();
+  private readonly reprobing: Set<Promise<void>> = new Set();
 
   /** OF-212: an endpoint whose probe failed for a reason that is about reading the binary file (not about the binary) is
    *  probed again, in the background, at most once per interval, when a send asks about the seat. A launch can race the binary
@@ -312,7 +312,7 @@ export class ClaudeNativeInbox {
    *  disagreeing. A /clear or /compact fires SessionStart in the same process, whose transcript lags its hook, so it does not get here.
    *  A row found in the transcript settles at once. A row whose record was cleared stays with the sweep: still `sending`, it fails over.
    *  One the ack already called delivered is named in the log, and only the pump (S3) can resend it. */
-  private reconcileGate(sessionName: string, transcripts: Array<string | null>): void {
+  private reconcileGate(sessionName: string, transcripts: (string | null)[]): void {
     if (!this.deps.gate) return;
     try {
       const { received, cleared } = this.deps.gate.reconcile(sessionName, transcripts);
@@ -512,7 +512,7 @@ export class ClaudeNativeInbox {
   /** UserPromptSubmit with markers (R2, R4): each marker whose id and nonce match a native row in `sending`, addressed
    *  to the hooking seat, settles it delivered. `block` is true only when the prompt carries markers and EVERY one names
    *  a row already settled delivered by other means: then the copy is a late duplicate. */
-  ack(input: { nodeId: NodeId; sessionName: SessionName; markers: Array<{ id: string; nonce: string }>; promptId?: string | null }): { acked: string[]; block: boolean } {
+  ack(input: { nodeId: NodeId; sessionName: SessionName; markers: { id: string; nonce: string }[]; promptId?: string | null }): { acked: string[]; block: boolean } {
     const acked: string[] = [];
     let duplicates = 0;
     for (const m of input.markers) {
@@ -533,9 +533,9 @@ export class ClaudeNativeInbox {
    *  or a UserPromptSubmit; the row's own would have acked it) means the seat moved past it. Then the transcript is
    *  searched for the marker: found, the ack was lost and the row is delivered; absent, the row was not taken and is
    *  returned for the tmux path. No boundary by the hard deadline: indeterminate, never re-sent. */
-  sweep(): { fallbacks: NativeFallback[]; settled: Array<{ outboxId: string; state: string; evidence: string }> } {
+  sweep(): { fallbacks: NativeFallback[]; settled: { outboxId: string; state: string; evidence: string }[] } {
     const failedOver: OutboxEntry[] = [];
-    const settled: Array<{ outboxId: string; state: string; evidence: string }> = [];
+    const settled: { outboxId: string; state: string; evidence: string }[] = [];
     if (!this.hasTables()) return { fallbacks: [], settled };
     const now = this.now().getTime();
     const pending = this.deps.outbox.listNativePending();

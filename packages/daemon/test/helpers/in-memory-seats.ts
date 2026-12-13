@@ -27,11 +27,11 @@ type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
 export class InMemorySeats implements SeatReader, SeatWriter {
   /** This fake has no captured transcript samples. */
   transcriptOfOccupant(): string | null { return null; }
-  private readonly seats = new Map<string, { seat: Seat; sessions: MutableSession[]; binding: SeatBinding | null }>();
-  private readonly identities = new Map<string, SeatIdentity>();
+  private readonly seats: Map<string, { seat: Seat; sessions: MutableSession[]; binding: SeatBinding | null }> = new Map();
+  private readonly identities: Map<string, SeatIdentity> = new Map();
   /** Each rig's name and archive state, as the rigs table holds them (SEAT-INV-NAME reads both). A rig never added has no name, so no
    *  canonical name composes to its seats, and is live. */
-  private readonly rigs = new Map<string, { name: string; archived: boolean }>();
+  private readonly rigs: Map<string, { name: string; archived: boolean }> = new Map();
   private nextId = 1;
 
   /** Seed what the identity reconciler observed about a seat. */
@@ -40,7 +40,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>> {
-    const out = new Map<RigId, Map<LogicalId, SeatIdentity>>();
+    const out: Map<RigId, Map<LogicalId, SeatIdentity>> = new Map();
     for (const h of this.seats.values()) {
       const found = this.identities.get(seatKey(h.seat.id));
       if (!found) continue;
@@ -52,7 +52,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   }
 
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
-    const out = new Map<LogicalId, SeatIdentity>();
+    const out: Map<LogicalId, SeatIdentity> = new Map();
     for (const h of this.seats.values()) {
       const found = h.seat.id.rig === rig ? this.identities.get(seatKey(h.seat.id)) : undefined;
       if (found) out.set(h.seat.id.logicalId, found);

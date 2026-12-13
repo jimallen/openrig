@@ -107,7 +107,7 @@ describe("readNativeEffort: what the native session recorded since this process 
 
   it("calls only a request rejection naming the level REJECTED; other errored turns failed before it could be judged", () => {
     // Real rollout shape: task_complete.error = { codex_error_info, message }.
-    const kinds: Array<[unknown, string, string]> = [
+    const kinds: [unknown, string, string][] = [
       ["usage_limit_exceeded", "You've hit your usage limit. Try again later.", "usage limit"],
       ["unauthorized", "Your access token could not be refreshed.", "unauthorized"],
       ["other", "stream disconnected before completion", "other"],

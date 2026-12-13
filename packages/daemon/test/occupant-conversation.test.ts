@@ -78,7 +78,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
-  const tenures = (nodeId: string) => db.prepare("SELECT generation_uuid AS generation, kind FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(nodeId) as Array<{ generation: string; kind: string }>;
+  const tenures = (nodeId: string) => db.prepare("SELECT generation_uuid AS generation, kind FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(nodeId) as { generation: string; kind: string }[];
   const conversationOf = (seat: string): string | null => {
     const fate = new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat);
     return fate.kind === "live" ? (fate.conversation ?? null) : null;

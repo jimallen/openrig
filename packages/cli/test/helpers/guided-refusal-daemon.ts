@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export const GUIDED_REFUSAL = { error: "ob79_refusal", what_to_do: "Connect to the trusted tailnet." } as const;
 
 /** A loopback-only fake daemon and private home for process-level command rows. */
-type Answer = { status: number; body: unknown; headers?: Record<string, string> | undefined };
+interface Answer { status: number; body: unknown; headers?: Record<string, string> | undefined }
 export async function guidedRefusalDaemon(options: { responses?: Record<string, Answer | Answer[]> | (() => Record<string, Answer | Answer[]>) } = {}) {
   const requests: string[] = [];
   const home = await mkdtemp(join(tmpdir(), "openrig-refusal-"));

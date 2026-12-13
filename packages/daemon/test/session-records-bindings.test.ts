@@ -37,8 +37,8 @@ const full = (): Fixture => fixture(createFullTestDb());
 /** A database that stops before migration 121: no terminal_address column. */
 const preAddress = (): Fixture => { const db = createDb(); migrate(db, ALL_MIGRATIONS.filter((m) => m.name < "121")); return fixture(db); };
 
-const rows = (db: Database.Database, seat: NodeId): Array<Record<string, unknown>> => db.prepare("SELECT * FROM bindings WHERE node_id = ?").all(seat) as Array<Record<string, unknown>>;
-const SIX: ReadonlyArray<[keyof BindingFields & keyof Binding, string, string]> = [
+const rows = (db: Database.Database, seat: NodeId): Record<string, unknown>[] => db.prepare("SELECT * FROM bindings WHERE node_id = ?").all(seat) as Record<string, unknown>[];
+const SIX: readonly [keyof BindingFields & keyof Binding, string, string][] = [
   ["attachmentType", "hc", "external_cli"],
   ["tmuxSession", "a@rig", "b@rig"],
   ["tmuxWindow", "w1", "w2"],

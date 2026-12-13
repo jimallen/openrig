@@ -1344,7 +1344,7 @@ describe("SessionTransport", () => {
   const MENU_PANE = ["Codex update available.", "", "› 1. Update now", "  2. Skip this version", "",
     "  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig"].join("\n");
   const UNREADABLE = Symbol("unreadable");
-  function scriptedPanes(script: Array<string | typeof UNREADABLE>) {
+  function scriptedPanes(script: (string | typeof UNREADABLE)[]) {
     let i = 0;
     return () => {
       const step = script[Math.min(i++, script.length - 1)]!;
@@ -1483,7 +1483,7 @@ describe("SessionTransport", () => {
     // instant, which is late by exactly the stall the loop suffered.
     const waitMs = 500;
     const t0 = performance.now();
-    const control = new Promise<number>((resolve) => setTimeout(() => resolve(performance.now() - t0), waitMs));
+    const control: Promise<number> = new Promise((resolve) => setTimeout(() => resolve(performance.now() - t0), waitMs));
     const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: waitMs });
     const wall = performance.now() - t0;
     const controlWall = await control;
@@ -1589,9 +1589,9 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const controller = new AbortController();
     let entered!: () => void;
-    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const started: Promise<void> = new Promise((resolve) => { entered = resolve; });
     let release!: (text: string) => void;
-    const captured = new Promise<string>((resolve) => { release = resolve; });
+    const captured: Promise<string> = new Promise((resolve) => { release = resolve; });
     const capture = vi.fn(async () => { entered(); return captured; });
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -2919,7 +2919,7 @@ const LEASE_IDLE = "› Use /skills to list available skills\n\n  gpt-5.5 high �
 
 function leaseGate() {
   let open!: () => void;
-  const opened = new Promise<void>((resolve) => { open = resolve; });
+  const opened: Promise<void> = new Promise((resolve) => { open = resolve; });
   return { opened, open };
 }
 
@@ -3131,7 +3131,7 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
   });
 
   it("only a Claude seat gets the styled check", async () => {
-    const captures: Array<boolean> = [];
+    const captures: boolean[] = [];
     await probeSessionActivity({ host: fixedHostEnvironment(),
       sessionName: "dev-build@starter", runtime: "codex", attachmentType: "tmux",
       tmuxAdapter: mockTmux({ capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) => {

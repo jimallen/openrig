@@ -65,7 +65,7 @@ export function restoreHeldSeatNotifier(deps: RestoreHeldSeatNotifierDeps): (rig
     if (!notice) return;
     const cos = rigChiefOfStaff(deps.topology, rigId);
     if (!cos.ok) log(`[restore-held-seat] no Chief of Staff for ${rigName} (${cos.reason}); the operator is still told`);
-    const destinations: Array<{ role: string; session: string }> = [
+    const destinations: { role: string; session: string }[] = [
       ...(cos.ok ? [{ role: "cos", session: cos.session }] : []),
       { role: "operator", session: RESTORE_HELD_SEAT_OPERATOR },
     ];

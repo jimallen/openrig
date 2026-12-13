@@ -99,7 +99,7 @@ export interface SteeringPayload {
   /** Surface-level diagnostics for the UI to render setup hints when
    *  individual sources are missing. Each entry names the env var that
    *  would resolve it. */
-  unavailableSources: Array<{ section: string; reason: string; envVar?: string }>;
+  unavailableSources: { section: string; reason: string; envVar?: string }[];
 }
 
 const ENV_WORKSPACE = "OPENRIG_STEERING_WORKSPACE";

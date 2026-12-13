@@ -174,7 +174,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
-    const failed: Array<{ effectiveId: string; error: string }> = [];
+    const failed: { effectiveId: string; error: string }[] = [];
 
     this.cleanShadowingCwdGuidance(binding, warnings);
 
@@ -206,7 +206,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   ): Promise<StartupDeliveryResult> {
     const warnings: string[] = [];
     let delivered = 0;
-    const failed: Array<{ path: string; error: string }> = [];
+    const failed: { path: string; error: string }[] = [];
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 

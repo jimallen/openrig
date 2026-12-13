@@ -256,7 +256,7 @@ describe("live visual regressions", () => {
 
   // workspaces-egy6.6: the host line adds the daemon's count of every rig whose seats were read, and says unread when one of those has none.
   describe("the host summary's attention count is the sum of the daemon's per-rig counts", () => {
-    const hostLine = (counts: Array<number | undefined>, notLoaded: number[] = []): string => {
+    const hostLine = (counts: (number | undefined)[], notLoaded: number[] = []): string => {
       const base = demoSnapshot();
       const demoRig = base.hosts[0]!.rigs[0]!;
       const rigs = [...counts, ...notLoaded.map(() => undefined)].map((attentionCount, n) => {
@@ -288,7 +288,7 @@ describe("live visual regressions", () => {
 
   describe("the attention count names its scope wherever the view shows fewer seats than the rig (verify-screen F1)", () => {
     // demo rig openrig-build: pod dev50 (driver, guard, qa) has no attention seat; pod orch (lead) is the daemon's one (attentionCount 1).
-    const lineOf = (drills: Array<Parameters<ReturnType<typeof createViewState>["dispatch"]>[0]>, filter: string, find: RegExp, unread = false): string => {
+    const lineOf = (drills: Parameters<ReturnType<typeof createViewState>["dispatch"]>[0][], filter: string, find: RegExp, unread = false): string => {
       const snap = demoSnapshot();
       if (unread) Reflect.deleteProperty(snap.hosts[0]!.rigs[0]!, "attentionCount"); // the daemon served no count for the rig
       const view = createViewState({ instanceId: "t", getSnapshot: () => snap });

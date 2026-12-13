@@ -165,7 +165,7 @@ export interface SeatGateInputs {
  * this, so what they validate is what restore will do.
  */
 export function liveSeatGateInputs(
-  deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
+  deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: { id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }[] } | null } },
   input: { rigId: RigId; fallbackRigName: string },
 ): (node: { id: NodeId; logicalId: LogicalId }) => SeatGateInputs {
   return (node) => {
@@ -186,10 +186,10 @@ export function liveSeatGateInputs(
  * rig and the continuity table exactly where restore does.
  */
 export function predictSeatStops(
-  deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; startupRecords: SeatStartupRecords; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
+  deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; startupRecords: SeatStartupRecords; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: { id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }[] } | null } },
   input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[] | undefined; startupFrom?: StartupFrom | undefined },
 ): Map<LogicalId, SeatStop> {
-  const stops = new Map<LogicalId, SeatStop>();
+  const stops: Map<LogicalId, SeatStop> = new Map();
   const rig = deps.rigRepo.getRig(input.rigId);
   for (const node of resolveSnapshotRestoreTopology(input.data).intendedNodes) {
     const live = rig?.nodes.find((candidate) => candidate.logicalId === node.logicalId) ?? null;

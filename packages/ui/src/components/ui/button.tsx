@@ -4,12 +4,10 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-type ButtonVariantSchema = {
+const buttonVariants: ReturnType<typeof cva<{
   variant: { default: string; destructive: string; outline: string; secondary: string; ghost: string; link: string; tactical: string };
   size: { default: string; sm: string; lg: string; icon: string };
-}
-
-const buttonVariants: ReturnType<typeof cva<ButtonVariantSchema>> = cva(
+}>> = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors duration-150 ease-tactical focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {

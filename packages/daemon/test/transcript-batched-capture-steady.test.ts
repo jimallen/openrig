@@ -19,7 +19,7 @@ afterEach(async () => {
 /** `sessions` maps a live session to its pane text. `chainError` makes every chained call fail with that message, and
  *  `captureError` every single capture too. `listedOnly` names sessions the listing still shows after they are gone. */
 function fakeTmux(latencyMs: number) {
-  const sessions = new Map<string, string>();
+  const sessions: Map<string, string> = new Map();
   const calls: string[] = [];
   const state = { chainError: null as string | null, captureError: null as string | null, listedOnly: new Set<string>(), listError: null as string | null };
   const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, async (argv) => {

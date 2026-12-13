@@ -23,7 +23,7 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it("live subscription only hints; inserts during classification are caught by later durable wakes",async()=>{
     w.seed("first");let release!:(d:ClassificationDecision)=>void;let ready!:()=>void;
-    const started=new Promise<void>(r=>ready=r);
+    const started: Promise<void>=new Promise(r=>ready=r);
     const worker=w.worker({classify:()=>{ready();return new Promise(r=>release=r);}});
     const unsubscribe=worker.subscribe(w.bus);
     const run=worker.wake();await started;w.seed("during");release({kind:"classify",labels:{}});
@@ -65,7 +65,7 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it.each(["expiry","replacement"])("%s while classifying stops writes and preserves the unfinished attempt",async mode=>{
     w.seed("a");let release!: (d:ClassificationDecision)=>void;let ready!:()=>void;
-    const started=new Promise<void>(r=>ready=r);
+    const started: Promise<void>=new Promise(r=>ready=r);
     const worker=w.worker({classify:()=>{ready();return new Promise(r=>release=r);}});
     const run=worker.wake();await started;
     if(mode==="expiry")w.clock.ms+=90_001;else {w.leases.reclaim("owner@rig");w.leases.acquire("worker@rig");}
@@ -76,7 +76,7 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it.each(["classify","abstain","error"])("fences a late %s result against a newer execution under the same lease",async kind=>{
     w.seed("a");let resolve!: (d:ClassificationDecision)=>void;let reject!: (e:Error)=>void;let request!:ClassificationRequest;let ready!:()=>void;
-    const started=new Promise<void>(r=>ready=r);
+    const started: Promise<void>=new Promise(r=>ready=r);
     const worker=w.worker({classify:r=>{request=r;ready();return new Promise((a,b)=>{resolve=a;reject=b;});}});
     const run=worker.wake();await started;w.clock.ms+=4_001;
     const next=w.attempts.begin({...V,streamItemId:"a",leaseId:request.attempt.leaseId,classifierSession:"worker@rig"});
@@ -131,7 +131,7 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it("overlapping wakes do no duplicate work, and classifier cannot mutate request identity/candidates",async()=>{
     w.seed("a");let release!:(d:ClassificationDecision)=>void;let ready!:()=>void;
-    const started=new Promise<void>(r=>ready=r);
+    const started: Promise<void>=new Promise(r=>ready=r);
     const candidates=structuredClone(C);
     const worker=w.worker({candidates,classify:r=>{
       expect(()=>{(r.attempt as {executionId:string}).executionId="wrong";}).toThrow();

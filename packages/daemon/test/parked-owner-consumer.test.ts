@@ -87,11 +87,11 @@ function parkedSeat(overrides: Partial<ParkedSeatDiagnosisView> = {}): ParkedSea
 /** In-memory durable row store shared across policy instances — models the
  *  queue transition log (append-only, survives "restart" = new policy). */
 class RowStore {
-  transitions = new Map<string, RowTransitionView[]>();
-  appended: Array<{ qitemId: string; note: string }> = [];
-  nudges: Array<{ qitemId: string; result: string }> = [];
+  transitions: Map<string, RowTransitionView[]> = new Map();
+  appended: { qitemId: string; note: string }[] = [];
+  nudges: { qitemId: string; result: string }[] = [];
   openIds: (dest: string) => string[] = () => ROW_IDS;
-  terminal = new Set<string>();
+  terminal: Set<string> = new Set();
   private clock = Date.parse("2026-10-11T00:00:00.000Z");
   private nextId = 1;
 
@@ -278,7 +278,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       return { store, history, wake, occupant, resume: () => wake(parkedSeat({ parked: false })) };
     };
     const skippedWhy = (result: { notes?: Record<string, unknown> }) =>
-      ((result.notes?.["skippedSeats"] as Array<{ why: string }> | undefined) ?? []).map((s) => s.why);
+      ((result.notes?.["skippedSeats"] as { why: string }[] | undefined) ?? []).map((s) => s.why);
 
     it("an unchanged repeat is skipped: the seat resumed and re-parked with nothing changed", async () => {
       const { store, wake, resume } = harness();
@@ -733,7 +733,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     await tick(); // past cap: escalation phase must be REACHABLE (rung/exhausted marker)
     const markers = db
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts, rowid")
-      .all(qitemId) as Array<{ transition_note: string | null }>;
+      .all(qitemId) as { transition_note: string | null }[];
     const joined = markers.map((m) => m.transition_note ?? "").join("\n");
     expect(joined).toMatch(/escalation-rung:|ladder-exhausted:/);
   });

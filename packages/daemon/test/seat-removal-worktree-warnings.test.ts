@@ -31,7 +31,7 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
   let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
-  let asked: Array<{ nodeId: string; sessionNames: readonly string[] }>;
+  let asked: { nodeId: string; sessionNames: readonly string[] }[];
 
   beforeEach(() => {
     db = createFullTestDb();

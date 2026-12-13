@@ -32,7 +32,7 @@ const { MockTerminal, terminals } = vi.hoisted(() => {
   const terminals: MockTerminal[] = [];
   class MockTerminal {
     written: string[] = [];
-    resizes: Array<[number, number]> = [];
+    resizes: [number, number][] = [];
     options: Record<string, unknown> & Partial<Record<"cols" | "rows" | "fontSize", unknown>>;
     child: HTMLElement | null = null;
     constructor(options: Record<string, unknown>) {

@@ -41,7 +41,7 @@ export class SavedRowUnreadableError extends Error {
   }
 }
 
-type RefusalBody = { code?: unknown; error?: unknown; table?: unknown; rowId?: unknown; columns?: unknown };
+interface RefusalBody { code?: unknown; error?: unknown; table?: unknown; rowId?: unknown; columns?: unknown }
 
 async function readBody(res: Response): Promise<RefusalBody | null> {
   try {

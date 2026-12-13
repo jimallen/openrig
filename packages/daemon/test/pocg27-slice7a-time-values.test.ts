@@ -134,7 +134,7 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
     };
 
     // Valid spellings: canonical, no-ms Z, positive/negative UTC offsets, and SQLite UTC (read as UTC regardless of host TZ).
-    const validCases: Array<{ input: string; canonical: string; tz?: string }> = [
+    const validCases: { input: string; canonical: string; tz?: string }[] = [
       { input: "2026-10-12T12:00:00.000Z", canonical: "2026-10-12T12:00:00.000Z" },
       { input: "2026-10-12T12:00:00Z", canonical: "2026-10-12T12:00:00.000Z" },
       { input: "2026-10-12T14:00:00+02:00", canonical: "2026-10-12T12:00:00.000Z" },
@@ -163,7 +163,7 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
     }
 
     // Superseded snapshot carries canonical Instant for both Snapshot.at and supersededAt.
-    const outcomes: Array<UsageReadOutcome<ClaudeAuthAnswer>> = [
+    const outcomes: UsageReadOutcome<ClaudeAuthAnswer>[] = [
       { ok: true, observedAt: "2026-10-12T12:00:00Z", auth: authA },
       { ok: true, observedAt: "2026-10-12T14:05:00+02:00", auth: authB },
     ];

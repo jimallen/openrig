@@ -44,7 +44,7 @@ interface UpRouteBody {
   warnings: string[];
   errors: string[];
   nodes: UpRouteNode[];
-  blockers: Array<{ path?: string }>;
+  blockers: { path?: string }[];
   archivedRigIds?: string[];
 }
 
@@ -52,8 +52,8 @@ interface Attention409Body {
   status: string;
   rigId: string;
   error: { fact: string; consequence: string; action: string };
-  attentionNodes: Array<{ logicalId: string }>;
-  stages: Array<{ stage: string; detail: { paneTails?: unknown } }>;
+  attentionNodes: { logicalId: string }[];
+  stages: { stage: string; detail: { paneTails?: unknown } }[];
 }
 
 const jsonBody = async <T = UpRouteBody>(res: Response): Promise<T> => (await res.json()) as T;
@@ -443,7 +443,7 @@ describe("Up API route", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(sessionRegistry, session.id, "exited");
-    const data = JSON.parse(JSON.stringify(snap.data)) as { nodes: Array<{ id: string }>; nodeStartupContext: Record<string, unknown> };
+    const data = JSON.parse(JSON.stringify(snap.data)) as { nodes: { id: string }[]; nodeStartupContext: Record<string, unknown> };
     const node = data.nodes[0]!;
     const missingPath = `/tmp/openrig-slice7-up-missing-${Date.now()}.md`;
     data.nodeStartupContext[node.id] = {
@@ -1059,12 +1059,12 @@ edges: []
         .prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?")
         .get(dbNode!.id) as { resolved_files_json: string } | undefined;
       expect(row, "expected node_startup_context row to exist after route apply").toBeDefined();
-      const persisted = JSON.parse(row!.resolved_files_json) as Array<{
+      const persisted = JSON.parse(row!.resolved_files_json) as {
         path: string;
         ownerRoot: string;
         appliesOn: string[];
         deliveryHint: string;
-      }>;
+      }[];
       expect(persisted.length).toBeGreaterThan(0);
       // STARTER layer at index 0 — registry-rooted, fresh_start, guidance_merge.
       expect(persisted[0]!.ownerRoot).toBe(registryDir);
@@ -1408,7 +1408,7 @@ edges: []
         });
         const specPath = path.join(tmpDir, "project-rig-route-spec.yaml");
         fs.writeFileSync(specPath, `version: "0.2"\nname: team\nproject_rig: true\npods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`);
-        const seen: Array<Parameters<typeof orch.bootstrap>[0]> = [];
+        const seen: Parameters<typeof orch.bootstrap>[0][] = [];
         const orch = setup.bootstrapOrchestrator;
         orch.bootstrap = (opts) => {
           seen.push(opts);
@@ -1661,7 +1661,7 @@ edges:
 
       const bodyForDebug = await res.clone().json();
       expect(res.status, `expected 400 for import_rig cycle_error, got ${res.status} with body ${JSON.stringify(bodyForDebug)}`).toBe(400);
-      const body = await res.json() as { code?: string; stages?: Array<{ stage: string; status: string; detail?: { code?: string } }> };
+      const body = await res.json() as { code?: string; stages?: { stage: string; status: string; detail?: { code?: string } }[] };
 
       // The load-bearing fix: code surfaces at TOP LEVEL where CLI looks.
       expect(body.code, `expected top-level code=cycle_error, got body=${JSON.stringify(body)}`).toBe("cycle_error");

@@ -176,7 +176,7 @@ describe("needs-input provenance goes through the change notification", () => {
   it("default zero → observed zero, with no activity or count change, advances seq and pushes seat.activity_changed", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    const pushed: Array<{ type: string; seq: number }> = [];
+    const pushed: { type: string; seq: number }[] = [];
     const svc = new SeatActivityService({
       tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,

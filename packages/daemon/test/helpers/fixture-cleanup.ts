@@ -20,7 +20,7 @@ export function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown)
  */
 export function stopAndRelease(dirs: string[], guards: Map<string, FixtureDirGuard>, stop: (dir: string) => unknown,
   keep: (dir: string) => boolean = keepTemp): void {
-  const failed = new Set<string>();
+  const failed: Set<string> = new Set();
   try {
     stopEveryFixture(dirs, (dir) => { try { return stop(dir); } catch (error) { failed.add(dir); throw error; } });
   } catch (error) {

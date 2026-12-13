@@ -43,7 +43,7 @@ export function listDestinations(
   facts: DestinationFacts,
   operatorSeatFallback?: string | null,
 ): MissionControlDestination[] {
-  const destinations = new Map<string, MissionControlDestination>();
+  const destinations: Map<string, MissionControlDestination> = new Map();
   const addDestination = (candidate: MissionControlDestination) => {
     const sessionName = candidate.sessionName.trim();
     if (!sessionName) return;

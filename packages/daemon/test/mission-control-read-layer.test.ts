@@ -96,7 +96,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
       body: "observation",
     });
 
-    const fields: Array<keyof CompactStatusRow> = [
+    const fields: (keyof CompactStatusRow)[] = [
       "rigOrMissionName",
       "currentPhase",
       "state",

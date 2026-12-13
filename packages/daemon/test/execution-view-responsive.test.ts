@@ -86,7 +86,7 @@ process.exit(result.status ?? 2);
     fs.writeFileSync(release, "release");
     const response = await pending;
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { rows: Array<{ q4_ladder: unknown[] }> };
+    const body = (await response.json()) as { rows: { q4_ladder: unknown[] }[] };
     expect(body.rows[0]!.q4_ladder[0]).toMatchObject({ folded: { value: true }, adopted: { value: true } });
   } finally {
     fs.writeFileSync(release, "release");

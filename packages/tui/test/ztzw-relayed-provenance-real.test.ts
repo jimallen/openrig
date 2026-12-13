@@ -37,7 +37,7 @@ const cards = (screen: string): string =>
 async function firstSliceQitemId(daemonUrl: string): Promise<string> {
   const res = await fetch(`${daemonUrl}/api/queue/list?all=true`);
   if (!res.ok) throw new Error(`GET /api/queue/list failed: ${res.status}`);
-  const items = await res.json() as Array<{ qitemId?: string }>;
+  const items = await res.json() as { qitemId?: string }[];
   const id = items[0]?.qitemId;
   if (!id) throw new Error("expected sliceQitem to seed at least one qitem");
   return id;

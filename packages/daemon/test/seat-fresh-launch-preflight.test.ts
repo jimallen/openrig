@@ -108,7 +108,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
   let alive: Set<string>;
   let livePanes: Map<string, string>;
   let killed: string[];
-  let invalidations: Array<Record<string, unknown>>;
+  let invalidations: Record<string, unknown>[];
   let paneCommand: string;
   let paneCapture: string;
   let hostKind: "tmux" | "hc";

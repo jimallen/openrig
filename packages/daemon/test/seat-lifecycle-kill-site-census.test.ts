@@ -34,7 +34,7 @@ const CENSUS: Record<string, { calls: number; entries: string[]; note: string }>
   "domain/host-readiness.ts": { calls: 1, note: "rig doctor's seat-shell probe terminal (workspaces-o9o.11; a probe label, never a seat)", entries: [] },
 };
 /** Entries that live in a caller's file, not the file that holds the call. */
-const CALLER_ENTRIES: Array<[file: string, text: string]> = [
+const CALLER_ENTRIES: [file: string, text: string][] = [
   ["domain/seat-lifecycle-service.ts", "guard.lifecycle([resolved.nodeId], run)"],
   ["domain/seat-handover-service.ts", "guard.lifecycle([node.id], () => this.handover(input, beforeTermination))"],
 ];

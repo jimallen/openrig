@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllEnvs());
 // (a non-loopback home destination is checked before the credential is sent, and an unverified peer gets the request without it) is
 // unchanged. verifiedHomeFetch guards that header exactly as it guarded Authorization.
 it("checks a non-loopback-classified home host before sending its seat credential", async () => {
-  const seen: Array<string | string[] | undefined> = [];
+  const seen: (string | string[] | undefined)[] = [];
   const server = http.createServer((request, response) => {
     if (request.url === "/protected-probe") seen.push(request.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()]);
     response.writeHead(200, { "content-type": "application/json" });
@@ -43,7 +43,7 @@ it("checks a non-loopback-classified home host before sending its seat credentia
 });
 
 it("does not hand the seat credential to an opaque injected fetch", async () => {
-  const seen: Array<string | null> = [];
+  const seen: (string | null)[] = [];
   vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-b67f-seat");
   const fetchImpl: typeof fetch = (input, init) => {
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -56,7 +56,7 @@ it("does not hand the seat credential to an opaque injected fetch", async () => 
 });
 
 it("requires both an ownership port and an explicitly protected injected transport", async () => {
-  const seen: Array<string | null> = [];
+  const seen: (string | null)[] = [];
   vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-b67f-seat");
   const fetchImpl: typeof fetch = (input, init) => {
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -71,7 +71,7 @@ it("requires both an ownership port and an explicitly protected injected transpo
 });
 
 it("rechecks a same-origin redirect for a non-loopback-classified home host", async () => {
-  const seen: Array<{ path: string | undefined; credential: string | string[] | undefined }> = [];
+  const seen: { path: string | undefined; credential: string | string[] | undefined }[] = [];
   const server = http.createServer((request, response) => {
     seen.push({ path: request.url, credential: request.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
     if (request.url === "/redirect-probe") { response.writeHead(302, { location: "/redirect-final" }); response.end(); }

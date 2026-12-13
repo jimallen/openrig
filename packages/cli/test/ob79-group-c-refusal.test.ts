@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { parseSubprocessGuidedRefusal } from "../src/daemon-refusal.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type Row = {
+interface Answer { status: number; body: unknown }
+interface Row {
   name: string;
   args: string[];
   target: string;
@@ -18,7 +18,7 @@ type Row = {
   omitOpenrigUrl?: boolean;
   setup?: (home: string, daemonUrl: string) => Promise<void>;
   forbidAfterTarget?: (requests: string[]) => void;
-};
+}
 
 const PROOF_VIEW_OK: Answer = {
   status: 200,

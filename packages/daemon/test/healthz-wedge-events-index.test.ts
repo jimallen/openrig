@@ -43,7 +43,7 @@ function insertEvent(
 }
 
 function planFor(db: Database.Database, sql: string, param: string): string {
-  const rows = db.prepare("EXPLAIN QUERY PLAN " + sql).all(param) as Array<{ detail: string }>;
+  const rows = db.prepare("EXPLAIN QUERY PLAN " + sql).all(param) as { detail: string }[];
   return rows.map((r) => r.detail).join(" | ");
 }
 

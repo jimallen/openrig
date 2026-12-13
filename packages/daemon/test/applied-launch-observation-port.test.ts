@@ -33,10 +33,10 @@ it("both orchestrators accept a structural observation writer", () => {
 });
 
 class MemoryLaunchObservations implements AppliedLaunchObservations {
-  readonly known = new Set<string>();
-  readonly invalid = new Set<string>();
-  readonly values = new Map<string, StoredAppliedLaunchObservation>();
-  current = new Map<NodeId, string>();
+  readonly known: Set<string> = new Set();
+  readonly invalid: Set<string> = new Set();
+  readonly values: Map<string, StoredAppliedLaunchObservation> = new Map();
+  current: Map<NodeId, string> = new Map();
   recordGeneration(generationUuid: string, observation: AppliedLaunchObservation): boolean {
     if (!this.known.has(generationUuid) || this.invalid.has(generationUuid)) return false;
     this.values.set(generationUuid, { ...observation, generationUuid, observedAt: storedTimeOf("2026-01-01 00:00:00") });

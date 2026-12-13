@@ -115,7 +115,7 @@ export async function resolveRemoteRigId(
     };
   }
 
-  const rigs = psResult.data as Array<{ rigId: string; name: string; archivedAt?: string | null }>;
+  const rigs = psResult.data as { rigId: string; name: string; archivedAt?: string | null }[];
 
   const exactId = rigs.find((r) => r.rigId === handle);
   if (exactId) return { ok: true, rigId: exactId.rigId };

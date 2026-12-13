@@ -49,7 +49,7 @@ const CLAIMED_SEAT = "claimed-ops";
 const STU_HOST_ID = "host-148dbc2f";
 const ENVELOPE_RE = new RegExp(`^<${NAME_ENVELOPE_TAG}(?: from-name="([^"<>\\n\\r]+)")?>\\n([\\s\\S]*)\\n</${NAME_ENVELOPE_TAG}>$`);
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => {
   setSelfHostId(null);
   for (const fn of cleanups.splice(0)) fn();
@@ -60,7 +60,7 @@ function parseFromName(written: string): string | null {
   return m?.[1] ?? null;
 }
 
-function readWrittenContent(lines: ReadonlyArray<unknown>): string {
+function readWrittenContent(lines: readonly unknown[]): string {
   const first: unknown = lines[0];
   if (typeof first !== "object" || first === null || !("message" in first)) return "";
   const msg: unknown = first.message;
@@ -375,7 +375,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
 
   it("cross-host FarDaemons.accept -> /api/messages/accept-bound keeps wire origin.sender=unknown, carries non-seat label, blocks spoofed seat names, and stays idempotent across host-registry learning", async () => {
     // 1. Sending side: FarDaemons.accept maps shell:openrig-23:on:stu to wire origin { host, sender: "unknown", label: "openrig-23" }
-    const sentPayloads: Array<Record<string, unknown>> = [];
+    const sentPayloads: Record<string, unknown>[] = [];
     const far = new FarDaemons({
       selfHost: () => STU_HOST_ID,
       credentialFiles: NO_CREDENTIAL_FILES,
@@ -561,7 +561,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
   it("F2 (verify-sec): local unsigned envelopes never show or offer reply commands for @rig-less seat names, case variants, Unicode look-alikes, zero-width chars, unknown, or angle-bracket injection", async () => {
     const { app, db, outbox, written } = await setupNativeSendApp({ hostName: "stu", osUser: "jima" });
 
-    const cases: Array<{ id: string; label: string; expectFromName: string; expectFromLine: string }> = [
+    const cases: { id: string; label: string; expectFromName: string; expectFromLine: string }[] = [
       // Real seat minus @rig (both logical-matching build-impl and non-logical-matching worker-alpha)
       { id: "f2-short-seat", label: "build-impl", expectFromName: "shell:jima:on:stu", expectFromLine: "From: jima (a shell on stu)" },
       { id: "f2-short-alias", label: "worker-alpha", expectFromName: "shell:jima:on:stu", expectFromLine: "From: jima (a shell on stu)" },

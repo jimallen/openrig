@@ -8,11 +8,11 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // file and a rename) carried out through the TranscriptFiles port. These drive the store and the rotation through an
 // in-memory fake of the port, so no file is touched; the node adapter is covered by the existing transcript suites.
 
-type Op = { op: string; path: string; to?: string; mode?: number };
+interface Op { op: string; path: string; to?: string; mode?: number }
 
 function memoryFiles(): TranscriptFiles & { ops: Op[]; files: Map<string, { body: Buffer; mode: number }>; folders: Map<string, number> } {
-  const files = new Map<string, { body: Buffer; mode: number }>();
-  const folders = new Map<string, number>();
+  const files: Map<string, { body: Buffer; mode: number }> = new Map();
+  const folders: Map<string, number> = new Map();
   const ops: Op[] = [];
   const at = (path: string) => {
     const file = files.get(path);

@@ -48,8 +48,8 @@ function parseRecord(line: string): GateRecord | null {
 
 /** The last state of every (id, nonce) in a log's text, and the intents still open, oldest first. A torn last line is no line. */
 function replay(text: string): { state: Map<string, "intent" | "seen">; open: GateIntent[]; seenAt: Map<string, string> } {
-  const state = new Map<string, "intent" | "seen">();
-  const seenAt = new Map<string, string>();
+  const state: Map<string, "intent" | "seen"> = new Map();
+  const seenAt: Map<string, string> = new Map();
   let open: GateIntent[] = [];
   for (const line of text.split("\n")) {
     if (line.length === 0) continue;
@@ -139,7 +139,7 @@ export function userMessageText(message: { content?: unknown } | undefined): str
 export class SeatGateStore {
   private readonly path: string;
   private readonly now: () => string;
-  private state = new Map<string, "intent" | "seen">();
+  private state: Map<string, "intent" | "seen"> = new Map();
   private intents: GateIntent[] = [];
   private poisoned = false;
 
@@ -225,7 +225,7 @@ export class SeatGateStore {
    *  the id stays in flight until a later start can read it, because clearing it could double the message. Returns how many stayed. */
   reconcile(read: (sessionFile: string, offset: number) => string[] | null = sessionUserTextShas): number {
     let unsettled = 0;
-    const consumed = new Map<string, number>();
+    const consumed: Map<string, number> = new Map();
     for (const intent of [...this.intents]) {
       const shas = intent.sessionFile === null ? [] : read(intent.sessionFile, intent.sessionOffset);
       if (shas === null) { unsettled += 1; continue; }

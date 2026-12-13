@@ -49,7 +49,7 @@ export function mcpCommand(depsOverride?: StatusDeps): Command {
       const server = createMcpServer(client);
       const transport = new StdioServerTransport();
       let finish!: () => void;
-      const closed = new Promise<void>((resolve) => { finish = resolve; });
+      const closed: Promise<void> = new Promise((resolve) => { finish = resolve; });
       server.server.onclose = finish;
       process.stdin.once("end", finish);
       process.once("SIGINT", finish);

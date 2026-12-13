@@ -112,7 +112,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
     const manifest = parseYaml(readFileSync(join(target, "manifest.yaml"), "utf-8")) as {
       name: string;
       version: string;
-      files: Array<{ path: string; role: string; summary: string }>;
+      files: { path: string; role: string; summary: string }[];
     };
     expect(manifest).toEqual({
       name: "qitem-brief",

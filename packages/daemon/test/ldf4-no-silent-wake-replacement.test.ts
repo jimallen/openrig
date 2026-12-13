@@ -89,7 +89,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let queueRepo: ComposedQueueRepository;
-  let sentWakes: Array<{ session: string; text: string; expectedNodeId?: NodeId | undefined }>;
+  let sentWakes: { session: string; text: string; expectedNodeId?: NodeId | undefined }[];
 
   function createRunningSeat(
     rigId: ReturnType<RigRepository["createRig"]>["id"],

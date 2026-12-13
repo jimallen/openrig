@@ -49,7 +49,7 @@ export interface SpecLibraryFiles {
 }
 
 export interface SpecLibraryOpts {
-  roots: Array<{ path: string; sourceType: "builtin" | "user_file" }>;
+  roots: { path: string; sourceType: "builtin" | "user_file" }[];
   specReviewService: SpecReviewService;
   /** workspaces-c2w: the shared guarded file reader every spec is read through (production: adapters/node-guarded-file-reader.ts
    *  nodeGuardedReadOps). */
@@ -96,7 +96,7 @@ function walkYamlFiles(filesPort: SpecLibraryFiles, rootPath: string): string[] 
   const stack = [rootPath];
   // Symlinked folders and files are followed (a spec kept in its own repo can be linked
   // into the library); real paths already walked are skipped, so a link cycle ends.
-  const visited = new Set<string>();
+  const visited: Set<string> = new Set();
 
   while (stack.length > 0) {
     const current = stack.pop()!;
@@ -163,12 +163,12 @@ function shouldIndexRelativePath(sourceType: "builtin" | "user_file", relPath: s
 }
 
 export class SpecLibraryService {
-  private entries = new Map<string, SpecLibraryEntry>();
+  private entries: Map<string, SpecLibraryEntry> = new Map();
   /** Workflow entries are written by the route layer via
    *  setWorkflowEntries() — kept separate from the rig+agent scan
    *  because their source-of-truth is the workflow_specs SQLite cache,
    *  not YAML files on disk. */
-  private workflowEntries = new Map<string, SpecLibraryEntry>();
+  private workflowEntries: Map<string, SpecLibraryEntry> = new Map();
   private readonly roots: SpecLibraryOpts["roots"];
   private readonly specReviewService: SpecReviewService;
   private readonly guardedRead: GuardedReadOps;
@@ -182,7 +182,7 @@ export class SpecLibraryService {
   }
 
   scan(): void {
-    const newEntries = new Map<string, SpecLibraryEntry>();
+    const newEntries: Map<string, SpecLibraryEntry> = new Map();
 
     for (const root of this.roots) {
       const files = walkYamlFiles(this.files, root.path);
@@ -241,7 +241,7 @@ export class SpecLibraryService {
    *  in one shot. Called by the route layer after running
    *  scanWorkflowSpecs() against the workflow_specs SQLite cache. */
   setWorkflowEntries(entries: SpecLibraryEntry[]): void {
-    const next = new Map<string, SpecLibraryEntry>();
+    const next: Map<string, SpecLibraryEntry> = new Map();
     for (const entry of entries) {
       if (entry.kind !== "workflow") continue;
       next.set(entry.id, entry);

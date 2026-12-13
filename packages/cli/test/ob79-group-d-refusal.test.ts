@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type Row = { name: string; args: string[]; target: string; responses?: Record<string, Answer | Answer[]>; host?: boolean };
+interface Answer { status: number; body: unknown }
+interface Row { name: string; args: string[]; target: string; responses?: Record<string, Answer | Answer[]>; host?: boolean }
 
 const agentLibrary = "GET /api/specs/library?kind=agent";
 const agentLibraryBody = {
@@ -87,7 +87,7 @@ it.each(rows.flatMap((row) => [200, 201, 302, 403, 503].map((status) => ({ ...ro
   20_000,
 );
 
-const unguided2xxControls: Array<{ name: string; args: string[]; target: string; status: number; body: unknown; responses?: Record<string, Answer> }> = [
+const unguided2xxControls: { name: string; args: string[]; target: string; status: number; body: unknown; responses?: Record<string, Answer> }[] = [
   { name: "remove unguided 200", args: ["remove", "ob79", "main.worker"], target: "DELETE /api/rigs/ob79/nodes/main.worker", status: 200, body: { ok: true, removed: "main.worker" } },
   { name: "restore status unguided 200", args: ["restore", "status", "1", "--rig", "ob79"], target: "GET /api/rigs/ob79/restore/status/1", status: 200, body: { ok: true, status: "running" } },
   { name: "mode show unguided 200", args: ["mode", "show"], target: "GET /api/rig-mode/bindings", status: 200, body: { bindings: [] } },
@@ -113,14 +113,14 @@ it.each(unguided2xxControls)(
   20_000,
 );
 
-const humanInvarianceRows: Array<{
+const humanInvarianceRows: {
   name: string;
   args: string[];
   target: string;
   responses?: Record<string, Answer>;
   expectEmptyStdout: boolean;
   expectStderrContains: string;
-}> = [
+}[] = [
   { name: "create default-agent human 403", args: ["create", "ob79"], target: agentLibrary, expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "create import human 403", args: ["create", "ob79"], target: "POST /api/rigs/import", responses: { [agentLibrary]: agentLibraryBody }, expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "grow default-agent human 403", args: ["grow", "ob79", "worker"], target: agentLibrary, responses: { [rigNodes]: rigNodesBody }, expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },

@@ -115,7 +115,7 @@ describe("workspaces-zuo4: worktree-process-details 15s + SIGKILL bound and stru
   it("kills a SIGTERM-ignoring hung ps via SIGKILL within the bound, cleans trackedProbePids, and reports inspection-timeout", async () => {
     const pidFile = path.join(dir, "hung-ps-details.pid");
     stub("ps", `trap '' TERM\necho $$ > "${pidFile}"\nwhile true; do /bin/sleep 1; done`);
-    const tracked = new Set<number>();
+    const tracked: Set<number> = new Set();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let watchdogFired = false;
     try {
@@ -162,7 +162,7 @@ describe("workspaces-zuo4: worktree-process-details 15s + SIGKILL bound and stru
       "printf '   10     1 Mon Dec  7 18:30:00 2026 /Applications/Herdr Core.app/Contents/MacOS/herdr-core\\n'",
       "printf '   42    10 Mon Dec  7 18:31:00 2026 /usr/bin/node\\n'",
     ].join("\n"));
-    const tracked = new Set<number>();
+    const tracked: Set<number> = new Set();
     const map = await processDetails({ searchPath: dir, timeoutMs: 1000, trackedProbePids: tracked });
     expect(tracked.size).toBe(0);
     expect(map.get(10)).toEqual({ pid: 10, ppid: 1, startedAt: "Mon Dec  7 18:30:00 2026", command: "herdr-core" });

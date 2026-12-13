@@ -18,10 +18,10 @@ import { FILE_READ_TRUNCATION_BYTES, filesRoutes } from "../src/routes/files.js"
 import { readAllowedFile } from "../src/local-reading-surface.js";
 import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 
-type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+interface Vars { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } }
 
 function buildApp(allowlist: AllowlistRoot[]): Hono<Vars> {
-  const app = new Hono<Vars>();
+  const app: Hono<Vars> = new Hono();
   app.use("*", async (c, next) => {
     c.set("filesAllowlist", allowlist);
     c.set("fileIo", createNodeFileIo());

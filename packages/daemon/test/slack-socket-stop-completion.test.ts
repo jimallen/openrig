@@ -71,7 +71,7 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
 
 it("settles an already connected native WebSocket loop on repeated stop", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-socket-connected-"));
-  const sockets = new Set<import("node:stream").Duplex>();
+  const sockets: Set<import("node:stream").Duplex> = new Set();
   const server = createServer((_req, res) => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
@@ -116,7 +116,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
 
 it("abandons a native WebSocket whose upgrade never answers and opens a new one", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-socket-open-timeout-"));
-  const held = new Set<import("node:stream").Duplex>();
+  const held: Set<import("node:stream").Duplex> = new Set();
   let upgrades = 0;
   const server = createServer((_req, res) => {
     const address = server.address();

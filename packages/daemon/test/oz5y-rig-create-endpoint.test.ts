@@ -76,6 +76,6 @@ describe("POST /api/rigs no longer creates a rig around the instantiator (worksp
     repo.createRig("listed");
     const res = await app.request("/api/rigs");
     expect(res.status).toBe(200);
-    expect(((await res.json()) as Array<{ name: string }>).map((r) => r.name)).toEqual(["listed"]);
+    expect(((await res.json()) as { name: string }[]).map((r) => r.name)).toEqual(["listed"]);
   });
 });

@@ -20,7 +20,7 @@ async function line(child: ChildProcessWithoutNullStreams): Promise<string> {
 
 async function stop(child: ChildProcessWithoutNullStreams): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  const closed: Promise<void> = new Promise((resolve) => child.once("close", () => resolve()));
   child.kill("SIGKILL");
   await closed;
 }
@@ -107,7 +107,7 @@ it("two standalone TUIs stay usable and expose the second control path without r
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "opr-multi-"));
   const entry = fileURLToPath(new URL("../dist/main.js", import.meta.url));
   const launched: ChildProcessWithoutNullStreams[] = [];
-  const outputs = new Map<ChildProcessWithoutNullStreams, string>();
+  const outputs: Map<ChildProcessWithoutNullStreams, string> = new Map();
   const launch = () => {
     const child = spawn(process.execPath, [entry, "--demo"], {
       env: { ...process.env, OPENRIG_HOME: root, OPENRIG_TUI_SOCKET: "", NO_COLOR: "1" },

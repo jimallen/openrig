@@ -53,7 +53,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       const res = await q("view");
       expect(res.ok).toBe(true);
       expect(res.instanceId).toBe("o9o172");
-      const view = res.view as { rigs: Array<{ host: string; name: string; agents: Array<{ name: string; status: string }> }>; hostsDown: string[]; counts: { rigs: number; agents: number }; truncated: boolean };
+      const view = res.view as { rigs: { host: string; name: string; agents: { name: string; status: string }[] }[]; hostsDown: string[]; counts: { rigs: number; agents: number }; truncated: boolean };
       expect(view.rigs).toHaveLength(rigCount(snapshot));
       expect(view.rigs.map((r) => `${r.host}/${r.name}`)).toEqual(snapshot.hosts.flatMap((h) => h.rigs.map((r) => `${h.name}/${r.name}`)));
       const first = snapshot.hosts[0]!.rigs[0]!;
@@ -86,7 +86,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       for (const sentinel of [secretish, pathish, paneish]) expect(raw).not.toContain(sentinel);
       const allowed = new Set(["ok", "instanceId", "view", "readAt", "stale", "settled", "rigs", "hostsDown", "counts", "truncated",
         "host", "name", "id", "reachable", "inventory", "agentCount", "agents", "session", "status"]);
-      const keys = new Set<string>();
+      const keys: Set<string> = new Set();
       const walk = (v: unknown) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { keys.add(k); walk(x); } };
       walk(JSON.parse(raw));
       expect([...keys].filter((k) => !allowed.has(k))).toEqual([]);
@@ -139,7 +139,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       const res = await q("view");
       const raw = JSON.stringify(res);
       expect(raw.length).toBeLessThan(200_000);
-      const view = res.view as { rigs: Array<{ host: string; name: string; agents: Array<{ name: string; status: string }> }>; hostsDown: string[]; truncated: boolean };
+      const view = res.view as { rigs: { host: string; name: string; agents: { name: string; status: string }[] }[]; hostsDown: string[]; truncated: boolean };
       for (const s of [view.rigs[0]!.host, view.rigs[0]!.name, view.rigs[0]!.agents[0]!.name, view.rigs[0]!.agents[0]!.status, view.hostsDown[0]!]) expect(s.length).toBe(100);
       expect(view.truncated).toBe(true);
     });
@@ -150,7 +150,7 @@ describe("the socket 'view' query (o9o.172)", () => {
   // a character); NUL and a lone surrogate (JSON writes each as a 6-byte escape); an emoji (a surrogate pair, 4 bytes).
   /** The stated bound, written out here so these rows measure bytes against it whatever the module exports. */
   const REPLY_BOUND = 1_000_000;
-  const fillers: Array<[string, string]> = [["ASCII", "x"], ["CJK", "\u6f22"], ["NUL", "\u0000"], ["lone surrogate", "\ud800"], ["surrogate pair", "\ud83d\ude00"]];
+  const fillers: [string, string][] = [["ASCII", "x"], ["CJK", "\u6f22"], ["NUL", "\u0000"], ["lone surrogate", "\ud800"], ["surrogate pair", "\ud83d\ude00"]];
   it.each(fillers)("at the maximum counts with %s text, the whole reply line is at most 1,000,000 bytes and says truncated", async (_name, unit) => {
     const snapshot = demoSnapshot();
     const big = unit.repeat(5000);
@@ -279,7 +279,7 @@ describe("the socket 'view' query (o9o.172)", () => {
     await withSocket(snapshot, null, async (_q, _m, _v, qBytes) => {
       const line = await qBytes("view");
       expect(line.length).toBeLessThanOrEqual(REPLY_BOUND);
-      const view = (JSON.parse(line.toString("utf8")) as { view: { rigs: Array<{ name: string; agentCount: number; agents: unknown[] }>; truncated: boolean } }).view;
+      const view = (JSON.parse(line.toString("utf8")) as { view: { rigs: { name: string; agentCount: number; agents: unknown[] }[]; truncated: boolean } }).view;
       expect(view.truncated).toBe(true);
       expect(view.rigs.map((r) => r.name)).toEqual(Array.from({ length: 40 }, (_v, i) => `rig-${i}`));
       expect(view.rigs.every((r) => r.agentCount === 50)).toBe(true);
@@ -329,7 +329,7 @@ describe("the socket 'view' query (o9o.172)", () => {
     const [read, notLoaded, unavailable] = [0, 1, 2].map((i) => ({ ...snapshot.hosts[0]!.rigs[0]!, name: `r${i}` }));
     snapshot.hosts[0]!.rigs = [read!, { ...notLoaded!, pods: [], inventoryNotLoaded: true }, { ...unavailable!, pods: [], inventoryUnavailable: true }];
     await withSocket(snapshot, null, async (q) => {
-      const view = (await q("view")).view as { rigs: Array<{ name: string; inventory: string; agentCount: number | null }> };
+      const view = (await q("view")).view as { rigs: { name: string; inventory: string; agentCount: number | null }[] };
       const want = read!.pods.reduce((n, p) => n + p.agents.length, 0);
       expect(want).toBeGreaterThan(0);
       expect(view.rigs.map((r) => [r.name, r.inventory, r.agentCount])).toEqual([

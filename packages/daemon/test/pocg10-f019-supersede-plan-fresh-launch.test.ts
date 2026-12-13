@@ -320,7 +320,7 @@ function collectMemberAndIdReferences(relPath: string): { calls: string[]; ident
   const text = readFileSync(fullPath, "utf8");
   const sf = ts.createSourceFile(fullPath, text, ts.ScriptTarget.Latest, true);
   const calls: string[] = [];
-  const identifiers = new Set<string>();
+  const identifiers: Set<string> = new Set();
   const imports: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {

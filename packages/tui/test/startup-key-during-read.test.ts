@@ -10,7 +10,7 @@ import { StartupController } from "../src/startup.js";
 /** A controller whose first read answers when `answer` is called; `entered` counts the hand-overs to the ordinary views. */
 function probing(): { startup: StartupController; answer: () => Promise<void>; entered: () => number } {
   let release: (response: Response) => void = () => undefined;
-  const reading = new Promise<Response>((resolve) => { release = resolve; });
+  const reading: Promise<Response> = new Promise((resolve) => { release = resolve; });
   let works = 0;
   const startup = new StartupController({
     client: new DaemonClient({ fetchImpl: () => reading }), home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'),
@@ -56,7 +56,7 @@ describe("workspaces-xjvh: a key during Startup's first read", () => {
   // is counted before its read begins, so it cannot tell the two forms apart; the key has to land while the later read is busy.)
   it("a key typed during a later read, after the first answered daemon down, cancels the automatic hand-over", async () => {
     let reads = 0; let works = 0; let release: (response: Response) => void = () => undefined;
-    const later = new Promise<Response>((resolve) => { release = resolve; });
+    const later: Promise<Response> = new Promise((resolve) => { release = resolve; });
     const startup = new StartupController({
       client: new DaemonClient({ fetchImpl: () => { reads += 1; return reads === 1 ? Promise.reject(new Error("daemon down")) : later; } }),
       home: "/fixture", probe: () => Promise.resolve(JSON.stringify({ state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } })),

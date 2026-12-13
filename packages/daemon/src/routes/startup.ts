@@ -120,7 +120,7 @@ startupRoutes.get("/:rigId", async (c) => {
   const rig = repo(c).getRig(mintRigId(c.req.param("rigId")));
   if (!rig) return c.json({ ok: false, message: "Rig is no longer available." }, 404);
   const snapshot = currentSnapshot(c, rig);
-  const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
+  const observedByNode: Map<string, Awaited<ReturnType<typeof observeSeat>>> = new Map();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
   const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep(c, "continuityStates"), rig), rigAdviceHandle(repo(c), rig.rig.id, rig.rig.name), await restoreLeaseJudge(c, rig), nodeCwdFs);
   const auth = await defaultProbeRuntimes(dep(c, "hostEnvironment"), process.env, dep(c, "authProbe"), nodeCredentialFileReader);

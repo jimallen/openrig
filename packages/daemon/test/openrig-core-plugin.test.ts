@@ -360,7 +360,7 @@ describe("openrig-core plugin — hooks (HG-2.6 + HG-2.7)", () => {
 
   it("PreCompact wires the product-plugin precompact-hook.mjs writer (OPR.0.4.1.09 — product owns the writer)", () => {
     const content = fs.readFileSync(nodePath.join(PLUGIN_ROOT, "hooks", "claude.json"), "utf-8");
-    const config = JSON.parse(content) as { hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+    const config = JSON.parse(content) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
     const preCompact = config.hooks["PreCompact"];
     expect(preCompact).toBeDefined();
     const commands = preCompact!.flatMap((entry) => entry.hooks.map((h) => h.command));
@@ -386,7 +386,7 @@ describe("openrig-core plugin — hooks (HG-2.6 + HG-2.7)", () => {
   it("ships refocus as one core feature without a SessionStart refocus registration", () => {
     for (const [runtime, variable] of [["claude", "CLAUDE_PLUGIN_ROOT"], ["codex", "PLUGIN_ROOT"]]) {
       const content = fs.readFileSync(nodePath.join(PLUGIN_ROOT, "hooks", `${runtime}.json`), "utf-8");
-      const config = JSON.parse(content) as { hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
+      const config = JSON.parse(content) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
       const refocusEvents = Object.entries(config.hooks)
         .filter(([, entries]) => entries.some((entry) => entry.hooks.some((hook) => hook.command.includes("refocus.cjs"))))
         .map(([event]) => event);

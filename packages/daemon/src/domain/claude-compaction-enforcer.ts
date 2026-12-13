@@ -408,23 +408,23 @@ export class ClaudeCompactionEnforcer {
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly postCompactSendWaitMs: number;
-  private readonly lastAutoCompactAt = new Map<string, number>();
-  private readonly postCompactRestoreCooldownUntil = new Map<string, number>();
-  private readonly triggeredAboveThreshold = new Set<string>();
-  private readonly pendingPreCompactPrep = new Map<string, PreparationAttempt>();
-  private readonly pendingPostCompactRestore = new Map<string, PendingPostCompactStage>();
+  private readonly lastAutoCompactAt: Map<string, number> = new Map();
+  private readonly postCompactRestoreCooldownUntil: Map<string, number> = new Map();
+  private readonly triggeredAboveThreshold: Set<string> = new Set();
+  private readonly pendingPreCompactPrep: Map<string, PreparationAttempt> = new Map();
+  private readonly pendingPostCompactRestore: Map<string, PendingPostCompactStage> = new Map();
   // OPR.0.4.3.14 — per-seat manual-trigger surfaced state (AC-3). In-memory,
   // non-persisted (a daemon restart reset is the safe-failure direction).
-  private readonly manualCompactionState = new Map<string, ManualCompactionStatus>();
+  private readonly manualCompactionState: Map<string, ManualCompactionStatus> = new Map();
   // GHOST-STAGE (b): the occupant GENERATION captured when a restore stage was queued (or null when
   // unknown). At drain we compare it to the LIVE generation; a mismatch = a successor inheriting a
   // retired-generation stage → refuse. Injected resolver (atom-B's currentOccupantTenure by session).
-  private readonly pendingStageGeneration = new Map<string, string | null>();
+  private readonly pendingStageGeneration: Map<string, string | null> = new Map();
   // Seat Messaging: the preparation attempt a post-compact sequence belongs to. Its messages' ids derive from it, so every attempt of
   // one stage carries one id, across a restart too.
-  private readonly pendingStageCycle = new Map<string, string>();
+  private readonly pendingStageCycle: Map<string, string> = new Map();
   // Seat Messaging S4e: in memory, as the pump's own hold is: a restart takes it again from the persisted stage.
-  private readonly contentLaneHolds = new Map<string, ContentLaneHold>();
+  private readonly contentLaneHolds: Map<string, ContentLaneHold> = new Map();
   private readonly stageContentHoldLapseMs: number;
   private readonly stageStore: CompactionStageStore | undefined;
   private readonly files: CompactionEnforcerFiles;

@@ -35,7 +35,7 @@ function daemonDbFile(): string {
 const ORDERED = "SELECT ts FROM t ORDER BY stored_instant_ms(ts) ASC NULLS FIRST";
 
 describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw)", () => {
-  const factories: Array<[string, (file: string) => Database.Database]> = [
+  const factories: [string, (file: string) => Database.Database][] = [
     ["createDb", (file) => createDb(file)],
     ["openDaemonDbReadonly (crash-cart's read of a copied daemon DB)", openDaemonDbReadonly],
   ];
@@ -43,7 +43,7 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
     it(`${name} orders by stored instant, an unreadable time first, and computes what storedInstantMs computes`, () => {
       const db = openWith(daemonDbFile());
       open.push(db);
-      expect((db.prepare(ORDERED).all() as Array<{ ts: string }>).map((r) => r.ts)).toEqual(["not a time", "2026-09-05T11:00:00Z", "2026-09-05 12:00:00"]);
+      expect((db.prepare(ORDERED).all() as { ts: string }[]).map((r) => r.ts)).toEqual(["not a time", "2026-09-05T11:00:00Z", "2026-09-05 12:00:00"]);
       expect(db.prepare("SELECT stored_instant_ms(?) AS ms").get("2026-09-05T11:00:00Z")).toEqual({ ms: storedInstantMs("2026-09-05T11:00:00Z") });
     });
   }

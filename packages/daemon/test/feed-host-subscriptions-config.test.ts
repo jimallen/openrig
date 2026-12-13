@@ -104,7 +104,7 @@ describe("dynamic feed-host subscription keys — CLI/daemon twin parity", () =>
     expect(() => make().reset("feed.subscriptions.length.enabled")).toThrow(TypeError);
   });
 
-  const PARSE_FIXTURES: Array<{ key: string; hostId: string | null }> = [
+  const PARSE_FIXTURES: { key: string; hostId: string | null }[] = [
     { key: "feed.subscriptions.vps-b.enabled", hostId: "vps-b" },
     { key: "feed.subscriptions.mac_mini2.enabled", hostId: "mac_mini2" },
     { key: "feed.subscriptions.approvals.enabled", hostId: null }, // reserved (key-level)

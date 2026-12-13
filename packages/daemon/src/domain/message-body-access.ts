@@ -24,7 +24,7 @@ export function mayReadMessageBodiesOf(reader: string | undefined, seat: string)
 /** A listing's rows as `reader` may see them: unchanged for the seat they are about, else each with its body replaced by the marker. */
 export function messageBodiesForReader<T extends object>(
   rows: readonly T[], reader: string | undefined, seat: string,
-): Array<T | (Omit<T, "body"> & { bodyWithheld: BodyWithheld })> {
+): (T | (Omit<T, "body"> & { bodyWithheld: BodyWithheld }))[] {
   if (mayReadMessageBodiesOf(reader, seat)) return [...rows];
   return rows.map((row) => {
     // The inbox serves its entries as they are and the outbox its wire projection (publicOutboxEntry): both carry `body`.

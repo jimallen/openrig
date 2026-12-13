@@ -185,7 +185,7 @@ export function CompareTable({ columns, rows, testId = "primitive-compare-table"
 // ActionChecklist — list of [done?] tasks
 // -----------------------------------------------------------------------------
 
-export function ActionChecklist({ items, testId = "primitive-action-checklist" }: { items: Array<{ done: boolean; text: string }>; testId?: string }): JSX.Element | null {
+export function ActionChecklist({ items, testId = "primitive-action-checklist" }: { items: { done: boolean; text: string }[]; testId?: string }): JSX.Element | null {
   if (items.length === 0) return null;
   return (
     <ul data-testid={testId} className="my-4 list-none space-y-1 pl-0">

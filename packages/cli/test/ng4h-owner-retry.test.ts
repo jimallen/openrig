@@ -16,10 +16,10 @@ afterEach(() => {
 
 async function startListener(): Promise<{
   port: number;
-  received: Array<string | undefined>;
+  received: (string | undefined)[];
   close: () => Promise<void>;
 }> {
-  const received: Array<string | undefined> = [];
+  const received: (string | undefined)[] = [];
   const server = http.createServer((req, res) => {
     const header = req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()];
     received.push(typeof header === "string" ? header : undefined);

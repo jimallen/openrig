@@ -111,7 +111,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
       const ws = new WebSocket(`ws://127.0.0.1:${port}/api/terminal/${encodeURIComponent(target)}`);
       const seen: string[] = [];
       ws.onmessage = (event) => { if (typeof event.data === "string") seen.push(event.data); };
-      const closed = new Promise<void>((resolve) => { ws.onclose = () => resolve(); ws.onerror = () => resolve(); });
+      const closed: Promise<void> = new Promise((resolve) => { ws.onclose = () => resolve(); ws.onerror = () => resolve(); });
       await new Promise<void>((resolve) => { ws.onopen = () => resolve(); setTimeout(resolve, 3_000); });
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "scroll", offset: 5 }));
       await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 1_500))]);

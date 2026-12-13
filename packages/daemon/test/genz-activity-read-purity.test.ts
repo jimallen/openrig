@@ -35,7 +35,7 @@ function fixture(snapshot?: () => Promise<never>) {
   return { db, log, bus, clock, seen, svc, before, seats };
 }
 
-const fixtures: Array<ReturnType<typeof fixture>> = [];
+const fixtures: ReturnType<typeof fixture>[] = [];
 function makeFixture(snapshot?: () => Promise<never>) { const f = fixture(snapshot); fixtures.push(f); return f; }
 afterEach(() => { for (const f of fixtures.splice(0)) { f.svc.stop(); f.db.close(); } vi.useRealTimers(); });
 
@@ -105,7 +105,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
     vi.useFakeTimers(); const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus);
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT));
-    const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+    const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
     app.use("*", async (c, next) => { c.set("queueRepo", queue); await next(); }); app.route("/api/queue", queueRoutes());
     f.svc.start(f.seats); f.seen.length = 0; f.clock.now += 2_000;
     expect((await app.request(`/api/queue/${item.qitemId}`)).status).toBe(200);

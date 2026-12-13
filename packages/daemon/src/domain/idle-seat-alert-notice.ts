@@ -33,7 +33,7 @@ export interface IdleSeatNoticeDeps {
   /** Every seat of every live rig WITH its activity as `rig ps` reads it (inventoryOfLiveRigsWithActivity): the live-state veto reads `agentActivity`. */
   inventory(): readonly NodeInventoryEntry[] | Promise<readonly NodeInventoryEntry[]>;
   /** A node's recorded activity, newest first (AgentActivityStore.recentRecorded). */
-  recentActivity(nodeId: NodeId): ReadonlyArray<AgentActivity | null | undefined>;
+  recentActivity(nodeId: NodeId): readonly (AgentActivity | null | undefined)[];
   /** Queue rows addressed to a session that are pending, in progress or blocked; the count may stop at 1. `nodeId` identifies the live seat so prior-node rows are excluded. */
   ownedWork(sessionName: SessionName, nodeId?: NodeId): number;
   /** A seat's pane pid, as the daemon finds its Claude (the tmux adapter's getPanePid). */
@@ -63,7 +63,7 @@ export class IdleSeatAlertNotifier {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
   /** Failures already logged, so one that repeats every pass is said once. Cleared by a pass that fails nothing. */
-  private readonly told = new Set<string>();
+  private readonly told: Set<string> = new Set();
 
   constructor(deps: IdleSeatNoticeDeps) {
     this.deps = deps;
@@ -108,7 +108,7 @@ export class IdleSeatAlertNotifier {
   }
 
   private ports(inventory: readonly NodeInventoryEntry[]): IdleSeatPorts {
-    const entries = new Map<string, NodeInventoryEntry>();
+    const entries: Map<string, NodeInventoryEntry> = new Map();
     let table: Promise<NativeProcessRow[]> | null = null;
     const entry = (seat: IdleSeat): NodeInventoryEntry => entries.get(seat.sessionName)!;
     return {

@@ -149,7 +149,7 @@ describe("seatRepresentationReader (workspaces-gy8r)", () => {
 
 describe("queueSeatTasks (workspaces-gy8r)", () => {
   it("reports the seat's open queue rows as its tasks, asked by its session name", async () => {
-    const asked: Array<[string, number]> = [];
+    const asked: [string, number][] = [];
     const queue = queueSeatTasks({ openIdsFor: (s, n) => { asked.push([s, n]); return s === "build-impl@openrig" ? ["qitem-1", "qitem-2"] : []; } });
     expect(await queue.tasksRepresenting(seat("impl"))).toEqual(known("qitem-1", "qitem-2"));
     expect(await queue.tasksRepresenting(seat("qa"))).toEqual(known());

@@ -8,7 +8,7 @@ import { absentTargetWasReplaced, legacyOriginalNode, legacyTargetFate, recorded
 /** Facts provided by the seat directory's persistence boundary. Failures are handled by that boundary. */
 export interface SeatFateFacts {
   rows(seat: string): readonly SeatRow[];
-  liveRigs(seat: string): ReadonlyArray<{ id: RigId; name: string }>;
+  liveRigs(seat: string): readonly { id: RigId; name: string }[];
   rigHadSeat(id: RigId, seat: string): boolean;
   nodeOfGeneration(generation: string): NodeId | null;
   nodeExists(nodeId: NodeId): boolean;
@@ -25,7 +25,7 @@ export function resolveSeatFate(seat: string, target: Parameters<SeatDirectory["
     || (target.guardNodeId !== undefined && target.guardNodeId !== null && !nonempty(target.guardNodeId))
     || (target.admitted?.kind === "node" && !nonempty(target.admitted.nodeId)))) return { kind: "ambiguous" };
   const rows = facts.rows(seat);
-  const ids = new Set<string>();
+  const ids: Set<string> = new Set();
   for (const row of rows) {
     if (!nonempty(row.nodeId) || !nonempty(row.rig) || !nullableText(row.archivedAt)
       || (row.archivedAt !== null && storedInstantOf(row.archivedAt) === null)

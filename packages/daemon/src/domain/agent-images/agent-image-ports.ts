@@ -10,7 +10,7 @@ export interface ImageFileFacts {
 /** Everything a fresh image directory holds, in the order it is published: stats first, the members, the manifest last. */
 export interface ImageInstallPlan {
   readonly statsText: string;
-  readonly members: ReadonlyArray<{ readonly relativePath: string; readonly content: string }>;
+  readonly members: readonly { readonly relativePath: string; readonly content: string }[];
   /** The scanner's discovery marker: written only after every member is in place. */
   readonly manifestText: string;
 }

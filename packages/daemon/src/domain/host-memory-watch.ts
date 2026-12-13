@@ -461,7 +461,7 @@ export function parseDarwinPressureLevel(raw: string | null | undefined): string
 
 /** Parse Linux `/proc/meminfo` (strict fail-closed on missing MemTotal / MemAvailable / SwapTotal / SwapFree). */
 export function parseLinuxMeminfo(raw: string): HostMemoryObservation {
-  const valuesKiB = new Map<string, number>();
+  const valuesKiB: Map<string, number> = new Map();
   for (const line of raw.split(/\r?\n/)) {
     const match = /^([A-Za-z0-9_()]+):\s+(\d+)\s*(kB)?$/.exec(line);
     if (!match) continue;
@@ -573,14 +573,14 @@ export function isInterestingForTargetedProbes(row: ProcessMemoryRow): boolean {
  *  3. unowned */
 export function attributeProcessOwner(row: ProcessMemoryRow, ctx: AttributionContext): ProcessOwnerAttribution {
   // 1. Ancestor walk against live seat pane PIDs (cycle-guarded).
-  const seatByPanePid = new Map<number, SeatOwnerRecord>();
+  const seatByPanePid: Map<number, SeatOwnerRecord> = new Map();
   for (const seat of ctx.seats) {
     if (seat.panePid !== null && seat.panePid > 1) {
       seatByPanePid.set(seat.panePid, seat);
     }
   }
   if (seatByPanePid.size > 0) {
-    const visited = new Set<number>();
+    const visited: Set<number> = new Set();
     let cur: ProcessMemoryRow | undefined = row;
     while (cur && !visited.has(cur.pid)) {
       visited.add(cur.pid);
@@ -846,9 +846,9 @@ export function resolvePressureAlertRecipients(
   top5Rss: readonly ObservedProcessSummary[],
   chiefOfStaff: (rigId: RigId) => RigChiefOfStaffResult,
 ): { readonly recipients: readonly string[]; readonly routingNote: string } {
-  const recipients = new Set<string>();
+  const recipients: Set<string> = new Set();
   const notes: string[] = [];
-  const seenRigs = new Set<RigId>();
+  const seenRigs: Set<RigId> = new Set();
 
   for (const proc of top5Rss) {
     if (!proc.owner.rigId) continue;

@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { addGitContext } from "../src/lib/context-git.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
-type Answer = { status: number; body: unknown };
-type GroupGRow = {
+interface Answer { status: number; body: unknown }
+interface GroupGRow {
   name: string;
   args: (ctx: { home: string; status: number }) => string[];
   target: string;
@@ -14,7 +14,7 @@ type GroupGRow = {
   refusalExitCode?: (status: number) => number;
   forbidAfterTarget?: string;
   expectPartial?: (doc: Record<string, unknown>, ctx: { home: string; status: number }) => void;
-};
+}
 
 const GUIDED_STATUSES = [200, 201, 307, 403, 503] as const;
 
@@ -442,7 +442,7 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
       const daemon = await guidedRefusalDaemon({ responses: () => responses });
       try {
         await seedPackFixture(daemon.home);
-        const okControls: Array<{ name: string; args: string[]; target: string; body: unknown; assertOk: (parsed: unknown) => void }> = [
+        const okControls: { name: string; args: string[]; target: string; body: unknown; assertOk: (parsed: unknown) => void }[] = [
           {
             name: "agent-image list ok",
             args: ["agent-image", "list"],
@@ -510,14 +510,14 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
           expect(result.stderr, control.name).not.toContain("what to do:");
         }
 
-        const humanControls: Array<{
+        const humanControls: {
           name: string;
           args: string[];
           target: string;
           prereqs?: Record<string, Answer>;
           forbidAfterTarget?: string;
           expectedExit: number;
-        }> = [
+        }[] = [
           { name: "agent-image list human", args: ["agent-image", "list"], target: "GET /api/agent-images/library", expectedExit: 1 },
           {
             name: "bootstrap library name human",

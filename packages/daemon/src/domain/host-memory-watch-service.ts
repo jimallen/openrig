@@ -164,12 +164,12 @@ export class HostMemoryWatchService {
         const cwdResult = await this.readProcessCwdsSafe();
         cwdReadOk = cwdResult.ok;
         cwdReadReason = cwdResult.ok ? null : cwdResult.reason;
-        const cwdsByPid = new Map<number, string>();
+        const cwdsByPid: Map<number, string> = new Map();
         if (cwdResult.ok && cwdResult.processes) {
           for (const proc of cwdResult.processes) cwdsByPid.set(proc.pid, proc.cwd);
         }
         const owners = await this.readOwnerSnapshotSafe();
-        const rowsByPid = new Map<number, ProcessMemoryRow>();
+        const rowsByPid: Map<number, ProcessMemoryRow> = new Map();
         for (const row of rows) rowsByPid.set(row.pid, row);
         const attributionContext = {
           seats: owners.seats,
@@ -261,8 +261,8 @@ export class HostMemoryWatchService {
       });
 
       const alertsSent: SentHostMemoryAlert[] = [];
-      const deliveredKinds = new Set<string>();
-      const plannedKinds = new Set<string>(plannedPressure.alerts.map((a) => a.kind));
+      const deliveredKinds: Set<string> = new Set();
+      const plannedKinds: Set<string> = new Set(plannedPressure.alerts.map((a) => a.kind));
       for (const alert of plannedPressure.alerts) {
         const filedRecipients = await this.fileAlertRecipients(alert, nowDate);
         if (filedRecipients.length > 0) {
@@ -276,7 +276,7 @@ export class HostMemoryWatchService {
       }
 
       // Executed kill attempts always alert; every refusal kind alerts with dedup for standing repeats.
-      const deliveredRefusalKeys = new Set<string>();
+      const deliveredRefusalKeys: Set<string> = new Set();
       for (const killAlert of plannedKillAlerts) {
         const filedRecipients = await this.fileAlertRecipients(killAlert, nowDate);
         if (filedRecipients.length > 0) {
@@ -497,7 +497,7 @@ export class HostMemoryWatchService {
     rows: readonly ProcessMemoryRow[],
     currentUid: number | null,
   ): Promise<readonly ProcessMemoryRow[]> {
-    const targeted = new Set<number>();
+    const targeted: Set<number> = new Set();
     for (const row of [...rows].sort((a, b) => (b.rssBytes - a.rssBytes) || (a.pid - b.pid)).slice(0, 5)) {
       targeted.add(row.pid);
     }

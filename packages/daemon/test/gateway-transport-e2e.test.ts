@@ -88,7 +88,7 @@ function waitFor(pred: () => boolean, ms = 3000): Promise<void> {
 describe("A4a gateway transport e2e (real unix socket)", () => {
   let home: string;
   let sockPath: string;
-  const cleanup: Array<() => void> = [];
+  const cleanup: (() => void)[] = [];
   afterEach(() => {
     for (const c of cleanup.splice(0)) { try { c(); } catch { /* best-effort */ } }
     if (home) rmSync(home, { recursive: true, force: true });

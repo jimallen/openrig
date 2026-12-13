@@ -33,22 +33,22 @@ export function parseWindowToHours(raw: string): number | null {
 }
 
 interface TopPayload {
-  ranked: Array<{
+  ranked: {
     seatSession: string;
     tokensPerHour: number;
     tokensDelta: number;
     resets: number;
     spanHours: number;
     samples: number;
-    windows: Array<{ window: string; usedPercentFirst: number | null; usedPercentLast: number | null; percentPerHour: number | null }>;
-  }>;
-  unknown: Array<{ seatSession: string; reason: string }>;
+    windows: { window: string; usedPercentFirst: number | null; usedPercentLast: number | null; percentPerHour: number | null }[];
+  }[];
+  unknown: { seatSession: string; reason: string }[];
   totalRankedSeats: number;
   windowHours: number;
 }
 
 interface CostPayload {
-  seats: Array<Record<string, unknown> & { seatSession: string; status: string }>;
+  seats: (Record<string, unknown> & { seatSession: string; status: string })[];
   note: string;
 }
 

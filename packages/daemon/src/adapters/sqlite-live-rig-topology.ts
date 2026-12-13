@@ -12,12 +12,12 @@ export class SqliteLiveRigTopology implements LiveRigTopology {
     this.rigRepo = rigRepo;
   }
 
-  liveLogicalIds(rigName: string): ReadonlyArray<string | null> | null {
+  liveLogicalIds(rigName: string): readonly (string | null)[] | null {
     const rig = this.rigRepo.listRigs().find((r) => r.name === rigName);
     if (!rig) return null;
     const rows = this.db
       .prepare("SELECT logical_id FROM nodes WHERE rig_id = ?")
-      .all(rig.id) as Array<{ logical_id: string | null }>;
+      .all(rig.id) as { logical_id: string | null }[];
     return rows.map((r) => r.logical_id);
   }
 }

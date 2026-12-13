@@ -21,7 +21,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FileViewer } from "../src/components/drawer-viewers/FileViewer.js";
 import type { ComposedSliceReview } from "../src/hooks/useReview.js";
 
-const captured: Array<Record<string, unknown>> = [];
+const captured: Record<string, unknown>[] = [];
 vi.mock("../src/components/drawer-triggers/FileReferenceTrigger.js", () => ({
   FileReferenceTrigger: ({ data, children }: { data: Record<string, unknown>; children: React.ReactNode }) => {
     captured.push(data);

@@ -327,7 +327,7 @@ describe("BootstrapOrchestrator", () => {
     expect(detail).toMatchObject({ code: "attention_required", paneTails: [{ logicalId: "dev.shell", paneTail: tail }] });
     expect(JSON.stringify(detail.attentionNodes)).not.toContain("PANE-TAIL-SENTINEL");
     expect(JSON.stringify(result.errors)).not.toContain("PANE-TAIL-SENTINEL");
-    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
+    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name);
     expect(tables.filter((t) => (db.prepare(`SELECT * FROM "${t}"`).all()).some((row) => JSON.stringify(row).includes("PANE-TAIL-SENTINEL")))).toEqual([]);
   });
 
@@ -671,7 +671,7 @@ describe("BootstrapOrchestrator", () => {
     expect(result.stages.length).toBeGreaterThan(0);
 
     const actions = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ?")
-      .all(result.runId) as Array<{ action_kind: string }>;
+      .all(result.runId) as { action_kind: string }[];
     expect(actions).toHaveLength(0);
   });
 
@@ -854,7 +854,7 @@ edges: []
 
     // Check package_installs has bootstrap_id set
     const installs = db.prepare("SELECT * FROM package_installs WHERE bootstrap_id = ?")
-      .all(result.runId) as Array<{ id: string; bootstrap_id: string }>;
+      .all(result.runId) as { id: string; bootstrap_id: string }[];
     expect(installs.length).toBeGreaterThan(0);
     expect(installs[0]!.bootstrap_id).toBe(result.runId);
   });
@@ -1092,7 +1092,7 @@ requirements:
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
 
     const actions = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? AND action_kind = ?")
-      .all(result.runId, "external_install") as Array<{ subject_name: string; status: string }>;
+      .all(result.runId, "external_install") as { subject_name: string; status: string }[];
     expect(actions.length).toBeGreaterThanOrEqual(1);
     expect(actions.some((a) => a.subject_name === "rg")).toBe(true);
   });
@@ -1106,7 +1106,7 @@ requirements:
 
     expect(result.rigId).toBe("rig-1");
     const importActions = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? AND action_kind = ?")
-      .all(result.runId, "rig_import") as Array<{ subject_name: string; status: string }>;
+      .all(result.runId, "rig_import") as { subject_name: string; status: string }[];
     expect(importActions).toHaveLength(1);
     expect(importActions[0]!.status).toBe("completed");
   });
@@ -1160,7 +1160,7 @@ requirements:
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
 
     const actions = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq ASC")
-      .all(result.runId) as Array<{ seq: number; action_kind: string }>;
+      .all(result.runId) as { seq: number; action_kind: string }[];
     // Should have at least runtime checks + rig_import
     expect(actions.length).toBeGreaterThanOrEqual(2);
     // Seq should be strictly increasing
@@ -1259,7 +1259,7 @@ requirements:
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
 
     const actions = db.prepare("SELECT action_kind, seq FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq")
-      .all(result.runId) as Array<{ action_kind: string; seq: number }>;
+      .all(result.runId) as { action_kind: string; seq: number }[];
 
     // Should have: runtime_check(s), requirement_check(s), external_install(s), package_install, rig_import
     // All with strictly increasing seq and no gaps between orchestrator and executor rows
@@ -1444,7 +1444,7 @@ edges: []
 
     expect(result.status).toBe("planned");
     const planStage = result.stages.find((s) => s.stage === "build_install_plan");
-    const detail = planStage?.detail as { actions: Array<{ requirementName: string }> };
+    const detail = planStage?.detail as { actions: { requirementName: string }[] };
     // Should be deduplicated to 1 action for ripgrep, not 2
     const ripgrepActions = detail.actions.filter((a) => a.requirementName === "ripgrep");
     expect(ripgrepActions).toHaveLength(1);
@@ -1486,7 +1486,7 @@ requirements:
 
     const reqStage = result.stages.find((s) => s.stage === "probe_requirements");
     expect(reqStage).toBeDefined();
-    const detail = reqStage!.detail as { probed: number; results: Array<{ name: string; kind: string; status: string; detectedPath: string | null }> };
+    const detail = reqStage!.detail as { probed: number; results: { name: string; kind: string; status: string; detectedPath: string | null }[] };
     expect(detail.probed).toBe(2);
     expect(detail.results).toHaveLength(2);
 
@@ -1910,7 +1910,7 @@ edges: []
     const importStage = result.stages.find((s) => s.stage === "import_rig");
     expect(importStage).toBeDefined();
     expect(importStage!.status).toBe("blocked");
-    const detail = importStage!.detail as { code: string; message: string; attentionNodes: Array<{ logicalId: string; sessionName: string; evidence?: string }> };
+    const detail = importStage!.detail as { code: string; message: string; attentionNodes: { logicalId: string; sessionName: string; evidence?: string }[] };
     expect(detail.code).toBe("attention_required");
     expect(detail.message).toMatch(/inspect/i);
     expect(detail.message).not.toMatch(/approve and resume|NOT failed/);
@@ -2042,7 +2042,7 @@ edges: []
     expect(result.rigId).toBe("rig-all-attention-1");
     const importStage = result.stages.find((s) => s.stage === "import_rig");
     expect(importStage!.status).toBe("blocked");
-    const detail = importStage!.detail as { code: string; attentionNodes: Array<{ logicalId: string }> };
+    const detail = importStage!.detail as { code: string; attentionNodes: { logicalId: string }[] };
     expect(detail.code).toBe("attention_required");
     expect(detail.attentionNodes.length).toBe(1);
   });

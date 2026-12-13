@@ -46,7 +46,7 @@ const connectionsReading = (inbound: string | null): NonNullable<FleetSnapshot["
   verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
 });
 
-type Where = { drill: ViewState["drill"]; viewTab?: ViewState["viewTab"]; section?: string; inbound?: string | null };
+interface Where { drill: ViewState["drill"]; viewTab?: ViewState["viewTab"]; section?: string; inbound?: string | null }
 function fixtureClient(where: Where): DaemonClient {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });

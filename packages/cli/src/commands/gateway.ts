@@ -131,7 +131,7 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
     // window is an honest completeness refusal, never a silently-shortened orphan list.
     let limit = 1000;
     for (let attempt = 0; attempt < 6; attempt++) {
-      const res = await client.get<Array<{ qitemId?: string; state?: string; summary?: string | null }>>(
+      const res = await client.get<{ qitemId?: string; state?: string; summary?: string | null }[]>(
         `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${limit}&compact=1`,
       );
       if (isGuidedRedirect(res) || isDaemonRefusal(res)) {
@@ -209,7 +209,7 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
         process.exitCode = 1;
         return;
       }
-      const bindings: Array<Extract<ReturnType<typeof parseBindingSpec>, { ok: true }>["binding"]> = [];
+      const bindings: Extract<ReturnType<typeof parseBindingSpec>, { ok: true }>["binding"][] = [];
       for (const spec of opts.binding) {
         const b = parseBindingSpec(spec);
         if (!b.ok) { console.error(`--binding: ${b.error}`); process.exitCode = 1; return; }
@@ -271,7 +271,7 @@ Example:
       const { listHumans } = await import("@openrig/daemon/gateway-human-registry");
       const res = listHumans(homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
-      const humans: Array<(typeof res.humans)[number] & { deliveryReadiness: HumanReadinessView }> = [];
+      const humans: ((typeof res.humans)[number] & { deliveryReadiness: HumanReadinessView })[] = [];
       try {
         for (const record of res.humans) {
           humans.push({ ...record, deliveryReadiness: await humanReadiness(record.entityId) });

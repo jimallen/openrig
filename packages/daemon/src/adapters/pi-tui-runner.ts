@@ -497,7 +497,7 @@ export async function syncPiTuiUsageFacts(opts: {
   credentialEvidence?: () => PiCredentialEvidence;
   enqueueChargeLookups?: (
     piSessionId: string,
-    items: Array<{ fact: PiUsageFact; provenance: ChargeProvenance }>,
+    items: { fact: PiUsageFact; provenance: ChargeProvenance }[],
     charged: ReadonlySet<string>,
   ) => void;
   postUrl: string;

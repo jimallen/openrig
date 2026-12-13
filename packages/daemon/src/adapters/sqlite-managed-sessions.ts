@@ -25,7 +25,7 @@ export function listManagedSessionNames(db: Database.Database, attachmentType: M
     WHERE COALESCE(b.attachment_type, 'tmux') = 'tmux' AND ? = 'tmux'
        OR COALESCE(b.attachment_type, 'tmux') = 'hc' AND ? = 'hc'
        OR b.id IS NULL AND ? = 'hc'
-  `).all(attachmentType, attachmentType, attachmentType) as Array<{ session_name: string | null }>;
+  `).all(attachmentType, attachmentType, attachmentType) as { session_name: string | null }[];
 
   return rows
     .map((row) => row.session_name?.trim() ?? "")

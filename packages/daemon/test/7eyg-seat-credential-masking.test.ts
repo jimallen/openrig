@@ -44,7 +44,7 @@ const ENV_NAME = SEAT_CREDENTIAL_ENV;
 
 describe("workspaces-7eyg Boundary 1: shared redaction list masks OPENRIG_SEAT_CREDENTIAL assignments (including truncated)", () => {
   it("masks unquoted, quoted, and JSON OPENRIG_SEAT_CREDENTIAL assignments in both daemon and CLI twins while keeping references intact", () => {
-    const cases: Array<{ label: string; input: string; secret: string; kept: string[] }> = [
+    const cases: { label: string; input: string; secret: string; kept: string[] }[] = [
       {
         label: "truncated unquoted env output",
         input: `${ENV_NAME}=${FAKE_TRUNCATED} rest`,
@@ -131,7 +131,7 @@ describe("workspaces-7eyg Boundary 2: SessionTransport.capture() (POST /api/tran
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { role: "ops", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("verify-ops@my-rig"));
 
-    const seenOpts: Array<{ escapeSequences?: boolean; joinWrappedLines?: boolean } | undefined> = [];
+    const seenOpts: ({ escapeSequences?: boolean; joinWrappedLines?: boolean } | undefined)[] = [];
     const tmux = tmuxStub({
       hasSession: () => Promise.resolve(true),
       capturePaneContent: (

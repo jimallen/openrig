@@ -64,9 +64,7 @@ const EVENT_TO_VIEWS: Record<string, readonly string[]> = {
   "project.classified":     ["activity"],
 };
 
-export interface ViewEventBridgeStop {
-  (): void;
-}
+export type ViewEventBridgeStop = () => void;
 
 /**
  * Wire the bridge. Returns a function that unsubscribes (used in tests +
@@ -79,7 +77,7 @@ export function wireViewEventBridge(
 ): ViewEventBridgeStop {
   // Validate the mapping references built-in view names. If a built-in is
   // renamed/removed without updating EVENT_TO_VIEWS, fail fast at startup.
-  const builtInSet = new Set<string>(BUILT_IN_VIEW_NAMES as readonly string[]);
+  const builtInSet: Set<string> = new Set(BUILT_IN_VIEW_NAMES as readonly string[]);
   for (const [evt, views] of Object.entries(EVENT_TO_VIEWS)) {
     for (const v of views) {
       if (!builtInSet.has(v)) {

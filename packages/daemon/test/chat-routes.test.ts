@@ -24,7 +24,7 @@ function setupDb(): Database.Database {
 }
 
 function createApp(opts: { db: Database.Database; chatRepo: SqliteChatMessages; eventBus: EventBus }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("chatRepo", opts.chatRepo);
     c.set("eventBus", opts.eventBus);
@@ -208,7 +208,7 @@ describe("chat routes", () => {
     db.prepare("UPDATE chat_messages SET created_at = '2026-09-30 12:00:00' WHERE id = ?").run(message.id);
     const response = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("2026-09-30T11:00:00Z")}`);
     expect(response.status).toBe(200);
-    expect(((await response.json()) as Array<{ id: string }>).map((row) => row.id)).toEqual([message.id]);
+    expect(((await response.json()) as { id: string }[]).map((row) => row.id)).toEqual([message.id]);
   });
 
   it("POST /send persists + returns", async () => {
@@ -264,7 +264,7 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history`);
     expect(res.status).toBe(200);
-    const data = (await res.json()) as Array<{ body: string }>;
+    const data = (await res.json()) as { body: string }[];
     expect(data).toHaveLength(2);
     expect(data[0]?.body).toBe("msg1");
     expect(data[1]?.body).toBe("msg2");
@@ -291,7 +291,7 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history?topic=deploy`);
     expect(res.status).toBe(200);
-    const data = (await res.json()) as Array<{ body: string }>;
+    const data = (await res.json()) as { body: string }[];
     expect(data.length).toBeGreaterThanOrEqual(1);
     const bodies = data.map((m) => m.body);
     expect(bodies).toContain("deploy msg");
@@ -375,7 +375,7 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history?sender=alice`);
     expect(res.status).toBe(200);
-    const data = (await res.json()) as Array<{ sender: string }>;
+    const data = (await res.json()) as { sender: string }[];
     expect(data).toHaveLength(1);
     expect(data[0]?.sender).toBe("alice");
   });

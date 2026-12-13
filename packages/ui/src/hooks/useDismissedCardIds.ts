@@ -57,7 +57,7 @@ export function useDismissedCardIds(currentIds: string[]): UseDismissedCardIdsRe
   useEffect(() => {
     if (currentSet.size === 0) return;
     let changed = false;
-    const next = new Set<string>();
+    const next: Set<string> = new Set();
     for (const id of dismissedIds) {
       if (currentSet.has(id)) {
         next.add(id);

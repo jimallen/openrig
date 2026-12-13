@@ -49,8 +49,8 @@ describe("same-id delivery custody", () => {
       let nativeWrites = 0;
       let markEntered!: () => void;
       let release!: () => void;
-      const entered = new Promise<void>((resolve) => { markEntered = resolve; });
-      const paused = new Promise<void>((resolve) => { release = resolve; });
+      const entered: Promise<void> = new Promise((resolve) => { markEntered = resolve; });
+      const paused: Promise<void> = new Promise((resolve) => { release = resolve; });
       const now = Date.now();
       const log = new SqliteRigEventLog(db);
       vi.spyOn(log, "hasAgentBoundarySince").mockReturnValue(true);

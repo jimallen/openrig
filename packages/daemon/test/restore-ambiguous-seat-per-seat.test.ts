@@ -65,7 +65,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
   const sentTexts = () => sendTextSpy.mock.calls.map((call) => String(call[1]));
 
   // [label, the seat's rows, the fresh-launch record, candidates the capture records]
-  const ambiguous: Array<[string, Row[], Shape, number]> = [
+  const ambiguous: [string, Row[], Shape, number][] = [
     ["a fresh-launch record names a row the seat cannot resume (superseded)", ["superseded", "exited"], "dangling", 0],
     ["a fresh-launch record is damaged and one live row remains", ["detached"], "damaged", 1],
     ["two fresh-launch records contradict each other", ["superseded", "detached"], "contradict", 1],
@@ -78,7 +78,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-periodic");
       if (down) expect((await post("/api/down", { rigId: rig.id, force: true })).status).toBe(200);
       const up = await post("/api/up", { sourceRef: rig.name });
-      const body = await up.json() as { error?: string; code?: string; rigResult?: string; nodes?: Array<{ logicalId: string; status: string; error?: string }> };
+      const body = await up.json() as { error?: string; code?: string; rigResult?: string; nodes?: { logicalId: string; status: string; error?: string }[] };
       expect({ status: up.status, error: body.error, code: body.code }).toEqual({ status: 200, error: undefined, code: undefined });
       const byName = Object.fromEntries((body.nodes ?? []).map((n) => [n.logicalId, n]));
       // The seat is named and says why; nothing was started in it.
@@ -101,7 +101,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
   it("a zero- or one-candidate ambiguity says what it is, not that the snapshot recorded multiple candidates", async () => {
     const { rig } = seed("wording", ["superseded", "exited"], "dangling");
     const up = await post("/api/up", { sourceRef: rig.name });
-    const body = await up.json() as { nodes?: Array<{ logicalId: string; error?: string }> };
+    const body = await up.json() as { nodes?: { logicalId: string; error?: string }[] };
     const error = body.nodes?.find((n) => n.logicalId === "seat")?.error ?? "";
     expect(error).toContain("could not settle this seat's occupant at capture");
     expect(error).not.toContain("multiple live occupant candidates");

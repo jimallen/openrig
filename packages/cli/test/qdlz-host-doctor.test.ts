@@ -10,7 +10,7 @@ import { addHostEntry } from "../src/host-registry.js";
 
 it("host doctor reaches a loopback daemon without inspecting its owner", async () => {
   const home = mkdtempSync(join(tmpdir(), "qdlz-host-"));
-  const requests: Array<string | undefined> = [];
+  const requests: (string | undefined)[] = [];
   const server = http.createServer((req, res) => { requests.push(req.headers.authorization); res.end("{}"); });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const address = server.address();

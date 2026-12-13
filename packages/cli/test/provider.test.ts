@@ -58,7 +58,7 @@ async function run(args: string[], deps: StatusDeps): Promise<{ logs: string[]; 
 describe("rig provider CLI grammar (daemon-backed)", () => {
   let server: http.Server;
   let port: number;
-  const seen: Array<{ url: string; method: string; body: string }> = [];
+  const seen: { url: string; method: string; body: string }[] = [];
 
   const FOUR_BLOCK = {
     accounts: [{ accountId: "cdx-a", label: "Codex A", provider: "codex", authState: "active", profileRef: "p-a", asOf: "2026-08-03T12:00:00.000Z" }],

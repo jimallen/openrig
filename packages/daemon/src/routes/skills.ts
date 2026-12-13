@@ -185,7 +185,7 @@ export function skillsRoutes(): Hono {
     const claudeResult = discoverSkillsWithProvenance({ runtime: "claude-code", homedir, cwd }, NODE_CATALOG_TREE_READS);
     const codexResult = discoverSkillsWithProvenance({ runtime: "codex", homedir, cwd }, NODE_CATALOG_TREE_READS);
 
-    const seenPaths = new Set<string>();
+    const seenPaths: Set<string> = new Set();
     const allSkills: typeof claudeResult.skills = [];
     for (const s of claudeResult.skills) {
       seenPaths.add(s.path);

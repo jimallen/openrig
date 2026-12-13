@@ -64,7 +64,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: Instant, questionKey: string | null = null): number {
     const transitions = planQuestionSettlement({ rawEvent, rawSubtype, questionKey, asksFromCode: () => this.asksFromCode(nodeId), open: () => {
       const rows = this.db.prepare("SELECT id, state, tool_input FROM seat_questions WHERE node_id = ? AND state IN ('waiting', 'held', 'answered_auto') ORDER BY asked_at, rowid")
-        .all(nodeId) as Array<{ id: string; state: OpenQuestionForSettlement["state"]; tool_input: string }>;
+        .all(nodeId) as { id: string; state: OpenQuestionForSettlement["state"]; tool_input: string }[];
       return rows.map(q => {
         let toolInput: unknown = null;
         try { toolInput = JSON.parse(q.tool_input); } catch { /* Unreadable input cannot match a question key. */ }
@@ -92,8 +92,8 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   }
 
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). SELECT only. */
-  autoAnsweredSince(sinceIso: Instant): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }> {
-    return (this.db.prepare("SELECT id, session_name, state, logged_at IS NOT NULL AS logged, noted_at IS NOT NULL AS noted FROM seat_questions WHERE state IN ('answered_auto', 'confirmed_auto') AND settled_at >= ? ORDER BY settled_at").all(sinceIso) as Array<{ id: string; session_name: SessionName; state: string; logged: number; noted: number }>)
+  autoAnsweredSince(sinceIso: Instant): { id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }[] {
+    return (this.db.prepare("SELECT id, session_name, state, logged_at IS NOT NULL AS logged, noted_at IS NOT NULL AS noted FROM seat_questions WHERE state IN ('answered_auto', 'confirmed_auto') AND settled_at >= ? ORDER BY settled_at").all(sinceIso) as { id: string; session_name: SessionName; state: string; logged: number; noted: number }[])
       .map((r) => ({ id: r.id, sessionName: r.session_name, state: r.state as SeatQuestionState, logged: r.logged === 1, noted: r.noted === 1 }));
   }
 

@@ -641,7 +641,7 @@ describe("ContextMonitor", () => {
     writeSidecar(sessionName, { ...VALID_SIDECAR, session_name: sessionName });
 
     let release!: () => void;
-    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const blocked: Promise<void> = new Promise((resolve) => { release = resolve; });
     const maybeAutoCompact = vi.fn(async () => {
       await blocked;
       return { triggered: true as const };

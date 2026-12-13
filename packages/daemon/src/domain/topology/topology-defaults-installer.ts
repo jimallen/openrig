@@ -23,7 +23,7 @@ export interface TopologyDefaultsResult {
   /** Destination existed — the shipped default did not overwrite it. */
   preserved: string[];
   /** Read/write failures, named (best-effort contract: never throws). */
-  failed: Array<{ path: string; error: string }>;
+  failed: { path: string; error: string }[];
   /** True when the spec ships no topology/ folder at all (a normal case). */
   none: boolean;
 }

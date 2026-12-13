@@ -70,8 +70,8 @@ function baseValidSpec(): Record<string, unknown> {
 
 function withMember(spec: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
   const next = JSON.parse(JSON.stringify(spec)) as Record<string, unknown>;
-  const pods = next["pods"] as Array<Record<string, unknown>>;
-  const members = pods[0]!["members"] as Array<Record<string, unknown>>;
+  const pods = next["pods"] as Record<string, unknown>[];
+  const members = pods[0]!["members"] as Record<string, unknown>[];
   members[0] = { ...members[0], ...override };
   return next;
 }

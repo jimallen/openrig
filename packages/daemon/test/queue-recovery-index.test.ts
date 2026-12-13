@@ -35,7 +35,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     return seen;
   }
   const plan = (sql: string, ...args: unknown[]) =>
-    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((r) => r.detail).join(" | ");
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]).map((r) => r.detail).join(" | ");
   // Since migration 150 (workspaces-epw2) the readable recovery lookup searches queue_recovery_links by tag.
   const isRecoveryLookup = (sql: string) => sql.includes("FROM queue_recovery_links l JOIN queue_items q");
   const LINK_SEARCH = "SEARCH l USING PRIMARY KEY (tag=?)";

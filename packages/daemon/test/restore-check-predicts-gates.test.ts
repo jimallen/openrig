@@ -49,8 +49,8 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
   interface EditableSnapshotData {
     nodeStartupContext: Record<string, { runtime: string }>;
-    nodes: Array<{ id: string; logicalId: string }>;
-    sessions: Array<{ id: string; nodeId: string; sessionName?: string; [key: string]: unknown }>;
+    nodes: { id: string; logicalId: string }[];
+    sessions: { id: string; nodeId: string; sessionName?: string; [key: string]: unknown }[];
     activeOccupantsByNode?: Record<string, unknown>;
     activeSessionIdByNode?: Record<string, string | null>;
   }
@@ -99,7 +99,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   /** The seat's own saved startup file names a required file that is gone: pre-restore validation refuses the restore. */
   const GONE_OWN_FILE = (nodeId: string) => {
     const row = h.db.prepare("SELECT resolved_files_json AS f FROM node_startup_context WHERE node_id = ?").get(nodeId) as { f: string };
-    const files = (JSON.parse(row.f) as Array<Record<string, unknown>>).map((f) => ({ ...f, absolutePath: "/nonexistent/of40/role.md" }));
+    const files = (JSON.parse(row.f) as Record<string, unknown>[]).map((f) => ({ ...f, absolutePath: "/nonexistent/of40/role.md" }));
     h.db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify(files), nodeId);
   };
   const DROP_TOKEN = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_token = NULL WHERE node_id = ?").run(nodeId);

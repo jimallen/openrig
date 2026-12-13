@@ -13,8 +13,8 @@ import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-
 
 /** An in-memory shelf: a map of absolute path -> text, directories implied. `failInstallWith` makes the next install fail after removing its own partial directory. */
 class FakeShelf implements AgentImageShelf {
-  readonly files = new Map<string, string>();
-  readonly dirs = new Set<string>();
+  readonly files: Map<string, string> = new Map();
+  readonly dirs: Set<string> = new Set();
   failInstallWith: Error | null = null;
   imageDirectoryNames(rootPath: string): string[] { return [...this.dirs].filter((d) => d.startsWith(`${rootPath}/`) && !d.slice(rootPath.length + 1).includes("/")).map((d) => d.slice(rootPath.length + 1)); }
   hasImageDirectory(imageDir: string): boolean { return this.dirs.has(imageDir); }

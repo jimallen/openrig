@@ -28,7 +28,7 @@ export function attentionRoutes(): Hono {
   app.get("/", c => {
     const wanted = c.req.query("item");
     const result: AttentionRead = { scope: "instance", readAt: new Date().toISOString(), items: [], sources: [], detail: null, detailError: null };
-    const add = (item: AttentionItem, lines: () => string[], files: () => Array<{ label: string; path: string }> = () => []) => {
+    const add = (item: AttentionItem, lines: () => string[], files: () => { label: string; path: string }[] = () => []) => {
       if (!result.items.some(i => i.id === item.id)) result.items.push(item);
       if (wanted === item.id) result.detail = { item, lines: lines(), files: files() };
     };
@@ -153,7 +153,7 @@ export function attentionRoutes(): Hono {
         const identity = binding.identity as { project?: string; mission?: string } | undefined;
         const p = projects.find(p => p.id === identity?.project && !p.error);
         if (!p || !identity?.mission) continue;
-        const sources = binding.sources as Array<{ kind: string; path: string }> | undefined;
+        const sources = binding.sources as { kind: string; path: string }[] | undefined;
         const mission = projectMission(fileIoOf(c).reader, p, identity.mission);
         if (!sources?.some(s => s.kind === "project" && s.path === path.join(p.root, "project.yaml")) || !sources.some(s => s.kind === "mission" && s.path === path.join(mission, "mission.yaml"))) continue;
         const history = trails.listForInstance(id, 201), receipt = history.find(t => t.closureReason === "done" || t.closureReason === "failed");
@@ -180,13 +180,13 @@ export function attentionRoutes(): Hono {
       // come from ONE inventory build (verify-sec: one build per rig cost 201 builds for 200 rigs); a rig's name is a point read.
       const shown = records.slice(0, 200);
       const seatScopeRigs = new Set(shown.flatMap(r => r.scope.type === "seat" ? [r.scope.rigId] : []));
-      const seatsByRig = new Map<string, Map<string, SeatName>>();
+      const seatsByRig: Map<string, Map<string, SeatName>> = new Map();
       if (queue) {
         for (const [rigId, entries] of seatInventoryOf(c).ofRigs(seatScopeRigs)) {
           seatsByRig.set(rigId, new Map(entries.map(n => [n.nodeId, { sessionName: n.canonicalSessionName, logicalId: n.logicalId }])));
         }
       }
-      const rigNames = new Map<string, string | null>();
+      const rigNames: Map<string, string | null> = new Map();
       const names: HealthScopeNames = {
         rigName: id => {
           if (!rigNames.has(id)) rigNames.set(id, queue ? board.rigName(id) : null);

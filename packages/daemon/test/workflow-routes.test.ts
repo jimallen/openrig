@@ -65,7 +65,7 @@ const SPEC = `workflow:
 `;
 
 function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime; enforceCredential?: boolean; credentialAnswer?: unknown }): Hono<{ Variables: Record<string, unknown> }> {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus", opts.eventBus);
     c.set("workflowRuntime", opts.runtime);
@@ -307,7 +307,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     expect(afterInstance.status).toBe(beforeInstance.status);
     // Trail still empty (no projected step closure recorded).
     const traceRes = await app.request(`/api/workflow/${created.instance.instanceId}/trace`);
-    const trace = (await traceRes.json()) as { trail: Array<unknown> };
+    const trace = (await traceRes.json()) as { trail: unknown[] };
     expect(trace.trail).toEqual([]);
   });
 
@@ -319,7 +319,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     });
     const res = await app.request("/api/workflow/list");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<unknown>;
+    const body = (await res.json()) as unknown[];
     expect(body).toHaveLength(1);
   });
 
@@ -331,7 +331,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     });
     const res = await app.request("/api/workflow/list?status=completed");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<unknown>;
+    const body = (await res.json()) as unknown[];
     expect(body).toHaveLength(0);
   });
 
@@ -360,7 +360,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
     const created = (await create.json()) as { instance: { instanceId: string } };
     const res = await app.request(`/api/workflow/${created.instance.instanceId}/trace`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { instance: { instanceId: string }; trail: Array<unknown> };
+    const body = (await res.json()) as { instance: { instanceId: string }; trail: unknown[] };
     expect(body.trail).toEqual([]);
   });
 
@@ -683,7 +683,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
 `);
     const res = await instantiate(specPath);
     expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: string; issues?: Array<{ code: string }> };
+    const body = (await res.json()) as { error: string; issues?: { code: string }[] };
     expect(body.error).toBe("spec_invalid");
     expect(body.issues?.some((i) => i.code === "gate_target_unresolved")).toBe(true);
   });

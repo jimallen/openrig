@@ -86,7 +86,7 @@ export class MultiRigLauncher {
     // host-placed entry exists. Any placement failure aborts the whole run
     // before the first leaf call: bad entries report failed, the rest stay
     // skipped.
-    const placed = new Map<number, HostEntry>();
+    const placed: Map<number, HostEntry> = new Map();
     if (entries.some((e) => e.host !== undefined)) {
       const reg = this.deps.loadRegistry();
       let placementFailed = false;

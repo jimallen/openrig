@@ -22,7 +22,7 @@ export class SqliteSeatLookup implements SeatLookup {
   }
 
   rigNames(): string[] {
-    return (this.db.prepare("SELECT name FROM rigs ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+    return (this.db.prepare("SELECT name FROM rigs ORDER BY name").all() as { name: string }[]).map((r) => r.name);
   }
 
   runningSeatsOfRig(rigName: string): RunningSeat[] {
@@ -33,7 +33,7 @@ export class SqliteSeatLookup implements SeatLookup {
     JOIN sessions s ON s.node_id = n.id
       AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
     WHERE s.status = 'running' AND s.session_name IS NOT NULL AND r.name = ?
-  `).all(rigName) as Array<{ node_id: NodeId; session_name: SessionName }>;
+  `).all(rigName) as { node_id: NodeId; session_name: SessionName }[];
     return rows.map((r) => ({ nodeId: r.node_id, sessionName: r.session_name }));
   }
 }

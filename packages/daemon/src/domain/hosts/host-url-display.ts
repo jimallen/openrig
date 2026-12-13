@@ -24,7 +24,7 @@ export function redactHostUrlInText(text: string, hostOrUrl: string | { url: str
   });
 }
 
-const transportUrls = new WeakMap<object, string>();
+const transportUrls: WeakMap<object, string> = new WeakMap();
 
 /** Registry-to-output boundary. The original URL is kept only for the explicit transport accessor. */
 export function publicHostEntry<T extends { transport: string; url?: string }>(host: T): T {

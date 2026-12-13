@@ -49,7 +49,7 @@ function row(over: Row = {}, waiting: Row = {}): Row {
   };
 }
 
-function makeDeps(routes: Record<string, { status: number; data: unknown } | Array<{ status: number; data: unknown }>>): QueueDeps {
+function makeDeps(routes: Record<string, { status: number; data: unknown } | { status: number; data: unknown }[]>): QueueDeps {
   const pick = (key: string, fallback: { status: number; data: unknown }) => {
     const r = routes[key];
     return (Array.isArray(r) ? r.shift() : r) ?? fallback;
@@ -77,7 +77,7 @@ async function run(argv: string[], routes: Parameters<typeof makeDeps>[0]): Prom
 const today = (body: unknown, json: boolean) => (json ? JSON.stringify(body) : JSON.stringify(body, null, 2));
 
 /** Every write verb with a response that verb's route returns. */
-const VERBS: Array<{ verb: string; argv: string[]; route: string; data: unknown; status: number }> = [
+const VERBS: { verb: string; argv: string[]; route: string; data: unknown; status: number }[] = [
   { verb: "create", argv: ["create", "--destination", "worker@r", "--body", BODY, "--summary", "s", "--id", "qitem-20261010180000-aaaa"],
     route: "POST /api/queue/create", data: row(), status: 201 },
   { verb: "claim", argv: ["claim", "qitem-20261010180000-aaaa"], route: "POST /api/queue/qitem-20261010180000-aaaa/claim",
@@ -178,7 +178,7 @@ describe("queue write receipt (output.compact)", () => {
       it(`${v.verb} --json: every kept field sits at today's key, path and type; additions are only bodyBytes, wake, host and receipt`, async () => {
         const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
         const todays = JSON.parse(today(v.data, true)) as Row;
-        const pairs: Array<[Row, Row]> = todays["closed"] ? [[json["closed"] as Row, todays["closed"] as Row], [json["created"] as Row, todays["created"] as Row]] : [[json, todays]];
+        const pairs: [Row, Row][] = todays["closed"] ? [[json["closed"] as Row, todays["closed"] as Row], [json["created"] as Row, todays["created"] as Row]] : [[json, todays]];
         const ADDED = new Set(["bodyBytes", "wake", "host", "receipt"]);
         for (const [receipt, full] of pairs) {
           for (const [k, val] of Object.entries(receipt)) {

@@ -170,7 +170,7 @@ export function parseOwnerMarker(text: string): WorktreeOwner | null {
 /** A marker is evidence only when every supplied identity is valid and unambiguous. */
 export function validOwnerMarker(text: string): boolean {
   if (text.includes("\uFFFD")) return false;
-  const values = new Map<string, string>();
+  const values: Map<string, string> = new Map();
   for (const line of text.split("\n")) {
     if (!line) continue;
     const eq = line.indexOf("=");
@@ -361,7 +361,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
     .filter((r) => !isExcluded(r))
     .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
-  const globCounts = new Map<string, number>();
+  const globCounts: Map<string, number> = new Map();
   for (const r of excludedRows) {
     const g = r.excludedByGlob!;
     globCounts.set(g, (globCounts.get(g) ?? 0) + 1);

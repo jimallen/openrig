@@ -13,7 +13,7 @@ const kernelDir = fileURLToPath(new URL("../specs/rigs/launch/kernel/", import.m
 function definition(file: string) {
   return RigSpecSchema.normalize(RigSpecCodec.parse(readFileSync(kernelDir + file, "utf8")) as Record<string, unknown>);
 }
-function repoOf(live: Array<{ id: string; name: string }>) {
+function repoOf(live: { id: string; name: string }[]) {
   return {
     findUnarchivedRigsByName: vi.fn((name: string) => live.filter((rig) => rig.name === name).map((rig) => ({ id: mintRigId(rig.id) }))),
     // Anything that read the whole list instead would see this archived rig and count it: the standing must not.

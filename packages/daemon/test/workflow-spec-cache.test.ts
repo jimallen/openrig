@@ -191,7 +191,7 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
   // rows from before SKIP_DIRS shipped would survive forever and keep
   // showing up in `rig specs show` / `rig specs preview` candidates.
   it("pruneNoiseDirRows removes cache rows from .worktrees/node_modules paths and preserves canonical-path rows", () => {
-    const fixtures: Array<{ path: string; specName: string; noise: boolean }> = [
+    const fixtures: { path: string; specName: string; noise: boolean }[] = [
       { path: join(tmp, "workflows", "canon.yaml"), specName: "canonical-spec", noise: false },
       { path: join(tmp, ".worktrees", "feature-branch", "workflows", "stale.yaml"), specName: "stale-worktree-spec", noise: true },
       { path: join(tmp, "node_modules", "@vendor", "spec", "stale.yaml"), specName: "stale-node-modules-spec", noise: true },

@@ -21,7 +21,7 @@ export const RETIRED_RSI_DETECTORS: readonly string[] = [
   "rsi.project-report",
   "rsi.retention-disabled-growth",
 ];
-const RETIRED_RSI_DETECTOR_SET = new Set<string>(RETIRED_RSI_DETECTORS);
+const RETIRED_RSI_DETECTOR_SET: Set<string> = new Set(RETIRED_RSI_DETECTORS);
 export interface HealthPolicy {
   schema: "openrig.health-policy/v0alpha1";
   disabledDetectors: string[];
@@ -29,7 +29,7 @@ export interface HealthPolicy {
   observationWindowSeconds: number;
   freshnessSeconds: number;
   diagnosis: { enabled: boolean; owner: string | null; detectors: string[]; cooldownSeconds: number; maxRepresentations: number };
-  human: { address: string | null; conditions: Array<"critical" | "established pathology" | "confirmed ceremony"> };
+  human: { address: string | null; conditions: ("critical" | "established pathology" | "confirmed ceremony")[] };
 }
 export interface EffectiveHealthPolicy {
   version: string;

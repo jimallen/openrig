@@ -199,7 +199,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   // OF-183: whether this daemon may change a given Codex config.toml. Startup always injects the real policy; absent
   // (unit tests, other embedders) keeps every write as it was.
   private configWritePolicy: CodexConfigWritePolicy;
-  private refusedConfigWrites = new Set<string>();
+  private refusedConfigWrites: Set<string> = new Set();
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -425,7 +425,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
-    const failed: Array<{ effectiveId: string; error: string }> = [];
+    const failed: { effectiveId: string; error: string }[] = [];
 
     for (const entry of plan.entries) {
       if (entry.classification === "no_op") {
@@ -455,7 +455,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
     const warnings: string[] = [];
     let delivered = 0;
-    const failed: Array<{ path: string; error: string }> = [];
+    const failed: { path: string; error: string }[] = [];
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 
@@ -1008,7 +1008,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         const fsListFiles = this.fs.listFiles.bind(this.fs);
         const listFiles = (dir: string): string[] => fsListFiles(dir);
         const copy = () => {
-        const wanted = new Set<string>();
+        const wanted: Set<string> = new Set();
         for (const file of listFiles(entry.absolutePath)) {
           const src = nodePath.join(entry.absolutePath, file);
           const dest = nodePath.join(targetDir, file);
@@ -1215,7 +1215,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   private workspaceTrustKeys(cwd: string): string[] {
-    const keys = new Set<string>([nodePath.resolve(cwd)]);
+    const keys: Set<string> = new Set([nodePath.resolve(cwd)]);
     try {
       keys.add(fs.realpathSync.native(cwd));
     } catch {
@@ -1563,7 +1563,7 @@ function foreignTablesInManagedBlock(blockText: string, relayPath: string | null
     .map((text, index) => ({ text, top: topLevel[index] === true }))
     .filter(({ text, top }) => !(top && (text.includes(OPENRIG_ACTIVITY_HOOKS_BEGIN) || text.includes(OPENRIG_ACTIVITY_HOOKS_END))));
   // Split into groups: each top-level table starts one, except an [[hooks.<E>.hooks]] table, which belongs to the [[hooks.<E>]] group before it.
-  type Line = { text: string; top: boolean };
+  interface Line { text: string; top: boolean }
   const groups: Line[][] = [];
   for (const line of body) {
     const current = groups[groups.length - 1];
@@ -1610,9 +1610,9 @@ function upsertCodexFeaturesHooksEnabled(content: string): string {
 }
 
 /** A fragment split at its table headers: a leading preamble, then one entry per table. */
-function splitAtTableHeaders(fragment: string): Array<{ header: string | null; text: string }> {
+function splitAtTableHeaders(fragment: string): { header: string | null; text: string }[] {
   const structural = lineStartsAtDocumentLevel(fragment);
-  const blocks: Array<{ header: string | null; lines: string[] }> = [{ header: null, lines: [] }];
+  const blocks: { header: string | null; lines: string[] }[] = [{ header: null, lines: [] }];
   fragment.split("\n").forEach((line, index) => {
     const trimmed = line.trim();
     if (structural[index] === true && trimmed.startsWith("[")) {
@@ -1811,10 +1811,10 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
 // that already ran (workspaces-o9o.67).
 
 function findCodexDescendantPids(
-  processes: Array<{ pid: number; ppid: number; command: string }>,
+  processes: { pid: number; ppid: number; command: string }[],
   parentPid: number
 ): number[] {
-  const childrenByParent = new Map<number, Array<{ pid: number; command: string }>>();
+  const childrenByParent: Map<number, { pid: number; command: string }[]> = new Map();
   for (const proc of processes) {
     const siblings = childrenByParent.get(proc.ppid) ?? [];
     siblings.push({ pid: proc.pid, command: proc.command });

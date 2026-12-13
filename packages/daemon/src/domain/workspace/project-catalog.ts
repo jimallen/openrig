@@ -24,7 +24,7 @@ export function yamlObject(reader: CatalogReader, file: string): Record<string, 
   } catch (err) { throw new ProjectReadError("workspace_catalog_invalid", `${file}: ${(err as Error).message}`); }
 }
 /** The existing workspace.yaml catalog, shared by work-install and project reads. */
-export function readProjectCatalog(reader: CatalogReader, catalogPath: string): Array<{ id: string; root: string }> | null {
+export function readProjectCatalog(reader: CatalogReader, catalogPath: string): { id: string; root: string }[] | null {
   if (!reader.exists(catalogPath)) return null;
   const entries = yamlObject(reader, catalogPath)["projects"];
   const isCatalogEntry = (e: unknown): e is { id: string; root: string } =>
@@ -94,8 +94,8 @@ export function inferCatalogProject(
   signals: { rigName?: string | null; cwd?: string | null | undefined },
   warnings: string[],
 ): { id: string; root: string; selectedBy: CatalogInferenceBasis } {
-  const claims = new Map<string, string[]>();
-  const malformed = new Set<string>();
+  const claims: Map<string, string[]> = new Map();
+  const malformed: Set<string> = new Set();
   for (const entry of catalogEntries(reader, catalogPath)) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const { id, rigs } = entry as { id?: unknown; rigs?: unknown };
@@ -119,7 +119,7 @@ export function inferCatalogProject(
 
   const cwd = signals.cwd ? canonicalExisting(reader, signals.cwd) : null;
   if (cwd) {
-    const containing: Array<{ id: string; root: string; depth: number }> = [];
+    const containing: { id: string; root: string; depth: number }[] = [];
     for (const entry of readProjectCatalog(reader, catalogPath) ?? []) {
       const root = canonicalExisting(reader, path.resolve(path.dirname(catalogPath), entry.root));
       if (!root) {

@@ -32,7 +32,7 @@ describe("NULL message-state transition census", () => {
   });
   it("an INSERT of an active message clears an inherited wait", () => {
     const f = setup(); try {
-      const columns = (f.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((column) => column.name);
+      const columns = (f.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).map((column) => column.name);
       const selected = columns.map((column) => column === "outbox_id" || column === "message_id" ? "'insert-active'" : column === "message_state" ? "'accepted'" : `"${column}"`);
       f.db.exec(`INSERT INTO outbox_entries (${columns.map((column) => `"${column}"`).join(",")}) SELECT ${selected.join(",")} FROM outbox_entries WHERE outbox_id = 'transition-1'`);
       expect(f.db.prepare("SELECT message_no_socket_since_ms AS wait FROM outbox_entries WHERE outbox_id = 'insert-active'").get()).toEqual({ wait: null });
@@ -40,7 +40,7 @@ describe("NULL message-state transition census", () => {
   });
   it("an INSERT with NULL message state leaves its wait untouched", () => {
     const f = setup(); try {
-      const columns = (f.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((column) => column.name);
+      const columns = (f.db.prepare("PRAGMA table_info(outbox_entries)").all() as { name: string }[]).map((column) => column.name);
       const selected = columns.map((column) => column === "outbox_id" || column === "message_id" ? "'insert-null'" : `"${column}"`);
       f.db.exec(`INSERT INTO outbox_entries (${columns.map((column) => `"${column}"`).join(",")}) SELECT ${selected.join(",")} FROM outbox_entries WHERE outbox_id = 'transition-1'`);
       expect(f.db.prepare("SELECT message_no_socket_since_ms AS wait FROM outbox_entries WHERE outbox_id = 'insert-null'").get()).toEqual({ wait: stale });

@@ -185,15 +185,15 @@ interface AcrossHostsItem {
   provider?: string;
   linkage?: string;
   notes?: string[];
-  observations?: Array<{ hostId?: string; readAt?: string; row?: UsageRow }>;
+  observations?: { hostId?: string; readAt?: string; row?: UsageRow }[];
 }
 
 interface AcrossHostsView {
   hosts?: AcrossHostsHostRow[];
-  skipped?: Array<{ hostId?: string; reason?: string }>;
+  skipped?: { hostId?: string; reason?: string }[];
   registry?: { state?: string; note?: string };
   items?: AcrossHostsItem[];
-  seatAccounts?: Array<{ hostId?: string; seats?: SeatAccountRow[] }>;
+  seatAccounts?: { hostId?: string; seats?: SeatAccountRow[] }[];
 }
 
 interface UsageRefreshResponse {
@@ -263,7 +263,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       console.log(`  ${a.label} (${a.provider})  auth=${a.authState}  ${managed}`);
     }
 
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     const flags: string[] = [];
     for (const b of bindings) {
       for (const an of b.anomalies ?? []) {

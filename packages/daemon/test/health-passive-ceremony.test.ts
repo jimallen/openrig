@@ -22,7 +22,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-const cleanup: Array<() => void> = [];
+const cleanup: (() => void)[] = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
 async function setup(count = 30) {
   const home = mkdtempSync(join(tmpdir(), "passive-ceremony-"));

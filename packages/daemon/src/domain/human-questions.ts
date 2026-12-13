@@ -48,7 +48,7 @@ export function parseHumanQuestions(value: unknown): HumanQuestionsParse {
   const fail = (error: string): HumanQuestionsParse => ({ ok: false, error });
   if (!Array.isArray(value)) return fail("humanQuestions must be an array of questions.");
   if (value.length < 1 || value.length > MAX_HUMAN_QUESTIONS) return fail(`Ask 1 to ${MAX_HUMAN_QUESTIONS} questions (got ${value.length}).`);
-  const questionIds = new Set<string>();
+  const questionIds: Set<string> = new Set();
   const questions: HumanQuestion[] = [];
   for (const [questionIndex, raw] of value.entries()) {
     const q = (raw ?? {}) as Record<string, unknown>;
@@ -61,7 +61,7 @@ export function parseHumanQuestions(value: unknown): HumanQuestionsParse {
     if (!Array.isArray(q["options"]) || q["options"].length < MIN_OPTIONS || q["options"].length > MAX_OPTIONS) {
       return fail(`${where}: give ${MIN_OPTIONS} to ${MAX_OPTIONS} options.`);
     }
-    const optionIds = new Set<string>();
+    const optionIds: Set<string> = new Set();
     const options: HumanQuestionOption[] = [];
     let recommended = 0;
     for (const [optionIndex, rawOption] of q["options"].entries()) {

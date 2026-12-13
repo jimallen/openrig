@@ -130,7 +130,7 @@ export interface SeatHandoverMutationResult {
 const REPLACES_RETIREE: ReadonlySet<string> = new Set(["fresh", "fork", "rebuild"]);
 
 export type SeatHandoverResult =
-  | { ok: true; plan: SeatHandoverPlan; blockers?: Array<{ code: string; message: string; guidance?: string }>; warnings?: string[] }
+  | { ok: true; plan: SeatHandoverPlan; blockers?: { code: string; message: string; guidance?: string }[]; warnings?: string[] }
   | { ok: false; code: "invalid_despite"; message: string; guidance: string }
   | { ok: false; code: "relaunch_check_held"; message: string; guidance: string; relaunchChecks: RelaunchChecks }
   | { ok: true; result: SeatHandoverMutationResult }
@@ -265,7 +265,7 @@ interface SeatHandoverServiceDeps {
    * chain. Wired in production to seat-recap-store (listRecapChain) + the
    * topology.root seat layout.
    */
-  rebuildPrimingResolver?: (seatRef: string) => { artifacts: Array<{ address: string; label: string }> } | { emptyReason: string };
+  rebuildPrimingResolver?: (seatRef: string) => { artifacts: { address: string; label: string }[] } | { emptyReason: string };
   /** OPR.0.5.5.5 — filesystem existence check for declared rebuild artifacts
    *  (the session-source-rebuild-resolver seam). Injected by route/test; absent returns false. */
   rebuildArtifactExists?: (path: string) => boolean;
@@ -783,7 +783,7 @@ export class SeatHandoverService {
           const chain = this.rebuildPrimingResolver
             ? this.rebuildPrimingResolver(input.seatRef)
             : { emptyReason: "no rebuild priming resolver wired on this daemon" };
-          let primedArtifacts: Array<{ address: string; label: string }> = [];
+          let primedArtifacts: { address: string; label: string }[] = [];
           let gaps: string[] = [];
           let emptyChainReason: string | undefined;
           if ("artifacts" in chain && chain.artifacts.length > 0) {
@@ -1149,7 +1149,7 @@ export class SeatHandoverService {
       seatRef: string;
       reason: string;
       departingSession: string;
-      primedArtifacts: Array<{ address: string; label: string }>;
+      primedArtifacts: { address: string; label: string }[];
       gaps: string[];
       emptyChainReason?: string | undefined;
     },
@@ -1642,7 +1642,7 @@ export function buildRestorePacket(info: {
   handoverAt: string;
   capturedContext: string;
   /** The last few predecessor exchanges read from the provider JSONL, bounded on count and per-exchange length. */
-  recap?: Array<{ role: string; content: string }> | undefined;
+  recap?: { role: string; content: string }[] | undefined;
   /** The predecessor provider record path (claude transcript_path / codex rollout_path). */
   recordPath?: string | null | undefined;
   /** B16 — the NAMED reason when no recap resolved; rendered as its own labeled line so the absence

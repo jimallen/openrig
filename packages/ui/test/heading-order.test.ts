@@ -10,7 +10,7 @@ const src = (rel: string) => readFileSync(path.resolve(__dirname, "..", "src", "
 const levels = (text: string) => [...new Set([...text.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1])))].sort();
 
 describe("heading order (o9o.158)", () => {
-  const files: Array<[string, number[], string]> = [
+  const files: [string, number[], string][] = [
     ["for-you/FeedCard.tsx", [2], "a feed card is a section of the For You page"],
     ["review/NeedsYouAccordion.tsx", [2], "a review band"],
     ["review/AgentsBandView.tsx", [2], "a review band"],

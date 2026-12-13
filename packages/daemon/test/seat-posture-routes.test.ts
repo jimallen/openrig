@@ -49,7 +49,7 @@ const working: SeatTerminalStatusReader = (seat) => Promise.resolve(seat === SES
 describe("a Pi seat silent in a tool call, through the node routes", () => {
   it("GET /nodes: with the core's status the posture is busy, from hc status; ACTIVITY still reads the stale hook", async () => {
     const { app, rig, db } = piSeat(working);
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: { line?: string }; agentActivity?: unknown }>).find((n) => n.canonicalSessionName === SESSION);
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { canonicalSessionName?: string; seatPosture?: { line?: string }; agentActivity?: unknown }[]).find((n) => n.canonicalSessionName === SESSION);
     // workspaces-o9o.4: the newest hook is an open tool start, so busy names that tool and times it from its start, not the run's.
     // workspaces-o9o.4: busy for the run (hc), the open call named as unended, never as running (verify-qa F1).
     expect(seat?.seatPosture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false, at: new Date(sinceMs).toISOString() });
@@ -60,7 +60,7 @@ describe("a Pi seat silent in a tool call, through the node routes", () => {
 
   it("GET /nodes: without a reader (no hc core) the posture is the hook's unknown-open-turn", async () => {
     const { app, rig, db } = piSeat(undefined);
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: { line?: string } }>).find((n) => n.canonicalSessionName === SESSION);
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as { canonicalSessionName?: string; seatPosture?: { line?: string } }[]).find((n) => n.canonicalSessionName === SESSION);
     expect(seat?.seatPosture).toMatchObject({ kind: "unknown-open-turn", source: "runtime_hook", tool: "bash" });
     expect(seat?.seatPosture?.line).toMatch(/^unknown: bash started .*Z, 66 min ago, no end recorded$/);
     db.close();

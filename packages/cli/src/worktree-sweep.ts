@@ -154,7 +154,7 @@ export async function readOwnerMarkers(commonDir: string): Promise<Read<Map<stri
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return { ok: true, value: new Map() };
     return { ok: false, error: `${admin} could not be listed: ${err instanceof Error ? err.message : String(err)}` };
   }
-  const markers = new Map<string, Read<string | null>>();
+  const markers: Map<string, Read<string | null>> = new Map();
   for (const id of ids) {
     const dir = path.join(admin, id);
     let tree: string;
@@ -302,7 +302,7 @@ export async function sweepWorktrees(opts: SweepOptions): Promise<SweepReport> {
     error = err instanceof Error ? err.message : String(err);
   }
   const probe = { result, error };
-  const seen = new Set<string>();
+  const seen: Set<string> = new Set();
   const repos: RepoReport[] = [];
   for (const r of opts.repos) {
     const rep = await sweepRepo(r, opts, probe, seen);

@@ -166,7 +166,7 @@ export function computeAncestorPids(
   startPid: number,
   rowsByPid: ReadonlyMap<number, Pick<ProcessMemoryRow, "pid" | "ppid">>,
 ): Set<number> {
-  const ancestors = new Set<number>();
+  const ancestors: Set<number> = new Set();
   let curPid = startPid;
   while (curPid > 0 && !ancestors.has(curPid)) {
     ancestors.add(curPid);
@@ -185,7 +185,7 @@ export function collectDescendantPids(
   stopAtPids?: ReadonlySet<number>,
 ): number[] {
   const descendants: number[] = [];
-  const visited = new Set<number>([rootPid]);
+  const visited: Set<number> = new Set([rootPid]);
   const queue: number[] = [rootPid];
   while (queue.length > 0) {
     const cur = queue.shift()!;
@@ -246,7 +246,7 @@ export function classifyNeverKill(
     return { protected: true, reason: "daemon_or_ancestor_or_live_seat" };
   }
 
-  const candidateNames = new Set<string>();
+  const candidateNames: Set<string> = new Set();
   candidateNames.add(executableBasename(row.ucomm).toLowerCase());
   if (row.executablePath && row.executablePath.trim().length > 0) {
     candidateNames.add(executableBasename(row.executablePath).toLowerCase());
@@ -283,7 +283,7 @@ export function collectKillCandidateSubtreePids(
 ): number[] {
   if (currentUid === null || !Number.isSafeInteger(currentUid) || currentUid < 0) return [];
   const childrenByPpid = buildChildrenMap(rows);
-  const pids = new Set<number>();
+  const pids: Set<number> = new Set();
   for (const row of rows) {
     if (row.uid !== currentUid || row.pid <= 1) continue;
     if (!isInterestingForTargetedProbes(row)) continue;
@@ -314,7 +314,7 @@ export interface PlanHostMemoryKillsResult {
 
 /** Pure fail-closed kill planner implementing rules (a) and (b) + never-kill subtree veto. */
 export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMemoryKillsResult {
-  const rowsByPid = new Map<number, ProcessMemoryRow>();
+  const rowsByPid: Map<number, ProcessMemoryRow> = new Map();
   for (const row of input.rows) rowsByPid.set(row.pid, row);
 
   if (
@@ -340,7 +340,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
   }
   // Verified rule (b) runaway helpers (>16 GiB swiftpm-testing-helper/xctest) that are NOT daemon/pane ancestors
   // may still be killed even when spawned by a live seat, while the seat's pane + agent descendants stay protected.
-  const verifiedRuleBRoots = new Set<number>();
+  const verifiedRuleBRoots: Set<number> = new Set();
   for (const row of input.rows) {
     if (row.uid !== currentUid || row.pid <= 1 || anchorProtectedPids.has(row.pid)) continue;
     const held = input.memoryHeldByPid.get(row.pid);
@@ -367,7 +367,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
     readonly owner: ProcessOwnerAttribution;
   }
 
-  const rawCandidates = new Map<number, RawCandidate>();
+  const rawCandidates: Map<number, RawCandidate> = new Map();
 
   for (const row of input.rows) {
     if (row.uid !== currentUid || row.pid <= 1) continue;
@@ -436,7 +436,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
   }
 
   // Merge overlapping candidate trees: if candidate B descends from candidate A, absorb B's rules into A.
-  const absorbed = new Set<number>();
+  const absorbed: Set<number> = new Set();
   for (const [pid, cand] of rawCandidates) {
     const ancestors = computeAncestorPids(cand.row.ppid, rowsByPid);
     for (const ancPid of ancestors) {
@@ -566,8 +566,8 @@ const OUTCOME_DISPLAY_ORDER: readonly SignalStepResult[] = [
 
 function summarizeKillOutcomes(kill: KillExecutionRecord): KillOutcomeSummary {
   const targetedCount = 1 + kill.descendantPids.length;
-  const signaledPids = new Set<number>();
-  const counts = new Map<SignalStepResult, number>();
+  const signaledPids: Set<number> = new Set();
+  const counts: Map<SignalStepResult, number> = new Map();
   let hasRefusal = false;
   let hasNonSignaledProblem = false;
 
@@ -724,7 +724,7 @@ function resolveOwnerAlertRecipients(
   owner: ProcessOwnerAttribution,
   chiefOfStaff: (rigId: RigId) => RigChiefOfStaffResult,
 ): { readonly recipients: readonly string[]; readonly routingNote: string } {
-  const recipients = new Set<string>();
+  const recipients: Set<string> = new Set();
   if (owner.seat) recipients.add(owner.seat);
   if (owner.rigId) {
     const cos = chiefOfStaff(owner.rigId);
@@ -760,7 +760,7 @@ function buildChildrenMap(rows: readonly ProcessMemoryRow[]): Map<number, number
 function buildChildrenMapFromValues(
   rows: Iterable<Pick<ProcessMemoryRow, "pid" | "ppid">>,
 ): Map<number, number[]> {
-  const map = new Map<number, number[]>();
+  const map: Map<number, number[]> = new Map();
   for (const row of rows) {
     let list = map.get(row.ppid);
     if (!list) {

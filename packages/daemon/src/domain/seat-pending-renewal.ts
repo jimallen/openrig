@@ -128,7 +128,7 @@ export function waitingDetail(checkedAt: string, reason: string): string {
 
 export class PendingRenewalSweep {
   private readonly ports: PendingRenewalPorts;
-  private readonly consecutiveIdle = new Set<string>();
+  private readonly consecutiveIdle: Set<string> = new Set();
   private running = false;
   constructor(ports: PendingRenewalPorts) {
     this.ports = ports;

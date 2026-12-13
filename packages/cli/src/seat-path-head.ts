@@ -34,7 +34,7 @@ export function buildSeatPathHeadCheck(processes: SeatProcess[] | null, openrigH
   }
   // Only this instance's seats: a test scaffold's daemon runs seats of its own, with its own OPENRIG_HOME.
   const home = path.resolve(openrigHome);
-  const seats = new Map<string, boolean>();
+  const seats: Map<string, boolean> = new Map();
   for (const p of processes) {
     if (p.home === null || path.resolve(p.home) !== home) continue;
     seats.set(p.session, (seats.get(p.session) ?? false) || hasSeatPathHead(p.path));

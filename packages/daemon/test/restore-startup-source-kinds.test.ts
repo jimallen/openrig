@@ -143,7 +143,7 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     alive = new Set();
-    const panes = new Map<string, string>();
+    const panes: Map<string, string> = new Map();
     tmux = stubOf<TmuxAdapter>({
       createSession: vi.fn((name: string) => {
         if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });
@@ -256,7 +256,7 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
   /** The seat's entry in the last restore.completed event: what anything reading events sees. */
   const eventSeat = () => {
     const row = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    return (JSON.parse(row.payload) as { result: { nodes: Array<{ logicalId: string; startupSource?: unknown }> } }).result.nodes.find((n) => n.logicalId === "dev.impl")!;
+    return (JSON.parse(row.payload) as { result: { nodes: { logicalId: string; startupSource?: unknown }[] } }).result.nodes.find((n) => n.logicalId === "dev.impl")!;
   };
   const seatResult = (outcome: Awaited<ReturnType<RestoreOrchestrator["restore"]>>) => {
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);

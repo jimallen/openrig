@@ -67,7 +67,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     return { rig, ids };
   }
   const statusOf = (id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: string }).status;
-  const detachedEvents = () => db.prepare("SELECT rig_id AS rigId, node_id AS nodeId FROM events WHERE type = 'session.detached'").all() as Array<{ rigId: string; nodeId: string }>;
+  const detachedEvents = () => db.prepare("SELECT rig_id AS rigId, node_id AS nodeId FROM events WHERE type = 'session.detached'").all() as { rigId: string; nodeId: string }[];
 
   it("ends the running row of an archived rig whose tmux session is gone, keeping its binding, and emits session.detached", async () => {
     const { rig, ids } = seed("cel-track", [{ name: "exec-cos@cel-track", status: "running" }], true);

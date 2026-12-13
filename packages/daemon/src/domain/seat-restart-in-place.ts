@@ -191,7 +191,7 @@ export interface InPlaceRestartReport {
   conversationId: string;
   conversationProof: "argv" | "native_logs";
   activity: { state: "working" | "needs_input" | "idle" | "unknown"; needsInput: number | null; detail: string };
-  childProcesses: Array<{ pid: number; name: string }>;
+  childProcesses: { pid: number; name: string }[];
   settings: {
     effective: EffectiveSettings; saved: InPlaceRestartTarget["saved"]; note: string;
     /** OPR.0.7.0.7: the effort flag the running Codex was launched with, and the one the relaunch sends. */
@@ -972,7 +972,7 @@ export class CodexInPlaceRestart {
     if (atRestart === null) return { state: "not_observed", detail: "The pane's text at the restart was not recorded, so a line produced since can't be told apart from earlier text." };
     const text = await this.deps.tmux.capturePaneHistory(pane).catch(() => null);
     if (text === null) return { state: "not_observed", detail: "The pane's text could not be read." };
-    const seen = new Map<string, number>();
+    const seen: Map<string, number> = new Map();
     let newest: string | undefined;
     for (const line of accountLines(text)) {
       const key = accountLineKey(line);
@@ -1048,14 +1048,14 @@ function codexChain(rows: NativeProcessRow[], deepest: NativeProcessRow, panePid
 /** Processes under the Codex process, other than Codex itself. Reported, never refused. */
 function descendants(rows: NativeProcessRow[], codexPid: number, chain: NativeProcessRow[]): NativeProcessRow[] {
   const own = new Set(chain.map((row) => row.pid));
-  const byParent = new Map<number, NativeProcessRow[]>();
+  const byParent: Map<number, NativeProcessRow[]> = new Map();
   for (const row of rows) {
     const siblings = byParent.get(row.ppid);
     if (siblings) siblings.push(row); else byParent.set(row.ppid, [row]);
   }
   const found: NativeProcessRow[] = [];
   const queue = [...(byParent.get(codexPid) ?? [])];
-  const seen = new Set<number>();
+  const seen: Set<number> = new Set();
   while (queue.length > 0) {
     const row = queue.shift()!;
     if (seen.has(row.pid)) continue;

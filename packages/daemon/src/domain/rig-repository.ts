@@ -440,7 +440,7 @@ export class RigRepository {
   setNodeEnvPassthrough(nodeId: NodeId, envPassthrough: readonly string[]): boolean {
     if (!this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing; env_passthrough cannot be stored");
     if (envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
-    const seen = new Set<string>();
+    const seen: Set<string> = new Set();
     for (const name of envPassthrough) {
       const refusal = piEnvPassthroughRefusal(name);
       if (refusal) throw new Error(`env_passthrough ${name} ${refusal}`);
@@ -530,7 +530,7 @@ export class RigRepository {
     return this.records.findUnarchivedRigsByName(name);
   }
 
-  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }> {
+  getRigSummaries(filter?: RigArchiveFilter): { id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }[] {
     return this.records.getRigSummaries(filter);
   }
 

@@ -770,7 +770,7 @@ describe("managed skill catalog and composable loadouts", () => {
 
     expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "codex.json");
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: Array<{ target: string }> };
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: { target: string }[] };
     const external = join(f.root, "must-survive");
     mkdirSync(external);
     writeFileSync(join(external, "marker"), "preserved\n");
@@ -795,7 +795,7 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
 
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "codex.json");
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: Array<{ selectedBy: string[] }> };
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: { selectedBy: string[] }[] };
     manifest.skills[0]!.selectedBy = ["rogue"];
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
@@ -908,7 +908,7 @@ describe("plugin skills in the managed loadout", () => {
     expect(readFileSync(edited, "utf8")).toBe("operator edit\n");
     expect(readFileSync(join(skillsDir, "mine", "SKILL.md"), "utf8")).toContain("The user's own.");
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "claude-code.json");
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: Array<{ id: string }>; topologySelections: Record<string, string[]> };
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: { id: string }[]; topologySelections: Record<string, string[]> };
     expect(manifest.skills.map((skill) => skill.id)).toEqual(["queue-handoff", "refocusing"]);
     expect(manifest.topologySelections).toEqual({ "build-impl@proj": ["queue-handoff", "refocusing"] });
     // The ignore block lists only the copies OpenRig still owns.
@@ -952,7 +952,7 @@ describe("plugin skills in the managed loadout", () => {
         .toBe(readFileSync(join(plugin, "skills", id, "SKILL.md"), "utf8"));
     }
     const manifest = JSON.parse(readFileSync(join(f.project, ".openrig", "skill-loadouts", `${runtime}.json`), "utf8")) as {
-      skills: Array<{ id: string; revision: string }>;
+      skills: { id: string; revision: string }[];
     };
     expect(manifest.skills.map((skill) => [skill.id, skill.revision])).toEqual([
       ["delegating-work", "plugin:core@1.2.3"],
@@ -980,7 +980,7 @@ describe("plugin skills in the managed loadout", () => {
     expect(queueReceipt?.detail).toMatch(/^kept: .*does not own/);
     expect(existsSync(join(f.project, ".agents", "skills", "delegating-work", "SKILL.md"))).toBe(true);
     const manifest = JSON.parse(readFileSync(join(f.project, ".openrig", "skill-loadouts", "codex.json"), "utf8")) as {
-      skills: Array<{ id: string }>;
+      skills: { id: string }[];
       topologySelections: Record<string, string[]>;
     };
     expect(manifest.skills.map((skill) => skill.id)).toEqual(["delegating-work"]);

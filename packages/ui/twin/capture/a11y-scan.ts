@@ -103,7 +103,7 @@ function resolveChrome(override?: string): string {
 class Cdp {
   private ws: WebSocket;
   private id = 0;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private pending: Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }> = new Map();
   private constructor(ws: WebSocket) {
     this.ws = ws;
     ws.addEventListener("message", (ev) => {
@@ -294,7 +294,7 @@ async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: stri
       }
     }
     await ev(axeSource + "\n;true");
-    const raw = await ev<{ all: string[]; ran: string[]; violations: Array<{ id: string; impact: Violation["impact"]; help: string; helpUrl: string; nodes: Array<{ target: unknown[] }> }> }>(axeRunExpression(allRules));
+    const raw = await ev<{ all: string[]; ran: string[]; violations: { id: string; impact: Violation["impact"]; help: string; helpUrl: string; nodes: { target: unknown[] }[] }[] }>(axeRunExpression(allRules));
     if (allRules) {
       const ran = new Set(raw.ran);
       const missed = raw.all.filter((id) => !ran.has(id));

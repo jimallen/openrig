@@ -27,7 +27,7 @@ function stubDeps(calls: string[]) {
 function mountApp() {
   const calls: string[] = [];
   const deps = stubDeps(calls);
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", peerTrustGateMiddleware());
   app.use("*", async (c, next) => {
     c.set("sessionReconciler", deps.sessionReconciler);
@@ -53,7 +53,7 @@ describe("session-admin mutations behind the peer-trust gate (OPR.0.4.3.02, work
     describe(`POST .../${route.name}`, () => {
       it("an outside peer is refused 403 outside_tailnet, with or without a bearer, and the handler never runs", async () => {
         const { app, calls } = mountApp();
-        for (const headers of [{}, { Authorization: "Bearer anything" }] as Array<Record<string, string>>) {
+        for (const headers of [{}, { Authorization: "Bearer anything" }] as Record<string, string>[]) {
           const res = await post(app, route.path, OUTSIDE, headers);
           expect(res.status).toBe(403);
           expect(await res.json()).toMatchObject({ error: "outside_tailnet" });

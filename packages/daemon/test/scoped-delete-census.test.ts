@@ -703,8 +703,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
   // review F1). The rows below the prelude's own were written against these names.
   const PRELUDE = `import fs, { mkdtempSync, realpathSync, rmSync } from "node:fs"; import { mkdtemp, rm } from "node:fs/promises"; import { join, dirname, resolve } from "node:path"; import { vi } from "vitest";\n`;
-  const keyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", PRELUDE + body).recursive.map((d) => [d.target, d.provable]);
-  const rawKeyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
+  const keyOf = (body: string): [string, boolean][] => scanDeletes("row.ts", PRELUDE + body).recursive.map((d) => [d.target, d.provable]);
+  const rawKeyOf = (body: string): [string, boolean][] => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
   const FS = `import { mkdtempSync, rmSync } from "node:fs"; `;
   it.each([
     ["a mkdtemp directory itself", `function f() { const dir = mkdtempSync(join(tmpdir(), "x-")); rmSync(dir, { recursive: true, force: true }); }`, [["dir", true]]],

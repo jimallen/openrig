@@ -49,7 +49,7 @@ export function WorkspaceKindBadge({ kind, compact, className }: Props): JSX.Ele
 export function resolveKindForPath(
   absolutePath: string | null | undefined,
   workspace: {
-    repos: Array<{ name: string; path: string; kind: WorkspaceKindLabel }>;
+    repos: { name: string; path: string; kind: WorkspaceKindLabel }[];
     knowledgeRoot: string | null;
   } | null | undefined,
 ): WorkspaceKindLabel | null {

@@ -89,7 +89,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
   });
 
   function createApp(): Hono<{ Variables: Record<string, unknown> }> {
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("specLibraryService", lib);
       c.set("specReviewService", new SpecReviewService());
@@ -153,7 +153,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
     const app = createApp();
     const res = await app.request("/api/specs/library");
     expect(res.status).toBe(200);
-    const body = await res.json() as Array<{ id: string; kind: string; name: string; sourceType: string; isBuiltIn?: boolean }>;
+    const body = await res.json() as { id: string; kind: string; name: string; sourceType: string; isBuiltIn?: boolean }[];
     const entry = body.find((e) => e.kind === "workflow")!;
     expect(entry).toBeDefined();
     expect(entry.id).toBe("workflow:alpha:1");
@@ -172,8 +172,8 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
     const body = await res.json() as {
       kind: string;
       libraryEntryId: string;
-      topology: { nodes: unknown[]; edges: Array<{ fromStepId: string; toStepId: string }> };
-      steps: Array<{ stepId: string }>;
+      topology: { nodes: unknown[]; edges: { fromStepId: string; toStepId: string }[] };
+      steps: { stepId: string }[];
     };
     expect(body.kind).toBe("workflow");
     expect(body.libraryEntryId).toBe("workflow:alpha:1");

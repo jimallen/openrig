@@ -39,7 +39,7 @@ describe("writeActivityEndpointFile never writes through a planted link (o9o.151
 });
 
 describe("every reader of activity-endpoint.json takes its URL only from a plain file of ours, and they agree (o9o.151)", () => {
-  type Fixture = { name: string; make: (p: string) => void; accepted: boolean };
+  interface Fixture { name: string; make: (p: string) => void; accepted: boolean }
   const plain = (mode: number) => (p: string) => { fs.writeFileSync(p, ENDPOINT); fs.chmodSync(p, mode); };
   const FIXTURES: Fixture[] = [
     { name: "0600, ours", make: plain(0o600), accepted: true },

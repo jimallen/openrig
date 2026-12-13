@@ -23,7 +23,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 // Fixture tree under allowlist root "work" (path "/ws"). The mission altitude
 // base is missions/release-0.4.1; one slice subtree is included for AC-4.
-const TREE: Record<string, Array<{ name: string; type: "dir" | "file" | "other"; size: number | null; mtime: string | null }>> = {
+const TREE: Record<string, { name: string; type: "dir" | "file" | "other"; size: number | null; mtime: string | null }[]> = {
   "missions/release-0.4.1": [
     { name: "README.md", type: "file", size: 4096, mtime: "2026-06-23T22:01:00.000Z" },
     { name: "PROGRESS.md", type: "file", size: 3170, mtime: "2026-06-23T05:00:00.000Z" },
@@ -343,7 +343,7 @@ async function assertGuardC1Drawer() {
   // exactly one file viewer opened.
   expect(screen.getAllByTestId("file-viewer").length).toBe(1);
   const fm = within(screen.getByTestId("file-viewer")).getByTestId("markdown-frontmatter");
-  const C1: Array<[string, string | RegExp]> = [
+  const C1: [string, string | RegExp][] = [
     ["slice", "slice-15-workspace-ux"],
     ["candidate_sha", "7d0997dddaab59f43bcc658fe2c0457128a64f53"],
     ["artifact_type", "guard"],

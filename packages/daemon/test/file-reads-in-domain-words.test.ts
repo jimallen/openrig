@@ -93,7 +93,7 @@ describe("a seat's role files are judged in the domain's words", () => {
 
 describe("the Slack state stores read their files in the domain's words", () => {
   const memory = (ifPresent: (p: string, files: Map<string, string>) => string | null) => {
-    const files = new Map<string, string>();
+    const files: Map<string, string> = new Map();
     const fsops: StateFsOps = {
       readFileSync: codeless, readFileIfPresent: (p) => ifPresent(p, files),
       appendFileSync: (p, d) => { files.set(p, (files.get(p) ?? "") + d); }, writeFileSync: (p, d) => { files.set(p, d); },

@@ -15,7 +15,7 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
   if (client.baseUrl && !isOwnHostUrl(client.baseUrl)) {
     throw new Error("Shared attachment uses the local hc core. Run rig tui --shared on the selected daemon's machine; standalone rig tui can use this remote connection.");
   }
-  const rigs = await client.get<Array<{ rigId: string; rigName?: string; name?: string }>>("/api/ps");
+  const rigs = await client.get<{ rigId: string; rigName?: string; name?: string }[]>("/api/ps");
   const rigsHint = refusalHintLine(rigs.data);
   if (rigs.status >= 400 || rigsHint !== null) {
     throw new Error(`Cannot read rigs (HTTP ${rigs.status}); run rig status.${rigsHint ? `\n${rigsHint}` : ""}`);
@@ -24,10 +24,10 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
   if (kernels.length > 1) throw new Error("Multiple kernels are registered. Inspect rig ps and reconcile the intended binding before shared attachment.");
   const kernel = kernels[0];
   if (!kernel) throw new Error("No kernel is registered on this instance. Run rig status; complete runtime authentication before starting the daemon. Standalone: rig tui.");
-  const nodes = await client.get<Array<{
+  const nodes = await client.get<{
     logicalId: string; runtime: string | null;
     canonicalSessionName: string | null; tmuxAttachCommand: string | null;
-  }>>(`/api/rigs/${encodeURIComponent(kernel.rigId)}/nodes`);
+  }[]>(`/api/rigs/${encodeURIComponent(kernel.rigId)}/nodes`);
   const nodesHint = refusalHintLine(nodes.data);
   if (nodes.status >= 400 || nodesHint !== null) {
     throw new Error(`Cannot read kernel terminals (HTTP ${nodes.status}); run rig status.${nodesHint ? `\n${nodesHint}` : ""}`);
@@ -60,11 +60,11 @@ export async function resolveSharedTerminal(seat: string, deps: SharedAttachDeps
   const hc = deps.hc ?? "hc";
   const args = ["ls", "--json", "--label", `${SEAT_LABEL}=${seat}`];
   const result = await (deps.list ?? ((a) => runHc(hc, a)))(args);
-  let terminals: Array<{ address?: unknown }>;
+  let terminals: { address?: unknown }[];
   try {
     const parsed = JSON.parse(result.stdout) as { terminals?: unknown };
     if (result.code !== 0 || !Array.isArray(parsed.terminals)) throw new Error("unexpected output");
-    terminals = parsed.terminals as Array<{ address?: unknown }>;
+    terminals = parsed.terminals as { address?: unknown }[];
   } catch {
     throw new Error("Cannot list hc terminals; run rig status, or hc server status.");
   }

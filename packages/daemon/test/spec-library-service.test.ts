@@ -59,7 +59,7 @@ describe("SpecLibraryService", () => {
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  function createLibrary(roots?: Array<{ path: string; sourceType: "builtin" | "user_file" }>) {
+  function createLibrary(roots?: { path: string; sourceType: "builtin" | "user_file" }[]) {
     return new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: roots ?? [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService,

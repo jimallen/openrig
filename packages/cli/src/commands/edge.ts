@@ -9,7 +9,7 @@ import type { StatusDeps } from "./status.js";
 interface EdgeResponse {
   ok?: boolean; code?: string; message?: string; error?: string; created?: boolean;
   edge?: { id: string; from: string; to: string; kind: string };
-  edges?: Array<{ id: string; from: string; to: string; kind: string }>;
+  edges?: { id: string; from: string; to: string; kind: string }[];
 }
 
 /** `rig edge add|list`: put back or read the edges between seats of a running rig. `rig remove` + `rig add` loses a seat's cross-pod

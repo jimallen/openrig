@@ -54,7 +54,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 interface SettingsJson {
-  hooks?: Record<string, Array<{ matcher?: string; hooks?: Array<{ type?: string; command?: string }> }>>;
+  hooks?: Record<string, { matcher?: string; hooks?: { type?: string; command?: string }[] }[]>;
   env?: Record<string, string>;
 }
 
@@ -69,7 +69,7 @@ describe("contained Claude restore activity resources", () => {
   let root: string;
   let cwd: string;
   let settingsPath: string;
-  let writes: Array<{ file: string; text: string }>;
+  let writes: { file: string; text: string }[];
   let fsOps: ClaudeAdapterFsOps;
   let adapter: ClaudeCodeAdapter;
   let tmux: TmuxAdapter;

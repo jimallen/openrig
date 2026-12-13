@@ -3,7 +3,7 @@ import { singleFlight } from "../src/refresh.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
+  const promise: Promise<T> = new Promise((done) => { resolve = done; });
   return { promise, resolve };
 }
 

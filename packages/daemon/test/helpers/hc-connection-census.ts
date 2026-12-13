@@ -183,7 +183,7 @@ export function censusHcConnections(program: ts.Program, srcRoot: string, propag
     visit(file);
   }
   // Wrappers: the declaration each propagating site sits in; every call that resolves to one is a site, transitively.
-  const wrapperDecls = new Map<ts.Node, string>();
+  const wrapperDecls: Map<ts.Node, string> = new Map();
   const addWrapper = (site: string, node: ts.Node) => {
     const decl = enclosingDeclaration(node);
     if (decl && !wrapperDecls.has(decl) && propagates(site)) wrapperDecls.set(decl, site);

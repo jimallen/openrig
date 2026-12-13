@@ -705,7 +705,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       log(`[wake-ladder] prompt refusal pass failed; continuing existing ladder: ${err instanceof Error ? err.message : String(err)}`);
     }
     let exhaustedThisTick = 0;
-    const usagePoolBySeat = new Map<string, UsageLimitPool>();
+    const usagePoolBySeat: Map<string, UsageLimitPool> = new Map();
     if (deps.getProviderReadModel) {
       try {
         const model = await deps.getProviderReadModel();
@@ -721,7 +721,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         log(`[wake-ladder] provider signal read unavailable; preserving shipped ladder: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    const blockerByPool = new Map<string, QueueItem>();
+    const blockerByPool: Map<string, QueueItem> = new Map();
 
     // Batons: handed-off rows still pending and unclaimed. Created-with-destination rows
     // are explicitly NOT here — that hole is S02's net (F5).
@@ -759,10 +759,10 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       suspended: string | null;
     }
     /** Escalation-phase members grouped per destination (F3 aggregation). */
-    const escalating = new Map<string, Member[]>();
+    const escalating: Map<string, Member[]> = new Map();
     /** Per-destination wake attempts inside the current window, across ALL ladders (F3
      *  rate bound). Seeded from recorded markers so restarts keep the bound too. */
-    const windowBudget = new Map<string, number>();
+    const windowBudget: Map<string, number> = new Map();
     let activeLadders = 0;
 
     const budgetFor = (dest: string): number => {
@@ -1062,9 +1062,9 @@ async function advancePromptRefusals(
   actions: WakeLadderAction[],
   resolutionErrors: string[],
 ): Promise<void> {
-  const groups = new Map<string, { keys: string[]; rows: Map<string, QueueItem>; refusedAt: string }>();
-  const unreadableDestinations = new Set<string>();
-  const loggedRows = new Set<string>();
+  const groups: Map<string, { keys: string[]; rows: Map<string, QueueItem>; refusedAt: string }> = new Map();
+  const unreadableDestinations: Set<string> = new Set();
+  const loggedRows: Set<string> = new Set();
   const readCandidate = (id: QitemId, destination: string): QueueItem | null => {
     try { return deps.queueRepo.getById(id); } catch {
       unreadableDestinations.add(destination);
@@ -1161,7 +1161,7 @@ async function advancePromptRefusals(
     // Recovery owned elsewhere already has a route. A fallback finding sent
     // into this same blocked seat does not: include it in the aggregate while
     // retaining its original body/custody, rather than treating it as delivery.
-    const selfRecoveries = new Map<string, QueueItem>();
+    const selfRecoveries: Map<string, QueueItem> = new Map();
     const ownedElsewhere = members.some(({ row }) => {
       const recovery = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, row.qitemId);
       if (!recovery || !["pending", "in-progress", "blocked"].includes(recovery.state)) return false;
@@ -1324,7 +1324,7 @@ function readOrName(deps: Pick<WakeLadderDeps, "queueRepo" | "log">, qitemId: Qi
 function refreshEscalationRowIfExists(
   deps: WakeLadderDeps,
   dest: string,
-  members: Array<{ row: QueueItem }>,
+  members: { row: QueueItem }[],
   dedupTag = escalationDedupTag(dest),
 ): boolean {
   const existing = deps.queueRepo.itemReads.openWakeEscalationId(dedupTag);
@@ -1364,7 +1364,7 @@ async function ensureEscalationRow(
   deps: WakeLadderDeps,
   dest: string,
   orch: string,
-  members: Array<{ row: QueueItem; reason: string }>,
+  members: { row: QueueItem; reason: string }[],
   reason: string,
   dedupTag = escalationDedupTag(dest),
   extraTags: string[] = [],

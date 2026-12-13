@@ -32,7 +32,7 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs).mark("C1:1000.000001","landed");
   new ThreadSeatMap(new SqliteThreadSeatMappings(db)).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
   const calls:string[]=[];
-  let opened!:()=>void;const ready=new Promise<void>(resolve=>{opened=resolve;});
+  let opened!:()=>void;const ready: Promise<void>=new Promise(resolve=>{opened=resolve;});
   const ws:WsLike={send:()=>{},close:()=>{},onopen:null,onclose:null,onmessage:null,onerror:null};
   const subsystem=new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
     registry:{loadHumanRegistry:()=>({ok:true as const,entities:[]}),resolveSlackHandle:()=>({kind:"registered" as const,address:"human-fixture@external",entityId:"fixture",handle:"U1"})},
@@ -44,7 +44,7 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   expect(queueRepo.list({limit:100})[0]).toMatchObject({destinationSession:subtype?"asker@test":"owner@test"});
   const before=calls.length;
   vi.spyOn(subsystem,"status").mockImplementation(()=>{throw new Error("must not scan outbound buffer");});
-  const app=new Hono<{ Variables: { gatewaySubsystem: GatewaySubsystem } }>();app.use("*",async(c,next)=>{c.set("gatewaySubsystem",subsystem);await next();});
+  const app: Hono<{ Variables: { gatewaySubsystem: GatewaySubsystem } }>=new Hono();app.use("*",async(c,next)=>{c.set("gatewaySubsystem",subsystem);await next();});
   app.route("/api/gateway",gatewayRoutes({home}));
   const res=await app.request("/api/gateway/slack/status");expect(res.status).toBe(200);
   const body=(await res.json()) as {state?:string;connector:{inbound:{state:string};recovery:{state:string;acceptedThisProcess:number;limits?:string[]}}};expect(body).toMatchObject({state:"active",connector:{inbound:{state:"connected"},recovery:{state:"scanned",acceptedThisProcess:1}}});

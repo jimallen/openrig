@@ -23,7 +23,7 @@ const SRC = new URL("../src/domain/", import.meta.url).pathname;
  *  identifier ("…", `…`, […], '…'), with the quote escaped or not, as it reads inside a TypeScript string (workspaces-e366). */
 const SESSIONS_SQL = /\b(?:FROM|UPDATE|INTO|JOIN)\s+(?:(?:main|temp)\s*\.\s*)?\\?["'`[]?sessions\\?["'`\]]?(?![\w$])/gi;
 
-type Row = { id: string; status: string; last_seen_at: string | null; intentionally_stopped: number | null };
+interface Row { id: string; status: string; last_seen_at: string | null; intentionally_stopped: number | null }
 
 function seat() {
   const db: Database.Database = createFullTestDb();

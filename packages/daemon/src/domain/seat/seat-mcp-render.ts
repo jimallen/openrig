@@ -101,7 +101,7 @@ export function piMcpJsonServerNames(
   files: readonly string[],
   io: PathJudgeIo,
 ): { ok: true; names: Map<string, { rawName: string; file: string }> } | { ok: false; error: string } {
-  const names = new Map<string, { rawName: string; file: string }>();
+  const names: Map<string, { rawName: string; file: string }> = new Map();
   for (const file of files) {
     if (!io.exists(file)) continue;
     let parsed: unknown;

@@ -96,7 +96,7 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
   const BOOT_B = "22222222-bbbb-4bbb-8bbb-222222222222";
 
   function memoryStore() {
-    const kept = new Map<string, number>();
+    const kept: Map<string, number> = new Map();
     const calls: string[] = [];
     const store: BootInstantStore = {
       read: (id) => { calls.push(`read ${id}`); return Promise.resolve(kept.get(id) ?? null); },

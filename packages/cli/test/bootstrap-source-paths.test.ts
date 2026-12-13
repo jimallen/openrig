@@ -24,11 +24,11 @@ describe("bootstrap source paths respect the daemon target", () => {
   let server: http.Server;
   let deps: StatusDeps;
   let priorExitCode: typeof process.exitCode;
-  let catalog: Array<Record<string, string>>;
-  let requests: Array<{ url: string; sourceRef: string; content: string }>;
+  let catalog: Record<string, string>[];
+  let requests: { url: string; sourceRef: string; content: string }[];
   let catalogReads: number;
   let daemonUrl: string;
-  let bundleRequests: Array<Record<string, unknown>>;
+  let bundleRequests: Record<string, unknown>[];
 
   beforeEach(async () => {
     vi.stubEnv("OPENRIG_URL", undefined);

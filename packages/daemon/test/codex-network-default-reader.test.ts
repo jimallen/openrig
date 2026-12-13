@@ -62,7 +62,7 @@ interface FakeSeen {
   pid: number;
 }
 
-const cleanups: Array<() => void> = [];
+const cleanups: (() => void)[] = [];
 afterEach(() => { vi.unstubAllEnvs(); while (cleanups.length) cleanups.pop()!(); });
 
 function fakeCodex(mode: Record<string, unknown>) {
@@ -110,7 +110,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     expect(seen.argv).toEqual(["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"]);
     expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(f.cwd));
     expect({ HOME: seen.HOME, CODEX_HOME: seen.CODEX_HOME, PATH: seen.PATH }).toEqual({ HOME: f.home, CODEX_HOME: f.codexHome, PATH: f.launchPath });
-    const received = f.read<Array<{ id?: number; method: string; params: Record<string, unknown> }>>("received.json");
+    const received = f.read<{ id?: number; method: string; params: Record<string, unknown> }[]>("received.json");
     expect(received.map((m) => m.method)).toEqual(["initialize", "initialized", "config/read", "configRequirements/read"]);
     expect(received[0]!.params).toMatchObject({ capabilities: { experimentalApi: true } });
     expect(received[2]!.params).toEqual({ includeLayers: true, cwd: f.cwd });

@@ -37,7 +37,7 @@ function world(handle?: (db: Database.Database) => Database.Database) {
   return { raw, rigs, rig, node, session, writer, id };
 }
 
-const events = (db: Database.Database) => (db.prepare("SELECT type, payload FROM events ORDER BY seq").all() as Array<{ type: string; payload: string }>);
+const events = (db: Database.Database) => (db.prepare("SELECT type, payload FROM events ORDER BY seq").all() as { type: string; payload: string }[]);
 const nodeRow = (db: Database.Database, id: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(id) as Record<string, unknown>;
 const sessionRow = (db: Database.Database, id: string) => db.prepare("SELECT status, startup_status, intentionally_stopped FROM sessions WHERE id = ?").get(id) as Record<string, unknown>;
 const bindingCount = (db: Database.Database, node: string) => (db.prepare("SELECT COUNT(*) AS n FROM bindings WHERE node_id = ?").get(node) as { n: number }).n;

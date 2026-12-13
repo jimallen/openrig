@@ -183,7 +183,7 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   // A6 v3 pin-1 (within-fragment): a handle is UNIQUE per kind across this human's bindings —
   // one human must not claim the same platform id twice. (Cross-fragment uniqueness is enforced
   // in projectHumans, which sees every human at once.)
-  const seenHandles = new Set<string>();
+  const seenHandles: Set<string> = new Set();
   for (const b of bindings) {
     if (b.handle === undefined) continue;
     const key = `${b.kind}:${b.handle}`;
@@ -244,8 +244,8 @@ function projectionBody(entities: readonly HumanFragment[]): string {
 }
 
 function validateEntityCollection(entities: readonly HumanFragment[]): string | undefined {
-  const entityIds = new Set<string>();
-  const handleOwner = new Map<string, string>();
+  const entityIds: Set<string> = new Set();
+  const handleOwner: Map<string, string> = new Map();
   for (const entity of entities) {
     if (entityIds.has(entity.entityId)) {
       return `duplicate human entityId "${entity.entityId}" — one fragment owns one identity`;
@@ -378,7 +378,7 @@ export function addHumanFragment(
   // conflicting fragment on disk with a failed re-projection). projectHumans is the load-time backstop.
   const existing = projectHumans(home, files);
   if (!existing.ok) return { ok: false, error: `cannot validate handle uniqueness — existing registry is invalid: ${existing.error}` };
-  const claimed = new Map<string, string>();
+  const claimed: Map<string, string> = new Map();
   for (const e of existing.entities) {
     if (e.entityId === v.fragment.entityId) continue; // a replace of the same human is fine
     for (const b of e.connectorBindings) if (b.handle !== undefined) claimed.set(`${b.kind}:${b.handle}`, e.entityId);
@@ -453,7 +453,7 @@ export interface EffectiveHumanRecord {
     deliveryClass: ProvenancedValue<HumanPrefs["deliveryClass"]>;
     away: ProvenancedValue<boolean>;
   };
-  connectorBindings: Array<HumanConnectorBinding & { inboundResolvable: boolean }>;
+  connectorBindings: (HumanConnectorBinding & { inboundResolvable: boolean })[];
 }
 
 export type ShowHumanResult =
@@ -580,7 +580,7 @@ const SETTABLE_FIELDS_TEACHING =
 function handleConflict(fragment: HumanFragment, home: string, files: HumanRegistryFiles): string | undefined {
   const existing = projectHumans(home, files);
   if (!existing.ok) return `cannot validate handle uniqueness — existing registry is invalid: ${existing.error}`;
-  const claimed = new Map<string, string>();
+  const claimed: Map<string, string> = new Map();
   for (const e of existing.entities) {
     if (e.entityId === fragment.entityId) continue;
     for (const b of e.connectorBindings) if (b.handle !== undefined) claimed.set(`${b.kind}:${b.handle}`, e.entityId);

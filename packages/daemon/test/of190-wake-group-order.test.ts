@@ -19,7 +19,7 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
   let repo: ComposedQueueRepository;
   let outbox: OutboxHandler;
   let texts: string[];
-  let actors: Array<string | undefined>;
+  let actors: (string | undefined)[];
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);

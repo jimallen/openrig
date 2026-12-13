@@ -112,7 +112,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => {});
     try {
       expect(await settle(adapter, h.missions), "positive control: the first tree is armed").toEqual([]);
-      const rounds: Array<{ gaps: string[]; editSeen: boolean }> = [];
+      const rounds: { gaps: string[]; editSeen: boolean }[] = [];
       for (let i = 0; i < 10; i++) {
         fs.rmSync(dir, { recursive: true, force: true });
         fs.mkdirSync(path.join(dir, "nested"), { recursive: true });
@@ -136,7 +136,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const w = adapter.watch(h.missions, { recursive: true }, (name) => events.push(String(name)), () => {});
     try {
       expect(await settle(adapter, h.missions), "positive control: the first link is armed").toEqual([]);
-      const rounds: Array<{ gaps: string[]; editSeen: boolean }> = [];
+      const rounds: { gaps: string[]; editSeen: boolean }[] = [];
       for (let i = 1; i < targets.length; i++) {
         fs.unlinkSync(link);
         fs.symlinkSync(targets[i]!, link);
@@ -155,7 +155,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
   it("the watches of removed directories are closed, not kept: one open watcher per live entry", async () => {
     const cfs = createRequire(import.meta.url)("node:fs") as typeof fs;
     const original = cfs.watch;
-    const opened = new Set<object>();
+    const opened: Set<object> = new Set();
     (cfs as { watch: unknown }).watch = (...args: Parameters<typeof original>) => {
       const w = original(...args);
       opened.add(w);

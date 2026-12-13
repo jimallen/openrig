@@ -80,7 +80,7 @@ function fixture() {
   };
   return { db, targets, guard: composeSeatDeliveryGuard(db, name => Object.values(targets).find(t => t.nodeId === name || t.session === name || t.pane === name) ?? null), outbox: new OutboxHandler(db) };
 }
-function signal() { let release!: () => void; const ready = new Promise<void>(r => { release = r; }); return { ready, release }; }
+function signal() { let release!: () => void; const ready: Promise<void> = new Promise(r => { release = r; }); return { ready, release }; }
 
 describe("delivery pause and durable custody", () => {
   it("does not activate between paste/submit or before lifecycle finishes", async () => {
@@ -262,8 +262,8 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     const row: OutboxEntry = { outboxId: "wake-intent-n1", senderSession: "queue@system", destinationSession: "a", body: "wake", tags: null, urgency: "routine",
       tsDispatched: "2026-11-28T12:00:00.000Z", deliveryState: "failed", deliveredAt: null, deliveredAtText: null, auditPointer: "qitem-n1",
       targetNode: targetNode.noLocalNode(), previousOccupant: null };
-    const settled: Array<[string, string]> = [];
-    const results: Array<{ ok: boolean; reason?: string }> = [];
+    const settled: [string, string][] = [];
+    const results: { ok: boolean; reason?: string }[] = [];
     await failOverToTmux({ recordNudgeAttempt: () => {}, recordNativeTargetReplaced: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false }, {
       reportHandlerError: (_id, error) => { throw error; },
       seatDirectory: { fate: () => ({ kind: "live" as const, nodeId: mintNodeId("b"), occupantGeneration: null }) },
@@ -701,7 +701,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   expect(f.writes).toHaveLength(count);f.db.close();
  });
  it("model notice channels label retained custody and reuse producer identity without delivery claim",async()=>{
-  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:Array<{channels:unknown[]}>=[];
+  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:{channels:unknown[]}[]=[];
   const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:mintSessionName("sibling@test"),rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
    readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{},
    sendToSession:async(target,message,id)=>{

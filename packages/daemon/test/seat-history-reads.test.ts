@@ -20,7 +20,7 @@ describe("a seat's history: the registry's read and the consent state's read are
 
   /** rigs with seats holding 0, 1, 2 and 4 conversations of different statuses, and a sibling rig whose seats must never leak into another's count */
   function populate() {
-    const nodes: Array<{ rigId: string; nodeId: string; logicalId: string; sessions: number }> = [];
+    const nodes: { rigId: string; nodeId: string; logicalId: string; sessions: number }[] = [];
     const seatWith = (rigId: string, logicalId: string, statuses: string[]) => {
       const node = setup.rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { runtime: "codex" });
       statuses.forEach((status, i) => {
@@ -50,7 +50,7 @@ describe("a seat's history: the registry's read and the consent state's read are
     expect(nodes.map((n) => n.sessions)).toContain(0);
     for (const seat of nodes) {
       const fromRegistry = setup.sessionRegistry.getSessionsForRig(mintRigId(seat.rigId)).filter((session) => session.nodeId === seat.nodeId);
-      const history = consent.read(mintNodeId(seat.nodeId)).history as Array<{ id: string }>;
+      const history = consent.read(mintNodeId(seat.nodeId)).history as { id: string }[];
       expect(history.length, `${seat.logicalId} count`).toBe(fromRegistry.length);
       expect(history.length, `${seat.logicalId} expected`).toBe(seat.sessions);
       expect(history.map((row) => row.id).sort(), `${seat.logicalId} ids`).toEqual(fromRegistry.map((session) => session.id).sort());

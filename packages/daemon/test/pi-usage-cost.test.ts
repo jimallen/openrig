@@ -178,12 +178,12 @@ async function eventually(assertion: () => void, ms = 60_000): Promise<void> {
 }
 
 function runner(opts: { usageFacts?: boolean; runtime?: "pi"; header?: string | null | (() => string | null); accept?: () => boolean } = {}) {
-  const posted: Array<Record<string, unknown> & { facts: Array<{ entryId: string; origin: string }> }> = [];
+  const posted: (Record<string, unknown> & { facts: { entryId: string; origin: string }[] })[] = [];
   const rpc: Record<string, unknown>[] = [];
   const io: RunnerIo = {
     sendRpc: (cmd) => rpc.push(cmd), mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
     sessionFileExists: () => true, now: () => at(0),
-    postUsageFacts: (payload) => { posted.push(payload as Record<string, unknown> & { facts: Array<{ entryId: string; origin: string }> }); return Promise.resolve(opts.accept ? opts.accept() : true); },
+    postUsageFacts: (payload) => { posted.push(payload as Record<string, unknown> & { facts: { entryId: string; origin: string }[] }); return Promise.resolve(opts.accept ? opts.accept() : true); },
     readFirstLine: () => (opts.header === undefined ? HEADER() : typeof opts.header === "function" ? opts.header() : opts.header),
   };
   const core = new RunnerCore(io, { sessionName: SESSION, nodeId: "node-1", generation: "gen-2" },
@@ -357,7 +357,7 @@ describe("computeCostView, Pi seats", () => {
     const d = db();
     new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "fork-1",
       facts: ledgerFacts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(20));
-    const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats as Array<{ costUsd?: number; entries: { own: number; inherited: { count: number; costUsd: number } } }>;
+    const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats as { costUsd?: number; entries: { own: number; inherited: { count: number; costUsd: number } } }[];
     expect(seat!.costUsd).toBeCloseTo(0.05, 10);
     expect(seat!.entries.own).toBe(2);
     expect(seat!.entries.inherited.count).toBe(5);
@@ -398,7 +398,7 @@ describe("POST /api/activity/pi-usage", () => {
     const d = db();
     const fakeStore = { resolveSession: (q: { sessionName?: string | null }) => (q.sessionName === SESSION && runtime
       ? { sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime } : null) };
-    const hono = new Hono<{ Variables: Record<string, unknown> }>();
+    const hono: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore", fakeStore);
       c.set("activityHookToken", TOKEN);
@@ -436,7 +436,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
   const TOKEN = "hook-token";
   function pipeline(header: () => string | null, parentIds: () => ReadonlySet<string> | null | Promise<ReadonlySet<string> | null> = () => null, parentReads = { n: 0 }) {
     const d = db();
-    const hono = new Hono<{ Variables: Record<string, unknown> }>();
+    const hono: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     hono.use("*", async (c, next) => {
       c.set("agentActivityStore", { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) });
       c.set("activityHookToken", TOKEN);
@@ -476,7 +476,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
     await p.refresh(forkEntries);
     await p.refresh(forkEntries);
     const seat = p.view();
-    const origin = Object.fromEntries((p.d.prepare("SELECT entry_id, origin FROM pi_usage_entries").all() as Array<{ entry_id: string; origin: string }>)
+    const origin = Object.fromEntries((p.d.prepare("SELECT entry_id, origin FROM pi_usage_entries").all() as { entry_id: string; origin: string }[])
       .map((row) => [row.entry_id, row.origin]));
     expect(origin).toEqual({ a1: "inherited", s1: "inherited", t1: "inherited", c1: "inherited", b1: "inherited", n7: "own", a2: "own", a3: "own" });
     expect(seat.costUsd).toBeCloseTo(0.55, 10); // the new $0.50 is the occupant's, beside a2 and a3

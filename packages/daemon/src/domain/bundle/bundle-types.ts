@@ -706,7 +706,7 @@ export function parseLegacyBundleManifest(yaml: string): unknown {
 /** Normalize raw parsed manifest to typed LegacyBundleManifest */
 export function normalizeLegacyBundleManifest(raw: unknown): LegacyBundleManifest {
   const m = raw as Record<string, unknown>;
-  const pkgs = (m["packages"] as Array<Record<string, unknown>>).map((p) => {
+  const pkgs = (m["packages"] as Record<string, unknown>[]).map((p) => {
     const entry: LegacyBundlePackageEntry = {
       name: p["name"] as string,
       version: p["version"] as string,

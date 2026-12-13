@@ -200,7 +200,7 @@ describe("startup prompt submission", () => {
       f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve("no composer is drawn in this capture"));
       const result = await f.start({ startupActions: [], resolvedStartupFiles: [file("role.md")] });
       expect(result).toMatchObject({ ok: true, submission: { status: "unverified" } });
-      const observations = (result as { submission: { diagnostics: Array<{ observations: Array<{ expected: { bytes: number; sha256: string } }> }> } }).submission.diagnostics.flatMap(d => d.observations);
+      const observations = (result as { submission: { diagnostics: { observations: { expected: { bytes: number; sha256: string } }[] }[] } }).submission.diagnostics.flatMap(d => d.observations);
       expect(observations.length).toBeGreaterThan(0);
       const reached = Buffer.from("Lineone[31mindentedlinetwo");
       for (const o of observations) expect(o.expected).toEqual({ bytes: reached.length, sha256: crypto.createHash("sha256").update(reached).digest("hex") });
@@ -419,9 +419,9 @@ describe("startup prompt submission", () => {
     ...(identity ? [{ type: "send_text" as const, builtin: "session_identity" as const, value: "OpenRig session identity: fixture", phase: "after_ready" as const, appliesOn: ["fresh_start" as const], idempotent: true }] : []),
     { type: "startup_proof", value: "authenticated", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true },
   ];
-  const transientFrames = JSON.parse(readFileSync(new URL("./fixtures/claude-startup-paste-2.1.289.json", import.meta.url), "utf8")) as Array<{
+  const transientFrames = JSON.parse(readFileSync(new URL("./fixtures/claude-startup-paste-2.1.289.json", import.meta.url), "utf8")) as {
     name: string; pane: string; expected: "clear" | "unverified";
-  }>;
+  }[];
   it.each(transientFrames)("gates the proof line on the 2.1.289 $name capture", async frame => {
     const f = fixture(0, "claude-code", true);
     f.tmux.capturePaneContent.mockResolvedValue(frame.pane);
@@ -468,7 +468,7 @@ describe("startup prompt submission", () => {
   });
   // Only our own collapsed paste earns another look. Anything else keeps its first-look verdict even if the
   // composer clears a moment later, because a person may have cleared it (review-r2's constructed controls).
-  const foreignFirstLooks: Array<[string, (sent: string) => string]> = [
+  const foreignFirstLooks: [string, (sent: string) => string][] = [
     ["a person's draft", () => composerCrop("a person's draft")],
     ["a collapsed paste of another length", sent => composerCrop(`[Pasted text #1 +${newlines(sent) + 1} lines]`)],
     ["our paste inside a person's draft", sent => composerCrop(`a person's draft [Pasted text #1 +${newlines(sent)} lines]`)],

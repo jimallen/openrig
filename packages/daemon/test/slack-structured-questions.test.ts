@@ -51,7 +51,7 @@ describe("structured human questions (#193)", () => {
   let db: ReturnType<typeof createDb>;
   let bus: EventBus;
   let repo: ComposedQueueRepository;
-  const stops: Array<() => void> = [];
+  const stops: (() => void)[] = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "human-questions-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -214,7 +214,7 @@ describe("structured human questions (#193)", () => {
   });
 
   describe("rendering", () => {
-    type Block = { type: string; block_id?: string; text?: { text: string }; elements?: Array<{ type: string; action_id: string; value: string; style?: string; text: { type: string; text: string } }> };
+    interface Block { type: string; block_id?: string; text?: { text: string }; elements?: { type: string; action_id: string; value: string; style?: string; text: { type: string; text: string } }[] }
     const render = () => buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "Two quick questions", body: "Pick one for each.", humanQuestions: questions }, { sourceLabel: "proof" });
 
     it("renders one button row per question, the recommended option styled primary", () => {
@@ -253,7 +253,7 @@ describe("structured human questions (#193)", () => {
 
   describe("answering through the real Slack wire", () => {
     const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-    let posts: Array<Record<string, unknown>>;
+    let posts: Record<string, unknown>[];
     let failThreadPosts = 0; // the next N thread posts fail at Slack (ok: false)
     let rateLimitThreadPosts = 0; // the next N thread posts get a 429 asking for a one-second pause
     let rateLimited = 0;

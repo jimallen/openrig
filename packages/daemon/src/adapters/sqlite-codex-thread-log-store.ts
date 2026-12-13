@@ -16,7 +16,7 @@ export const sqliteCodexThreadLogStore: CodexThreadLogStore = {
         // Strict start-second gate preserves the existing PID reuse boundary.
         const rows = db.prepare(
           "SELECT DISTINCT thread_id FROM logs WHERE process_uuid LIKE ? AND thread_id IS NOT NULL AND ts > ?",
-        ).all(`pid:${pid}:%`, minTs) as Array<{ thread_id: string }>;
+        ).all(`pid:${pid}:%`, minTs) as { thread_id: string }[];
         return rows.map((row) => row.thread_id);
       } finally {
         db.close();

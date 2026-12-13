@@ -26,7 +26,7 @@ function rigEventTypes(): string[] {
   const start = source.indexOf("export type RigEvent =");
   const end = source.indexOf("export type PersistedEvent", start);
   const body = source.slice(start, end).split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
-  const types = new Set<string>();
+  const types: Set<string> = new Set();
   for (const match of body.matchAll(/\btype:\s*((?:"[^"]+"\s*\|?\s*)+)/g))
     for (const literal of match[1]!.matchAll(/"([^"]+)"/g)) types.add(literal[1]!);
   return [...types].sort();
@@ -82,8 +82,8 @@ describe("the daemon-event adapter (anti-corruption: daemon names in, fleet sign
 });
 
 describe("the daemon client opens the durable stream", () => {
-  function recording(): { fetchImpl: typeof fetch; calls: Array<{ url: string; headers: Record<string, string> }> } {
-    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+  function recording(): { fetchImpl: typeof fetch; calls: { url: string; headers: Record<string, string> }[] } {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
     const fetchImpl: typeof fetch = (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       calls.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()) });
@@ -113,7 +113,7 @@ describe("the change stream resumes where it left off", () => {
   interface Stream { server: Server; url: string; opens: IncomingHttpHeaders[]; write: (frame: string) => void; drop: () => void }
   function sse(): Promise<Stream> {
     return new Promise((resolve) => {
-      const open = new Set<ServerResponse>();
+      const open: Set<ServerResponse> = new Set();
       const opens: IncomingHttpHeaders[] = [];
       const server = createServer((req, res) => {
         opens.push(req.headers);
@@ -209,7 +209,7 @@ describe("the change stream resumes where it left off", () => {
 describe("signals re-read the view, coalesced, and staleness is honest", () => {
   function deferred<T>() {
     let resolve!: (value: T) => void;
-    const promise = new Promise<T>((done) => { resolve = done; });
+    const promise: Promise<T> = new Promise((done) => { resolve = done; });
     return { promise, resolve };
   }
 
@@ -314,7 +314,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
 describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8283)", () => {
   function deferred<T>() {
     let resolve!: (value: T) => void;
-    const promise = new Promise<T>((done) => { resolve = done; });
+    const promise: Promise<T> = new Promise((done) => { resolve = done; });
     return { promise, resolve };
   }
   /** What main.ts draws: the screen's command line, rendered from the refresh owner's current state on every frame. */

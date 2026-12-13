@@ -25,11 +25,11 @@ const { SHIP_CATEGORIES, shipSetFromMembership } = (await import(mirrorSkillsUrl
 };
 
 type Membership = Record<string, unknown>;
-type AgentSkill = { id: string; path: string };
-type Layout = {
+interface AgentSkill { id: string; path: string }
+interface Layout {
   edges: Record<string, { path: string; layout: string }>;
   skills?: Record<string, { edges?: string[]; category?: string | null }>;
-};
+}
 
 const REPO_ROOT = join(__dirname, "..", "..", "..");
 const AGENT_YAML = join(__dirname, "..", "specs", "agents", "shared", "agent.yaml");
@@ -46,12 +46,12 @@ const LAYOUT = JSON.parse(readFileSync(join(REPO_ROOT, "scripts", "skill-edge-la
 // Currently empty: oversight-team and retiring-and-inheriting-a-seat landed via the 2026-08-24
 // mirror-apply, so their exemptions self-destructed (the minimality checks below fail any entry
 // that is actually on disk).
-const EXTERNAL_CANON_PENDING = new Set<string>([]);
+const EXTERNAL_CANON_PENDING: Set<string> = new Set([]);
 
 // The FULL oracle vocabulary: every skill named in any membership category. A skill agent.yaml
 // references must appear SOMEWHERE here or the mirror has no basis to ship (or intentionally hold) it.
 function fullMembershipSkills(m: Membership): Set<string> {
-  const out = new Set<string>();
+  const out: Set<string> = new Set();
   const eat = (v: unknown): void => {
     if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && out.add(x));
     else if (v && typeof v === "object") Object.values(v as Record<string, unknown>).forEach(eat);

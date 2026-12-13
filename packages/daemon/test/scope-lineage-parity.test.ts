@@ -69,7 +69,7 @@ it("both surfaces CONSUME the shared derivation — no private builder copies re
 });
 
 it("the shared derivation behaves identically through BOTH package-local modules (behavioral belt)", async () => {
-  type LineageModule = { attestationLineage: (fm: string | null) => unknown };
+  interface LineageModule { attestationLineage: (fm: string | null) => unknown }
   const cli = (await import(join(root, "packages/cli/src/lib/scope/attestation-lineage.ts"))) as LineageModule;
   const daemon = (await import(join(root, "packages/daemon/src/domain/scope/attestation-lineage.generated.ts"))) as LineageModule;
   const fixtures = [

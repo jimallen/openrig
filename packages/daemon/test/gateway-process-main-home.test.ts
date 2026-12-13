@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The retired gateway process entry still compiles and keeps its home rule: OPENRIG_HOME handed in the environment, else the process's OpenRig home.
-const started: Array<{ home: string }> = [];
+const started: { home: string }[] = [];
 vi.mock("../src/domain/gateway/gateway-process.js", () => ({
   runGatewayProcess: (opts: { home: string }) => {
     started.push({ home: opts.home });

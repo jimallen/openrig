@@ -154,7 +154,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     });
     if (opts?.omitSeatHistory) Reflect.deleteProperty(transport, "seatHistory");
     const enforcer = new ClaudeCompactionEnforcer(makeSettings(), transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: stateDir, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation" });
-    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
     app.use("*", async (c, next) => {
       c.set("sessionTransport", transport);
       c.set("contextUsageStore", usageStore);

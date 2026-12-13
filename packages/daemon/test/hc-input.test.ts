@@ -25,7 +25,7 @@ function terminal(over: Partial<HcTerminal> = {}): HcTerminal {
   return { address: "t4", name: ADDRESS, labels: {}, argv: [], cwd: "/", state: "live", created_ms: 0, screen: "exact", cols: 120, rows: 40, ...over };
 }
 
-type Call = { method: string; params: Record<string, unknown>; timeoutMs?: number | undefined };
+interface Call { method: string; params: Record<string, unknown>; timeoutMs?: number | undefined }
 
 /** A client that answers from a table of method to result-or-error, and records every call. */
 function fakeClient(answers: Record<string, unknown>): { client: HcClient; calls: Call[] } {
@@ -230,7 +230,7 @@ describe("HcInput.sendText", () => {
   });
 
   it("treats a failed attach as nothing delivered, whatever the failure", async () => {
-    const reasons: Array<[Error, string]> = [
+    const reasons: [Error, string][] = [
       [new HcUnavailableError("no socket"), "transport_unavailable"],
       [new HcOutcomeUnknownError("no reply", "terminal.attach"), "transport_unavailable"],
       [new HcError("m", "finished", -32000), "session_not_found"],
@@ -437,8 +437,8 @@ describe("HcInput.sendShellCommand", () => {
   const PATH = "/tmp/openrig-tmux-send-1-00000000-0000-0000-0000-000000000000.txt";
   const BOUNDARY = `printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1049l\\033[H\\033[2J%s\\n' '${terminalLaunchMarker(PATH)}'\n`;
 
-  function files(): { ops: TmuxFileOps; written: Array<{ path: string; content: string; mode?: number | undefined; flag?: string | undefined }>; unlinked: string[] } {
-    const written: Array<{ path: string; content: string; mode?: number | undefined; flag?: string | undefined }> = [];
+  function files(): { ops: TmuxFileOps; written: { path: string; content: string; mode?: number | undefined; flag?: string | undefined }[]; unlinked: string[] } {
+    const written: { path: string; content: string; mode?: number | undefined; flag?: string | undefined }[] = [];
     const unlinked: string[] = [];
     return {
       written, unlinked,
@@ -464,7 +464,7 @@ describe("HcInput.sendShellCommand", () => {
   // workspaces-sgoa: a launch line a shell's startup ate leaves its staged script behind (the script removes itself when run).
   it("launchLinePending: true while the staged script is still there, false once the shell has run it, false for another target", async () => {
     const f = files();
-    const present = new Set<string>();
+    const present: Set<string> = new Set();
     const ops: TmuxFileOps = { ...f.ops, writeFile: async (path, content, options) => { present.add(path); await f.ops.writeFile(path, content, options); }, exists: (path) => Promise.resolve(present.has(path)) };
     const input = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: ops });
     await expect(input.sendShellCommand(SEAT, "claude")).resolves.toEqual({ ok: true });
@@ -506,7 +506,7 @@ describe("HcInput.sendShellCommand", () => {
   });
 
   it("types a short, widget-safe, single-line command as it stands for stageIfLong, and stages every other", async () => {
-    const cases: Array<[string, boolean]> = [
+    const cases: [string, boolean][] = [
       ["pi --continue", false], ["pi (x)", true], ["pi 'x'", true], ["a\nb", true], ["a\tb", true], ["x".repeat(513), true], ["x".repeat(512), false],
     ];
     for (const [command, staged] of cases) {

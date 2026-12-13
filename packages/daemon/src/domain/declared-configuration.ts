@@ -101,7 +101,7 @@ export function parseDeclaredConfigurations(yamlText: string, label: string = CO
 
 /** The runtime each member uses in rig.yaml as authored. */
 export function authoredMappingFromYaml(rigSpecYaml: string): Record<string, string> {
-  const spec = parseYaml(rigSpecYaml) as { pods?: Array<{ id: string; members?: Array<{ id: string; runtime?: string }> }> } | null;
+  const spec = parseYaml(rigSpecYaml) as { pods?: { id: string; members?: { id: string; runtime?: string }[] }[] } | null;
   const mapping: Record<string, string> = {};
   for (const pod of spec?.pods ?? []) for (const member of pod.members ?? []) {
     if (member.runtime) mapping[`${pod.id}.${member.id}`] = member.runtime;

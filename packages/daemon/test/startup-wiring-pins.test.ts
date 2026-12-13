@@ -99,7 +99,7 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
     }
   });
 
-  const MEMBERS: Array<keyof AppDeps> = [
+  const MEMBERS: (keyof AppDeps)[] = [
     "queueRepo", "inboxHandler", "outboxHandler", "sessionTransport",
     "transcriptStore", "providerService", "seatIdentityReconciler",
     "seatActivityService", "watchdogJobsRepo", "watchdogHistoryLog",
@@ -314,7 +314,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "codex", model: "gpt" });
     const record = registry.registerSession(node.id, mintSessionName("orch-lead@divergence-wire"));
     db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run("running", record.id);
-    const monitorDeps = priv<{ listPinnedSeats: () => Array<{ nodeId: string; sessionName: string }>; resolveOrchSeats: (name: string) => string[]; populationSnapshot: () => { pinnedSeats(): Array<{ nodeId: string; sessionName: string }>; orchestratorSeats(name: string): string[] } }>(deps.modelDivergenceMonitor, "deps");
+    const monitorDeps = priv<{ listPinnedSeats: () => { nodeId: string; sessionName: string }[]; resolveOrchSeats: (name: string) => string[]; populationSnapshot: () => { pinnedSeats(): { nodeId: string; sessionName: string }[]; orchestratorSeats(name: string): string[] } }>(deps.modelDivergenceMonitor, "deps");
     const generation = vi.spyOn(SqliteSessionRecords.prototype, "currentGenerationOfSessionName").mockReturnValue("wired-generation");
     try {
       const snapshot = monitorDeps.populationSnapshot();

@@ -23,7 +23,7 @@ type NodeRow = NonNullable<ReturnType<RigRepository["getRig"]>>["nodes"][number]
 type SessionRow = ReturnType<SessionRecords["sessionsOfRig"]>[number];
 
 function mountWithTracker(tracker: KernelBootTracker | undefined) {
-  const app = new Hono<{ Variables: { kernelBootTracker: KernelBootTracker | undefined } }>();
+  const app: Hono<{ Variables: { kernelBootTracker: KernelBootTracker | undefined } }> = new Hono();
   app.use("*", async (c, next) => {
     c.set("kernelBootTracker", tracker);
     await next();
@@ -33,8 +33,8 @@ function mountWithTracker(tracker: KernelBootTracker | undefined) {
 }
 
 function makeTracker(opts: {
-  rigs?: Array<{ id: string; name: string }>;
-  sessionsByRig?: Record<string, Array<{ sessionName: string; runtime: string; startupStatus: string; logicalId?: string }>>;
+  rigs?: { id: string; name: string }[];
+  sessionsByRig?: Record<string, { sessionName: string; runtime: string; startupStatus: string; logicalId?: string }[]>;
 } = {}) {
   const eventBus = stubOf<EventBus>({ emit: () => stubOf<ReturnType<EventBus["emit"]>>({}) });
   // One node per session name; the runtime and the spec's `pod.member` (logicalId) live on the node row.
@@ -64,16 +64,16 @@ function makeTracker(opts: {
   return new KernelBootTracker({ eventBus, sessionRecords, rigRepo, degradedTimeoutMs: 0 });
 }
 
-type KernelStatusBody = {
+interface KernelStatusBody {
   error?: string;
   message?: string;
   kernel_state?: string;
-  agents?: Array<{ session_name: string; runtime: string; startup_status: string }>;
+  agents?: { session_name: string; runtime: string; startup_status: string }[];
   first_unready_since?: string | null;
   variant?: string | null;
   detail?: string | null;
   last_boot_failure?: { state: string; detail: string } | null;
-};
+}
 
 describe("GET /api/kernel/status", () => {
   it("returns 503 with a clear error when no tracker is wired", async () => {

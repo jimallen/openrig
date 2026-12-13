@@ -40,7 +40,7 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }] });
   const visibleDuringCopy: string[] = [];
-  const errorsDuringCopy: Array<{ source: string; error: string }> = [];
+  const errorsDuringCopy: { source: string; error: string }[] = [];
   failure.observe = () => { errorsDuringCopy.push(...discovery.scan().errors); visibleDuringCopy.push(...discovery.list().map((pack) => pack.id)); };
   failure.enabled = true;
   await contextCommand(deps).parseAsync(["add", source], { from: "user" });

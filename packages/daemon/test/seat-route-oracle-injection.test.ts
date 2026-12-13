@@ -16,7 +16,7 @@ import { Hono } from "hono";
 // so a real managed handover committed without declareOccupantSwap and the successor
 // could inherit the retiree's evidence and promoted rung authority.
 
-const constructed: Array<Record<string, unknown>> = [];
+const constructed: Record<string, unknown>[] = [];
 const handover = vi.fn<() => Promise<Record<string, unknown>>>(() => Promise.resolve({ ok: true, seat: "x" }));
 
 vi.mock("../src/domain/seat-handover-service.js", () => ({
@@ -36,7 +36,7 @@ import { setContextValue } from "./helpers/context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
-  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  const app: Hono<{ Variables: Record<string, unknown> }> = new Hono();
   app.use("*", seatInventoryMiddleware(refusingSeatInventory()));
   app.use("*", seatWriterMiddleware(new InMemorySeats()));
   app.use("*", async (c, next) => {

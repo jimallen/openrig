@@ -138,7 +138,7 @@ export function buildStoryForest(items: StoryQitemInput[]): StoryForest {
   const known = new Set(items.map((i) => i.qitemId));
 
   // Base node objects (lanes filled in below).
-  const nodeById = new Map<string, StoryNode>();
+  const nodeById: Map<string, StoryNode> = new Map();
   for (const item of items) {
     const tags = item.tags ?? [];
     nodeById.set(item.qitemId, {
@@ -200,7 +200,7 @@ export function buildStoryForest(items: StoryQitemInput[]): StoryForest {
   const freed: { lane: number; ts: number; parentId: string | null }[] = [];
   let nextLane = 0;
   let maxLane = -1;
-  const placedChildren = new Map<string, number>();
+  const placedChildren: Map<string, number> = new Map();
 
   const allocateLane = (node: StoryNode): number => {
     const ts = tsValue(node.tsCreated);

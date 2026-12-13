@@ -6,13 +6,13 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("PreviewRateLimiter (PL-018)", () => {
   it("returns null on first lookup for an unseen key", () => {
-    const r = new PreviewRateLimiter<string>(1000);
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(1000);
     expect(r.get("velocity-driver@x")).toBeNull();
   });
 
   it("returns the cached payload within the rate-limit window", () => {
     let now = 1000;
-    const r = new PreviewRateLimiter<string>(500, () => now);
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(500, () => now);
     r.set("k", "first");
     now = 1100;
     expect(r.get("k")?.payload).toBe("first");
@@ -22,7 +22,7 @@ describe("PreviewRateLimiter (PL-018)", () => {
 
   it("returns null once the window has elapsed", () => {
     let now = 1000;
-    const r = new PreviewRateLimiter<string>(500, () => now);
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(500, () => now);
     r.set("k", "first");
     now = 1501;
     expect(r.get("k")).toBeNull();
@@ -30,7 +30,7 @@ describe("PreviewRateLimiter (PL-018)", () => {
 
   it("collapses concurrent requests for the same key into one cache hit", () => {
     let now = 1000;
-    const r = new PreviewRateLimiter<string>(1000, () => now);
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(1000, () => now);
     r.set("k", "first");
     // Rapid follow-on requests inside the window all see the cached payload.
     expect(r.get("k")?.payload).toBe("first");
@@ -40,7 +40,7 @@ describe("PreviewRateLimiter (PL-018)", () => {
 
   it("clear removes the cache entry", () => {
     const now = 1000;
-    const r = new PreviewRateLimiter<string>(1000, () => now);
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(1000, () => now);
     r.set("k", "v");
     r.clear(mintSessionName("k"));
     expect(r.get("k")).toBeNull();
@@ -48,7 +48,7 @@ describe("PreviewRateLimiter (PL-018)", () => {
 
   it("different keys have independent windows", () => {
     let now = 1000;
-    const r = new PreviewRateLimiter<string>(500, () => now);
+    const r: PreviewRateLimiter<string> = new PreviewRateLimiter(500, () => now);
     r.set("a", "alpha");
     now = 1100;
     r.set("b", "beta");

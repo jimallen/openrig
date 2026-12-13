@@ -89,7 +89,7 @@ const FIXTURE_PREVIEW = {
   bundleBytes: 110,
   estimatedTokens: 28,
   files: [{ path: "notes.md", role: "notes", bytes: 50, estimatedTokens: 13 }],
-  missingFiles: [] as Array<{ path: string; role: string }>,
+  missingFiles: [] as { path: string; role: string }[],
 };
 
 describe("rig context CLI (PL-014)", () => {
@@ -103,7 +103,7 @@ describe("rig context CLI (PL-014)", () => {
 
   let server: http.Server;
   let port: number;
-  let composeLog: Array<{ outRef?: string; sources?: Array<{ path: string; label: string }> }>;
+  let composeLog: { outRef?: string; sources?: { path: string; label: string }[] }[];
   let deleteLog: string[];
 
   beforeAll(async () => {
@@ -125,7 +125,7 @@ describe("rig context CLI (PL-014)", () => {
           return;
         }
         if (url === "/api/context-packs/library/compose" && req.method === "POST") {
-          const parsed = JSON.parse(body || "{}") as { outRef?: string; sources?: Array<{ path: string; label: string }> };
+          const parsed = JSON.parse(body || "{}") as { outRef?: string; sources?: { path: string; label: string }[] };
           composeLog.push(parsed);
           res.writeHead(201, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ ref: parsed.outRef, bytes: 4, estimatedTokens: 1, files: parsed.sources ?? [] }));
@@ -220,7 +220,7 @@ describe("rig context CLI (PL-014)", () => {
         ]);
       });
       expect(omitted.exitCode).toBeUndefined();
-      const result = JSON.parse(omitted.logs.join("")) as { levels: Array<{ altitude: string }> };
+      const result = JSON.parse(omitted.logs.join("")) as { levels: { altitude: string }[] };
       expect(result.levels.map((level) => level.altitude)).toEqual(["instance", "rig"]);
     } finally {
       if (savedTopologyRoot === undefined) delete process.env["OPENRIG_TOPOLOGY_ROOT"];
@@ -367,7 +367,7 @@ files:
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "context", "list", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ name: string }>;
+    const parsed = JSON.parse(logs.join("")) as { name: string }[];
     expect(parsed[0]!.name).toBe("smoke");
   });
 

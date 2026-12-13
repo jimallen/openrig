@@ -278,7 +278,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await new Promise((r) => setTimeout(r, 600));
     const h = createDb(f.db);
     try {
-      expect((h.prepare("SELECT destination_session AS d FROM queue_items").all() as Array<{ d: string }>).map((r) => r.d)).toEqual([f.lead]);
+      expect((h.prepare("SELECT destination_session AS d FROM queue_items").all() as { d: string }[]).map((r) => r.d)).toEqual([f.lead]);
     } finally { h.close(); }
     expect(f.seatLog()).toEqual([]);
     expect(f.hopLog().filter((l) => l.startsWith("claimed"))).toEqual([]);

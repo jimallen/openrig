@@ -4,9 +4,9 @@ import type { TargetNode } from "./target-node.js";
 /** A previously stored row contains the identity used to decide whether this is a replay. */
 type ExistingMessage = Parameters<typeof storedIdentityOf>[0] & { urgency: string };
 type SeatResolution =
-  | { ok: true; sessions: Array<{ sessionName: string }> }
+  | { ok: true; sessions: { sessionName: string }[] }
   | { ok: false; code: "not_found" | "ambiguous" | "unavailable"; error: string };
-type SendOutcome = { reason?: string | undefined; error?: string | undefined };
+interface SendOutcome { reason?: string | undefined; error?: string | undefined }
 
 /** Admit one remote message, preserving replay, binding, resolution and target order. */
 export async function admitRemoteMessage(input: {

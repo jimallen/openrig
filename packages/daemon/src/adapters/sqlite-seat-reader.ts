@@ -65,7 +65,7 @@ function bindingOf(row: BindingRow): SeatBinding {
 
 function readBindingRow(db: Database.Database, nodeId: NodeId): BindingRow | undefined {
   const cols = new Set(
-    (db.prepare("SELECT name FROM pragma_table_info('bindings')").all() as Array<{ name: string }>).map((r) => r.name),
+    (db.prepare("SELECT name FROM pragma_table_info('bindings')").all() as { name: string }[]).map((r) => r.name),
   );
   const selectCols = ["tmux_session", "tmux_window", "tmux_pane", "attachment_type"];
   if (cols.has("terminal_address")) selectCols.push("terminal_address");
@@ -293,7 +293,7 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
 
   /** Defensive as the store it replaces was: a database without the verdict table (a curated fixture) has no observations, never a crash. */
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
-    const out = new Map<LogicalId, SeatIdentity>();
+    const out: Map<LogicalId, SeatIdentity> = new Map();
     let rows: IdentityRow[];
     try {
       rows = this.db.prepare(
@@ -308,7 +308,7 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
 
   /** The same read for every rig in one query (the fleet inventory), grouped by rig. */
   identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>> {
-    const out = new Map<RigId, Map<LogicalId, SeatIdentity>>();
+    const out: Map<RigId, Map<LogicalId, SeatIdentity>> = new Map();
     let rows: IdentityRow[];
     try {
       rows = this.db.prepare(

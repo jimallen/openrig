@@ -32,7 +32,7 @@ const SERVED = ["http://127.0.0.1:7433", "http://100.64.7.8:7444", "http://192.0
 
 /** A real DaemonClient at the command's address; `seen` records each request's path, method and whether it carried any Authorization. */
 function harness() {
-  const seen: Array<{ path: string; method: string; token: boolean }> = [];
+  const seen: { path: string; method: string; token: boolean }[] = [];
   const clientFactory = (url: string) => new DaemonClient(url, {
     ...fakeProtection,
     homeAddresses: HOME,
@@ -93,7 +93,7 @@ describe("workspaces-glpc, workspaces-06u5: an explicit home-token site sends no
 // DaemonClient.homeFetch, the one chokepoint. The same tables, read off the wire it sends.
 describe("workspaces-glpc, workspaces-8m9u: DaemonClient.homeFetch (doctor's host rows, the probes and streams, the TUI's client)", () => {
   function onWire(url: string) {
-    const auths: Array<string | null> = [];
+    const auths: (string | null)[] = [];
     const client = new DaemonClient(url, { ...fakeProtection, homeAddresses: HOME,
       fetchImpl: (_u, init) => { auths.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}", { status: 200 })); } });
     return { auths, homeFetch: client.homeFetch() };
@@ -120,7 +120,7 @@ describe("workspaces-glpc, workspaces-8m9u: DaemonClient.homeFetch (doctor's hos
 // workspaces-1tob (CoS ruling 2026-11-27): DaemonClient sends the home token itself, on every method, so the rows read the wire.
 describe("workspaces-glpc with workspaces-1tob: a hosts.yaml remote client never carries the home token", () => {
   function recordingAt(url: string, remote: boolean) {
-    const seen: Array<{ method: string; auth: string | null }> = [];
+    const seen: { method: string; auth: string | null }[] = [];
     const fetchImpl: typeof fetch = (_u, init) => {
       seen.push({ method: init?.method ?? "GET", auth: new Headers(init?.headers).get("authorization") });
       return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
@@ -159,9 +159,9 @@ const CLI_HELPER_HOME = "packages/cli/src/client.ts";
 const UI_HELPER_HOME = "packages/ui/src/components/mission-control/missionControlAuth.ts";
 
 /** Every code line in every package's src that names `terminalAuthHeaders`, from git's own file list (a census, not a list of sites). */
-function census(): { files: number; hits: Array<{ file: string; line: number; text: string }> } {
+function census(): { files: number; hits: { file: string; line: number; text: string }[] } {
   const files = execFileSync("git", ["ls-files", "--", "packages/*/src/**"], { cwd: REPO, encoding: "utf8" }).split("\n").filter(Boolean);
-  const hits: Array<{ file: string; line: number; text: string }> = [];
+  const hits: { file: string; line: number; text: string }[] = [];
   for (const file of files) {
     if (!/\.(ts|tsx|js|mjs|cjs)$/.test(file)) continue;
     const lines = fs.readFileSync(path.join(REPO, file), "utf8").split("\n");

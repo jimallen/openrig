@@ -42,7 +42,7 @@ describe("workspace HTTP routes (PL-007)", () => {
       body: JSON.stringify({ root: dir, workspaceKind: "knowledge" }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json() as { totalFiles: number; gapCount: number; gaps: Array<{ kind: string; field: string | null }> };
+    const body = await res.json() as { totalFiles: number; gapCount: number; gaps: { kind: string; field: string | null }[] };
     expect(body.totalFiles).toBe(2);
     expect(body.gapCount).toBe(1);
     expect(body.gaps[0]?.field).toBe("owner");
@@ -151,7 +151,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       workspaceRoot: string;
-      checks: Array<{ check: string; status: string }>;
+      checks: { check: string; status: string }[];
       summary: { ok: number; warn: number; fail: number };
       daemonResolvedAt: string;
     };
@@ -177,7 +177,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
       expect(res.status).toBe(200);
       const body = await res.json() as {
         workspaceRoot: string;
-        checks: Array<{ check: string; status: string; evidence?: Record<string, unknown> }>;
+        checks: { check: string; status: string; evidence?: Record<string, unknown> }[];
         summary: { ok: number; warn: number; fail: number };
       };
       expect(body.workspaceRoot).toBe(altRoot);
@@ -236,7 +236,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
     });
     expect(res.status).toBe(200);
     const body = await res.json() as {
-      checks: Array<{ check: string; status: string; evidence?: { allowlistSource?: string } }>;
+      checks: { check: string; status: string; evidence?: { allowlistSource?: string } }[];
       summary: { ok: number; warn: number; fail: number };
     };
     const allowlistCheck = body.checks.find((c) => c.check === "file_allowlist_sane");
@@ -258,7 +258,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
     });
     expect(res.status).toBe(200);
     const body = await res.json() as {
-      checks: Array<{ check: string; status: string; evidence?: { allowlistSource?: string } }>;
+      checks: { check: string; status: string; evidence?: { allowlistSource?: string } }[];
     };
     const allowlistCheck = body.checks.find((c) => c.check === "file_allowlist_sane");
     expect(allowlistCheck?.status).toBe("ok");
@@ -288,7 +288,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
       expect(res.status).toBe(200);
       const body = await res.json() as {
         summary: { ok: number; warn: number; fail: number };
-        checks: Array<{ check: string; status: string }>;
+        checks: { check: string; status: string }[];
       };
       expect(body.summary).toEqual({ ok: 8, warn: 0, fail: 0 });
       const reload = body.checks.find((c) => c.check === "daemon_reload_needed");

@@ -11,7 +11,7 @@ export function FloatingTopMarks(): JSX.Element {
   // top-[28%] left-[28%] [?] removed iter 32 — was covering the
   // TOPOLOGY card's tree diagram. Remaining marks keep the scattered
   // glitch-artifact feel.
-  const marks: Array<{ pos: string; text: string; size?: string }> = [
+  const marks: { pos: string; text: string; size?: string }[] = [
     { pos: "top-[18%] left-[36%]", text: "▪ 03°", size: "text-[10px]" },
     { pos: "top-[24%] right-[34%]", text: "**", size: "text-base" },
     { pos: "top-[44%] left-[44%]", text: "+", size: "text-sm" },
@@ -40,7 +40,7 @@ interface ScatteredMarksProps {
 
 export function ScatteredMarks({ tier = "mid" }: ScatteredMarksProps): JSX.Element {
   const sizeBase = tier === "mid" ? "text-base" : "text-2xl";
-  const marks: Array<{ pos: string; text: string }> = [
+  const marks: { pos: string; text: string }[] = [
     { pos: "top-[22%] left-[58%]", text: "■ 03°" },
     { pos: "top-[60%] left-[18%]", text: "+" },
     { pos: "bottom-[26%] right-[40%]", text: "■ 06°" },

@@ -32,7 +32,7 @@ const SEAT = "dev.worker";
 function fixture() {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());
   let n = 0;

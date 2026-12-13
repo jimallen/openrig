@@ -49,7 +49,7 @@ export interface DetectConflictsInput {
   /** Rig name declared in the bundle's rig spec (rig.yaml `name:` field). */
   bundleRigName: string;
   /** Snapshot of currently-running rigs from rigRepo.listRigs(). */
-  runningRigs: Array<{ rigId: RigId; name: string }>;
+  runningRigs: { rigId: RigId; name: string }[];
 }
 
 /**

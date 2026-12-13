@@ -332,7 +332,7 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
     const svc = new SeatStructuralActivityService({
       capturePaneContent: () => Promise.resolve(BANNER),
     });
-    const seen: Array<{ session: string; reset: string | null }> = [];
+    const seen: { session: string; reset: string | null }[] = [];
     svc.attachCodexLimitBanner((sessionName, banner) => {
       seen.push({ session: sessionName, reset: banner?.resetText ?? null });
     });

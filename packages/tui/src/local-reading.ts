@@ -18,7 +18,7 @@ export class LocalReadingController {
   private read: (request: LocalRequest) => Promise<LocalResult>;
   private changed: () => void;
   readonly state: LocalReadingState = { request: { op: "roots" }, busy: false, selected: 0, scroll: 0, result: {} };
-  private history: Array<{ request: LocalRequest; selected: number; scroll: number }> = [];
+  private history: { request: LocalRequest; selected: number; scroll: number }[] = [];
   private generation = 0;
   constructor(read: (request: LocalRequest) => Promise<LocalResult>, changed: () => void) {
     this.read = read;

@@ -6,7 +6,7 @@ import { instantOf, timeTextOf } from "../../src/domain/time-values.js";
 
 /** A deterministic mailbox fake. A failed claim restores its prior records. */
 export class FakeInboxEntries implements InboxEntries {
-  private rows = new Map<string, StoredInboxEntry>();
+  private rows: Map<string, StoredInboxEntry> = new Map();
   private usable = true;
   private promotionFails = false;
   failPromotion(): void { this.promotionFails = true; }

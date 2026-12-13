@@ -54,14 +54,14 @@ function harness(kind: "fake" | "sqlite") {
     let missing = false;
     let joinFailed = false;
     const own = {};
-    const rows = new Map<NodeId, SeatIdentity>([
+    const rows: Map<NodeId, SeatIdentity> = new Map([
       [one.nodeId, oneId],
       [two.nodeId, twoId],
       [three.nodeId, threeId],
       [emptyRig.nodeId, emptyRigId],
       [orphan.nodeId, orphanId],
     ]);
-    const nodes = new Map<NodeId, { rig: RigId; logical: LogicalId }>([
+    const nodes: Map<NodeId, { rig: RigId; logical: LogicalId }> = new Map([
       [one.nodeId, { rig: rigId("r1"), logical: logicalId("dev.one") }],
       [two.nodeId, { rig: rigId("r1"), logical: logicalId("dev.two") }],
       [three.nodeId, { rig: rigId("r2"), logical: logicalId("dev.three") }],
@@ -70,7 +70,7 @@ function harness(kind: "fake" | "sqlite") {
     const facts: VerdictReads = {
       identityForNode: (id) => (closed || missing ? null : rows.get(id) ?? null),
       identityOfRig: (id) => {
-        const out = new Map<LogicalId, SeatIdentity>();
+        const out: Map<LogicalId, SeatIdentity> = new Map();
         if (closed || missing || joinFailed) return out;
         for (const [node, value] of rows) {
           const meta = nodes.get(node);
@@ -79,7 +79,7 @@ function harness(kind: "fake" | "sqlite") {
         return out;
       },
       identityOfAllRigs: () => {
-        const result = new Map<RigId, Map<LogicalId, SeatIdentity>>();
+        const result: Map<RigId, Map<LogicalId, SeatIdentity>> = new Map();
         if (closed || missing || joinFailed) return result;
         for (const [node, value] of rows) {
           const meta = nodes.get(node);

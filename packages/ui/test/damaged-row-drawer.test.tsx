@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const selections: Array<{ type: string; data: Record<string, unknown> & { unreadable?: unknown } }> = [];
+const selections: { type: string; data: Record<string, unknown> & { unreadable?: unknown } }[] = [];
 vi.mock("../src/components/AppShell.js", () => ({
   useDrawerSelection: () => ({ setSelection: (s: { type: string; data: Record<string, unknown> }) => { selections.push(s); } }),
 }));

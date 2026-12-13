@@ -21,7 +21,7 @@ describe("session stop intent migration", () => {
       const before = db.prepare("SELECT * FROM sessions ORDER BY id").all();
 
       migrate(db, ALL_MIGRATIONS);
-      const after = db.prepare("SELECT * FROM sessions ORDER BY id").all() as Array<Record<string, unknown>>;
+      const after = db.prepare("SELECT * FROM sessions ORDER BY id").all() as Record<string, unknown>[];
       expect(after.map(({ intentionally_stopped, ...session }) => {
         expect(intentionally_stopped).toBe(0);
         return session;

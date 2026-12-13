@@ -19,7 +19,7 @@ const load = async (): Promise<Mod> => await import(MODULE) as Mod;
 const atom = (id: string, address: string, order: number): ContextPackAtom => ({
   id, address, taxonomy: "world", situations: ["fresh"], purpose: "depth", runtime: "any", order, priority: "core",
 });
-const profile = (id: string, context: Array<"project" | "mission" | "seat" | "slice">, extra: Partial<ContextPackProfile> = {}): ContextPackProfile => ({
+const profile = (id: string, context: ("project" | "mission" | "seat" | "slice")[], extra: Partial<ContextPackProfile> = {}): ContextPackProfile => ({
   id, situations: ["fresh"], runtimes: ["claude"], phases: [{ id: "p", context }], ...extra,
 });
 const BASELINE: ProjectInstall = { intent: "SPEC.md", intentSource: "default", context: [], warnings: [] };

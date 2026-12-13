@@ -24,8 +24,8 @@ const NOW = () => new Date("2026-11-25T09:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
 
 function recordingWriter() {
-  const verdicts: Array<{ id: unknown; verdict: SeatIdentity }> = [];
-  const bindings: Array<{ id: unknown; binding: Parameters<SeatWriter["bindTo"]>[1] }> = [];
+  const verdicts: { id: unknown; verdict: SeatIdentity }[] = [];
+  const bindings: { id: unknown; binding: Parameters<SeatWriter["bindTo"]>[1] }[] = [];
   const unused = () => { throw new Error("the pane check uses only bindTo and recordIdentityVerdict"); };
   const writer: SeatWriter = {
     launchFreshSession: unused, supersedeForFreshLaunch: unused, reconcileClaimedSeat: unused, recordStop: unused, recordDetached: unused, supersedeCurrent: unused, markStartup: unused,

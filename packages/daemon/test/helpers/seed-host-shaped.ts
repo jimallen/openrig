@@ -67,7 +67,7 @@ export function createMigratedDb(): Database.Database {
 const BASE_TS = "2026-07-01 00:00:00";
 
 // Authoritative event-type vector from the host snapshot (sums to 219,541).
-export const EVENT_TYPE_VECTOR: ReadonlyArray<readonly [string, number]> = [
+export const EVENT_TYPE_VECTOR: readonly (readonly [string, number])[] = [
   ["snapshot.created", 89083], ["view.changed", 76658], ["agent.activity", 26329],
   ["queue.created", 6262], ["queue.updated", 5825], ["watchdog.evaluation_fired", 4436],
   ["queue.claimed", 2829], ["queue.handed_off", 2714], ["node.launched", 650],
@@ -141,9 +141,9 @@ export function seedHostShaped(db: Database.Database): HostShape {
 
   const activeRigIds: string[] = [];
   const archivedRigIds: string[] = [];
-  const nodeByRig = new Map<string, string[]>();
+  const nodeByRig: Map<string, string[]> = new Map();
   const allNodeIds: string[] = [];
-  const sessionNameByNode = new Map<string, string>();
+  const sessionNameByNode: Map<string, string> = new Map();
 
   const seedAll = db.transaction(() => {
     // rigs

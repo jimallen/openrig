@@ -271,7 +271,7 @@ interface DoctorReport {
   daemonResolvedAt: string;
 }
 
-const DOCTOR_CHECK_GROUPS: ReadonlyArray<{ category: string; checks: ReadonlyArray<string> }> = [
+const DOCTOR_CHECK_GROUPS: readonly { category: string; checks: readonly string[] }[] = [
   { category: "workspace", checks: ["workspace_root_reachable", "file_allowlist_sane"] },
   { category: "missions", checks: ["missions_folder_present", "optional_slice_docs", "mission_notes_presence", "sdlc_convention_sections"] },
   { category: "daemon", checks: ["daemon_points_at_this_workspace", "daemon_reload_needed"] },

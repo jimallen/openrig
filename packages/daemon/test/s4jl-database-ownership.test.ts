@@ -21,7 +21,7 @@ const daemonRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const roots: string[] = [];
 const children: ChildProcess[] = [];
-const held: Array<Extract<DatabaseOwnership, { kind: "owned" }>> = [];
+const held: Extract<DatabaseOwnership, { kind: "owned" }>[] = [];
 let ownershipRoot: string | undefined;
 function testOwnershipRoot(): string {
   if (!ownershipRoot) { ownershipRoot = mkdtempSync(join(tmpdir(), "s4jl-owner-root-")); roots.push(ownershipRoot); }
@@ -81,7 +81,7 @@ setInterval(() => {}, 1 << 30);`;
   children.push(child);
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-  const kind = new Promise<string>((resolve, reject) => {
+  const kind: Promise<string> = new Promise((resolve, reject) => {
     child.stdout.once("data", (chunk) => resolve(String(chunk).trim()));
     child.once("exit", (code) => reject(new Error(`claiming child exited (${code}) before answering: ${stderr}`)));
   });
@@ -177,7 +177,7 @@ describe("workspaces-s4jl: the database-ownership lock", () => {
     symlinkSync(dbPath, alias);
     let now = 1_000;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-    const observed: Array<{ file: string; timeout: number }> = [];
+    const observed: { file: string; timeout: number }[] = [];
     try {
       const claim = createDatabaseOwnershipClaim(() => Database, testOwnershipRoot, { onLockAttempt: (file, timeout) => {
         observed.push({ file, timeout });

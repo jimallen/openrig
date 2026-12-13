@@ -15,8 +15,8 @@ export interface ReplacementReturnItem {
   readonly qitemId: string;
   readonly sender: string;
   readonly seat: string;
-  readonly absent: ReadonlyArray<{ readonly id: string; readonly body: string }>;
-  readonly unknown: ReadonlyArray<{ readonly id: string; readonly body: string }>;
+  readonly absent: readonly { readonly id: string; readonly body: string }[];
+  readonly unknown: readonly { readonly id: string; readonly body: string }[];
 }
 
 export type ReplacementTargetIdentity = readonly ["node", string] | readonly ["legacy", string, string | null];
@@ -34,7 +34,7 @@ export const ReplacementReturn = {
   /** A sealed cohort is immutable; the next late member starts the following seal. */
   nextSeal(lastSeal: number): number { return lastSeal + 1; },
 
-  groupMembers(rows: ReadonlyArray<{ readonly id: string; readonly verdict: "absent" | "unknown"; readonly body: string; readonly seat: string }>):
+  groupMembers(rows: readonly { readonly id: string; readonly verdict: "absent" | "unknown"; readonly body: string; readonly seat: string }[]):
     Pick<ReplacementReturnItem, "seat" | "absent" | "unknown"> {
     const first = rows[0];
     if (!first) throw new Error("Cannot seal an empty replacement return");

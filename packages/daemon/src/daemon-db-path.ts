@@ -5,7 +5,7 @@ import { DEFAULT_DB_FILE } from "./domain/instance-privacy.js";
 /** Resolve existing path components, including a dangling final symlink, while
  * preserving a not-yet-created tail. SQLite paths commonly do not exist yet at
  * first boot, so realpathSync alone cannot answer the containment question. */
-function resolveForContainment(path: string, seen = new Set<string>()): string {
+function resolveForContainment(path: string, seen: Set<string> = new Set()): string {
   const absolute = resolve(path);
   if (seen.has(absolute)) throw new Error(`symlink cycle while resolving ${path}`);
   seen.add(absolute);

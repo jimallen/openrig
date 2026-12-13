@@ -832,7 +832,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const completedRow = ctx.db
         .prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1")
         .get() as { payload: string };
-      const parsed = JSON.parse(completedRow.payload) as { result: { rigResult: string; nodes: Array<{ nodeId: string; status: string }> } };
+      const parsed = JSON.parse(completedRow.payload) as { result: { rigResult: string; nodes: { nodeId: string; status: string }[] } };
       expect(parsed.result.rigResult).toBe("partially_restored");
       expect(parsed.result.nodes.find((n) => n.nodeId === ctx.nodeIds.claudeAtt)?.status).toBe("attention_required");
 
@@ -996,7 +996,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         .prepare("SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed'")
         .all(ctx.rig.id) as { payload: string }[];
       expect(completed).toHaveLength(1);
-      const parsed = JSON.parse(completed[0]!.payload) as { result: { nodes: Array<{ status: string }> } };
+      const parsed = JSON.parse(completed[0]!.payload) as { result: { nodes: { status: string }[] } };
       expect(parsed.result.nodes[0]!.status).toBe("failed");
 
       ctx.db.close();

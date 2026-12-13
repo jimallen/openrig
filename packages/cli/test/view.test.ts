@@ -14,8 +14,8 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 
 interface StubResponse { status: number; data: unknown }
 
-function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: ViewDeps; calls: Array<{ method: string; path: string; body?: unknown }> } {
-  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: ViewDeps; calls: { method: string; path: string; body?: unknown }[] } {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
   const routes = opts?.routes ?? {};
   return {
     calls,

@@ -10,10 +10,10 @@ import { EventLoopMonitor } from "../src/domain/event-loop-monitor.js";
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
 
-function recorder() { const records: Array<Record<string, unknown>> = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
+function recorder() { const records: Record<string, unknown>[] = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
 
 /** A request the fake edge hands the observer, with the callbacks it registered and a switch for each lifecycle event. */
-function arrival(id = token, extra: Array<readonly [string, string]> = [], url = "/api/rigs") {
+function arrival(id = token, extra: (readonly [string, string])[] = [], url = "/api/rigs") {
   let lifecycle: RequestLifecycle | undefined; let watching = 0;
   const state: ResponseState = { status: 200, headSent: true, fullyWritten: true };
   const request: ArrivingRequest = {
@@ -30,7 +30,7 @@ function arrival(id = token, extra: Array<readonly [string, string]> = [], url =
 
 it("accepts one bounded token only on the inventory routes; malformed diagnostics cannot gate a request", () => {
   expect(inventoryAttemptId([[header, token]])).toBe(token);
-  for (const headers of [[[header, token], [header, token]], [[header, token.toUpperCase().replace("1111", "AAAA")]], [[header, "x".repeat(10000)]], [[header, ""]], [[header, token + " "]]] as Array<Array<readonly [string, string]>>) expect(inventoryAttemptId(headers)).toBeUndefined();
+  for (const headers of [[[header, token], [header, token]], [[header, token.toUpperCase().replace("1111", "AAAA")]], [[header, "x".repeat(10000)]], [[header, ""]], [[header, token + " "]]] as (readonly [string, string])[][]) expect(inventoryAttemptId(headers)).toBeUndefined();
   expect(inventoryDiagnosticRoute("GET", "/api/rigs?includeArchived=true")).toBe("rigs_list");
   expect(inventoryDiagnosticRoute("GET", "/api/rigs/private-name/nodes")).toBe("rig_nodes");
   for (const [method, url] of [["POST", "/api/rigs"], ["GET", "/healthz"], ["GET", "/api/rigs/a/nodes/b"], ["GET", "/api/ps"]]) expect(inventoryDiagnosticRoute(method, url)).toBeNull();

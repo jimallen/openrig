@@ -82,7 +82,7 @@ export function applyProjectRig(rigSpecYaml: string, cwdOverride: string | null 
     return { kind: "error", error: `${specName} is a project rig, and '${rigName}' is a reserved rig name; rename the project folder.` };
   }
 
-  const owners = new Map<string, string>();
+  const owners: Map<string, string> = new Map();
   const workspaceDirs: string[] = [];
   const pods = Array.isArray(spec["pods"]) ? spec["pods"] : [];
   for (const pod of pods) {

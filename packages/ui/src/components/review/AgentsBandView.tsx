@@ -128,7 +128,7 @@ export function AgentsBandView({
     : band.scope === "rig"
       ? null
       : "/agents";
-  const groups: Array<{ label: string | null; rows: typeof band.rows }> =
+  const groups: { label: string | null; rows: typeof band.rows }[] =
     grouping === "slice" && visibleRows.length > 0
       ? [...new Set(visibleRows.flatMap((r) => (r.slices.length > 0 ? r.slices : ["(no slice)"])))]
           .sort()

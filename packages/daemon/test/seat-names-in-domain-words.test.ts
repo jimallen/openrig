@@ -198,7 +198,7 @@ describe("node adapter: each errno mapped once, at the edge", () => {
   });
 
   // An unknown errno, an Error with no code and a thrown non-Error that only looks like one are each thrown unchanged (refused).
-  const unmapped: Array<[string, unknown]> = [
+  const unmapped: [string, unknown][] = [
     ["an unknown errno", coded("EACCES")],
     ["an Error with no code", new Error("no code")],
     ["a non-Error carrying EEXIST", { code: "EEXIST" }],

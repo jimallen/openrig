@@ -59,7 +59,7 @@ interface Arrow {
 
 /** straight orthogonal connector; the arrowhead is returned so the caller can
  * draw it LAST (it must survive the node boxes painting over line ends) */
-type Rect = { x: number; y: number; w: number; h: number };
+interface Rect { x: number; y: number; w: number; h: number }
 
 export function drawEdge(canvas: GraphCanvas, from: PlacedNode, to: PlacedNode, kind: string, lane = 0, obstacles: Rect[] = []): Arrow {
   const token = edgeToken(kind);
@@ -152,7 +152,7 @@ export function drawDetour(canvas: GraphCanvas, from: PlacedNode, to: PlacedNode
  * entry row, as drawDetour draws it) takes the innermost lane, so nested runs (one edge's span inside another's, the
  * same span in both directions included) draw without a crossing. Runs that only overlap may still cross, as ┼. */
 export function detourLanes(layout: GraphLayout): Map<string, number> {
-  const byColumn = new Map<number, GraphEdge[]>();
+  const byColumn: Map<number, GraphEdge[]> = new Map();
   for (const e of detourEdges(layout)) {
     const x = layout.byId.get(e.source)!.x;
     byColumn.set(x, [...(byColumn.get(x) ?? []), e]);
@@ -161,7 +161,7 @@ export function detourLanes(layout: GraphLayout): Map<string, number> {
     const { sy, ty } = detourRows(layout.byId.get(e.source)!, layout.byId.get(e.target)!);
     return Math.abs(ty - sy);
   };
-  const lanes = new Map<string, number>();
+  const lanes: Map<string, number> = new Map();
   for (const edges of byColumn.values())
     [...edges].sort((a, b) => span(a) - span(b)).forEach((e, lane) => lanes.set(e.id, lane));
   return lanes;
@@ -192,7 +192,7 @@ export function renderHatchet(layout: GraphLayout, ctx: StyleContext, width: num
   const canvas = new GraphCanvas(width);
   drawContainers(canvas, layout, ctx);
   // then edges, agent boxes (borders clean up line ends), arrowheads LAST
-  const lanes = new Map<string, number>();
+  const lanes: Map<string, number> = new Map();
   const arrows: Arrow[] = [];
   const detours = detourLanes(layout);
   for (const edge of layout.edges) {

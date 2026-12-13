@@ -118,8 +118,8 @@ export async function runMcpToolFilterProxy(argv: string[] = process.argv.slice(
     return 126;
   }
 
-  const allowed = new Set<string>(args.allowedTools);
-  const pendingToolsListIds = new Set<JsonRpcId>();
+  const allowed: Set<string> = new Set(args.allowedTools);
+  const pendingToolsListIds: Set<JsonRpcId> = new Set();
   const verifiedBin = verified.realPath;
 
   const child = spawn(verifiedBin, args.serverArgs, {

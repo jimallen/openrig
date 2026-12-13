@@ -162,8 +162,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
   // { entries, totalNodes, scope } instead of a bare node array, so the correct
   // scope is visible (silent completeness is silent loss). Fleet-wide (-A) stays a
   // bare array. This helper reads the node list from either shape.
-  function nodesOf(logs: string[]): Array<Record<string, unknown>> {
-    const parsed = JSON.parse(logs.join("")) as Array<Record<string, unknown>> | { entries: Array<Record<string, unknown>> };
+  function nodesOf(logs: string[]): Record<string, unknown>[] {
+    const parsed = JSON.parse(logs.join("")) as Record<string, unknown>[] | { entries: Record<string, unknown>[] };
     return Array.isArray(parsed) ? parsed : parsed.entries;
   }
 
@@ -175,7 +175,7 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ rigName?: string; name: string }>;
+    const parsed = JSON.parse(logs.join("")) as { rigName?: string; name: string }[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBe(2);
     const names = parsed.map((e: { rigName?: string; name: string }) => e.rigName ?? e.name).sort();
@@ -317,7 +317,7 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--rig", "openrig-comms"]);
     });
-    const parsed = JSON.parse(logs.join("")) as Array<{ rigName?: string; name: string }>;
+    const parsed = JSON.parse(logs.join("")) as { rigName?: string; name: string }[];
     expect(parsed.length).toBe(1);
     expect(parsed[0]?.rigName ?? parsed[0]?.name).toBe("openrig-comms");
   });

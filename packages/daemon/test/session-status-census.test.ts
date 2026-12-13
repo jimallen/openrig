@@ -42,7 +42,7 @@ const listOf = (re: RegExp, text: string): boolean => {
 
 describe("the SessionStatus rule has one owner", () => {
   it("the census covers the daemon's, the cli's and the tui's source (the population is printed, not assumed)", () => {
-    const perPackage = new Map<string, number>();
+    const perPackage: Map<string, number> = new Map();
     for (const f of files) perPackage.set(f.rel.split("/")[0]!, (perPackage.get(f.rel.split("/")[0]!) ?? 0) + 1);
     expect(files.length, `files scanned: ${JSON.stringify([...perPackage])}`).toBeGreaterThan(300);
     expect(perPackage.get("daemon") ?? 0).toBeGreaterThan(200);

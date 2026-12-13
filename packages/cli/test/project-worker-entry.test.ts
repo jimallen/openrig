@@ -41,11 +41,11 @@ function fixture() {
   const mission = path.join(root,"missions/not-the-id/SPEC.md");
   fs.writeFileSync(mission,"---\nid: FIX.1.0\n---\nAuthored scope\n");
   fs.writeFileSync(path.join(root,"missions/not-the-id/slices/not-the-slice-id/SPEC.md"),"---\nid: FIX.1.0.1\n---\nSlice\n");
-  const input = new Map<string,string>([["taxonomy", `version: fixture-v1\nfields:\n${["kind","urgency","maturity","area"].map(k=>`  ${k}:\n    question: "Which ${k}?"\n    values: { chosen: meaning }`).join("\n")}\n`]]);
+  const input: Map<string,string> = new Map([["taxonomy", `version: fixture-v1\nfields:\n${["kind","urgency","maturity","area"].map(k=>`  ${k}:\n    question: "Which ${k}?"\n    values: { chosen: meaning }`).join("\n")}\n`]]);
   const items = [1,2].map(n=>({streamItemId:`item-${n}`,body:`text-${n}`,sortKey:`${n}`,streamSortKey:`${n}`,tsEmitted:"2026-01-01T00:00:00Z",sourceSession:"author@fixture"}));
   let generation = "g1", lease: ClassifierLease | null = null;
   let oldHeartbeat = false;
-  const writes: Record<string,unknown>[] = [], attempts = new Map<string,ClassificationAttempt>(), done = new Set<string>();
+  const writes: Record<string,unknown>[] = [], attempts: Map<string,ClassificationAttempt> = new Map(), done: Set<string> = new Set();
   const requests: {url:string; method:string; sender:string|null; body:string}[] = [];
   let hook: (url:string)=>void = () => {};
   let refusalPath: string | null = null;
@@ -115,10 +115,10 @@ function fixture() {
   const options=["--project","FIX","--taxonomy","taxonomy","--classifier-version","fixture-v1","--evidence-epoch","owner-epoch","--limit","1"];
   interface WorkerCommandResult {
     candidates: { version: string; values: { scopeRef: string[] } };
-    snapshot: { version: string; sources: { project: { files: Array<{ hash: string }> } }; unavailable: unknown[] };
+    snapshot: { version: string; sources: { project: { files: { hash: string }[] } }; unavailable: unknown[] };
     taxonomy: { hash: string };
     experiment: { lastResult: { status: string }; stopped: boolean };
-    result: { state: string; nextWakeAt: string; moreEligible?: boolean; outcomes: Array<{ streamItemId?: string; status: string }> };
+    result: { state: string; nextWakeAt: string; moreEligible?: boolean; outcomes: { streamItemId?: string; status: string }[] };
     registered: boolean;
     wakeRequest: { targetSession?: string; targetGenerationUuid?: string; policy?: string; specYaml: string } | null;
     enabled: boolean;
@@ -164,7 +164,7 @@ describe("supported occupant wake entry",()=>{
     await f.decisions();
     if (route === "heartbeat") f.expireHeartbeat();
     if (route === "abstain") {
-      const packet = JSON.parse(f.input.get("decisions")!) as { decisions: Array<{ decision: unknown }> };
+      const packet = JSON.parse(f.input.get("decisions")!) as { decisions: { decision: unknown }[] };
       for (const entry of packet.decisions) entry.decision = { kind: "abstain", reason: "fixture abstention" };
       f.input.set("decisions", JSON.stringify(packet));
     }

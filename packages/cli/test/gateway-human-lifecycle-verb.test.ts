@@ -117,7 +117,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     p.exitOverride();
     await p.parseAsync(["node", "rig", "gateway", "human", "list", "--json"]);
     expect(process.exitCode).toBeUndefined();
-    const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; humans: Array<Record<string, unknown>> };
+    const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; humans: Record<string, unknown>[] };
     expect(out.ok).toBe(true);
     expect(out.humans).toHaveLength(1);
     expect(out.humans[0]!["entityId"]).toBe("mike");
@@ -161,7 +161,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
             const output = logSpy.mock.calls.map((call) => String(call[0])).join("\n");
             if (json) {
               const result = JSON.parse(output) as {
-                humans?: Array<{ deliveryReadiness: { reason?: string } }>;
+                humans?: { deliveryReadiness: { reason?: string } }[];
                 record?: { deliveryReadiness: { reason?: string } };
               };
               const readiness = (command[0] === "list" ? result.humans![0]! : result.record!).deliveryReadiness;
@@ -378,7 +378,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; orphanRecordPath?: string };
       expect(out.ok).toBe(true);
       expect(out.orphanRecordPath).toBeDefined();
-      const orphans = JSON.parse(readFileSync(out.orphanRecordPath!, "utf8")) as { orphaned: Array<{ id: string }> };
+      const orphans = JSON.parse(readFileSync(out.orphanRecordPath!, "utf8")) as { orphaned: { id: string }[] };
       expect(orphans.orphaned).toHaveLength(501);
       const ids = new Set(orphans.orphaned.map((o) => o.id));
       expect(ids.has("qitem-load-0")).toBe(true);
