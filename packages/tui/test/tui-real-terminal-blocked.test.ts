@@ -51,8 +51,12 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
       const refused = await h.waitForScreen(/agent dev\.refused/, SCREEN_MS, "the refused seat's page");
       expect(content(refused).find((l) => l.includes('agent dev.refused')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(refused), "the daemon's reason").toContain("stub launch failed: the runner exited (code 1)");
-      expect(prose(refused), "what the runner said").toContain("[stub-runner] ERROR no seat login");
+      expect(prose(refused), "the bounded failure classification").toContain("[check=runner_exited]");
+      expect(prose(refused), "the pane-tail storage status").toContain("pane tail not stored");
+      expect(prose(refused), "the ended-terminal explanation").toContain("The seat's terminal has ended, so it cannot be continued");
       expect(prose(refused), "the command that fixes it").toContain("rig seat launch 'dev.refused@tui-blocked' --fresh");
+      expect(prose(refused), "where to run the fix").toContain("fix: run the rig command named above in a shell");
+      expect(prose(refused), "the displayed cause excludes raw runner text").not.toContain("[stub-runner] ERROR no seat login");
 
       command(h, "agent dev.held");
       const held = await h.waitForScreen(/agent dev\.held/, SCREEN_MS, "the held seat's page");
