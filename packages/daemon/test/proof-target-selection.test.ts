@@ -16,11 +16,11 @@ function fixture() {
     }),
     workspaceRoot: vi.fn(() => owner.slicesRoot),
     workspaceOwner: vi.fn(() => owner),
-    scopeExists: vi.fn((_root: string | null, _scope: string) => false),
+    scopeExists: vi.fn<(root: string | null, scope: string) => boolean>(() => false),
   };
   return { owner, projects, facts };
 }
-const select = <Owner extends { slicesRoot: string }>(facts: Parameters<typeof selectProofTarget<Owner>>[1], rawScope: string | undefined, project: unknown = undefined, expectedRoot: unknown = undefined) =>
+const select = <Owner extends { slicesRoot: string }>(facts: Parameters<typeof selectProofTarget<Owner>>[1], rawScope: string | undefined, project?: unknown, expectedRoot?: unknown) =>
   selectProofTarget({ rawScope, project, expectedRoot }, facts);
 
 describe("proof target selection", () => {
