@@ -59,7 +59,8 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     mkdirSync(join(dir, "h"), { recursive: true });
     codexHome = join(dir, "codex-home");
     mkdirSync(codexHome);
-    const now = Date.now();
+    // The open exec begins at 23:59:45Z and is evaluated after midnight.
+    const now = Date.parse("2026-01-02T00:00:15.000Z");
     fixtureNow = now;
     const rollout = join(codexHome, "rollout-o9o31.jsonl");
     writeFileSync(rollout, [
@@ -104,11 +105,11 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
   afterAll(() => core.stop());
 
   /** What the real daemon (transport and node list) answers about `seat`. */
-  async function ask(seat: string): Promise<Answers> {
-    const out = join(dir, `answers-${seat}.json`);
+  async function ask(seat: string, evaluationTime = fixtureNow): Promise<Answers> {
+    const out = join(dir, `answers-${seat}-${evaluationTime}.json`);
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"), OPENRIG_NO_KERNEL: "1",
-      CODEX_HOME: codexHome, SPS_DB: db, SPS_OUT: out, SPS_SEAT: seat, SPS_RIG: rigId, SPS_FIXED_NOW: String(fixtureNow),
+      CODEX_HOME: codexHome, SPS_DB: db, SPS_OUT: out, SPS_SEAT: seat, SPS_RIG: rigId, SPS_FIXED_NOW: String(evaluationTime),
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
@@ -125,7 +126,14 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
   it("the daemon's own transport and node list name the open exec", async () => {
     const answers = await ask(SEAT);
     expect(answers.viaTransport, "startup hands the source to the SessionTransport").toMatchObject({ kind: "busy", tool: "exec" });
-    expect(answers.viaTransport!.line).toMatch(/^busy: running exec for \d+ s \(since \d\d:\d\dZ\)$/);
+    expect(answers.viaTransport!.line).toBe("busy: running exec for 30 s (since 01-01 23:59Z)");
+    expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", tool: "exec" });
+  }, 120_000 * MAX_LOAD_SCALE);
+
+  it("reports the same open exec without a date before midnight", async () => {
+    const answers = await ask(SEAT, fixtureNow - 20_000);
+    expect(answers.viaTransport, "startup hands the source to the SessionTransport").toMatchObject({ kind: "busy", tool: "exec" });
+    expect(answers.viaTransport!.line).toBe("busy: running exec for 10 s (since 23:59Z)");
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", tool: "exec" });
   }, 120_000 * MAX_LOAD_SCALE);
 
