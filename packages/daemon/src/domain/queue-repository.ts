@@ -9,17 +9,14 @@ import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQ
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
-import { derivePickup, type PickupReceipt } from "./queue/queue-pickup.js";
-import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
+import { derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
+import { isQueueWait } from "./watchdog-due.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { NodeId } from "./node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue/queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
-import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue/queue-waiting.js";
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
-import { renderQueueFallbackNudge, renderQueueHandoffNudge } from "./queue/queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
@@ -32,15 +29,9 @@ import {
   type ClosureReason,
 } from "./hot-potato-enforcer.js";
 import { isHumanSeatSession, validateHumanPark, validateHumanRoute } from "./human-route-enforcer.js";
-import {
-  USAGE_LIMIT_BLOCKER_TAG,
-  type QueueWakes,
-  type ParkWakeStatus,
-} from "./queue/queue-wake-repository.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
-import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue/queue-wait-backoff.js";
 import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
 import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
@@ -54,8 +45,6 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
   return wrapPaneEnvelope(sender === undefined ? undefined : inertStartupText(sender), inertStartupText(recipient), body, meta);
 }
 
-import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState } from "./queue/queue-states.js";
-import type { FallbackActor } from "./queue/fallback-actor.js";
 import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
 import type { PolicyEvaluation } from "./policies/types.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.

@@ -50,7 +50,7 @@ import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { instantOf } from "./time-values.js";
-import { captureLaunchOutput } from "./terminal/launch-output.js";
+import { captureLaunchOutput } from "./terminal/ports.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;

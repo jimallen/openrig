@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ProjectionClassification } from "./projection-planner.js";
-import type { FsOps } from "./bundle/package-resolver.js";
+import type { FsOps } from "./bundle/ports.js";
 import type { InstallPlan, InstallPlanEntry } from "./install-planner.js";
 
 export interface RefinedInstallPlan extends InstallPlan {

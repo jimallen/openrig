@@ -2,7 +2,7 @@
 // Zero `node:fs` or adapter imports: callers pass YAML text and receive resolved mappings
 // or transformed YAML text in memory.
 import { parse as parseYaml, parseDocument, isMap, isSeq } from "yaml";
-import { configurationId } from "./bundle/bundle-identity.js";
+import { configurationId } from "./bundle/ports.js";
 
 export const CONFIGURATIONS_FILE = "configurations.yaml";
 

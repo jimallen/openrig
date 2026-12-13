@@ -17,7 +17,7 @@ import {
 } from "./transcript-rotation.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { paneBindingFields } from "./binding-pane.js";
-import { observeSolePane, paneObservationVerdict } from "./terminal/pane-binding-observation.js";
+import { observeSolePane, paneObservationVerdict } from "./terminal/ports.js";
 import { identityOfVerdict, seatId, type SeatId, type SeatIdentity, type SeatReader } from "./seat/ports.js";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/ports.js";
 import type { CodexConfigWritePolicy } from "./provider/ports.js";

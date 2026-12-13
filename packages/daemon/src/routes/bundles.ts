@@ -22,7 +22,7 @@ import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { BundleAuditReader, BundleAuditWriter, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
-import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle/bundle-content-routing.js";
+import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle/ports.js";
 import { configurationId, packageDigest } from "../domain/bundle/bundle-identity.js";
 import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";

@@ -21,7 +21,7 @@ function proofFsFromExecutionFiles(files: ExecutionViewFiles): ProofReadFs {
 }
 import { lifecycleObligations, requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import type { QueueItems } from "./queue-items.js";
-import type { QueueWakes } from "./queue/queue-wake-repository.js";
+import { type QueueWakes, derivePickup } from "./queue/ports.js";
 // S27 (OPR.0.5.6.27) — the execution view: one JSON document answering the six
 // execution questions (who-where, sequencing, care-dial, done-ness-by-rung, park
 // honesty, parallelism health), EVERY field derived at read time.
@@ -53,7 +53,6 @@ import { parse as parseYaml } from "yaml";
 import { shellQuote } from "./shell-quote.js";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
-import { derivePickup } from "./queue/queue-pickup.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { resolveWorkNodeDirs } from "./current-work.js";
 import { BUILD_INFO, type BuildInfo } from "../build-info.js";

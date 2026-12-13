@@ -8,11 +8,7 @@ import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } 
 import type { TranscriptStore } from "./transcript-store.js";
 import { startTmuxTranscriptCapture } from "./transcript-capture.js";
 import { deriveResumeToken, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
-import {
-  observeSolePane,
-  paneObservationVerdict,
-  type PaneBindingObservation,
-} from "./terminal/pane-binding-observation.js";
+import { observeSolePane, paneObservationVerdict, type PaneBindingObservation } from "./terminal/ports.js";
 import { identityOfVerdict, seatId, type SeatBindingUpdate, type SeatId, type SeatIdentity } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
 import type { PersistedEvent } from "./rig-event-types.js";

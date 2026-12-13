@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { PASTE_ECHOING_RUNTIMES, startsLikeCommand } from "./hc-delivery-outcome.js";
 
 /**
  * The delivery token of a message to an hc seat: a short marker the delivered text carries, so a send whose reply was lost
@@ -44,4 +45,27 @@ export function deliveryKeyOf(opts: { committedOutboxIds?: readonly string[] | u
   if (opts?.committedOutboxIds && opts.committedOutboxIds.length > 0) return `outbox:${opts.committedOutboxIds.join(",")}`;
   if (opts?.deliveryId) return `delivery:${opts.deliveryId}`;
   return `once:${randomUUID()}`;
+}
+
+/** A message as it goes to an hc seat: the text typed, its delivery token (if any), and whether the runtime echoes a paste. */
+export interface HcDeliveryFrame {
+  text: string;
+  token: string | undefined;
+  pasteEchoes: boolean;
+}
+
+/**
+ * Frame one message for an hc seat (workspaces-43k2.38: moved here from session transport, so the token rule stays in the terminal
+ * context). A caller's own token is its own and its text is sent as it is. Otherwise an agent runtime's message carries a token
+ * derived from its delivery identity, appended as a last line; a command-led text (a slash command) never does (workspaces-aykx).
+ */
+export function frameHcDelivery(
+  runtime: string | null | undefined,
+  text: string,
+  opts: { deliveryToken?: string | undefined; committedOutboxIds?: readonly string[] | undefined; deliveryId?: string | undefined } | undefined,
+): HcDeliveryFrame {
+  const token = opts?.deliveryToken
+    ?? (carriesDeliveryToken(runtime) && !startsLikeCommand(text) ? deliveryTokenFor(deliveryKeyOf(opts)) : undefined);
+  const framed = token && opts?.deliveryToken === undefined ? withDeliveryToken(text, token) : text;
+  return { text: framed, token, pasteEchoes: !!runtime && PASTE_ECHOING_RUNTIMES.has(runtime) };
 }

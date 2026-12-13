@@ -7,7 +7,7 @@ import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitio
 import { adapterStartupContent, type ResolvedStartupFile, type StartupDeliveryResult } from "./runtime-adapter.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import { instantOf } from "./time-values.js";
-import { observeSolePane } from "./terminal/pane-binding-observation.js";
+import { observeSolePane } from "./terminal/ports.js";
 import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, type HandoverSeat, type HandoverSourceOutcome, type SeatHandoverFacts, type SeatHandoverTransitions, type SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";

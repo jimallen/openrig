@@ -4,8 +4,7 @@ import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
 import { ProbeTimeoutError } from "./probe-timeout-error.js";
 import type { RuntimeVerification, RuntimeStatus } from "./bootstrap-types.js";
-import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "./terminal/hc-protocol.js";
-import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "./terminal/hc-version.js";
+import { HcUnavailableError, type HcHello, judgeHcRuntime } from "./terminal/ports.js";
 import { programOfNative } from "./runtime.js";
 
 // Which hc versions are accepted is one rule (adapters/hc-version.ts), shared with the core watch and the CLI.
@@ -83,44 +82,7 @@ export class RuntimeVerifier {
         }
         throw err;  // runProbe records not_found
       }
-      const version = parseHcVersionOutput(output);
-      if (!version) {
-        return { status: "error" as RuntimeStatus, version: null, capabilitiesJson: null, error: "unparseable version output" };
-      }
-      const installed = judgeHcVersion(version);
-      if (installed.verdict === "refused") {
-        return { status: "error" as RuntimeStatus, version, capabilitiesJson: null, error: `${installed.reason}; hc is installed at ${version}` };
-      }
-      let hello: HcHello;
-      try {
-        hello = await this.hcHello();
-      } catch (err) {
-        if (err instanceof HcUnavailableError) {
-          return { status: "degraded" as RuntimeStatus, version, capabilitiesJson: null, error: "no hc core is running" };
-        }
-        if (err instanceof HcError && err.kind === "unsupported_generation") {
-          return { status: "error" as RuntimeStatus, version, capabilitiesJson: null, error: `the hc core refused generation ${HC_GENERATION}: ${err.message}` };
-        }
-        if (err instanceof HcError || err instanceof HcOutcomeUnknownError) {
-          return { status: "error" as RuntimeStatus, version, capabilitiesJson: null, error: `the hc core could not be read: ${err.message}` };
-        }
-        throw err;
-      }
-      if (hello.generation !== HC_GENERATION) {
-        return { status: "error" as RuntimeStatus, version, capabilitiesJson: null, error: `the hc core speaks generation ${hello.generation}, this build ${HC_GENERATION}` };
-      }
-      const core = judgeHcVersion(hello.version);
-      if (core.verdict === "refused") {
-        return { status: "error" as RuntimeStatus, version, capabilitiesJson: null, error: `the running hc core is refused: ${core.reason}` };
-      }
-      // Each is judged on its own; the warning names the one that is not the tested version (both when both are not).
-      const warnings = [installed, core].flatMap((j) => (j.verdict === "untested" ? [j.warning] : []));
-      const untested = warnings.length > 0;
-      return {
-        status: "verified" as RuntimeStatus, version,
-        capabilitiesJson: JSON.stringify({ generation: hello.generation, coreVersion: hello.version, ...(untested ? { testedVersion: HC_TESTED_VERSION, untested: true } : {}) }),
-        error: untested ? [...new Set(warnings)].join("; ") : null,
-      };
+      return judgeHcRuntime(output, () => this.hcHello());
     });
     this.persist(result);
     return result;

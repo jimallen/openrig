@@ -9,7 +9,6 @@ export type ParkWakePhase = "armed" | "fired";
 /** S16: identifies the one shared provider/account blocker whose own timer expiry
  *  is inherited by its dependent HELD rows. Ordinary blockers remain expiry-less. */
 export const USAGE_LIMIT_BLOCKER_TAG = "usage-limit-blocker";
-export const USAGE_LIMIT_POOL_TAG_PREFIX = "usage-limit-pool:";
 
 /** One arithmetic for the S16 timer's projected due boundary. The scheduler
  *  enforces the same boundary after the attach leg seeds lastEvaluationAt to

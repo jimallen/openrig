@@ -5,9 +5,8 @@ import { latestHookMovedOn, latestHookWaitsOnPerson } from "./agent-activity-sto
 import type { AgentActivity } from "./agent-activity.js";
 import type { OperatorDeliveryEngine } from "./gateway/operator-delivery-engine.js";
 import { openPromptRefusals, CLOSE_PREFIX, REFUSED_PREFIX } from "./policies/parked-owner-consumer.js";
-import { findQueueRecovery, recoveryTag } from "./queue/queue-recovery.js";
-import { classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "./queue/queue-destination-node.js";
-import type { WaitingView } from "./queue/queue-waiting.js";
+import { findQueueRecovery, recoveryTag, classifyDestinationNodeViaDirectory, isPriorNodeDestination, type WaitingView, USAGE_LIMIT_BLOCKER_TAG, LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX, LADDER_EXHAUSTED_PREFIX, type WaitingRecoveryOwner } from "./queue/ports.js";
+import { resolveSessionNodeId } from "./queue-owner.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { SeatDirectory } from "./seat-messaging/ports.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
@@ -54,25 +53,14 @@ import type { SeatDirectory } from "./seat-messaging/ports.js";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
 import { deriveUsageLimitPools, type UsageLimitPool } from "./provider/ports.js";
 import type { ProviderUsageRead } from "./provider/ports.js";
-import {
-  USAGE_LIMIT_BLOCKER_TAG,
-  USAGE_LIMIT_POOL_TAG_PREFIX,
-} from "./queue/queue-wake-repository.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
-import {
-  LADDER_ATTEMPT_PREFIX,
-  LADDER_RUNG_PREFIX,
-  LADDER_EXHAUSTED_PREFIX,
-  resolveSessionNodeId,
-} from "./queue/queue-stuck-sweep.js";
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { storedInstantMs } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
-import type { WaitingRecoveryOwner } from "./queue/queue-waiting.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
 export const DEFAULT_WAKE_RETRY_INTERVAL_SECONDS = 300;
@@ -588,6 +576,9 @@ function claimedAfter(claimedAt: string | null | undefined, createdAt: string): 
   const claim = storedInstantMs(claimedAt), created = storedInstantMs(createdAt);
   return claim !== null && created !== null && claim > created;
 }
+
+/** The tag naming the provider/account pool a usage-limit blocker stands for (moved here from queue-wake-repository, its only reader; 43k2.38). */
+const USAGE_LIMIT_POOL_TAG_PREFIX = "usage-limit-pool:";
 
 function usageLimitPoolTag(poolKey: string): string {
   return `${USAGE_LIMIT_POOL_TAG_PREFIX}${poolKey}`;

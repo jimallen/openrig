@@ -54,13 +54,8 @@ export const STUCK_SWEEP_PRIOR_SEAT_TAG = "prior-seat";
  *  node or credits rig parked / rig remove), and is always written with nudge: false so no one is woken. */
 export const STUCK_SWEEP_ORPHAN_SINK = "human@kernel";
 
-// S01 ladder marker vocabulary (the seam contract). S01 writes these transition-note
-// prefixes; the sweep derives "live ladder" from the latest marker. An attempt/rung is
-// LIVE, an exhausted marker hands the row back, and a later attempt starts a live cycle
-// again.
-export const LADDER_ATTEMPT_PREFIX = "wake-attempt:";
-export const LADDER_RUNG_PREFIX = "escalation-rung:";
-export const LADDER_EXHAUSTED_PREFIX = "ladder-exhausted:";
+import { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX, LADDER_RUNG_PREFIX } from "./queue-ladder-notes.js";
+export { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX, LADDER_RUNG_PREFIX } from "./queue-ladder-notes.js";
 
 export type StuckFindingKind =
   | "unconsumed-wait"

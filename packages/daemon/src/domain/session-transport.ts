@@ -32,9 +32,8 @@ import { renderSessionNameAmbiguity, sessionNameNodeIds, type SessionNameLookup,
 import type { SessionRecords } from "./session-records.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./terminal/hc-delivery-outcome.js";
+import { startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend, frameHcDelivery } from "./terminal/ports.js";
 import { probePresence } from "./session-liveness.js";
-import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./terminal/hc-delivery-token.js";
 import { decisionView, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import type { EventBus } from "./event-bus.js";
@@ -2963,13 +2962,11 @@ export class SessionTransport {
       // hc-delivery-token). Other seats (a plain terminal) take the text as it is. workspaces-aykx: so does a command-led text (a
       // slash command, e.g. `rig send --raw '/model x'`): the runtime reads every line after the command as its arguments, and a
       // slash command is turn-less, so a token could never settle it anyway (hc-delivery.ts). A caller's own token is its own.
-      const hcToken = opts?.deliveryToken
-        ?? (carriesDeliveryToken(runtime) && !startsLikeCommand(text) ? deliveryTokenFor(deliveryKeyOf(opts)) : undefined);
-      const hcText = hcToken && opts?.deliveryToken === undefined ? withDeliveryToken(text, hcToken) : text;
+      const { text: hcText, token: hcToken, pasteEchoes } = frameHcDelivery(runtime, text, opts);
       if (observed) observed.sentHash = hashSentText(hcText);
       const hcOutcome = await this.runStage(
         "session_transport.hc_submit",
-        () => { opts?.beforeWrite?.(); return this.hcDelivery!.deliver(sessionName, hcText, { ...(hcToken ? { token: hcToken } : {}), ...(runtime && PASTE_ECHOING_RUNTIMES.has(runtime) ? { pasteEchoes: true } : {}), ...(opts?.beforeWrite ? { beforeInput: opts.beforeWrite } : {}) }); },
+        () => { opts?.beforeWrite?.(); return this.hcDelivery!.deliver(sessionName, hcText, { ...(hcToken ? { token: hcToken } : {}), ...(pasteEchoes ? { pasteEchoes: true } : {}), ...(opts?.beforeWrite ? { beforeInput: opts.beforeWrite } : {}) }); },
         (result) => result.state === "delivered" ? "ok" : "failed",
       );
       const refused = hcRefusal(sessionName, hcOutcome, waitMode ? waitEvidence : {});

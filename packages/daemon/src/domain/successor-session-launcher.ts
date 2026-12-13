@@ -19,7 +19,7 @@ import type { CodexConfigWritePolicy } from "./provider/ports.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import { terminatePaneInPlace, type PaneTerminationResult } from "./terminal/pane-cutover.js";
+import { terminatePaneInPlace, type PaneTerminationResult } from "./terminal/ports.js";
 import { handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";

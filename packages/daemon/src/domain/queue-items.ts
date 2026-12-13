@@ -1,7 +1,7 @@
 import type { NodeId } from "./node-id.js";
 import type { QitemId } from "./qitem-id.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
-import type { QueueState } from "./queue/queue-states.js";
+import type { QueueState } from "./queue/ports.js";
 import type { SeatDirectory, TargetNode } from "./seat-messaging/ports.js";
 import type { Instant, StoredTime, TimeText } from "./time-values.js";
 

@@ -12,6 +12,7 @@ import type { FileIo } from "../files/files-ports.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import { parse as parseYaml } from "yaml";
 import { registerBundleProject, type ProjectRegistrationResult } from "../workspace/ports.js";
+import { thrownMessage } from "./bundle-routing-failures.js";
 
 /**
  * Routes the primitives a .rigbundle declares (skills, plugins, workflow
@@ -52,16 +53,6 @@ export interface BundleContentRoutingOptions {
   settings?: SettingsReader;
   /** The files context's file system, for the project registration (workspaces-egy6.1 S2b). Required: a caller cannot forget it. */
   fileIo: FileIo;
-}
-
-/** The message of anything thrown or rejected, including values that are not Errors (null, undefined, strings). */
-export function thrownMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-/** One human-readable warning per routing failure, for the result's warnings list. */
-export function routingFailureWarnings(routing: BundleContentRouting | undefined): string[] {
-  return (routing?.routingFailures ?? []).map((f) => `Bundle ${f.kind} routing failed: ${f.error}`);
 }
 
 function stringEntries(value: unknown): string[] {

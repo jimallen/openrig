@@ -1,9 +1,4 @@
-import type {
-  PackageManifest,
-  SkillExport,
-  GuidanceExport,
-  AgentExport,
-} from "./bundle/package-manifest.js";
+import type { PackageManifest, SkillExport, GuidanceExport, AgentExport } from "./bundle/ports.js";
 
 export interface DeferredExport {
   exportType: "hook" | "mcp";

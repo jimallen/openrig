@@ -102,7 +102,7 @@ import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
-import { captureLaunchOutput, launchOutputObserved } from "./terminal/launch-output.js";
+import { captureLaunchOutput, launchOutputObserved } from "./terminal/ports.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 

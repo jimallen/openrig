@@ -6,7 +6,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { QueueRepository } from "./queue-repository.js";
-import { SYSTEM_FALLBACK_ACTOR } from "./queue/fallback-actor.js";
+import { SYSTEM_FALLBACK_ACTOR } from "./queue/ports.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";

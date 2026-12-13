@@ -21,7 +21,7 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import { operatorFacingActivity } from "./background-job-lift.js";
-import { classifyDestinationNode, isPriorNodeDestination } from "./queue/queue-destination-node.js";
+import { classifyDestinationNode, isPriorNodeDestination } from "./queue/ports.js";
 import type { TargetNode } from "./seat-messaging/ports.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —

@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ResolvedPackage, FsOps } from "./bundle/package-resolver.js";
+import type { ResolvedPackage, FsOps } from "./bundle/ports.js";
 import { resolveExports } from "./role-resolver.js";
 import type { NativeRuntime } from "./runtime.js";
 

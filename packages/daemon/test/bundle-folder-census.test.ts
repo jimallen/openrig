@@ -23,6 +23,7 @@ const ADDED = [
   "bundle-compatibility", "bundle-install-facts", "bundle-io", "bundle-ports", // pocg.9.24 added the install facts port
   "package-install-service", "package-manifest", "package-repository", "package-resolve-helper", "package-resolver", // pocg.10.16 & pocg.10.32 moved package-* modules into domain/bundle/
   "ports", // 43k2.18: the bundle context's published offering to other domain contexts
+  "bundle-routing-failures", // 43k2.38: routing-failure wording split out so bundle/ports.ts can publish it without a load cycle
 ];
 
 

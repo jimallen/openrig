@@ -1,4 +1,4 @@
-import type { BundleInstallFacts } from "./bundle/bundle-install-facts.js";
+import { type BundleInstallFacts, type PackageInstallService, type FsOps, resolvePackage, type ResolveResult, type LegacyBundleSourceResolver as BundleSourceResolver, type BundleResolvedSource, type PodBundleSourceResolver, type BundleIo, normalizeCompatibilityBlock, parsePodBundleManifest, checkBundleCompatibility, type CompatibilityFailure, routingFailureWarnings, bundleRoutingFailed, type BundleContentRouting, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/ports.js";
 import type { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
@@ -15,22 +15,11 @@ import type { RuntimeVerifier } from "./runtime-verifier.js";
 import type { RequirementsProbeRegistry, RequirementSpec } from "./requirements-probe.js";
 import type { ExternalInstallPlanner } from "./external-install-planner.js";
 import type { ExternalInstallExecutor, TaggedAction } from "./external-install-executor.js";
-import type { PackageInstallService } from "./bundle/package-install-service.js";
 import type { RigInstantiator } from "./rigspec-instantiator.js";
-import type { FsOps } from "./bundle/package-resolver.js";
-import { resolvePackage, type ResolveResult } from "./bundle/package-resolve-helper.js";
 import type { BootstrapStatus } from "./bootstrap-types.js";
-// TODO: AS-T12 — migrate to pod-aware bundle source resolver
-import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolvedSource } from "./bundle/bundle-source-resolver.js";
-import type { PodBundleSourceResolver } from "./bundle/bundle-source-resolver.js";
-import type { BundleIo } from "./bundle/bundle-io.js";
-import { normalizeCompatibilityBlock, parsePodBundleManifest } from "./bundle/bundle-types.js";
-import { checkBundleCompatibility, type CompatibilityFailure } from "./bundle/bundle-compatibility.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import type { RuntimeProbeExec } from "./runtime-probe-failure.js";
-import { routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
-import { bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
 import {
   applyDeclaredConfigurationToYaml,
@@ -194,7 +183,7 @@ export class BootstrapOrchestrator {
       if (!this.deps.routeBundleContents) return { routingFailures: [{ kind: "bundle", error: "bundle routing is not wired into this orchestrator" }] };
       return await this.deps.routeBundleContents(bundlePath);
     } catch (err) {
-      return { routingFailures: [{ kind: "bundle", error: thrownMessage(err) }] };
+      return bundleRoutingFailed(err);
     }
   }
 
@@ -969,7 +958,7 @@ export class BootstrapOrchestrator {
           try {
             bundleRouting = await this.routeBundleContents(opts.sourceRef);
           } catch (err) {
-            bundleRouting = { routingFailures: [{ kind: "bundle", error: thrownMessage(err) }] };
+            bundleRouting = bundleRoutingFailed(err);
           }
           const failureWarnings = routingFailureWarnings(bundleRouting);
           stages.push({ stage: "route_bundle_contents", status: failureWarnings.length > 0 ? "failed" : "ok", detail: bundleRouting });
