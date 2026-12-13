@@ -1,7 +1,7 @@
 import nodePath from "node:path";
 import type { BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
-import { parseManifest } from "../context-packs/manifest-parser.js";
-import { isSafePackRef } from "../context-packs/ref-safety.js";
+import { parseManifest } from "../context-packs/ports.js";
+import { isSafePackRef } from "../context-packs/ports.js";
 import { readContainedVendoredFileWithMode, type VendoredReadDeps, VendoredFileRefused, VendoredTreeBudget, VENDORED_CONTEXT_PACK_MAX_BYTES } from "../vendored-file-guard.js";
 import { assertShippableSubstance } from "../agent-resolver.js";
 

@@ -58,7 +58,7 @@ export function parseAgentImageId(id: string): { name: string; version: string }
   return { name: rest.slice(0, last), version: rest.slice(last + 1) };
 }
 
-import { estimateTokensFromBytes } from "../context-packs/token-estimate.js";
+import { estimateTokensFromBytes } from "../context-packs/ports.js";
 export { estimateTokensFromBytes };
 
 const STATS_FILENAME = "stats.json";
