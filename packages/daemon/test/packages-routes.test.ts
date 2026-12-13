@@ -333,6 +333,22 @@ roles:
     });
   });
 
+  it("preserves exact plan resolution, manifest and planning failures", async () => {
+    const request = (body: Record<string, unknown>) => app.request("/api/packages/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const missingDir = path.join(tmpDir, "missing");
+    const unresolved = await request({ sourceRef: missingDir, targetRoot: targetDir });
+    expect(unresolved.status).toBe(400);
+    expect(await unresolved.json()).toEqual({ error: `No package.yaml found at ${path.join(missingDir, "package.yaml")}` });
+    writePkg(pkgDir, "schema_version: 1\n# missing required fields");
+    const invalid = await request({ sourceRef: pkgDir, targetRoot: targetDir });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({ error: "Invalid manifest", errors: ["name is required and must be a string", "version is required and must be a string", "summary is required and must be a string", "compatibility.runtimes is required and must be a non-empty array", "exports is required and must be an object"] });
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const role = await request({ sourceRef: pkgDir, targetRoot: targetDir, roleName: "nonexistent" });
+    expect(role.status).toBe(400);
+    expect(await role.json()).toEqual({ error: "Role 'nonexistent' not found in manifest", code: "plan_error" });
+  });
+
   // --- Test 4: POST /plan → 200 with classified entries ---
   it("POST /api/packages/plan → 200 with classified entries", async () => {
     writePkg(pkgDir, VALID_MANIFEST_YAML, {
