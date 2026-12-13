@@ -38,18 +38,73 @@ const FORBIDDEN_SPECIFIERS = [
   "undici",
 ];
 
+// workspaces-43k2.18: other contexts reach hosts through its published ports.ts (Jim's Q001 rule), which only re-exports. A specifier
+// of hosts/ports therefore names no module; each name imported through it is resolved to the hosts module ports.ts re-exports it
+// from, and the checks below judge that module. A name ports.ts does not re-export by name (a default, a namespace import, a dynamic
+// import, a local export) resolves to an UNRESOLVED marker, which no check accepts: the boundary cannot be dodged through the facade.
+const HOSTS_PORTS = path.join(REVIEW_DIR, "../hosts/ports.ts");
+const UNRESOLVED = "hosts/ports.js#UNRESOLVED:";
+
+/** name -> source specifier ("./fanout-contract.js") for every named re-export in hosts/ports.ts. */
+function hostsPortsReExports(): Map<string, string> {
+  const map = new Map<string, string>();
+  const re = /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s+["']([^"']+)["']/g;
+  const source = readFileSync(HOSTS_PORTS, "utf-8");
+  for (let m = re.exec(source); m !== null; m = re.exec(source)) {
+    for (const part of m[1]!.split(",")) {
+      const exported = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop()?.trim();
+      if (exported) map.set(exported, m[2]!);
+    }
+  }
+  return map;
+}
+
+function isHostsPorts(spec: string): boolean {
+  return /(^|\/)hosts\/ports(\.js|\.ts)?$/.test(spec);
+}
+
+/** The hosts modules a statement importing from hosts/ports reaches, one specifier per imported name. */
+function resolveThroughHostsPorts(statement: string, spec: string, reExports: Map<string, string>): string[] {
+  const braces = /\{([^}]*)\}/.exec(statement);
+  const head = statement.replace(/\{[^}]*\}/, "");
+  const out: string[] = [];
+  // A default or namespace binding (import X / import * as X) names no re-export.
+  if (/^\s*import\s+(?:type\s+)?(?:\*\s*as\s+[A-Za-z_$][\w$]*|[A-Za-z_$][\w$]*)\s*(?:,|from\b)/.test(head) && !/^\s*import\s+type\s+from\b/.test(head)) out.push(`${UNRESOLVED}default-or-namespace`);
+  if (/^\s*export\s*\*/.test(statement)) out.push(`${UNRESOLVED}export-star`);
+  for (const part of braces ? braces[1]!.split(",") : []) {
+    const imported = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]?.trim();
+    if (!imported) continue;
+    const from = reExports.get(imported);
+    out.push(from ? spec.replace(/hosts\/ports(\.js|\.ts)?$/, `hosts/${path.basename(from)}`) : `${UNRESOLVED}${imported}`);
+  }
+  return out.length > 0 ? out : [`${UNRESOLVED}side-effect`];
+}
+
 function importSpecifiers(source: string): string[] {
   const specs: string[] = [];
+  const reExports = hostsPortsReExports();
   const re = /(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|require\s*\(\s*["']([^"']+)["']\s*\)/g;
   for (let m = re.exec(source); m !== null; m = re.exec(source)) {
     const spec = m[1] ?? m[2] ?? m[3];
-    if (spec) specs.push(spec);
+    if (!spec) continue;
+    if (!isHostsPorts(spec)) { specs.push(spec); continue; }
+    specs.push(...(m[1] ? resolveThroughHostsPorts(m[0], spec, reExports) : [`${UNRESOLVED}dynamic`]));
   }
   return specs;
 }
 
 describe("MH-5 P1 — the review-domain import boundary (static audit)", () => {
   const files = readdirSync(REVIEW_DIR).filter((f) => f.endsWith(".ts"));
+
+  it("an import through hosts/ports resolves to the hosts module behind each name (the facade hides nothing)", () => {
+    expect(importSpecifiers('import type { PerHostStatus } from "../hosts/ports.js";')).toEqual(["../hosts/fanout-contract.js"]);
+    expect(importSpecifiers('import { resolveHost, LOCAL_HOST_ID as L } from "../hosts/ports.js";'))
+      .toEqual(["../hosts/hosts-registry-reader.js", "../hosts/fanout-contract.js"]);
+    expect(importSpecifiers('import { type RemoteDaemonClient } from "../hosts/ports.js";')).toEqual(["../hosts/remote-daemon-client.js"]);
+    expect(importSpecifiers('import * as hosts from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}default-or-namespace`]);
+    expect(importSpecifiers('import { notPublished } from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}notPublished`]);
+    expect(importSpecifiers('const h = import("../hosts/ports.js");')).toEqual([`${UNRESOLVED}dynamic`]);
+  });
 
   it("the review dir is non-empty and carries the fleet module (the audit is not vacuous)", () => {
     expect(files.length).toBeGreaterThan(1);
