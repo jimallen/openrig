@@ -13,5 +13,5 @@ export { ensureDefaultWorkspace } from "./default-workspace-scaffold.js";
 export type { InitializationConflict, InitializationFsOps } from "./default-workspace-scaffold.js";
 export { resolveNodeWorkspace, resolveWorkspaceContext } from "./workspace-resolver.js";
 export type { WhoamiWorkspaceBlock } from "./workspace-resolver.js";
-export { workspaceKindValidation } from "./workspace-spec-types.js";
+export { workspaceKindValidation } from "./workspace-kind-validation.js";
 export type { NodeWorkspaceInfo, WorkspaceSpec, WorkspaceRepoSpec } from "./workspace-spec-types.js";

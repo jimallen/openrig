@@ -8,11 +8,6 @@
 export const WORKSPACE_KINDS = ["user", "project", "knowledge", "lab", "delivery"] as const;
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
 
-/** Validate an authored workspace kind and provide the supported values for a refusal. */
-export function workspaceKindValidation(value: unknown): { valid: boolean; supportedKinds: string } {
-  return { valid: typeof value === "string" && (WORKSPACE_KINDS as readonly string[]).includes(value), supportedKinds: WORKSPACE_KINDS.join(", ") };
-}
-
 /** PL-007 — RigSpec.workspace.repos[] entry (typed). */
 export interface WorkspaceRepoSpec {
   name: string;
