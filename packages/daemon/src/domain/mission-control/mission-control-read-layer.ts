@@ -22,7 +22,7 @@
 // degradation only.
 
 import { compareStoredInstants } from "../time-values.js";
-import { noHumanRegistry, type LoadResult } from "../gateway/human-registry.js";
+import { noHumanRegistry, type LoadResult } from "../gateway/ports.js";
 import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
 import type { ViewProjector } from "../view-projector.js";
 import type { StreamStore, StreamItem } from "../stream-store.js";

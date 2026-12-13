@@ -1,4 +1,4 @@
-import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "../gateway/human-registry.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "../gateway/ports.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
 
 export class WorkflowHumanDestinationError extends Error {

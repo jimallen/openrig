@@ -1,12 +1,12 @@
-import type { HumanRegistryFiles } from "../gateway/human-registry.js";
-import type { SlackConnectorFiles } from "../gateway/slack/config.js";
+import type { HumanRegistryFiles } from "../gateway/ports.js";
+import type { SlackConnectorFiles } from "../gateway/ports.js";
 import { HOSTS_REGISTRY_POLICY, type CredentialFileReader } from "../credential-file.js";
 import { createHash } from "node:crypto";
 import { join, isAbsolute } from "node:path";
 import { SETTINGS_VALID_KEYS, type SettingsStore, type ResolvedSetting } from "./settings-store.js";
-import { connectionsProjection, readConnectionConfiguration, type ConnectionAuditLog } from "../gateway/connections-projection.js";
-import { DEFAULT_CONFIG } from "../gateway/slack/config.js";
-import { projectionPath } from "../gateway/human-registry.js";
+import { connectionsProjection, readConnectionConfiguration, type ConnectionAuditLog } from "../gateway/ports.js";
+import { DEFAULT_CONFIG } from "../gateway/ports.js";
+import { projectionPath } from "../gateway/ports.js";
 import { loadHostRegistry } from "../hosts/ports.js";
 import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health/health-policy.js";
 
