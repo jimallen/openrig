@@ -3,3 +3,7 @@
 // did. A new cross-context import of network goes through this file.
 export { formatDaemonHostForUrl } from "./daemon-url.js";
 export { isLoopbackAddress } from "./loopback-address.js";
+
+// The domain root's (core's) imports of this context come through here too (workspaces-43k2.40; the kernel-core-boundary census
+// enforces it). Re-exports only; the code lives where it did. A type is here when it is in the signature of a name published here.
+export type { BindPlan } from "./bind-plan.js";

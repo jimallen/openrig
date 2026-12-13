@@ -7,7 +7,7 @@ import type { HostMemoryKillMode, KillExecutionRecord, KillRefusalRecord } from 
 import { parsePsLstartMs } from "./process-start-clock.js";
 import type { ProcessCwds } from "./worktree-sweep.js";
 import { escapeSweepField } from "./worktree-sweep.js";
-import { surelyWithin } from "./worktree/worktree-removal.js";
+import { surelyWithin } from "./worktree/ports.js";
 
 export const HOST_MEMORY_WATCH_SOURCE = "daemon@kernel";
 export const HOST_MEMORY_WATCH_HUMAN = "human@kernel";

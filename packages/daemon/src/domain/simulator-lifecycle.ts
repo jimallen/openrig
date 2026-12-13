@@ -37,7 +37,7 @@ import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
 import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
+import { readOrRefuse, type ReadResult } from "./files/ports.js";
 
 /** Runs `xcrun simctl <args>` and resolves with stdout; rejects on any failure (absent xcrun, non-zero exit, timeout). */
 export type SimctlExec = (args: string[]) => Promise<string>;

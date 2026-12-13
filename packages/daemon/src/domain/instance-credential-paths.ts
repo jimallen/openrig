@@ -19,7 +19,7 @@
 // logins outside the home (~/.codex, ~/.pi-durable): under a root that holds the home, a link to them leaves the root (path_escape).
 import * as path from "node:path";
 import { ACTIVITY_ENDPOINT_FILE, ACTIVITY_HOOK_TOKEN_FILE } from "./activity-endpoint.js";
-import type { ProtectedPaths } from "./files/path-safety.js";
+import type { ProtectedPaths } from "./files/ports.js";
 import { DB_SIDECARS, DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "./instance-privacy.js";
 import { PRE_MIGRATION_BACKUPS_FOLDER, preMigrationBackupDirForDb } from "./db-migration-backup.js";
 

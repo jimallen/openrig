@@ -1,15 +1,4 @@
-// OPR.0.4.3.28 B2/B3 — self-provisioned activity-hook endpoint (its URL).
-//
-// The daemon derives its own ingest URL so launched seats can reach /api/activity/hooks WITHOUT the operator seeding OPENRIG_URL
-// into their shell (the confirmed live break — see the slice-28 IMPL-SPEC §1.1).
-//
-// - activity-endpoint.json : {baseUrl} snapshot, re-written each boot, read by the relay's file-discovery fallback for
-//   reconcile/restored seats whose frozen process env carries no OpenRig activity vars (B3).
-//
-// workspaces-06u5 (decision D3): there is no activity hook token. The daemon trusts a report by the address it came from.
-
-import type { BindPlan } from "./network/bind-plan.js";
-import { formatDaemonHostForUrl } from "./network/daemon-url.js";
+import { type BindPlan, formatDaemonHostForUrl } from "./network/ports.js";
 
 /** The file names under the daemon state dir; the files themselves are read and written by adapters/activity-endpoint-file.ts
  *  under the credential rule (workspaces-o9o.151). */

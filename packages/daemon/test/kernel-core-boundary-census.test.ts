@@ -63,6 +63,13 @@ describe("kernel member and core context boundary census", () => {
     "gateway",
     "proof",
     "health",
+    "files",
+    "scope",
+    "slices",
+    "context-packs",
+    "network",
+    "worktree",
+    "model-divergence",
   ])("keeps the %s core contract enforced", (context) => {
     expect(config.enforcedCoreContexts).toContain(context);
   });

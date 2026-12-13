@@ -1,7 +1,6 @@
 import { join } from "node:path";
-import { listRecapChain, RECAP_FILENAME } from "./context-packs/seat-recap-store.js";
+import { listRecapChain, RECAP_FILENAME, type RestorePendingMarkerSource, type SeatRecapShelf } from "./context-packs/ports.js";
 import { parseSessionName } from "./session-name.js";
-import type { RestorePendingMarkerSource, SeatRecapShelf } from "./context-packs/seat-recap-ports.js";
 
 /**
  * OPR.0.5.5.5 (fix round B3) — THE production rebuild priming chain, extracted

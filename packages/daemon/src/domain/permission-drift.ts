@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import { isRuntime, programOf } from "./runtime.js";
-import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
+import { readOrRefuse, type ReadResult } from "./files/ports.js";
 
 export type AppliedLaunchAxis = "permission" | "sandbox" | "resource_trust" | "not_applicable";
 export type AppliedLaunchState = "observed" | "unknown";

@@ -92,7 +92,7 @@ import { rigAdviceHandle } from "./rig-ref.js";
 import type { RigId } from "./rig-id.js";
 import type { NativeRuntime } from "./runtime.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
-import type { ReadResult } from "./files/files-ports.js";
+import type { ReadResult } from "./files/ports.js";
 
 /** The rig spec file a direct bootstrap reads: its text, or why there is none, in the domain's words. */
 export interface BootstrapSpecFile {

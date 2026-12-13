@@ -6,7 +6,7 @@
 // still running inside them were reported. A failed read is a line saying so, never "no trees". Every owned tree is named, however many
 // (verify-qa F2: a cap of 20 left the rest without path, branch, class or command; a removal reply may be long).
 import { classifyWorktree, escapeSweepField, formatWorktreeProcess, nextCommand, parseOwnerMarker, type LiveSeats, type ProcessCwds, type WorktreeFacts } from "./worktree-sweep.js";
-import { surelyWithin } from "./worktree/worktree-removal.js";
+import { surelyWithin } from "./worktree/ports.js";
 import type { WorktreeInventory } from "./worktree-sweep-service.js";
 
 /** The seat being removed is no longer live, so its own trees are judged as the sweep will judge them once it is gone. */

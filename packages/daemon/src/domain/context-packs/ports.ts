@@ -5,3 +5,8 @@ export type { ContextPackLibraryService } from "./context-pack-library-service.j
 export { parseManifest } from "./manifest-parser.js";
 export { isSafePackRef } from "./ref-safety.js";
 export { estimateTokensFromBytes } from "./token-estimate.js";
+
+// The domain root's (core's) imports of this context come through here too (workspaces-43k2.40; the kernel-core-boundary census
+// enforces it). Re-exports only; the code lives where it did. A type is here when it is in the signature of a name published here.
+export type { RestorePendingMarkerSource, SeatRecapShelf } from "./seat-recap-ports.js";
+export { RECAP_FILENAME, listRecapChain } from "./seat-recap-store.js";

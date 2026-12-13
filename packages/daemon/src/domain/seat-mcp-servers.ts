@@ -14,7 +14,7 @@ import {
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
 } from "./provider/ports.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
-import { readOrRefuse } from "./files/files-ports.js";
+import { readOrRefuse } from "./files/ports.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant } from "./time-values.js";
 

@@ -3,7 +3,7 @@
 // catalog and the bundle read paths judge with it too, so it belongs to no single context). Pure: reads only through PathJudgeIo.
 import nodePath from "node:path";
 import type { GuardedReadOps } from "./credential-file.js";
-import type { ReadResult } from "./files/files-ports.js";
+import type { ReadResult } from "./files/ports.js";
 
 /** The file-system reads the trust judgement makes; injectable so a test can present a foreign owner. */
 /** What the path judgement reads from a file's status: the owner, the mode bits, the identity (device and inode), the link count and the kind.

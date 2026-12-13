@@ -5,3 +5,9 @@ export { FileWriteError, sha256Hex } from "./file-write-service.js";
 export type { FileWriteService } from "./file-write-service.js";
 export { PathSafety, decodeAllowlist } from "./path-safety.js";
 export type { AllowlistRoot, ProtectedPathsInput } from "./path-safety.js";
+
+// The domain root's (core's) imports of this context come through here too (workspaces-43k2.40; the kernel-core-boundary census
+// enforces it). Re-exports only; the code lives where it did. A type is here when it is in the signature of a name published here.
+export { readOrRefuse } from "./files-ports.js";
+export type { FileReader, ReadResult } from "./files-ports.js";
+export type { ProtectedPaths } from "./path-safety.js";

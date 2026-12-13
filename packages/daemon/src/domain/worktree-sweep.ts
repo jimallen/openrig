@@ -30,7 +30,7 @@
 // time are outside it, so a sweep that finds the same leftovers again sends nothing.
 import path from "node:path";
 import { parseSessionName, validateSessionName } from "./session-name.js";
-import { surelyWithin, within } from "./worktree/worktree-removal.js";
+import { surelyWithin, within } from "./worktree/ports.js";
 import {
   SWEEP_EXCLUDE_BRANCH_CONFIG_KEY,
   matchBranchGlob,

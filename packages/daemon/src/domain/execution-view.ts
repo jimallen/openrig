@@ -1,5 +1,5 @@
 import { compareStoredInstants } from "./time-values.js";
-import { resolveNodeFile } from "./scope/node-file.js";
+import { resolveNodeFile } from "./scope/ports.js";
 import { belongsToProject } from "./workspace/ports.js";
 import { inspectStoredWorkflowGraph, type WorkflowReconciliationFiles } from "./workflow/ports.js";
 import type { WorkflowSpecCache } from "./workflow/ports.js";
@@ -50,7 +50,7 @@ import * as path from "node:path";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml } from "yaml";
 import { shellQuote } from "./shell-quote.js";
-import { parseFrontmatter } from "./slices/slice-indexer.js";
+import { parseFrontmatter } from "./slices/ports.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
 import type { SettingsReader } from "./user-settings/ports.js";
 import { resolveWorkNodeDirs } from "./current-work.js";

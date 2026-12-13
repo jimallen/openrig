@@ -12,7 +12,7 @@ import {
   escapeSweepField, extractSweepNoticeKey, nextCommand, normalizeSweepFingerprint, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
-import type { KeepReason } from "./worktree/worktree-removal.js";
+import type { KeepReason } from "./worktree/ports.js";
 
 export const WORKTREE_SWEEP_SOURCE = "daemon@kernel";
 export const WORKTREE_SWEEP_HUMAN = "human@kernel";

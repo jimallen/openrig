@@ -40,7 +40,7 @@
  */
 
 import path from "node:path";
-import { parseFrontmatter } from "./slices/slice-indexer.js";
+import { parseFrontmatter } from "./slices/ports.js";
 import { reanchorBuiltinStartupFile } from "./builtin-startup-files.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";

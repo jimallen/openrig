@@ -20,7 +20,7 @@ import { specFileTrustProblem, type PathJudgeIo } from "./provider/ports.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
-import { readOrRefuse, type ReadResult } from "./files/files-ports.js";
+import { readOrRefuse, type ReadResult } from "./files/ports.js";
 
 /**
  * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. A file the guarded read refuses throws with

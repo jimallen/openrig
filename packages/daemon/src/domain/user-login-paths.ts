@@ -26,7 +26,7 @@
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODEX_SAVED_LOGINS_FOLDER, SEAT_CREDENTIAL_LINKS } from "./credential-file.js";
-import type { ProtectedPaths } from "./files/path-safety.js";
+import type { ProtectedPaths } from "./files/ports.js";
 
 /** The shared files a runtime's seats link to (credential-file.ts SEAT_CREDENTIAL_LINKS), by name: a link added there is protected here. */
 function sharedLoginFiles(runtime: string): readonly string[] {
