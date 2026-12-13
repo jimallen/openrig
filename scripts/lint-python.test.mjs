@@ -47,6 +47,23 @@ function fixture(t) {
   return { root, write, track, run };
 }
 
+test("the repository Python policy keeps only the approved Ruff exclusions", () => {
+  const python = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  const parsed = spawnSync(python, ["-I", "-c", "import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], 'rb'))))", resolve("ruff.toml")], { encoding: "utf8" });
+  assert.equal(parsed.status, 0, parsed.stderr);
+  const config = JSON.parse(parsed.stdout);
+  assert.equal(config["line-length"], 100);
+  assert.equal(config.lint.preview, true);
+  assert.deepEqual(config.lint.select, ["ALL"]);
+  assert.deepEqual([...config.lint.ignore].sort(), [
+    "COM812", "CPY", "incorrect-blank-line-before-class", "multi-line-summary-second-line",
+    "start-process-with-no-shell", "subprocess-without-shell-equals-true", "suspicious-subprocess-import",
+  ].sort());
+  assert.equal(Object.hasOwn(config.lint, "per-file-ignores"), false);
+  const pyright = JSON.parse(readFileSync(resolve("pyrightconfig.json"), "utf8"));
+  assert.equal(pyright.typeCheckingMode, "strict");
+});
+
 test("the repository Ruff policy enables PT, Q, INP, and non-conflicting COM findings", (t) => {
   const root = mkdtempSync(join(tmpdir(), "python-ruff-policy-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
