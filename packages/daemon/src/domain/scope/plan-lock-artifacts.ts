@@ -13,7 +13,7 @@ import {
   extractSection,
   extractMediaRefs,
   sliceRelativeMediaPath,
-} from "../review/compose.js";
+} from "../review/ports.js";
 import { isScaffoldPlaceholderText } from "./scaffold-placeholder.js";
 
 /**

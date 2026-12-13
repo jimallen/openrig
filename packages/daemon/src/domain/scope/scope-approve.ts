@@ -20,7 +20,7 @@ import * as path from "node:path";
 import YAML from "yaml";
 import type { MissionControlActionLog } from "../mission-control/ports.js";
 import { derivePlanLockArtifacts, isContentlessPlanLockSet } from "./plan-lock-artifacts.js";
-import { sliceRelativeMediaPath } from "../review/compose.js";
+import { sliceRelativeMediaPath } from "../review/ports.js";
 import { NODE_FILE_PRECEDENCE, resolveNodeFile } from "./node-file.js";
 import { decodeUtf8, type FileIo, type FileReader } from "../files/files-ports.js";
 import { instantOf } from "../time-values.js";

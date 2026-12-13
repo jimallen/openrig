@@ -19,7 +19,7 @@
 // when bound to a workflow_instance, the value is the spec-defined
 // step.id; otherwise null (UI groups under "Untagged").
 
-import type { ReviewFiles } from "../review/review-files.js";
+import type { ReviewFiles } from "../review/ports.js";
 import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
 import type { SliceRecord, SliceProofPacket } from "./slice-indexer.js";
@@ -42,7 +42,7 @@ import {
   extractProofContractSelected,
   composeDelivered,
   parseLogicalCheckboxes,
-} from "../review/compose.js";
+} from "../review/ports.js";
 import { readSliceReadiness, type ProofReadFs, type ScopeReadiness } from "../proof/ports.js";
 
 function proofFsFromSliceDetailFiles(files: SliceDetailFiles): ProofReadFs {
@@ -57,7 +57,7 @@ function proofFsFromSliceDetailFiles(files: SliceDetailFiles): ProofReadFs {
     realpath: (p) => files.realPath(p),
   };
 }
-import { readProofArtifacts } from "../review/proof-io.js";
+import { readProofArtifacts } from "../review/ports.js";
 import { isNodeFile, resolveNodeFile } from "../scope/node-file.js";
 import {
   projectSpecGraph,
