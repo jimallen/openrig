@@ -62,7 +62,7 @@ type RecordSpecLaunchConfig = (
   nodeId: NodeId,
   resolved: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
   member: Record<string, never>,
-) => { ok: boolean };
+) => { ok: boolean; warning?: string | null };
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -500,7 +500,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       resolvedSpecVersion: "1.0.0",
       resolvedSpecHash: "sha256:newhash",
       effort: undefined,
-    }, {})).toEqual({ ok: true });
+    }, {})).toEqual({ ok: true, warning: null });
 
     // Verify stored effort is now null in DB
     const refreshedNode = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
@@ -757,7 +757,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const recordConfig = Reflect.get(instantiator, "recordSpecLaunchConfig") as RecordSpecLaunchConfig;
     expect(recordConfig.call(instantiator, seatId(rig.id, node.logicalId), node.id, {
       restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x", effort: "low",
-    }, {})).toEqual({ ok: true });
+    }, {})).toEqual({ ok: true, warning: null });
     expect(savedEffort).toHaveBeenCalledWith(node.id);
     const refreshed = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
     expect(refreshed).toMatchObject({ restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x" });

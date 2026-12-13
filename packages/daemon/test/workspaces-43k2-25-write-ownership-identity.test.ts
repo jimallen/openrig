@@ -177,7 +177,7 @@ describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice cl
           nodeId: typeof node.id,
           resolved: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
           member: Record<string, never>,
-        ) => { ok: boolean };
+        ) => { ok: boolean; warning?: string | null };
         const outcome = record.call(instantiator, seatId(rig.id, node.logicalId), node.id, {
           restorePolicy: "checkpoint_only",
           resolvedSpecName: "worker",
@@ -185,7 +185,7 @@ describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice cl
           resolvedSpecHash: "sha256:abc",
           effort: "low",
         }, {});
-        expect(outcome).toEqual({ ok: true });
+        expect(outcome).toEqual({ ok: true, warning: null });
         expect(recordSpy).toHaveBeenCalledTimes(1);
         expect(recordSpy.mock.calls[0]?.[0]).toEqual(seatId(rig.id, node.logicalId));
         expect(recordSpy.mock.calls[0]?.[1].clearSavedChoice).toMatchObject({ type: "node.effort_changed", from: "high", to: null });
