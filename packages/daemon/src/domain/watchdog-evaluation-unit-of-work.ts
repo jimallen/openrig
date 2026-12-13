@@ -5,7 +5,7 @@
 // executes inside one `runAtomic` transaction so all mutations commit together or roll back
 // together on any mid-way failure, and committed events notify subscribers strictly after commit.
 
-import type { PersistedEvent, RigEvent } from "./types.js";
+import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 
 export interface WatchdogEvaluationUnitOfWork {
   runAtomic<T>(work: (recordEvent: (event: RigEvent) => PersistedEvent) => T): T;

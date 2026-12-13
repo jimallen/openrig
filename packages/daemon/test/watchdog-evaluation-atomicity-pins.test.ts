@@ -30,7 +30,7 @@ import type { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-reposit
 import type { WatchdogHistory } from "../src/domain/watchdog-history-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import type { Policy, PolicyEvaluation } from "../src/domain/policies/types.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 

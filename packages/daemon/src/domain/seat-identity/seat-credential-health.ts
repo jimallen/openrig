@@ -1,5 +1,5 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
-import type { NodeInventoryEntry } from "../types.js";
+import type { NodeInventoryEntry } from "../node-inventory-types.js";
 
 type CredentialHealthSeat = Pick<NodeInventoryEntry, "nodeId" | "storedSessionStatus" | "canonicalSessionName" | "logicalId">;
 

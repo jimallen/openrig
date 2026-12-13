@@ -5,7 +5,7 @@
 
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
-import type { PersistedEvent, RigEvent } from "../domain/types.js";
+import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import type { WatchdogEvaluationUnitOfWork } from "../domain/watchdog-evaluation-unit-of-work.js";
 import type { WatchdogHistory } from "../domain/watchdog-history-log.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
