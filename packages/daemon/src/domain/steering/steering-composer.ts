@@ -26,7 +26,7 @@
 
 import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 import * as path from "node:path";
-import { ProgressIndexer, type ProgressFileNode, type ProgressRow } from "../progress/progress-indexer.js";
+import { ProgressIndexer, type ProgressFileNode, type ProgressRow } from "../progress/ports.js";
 
 export interface SteeringComposerOpts {
   /** What the composer reads the disk through (files-ports.ts). */
