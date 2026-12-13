@@ -1,5 +1,5 @@
 import { UNBOUND_REMOTE_CLOSED_REASON } from "./far-seat.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
 import { shellWord } from "../active-occupant.js";
 import type { SeatMessages } from "./message-store.js";
 import { LONG_INLINE_AFTER_MS } from "./long-message.js";

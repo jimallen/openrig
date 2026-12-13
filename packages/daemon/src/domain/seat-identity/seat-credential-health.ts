@@ -1,4 +1,4 @@
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
 
 export class SeatCredentialHealthSource implements HealthObservationSource {
   private readonly missing: () => readonly string[];

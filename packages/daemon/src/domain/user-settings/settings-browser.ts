@@ -8,7 +8,7 @@ import { connectionsProjection, readConnectionConfiguration, type ConnectionAudi
 import { DEFAULT_CONFIG } from "../gateway/ports.js";
 import { projectionPath } from "../gateway/ports.js";
 import { loadHostRegistry } from "../hosts/ports.js";
-import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health/health-policy.js";
+import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health/ports.js";
 
 type Value = string | number | boolean | null;
 type State = "available" | "missing" | "malformed" | "unavailable";

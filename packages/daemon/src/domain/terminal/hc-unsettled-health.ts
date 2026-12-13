@@ -1,5 +1,5 @@
 import { setOff, shellWord } from "../active-occupant.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/ports.js";
 import type { OutboxEntry, OutboxCustody } from "../outbox-handler.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 

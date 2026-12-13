@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { resolveWorkNodeDirs } from "../current-work.js";
 import { parseFrontmatter } from "../slices/slice-indexer.js";
-import type { HealthRecord } from "../health/health-projection.js";
+import type { HealthRecord } from "../health/ports.js";
 import type { RigModeStore } from "./rig-mode-store.js";
 import { missionModeQualifier, type OperatorContextReadContext, type OperatorContextScope } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";
