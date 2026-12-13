@@ -90,7 +90,7 @@ describe("Snapshot routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/snapshots`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "manual", intendedSeats: ["dev.lead"] }),
+      body: JSON.stringify({ kind: "manual", intendedSeats: [" dev.lead "] }),
     });
     const body = await jsonOf<SnapshotResponse>(res);
 
@@ -102,11 +102,26 @@ describe("Snapshot routes", () => {
     });
   });
 
+  it("prefers an exact node id over another node's matching logical id in intendedSeats", async () => {
+    const rig = rigRepo.createRig("r99");
+    const target = rigRepo.addNode(rig.id, mintLogicalId("target"), { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId(target.id), { role: "worker" });
+
+    const res = await app.request(`/api/rigs/${rig.id}/snapshots`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "manual", intendedSeats: [target.id] }),
+    });
+    expect(res.status).toBe(201);
+    const body = await jsonOf<SnapshotResponse>(res);
+    expect(body.data.topologyRoster?.intendedNodeIds).toEqual([target.id]);
+  });
+
   it("POST snapshot rejects a malformed or empty explicit intended-seat roster", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, mintLogicalId("dev.lead"), { role: "lead" });
+    const lead = rigRepo.addNode(rig.id, mintLogicalId("dev.lead"), { role: "lead" });
 
-    for (const intendedSeats of [[], ["dev.lead", 42], [" "], "dev.lead", ["dev.lead", "dev.lead"]]) {
+    for (const intendedSeats of [[], ["dev.lead", 42], [" "], "dev.lead", ["unknown"], ["dev.lead", "dev.lead"], [lead.id, "dev.lead"]]) {
       const res = await app.request(`/api/rigs/${rig.id}/snapshots`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

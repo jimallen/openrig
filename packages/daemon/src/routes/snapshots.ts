@@ -4,6 +4,7 @@ import { RigNotFoundError } from "../domain/errors.js";
 import { UnreadableSnapshotError, snapshotListingEntryView } from "../domain/snapshot-repository.js";
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import { resolveNodeReference } from "../domain/node-reference.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { Hono } from "hono";
 
@@ -57,8 +58,7 @@ snapshotsRoutes.post("/", async (c) => {
       const requested = rawRequested.map((value) => (value as string).trim());
       const rig = rigRepo.getRig(rigId);
       if (!rig) throw new RigNotFoundError(rigId);
-      const byRef = new Map<string, NodeId>(rig.nodes.flatMap((node): Array<[string, NodeId]> => [[node.id, node.id], [node.logicalId, node.id]]));
-      intendedNodeIds = requested.map((ref) => byRef.get(ref)).filter((id): id is NodeId => !!id);
+      intendedNodeIds = requested.map((ref) => resolveNodeReference(rig.nodes, ref)?.id).filter((id): id is NodeId => id !== undefined);
       if (intendedNodeIds.length !== requested.length || new Set(intendedNodeIds).size !== intendedNodeIds.length) {
         return c.json({ error: "Every intendedSeats entry must name a unique node in the target rig" }, 400);
       }

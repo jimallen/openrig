@@ -146,6 +146,21 @@ describe("GET /api/rigs/:rigId/nodes/:logicalId/preview (PL-018)", () => {
     expect(res.status).toBe(404);
   });
 
+  it("prefers an exact node id over another node's matching logical id", async () => {
+    rigRepo = {
+      getRig: () => ({
+        nodes: [
+          { id: "node-1", logicalId: "node-2", binding: { tmuxSession: "wrong@rig" } },
+          { id: "node-2", logicalId: "guard", binding: { tmuxSession: "right@rig" } },
+        ],
+      }),
+    };
+    const app = buildApp({ rigRepo, sessionTransport: transport });
+    const res = await app.request("/api/rigs/r-1/nodes/node-2/preview");
+    expect(res.status).toBe(200);
+    expect(transport.calls[0]?.sessionName).toBe("right@rig");
+  });
+
   it("409 when node has no tmux session bound", async () => {
     const app = buildApp({ rigRepo, sessionTransport: transport });
     const res = await app.request("/api/rigs/r-1/nodes/guard/preview");

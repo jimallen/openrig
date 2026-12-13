@@ -385,7 +385,7 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
   if (!rig) return c.json({ error: `Rig "${rigId}" not found.` }, 404);
 
   // Resolve canonical session name without branding a maybe-node-id path segment as LogicalId (workspaces-43k2.25 F144).
-  const node = rig.nodes.find((n) => n.logicalId === seatRef || n.id === seatRef);
+  const node = resolveNodeReference(rig.nodes, seatRef);
   if (!node) return c.json({ error: `Node "${seatRef}" not found in rig "${rigId}".` }, 404);
   const sessionName = node.binding?.tmuxSession;
   if (!sessionName) {
