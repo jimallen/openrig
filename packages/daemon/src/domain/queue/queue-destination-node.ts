@@ -1,6 +1,6 @@
 import type { NodeId } from "../node-id.js";
 import type { SeatDirectory } from "../seat-messaging/pump-ports.js";
-import { absentTargetWasReplaced, recordedTargetWasRemoved, type TargetNode } from "../seat-messaging/target-node.js";
+import { absentTargetWasReplaced, recordedTargetWasRemoved, type TargetNode } from "../seat-messaging/ports.js";
 
 /** Lifecycle relationship between a queue item's recorded admission target and the seat's current topology. */
 export type DestinationNodeStatus = "current" | "removed" | "replaced" | "unrecorded" | "no_local_node";

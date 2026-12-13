@@ -156,3 +156,9 @@ export interface LastHop {
    *  urgent row may go past a head waiting for its record without touching that head's text. A hop that does not answer is never passed. */
   goesWithoutSpool?: ((message: SeatMessage) => boolean) | undefined;
 }
+
+// The seat-messaging context's published offering to the other domain contexts: every name another domain folder imports from
+// it (workspaces-43k2.18, under Jim's Q001 rule that ports.ts is a context's contract). Re-exports only; the code lives where it
+// did. A new cross-context import of seat-messaging goes through this file.
+export { absentTargetWasReplaced, recordedTargetWasRemoved } from "./target-node.js";
+export type { TargetNode } from "./target-node.js";
