@@ -106,6 +106,30 @@ describe("rig-mode HTTP routes — slice 09", () => {
     }
   });
 
+  it("preserves exact binding success and not-found bodies across the three verbs", async () => {
+    const { app, store } = buildApp(db);
+    const url = "/api/rig-mode/bindings/qitem/q-exact";
+    const absent = await app.request(url);
+    expect(absent.status).toBe(404);
+    expect(await absent.json()).toEqual({ error: "not_found" });
+    const put = await app.request(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(putBody("debug")) });
+    const binding = store.getBinding("qitem", "q-exact");
+    expect(binding).not.toBeNull();
+    if (!binding) throw new Error("binding was not stored");
+    const expected = { id: "qitem:q-exact", mode: "debug", record: makeRecord(), qualifier: "q-exact", setAt: binding.setAt.text, setBy: "operator" };
+    expect(put.status).toBe(200);
+    expect(await put.json()).toEqual({ binding: expected });
+    const get = await app.request(url);
+    expect(get.status).toBe(200);
+    expect(await get.json()).toEqual({ binding: expected });
+    const removed = await app.request(url, { method: "DELETE" });
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toEqual({ removed: true });
+    const repeated = await app.request(url, { method: "DELETE" });
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toEqual({ removed: false });
+  });
+
   it("GET /defaults returns the 6×7 + default-scope + DEFAULT_STALE_RULE", async () => {
     const { app } = buildApp(db);
     const res = await app.request("/api/rig-mode/defaults");
