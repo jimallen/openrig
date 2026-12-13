@@ -36,7 +36,7 @@ describe("RequirementsProbeRegistry", () => {
   });
 
   it("recognizes command -v exit status 1 as a missing executable", async () => {
-    const exec: ExecFn = vi.fn((cmd) => Promise.reject(Object.assign(new Error("Command failed"), { code: 1, cmd, stderr: "" })));
+    const exec: ExecFn = vi.fn((cmd: string) => Promise.reject(Object.assign(new Error("Command failed"), { code: 1, cmd, stderr: "" })));
     const registry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
     expect((await registry.probeCli("rg")).status).toBe("missing");
   });
