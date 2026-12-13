@@ -1,3 +1,4 @@
+import { nodeRequirementsProbe } from "../src/adapters/node-requirements-probe.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -109,7 +110,10 @@ function createMockExec(responses: Record<string, string | Error>): ExecFn {
   return vi.fn<ExecFn>((cmd: string) => {
     for (const [pattern, response] of Object.entries(responses)) {
       if (cmd.includes(pattern)) {
-        if (response instanceof Error) return Promise.reject(response);
+        if (response instanceof Error) {
+          if ("code" in response && response.code === 1) Object.assign(response, { cmd, stderr: "" });
+          return Promise.reject(response);
+        }
         return Promise.resolve(response);
       }
     }
@@ -207,12 +211,12 @@ describe("BootstrapOrchestrator", () => {
       "codex --version": "codex 0.5.0",
       "command -v": "/usr/local/bin/tool",
       "brew install": "installed",
-      "brew list": new Error("not found"),
+      "brew list": new Error("Error: No such keg"),
     });
 
     const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
     const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
-    const probeRegistry = new RequirementsProbeRegistry(exec, { platform: "darwin" });
+    const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
     const installPlanner = new ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
     const packageRepo = new PackageRepository(db);
@@ -824,7 +828,7 @@ edges: []
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
-      "'missing-tool'": new Error("not found"),
+      "'missing-tool'": Object.assign(new Error("not found"), { code: 1 }),
     });
     const orch = buildOrchestrator({ exec });
 
@@ -902,7 +906,7 @@ requirements:
     });
     const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
     const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
-    const probeRegistry = new RequirementsProbeRegistry(exec, { platform: "linux" });
+    const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "linux" });
     const installPlanner = new ExternalInstallPlanner({ platform: "linux" });
     const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
     const packageRepo = new PackageRepository(db);
@@ -964,7 +968,7 @@ edges: []
         db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
         ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db2))), // Wrong db
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn<ExecFn>(), verifications: new SqliteRuntimeVerifications(db), hcHello }),
-        probeRegistry: new RequirementsProbeRegistry(vi.fn<ExecFn>()),
+        probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(vi.fn<ExecFn>())),
         installPlanner: new ExternalInstallPlanner(),
         installExecutor: new ExternalInstallExecutor({ exec: vi.fn<ExecFn>(), journal: sqliteExternalInstallJournal(db) }),
         packageInstallService: stubOf<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }),
@@ -1040,8 +1044,8 @@ requirements:
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
-      "'missing-tool'": new Error("not found"),
-      "brew list": new Error("not found"),
+      "'missing-tool'": Object.assign(new Error("not found"), { code: 1 }),
+      "brew list": new Error("Error: No such keg"),
     });
     const orch = buildOrchestrator({ exec });
 
@@ -1079,8 +1083,8 @@ requirements:
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
-      "'rg'": new Error("not found"),
-      "brew list": new Error("not found"),
+      "'rg'": Object.assign(new Error("not found"), { code: 1 }),
+      "brew list": new Error("Error: No such keg"),
       "brew install": "installed",
     });
     const orch = buildOrchestrator({ exec });
@@ -1133,8 +1137,8 @@ requirements:
     const exec = vi.fn<ExecFn>((cmd: string) => {
       if (cmd.includes("hc --version")) return Promise.resolve(HC_VERSION_OUTPUT);
       if (cmd.includes("claude --version")) return Promise.resolve("claude 1.0.0");
-      if (cmd.includes("command -v")) return Promise.reject(new Error("not found"));
-      if (cmd.includes("brew list")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("command -v")) return Promise.reject(Object.assign(new Error("not found"), { code: 1, cmd, stderr: "" }));
+      if (cmd.includes("brew list")) return Promise.reject(new Error("Error: No such keg"));
       if (cmd.includes("brew install")) return Promise.reject(new Error("brew: failed to install"));
       return Promise.reject(new Error("unknown"));
     });
@@ -1205,8 +1209,8 @@ requirements:
     const exec = vi.fn<ExecFn>((cmd: string) => {
       if (cmd.includes("hc --version")) return Promise.resolve(HC_VERSION_OUTPUT);
       if (cmd.includes("claude --version")) return Promise.resolve("claude 1.0.0");
-      if (cmd.includes("command -v")) return Promise.reject(new Error("not found"));
-      if (cmd.includes("brew list")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("command -v")) return Promise.reject(Object.assign(new Error("not found"), { code: 1, cmd, stderr: "" }));
+      if (cmd.includes("brew list")) return Promise.reject(new Error("Error: No such keg"));
       if (cmd.includes("brew install")) { brewInstalls.push(cmd); return Promise.resolve("ok"); }
       return Promise.reject(new Error("unknown"));
     });
@@ -1246,8 +1250,8 @@ requirements:
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
-      "'rg'": new Error("not found"),
-      "brew list": new Error("not found"),
+      "'rg'": Object.assign(new Error("not found"), { code: 1 }),
+      "brew list": new Error("Error: No such keg"),
       "brew install": "installed",
     });
     const orch = buildOrchestrator({ exec });
@@ -1305,8 +1309,8 @@ requirements:
       execCalls.push(cmd);
       if (cmd.includes("hc --version")) return Promise.resolve(HC_VERSION_OUTPUT);
       if (cmd.includes("claude --version")) return Promise.resolve("claude 1.0.0");
-      if (cmd.includes("command -v")) return Promise.reject(new Error("not found"));
-      if (cmd.includes("brew list")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("command -v")) return Promise.reject(Object.assign(new Error("not found"), { code: 1, cmd, stderr: "" }));
+      if (cmd.includes("brew list")) return Promise.reject(new Error("Error: No such keg"));
       if (cmd.includes("brew install")) return Promise.resolve("ok");
       return Promise.reject(new Error("unknown"));
     });
@@ -1352,8 +1356,8 @@ requirements:
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
-      "'missing-tool'": new Error("not found"),
-      "brew list": new Error("not found"),
+      "'missing-tool'": Object.assign(new Error("not found"), { code: 1 }),
+      "brew list": new Error("Error: No such keg"),
     });
     const orch = buildOrchestrator({ exec });
 
@@ -1431,8 +1435,8 @@ edges: []
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
-      "'ripgrep'": new Error("not found"),
-      "brew list": new Error("not found"),
+      "'ripgrep'": Object.assign(new Error("not found"), { code: 1 }),
+      "brew list": new Error("Error: No such keg"),
     });
     const orch = buildOrchestrator({ exec });
 
@@ -1474,7 +1478,7 @@ requirements:
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
       "'git'": "/usr/bin/git",
-      "'missing-tool'": new Error("not found"),
+      "'missing-tool'": Object.assign(new Error("not found"), { code: 1 }),
     });
     const orch = buildOrchestrator({ exec });
 
@@ -1589,7 +1593,7 @@ exports:
     });
     const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(new SqliteBootstrapRecords(db));
     const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
-    const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(exec, { platform: "darwin" });
+    const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(nodeRequirementsProbe(exec), { platform: "darwin" });
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
     const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
     const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
@@ -1724,7 +1728,7 @@ ${integrityYaml}
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
-      probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
+      probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: composePackageInstallService({
@@ -1801,7 +1805,7 @@ edges: []
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
-      probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
+      probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: composePackageInstallService({
@@ -1881,7 +1885,7 @@ edges: []
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
-      probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
+      probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: composePackageInstallService({
@@ -1956,7 +1960,7 @@ edges: []
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
-      probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
+      probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: composePackageInstallService({
@@ -2016,7 +2020,7 @@ edges: []
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
-      probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
+      probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(createMockExec({}))),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: composePackageInstallService({

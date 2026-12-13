@@ -1,5 +1,12 @@
-import type { ShellExec } from "./shell-exec.js";
 import { shellQuote } from "./shell-quote.js";
+
+/** Adapter result: process failures have already been classified at the boundary. */
+export type RequirementProbeOutcome =
+  | { kind: "present"; output: string }
+  | { kind: "missing" }
+  | { kind: "unknown"; error: string };
+
+export type RequirementProbeExec = (command: string, provider: "cli" | "brew") => Promise<RequirementProbeOutcome>;
 
 /** Probe result status — matches Phase 5 spec */
 export type ProbeStatus = "installed" | "missing" | "unsupported" | "unknown";
@@ -39,14 +46,14 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 /**
  * Provider-backed probe registry for CLI tools and system packages.
- * Uses injected ShellExec — no real shell execution in tests.
+ * Uses an injected typed probe — no real shell execution in tests.
  */
 export class RequirementsProbeRegistry {
-  private exec: ShellExec;
+  private exec: RequirementProbeExec;
   private timeoutMs: number;
   private platform: string;
 
-  constructor(exec: ShellExec, opts?: ProbeOptions) {
+  constructor(exec: RequirementProbeExec, opts?: ProbeOptions) {
     this.exec = exec;
     this.timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.platform = opts?.platform ?? process.platform;
@@ -58,44 +65,14 @@ export class RequirementsProbeRegistry {
    */
   async probeCli(name: string): Promise<ProbeResult> {
     const cmd = `command -v ${shellQuote(name)}`;
-    try {
-      const stdout = await this.execWithTimeout(cmd);
-      const detectedPath = stdout.trim() || null;
-      return {
-        name,
-        kind: "cli_tool",
-        status: detectedPath ? "installed" : "missing",
-        version: null,
-        detectedPath,
-        provider: null,
-        command: cmd,
-        installHints: null,
-        error: null,
-      };
-    } catch (err) {
-      const msg = (err as Error).message ?? "";
-      if (msg.includes("timed out")) {
-        return {
-          name, kind: "cli_tool", status: "unknown", version: null,
-          detectedPath: null, provider: null, command: cmd,
-          installHints: null, error: "probe timed out",
-        };
-      }
-      // Only treat "not found" / exit-code errors as genuinely missing.
-      // Other errors (EACCES, etc) are unknown — must not become auto_approvable.
-      if (msg.includes("not found") || msg.includes("No such") || msg.includes("exit code")) {
-        return {
-          name, kind: "cli_tool", status: "missing", version: null,
-          detectedPath: null, provider: null, command: cmd,
-          installHints: null, error: null,
-        };
-      }
-      return {
-        name, kind: "cli_tool", status: "unknown", version: null,
-        detectedPath: null, provider: null, command: cmd,
-        installHints: null, error: msg,
-      };
-    }
+    const outcome = await this.execWithTimeout(cmd, "cli");
+    const detectedPath = outcome.kind === "present" ? outcome.output.trim() || null : null;
+    return {
+      name, kind: "cli_tool",
+      status: outcome.kind === "present" ? (detectedPath ? "installed" : "missing") : outcome.kind,
+      version: null, detectedPath, provider: null, command: cmd, installHints: null,
+      error: outcome.kind === "unknown" ? outcome.error : null,
+    };
   }
 
   /**
@@ -104,45 +81,15 @@ export class RequirementsProbeRegistry {
    */
   async probeBrew(name: string): Promise<ProbeResult> {
     const cmd = `brew list --versions ${shellQuote(name)}`;
-    try {
-      const stdout = await this.execWithTimeout(cmd);
-      const trimmed = stdout.trim();
-      // brew list --versions outputs: "name 1.2.3" or "name 1.2.3 1.2.4"
-      const parts = trimmed.split(/\s+/);
-      const version = parts.length > 1 ? parts[parts.length - 1]! : null;
-      return {
-        name,
-        kind: "system_package",
-        status: "installed",
-        version,
-        detectedPath: null,
-        provider: "homebrew",
-        command: cmd,
-        installHints: null,
-        error: null,
-      };
-    } catch (err) {
-      const msg = (err as Error).message ?? "";
-      if (msg.includes("timed out")) {
-        return {
-          name, kind: "system_package", status: "unknown", version: null,
-          detectedPath: null, provider: "homebrew", command: cmd,
-          installHints: null, error: "probe timed out",
-        };
-      }
-      if (msg.includes("No such keg") || msg.includes("not found") || msg.includes("exit code")) {
-        return {
-          name, kind: "system_package", status: "missing", version: null,
-          detectedPath: null, provider: "homebrew", command: cmd,
-          installHints: null, error: null,
-        };
-      }
-      return {
-        name, kind: "system_package", status: "unknown", version: null,
-        detectedPath: null, provider: "homebrew", command: cmd,
-        installHints: null, error: msg,
-      };
-    }
+    const outcome = await this.execWithTimeout(cmd, "brew");
+    const parts = outcome.kind === "present" ? outcome.output.trim().split(/\s+/) : [];
+    const version = parts.length > 1 ? parts[parts.length - 1]! : null;
+    return {
+      name, kind: "system_package",
+      status: outcome.kind === "present" ? "installed" : outcome.kind,
+      version, detectedPath: null, provider: "homebrew", command: cmd, installHints: null,
+      error: outcome.kind === "unknown" ? outcome.error : null,
+    };
   }
 
   /**
@@ -203,12 +150,17 @@ export class RequirementsProbeRegistry {
     return results;
   }
 
-  private async execWithTimeout(cmd: string): Promise<string> {
-    return Promise.race([
-      this.exec(cmd),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("probe timed out")), this.timeoutMs)
-      ),
-    ]);
+  private async execWithTimeout(cmd: string, provider: "cli" | "brew"): Promise<RequirementProbeOutcome> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.exec(cmd, provider),
+        new Promise<RequirementProbeOutcome>((resolve) => {
+          timer = setTimeout(() => resolve({ kind: "unknown", error: "probe timed out" }), this.timeoutMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

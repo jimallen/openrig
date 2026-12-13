@@ -1,3 +1,4 @@
+import { nodeRequirementsProbe } from "./adapters/node-requirements-probe.js";
 import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
 import { SqliteSchemaVersionReader } from "./adapters/sqlite-schema-version.js";
 import { snapshotSchemaVersionReader } from "./domain/schema-version.js";
@@ -1315,7 +1316,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // before it listens (fresh DB), so a hung binary must not hold it. An injected test exec keeps probing as given.
   const runtimeVerifications = new SqliteRuntimeVerifications(db);
   const runtimeVerifier = new RuntimeVerifier({ exec, verifications: runtimeVerifications, hcHello: () => new HcClient().hello(), ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
-  const probeRegistry = new RequirementsProbeRegistry(exec);
+  const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
   const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });

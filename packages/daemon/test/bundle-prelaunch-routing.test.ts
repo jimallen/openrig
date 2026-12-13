@@ -1,3 +1,4 @@
+import { nodeRequirementsProbe } from "../src/adapters/node-requirements-probe.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
@@ -183,7 +184,7 @@ describe("bundle contents are routed before any seat launches", () => {
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
-      probeRegistry: new RequirementsProbeRegistry(noExec),
+      probeRegistry: new RequirementsProbeRegistry(nodeRequirementsProbe(noExec)),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: composePackageInstallService({

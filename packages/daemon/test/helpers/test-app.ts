@@ -1,3 +1,4 @@
+import { nodeRequirementsProbe } from "../../src/adapters/node-requirements-probe.js";
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
 import { SqliteSessionReconcilerStorage } from "../../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSeatRotationStore } from "../../src/adapters/sqlite-seat-attention-reconciler.js";
@@ -498,7 +499,7 @@ export function createTestApp(
   // Phase 5: Bootstrap services
   const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
   const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
-  const probeRegistry = new RequirementsProbeRegistry(exec);
+  const probeRegistry = new RequirementsProbeRegistry(nodeRequirementsProbe(exec));
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
   const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
