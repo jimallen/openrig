@@ -80,6 +80,16 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
     expect(written).not.toMatch(/bearer/);
   });
 
+  it("stores the raw URL for transport but redacts host add/list JSON", async () => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433/path";
+    const added = await capture(() => run(["add", "--id", "edge", "--transport", "http", "--url", raw, "--json"]));
+    expect(added.out.join("\n")).not.toContain("synthetic-secret");
+    expect(fs.readFileSync(registry(), "utf8")).toContain("synthetic-secret");
+    const listed = await capture(() => run(["list", "--json"]));
+    expect(listed.out.join("\n")).not.toContain("synthetic-secret");
+    expect((JSON.parse(listed.out.join("\n")) as Array<{ url: string }>)[0]?.url).toBe("https://host.invalid:7433/path");
+  });
+
   it.each(["--bearer-env", "--bearer-file"])("add no longer accepts %s: commander refuses it and nothing is written", async (flag) => {
     const res = await capture(() => run(["add", "--id", "vps-a", "--transport", "http", "--url", "http://vps-a:7433", flag, "X"]));
     expect(String((res.thrown as Error | undefined)?.message ?? "")).toContain(`unknown option '${flag}'`);

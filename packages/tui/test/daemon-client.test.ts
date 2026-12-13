@@ -3,6 +3,40 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { DaemonClient, launchNodeNotice, StartupRequestError } from "../src/daemon-client.js";
+import { DaemonUnreachableError } from "../src/network-words.js";
+
+it("keeps URL userinfo out of the TUI address and transport cause", () => {
+  const error = new DaemonUnreachableError("GET", "/api/ps", "https://alice:synthetic-secret@host.invalid:7433/api/ps",
+    new TypeError("fetch failed", { cause: new Error("failed at https://bob:other-secret@other.invalid/api/ps") }));
+  expect(error.withAddress).toContain("host.invalid:7433/api/ps");
+  expect(JSON.stringify({ url: error.url, message: error.message, withAddress: error.withAddress })).not.toMatch(/synthetic-secret|other-secret/);
+  const routeWithAt = new DaemonUnreachableError("GET", "/api/queue?seat=alice@rig", "https://alice:synthetic-secret@host.invalid:7433/api/queue?seat=alice@rig",
+    new TypeError("fetch failed"));
+  expect(routeWithAt.message).toContain("/api/queue?seat=alice@rig");
+});
+
+it("keeps URL userinfo out of fetch construction errors before any network request", async () => {
+  const client = new DaemonClient({ baseUrl: "https://alice:synthetic-secret@host.invalid:7433",
+    fetchImpl: (input) => Promise.resolve().then(() => { new Request(input); throw new Error("request should have been rejected"); }),
+  });
+  const error = await client.ps().then(() => null, (reason: unknown) => reason as Error);
+  expect(error).toBeInstanceOf(TypeError);
+  expect(error?.message).not.toContain("synthetic-secret");
+  expect(error?.message).toContain("host.invalid:7433");
+});
+
+it("keeps URL userinfo out of nested fetch causes while retaining refusal classification", async () => {
+  const raw = "https://alice:synthetic-secret@host.invalid:7433";
+  const client = new DaemonClient({ baseUrl: raw, fetchImpl: () => Promise.reject(new TypeError("fetch failed", {
+    cause: Object.assign(new Error(`connect failed at ${raw}/api/ps`), { code: "ECONNREFUSED" }),
+  })) });
+  const error = await client.ps().then(() => null, (reason: unknown) => reason as DaemonUnreachableError);
+  expect(error).toBeInstanceOf(DaemonUnreachableError);
+  expect(error?.withAddress).toContain("connection refused");
+  expect(error?.withAddress).not.toContain("synthetic-secret");
+  expect((error?.cause as Error)?.cause).toBeInstanceOf(Error);
+  expect(((error?.cause as Error)?.cause as Error).message).not.toContain("synthetic-secret");
+});
 
 // FR-8 / R7 no-new-data: the TUI's entire daemon surface is this ONE module,
 // and every route it can emit is on the §4.A table of EXISTING web-consumed

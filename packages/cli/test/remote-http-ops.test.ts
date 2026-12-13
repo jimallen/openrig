@@ -63,6 +63,16 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[];
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
+it("keeps configured host URL userinfo out of remote operation failures", async () => {
+  const raw = "https://alice:synthetic-secret@host.invalid:7433";
+  const client = asDaemonClient({ get: () => Promise.reject(new Error(`failed at ${raw}/api/ps`)) });
+  const result = await runRemoteHttpOp("edge", "GET", "/api/ps", undefined,
+    remoteDeps(client, [{ id: "edge", transport: "http", url: raw }]), {});
+  expect(result.ok).toBe(false);
+  expect(result.error).toContain("host.invalid:7433");
+  expect(result.error).not.toContain("synthetic-secret");
+});
+
 describe("rig up --host HTTP", () => {
   it("sends correct body shape with no Authorization (workspaces-06u5) and the long-running timeout", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-tok");
@@ -283,6 +293,56 @@ describe("rig whoami --host HTTP", () => {
 });
 
 describe("rig whoami --all-hosts fan-out", () => {
+  it.each(["whoami", "ps"] as const)("keeps URL userinfo out of %s single and fan-out transport failures", async (verb) => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433";
+    const client = asDaemonClient({
+      get: () => Promise.reject(new Error(`failed at ${raw}/api/ps`)),
+    });
+    const command = verb === "whoami"
+      ? (await import("../src/commands/whoami.js")).whoamiCommand
+      : (await import("../src/commands/ps.js")).psCommand;
+    for (const flag of ["--host", "--all-hosts"] as const) {
+      const prog = new Command();
+      prog.exitOverride();
+      prog.addCommand(command(remoteDeps(client, [{ id: "edge", transport: "http", url: raw }])));
+      const args = flag === "--host" ? [flag, "edge"] : [flag];
+      const output = await captureLogs(async () => { await prog.parseAsync(["node", "rig", verb, ...args, "--json"]); });
+      const text = output.stdout.join("\n") + output.stderr.join("\n");
+      expect(text).toContain("host.invalid:7433");
+      expect(text).not.toContain("synthetic-secret");
+    }
+  });
+
+  it("keeps URL userinfo out of the ps human host banner", async () => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433";
+    const client = mockClient({ "/api/ps": { status: 200, data: [] } });
+    const { psCommand } = await import("../src/commands/ps.js");
+    const prog = new Command();
+    prog.exitOverride();
+    prog.addCommand(psCommand(remoteDeps(client, [{ id: "edge", transport: "http", url: raw }])));
+    const output = await captureLogs(async () => { await prog.parseAsync(["node", "rig", "ps", "--host", "edge"]); });
+    expect(output.stdout.join("\n")).toContain("host.invalid:7433");
+    expect(output.stdout.join("\n")).not.toContain("synthetic-secret");
+  });
+
+  it.each(["--host", "--all-hosts"] as const)("keeps registry URL userinfo out of whoami %s output", async (flag) => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433";
+    const client = mockClient({
+      "/api/info": { status: 200, data: { installRoot: "/opt/openrig" } },
+      "/api/ps": { status: 200, data: [] },
+    });
+    const { whoamiCommand } = await import("../src/commands/whoami.js");
+    for (const json of [false, true]) {
+      const prog = new Command();
+      prog.exitOverride();
+      prog.addCommand(whoamiCommand(remoteDeps(client, [{ id: "edge", transport: "http", url: raw }])));
+      const args = flag === "--host" ? [flag, "edge"] : [flag];
+      const output = await captureLogs(async () => { await prog.parseAsync(["node", "rig", "whoami", ...args, ...(json ? ["--json"] : [])]); });
+      expect(output.stdout.join("\n") + output.stderr.join("\n")).not.toContain("synthetic-secret");
+      expect(output.stdout.join("\n")).toContain("host.invalid:7433");
+    }
+  });
+
   it("returns per-host identity envelope with partial failure", async () => {
     vi.stubEnv("HOST_B_TOKEN", "remote-tok");
     const client = mockClient({

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DaemonClient, remoteDaemonClient } from "../src/client.js";
+import { DaemonClient, DaemonTimeoutError, remoteDaemonClient } from "../src/client.js";
 import { NO_HOME_DAEMON_URL } from "../src/home-daemon-address.js";
 import { proofCommand } from "../src/commands/proof.js";
 import { parkedCommand } from "../src/commands/parked.js";
@@ -49,6 +49,20 @@ describe("default client endpoint selection", () => {
     const error = await client.get("/healthz").then(() => null, (reason: unknown) => reason as Error);
     expect(error?.message).toContain("remote.invalid:7433");
     expect(error?.message).not.toContain("alice");
+    expect(error?.message).not.toContain("synthetic-secret");
+  });
+
+  it("keeps synthetic URL userinfo out of timeout errors", async () => {
+    const client = new DaemonClient("http://alice:synthetic-secret@remote.invalid:7433", {
+      timeoutMs: 20,
+      fetchImpl: (_url, init) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("request aborted", "AbortError")), { once: true });
+      }),
+    });
+    client.remoteTarget = true;
+    const error = await client.get("/healthz").then(() => null, (reason: unknown) => reason as Error);
+    expect(error).toBeInstanceOf(DaemonTimeoutError);
+    expect(error?.message).toContain("remote.invalid:7433");
     expect(error?.message).not.toContain("synthetic-secret");
   });
 

@@ -35,6 +35,14 @@ describe("GET /api/hosts reads the registry at <OpenRig home>/hosts.yaml (slice 
     expect({ status, ids: body.hosts?.map((h) => h.id) }).toEqual({ status: 200, ids: ["the-real-one"] });
   });
 
+  it("keeps registry URL userinfo out of the dashboard API", async () => {
+    writeFileSync(join(home, "hosts.yaml"), "hosts:\n  - id: edge\n    transport: http\n    url: https://alice:synthetic-secret@127.0.0.1:1/path\n");
+    const { status, body } = await list();
+    expect(status).toBe(200);
+    expect(JSON.stringify(body)).not.toContain("synthetic-secret");
+    expect(body.hosts).toMatchObject([{ id: "edge", url: "https://127.0.0.1:1/path" }]);
+  });
+
   it("a registry that cannot be read is reported, which a missing file is not", async () => {
     writeFileSync(join(home, "hosts.yaml"), "hosts: [this is: not valid\n");
     expect((await list()).status).toBe(500);

@@ -7,6 +7,7 @@ import { shellWord } from "@openrig/daemon/command-text";
 import { connectionErrorCode, formatDaemonHostForUrl, requestProvablyNotSent } from "../client.js";
 import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
+import { displayHostUrl, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 
 export interface StartupProofDeps {
   env?: NodeJS.ProcessEnv;
@@ -114,10 +115,10 @@ export async function submitStartupProof(
   const transportFailure = (err: unknown, notSent: boolean): StartupProofTransportError => {
     const msg = err instanceof Error ? err.message : String(err);
     const cause = connectionErrorCode(err);
-    const detail = `${msg}${cause && !msg.includes(cause) ? ` (${cause})` : ""}`;
+    const detail = redactHostUrlInText(`${msg}${cause && !msg.includes(cause) ? ` (${cause})` : ""}`, endpoint.baseUrl);
     return notSent
-      ? new StartupProofTransportError(`startup_proof was not sent to ${endpoint.baseUrl}: ${detail}`, "not-sent", recheck)
-      : new StartupProofTransportError(`startup_proof outcome is UNKNOWN: the request may have reached ${endpoint.baseUrl}, and no reply came back: ${detail}`, "unknown", recheck);
+      ? new StartupProofTransportError(`startup_proof was not sent to ${displayHostUrl(endpoint.baseUrl)}: ${detail}`, "not-sent", recheck)
+      : new StartupProofTransportError(`startup_proof outcome is UNKNOWN: the request may have reached ${displayHostUrl(endpoint.baseUrl)}, and no reply came back: ${detail}`, "unknown", recheck);
   };
   let res: Response;
   let text: string;

@@ -122,6 +122,19 @@ describe("o9o.181: doctor asks the resolver before any probe", () => {
     expect(result.status).toBe("pass");
   });
 
+  it("keeps OPENRIG_URL userinfo out of every doctor port verdict", async () => {
+    vi.stubEnv("OPENRIG_URL", "https://alice:synthetic-secret@host.invalid:7433");
+    for (const fetch of [
+      () => Promise.resolve({ ok: true }),
+      () => Promise.resolve({ ok: false, status: 503 }),
+      () => Promise.reject(new Error("unreachable")),
+    ]) {
+      const result = await runDoctorChecks(baseDeps({ fetch })).portCheck;
+      expect(result.message).toContain("host.invalid:7433");
+      expect(JSON.stringify(result)).not.toContain("synthetic-secret");
+    }
+  });
+
   it("this home's recorded endpoint is the daemon it means: doctor asks it", async () => {
     const fetch = vi.fn<(url: string) => Promise<{ ok: boolean }>>(() => Promise.resolve(({ ok: true })));
     const result = await runDoctorChecks(baseDeps({ fetch, recordedDaemonUrl: () => "http://127.0.0.1:28195" })).portCheck;

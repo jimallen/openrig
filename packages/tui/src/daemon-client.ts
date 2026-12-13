@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { daemonEndpoint } from "@openrig/daemon/daemon-endpoint";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
-import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
+import { DaemonUnreachableError, isNoAnswer, noAnswerText, publicTransportError } from "./network-words.js";
 import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin, type RefusalSink } from "./refusal.js";
 import type { ConfigRead } from "./config/config-model.js";
 // The TUI's ONLY daemon surface — thin typed fetch wrappers over the §4.A
@@ -169,6 +169,8 @@ export class DaemonClient {
       return fetchImpl(input, { ...init, signal }).then(response => {
         if (this.session.refusal) throw new DaemonRefusalError(this.session.refusal);
         return response;
+      }).catch((error: unknown) => {
+        throw publicTransportError(error, this.baseUrl);
       });
     };
     this.optionalFetchImpl = this.fetchImpl;

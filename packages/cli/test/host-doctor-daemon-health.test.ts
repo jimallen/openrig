@@ -20,6 +20,18 @@ it("keeps synthetic host URL userinfo out of doctor failure details", async () =
   expect(detail).not.toContain("other-secret");
 });
 
+it("keeps URL userinfo out of a successful health probe followed by an /api/ps failure", async () => {
+  const rawUrl = "https://alice:synthetic-secret@host.invalid:7433";
+  const rows = await doctorLegs({ id: "edge", transport: "http", url: rawUrl }, {
+    run: () => Promise.reject(new Error("unused SSH transport")),
+    httpGet: (url) => url.endsWith("/healthz")
+      ? Promise.resolve({ status: 200, body: "{}" })
+      : Promise.reject(new Error(`failed at ${rawUrl}/api/ps`)),
+    tcpProbe: () => Promise.resolve("unknown"),
+  });
+  expect(JSON.stringify(rows)).not.toContain("synthetic-secret");
+});
+
 it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
   "preserves the actual daemon status command's %s verdict in SSH doctor",
   async (mode) => {

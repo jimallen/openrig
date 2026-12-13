@@ -18,6 +18,7 @@ import { nodeHostRegistryFileWriter } from "../adapters/node-host-registry-write
 import { loadHostRegistry, type HostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
+import { publicHostEntry } from "../domain/hosts/host-url-display.js";
 
 // P2 — hosts.yaml carries no secret; any secret-value-shaped field on the
 // add body is rejected loudly BEFORE any write. Since workspaces-06u5 it
@@ -73,7 +74,7 @@ export function hostsRoutes(): Hono {
     return c.json({
       ownName,
       selected,
-      hosts: loaded.registry.hosts.map((h, i) => ({ ...h, selected: h.id === selected, status: statuses[i] })),
+      hosts: loaded.registry.hosts.map((h, i) => ({ ...publicHostEntry(h), selected: h.id === selected, status: statuses[i] })),
     });
   });
 
@@ -97,7 +98,7 @@ export function hostsRoutes(): Hono {
     if (!res.ok) {
       return c.json({ error: "invalid_host_entry", message: res.error }, 400);
     }
-    return c.json({ ok: true, entry: res.entry, path: res.path });
+    return c.json({ ok: true, entry: publicHostEntry(res.entry), path: res.path });
   });
 
   return router;

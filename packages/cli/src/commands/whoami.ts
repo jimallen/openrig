@@ -28,6 +28,7 @@ import { ConfigStore } from "../config-store.js";
 import { compactOutputEnabled } from "../queue-receipt.js";
 import { shellQuote } from "../cross-host-executor.js";
 import { SEAT_LABEL } from "@openrig/daemon/hc";
+import { displayHostUrl, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 import { hcCoreListeningSync } from "../hc-core-probe.js";
 
 interface WhoamiCliOptions {
@@ -714,7 +715,7 @@ async function runHttpWhoami(
 
     const identity = {
       host: host.id,
-      url: host.url,
+      url: displayHostUrl(host.url),
       installRoot: infoRes.data?.installRoot ?? "unknown",
       rigs: Array.isArray(psRes.data) ? psRes.data.map((r) => ({ id: r.rigId, name: r.name })) : [],
     };
@@ -728,7 +729,7 @@ async function runHttpWhoami(
     }
   } catch (err) {
     const failedStep = classifyHttpError(err);
-    emitCrossHostError(host.id, failedStep, (err as Error).message, opts.json);
+    emitCrossHostError(host.id, failedStep, redactHostUrlInText((err as Error).message, host.url), opts.json);
     process.exitCode = 1;
   }
 }
@@ -814,13 +815,13 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
           ok: true,
           failedStep: "none",
           identity: {
-            url: httpHost.url,
+            url: displayHostUrl(httpHost.url),
             installRoot: infoRes.data?.installRoot ?? "unknown",
             rigs: Array.isArray(psRes.data) ? psRes.data.map((r) => ({ id: r.rigId, name: r.name })) : [],
           },
         };
       } catch (err) {
-        return { host: id, ok: false, failedStep: classifyHttpError(err), error: (err as Error).message };
+        return { host: id, ok: false, failedStep: classifyHttpError(err), error: redactHostUrlInText((err as Error).message, httpHost.url) };
       }
     }),
   );

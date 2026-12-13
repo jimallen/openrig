@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayHostUrl, redactHostUrlInText } from "../src/domain/hosts/host-url-display.js";
+import { displayHostUrl, publicHostEntry, redactHostUrlInText } from "../src/domain/hosts/host-url-display.js";
 
 describe("host URL display boundary", () => {
   it("preserves ordinary URL bytes and removes both username and password from display", () => {
@@ -19,10 +19,33 @@ describe("host URL display boundary", () => {
     expect(shown).not.toContain("other-secret");
   });
 
+  it("preserves one path separator and leaves ordinary URL text byte-identical", () => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433";
+    expect(redactHostUrlInText(`failed at ${raw}/api/ps`, raw)).toBe("failed at https://host.invalid:7433/api/ps");
+    const plain = "failed at HTTPS://host.invalid:7433/api/ps?email=alice@example.com";
+    expect(redactHostUrlInText(plain, "https://host.invalid:7433")).toBe(plain);
+  });
+
+  it("removes empty userinfo markers and credentials from WebSocket URL text", () => {
+    expect(displayHostUrl("https://:@host.invalid:7433/path")).toBe("https://host.invalid:7433/path");
+    expect(redactHostUrlInText("failed at wss://alice:synthetic-secret@host.invalid/socket", ""))
+      .toBe("failed at wss://[redacted]@host.invalid/socket");
+  });
+
   it("does not echo malformed host URL userinfo", () => {
     expect(displayHostUrl("alice:synthetic-secret@host.invalid")).toBe("[redacted host URL]");
     expect(redactHostUrlInText("failed at alice:synthetic-secret@host.invalid", "alice:synthetic-secret@host.invalid"))
       .toBe("failed at [redacted host URL]");
+  });
+
+  it("redacts a malformed URL that makes the parser throw", () => {
+    expect(displayHostUrl("http://alice:synthetic-secret@[::1")).toBe("[redacted host URL]");
+  });
+
+  it("projects a registry host for every output while retaining the transport URL", () => {
+    const host = { id: "edge", transport: "http" as const, url: "https://alice:synthetic-secret@host.invalid:7433/path" };
+    expect(publicHostEntry(host)).toEqual({ id: "edge", transport: "http", url: "https://host.invalid:7433/path" });
+    expect(host.url).toContain("synthetic-secret");
   });
 
   it("removes every userinfo segment when an error URL contains multiple at signs", () => {

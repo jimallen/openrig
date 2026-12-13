@@ -135,6 +135,19 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     expect(yaml).not.toMatch(/bearer/);
   });
 
+  it("returns a public URL while retaining the transport URL in the registry", async () => {
+    const res = await app.request("/api/hosts/add", {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ id: "edge", transport: "http", url: "https://alice:synthetic-secret@host.invalid:7433/path" }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { entry: { url: string } };
+    expect(body.entry.url).toBe("https://host.invalid:7433/path");
+    expect(JSON.stringify(body)).not.toContain("synthetic-secret");
+    expect(readFileSync(join(home, "hosts.yaml"), "utf8")).toContain("synthetic-secret");
+  });
+
   it.each(["bearer_env", "bearer_file"])("an add naming the old %s pointer is refused with the writer's reason, and nothing is written (workspaces-06u5)", async (key) => {
     const res = await app.request("/api/hosts/add", {
       method: "POST",

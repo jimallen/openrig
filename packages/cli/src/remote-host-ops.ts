@@ -1,5 +1,6 @@
 import { connectionProvablyNotSent, type DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient, transportErrorMayHaveArrived } from "./client.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
+import { redactHostUrlInText } from "@openrig/daemon/host-url-display";
 import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError } from "./host-registry.js";
 import { resolveOriginSelfHostId, type LifecycleDeps } from "./daemon-lifecycle.js";
 import type { FailedStep } from "./cross-host-types.js";
@@ -92,7 +93,7 @@ export async function runRemoteHttpOp(
     return {
       ok: false,
       failedStep: classifyHttpError(err),
-      error: (err as Error).message,
+      error: redactHostUrlInText((err as Error).message, httpHost.url),
       ...(requestMayHaveArrived(err) ? { outcomeUnknown: true as const } : {}),
     };
   }

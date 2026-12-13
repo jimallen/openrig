@@ -33,6 +33,17 @@ describe("rig startup-proof", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
+  it("keeps URL userinfo out of failed startup proof text", async () => {
+    const raw = "https://alice:synthetic-secret@host.invalid:7433";
+    const result = await submitStartupProof({ challengeId: "challenge-1", answer: "answer-1" }, {
+      env: { OPENRIG_URL: raw, OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "codex" },
+      fetchImpl: () => Promise.reject(new Error(`failed at ${raw}/api/activity/hooks`)),
+      protection: fakeCredentialProtection,
+    }).then(() => null, (error: unknown) => error as Error);
+    expect(result?.message).toContain("host.invalid:7433");
+    expect(result?.message).not.toContain("synthetic-secret");
+  });
+
   // workspaces-06u5 (decision D3): the activity hook token is deleted. The endpoint file still names where the proof goes; a token an
   // older daemon wrote into it is ignored, and the proof carries no Authorization.
   it("resolves the endpoint from the activity endpoint file, and ignores a token an older daemon left in it", () => {

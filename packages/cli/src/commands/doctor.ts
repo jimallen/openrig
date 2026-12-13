@@ -24,6 +24,7 @@ import { getDefaultOpenRigPath, getOpenRigHome } from "../openrig-compat.js";
 import { classifyNodeVersion } from "../node-support.js";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import { openInChildProcess } from "../../scripts/check-abi.mjs";
 import { checkProviderReadiness } from "../provider-auth.js";
 import {
@@ -349,16 +350,16 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
               return {
                 name: "port",
                 status: "fail",
-                message: `The daemon this home means (${home.url}) refused /healthz${typeof res.status === "number" ? ` (HTTP ${res.status})` : ""}.`,
+                message: `The daemon this home means (${displayHostUrl(home.url)}) refused /healthz${typeof res.status === "number" ? ` (HTTP ${res.status})` : ""}.`,
                 fix: guided.whatToDo,
               };
             }
-            if (res.ok) return { name: "port", status: "pass", message: `The daemon this home means (${home.url}) answers.` };
+            if (res.ok) return { name: "port", status: "pass", message: `The daemon this home means (${displayHostUrl(home.url)}) answers.` };
           } catch { /* no answer */ }
           return {
             name: "port",
             status: "fail",
-            message: `The daemon this home means (${home.url}, from ${home.kind === "explicit" ? "OPENRIG_URL" : "daemon.json"}) did not answer.`,
+            message: `The daemon this home means (${displayHostUrl(home.url)}, from ${home.kind === "explicit" ? "OPENRIG_URL" : "daemon.json"}) did not answer.`,
             reason: "Commands that need the daemon will fail until it answers.",
             fix: `Check it with ${setOff("rig daemon status")}; if it is down, start it.`,
           };

@@ -16,6 +16,7 @@ import { readOpenRigEnv } from "../openrig-compat.js";
 import type { AggregatedPayload, PerHostStatus } from "../lib/hosts/fanout-contract.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+import { redactHostUrlInText } from "@openrig/daemon/host-url-display";
 
 interface PsEntry {
   rigId: string;
@@ -1702,7 +1703,7 @@ async function runHttpPs(
     }
   } catch (err) {
     const failedStep = classifyHttpError(err);
-    emitCrossHostError(host.id, failedStep, (err as Error).message, opts.json);
+    emitCrossHostError(host.id, failedStep, redactHostUrlInText((err as Error).message, host.url), opts.json);
     process.exitCode = 1;
   }
 }
@@ -1834,7 +1835,7 @@ async function runFanOutPs(
         }
         return { host: id, ok: true, failedStep: "none", data: nodes, nodes };
       } catch (err) {
-        return { host: id, ok: false, failedStep: classifyHttpError(err), error: (err as Error).message };
+        return { host: id, ok: false, failedStep: classifyHttpError(err), error: redactHostUrlInText((err as Error).message, httpHost.url) };
       }
     }),
   );

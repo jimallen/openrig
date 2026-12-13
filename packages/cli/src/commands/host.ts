@@ -1,5 +1,5 @@
 import { guidedRedirectPolicy, safeCredentialFetch } from "@openrig/daemon/credential-transport";
-import { redactHostUrlInText } from "@openrig/daemon/host-url-display";
+import { publicHostEntry, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 // OPR.0.4.4.13 — the host-registry verbs (add / list / doctor — arch
 // R13-2a: no edit/remove/tunnel/bootstrap verbs; hand-editing hosts.yaml
 // remains the path for exotica; the bootstrap ships as script + runbook).
@@ -317,7 +317,7 @@ export async function doctorLegs(
       ? { step: "remote-identity", status: "pass", detail: "daemon API answers (/api/ps)" }
       : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${ps.status}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });
   } catch (err) {
-    rows.push({ step: "remote-identity", status: "fail", detail: `/api/ps unreachable: ${(err as Error).message}`, fix: "check remote daemon logs" });
+    rows.push({ step: "remote-identity", status: "fail", detail: `/api/ps unreachable: ${redactHostUrlInText((err as Error).message, host.url)}`, fix: "check remote daemon logs" });
   }
   return rows;
 }
@@ -536,7 +536,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       if (opts.json) {
-        console.log(JSON.stringify({ ok: true, path: res.path, entry: res.entry }));
+        console.log(JSON.stringify({ ok: true, path: res.path, entry: publicHostEntry(res.entry) }));
         return;
       }
       console.log(`Added host '${res.entry.id}' (${res.entry.transport}) to ${res.path}`);
@@ -706,7 +706,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         // (the Source-1 sidecar binding) and `idChanged` (a recorded contradiction) are additive keys.
         const jsonBindings = loadHostBindings().bindings;
         console.log(JSON.stringify(loaded.registry.hosts.map((h, i) => ({
-          ...h,
+          ...publicHostEntry(h),
           hostId: h.hostId ?? null,
           learnedHostId: jsonBindings[h.id]?.hostId ?? null,
           idChanged: Boolean(jsonBindings[h.id]?.conflict),
