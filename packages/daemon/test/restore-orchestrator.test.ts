@@ -5245,14 +5245,19 @@ describe("RestoreOrchestrator", () => {
     expect(node?.error).toContain(code);
     expect(node?.paneTail).toContain(marker);
     expect(node?.paneTail).not.toContain(syntheticKey);
+    expect(node?.paneTail).not.toContain("\u001b");
     expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
     expect(node?.attentionEvidence).not.toContain(marker);
     expect(event?.payload).toContain(code);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
     for (const { name } of tables) {
       const rows = db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all();
-      expect(JSON.stringify(rows), `SQLite table ${name}`).not.toContain(marker);
-      expect(JSON.stringify(rows), `SQLite table ${name}`).not.toContain(overlong);
+      const stored = JSON.stringify(rows);
+      expect(stored, `SQLite table ${name}`).not.toContain(marker);
+      expect(stored, `SQLite table ${name}`).not.toContain(syntheticKey);
+      expect(stored, `SQLite table ${name}`).not.toContain(overlong);
+      expect(stored, `SQLite table ${name}`).not.toContain("\\u001b");
+      expect(stored, `SQLite table ${name}`).not.toContain("> continue");
     }
   });
 
@@ -5263,7 +5268,8 @@ describe("RestoreOrchestrator", () => {
   ] as const)("l4jk8: agy %s resume attention keeps pane text response-only", async (kind, prompt, paneCommand, reason) => {
     const marker = `L4JK8_RESUME_${kind}`;
     const syntheticKey = "AKIA" + "Q7XZ3M2B9K4L8P0R";
-    const pane = `${prompt}\n\u001b[31m${marker}\u001b[0m Bearer ${syntheticKey}\n${"L4JK8_LONG_" + "x".repeat(2000)}\n> continue`;
+    const overlong = "L4JK8_LONG_" + "x".repeat(2000);
+    const pane = `${prompt}\n\u001b[31m${marker}\u001b[0m Bearer ${syntheticKey}\n${overlong}\n> continue`;
     const tmux = mockTmux({
       getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
       capturePaneContent: vi.fn(() => Promise.resolve(pane)),
@@ -5290,11 +5296,17 @@ describe("RestoreOrchestrator", () => {
     expect(node?.error).toContain(reason);
     expect(node?.paneTail).toContain(marker);
     expect(node?.paneTail).not.toContain(syntheticKey);
+    expect(node?.paneTail).not.toContain("\u001b");
     expect(node?.paneTail?.length).toBeLessThanOrEqual(400);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as Array<{ name: string }>;
     for (const { name } of tables) {
       const rows = db.prepare(`SELECT * FROM "${name.replaceAll('"', '""')}"`).all();
-      expect(JSON.stringify(rows), `SQLite table ${name}`).not.toContain(marker);
+      const stored = JSON.stringify(rows);
+      expect(stored, `SQLite table ${name}`).not.toContain(marker);
+      expect(stored, `SQLite table ${name}`).not.toContain(syntheticKey);
+      expect(stored, `SQLite table ${name}`).not.toContain(overlong);
+      expect(stored, `SQLite table ${name}`).not.toContain("\\u001b");
+      expect(stored, `SQLite table ${name}`).not.toContain("> continue");
     }
   });
 
