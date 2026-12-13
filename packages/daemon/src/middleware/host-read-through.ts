@@ -1,6 +1,6 @@
 // OPR.0.4.6.MH2 FR-2 + FR-7: the single-host READ-THROUGH, its HTTP edge. workspaces-o9o.183 moved this middleware out of
-// src/domain/hosts/read-through.ts, which keeps the rule (decideReadThrough) and the forward (forwardReadThrough) over plain
-// values; this file only reads a hono request into them and writes the answer back. Mounted on /api/* ahead of the route
+// src/domain/hosts/read-through.ts, which keeps the rule (decideReadThrough) and the forward plan over plain
+// values; this file reads a Hono request, performs the HTTP relay, and writes the answer back. Mounted on /api/* ahead of the route
 // table (server.ts), after the browser boundary.
 import type { Context, Next } from "hono";
 import type { CredentialFileReader } from "../domain/credential-file.js";
