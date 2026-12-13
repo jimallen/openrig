@@ -87,12 +87,17 @@ function importSpecifiers(source: string): string[] {
           if (clause.name) specs.push(`${UNRESOLVED}default`);
           const bindings = clause.namedBindings;
           if (bindings && ts.isNamespaceImport(bindings)) specs.push(`${UNRESOLVED}namespace`);
-          if (bindings && ts.isNamedImports(bindings)) specs.push(...named(bindings.elements.map((e) => (e.propertyName ?? e.name).text)));
+          // "import {} from" binds nothing but still evaluates the module (verbatimModuleSyntax keeps it): the side-effect form.
+          if (bindings && ts.isNamedImports(bindings)) {
+            if (bindings.elements.length === 0 && !clause.name) specs.push(`${UNRESOLVED}empty-bindings`);
+            else specs.push(...named(bindings.elements.map((e) => (e.propertyName ?? e.name).text)));
+          }
         }
       } else {
         const clause = node.exportClause;
         if (!clause) specs.push(`${UNRESOLVED}export-star`);
         else if (ts.isNamespaceExport(clause)) specs.push(`${UNRESOLVED}namespace`);
+        else if (clause.elements.length === 0) specs.push(`${UNRESOLVED}empty-bindings`); // "export {} from" also evaluates the module
         else specs.push(...named(clause.elements.map((e) => (e.propertyName ?? e.name).text)));
       }
     } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
@@ -131,6 +136,8 @@ describe("MH-5 P1 — the review-domain import boundary (static audit)", () => {
     expect(importSpecifiers('import * as hosts from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}namespace`]);
     expect(importSpecifiers('import hosts from "../hosts/ports";')).toEqual([`${UNRESOLVED}default`]);
     expect(importSpecifiers('import "../hosts/ports.js";')).toEqual([`${UNRESOLVED}side-effect`]);
+    expect(importSpecifiers('import {} from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}empty-bindings`]);
+    expect(importSpecifiers('export {} from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}empty-bindings`]);
     expect(importSpecifiers('import { notPublished } from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}notPublished`]);
     expect(importSpecifiers('const h = import("../hosts/ports.js");')).toEqual([`${UNRESOLVED}dynamic`]);
     expect(importSpecifiers('export * from "../hosts/ports.js";')).toEqual([`${UNRESOLVED}export-star`]);
