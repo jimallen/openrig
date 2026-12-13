@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -173,6 +173,25 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
     const after = repo.getByIdOrThrow(job.jobId);
     expect(after.state).toBe("terminal");
     expect(after.terminalReason).toBe("policy_returned_terminal");
+  });
+
+  it("does not terminalize a job stopped before a stale terminal decision", () => {
+    const job = repo.register(validInput());
+    const stopped = repo.stop(job.jobId, "operator stopped");
+    repo.markTerminal(job.jobId, "stale policy decision");
+    expect(repo.getByIdOrThrow(job.jobId)).toEqual(stopped);
+  });
+
+  it("does not overwrite a stop between the terminal decision and its write", () => {
+    const job = repo.register(validInput());
+    const read = repo.getById.bind(repo);
+    vi.spyOn(repo, "getById").mockImplementationOnce((jobId) => {
+      const active = read(jobId);
+      repo.stop(jobId, "operator stopped");
+      return active;
+    });
+    repo.markTerminal(job.jobId, "stale policy decision");
+    expect(repo.getByIdOrThrow(job.jobId)).toMatchObject({ state: "stopped", terminalReason: "operator stopped" });
   });
 
   it("stop sets state=stopped + records reason", () => {

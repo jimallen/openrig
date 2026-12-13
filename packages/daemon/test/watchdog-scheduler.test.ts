@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -193,6 +193,63 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
     await sched.runTickNow();
     expect(deliveries).toEqual([]);
+  });
+
+  it("does not wake a job stopped while an earlier snapshot job is delivering", async () => {
+    const first = jobsRepo.register({
+      policy: "periodic-reminder",
+      specYaml: "context:\n  target:\n    session: first@rig\n  message: first\n",
+      targetSession: "first@rig", intervalSeconds: 30, registeredBySession: "ops@kernel",
+    });
+    const second = jobsRepo.register({
+      policy: "periodic-reminder",
+      specYaml: "context:\n  target:\n    session: second@rig\n  message: second\n",
+      targetSession: "second@rig", intervalSeconds: 30, registeredBySession: "ops@kernel",
+    });
+    const due = new Date(Date.now() - 60_000).toISOString();
+    db.prepare("UPDATE watchdog_jobs SET registered_at = ? WHERE job_id = ?").run("2000-01-01T00:00:00.000Z", first.jobId);
+    db.prepare("UPDATE watchdog_jobs SET registered_at = ? WHERE job_id = ?").run("2000-01-02T00:00:00.000Z", second.jobId);
+    jobsRepo.recordEvaluation(first.jobId, due, true);
+    jobsRepo.recordEvaluation(second.jobId, due, true);
+    const engine = new WatchdogPolicyEngine({
+      jobsRepo,
+      historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      deliver: (request) => {
+        deliveries.push(request);
+        if (request.targetSession === "first@rig") jobsRepo.stop(second.jobId, "operator stopped");
+        return Promise.resolve({ status: "ok" });
+      },
+    });
+    const evaluated = vi.spyOn(engine, "evaluate");
+    await new WatchdogScheduler({ jobsRepo, policyEngine: engine }).runTickNow();
+    expect(deliveries.map((entry) => entry.targetSession)).toEqual(["first@rig"]);
+    expect(evaluated.mock.calls.map(([candidate]) => candidate.jobId)).toEqual([first.jobId]);
+    expect(jobsRepo.getByIdOrThrow(second.jobId).state).toBe("stopped");
+  });
+
+  it("does not wake a job stopped while its own policy is evaluating", async () => {
+    const job = jobsRepo.register({
+      policy: "periodic-reminder",
+      specYaml: "context:\n  target:\n    session: stopped@rig\n  message: stale\n",
+      targetSession: "stopped@rig", intervalSeconds: 30, registeredBySession: "ops@kernel",
+    });
+    jobsRepo.recordEvaluation(job.jobId, new Date(Date.now() - 60_000).toISOString(), true);
+    const engine = new WatchdogPolicyEngine({
+      jobsRepo, historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [{
+        name: "periodic-reminder",
+        evaluate: () => {
+          jobsRepo.stop(job.jobId, "operator stopped");
+          return Promise.resolve({ action: "send", target: { session: "stopped@rig" }, message: "stale" });
+        },
+      }],
+      deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
+    });
+    await new WatchdogScheduler({ jobsRepo, policyEngine: engine }).runTickNow();
+    expect(deliveries).toEqual([]);
+    expect(jobsRepo.getByIdOrThrow(job.jobId).state).toBe("stopped");
   });
 
   it("terminal jobs are excluded from evaluation", async () => {

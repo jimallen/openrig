@@ -4,7 +4,7 @@ import { WatchdogJobsError, type WatchdogJob, type WatchdogPolicyName, type Watc
 import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
 import type { WatchdogJobs } from "../domain/watchdog-jobs.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
-import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, watchdogStopDecision, watchdogBindingState } from "../domain/watchdog-registration.js";
+import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, watchdogStopDecision, watchdogTerminalDecision, watchdogBindingState } from "../domain/watchdog-registration.js";
 
 interface JobRow {
   job_id: string;
@@ -469,12 +469,14 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   }
 
   markTerminal(jobId: string, reason: string): void {
+    const existing = this.getById(jobId);
+    if (!existing || watchdogTerminalDecision(existing) === "unchanged") return;
     const clearRetry = this.hasDeliveryRetryColumns ? ", delivery_retry_anchor = NULL, delivery_retry_due_at = NULL, delivery_retry_count = NULL" : "";
     this.db
       .prepare(
-        `UPDATE watchdog_jobs SET state = 'terminal', terminal_reason = ?${clearRetry} WHERE job_id = ?`,
+        `UPDATE watchdog_jobs SET state = 'terminal', terminal_reason = ?${clearRetry} WHERE job_id = ? AND state = ?`,
       )
-      .run(reason, jobId);
+      .run(reason, jobId, existing.state);
   }
 
   stop(jobId: string, reason = "operator_stopped"): WatchdogJob {

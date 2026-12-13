@@ -135,9 +135,10 @@ export class WatchdogScheduler {
     const active = this.jobsRepo.listActive();
     for (const job of active) {
       if (this.shuttingDown) return;
-      if (!isDue(job, nowMs)) continue;
+      const current = this.jobsRepo.getById(job.jobId);
+      if (!current || current.state !== "active" || !isDue(current, nowMs)) continue;
       try {
-        await this.policyEngine.evaluate(job, passStartedAt.toISOString());
+        await this.policyEngine.evaluate(current, passStartedAt.toISOString());
       } catch (err) {
         this.onTickError(err);
       }

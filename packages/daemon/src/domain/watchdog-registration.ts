@@ -82,6 +82,11 @@ export function watchdogStopDecision(job: WatchdogJob): "already-stopped" | "sto
   return job.state === "stopped" ? "already-stopped" : "stop";
 }
 
+/** A stale terminal decision cannot override an operator's stop or a completed job. */
+export function watchdogTerminalDecision(job: WatchdogJob): "terminalize" | "unchanged" {
+  return job.state === "active" ? "terminalize" : "unchanged";
+}
+
 export function watchdogBindingState(policy: string, path: string | null | undefined, generation: string | null | undefined): "bound" | "pending-binding" | null {
   return policy === "context-usage-threshold" ? (path && generation ? "bound" : "pending-binding") : null;
 }

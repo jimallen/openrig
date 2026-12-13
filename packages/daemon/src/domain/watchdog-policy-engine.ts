@@ -387,6 +387,13 @@ export class WatchdogPolicyEngine {
 
     const outcome = this.resolveQueueWait?.({ jobId: job.jobId }) ?? await policy.evaluate(policyJob);
 
+    // A stop can land while a policy is awaiting its inputs. Do not apply a
+    // decision made for the formerly active job or emit a wake for it.
+    const currentJob = this.jobsRepo.getByIdOrThrow(job.jobId);
+    if (currentJob.state !== "active") {
+      return { job: currentJob, outcome: { action: "skip", reason: "job_no_longer_active" }, history: null, delivery: null, meaningful: false };
+    }
+
     if (outcome.action === "skip") {
       // POC parity: skip clears actionable. Loud-vs-quiet decides
       // whether to record + emit.
