@@ -1,10 +1,9 @@
 import { compareStoredInstants } from "./time-values.js";
 import { resolveNodeFile } from "./scope/node-file.js";
-import { belongsToProject } from "./workspace/project-catalog.js";
-import { inspectGraph, type WorkflowReconciliationFiles } from "./workflow/workflow-reconciliation.js";
-import type { WorkflowSpecCache } from "./workflow/workflow-spec-cache.js";
-import { WorkflowInstanceStore } from "./workflow/workflow-instance-store.js";
-import type { WorkflowInstances } from "./workflow/workflow-instances.js";
+import { belongsToProject } from "./workspace/ports.js";
+import { inspectStoredWorkflowGraph, type WorkflowReconciliationFiles } from "./workflow/ports.js";
+import type { WorkflowSpecCache } from "./workflow/ports.js";
+import type { WorkflowInstances } from "./workflow/ports.js";
 import { createProofPolicyRead, readMissionReadiness, readProjectReadiness, type ProofReadFs } from "./proof/judgments.js";
 
 function proofFsFromExecutionFiles(files: ExecutionViewFiles): ProofReadFs {
@@ -53,7 +52,7 @@ import { parse as parseYaml } from "yaml";
 import { shellQuote } from "./shell-quote.js";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
-import type { SettingsReader } from "./user-settings/settings-store.js";
+import type { SettingsReader } from "./user-settings/ports.js";
 import { resolveWorkNodeDirs } from "./current-work.js";
 import { BUILD_INFO, type BuildInfo } from "../build-info.js";
 import { validateMissionComposition } from "./lifecycle-manifest.js";
@@ -454,7 +453,7 @@ function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: P
       sources: Array.isArray(binding["sources"]) ? binding["sources"] : [],
       dependencies: Array.isArray(binding["dependencies"]) ? binding["dependencies"] : [],
       graph_source: binding["graphSource"] ?? null,
-      reconciliation: inspectGraph(new WorkflowInstanceStore(workflowInstances), instanceId, specCache, files),
+      reconciliation: inspectStoredWorkflowGraph(workflowInstances, instanceId, specCache, files),
       boundary_obligations: lifecycleObligations(workflowInstances, instanceId, binding,
         steps.filter((step) => typeof step["id"] === "string").map((step) => ({ id: String(step["id"]) })), frontier),
       frontier_packets: packets,

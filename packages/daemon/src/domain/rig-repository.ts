@@ -164,7 +164,7 @@ export class RigRepository {
   }
 
   /** PL-007 — read the persisted workspace block for a rig. */
-  getRigWorkspace(rigId: RigId): import("./workspace/workspace-spec-types.js").WorkspaceSpec | null {
+  getRigWorkspace(rigId: RigId): import("./workspace/ports.js").WorkspaceSpec | null {
     return this.records.getRigWorkspace(rigId);
   }
 

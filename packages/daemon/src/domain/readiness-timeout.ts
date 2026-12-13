@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 
 const DEFAULT_READINESS_TIMEOUT_SECONDS = 30;
 /** The readiness window when nothing sets one (`runtime.readiness_timeout_seconds`, an integer in [1, 600], default 30). */

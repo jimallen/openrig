@@ -10,3 +10,10 @@ export type { EnsureStuckExceptionItem } from "./workflow-exception-escalation.j
 export type { WorkflowInstances } from "./workflow-instances.js";
 export type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 export type { WorkflowStepTrails } from "./workflow-step-trails.js";
+export { compileProjectLifecycle } from "./project-lifecycle-compiler.js";
+export type { LifecycleCompilation, LifecycleGraphSource, LifecycleSourceDigest, ProjectLifecycleFiles } from "./project-lifecycle-compiler.js";
+export { inspectStoredWorkflowGraph } from "./workflow-reconciliation.js";
+export type { WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
+export type { WorkflowSpec, WorkflowStepSpec, WorkflowExitKind, WorkflowAgentHarness, WorkflowGateSpec } from "./workflow-types.js";
+export { isRetainedWorkflowSpec } from "./workflow-specs.js";
+export type { StoredWorkflowSpec, WorkflowSpecs } from "./workflow-specs.js";

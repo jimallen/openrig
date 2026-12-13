@@ -14,7 +14,7 @@
 
 import * as path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";

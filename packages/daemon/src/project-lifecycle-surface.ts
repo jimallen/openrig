@@ -4,7 +4,7 @@ import {
   type LifecycleGraphSource,
   type LifecycleSourceDigest,
   type ProjectLifecycleFiles,
-} from "./domain/project-lifecycle-compiler.js";
+} from "./domain/workflow/ports.js";
 import {
   validateMissionComposition as validateComposition,
   LifecycleManifestValidationError,

@@ -6,7 +6,7 @@ import { lastRestartBySeat, type SeatLastRestart } from "./seat-restart-outcome.
 import type { NodeLifecycleState, NodeOriented, NodeRecoveryGuidance, NodeRestoreOutcome } from "./lifecycle-state-types.js";
 import type { BindingAttachmentType, Binding, SeatActivity } from "./types.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
-import type { WorkspaceSpec } from "./workspace/workspace-spec-types.js";
+import type { WorkspaceSpec } from "./workspace/ports.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { activityTimeOf, instantOf } from "./time-values.js";
 import type { Snapshot } from "./snapshot-repository.js";
@@ -29,7 +29,7 @@ import { probeSessionActivity, mapPaneState } from "./session-transport.js";
 import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import { readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.js";
-import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
+import { resolveNodeWorkspace } from "./workspace/ports.js";
 import { deriveCanonicalSessionName, type SessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";

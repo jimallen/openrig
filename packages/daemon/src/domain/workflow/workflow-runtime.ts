@@ -80,7 +80,7 @@ import type {
   WorkflowStepSpec,
   WorkflowStepTrailEntry,
 } from "./workflow-types.js";
-import { compileProjectLifecycle, type LifecycleCompilation } from "../project-lifecycle-compiler.js";
+import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../workspace-repository.js";
 import { compareStoredInstants, instantOf, storedInstantMs } from "../time-values.js";

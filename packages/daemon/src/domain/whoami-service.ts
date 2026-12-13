@@ -10,7 +10,7 @@ import { logicalId } from "./logical-id.js";
 import { applicableVerdict } from "./node-inventory.js";
 import type { BindingAttachmentType } from "./types.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/ports.js";
-import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/workspace-resolver.js";
+import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/ports.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";

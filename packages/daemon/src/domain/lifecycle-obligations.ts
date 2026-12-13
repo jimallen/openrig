@@ -1,5 +1,5 @@
-import type { WorkflowInstances } from "./workflow/workflow-instances.js";
-import type { WorkflowStepSpec } from "./workflow/workflow-types.js";
+import type { WorkflowInstances } from "./workflow/ports.js";
+import type { WorkflowStepSpec } from "./workflow/ports.js";
 
 export interface LifecycleObligation {
   stepId: string;

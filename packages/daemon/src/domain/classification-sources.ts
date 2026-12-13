@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { parse } from "yaml";
-import { workSource, insideProject, type ProjectRead, type ProjectReader } from "./workspace/project-read.js";
+import { workSource, insideProject, type ProjectRead, type ProjectReader } from "./workspace/ports.js";
 import type { FileReader } from "./files/files-ports.js";
 import { isMissionDotId, isSliceDotId } from "./scope/dot-id.js";
 import type { StreamStore } from "./stream-store.js";

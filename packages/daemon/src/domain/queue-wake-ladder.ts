@@ -53,7 +53,7 @@ import type { SeatDirectory } from "./seat-messaging/ports.js";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
 import { deriveUsageLimitPools, type UsageLimitPool } from "./provider/ports.js";
 import type { ProviderUsageRead } from "./provider/ports.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
 import { readStoredJsonStrings } from "./stored-json.js";

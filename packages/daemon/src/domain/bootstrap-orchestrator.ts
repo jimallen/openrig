@@ -4,7 +4,7 @@ import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setO
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
 import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError, type ProjectRigFiles } from "./project-rig.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { nonInterruptiveSummary } from "./non-interruptive.js";
 import nodePath from "node:path";
 import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec

@@ -2,7 +2,7 @@ import type { StartupBlock } from "./startup-block.js";
 import type { RigServicesSpec } from "./rig-services-types.js";
 import type { PiSkillOverride } from "./provider/ports.js";
 import type { SessionSourceSpec, StarterRefSpec } from "./session-source-types.js";
-import type { WorkspaceSpec } from "./workspace/workspace-spec-types.js";
+import type { WorkspaceSpec } from "./workspace/ports.js";
 
 interface ContinuityPolicySpec {
   enabled: boolean;

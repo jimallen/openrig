@@ -1,7 +1,7 @@
 import { DeliveryGuardError } from "./seat-delivery-guard.js";
 import { inertStartupText } from "./packet-text.js";
 import { HANDED_TO_PUMP, type SessionTransport } from "./session-transport.js";
-import type { ClaudeCompactionPolicy, SettingsStore } from "./user-settings/settings-store.js";
+import type { ClaudeCompactionPolicy, SettingsStore } from "./user-settings/ports.js";
 import { randomUUID } from "node:crypto";
 import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";

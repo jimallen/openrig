@@ -1,6 +1,6 @@
 import type { SeatInventory } from "../node-inventory.js";
 import type { WorkflowSpec } from "./workflow-types.js";
-import type { LifecycleGraphSource } from "../project-lifecycle-compiler.js";
+import type { LifecycleGraphSource } from "./project-lifecycle-compiler.js";
 import { exceptionPolicy, resolveExceptionRoute, type ExceptionRouteInput } from "./workflow-exception-router.js";
 import { WorkflowHumanDestinationError } from "./workflow-human-destination.js";
 import { rigMemberExists, roleResolutionContext, tryResolveRoleByCapability } from "./workflow-role-context.js";

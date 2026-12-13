@@ -3,7 +3,7 @@ import {
   ensureDefaultWorkspace,
   type InitializationConflict,
   type InitializationFsOps,
-} from "./workspace/default-workspace-scaffold.js";
+} from "./workspace/ports.js";
 import {
   DEFAULT_SYSTEM_WORLD_MANIFEST,
   DEFAULT_SYSTEM_WORLD_RELATIVE_PATH,

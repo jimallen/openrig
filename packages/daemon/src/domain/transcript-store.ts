@@ -3,7 +3,7 @@ import { requireTranscriptFiles, type TranscriptFiles, type TranscriptReader } f
 import { join, dirname, relative, isAbsolute, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { SessionName } from "./session-name.js";
 
 export interface TranscriptStoreOpts {

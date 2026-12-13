@@ -8,7 +8,7 @@
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { PersistedEvent } from "./rig-event-types.js";
-import type { WorkspaceSpec } from "./workspace/workspace-spec-types.js";
+import type { WorkspaceSpec } from "./workspace/ports.js";
 
 
 /** The committed change and its event; `event` is null when the commit changed nothing. */

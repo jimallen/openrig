@@ -7,7 +7,7 @@ import type { Instant } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { NodeLifecycleState, NodeOriented, NodeRecoveryGuidance, NodeRestoreOutcome } from "./lifecycle-state-types.js";
-import type { NodeWorkspaceInfo } from "./workspace/workspace-spec-types.js";
+import type { NodeWorkspaceInfo } from "./workspace/ports.js";
 import type { ContextUsage } from "./context-usage-types.js";
 import type { BindingAttachmentType, OccupantLifecycle, ContinuityOutcome, HandoverResult } from "./types.js";
 

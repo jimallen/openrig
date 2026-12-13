@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, rmSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
-import { compileProjectLifecycle as compileLifecycle } from "../src/domain/project-lifecycle-compiler.js";
+import { compileProjectLifecycle as compileLifecycle } from "../src/domain/workflow/ports.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 
 const compileProjectLifecycle = (input: { missionPath: string; operationKey?: string }) =>

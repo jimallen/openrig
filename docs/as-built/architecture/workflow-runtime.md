@@ -261,7 +261,7 @@ unresolved siblings and unknown provenance.
 ## Project lifecycle graphs
 
 `compileLifecycle` delegates to
-[`compileProjectLifecycle`](../../../packages/daemon/src/domain/project-lifecycle-compiler.ts).
+[`compileProjectLifecycle`](../../../packages/daemon/src/domain/workflow/project-lifecycle-compiler.ts).
 `instantiateLifecycle` requires an operation key and compiled input digest.
 An exact replay retrieves the recorded instance/entry packet; changed input
 under the same key conflicts. Compilation and an eligible result do not by

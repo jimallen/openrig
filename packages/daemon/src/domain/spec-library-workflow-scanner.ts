@@ -21,9 +21,9 @@
 
 import * as path from "node:path";
 import { createHash } from "node:crypto";
-import type { WorkflowSpec, WorkflowExitKind, WorkflowAgentHarness, WorkflowGateSpec } from "./workflow/workflow-types.js";
-import type { WorkflowSpecCache } from "./workflow/workflow-spec-cache.js";
-import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs } from "./workflow/workflow-specs.js";
+import type { WorkflowSpec, WorkflowExitKind, WorkflowAgentHarness, WorkflowGateSpec } from "./workflow/ports.js";
+import type { WorkflowSpecCache } from "./workflow/ports.js";
+import { isRetainedWorkflowSpec, type StoredWorkflowSpec, type WorkflowSpecs } from "./workflow/ports.js";
 import type { EventBus } from "./event-bus.js";
 
 export interface SpecLibraryWorkflowEntry {
@@ -129,7 +129,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
   const out: SpecLibraryWorkflowEntry[] = [];
   for (const row of rows) {
     // A version kept only for unfinished work after its file was deleted is not discoverable (#511).
-    if (row.status === RETAINED_STATUS) continue;
+    if (isRetainedWorkflowSpec(row.status)) continue;
     const status: "valid" | "error" = row.status === "error" ? "error" : "valid";
     const isBuiltIn = opts.workflowBuiltinSpecsDir
       ? isUnderDir(row.sourcePath, opts.workflowBuiltinSpecsDir)
@@ -219,7 +219,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
 
 export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; version: string }): SpecLibraryWorkflowReview | null {
   const row: StoredWorkflowSpec | undefined = opts.specs.findForLibrary(opts.name, opts.version);
-  if (!row || row.status === RETAINED_STATUS) return null;
+  if (!row || isRetainedWorkflowSpec(row.status)) return null;
 
   let roles: WorkflowSpec["roles"];
   let steps: WorkflowSpec["steps"];

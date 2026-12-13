@@ -11,6 +11,11 @@ import type { WorkflowInstanceStatus } from "./workflow-types.js";
  */
 export const RETAINED_STATUS = "retained";
 
+/** Whether a cached spec is retained only for an unfinished instance. */
+export function isRetainedWorkflowSpec(status: string | undefined): boolean {
+  return status === RETAINED_STATUS;
+}
+
 /**
  * #511 / 43k2.4.1: what unfinished work means for one cached spec version. `pinned`: an instance that can still run or resume
  * (active, waiting, or failed and resumable) reads it, so it outlives its source file. `free`: every instance on it has finished

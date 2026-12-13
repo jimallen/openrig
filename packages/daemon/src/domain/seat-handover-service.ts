@@ -40,7 +40,7 @@ import { handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdF
 import { inertPacketText } from "./packet-text.js";
 import { handoverTextId, PUMP_PAUSE_RECHECK_MS, messageId } from "./seat-messaging/ports.js";
 import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplacementChecks, type RelaunchCheckName, type RelaunchChecks } from "./relaunch-checks.js";
-import type { SettingsReader } from "./user-settings/settings-store.js";
+import type { SettingsReader } from "./user-settings/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

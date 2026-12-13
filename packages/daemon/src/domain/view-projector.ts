@@ -1,12 +1,12 @@
 import { parseInstant } from "./time-values.js";
-import type { ProjectRead } from "./workspace/project-read.js";
+import type { ProjectRead } from "./workspace/ports.js";
 import type { CustomView, CustomViews } from "./custom-views.js";
 export type { CustomView } from "./custom-views.js";
 import type { QueueItems } from "./queue-items.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
 import { derivePickup } from "./queue/ports.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { ulid } from "ulid";
 import { buildExecutionView, type ExecutionViewDeps } from "./execution-view.js";
 

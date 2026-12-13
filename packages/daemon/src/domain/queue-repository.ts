@@ -11,7 +11,7 @@ import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt, classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus, deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides, readWaitingView, type WaitingView, type WaitingActivityReader, renderQueueFallbackNudge, renderQueueHandoffNudge, USAGE_LIMIT_BLOCKER_TAG, type QueueWakes, type ParkWakeStatus, armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, QUEUE_STATES, TERMINAL_QUEUE_STATES, isOpenState, isTerminalState, type QueueState, type FallbackActor } from "./queue/ports.js";
 import { isQueueWait } from "./watchdog-due.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import type { NodeId } from "./node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 export { deriveCrossHostSuccessorId };

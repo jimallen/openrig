@@ -15,7 +15,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { compileProjectLifecycle } from "../src/domain/project-lifecycle-compiler.js";
+import { compileProjectLifecycle } from "../src/domain/workflow/ports.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";

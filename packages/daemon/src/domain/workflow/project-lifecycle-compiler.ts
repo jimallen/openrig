@@ -1,16 +1,16 @@
-import { JudgmentError, readMissionReadiness, resolveProjectRoot, type MissionReadiness, type ProofReadFs } from "./proof/judgments.js";
+import { JudgmentError, readMissionReadiness, resolveProjectRoot, type MissionReadiness, type ProofReadFs } from "../proof/ports.js";
 import { createHash } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml, stringify } from "yaml";
-import type { WorkflowSpec, WorkflowStepSpec } from "./workflow/workflow-types.js";
-import { WorkflowSpecError, parseWorkflowSpec } from "./workflow/workflow-spec-cache.js";
-import { WorkflowValidator } from "./workflow/workflow-validator.js";
+import type { WorkflowSpec, WorkflowStepSpec } from "./workflow-types.js";
+import { WorkflowSpecError, parseWorkflowSpec } from "./workflow-spec-cache.js";
+import { WorkflowValidator } from "./workflow-validator.js";
 import {
   LifecycleManifestValidationError,
   validateMissionComposition,
   type LifecycleManifestFiles,
   type LifecycleMissionMember,
-} from "./lifecycle-manifest.js";
+} from "../lifecycle-manifest.js";
 
 /** Filesystem port for compiling project/mission/slice lifecycle manifests. */
 export interface ProjectLifecycleFiles extends LifecycleManifestFiles {

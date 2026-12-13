@@ -5,3 +5,13 @@ export { ProjectReadError, belongsToProject, inferCatalogProject, rigFromSession
 export type { CatalogReader } from "./project-catalog.js";
 export { registerBundleProject } from "./project-registration.js";
 export type { ProjectRegistrationResult } from "./project-registration.js";
+
+// Workspace queries and values used by core and the workspace-facing adapters.
+export { workSource, insideProject } from "./project-read.js";
+export type { ProjectRead, ProjectReader } from "./project-read.js";
+export { ensureDefaultWorkspace } from "./default-workspace-scaffold.js";
+export type { InitializationConflict, InitializationFsOps } from "./default-workspace-scaffold.js";
+export { resolveNodeWorkspace, resolveWorkspaceContext } from "./workspace-resolver.js";
+export type { WhoamiWorkspaceBlock } from "./workspace-resolver.js";
+export { workspaceKindValidation } from "./workspace-spec-types.js";
+export type { NodeWorkspaceInfo, WorkspaceSpec, WorkspaceRepoSpec } from "./workspace-spec-types.js";

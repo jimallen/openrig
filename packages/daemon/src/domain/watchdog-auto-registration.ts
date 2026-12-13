@@ -1,5 +1,5 @@
 import { parseSessionName, validateSessionName, type SessionName } from "./session-name.js";
-import type { SettingsStore } from "./user-settings/settings-store.js";
+import type { SettingsStore } from "./user-settings/ports.js";
 import type {
   WatchdogJob,
   WatchdogJobsRepository,

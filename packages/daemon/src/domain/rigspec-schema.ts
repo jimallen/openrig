@@ -17,10 +17,10 @@ import type {
 import type { RigSpec, RigSpecPod } from "./rigspec-types.js";
 import type { ValidationResult } from "./types.js";
 import {
-  WORKSPACE_KINDS,
+  workspaceKindValidation,
   type WorkspaceSpec,
   type WorkspaceRepoSpec,
-} from "./workspace/workspace-spec-types.js";
+} from "./workspace/ports.js";
 import { validateSafePath } from "./path-safety.js";
 import { parseAgentRef } from "./agent-ref-grammar.js";
 import { AGENTS_MANAGED_BLOCK_DESTINATIONS, CLAUDE_MANAGED_BLOCK_FILES } from "./managed-blocks.js";
@@ -104,7 +104,6 @@ const VALID_RESTORE_POLICIES = new Set(["resume_if_possible", "relaunch_fresh", 
 const VALID_SERVICES_KIND = new Set(["compose"]);
 const VALID_DOWN_POLICIES = new Set(["leave_running", "down", "down_and_volumes"]);
 const VALID_WAIT_TARGET_CONDITIONS = new Set(["healthy"]);
-const VALID_WORKSPACE_KINDS = new Set<string>(WORKSPACE_KINDS as readonly string[]);
 
 const QUESTION_POLICY_KEYS = new Set(["auto_answer_after"]);
 
@@ -449,8 +448,9 @@ function validateWorkspaceBlock(raw: unknown, prefix: string): string[] {
         errors.push(`${repoPrefix}.path: required non-empty string`);
       }
       const kind = r["kind"];
-      if (typeof kind !== "string" || !VALID_WORKSPACE_KINDS.has(kind)) {
-        errors.push(`${repoPrefix}.kind: must be one of ${[...VALID_WORKSPACE_KINDS].join(", ")} (got ${JSON.stringify(kind)})`);
+      const workspaceKind = workspaceKindValidation(kind);
+      if (!workspaceKind.valid) {
+        errors.push(`${repoPrefix}.kind: must be one of ${workspaceKind.supportedKinds} (got ${JSON.stringify(kind)})`);
       }
     }
   }

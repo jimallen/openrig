@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { isIdentityProvenance, type IdentityProvenance } from "../identity-provenance.js";
-import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "../project-lifecycle-compiler.js";
-import { type WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
+import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "./project-lifecycle-compiler.js";
+import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
+import type { WorkflowInstances } from "./workflow-instances.js";
 import type { WorkflowInstance, WorkflowSpec } from "./workflow-types.js";
 import type { EventBus } from "../event-bus.js";
 import { shellQuote } from "../shell-quote.js";
@@ -61,6 +62,11 @@ const caches = new WeakMap<WorkflowSpecCache, Map<string, { signature: string; r
  * not recompile every proof/manifest; replacement, deletion and revision invalidate it. */
 export function inspectGraph(store: WorkflowInstanceStore, instanceId: string, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles): GraphReconciliation {
   return proposal(store, specCache, store.getByIdOrThrow(instanceId), files).view;
+}
+
+/** Inspect a stored workflow graph without exposing the instance-store implementation to callers. */
+export function inspectStoredWorkflowGraph(instances: WorkflowInstances, instanceId: string, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles): GraphReconciliation {
+  return inspectGraph(new WorkflowInstanceStore(instances), instanceId, specCache, files);
 }
 
 function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, files: WorkflowReconciliationFiles, fresh = false): ReturnType<typeof compare> {
