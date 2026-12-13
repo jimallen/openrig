@@ -17,7 +17,9 @@ describe("selecting the current seat conversation", () => {
     expect(selectCodexConversation(name, node, { ...sources, latestSession: () => null })).toBeNull();
     expect(selectCodexConversation(name, node, { ...sources, latestSession: () => ({ id: "old", origin: "launched" }) })).toBeNull();
     expect(selectCodexConversation(name, node, { ...sources, latestSession: () => ({ id: current.id, origin: "claimed" }) })).toBeNull();
+    expect(selectCodexConversation(name, node, { ...sources, latestSession: () => ({ id: current.id }) })).toBeNull();
     expect(selectCodexConversation(name, node, { ...sources, resumeToken: () => null })).toBeNull();
+    expect(selectCodexConversation(name, node, { ...sources, resumeToken: () => "" })).toBeNull();
     const latestSession = vi.fn(() => ({ id: current.id, origin: "launched" }));
     expect(selectCodexConversation(name, "other", { ...sources, latestSession })).toBeNull();
     expect(latestSession).not.toHaveBeenCalled();
@@ -28,6 +30,7 @@ describe("selecting the current seat conversation", () => {
     expect(selectClaudeConversation(name, node, sources)).toBe("/claude");
     expect(selectClaudeConversation(name, "other", sources)).toBeNull();
     expect(selectClaudeConversation(name, node, { ...sources, generation: () => undefined })).toBeNull();
+    expect(selectClaudeConversation(name, node, { ...sources, generation: () => "" })).toBeNull();
     expect(selectClaudeConversation(name, node, { ...sources, generation: () => "other" })).toBeNull();
     expect(selectClaudeConversation(name, node, { ...sources, endpoint: () => null })).toBeNull();
     expect(selectClaudeConversation(name, node, { ...sources, endpoint: () => ({ generation: "gen", sessionName: "other", transcriptPath: "/claude" }) })).toBeNull();
@@ -44,6 +47,7 @@ describe("selecting the current seat conversation", () => {
     expect(selectPiConversation(name, node, { ...sources, resumeEvidence: () => null })).toBeNull();
     expect(selectPiConversation(name, node, { ...sources, resumeEvidence: () => ({ sessionId: "old", currentProvenance: "hook" }) })).toBeNull();
     expect(selectPiConversation(name, node, { ...sources, resumeEvidence: () => ({ sessionId: current.id, currentProvenance: "adoption" }) })).toBeNull();
+    expect(selectPiConversation(name, node, { ...sources, resumeEvidence: () => ({ sessionId: current.id, currentProvenance: null }) })).toBeNull();
     expect(selectPiConversation(name, node, { ...sources, resumeToken: () => "/other" })).toBeNull();
     const evidence = vi.fn(() => ({ sessionId: current.id, currentProvenance: "hook" }));
     const token = vi.fn(() => "/pi");
