@@ -3,7 +3,10 @@
 // precedence and the dev-guard restart ruling (a custom surface:flag policy restores to
 // full_bypass) proven against a REOPENED database handle. Every pin here discriminates
 // against the pre-Seam-B tip (none of the columns/threading exist at 80336ff0/4694e86d).
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -119,6 +122,43 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
       resolvedTarget: `${RIG_ROOT}/policies/operator-full.md`,
       nodeRef: "policies/operator-full.md",
     });
+  });
+});
+
+// workspaces-43k2.34 pin: a relaunch from an edited spec re-records the member's CURRENT attachment as the node's
+// provenance (restore and handover read the node), in both directions between the floor and full bypass.
+describe("workspaces-43k2.34 — a relaunch re-syncs the node's policy provenance", () => {
+  let db: Database.Database;
+  let setup: ReturnType<typeof createTestApp>;
+
+  beforeEach(() => {
+    db = createFullTestDb();
+    const adapter: RuntimeAdapter = {
+      runtime: "claude-code",
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true as const })),
+    };
+    setup = createTestApp(db, { adapters: { "claude-code": adapter }, podInstantiatorFsOps: fsOps() });
+  });
+  afterEach(() => { db.close(); });
+
+  it.each([
+    ["floor -> full_bypass", "builtin:locked", "builtin:yolo", { launchPosture: "full_bypass", resolvedTarget: "policies/builtin/yolo.policy.md" }],
+    ["full_bypass -> floor", "builtin:yolo", "builtin:locked", { launchPosture: "floor", resolvedTarget: "policies/builtin/locked.policy.md" }],
+  ])("%s", async (_label, before, after, expected) => {
+    const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("impl", { permission_policy: before })]), RIG_ROOT);
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
+    const nodeId = mintNodeId((db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string }).id);
+    expect(setup.rigRepo.getNodePolicyProvenance(nodeId)?.launchPosture).toBe(expected.launchPosture === "floor" ? "full_bypass" : "floor");
+    const edited = RigSpecSchema.normalize(rawSpec([rawMember("impl", { permission_policy: after })]));
+    const pod = edited.pods[0]!;
+    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.impl"), nodeId });
+    expect(launched.status, JSON.stringify(launched)).toBe("launched");
+    expect(setup.rigRepo.getNodePolicyProvenance(nodeId)).toMatchObject({ origin: "builtin", ...expected });
   });
 });
 

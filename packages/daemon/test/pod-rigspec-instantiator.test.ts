@@ -1776,6 +1776,52 @@ state: 2-named
       expect(result.result.nodes.find((n) => n.logicalId === "dev.impl")?.paneTail).toBeUndefined();
       ctx.db.close();
     });
+
+    // workspaces-43k2.34 pins: `rig up <spec>` records the roster and rig.imported once each, roster first, after the
+    // seats' startup has been written, on the launched path and on the attention path alike.
+    function importEventsOf(ctx: ReturnType<typeof setup>, rigId: string) {
+      const rows = ctx.db.prepare("SELECT type, payload FROM events WHERE rig_id = ? AND type IN ('topology.roster_recorded', 'rig.imported') ORDER BY seq")
+        .all(rigId) as Array<{ type: string; payload: string }>;
+      return rows.map((r) => Object.fromEntries(Object.entries(JSON.parse(r.payload) as Record<string, unknown>).filter(([key]) => key !== "rigId")));
+    }
+    function startupStatusesAtImport(ctx: ReturnType<typeof setup>): string[][] {
+      const seen: string[][] = [];
+      ctx.eventBus.subscribe((ev) => {
+        if (ev.type !== "rig.imported") return;
+        seen.push((ctx.db.prepare("SELECT startup_status FROM sessions ORDER BY session_name").all() as Array<{ startup_status: string }>).map((s) => s.startup_status));
+      });
+      return seen;
+    }
+    function nodeIdsOf(ctx: ReturnType<typeof setup>, rigId: string): string[] {
+      return (ctx.db.prepare("SELECT id FROM nodes WHERE rig_id = ? ORDER BY logical_id").all(rigId) as Array<{ id: string }>).map((n) => n.id);
+    }
+
+    it("43k2.34: launched rig records the roster then rig.imported, once each, after every seat started", async () => {
+      const { ctx, run } = instantiator(() => false);
+      const seen = startupStatusesAtImport(ctx);
+      const result = await run();
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      const rigId = result.result.rigId;
+      expect(importEventsOf(ctx, rigId)).toEqual([
+        { type: "topology.roster_recorded", intendedNodeIds: nodeIdsOf(ctx, rigId), source: "materialized_topology" },
+        { type: "rig.imported", specName: "test-rig", specVersion: "0.2" },
+      ]);
+      expect(seen).toEqual([["ready", "ready"]]);
+      ctx.db.close();
+    });
+
+    it("43k2.34: attention rig records the roster then rig.imported, once each, after every seat reported attention", async () => {
+      const { ctx, run } = instantiator(() => true, () => "attention_required");
+      const seen = startupStatusesAtImport(ctx);
+      const result = await run();
+      if (result.ok || result.code !== "attention_required") throw new Error(JSON.stringify(result));
+      expect(importEventsOf(ctx, result.rigId)).toEqual([
+        { type: "topology.roster_recorded", intendedNodeIds: nodeIdsOf(ctx, result.rigId), source: "materialized_topology" },
+        { type: "rig.imported", specName: "test-rig", specVersion: "0.2" },
+      ]);
+      expect(seen).toEqual([["attention_required", "attention_required"]]);
+      ctx.db.close();
+    });
   });
 
   it("HG-3 attention_required result carries the attentionNodes list (operator approve→resume path)", async () => {
