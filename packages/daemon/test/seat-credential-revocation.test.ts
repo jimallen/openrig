@@ -19,7 +19,9 @@ import { SeatCredentials, type SeatCredentialSource } from "../src/domain/seat-i
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
-import { isLiveCredential, respawnGiveBackRestores, revocationApplies } from "../src/domain/seat-identity/seat-credential-revocation.js";
+import {
+  decideRevocations, isLiveCredential, respawnGiveBackRestores, revocationApplies, rigArchiveRevocations, type StoredCredentialRevocation,
+} from "../src/domain/seat-identity/seat-credential-revocation.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -225,5 +227,27 @@ describe("the domain rule alone", () => {
 
   it.each([[null, false], ["", true], ["yesterday", true], [T, true]] as const)("a respawn reason with revokedAt %j is restored by a give-back: %s", (revokedAt, restores) => {
     expect(respawnGiveBackRestores({ revokedAt, reason: "respawn" })).toBe(restores);
+  });
+
+  // workspaces-43k2.21: the rule returns what it decides; the stores apply exactly that.
+  const records: StoredCredentialRevocation[] = [
+    { id: 7, revokedAt: null, reason: null }, { id: 3, revokedAt: T, reason: "respawn" }, { id: 9, revokedAt: T, reason: "operator" },
+    { id: 4, revokedAt: "", reason: "bogus" }, { id: 5, revokedAt: null, reason: null },
+  ];
+
+  it("decideRevocations names exactly the records the rule applies to, in the order given, under the reason revoked for", () => {
+    expect(decideRevocations(records, "archived")).toEqual({ reason: "archived", ids: [7, 3, 5] });
+    expect(decideRevocations(records, "respawn")).toEqual({ reason: "respawn", ids: [7, 5] });
+    expect(decideRevocations([], "operator")).toEqual({ reason: "operator", ids: [] });
+  });
+
+  it("a rig archive that changed the record revokes as archived what the rule applies to", () => {
+    expect(rigArchiveRevocations(true, () => records)).toEqual({ reason: "archived", ids: [7, 3, 5] });
+  });
+
+  it("a rig archive that changed nothing revokes nothing and never reads the records", () => {
+    let reads = 0;
+    expect(rigArchiveRevocations(false, () => { reads += 1; return records; })).toEqual({ reason: "archived", ids: [] });
+    expect(reads).toBe(0);
   });
 });

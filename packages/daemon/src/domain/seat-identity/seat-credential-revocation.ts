@@ -1,6 +1,8 @@
 // workspaces-43k2.4.7: which stored seat credential a revocation applies to, and which a respawn's give-back restores. The SQLite stores
 // (adapters/sqlite-seat-credentials.ts, and the rig archive in adapters/sqlite-rig-records.ts) read each record's stored revocation as it is
 // and write what this rule decides; they decide nothing themselves. No I/O here.
+// workspaces-43k2.21: the rule returns the revocations it decides (decideRevocations, rigArchiveRevocations) and the stores apply exactly
+// those, in the transaction that read the records; a store never chooses a record or a reason itself.
 //
 // The rule, each clause pinned by a row in test/seat-credential-revocation.test.ts:
 //  1. A credential is live only while its record carries neither a revocation time nor a reason. Any stored time, even one no reading
@@ -11,6 +13,8 @@
 //     respawn's give-back can no longer undo an operator revocation or a rig archive. Nothing else already revoked is re-recorded.
 //  4. A respawn's give-back restores a record only when it carries a revocation time and its stored reason is exactly "respawn". A reason
 //     no reading recognises is never one, and a reason without a time is never restored to live.
+//  5. Archiving a rig revokes, under reason "archived", every credential of that rig's seats that clauses 2 and 3 apply to, and only when the
+//     archive changed the rig's record: archiving a rig already archived revokes nothing, and its records are not read.
 import type { SeatCredentialRevokeReason } from "./seat-credentials.js";
 
 /** A credential record's revocation as stored: its time and its reason, read as they are, never interpreted by the store. */
@@ -35,4 +39,27 @@ export function revocationApplies(stored: StoredRevocation, by: SeatCredentialRe
 /** Clause 4: whether a respawn's give-back restores this record. */
 export function respawnGiveBackRestores(stored: StoredRevocation): boolean {
   return stored.revokedAt !== null && stored.reason === RESPAWN;
+}
+
+/** A stored credential record: its id with its revocation as stored. */
+export interface StoredCredentialRevocation extends StoredRevocation {
+  readonly id: number;
+}
+
+/** A decided revocation: record `reason` on exactly the records `ids`, and on no other. */
+export interface CredentialRevocations {
+  readonly reason: SeatCredentialRevokeReason;
+  readonly ids: readonly number[];
+}
+
+/** Clauses 2 and 3 over a set of records (one seat's, or one rig's seats'): the ones revoking for `by` (re)records, in the order given. */
+export function decideRevocations(records: readonly StoredCredentialRevocation[], by: SeatCredentialRevokeReason): CredentialRevocations {
+  return { reason: by, ids: records.filter((record) => revocationApplies(record, by)).map((record) => record.id) };
+}
+
+const ARCHIVED: SeatCredentialRevokeReason = "archived";
+
+/** Clause 5: what archiving a rig revokes. `rigSeatRecords` is read only when the archive changed the rig's record. */
+export function rigArchiveRevocations(archiveChanged: boolean, rigSeatRecords: () => readonly StoredCredentialRevocation[]): CredentialRevocations {
+  return archiveChanged ? decideRevocations(rigSeatRecords(), ARCHIVED) : { reason: ARCHIVED, ids: [] };
 }

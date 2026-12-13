@@ -39,7 +39,9 @@ export interface EdgeToAdd {
 export interface EdgeCommitted { edgeId: string; event: PersistedEvent }
 
 export interface RigRecords {
-  /** Archive the rig record; the `rig.archived` event is stored only if the record changed. */
+  /** Archive the rig record and, in the same commit, revoke its seats' credentials as the seat-identity rule decides (clause 5 of
+   *  seat-identity/seat-credential-revocation.ts, `rigArchiveRevocations`: reason "archived", only when the record changed). The `rig.archived`
+   *  event is stored only if the record changed. The record, the revocations and the event are stored together or not at all. */
   archiveRig(rigId: RigId): Committed;
   /** Unarchive the rig and record the event in the same commit. */
   unarchiveRig(rigId: RigId): UnarchiveCommitted;

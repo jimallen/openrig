@@ -10,7 +10,8 @@ import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { Committed, EdgeCommitted, EdgeToAdd, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
 import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
-import { recordRevocations, rigRevocationRows } from "./sqlite-seat-credentials.js";
+import { applyRevocations, rigCredentialRecords } from "./sqlite-seat-credentials.js";
+import { rigArchiveRevocations } from "../domain/seat-identity/seat-credential-revocation.js";
 
 export class SqliteRigRecords implements RigRecords {
   private readonly db: Database.Database;
@@ -28,8 +29,9 @@ export class SqliteRigRecords implements RigRecords {
   archiveRig(rigId: RigId): Committed {
     return this.db.transaction((): Committed => {
       const changed = this.rigRepo.archiveRig(rigId);
-      // workspaces-43k2.4.7: which credentials an archive revokes is the domain rule (seat-credential-revocation.ts); this only reads and writes.
-      if (changed) recordRevocations(this.db, rigRevocationRows(this.db, rigId), "archived");
+      // workspaces-43k2.21: what an archive revokes is the domain's decision (seat-credential-revocation.ts clause 5); this reads the
+      // records it asks for and applies exactly what it returns, in this transaction, so the archive and its revocations commit together.
+      applyRevocations(this.db, rigArchiveRevocations(changed, () => rigCredentialRecords(this.db, rigId)));
       return { changed, event: changed ? appendEventInTransaction(this.db, { type: "rig.archived", rigId }) : null };
     })();
   }
