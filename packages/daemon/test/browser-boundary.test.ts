@@ -115,13 +115,27 @@ describe("discovery controls", () => {
   });
 
   it("a timed-out lookup is bounded and never delays loopback/IP requests", async () => {
-    const g = guarded({ discoverSelfNames: () => new Promise<string[]>(() => {}), discoveryTimeoutMs: 50 });
-    const t0 = Date.now();
-    expect((await g.send({ host: "127.0.0.1:7433" })).status).toBe(200);
-    expect(Date.now() - t0).toBeLessThan(40);
-    const t1 = Date.now();
-    expect((await g.send({ host: `${SELF}:7433` })).status).toBe(403);
-    expect(Date.now() - t1).toBeLessThan(1000);
+    vi.useFakeTimers();
+    try {
+      const discoverSelfNames = vi.fn(() => new Promise<string[]>(() => {}));
+      const g = guarded({ discoverSelfNames, discoveryTimeoutMs: 50 });
+      const statuses: number[] = [];
+      const local = Promise.all(["localhost:7433", "127.0.0.1:7433", "[::1]:7433", "192.168.1.5:7433"].map(async (host) => {
+        statuses.push((await g.send({ host })).status);
+      }));
+      let nameStatus: number | undefined;
+      const unknown = g.send({ host: `${SELF}:7433` }).then((response) => { nameStatus = response.status; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(discoverSelfNames).toHaveBeenCalledOnce();
+      expect(statuses).toEqual([200, 200, 200, 200]);
+      expect(nameStatus).toBeUndefined();
+      await local;
+      await vi.runAllTimersAsync();
+      await unknown;
+      expect(nameStatus).toBe(403);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("an unrecognized name triggers at most one bounded re-lookup per window, single-flight", async () => {
