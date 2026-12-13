@@ -1,4 +1,5 @@
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import { Command } from "commander";
 import fs from "node:fs";
 import path from "node:path";
@@ -105,7 +106,7 @@ export function realDeps(): LifecycleDeps {
       const controller = new AbortController();
       const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, { signal: controller.signal }, {
         timeoutMs: 1_500,
-        timeoutMessage: `Daemon health probe timed out for ${url}`,
+        timeoutMessage: `Daemon health probe timed out for ${displayHostUrl(url)}`,
       });
       // OPR.0.4.3.21 + workspaces-omdx — expose status/body/text/json so getDaemonStatus
       // can read bounded /healthz evidence and guided refusals via healthzAnswerOf.
@@ -125,7 +126,7 @@ export function realDeps(): LifecycleDeps {
       const addresses = { ...homeDaemonAddresses(), recordedHost: target.hostname, port: Number(target.port) || 80 };
       const res = await fetchWithTimeout(new DaemonClient(target.origin, { homeAddresses: addresses }).homeFetch(), url, {}, {
         timeoutMs: STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
-        timeoutMessage: `Daemon startup health probe timed out for ${url}`,
+        timeoutMessage: `Daemon startup health probe timed out for ${displayHostUrl(url)}`,
       });
       return { ok: res.ok, json: () => res.json() };
     },
@@ -133,7 +134,7 @@ export function realDeps(): LifecycleDeps {
       // This carries no bearer and follows no redirect: it only checks this reported listener is answering.
       const res = await fetchWithTimeout(fetch, url, { redirect: "manual" }, {
         timeoutMs: STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
-        timeoutMessage: `Daemon listener health probe timed out for ${url}`,
+        timeoutMessage: `Daemon listener health probe timed out for ${displayHostUrl(url)}`,
       });
       return { ok: res.ok };
     },

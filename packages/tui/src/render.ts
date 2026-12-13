@@ -1,4 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import { scopedAttentionWords, count, decidedByWord, evidenceSourceWord, formatActorWithProvenance, isRelayedProvenance, noun, plainWords, RELAYED_PROVENANCE_DETAIL, rigStateWord, seatStateWord, seatsOf } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
@@ -2022,7 +2023,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     // B1 ROUND 10 — when a confirm is armed, render it at the TOP of the cockpit (where the operator
     // looks) so the first ⏎ is visibly acknowledged; wrap so the sentence is not clipped at the pane edge.
     const content = options.starting
-      ? [{ text: `Starting daemon at ${options.starting}…` }, { text: "Seats remain stopped until selected." }]
+      ? [{ text: `Starting daemon at ${displayHostUrl(options.starting)}…` }, { text: "Seats remain stopped until selected." }]
       : options.confirm
       ? [...renderConfirmBanner(options.confirm), ...renderCrashCartView(options.crashCart)]
       : renderCrashCartView(options.crashCart);

@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { DaemonClient, DaemonConnectionError } from "../src/client.js";
 import { getDaemonStatus, statusGuardMessage, stopDaemon } from "../src/daemon-lifecycle.js";
-import { homeWithoutDaemonAddress, isNonDefaultOpenRigHome, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL } from "../src/home-daemon-address.js";
+import { homeWithoutDaemonAddress, isNonDefaultOpenRigHome, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "../src/home-daemon-address.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
 
@@ -24,6 +24,19 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+it("keeps a loopback refusal useful without echoing daemon URL userinfo", () => {
+  const raw = "http://alice:synthetic-secret-e9nvl@127.0.0.1:9999";
+  const home = resolveHomeDaemon({ explicitUrl: raw, recordedUrl: "http://100.64.0.9:7433" });
+  expect(home.kind).toBe("none");
+  if (home.kind !== "none") return;
+  expect(home.reason).toContain("http://127.0.0.1:9999");
+  expect(home.reason).not.toContain("synthetic-secret-e9nvl");
+});
+it("keeps the explicit URL intact for transport while display text is redacted", () => {
+  const raw = "https://alice:synthetic-secret-e9nvl@host.invalid:7433";
+  expect(resolveHomeDaemon({ explicitUrl: raw })).toEqual({ kind: "explicit", url: raw });
 });
 
 /** A fresh home with nothing in it: no daemon.json, no config.json. */

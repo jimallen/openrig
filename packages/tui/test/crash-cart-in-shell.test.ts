@@ -6,6 +6,16 @@ import { buildRestoreLifecycleVM, type RestoreFrame } from "../src/crash-cart/re
 import { stylizeLines } from "../src/stylize.js";
 import { createStyle, stripAnsi } from "../src/theme.js";
 
+it("crash-cart start banner hides daemon URL userinfo", () => {
+  const screen = renderScreen(createViewState({ instanceId: "url-display" }).get(), emptySnapshot(), {
+    cols: 120, rows: 32, daemonState: "down", crashCart: demoCrashCartModel(),
+    starting: "https://alice:synthetic-secret-e9nvl@host.invalid:7433",
+  });
+  const body = screen.lines.join("\n");
+  expect(body).toContain("Starting daemon at https://host.invalid:7433");
+  expect(body).not.toContain("synthetic-secret-e9nvl");
+});
+
 // Crash-cart shell-placement rework (ruling 3c6c2be0) — the cockpit renders as a CONTENT-PANE view
 // inside the standard shell: the explorer sidebar is ALWAYS present (│ at EXPL_W), ledger-fed +
 // honestly marked daemon-down; the approved content moves into the RIGHT pane verbatim. All rails stand.

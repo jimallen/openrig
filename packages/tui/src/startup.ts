@@ -6,6 +6,7 @@ import type { StartupRig, StartupSeat, StartupState } from "./startup-lines.js";
 import { isStartupPrerequisites, isStartupRig } from "./startup-lines.js";
 import { DaemonUnreachableError } from "./network-words.js";
 import { DaemonRefusalError } from "./refusal.js";
+import { displayHostUrl, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 
 export interface StartupDeps {
   client: DaemonClient;
@@ -28,7 +29,7 @@ export class StartupController {
   interacted(): void { this.automaticEntry = false; }
   constructor(deps: StartupDeps) {
     this.deps = deps;
-    this.state = { connection: "probing", open: true, busy: false, page: "probe", target: deps.client.baseUrl,
+    this.state = { connection: "probing", open: true, busy: false, page: "probe", target: displayHostUrl(deps.client.baseUrl),
       home: deps.home, notice: "Reading startup state…", detail: "", expanded: false,
       selected: 0, scroll: 0, rigs: [] };
   }
@@ -39,7 +40,7 @@ export class StartupController {
     this.changed();
     try { await action(); }
     catch (error) {
-      this.state.notice = error instanceof Error ? error.message : String(error);
+      this.state.notice = redactHostUrlInText(error instanceof Error ? error.message : String(error), this.deps.client.baseUrl);
       this.state.detail = this.state.notice;
       if (error instanceof DaemonRefusalError && this.state.connection === "probing") {
         this.state.connection = "unverified";
@@ -83,10 +84,10 @@ export class StartupController {
           this.state.recoveryRefused = true;
           (origin === "action" ? this.deps.client.forAction() : this.deps.client).reportProbeRefusal(probe.refusal);
         }
-        const readError = error instanceof Error ? error.message : String(error);
+        const readError = redactHostUrlInText(error instanceof Error ? error.message : String(error), this.deps.client.baseUrl);
         this.state.probe = probe;
         // the details name the full address (the status line has it already, so its message names only the route)
-        this.state.detail = unreachableDetail(error instanceof DaemonUnreachableError ? error.withAddress : readError, probe);
+        this.state.detail = unreachableDetail(redactHostUrlInText(error instanceof DaemonUnreachableError ? error.withAddress : readError, this.deps.client.baseUrl), probe);
         if (probe.daemonState === "down" && !probe.unavailable) {
           this.state.connection = "down";
           this.state.page = "down";
@@ -251,7 +252,7 @@ export class StartupController {
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;
         // The launch response is known; only this later observation failed.
-        this.state.notice = `${notice}\nStatus refresh unavailable: ${error instanceof Error ? error.message : String(error)}`;
+        this.state.notice = `${notice}\nStatus refresh unavailable: ${redactHostUrlInText(error instanceof Error ? error.message : String(error), this.deps.client.baseUrl)}`;
         return;
       }
       this.state.selected = Math.max(0, this.state.rig!.seats.findIndex((s) => s.nodeId === seat.nodeId));

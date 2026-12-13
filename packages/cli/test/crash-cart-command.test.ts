@@ -24,6 +24,16 @@ function run(emit: () => Promise<CrashCartEmit>) {
 }
 
 describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
+  it("keeps daemon URL userinfo out of JSON evidence and refusal text", async () => {
+    const raw = "https://alice:synthetic-secret-e9nvl@host.invalid:7433/healthz";
+    const { write, done } = run(() => Promise.resolve({ state: "down", evidence: {
+      pidState: "alive", probeResult: "timeout", failedSignal: `healthz timed out at ${raw}`,
+    }, refusal: `a daemon answered ${raw}` }));
+    await done;
+    const line = must(write.mock.calls[0], "the written line")[0];
+    expect(line).not.toContain("synthetic-secret-e9nvl");
+    expect(line).toContain("host.invalid:7433/healthz");
+  });
   it("the built command reads a private daemon-down database through the shipped facts adapter", () => {
     const home = mkdtempSync(join(tmpdir(), "crash-cart-facts-"));
     try {

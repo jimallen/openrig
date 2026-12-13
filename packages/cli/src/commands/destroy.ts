@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import { ConfigStore } from "../config-store.js";
 import { formatDaemonHostForUrl, localDaemonUrl } from "../client.js";
 import {
@@ -59,7 +60,7 @@ export function destroyDaemonTarget(configStore: Pick<ConfigStore, "resolve">): 
       const url = new URL(home.url);
       // A URL drops its scheme's default port (http://h:80 has port ""), so a recorded 80 is read back as 80, not 0.
       const port = url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
-      if (!Number.isInteger(port) || port < 1 || port > 65535) return { none: `daemon.json records no usable port (${home.url}).` };
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return { none: `daemon.json records no usable port (${displayHostUrl(home.url)}).` };
       return { host: url.hostname.replace(/^\[|\]$/g, ""), port };
     }
     if (home.kind !== "configured") return { none: "rig destroy only acts on this home's own daemon." };
@@ -81,7 +82,7 @@ function resolveRuntimeConfig(configStore: Pick<ConfigStore, "resolve">): Resolv
   const effectiveDefaultTranscriptsPath = join(stateRoot, "transcripts");
   const overrideUrl = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL")?.trim();
   if (overrideUrl) {
-    warnings.push(`Ignoring ${overrideUrl} from OPENRIG_URL/RIGGED_URL because rig destroy only operates on local state.`);
+    warnings.push(`Ignoring ${displayHostUrl(overrideUrl)} from OPENRIG_URL/RIGGED_URL because rig destroy only operates on local state.`);
   }
 
   const daemon = destroyDaemonTarget(configStore);

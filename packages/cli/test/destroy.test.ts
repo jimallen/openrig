@@ -366,6 +366,25 @@ describe("destroy helpers", () => {
 });
 
 describe("destroy command", () => {
+  it("prints an ignored daemon override without URL userinfo", async () => {
+    vi.stubEnv("OPENRIG_URL", "http://alice:synthetic-secret-e9nvl@host.invalid:7433");
+    try {
+      const program = new Command();
+      program.exitOverride();
+      program.addCommand(destroyCommand({
+        configStore: stubConfigStore({ daemon: { port: 7433, host: "127.0.0.1" }, db: { path: "/tmp/db" }, transcripts: { enabled: true, path: "/tmp/tx", lines: 1000, pollIntervalSeconds: 2 } }),
+        destroyDeps: makeDestroyDeps(),
+      }));
+      const { logs } = await captureLogs(async () => {
+        await program.parseAsync(["node", "rig", "destroy", "--state", "--yes", "--confirm", DESTROY_CONFIRM_TOKEN]);
+      });
+      const output = logs.join("\n");
+      expect(output).toContain("http://host.invalid:7433");
+      expect(output).not.toContain("synthetic-secret-e9nvl");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("requires exactly one destroy scope", async () => {
     const program = new Command();
     program.exitOverride();

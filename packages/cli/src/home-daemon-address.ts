@@ -4,6 +4,7 @@ import path from "node:path";
 import { ConfigStore } from "./config-store.js";
 import { getOpenRigHome, readOpenRigEnv } from "./openrig-compat.js";
 import { ownDaemonEndpoint, type DaemonEndpoint, type OwnDaemonEndpointInput } from "./own-daemon-endpoint.js";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 
 /**
  * workspaces-o9o.181: which daemon an OpenRig home means. The ONE resolver every CLI path consults BEFORE any probe, request
@@ -111,7 +112,7 @@ function explicitHomeDaemon(explicit: string, input: HomeDaemonInput): HomeDaemo
   const own = resolveHomeDaemon({ ...input, explicitUrl: "" });
   if (own.kind === "none") {
     if (!own.noListener) return { kind: "explicit", url: explicit };
-    return { kind: "none", reason: `OPENRIG_URL ${explicit} is a loopback address, but the daemon listens only on the tailnet: ${own.reason}`, action: LOOPBACK_URL_ACTION, noListener: true };
+    return { kind: "none", reason: `OPENRIG_URL ${displayHostUrl(explicit)} is a loopback address, but the daemon listens only on the tailnet: ${own.reason}`, action: LOOPBACK_URL_ACTION, noListener: true };
   }
   const ownUrl = new URL(own.kind === "configured" ? `http://${urlHost(own.host)}:${own.port}` : own.url);
   if (isLoopbackUrl(ownUrl)) return { kind: "explicit", url: explicit };
@@ -121,7 +122,7 @@ function explicitHomeDaemon(explicit: string, input: HomeDaemonInput): HomeDaemo
   }
   return {
     kind: "none",
-    reason: `OPENRIG_URL ${explicit} is a loopback address, but the daemon listens only on the tailnet: this home's daemon is at ${ownUrl.origin}, and nothing answers on loopback.`,
+    reason: `OPENRIG_URL ${displayHostUrl(explicit)} is a loopback address, but the daemon listens only on the tailnet: this home's daemon is at ${ownUrl.origin}, and nothing answers on loopback.`,
     action: LOOPBACK_URL_ACTION,
   };
 }

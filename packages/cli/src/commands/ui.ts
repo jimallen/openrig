@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
 import {
   decodeRefusalPayload,
@@ -99,7 +100,7 @@ export function uiCommand(depsOverride?: UiDeps): Command {
       } catch {
         // No answer: open the URL as before; the browser shows whatever the daemon serves.
       }
-      console.log(url);
+      console.log(displayHostUrl(url));
 
       try {
         await deps.exec("open", [url]);

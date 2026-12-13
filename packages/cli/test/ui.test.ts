@@ -60,6 +60,19 @@ function runningDeps(port: number, execFn?: UiDeps["exec"]): UiDeps {
 }
 
 describe("rig ui open", () => {
+  it("prints a daemon UI address without userinfo while opening the original address", async () => {
+    const raw = "http://alice-synthetic-secret-e9nvl@host.invalid:8888";
+    const execFn = vi.fn(async () => {});
+    const deps = runningDeps(8888, execFn);
+    deps.lifecycleDeps.readFile = vi.fn((p: string) => p === STATE_FILE
+      ? JSON.stringify({ ...runningState(8888), host: "alice-synthetic-secret-e9nvl@host.invalid" }) : null);
+    const program = new Command();
+    program.addCommand(uiCommand(deps));
+    const logs = await captureLogs(() => program.parseAsync(["node", "rig", "ui", "open"]));
+    expect(logs.join("\n")).toContain("http://host.invalid:8888");
+    expect(logs.join("\n")).not.toContain("synthetic-secret-e9nvl");
+    expect(execFn).toHaveBeenCalledWith("open", [raw]);
+  });
   it("prints the maintenance notice to stderr on every invocation", async () => {
     expect(UI_MAINTENANCE_NOTICE).toBe(
       "The OpenRig UI is experimental and in maintenance mode. It is not under active development; support is best-effort. The CLI is the primary supported interface. Contributions welcome.",

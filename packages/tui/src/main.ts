@@ -5,6 +5,7 @@ import { resolveCliEntry } from "./cli-entry.js";
 import { existsSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { isOwnHostAddress } from "@openrig/daemon/daemon-endpoint";
+import { redactHostUrlInText } from "@openrig/daemon/host-url-display";
 import { completeCommand } from "./commands/completion.js";
 import { resolveTimeZone } from "./time.js";
 // Entry: wires the four input adapters (command bar / keyboard / mouse /
@@ -98,6 +99,8 @@ async function run(): Promise<void> {
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
   let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => {};
   const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => reportRefusal(refusal) });
+  const publicDaemonError = (error: unknown): string =>
+    redactHostUrlInText(error instanceof Error ? error.message : String(error), client?.baseUrl ?? "");
   let startup: StartupController | null = null;
   let nativeAttached = false;
   let launching = false;
@@ -231,14 +234,14 @@ async function run(): Promise<void> {
     new Promise((resolve, reject) => {
       execFile(cliExecutable, cliArgs(["crash-cart", "--json"]), { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (stdout && stdout.trim()) resolve(stdout);
-        else reject(new Error(stderr.trim() || err?.message || "crash-cart: no output"));
+        else reject(new Error(publicDaemonError(stderr.trim() || err || "crash-cart: no output")));
       });
     });
   if (client) startup = new StartupController({
     client, home: process.env["OPENRIG_HOME"] ?? "default local instance", probe: runCrashCartVerb,
     startDaemon: () => new Promise<void>((resolve, reject) => {
       execFile(cliExecutable, cliArgs(daemonStartArgs(client.baseUrl)), daemonStartExecOptions(process.env), (error, stdout, stderr) => {
-        if (error) reject(new Error(`Daemon start did not confirm completion: ${stderr.trim() || stdout.trim() || error.message}`));
+        if (error) reject(new Error(`Daemon start did not confirm completion: ${publicDaemonError(stderr.trim() || stdout.trim() || error)}`));
         else resolve();
       });
     }),
@@ -334,7 +337,7 @@ async function run(): Promise<void> {
     }).catch((e: unknown) => {
       if (recoveryRefused) return;
       crashCartOpts = { ...crashCartOpts, restore: undefined };
-      view.dispatch({ type: "notice", message: `fleet restore failed: ${e instanceof Error ? e.message : String(e)}` });
+      view.dispatch({ type: "notice", message: `fleet restore failed: ${publicDaemonError(e)}` });
       if (!(e instanceof DaemonRefusalError)) void refreshCrashCart();
     });
   }
@@ -355,7 +358,7 @@ async function run(): Promise<void> {
       .catch((e: unknown) => {
         if (recoveryRefused) return;
         crashCartOpts = { ...crashCartOpts, restore: undefined };
-        view.dispatch({ type: "notice", message: `fleet restore failed: ${e instanceof Error ? e.message : String(e)}` });
+        view.dispatch({ type: "notice", message: `fleet restore failed: ${publicDaemonError(e)}` });
         void refreshCrashCart();
       });
   }
@@ -380,7 +383,7 @@ async function run(): Promise<void> {
       let startArgs: string[];
       try { startArgs = daemonStartArgs(client!.baseUrl); }
       catch (error) {
-        crashCartOpts = { unavailable: error instanceof Error ? error.message : String(error) };
+        crashCartOpts = { unavailable: publicDaemonError(error) };
         draw();
         return;
       }
@@ -391,7 +394,7 @@ async function run(): Promise<void> {
         if (recoveryRefused) return;
         startingDaemon = false;
         if (error) {
-          crashCartOpts = { unavailable: `Daemon start did not confirm completion. Retry reads actual state before another attempt. ${stderr.trim() || stdout.trim() || error.message}` };
+          crashCartOpts = { unavailable: `Daemon start did not confirm completion. Retry reads actual state before another attempt. ${publicDaemonError(stderr.trim() || stdout.trim() || error)}` };
           draw();
         } else {
           void refreshCrashCart();
@@ -479,7 +482,7 @@ async function run(): Promise<void> {
       }
     } catch (err) {
       refused = err instanceof DaemonRefusalError;
-      const message = err instanceof Error ? err.message : String(err);
+      const message = publicDaemonError(err);
       if (action.act === "open-terminal") view.dispatch({ type: "terminal-result", view: action.view, message });
       view.dispatch({ type: "notice", message: action.act === "open-terminal" ? `Terminal view not confirmed\n${message}` : message });
     } finally {
@@ -497,7 +500,7 @@ async function run(): Promise<void> {
         terminal: processCopyTerminal(), label: action.label, value: action.value,
         setSuspended: (on) => { nativeAttached = on; },
         isShuttingDown: () => shuttingDown,
-        notice: (message) => view.dispatch({ type: "notice", message }),
+        notice: (message) => view.dispatch({ type: "notice", message: publicDaemonError(message) }),
         draw,
       });
       return;
@@ -512,9 +515,9 @@ async function run(): Promise<void> {
         void runSpecLaunch({ command, terminal: processCopyTerminal(),
           pauseInput: () => { process.stdin.pause(); }, resumeInput: () => { process.stdin.resume(); },
           setSuspended: on => { nativeAttached = on; launching = on; }, isShuttingDown: () => shuttingDown,
-          notice: message => view.dispatch({ type: "notice", message }), draw,
-        }).catch((error: unknown) => view.dispatch({ type: "notice", message: String(error) }));
-      } catch (err) { view.dispatch({ type: "notice", message: (err as Error).message }); }
+          notice: message => view.dispatch({ type: "notice", message: publicDaemonError(message) }), draw,
+        }).catch((error: unknown) => view.dispatch({ type: "notice", message: publicDaemonError(error) }));
+      } catch (err) { view.dispatch({ type: "notice", message: publicDaemonError(err) }); }
       return;
     }
     if (action.type === "act") {
@@ -538,7 +541,7 @@ async function run(): Promise<void> {
       restoreTerminal: () => { unsubscribeCopyMode(); process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF); },
       closeSocket: () => socket.close(),
       closeEvents: () => changeEvents?.close(),
-      writeHint: message => { process.stderr.write(`${message}\n`); },
+      writeHint: message => { process.stderr.write(`${publicDaemonError(message)}\n`); },
       exit: code => process.exit(code),
     });
     await stopSession(exitCode, hint);
@@ -838,6 +841,7 @@ async function run(): Promise<void> {
 
 run().catch((err: unknown) => {
   process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF);
-  console.error(err instanceof Error ? err.message : err);
+  const rawUrl = argOf(process.argv.slice(2), "--url") ?? process.env["OPENRIG_URL"] ?? "";
+  console.error(redactHostUrlInText(err instanceof Error ? err.message : String(err), rawUrl));
   process.exit(1);
 });

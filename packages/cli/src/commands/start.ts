@@ -5,6 +5,7 @@
 
 import { Command } from "commander";
 import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import {
   asPlainRecord,
   decodeRefusalPayload,
@@ -165,15 +166,16 @@ function emitStartJson(
   outcome: Record<string, unknown>,
   previewRefusals: readonly PreviewRefusalRecord[],
 ): void {
+  const publicOutcome = typeof outcome.uiUrl === "string" ? { ...outcome, uiUrl: displayHostUrl(outcome.uiUrl) } : outcome;
   const first = previewRefusals[0];
   if (first !== undefined) {
-    const merged: Record<string, unknown> = { ...first.payload, ...outcome };
+    const merged: Record<string, unknown> = { ...first.payload, ...publicOutcome };
     if (printJsonRefusal(merged)) {
       for (const extra of previewRefusals.slice(1)) printRefusalHint(extra.payload);
       return;
     }
   }
-  console.log(JSON.stringify(outcome));
+  console.log(JSON.stringify(publicOutcome));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -434,7 +436,7 @@ Examples:
         }
       } catch { /* UI not serving yet — degrade gracefully */ }
       if (uiUrl && !opts.json) {
-        console.log(`UI: ${uiUrl}`);
+        console.log(`UI: ${displayHostUrl(uiUrl)}`);
       }
 
       // ---- PHASE 3: list last-running candidates ----

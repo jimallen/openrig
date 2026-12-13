@@ -1,4 +1,5 @@
 import { PageRead } from "./page-read.js";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 // S19 ROUND-5 (guard NOT-CLEAR at b92c2a58): the refresh OWNER — the one
 // component that knows when a hydrate is actually IN FLIGHT and which seat
 // produced fresh PANE OUTPUT between refreshes. renderScreen stays pure and
@@ -193,7 +194,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       if (notAnswering !== undefined) {
         // The daemon answered nothing: what this pass built is an absence of answers, not an empty fleet. Keep the last tree the
         // TUI knew (stale), name the daemon, and carry this pass's failures for the status line.
-        unreachable = { since: unreachable?.since ?? deps.now(), detail: notAnswering, ...(deps.target ? { target: deps.target } : {}) };
+        unreachable = { since: unreachable?.since ?? deps.now(), detail: notAnswering, ...(deps.target ? { target: displayHostUrl(deps.target) } : {}) };
         snapshot = withTail({ ...snapshot, readErrors: next.readErrors });
         load.stale = true;
         return;

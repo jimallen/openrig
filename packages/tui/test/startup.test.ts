@@ -5,14 +5,14 @@ import { startupLines, type StartupSeat } from "../src/startup-lines.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 
-function fixture() {
+function fixture(baseUrl = "http://127.0.0.1:17433") {
   const seat: StartupSeat = { nodeId: "n1", logicalId: "operator.agent", runtime: "codex", model: "configured-model",
     revision: "rev1", hasHistory: true, intendedAction: "awaiting-decision", freshRequired: true, tokenState: "missing",
     reason: "No native history identity was recorded", observed: { state: "stopped", detail: "No terminal", sessionName: "operator-agent@kernel" } };
   const posts: Array<{ route: string; body: Record<string, string> }> = [];
   let response: (body: Record<string, string>) => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify({ ok: true })));
   let probeState = "up";
-  const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", headers: { Authorization: "Bearer test" },
+  const client = new DaemonClient({ baseUrl, headers: { Authorization: "Bearer test" },
     fetchImpl: ((url, options) => {
       const route = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url).pathname;
       if (options?.method === "POST") {
@@ -31,11 +31,24 @@ function fixture() {
   const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => {},
     probe: () => Promise.resolve(JSON.stringify(probeState === "down" ? { state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } } : { state: probeState })),
   });
-  return { controller, seat, posts, startDaemon, onWork, onNative, response: (fn: typeof response) => { response = fn; }, down: () => { probeState = "down"; } };
+  return { controller, client, seat, posts, startDaemon, onWork, onNative, response: (fn: typeof response) => { response = fn; }, down: () => { probeState = "down"; } };
 }
 async function chooseOperator(f: ReturnType<typeof fixture>) { await f.controller.open(); await f.controller.key("enter"); }
 
 describe("TUI startup choices", () => {
+  it("names a daemon URL without its userinfo on the startup screen", () => {
+    const f = fixture("https://alice:synthetic-secret-e9nvl@host.invalid:7433");
+    expect(f.controller.state.target).toBe("https://host.invalid:7433");
+    expect(startupLines(f.controller.state).map((line) => line.text).join("\n")).not.toContain("synthetic-secret-e9nvl");
+  });
+  it("hides daemon URL userinfo repeated in a startup read error", async () => {
+    const rawUrl = "https://alice:synthetic-secret-e9nvl@host.invalid:7433";
+    const f = fixture(rawUrl);
+    vi.spyOn(f.client, "rigsSummary").mockRejectedValue(new Error(`cannot reach ${rawUrl}/api/rigs/summary`));
+    await f.controller.refresh();
+    expect(f.controller.state.notice).not.toContain("synthetic-secret-e9nvl");
+    expect(f.controller.state.detail).not.toContain("synthetic-secret-e9nvl");
+  });
   const stagedWarning = "Startup prompt still staged in worker@example; press Enter in that pane.";
   it.each([80, 140])("#736 wraps ordinary launch guidance at %s columns through layout and scroll", cols => {
     const view = createViewState({ instanceId: "test" });

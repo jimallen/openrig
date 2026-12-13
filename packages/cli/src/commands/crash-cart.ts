@@ -10,6 +10,7 @@ import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/crede
 import { NO_HOME_DAEMON_URL, resolveHomeDaemon } from "../home-daemon-address.js";
 import { DEFAULT_HOST } from "../daemon-lifecycle.js";
 import { printJsonRefusal } from "../daemon-refusal.js";
+import { displayHostUrl, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 
 // `rig crash-cart --json` — the daemon-DOWN recovery verdict emit (plan c015d9ed §C3, coupling ruling
 // option A). Prints ONE JSON = the 3-state detector verdict + (on DOWN) the discovery — READ-ONLY, a
@@ -136,7 +137,7 @@ async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance
       // workspaces-o9o.181: always the resolved address (above); no fallback of its own.
       const url = `${openrigUrl.replace(/\/$/, "")}/healthz`;
       const status = probe.status === undefined ? "" : ` (HTTP ${probe.status})`;
-      return Promise.resolve({ pidState, probeResult: probe.result, failedSignal: `healthz ${probe.result}${status} at ${url}`, ...(probe.guidance ? { guidance: probe.guidance } : {}) });
+      return Promise.resolve({ pidState, probeResult: probe.result, failedSignal: `healthz ${probe.result}${status} at ${displayHostUrl(url)}`, ...(probe.guidance ? { guidance: probe.guidance } : {}) });
     },
     loadDiscovery: async () => {
       const { discovery } = await cc.loadCrashCartDiscovery({
@@ -147,7 +148,7 @@ async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance
           const probe = await probeClassified(url);
           if (probe.result === "guided") {
             if (probe.guidance) discoveryGuidance = probe.guidance;
-            throw new cc.DaemonLiveError(`a daemon answered ${url}: ${probe.guidance?.error ?? "guided refusal"} — refusing the direct read${probe.guidance ? `; what to do: ${probe.guidance.whatToDo}` : ""}`);
+            throw new cc.DaemonLiveError(`a daemon answered ${displayHostUrl(url)}: ${probe.guidance?.error ?? "guided refusal"} — refusing the direct read${probe.guidance ? `; what to do: ${probe.guidance.whatToDo}` : ""}`);
           }
           return probe.result === "answered";
         },
@@ -175,17 +176,18 @@ export function crashCartCommand(deps?: Partial<CrashCartCommandDeps>): Command 
   cmd.option("--json", "emit JSON (the default machine-readable form)");
   cmd.action(async () => {
     const write = deps?.write ?? ((line: string) => process.stdout.write(line + "\n"));
+    const writePublic = (line: string) => write(redactHostUrlInText(line, ""));
     const { result, guidance } = deps?.emit
       ? await deps.emit().then((emitted) => ({ result: emitted, guidance: emitted.evidence?.guidance }))
       : await realEmitWithGuidance();
     // workspaces-ob79.6: guided /healthz refusals (primary probe or discovery-guard race) emit the
     // shared ob79 refusal document additively over CrashCartEmit via printJsonRefusal (stdout JSON
     // preserving state + evidence.guidance/refusal verbatim, stderr hint, exitCode=1).
-    if (guidance && printJsonRefusal({ error: guidance.error, what_to_do: guidance.whatToDo }, { ...result }, write)) {
+    if (guidance && printJsonRefusal({ error: guidance.error, what_to_do: guidance.whatToDo }, { ...result }, writePublic)) {
       return;
     }
     // Rail 3: the JSON is the truth (verdict + discovery, or a structured refusal). Always printed.
-    write(JSON.stringify(result));
+    writePublic(JSON.stringify(result));
     // A non-zero exit is a HINT only (not-cleanly-up); the JSON remains the contract.
     process.exitCode = result.state === "up" ? 0 : 1;
   });

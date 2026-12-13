@@ -65,6 +65,20 @@ describe("refresh owner — load lifecycle (guard round-5 finding 1)", () => {
 });
 
 describe("COLD START root topology through the OWNER — guard round-6 finding 1 (the no-rig branch consumes load truth)", () => {
+  it("shows a daemon outage address without URL userinfo", async () => {
+    const live = createLiveRefresh({
+      target: "https://alice:synthetic-secret-e9nvl@host.invalid:7433",
+      hydrate: async (page, signal) => {
+        await page.fetch(() => Promise.reject(new TypeError("fetch failed")), signal)("https://host.invalid:7433/api/ps").catch(() => undefined);
+        return emptySnapshot();
+      },
+      onFrame: () => {}, now: () => 0,
+    });
+    await live.refresh();
+    expect(live.load().unreachable?.target).toBe("https://host.invalid:7433");
+    expect(composed(live)(0).lines.join("\n")).not.toContain("synthetic-secret-e9nvl");
+    live.close();
+  });
   const BRAILLE = /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] topology read pending/;
   function composed(live: ReturnType<typeof createLiveRefresh>, opts?: { colorMode?: "truecolor" | "16" }) {
     // the application's REAL default entry: empty snapshot, default Topology

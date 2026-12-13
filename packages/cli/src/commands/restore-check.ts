@@ -2,6 +2,7 @@ import { parseStartupFromArg, STARTUP_FROM_HELP } from "../fresh-seat-advice.js"
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
+import { displayHostUrl } from "@openrig/daemon/host-url-display";
 import { DaemonClient } from "../client.js";
 import {
   decodeRefusalPayload,
@@ -71,7 +72,7 @@ function fixtureLeakResult(leak: FixtureLeak): RestoreCheckResult {
   const realHome = join(homedir(), ".openrig");
   const evidence =
     `restore-check ran under a fixture-scoped OPENRIG_HOME (${leak.fixtureHome}) whose daemon ` +
-    `target diverges (${leak.source} = ${leak.target}). The real default home is ${realHome} ` +
+    `target diverges (${leak.source} = ${typeof leak.target === "string" ? displayHostUrl(leak.target) : leak.target}). The real default home is ${realHome} ` +
     `(daemon.port ${DEFAULT_DAEMON_PORT}). The real kernel was NOT probed — this is a leaked ` +
     `test fixture, not a host-down condition.`;
   const remediation =

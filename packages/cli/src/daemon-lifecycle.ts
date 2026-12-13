@@ -11,6 +11,7 @@ import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemo
 import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
 import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
+import { displayHostUrl, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 import { boundedHealthBody, healthzAnswerOf } from "@openrig/daemon/healthz-answer";
 import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
@@ -380,13 +381,13 @@ export function ensureWorkspaceScaffold(root: string, deps: LifecycleDeps): Work
 
 class HealthProbeTimeoutError extends Error {
   constructor(url: string) {
-    super(`healthz probe timed out for ${url}`);
+    super(`healthz probe timed out for ${displayHostUrl(url)}`);
     this.name = "HealthProbeTimeoutError";
   }
 }
 
 function summarizeDaemonStartFailure(healthzUrl: string, logContent: string | null): string {
-  const generic = `Daemon failed to start: healthz at ${healthzUrl} not responding`;
+  const generic = `Daemon failed to start: healthz at ${displayHostUrl(healthzUrl)} not responding`;
   const lines = (logContent ?? "")
     .split(/\r?\n/)
     .map((line) => line.replace(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /, "").trim())
@@ -400,17 +401,17 @@ function summarizeDaemonStartFailure(healthzUrl: string, logContent: string | nu
     const moduleName = /better[-_]?sqlite3/i.test(recentBlock) ? "better-sqlite3" : "the daemon's native module";
     const detail = recentLines.find((line) => /ERR_DLOPEN_FAILED|NODE_MODULE_VERSION|compiled against a different Node\.js version/i.test(line))
       ?? recentLines[recentLines.length - 1]!;
-    return [
+    return redactHostUrlInText([
       `Daemon failed to start under Node ${process.version} (${process.execPath}).`,
       `${moduleName} could not load because its native binary does not match the active Node runtime.`,
       `Recent daemon log: ${detail}`,
       "Fix: switch back to the Node version used when @openrig/cli was installed, or reinstall @openrig/cli under the current node, then retry `rig daemon start`.",
-    ].join(" ");
+    ].join(" "), healthzUrl);
   }
 
   const detail = [...recentLines].reverse().find((line) => /error|ERR_|failed|exception|cannot|disk full/i.test(line))
     ?? recentLines[recentLines.length - 1]!;
-  return `${generic}. Recent daemon log: ${detail}`;
+  return redactHostUrlInText(`${generic}. Recent daemon log: ${detail}`, healthzUrl);
 }
 
 export function resolveCliBaseDir(baseDir: string): string {
@@ -926,9 +927,9 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           if (!res.ok) return null;
           let body: StartHealth | null;
           try { body = res.json ? await res.json() as StartHealth : null; }
-          catch { throw new StartupIdentityError(`Daemon startup identity unavailable at ${url}: expected child PID ${pid}; invalid health response`); }
+          catch { throw new StartupIdentityError(`Daemon startup identity unavailable at ${displayHostUrl(url)}: expected child PID ${pid}; invalid health response`); }
           if (body?.pid !== pid) {
-            throw new StartupIdentityError(`Daemon startup identity mismatch at ${url}: expected child PID ${pid}, observed ${typeof body?.pid === "number" ? body.pid : "unknown"}; state not published`);
+            throw new StartupIdentityError(`Daemon startup identity mismatch at ${displayHostUrl(url)}: expected child PID ${pid}, observed ${typeof body?.pid === "number" ? body.pid : "unknown"}; state not published`);
           }
           assertChild();
           return body;
