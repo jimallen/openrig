@@ -563,10 +563,11 @@ sessionAdminRoutes.post("/:sessionName/clear-attention", async (c) => {
 // audit-event commit to the domain service, and maps the domain result to HTTP status.
 sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const service = c.get("operatorResumeTokenService");
-  if (!service) {
+  const resolveService = c.get("resolveOperatorResumeTokenService");
+  if (!resolveService) {
     return c.json({ error: "service_unavailable", message: "Operator resume-token service is not configured on this daemon." }, 503);
   }
+  const service = resolveService();
 
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const outcome = service.setResumeToken({

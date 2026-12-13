@@ -22,7 +22,7 @@ declare module "hono" {
     composedRigRepo: CreateAppDeps["composedRigRepo"];
     seatStatusService: SeatStatusService;
     rigSpecSourceService: RigSpecSourceService | undefined;
-    operatorResumeTokenService: OperatorResumeTokenService;
+    resolveOperatorResumeTokenService: () => OperatorResumeTokenService;
     hostEnvironment: CreateAppDeps["hostEnvironment"];
     listProcesses: CreateAppDeps["listProcesses"];
     resolveHomeDirByPid: CreateAppDeps["resolveHomeDirByPid"];

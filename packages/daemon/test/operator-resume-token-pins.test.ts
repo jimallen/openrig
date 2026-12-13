@@ -12,6 +12,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { composeOperatorResumeTokenService } from "../src/adapters/sqlite-operator-resume-token.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEventLog } from "../src/domain/rig-event-log.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
@@ -347,7 +348,7 @@ describe("workspaces-43k2.32 pins: POST /api/sessions/:sessionName/resume-token"
       expect(notified).toEqual([]);
     });
 
-    it("fails closed with 503 when operatorResumeTokenService is not wired on the Hono context", async () => {
+    it("fails closed with 503 when resolveOperatorResumeTokenService is not wired on the Hono context", async () => {
       const bare = new Hono();
       bare.route("/api/sessions", sessionAdminRoutes);
       const res = await post(bare, "dev1-impl@test-rig", { token: "claude-tok", reason: "audit" });
@@ -356,6 +357,25 @@ describe("workspaces-43k2.32 pins: POST /api/sessions/:sessionName/resume-token"
         error: "service_unavailable",
         message: "Operator resume-token service is not configured on this daemon.",
       });
+    });
+
+    it("defers split-sessionRecords refusal until the resume-token route runs, leaving read routes available", async () => {
+      const other = createFullTestDb();
+      try {
+        const split = createTestApp(db, { appDeps: { sessionRecords: new SqliteSessionRecords(other) } });
+        const rig = split.rigRepo.createRig("split-read-rig");
+        split.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+
+        const readRes = await split.app.request(`/api/rigs/${rig.id}/nodes`);
+        expect(readRes.status).toBe(200);
+
+        const writeRes = await post(split.app, "worker@split-read-rig", { token: "claude-tok", reason: "audit" });
+        expect(writeRes.status).toBe(500);
+        expect(resumeTokenEvents(db)).toEqual([]);
+        expect(resumeTokenEvents(other)).toEqual([]);
+      } finally {
+        other.close();
+      }
     });
 
     it("composeOperatorResumeTokenService refuses an EventBus not backed by SqliteRigEventLog", () => {
