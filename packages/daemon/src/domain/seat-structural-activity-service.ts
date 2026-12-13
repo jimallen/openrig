@@ -1,6 +1,6 @@
 import { classifyPaneActivity, detectBackgroundJobs, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
 import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
-import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/codex-limit-banner.js";
+import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/ports.js";
 import { type PaneCapture, type SeatTerminalSurface, snapshotLacks } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";

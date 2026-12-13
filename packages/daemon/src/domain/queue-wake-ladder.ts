@@ -52,8 +52,8 @@ import type { SeatDirectory } from "./seat-messaging/ports.js";
 // (escalation view + daemon-health) and exhausts as before.
 
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
-import { deriveUsageLimitPools, type UsageLimitPool } from "./provider/provider-signals.js";
-import type { FourBlockReadModel } from "./provider/provider-types.js";
+import { deriveUsageLimitPools, type UsageLimitPool } from "./provider/ports.js";
+import type { ProviderUsageRead } from "./provider/ports.js";
 import {
   USAGE_LIMIT_BLOCKER_TAG,
   USAGE_LIMIT_POOL_TAG_PREFIX,
@@ -240,7 +240,7 @@ export interface WakeLadderDeps {
   swapGraceSeconds?: number;
   /** Shipped provider telemetry, injected by the daemon. Absent/read failure keeps
    *  every pre-S16 ladder path byte-identical. */
-  getProviderReadModel?: () => Promise<Pick<FourBlockReadModel, "signals" | "bindings">>;
+  getProviderReadModel?: ProviderUsageRead;
   usageLimitJitterSeconds?: number;
   /** Cached arbitrated activity only: no new probe or native input. */
   readPromptState?: (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown";

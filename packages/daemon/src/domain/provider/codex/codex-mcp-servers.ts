@@ -75,6 +75,16 @@ export function isMcpSupportedRuntime(runtime: unknown): runtime is McpSupported
   return typeof runtime === "string" && (MCP_SUPPORTED_RUNTIMES as readonly string[]).includes(runtime);
 }
 
+/** Whether a declared server name is valid for an MCP seat operation. */
+export function isValidMcpServerName(name: string): boolean {
+  return MCP_SERVER_NAME.test(name) && !isPrototypeName(name);
+}
+
+/** The runtime capability and the operator-facing list of supported runtimes. */
+export function mcpRuntimeSupport(runtime: unknown): { supported: boolean; supportedRuntimes: string } {
+  return { supported: isMcpSupportedRuntime(runtime), supportedRuntimes: MCP_SUPPORTED_RUNTIMES.join(", ") };
+}
+
 /** Shape errors for one member's `mcp_servers` block (empty = valid). Reads nothing from disk. */
 export function validateMcpServersBlock(raw: unknown, runtime: unknown, prefix: string): string[] {
   const at = `${prefix}.mcp_servers`;

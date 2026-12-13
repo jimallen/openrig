@@ -54,7 +54,7 @@ export function claudeCodeModeEnv(codeMode: boolean | undefined): Record<string,
 // Mode. A read that fails is the same answer, which types every line as it was before code_mode existed.
 
 /** A binding with `codeMode` set to the launch's mode: the key present only when true, so an undeclared launch is unchanged. */
-export function withCodeMode<T extends { codeMode?: boolean }>(binding: T, codeMode: boolean): T {
+export function applyClaudeCodeModeToLaunch<T extends { codeMode?: boolean }>(binding: T, codeMode: boolean): T {
   if (codeMode) return { ...binding, codeMode: true };
   const copy = { ...binding };
   delete copy.codeMode;
@@ -64,4 +64,9 @@ export function withCodeMode<T extends { codeMode?: boolean }>(binding: T, codeM
 /** The shell prefix for a typed launch line, with its trailing space; "" when the seat does not declare it. */
 export function claudeCodeModePrefix(codeMode: boolean | undefined): string {
   return codeMode === true ? `${CLAUDE_CODE_MODE_ENV}=1 ` : "";
+}
+
+/** Explain the Claude home required when Code Mode is selected. */
+export function claudeCodeModeHomeRequirement(): string {
+  return CODE_MODE_REQUIRES_OWN_HOME;
 }

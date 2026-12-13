@@ -3,9 +3,9 @@ import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, mintMessag
 import { describeQueuedForSend, queuedListCommand } from "./queued-for-send.js";
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
-import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
-import { classifyAgyPaneActivity } from "./provider/agy/agy-pane-patterns.js";
-import { isClaudeChromeIntroduction } from "./provider/claude/claude-chrome-introduction.js";
+import { isCodexMidTurn } from "./provider/ports.js";
+import { classifyAgyPaneActivity } from "./provider/ports.js";
+import { isClaudeChromeIntroduction } from "./provider/ports.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
 import { randomUUID } from "node:crypto";
 import { inspectStartupStagedText, startupSubmissionEvidence, type StartupSubmissionEvidence } from "./startup-submission-evidence.js";
@@ -526,9 +526,10 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
   // message blocks come in between. So under the placeholder, that row anywhere in the capture is
   // the turn still running. Only the status-row signature counts at that range: completed prose
   // ("Working tree is clean.") further up is history, and the 8-line generic check below still applies.
-  const placeholderMidWork = idlePromptLine && CODEX_EMPTY_COMPOSER_PATTERN.test(idlePromptLine)
-    ? findPatternEvidence(lastNonBlank, [CODEX_TURN_STATUS_PATTERN])
-    : null;
+  const placeholderMidWorkLine = idlePromptLine && CODEX_EMPTY_COMPOSER_PATTERN.test(idlePromptLine)
+    ? [...lastNonBlank].reverse().find(isCodexMidTurn)
+    : undefined;
+  const placeholderMidWork = placeholderMidWorkLine ? truncateEvidence(placeholderMidWorkLine) : null;
   if (placeholderMidWork) {
     return {
       state: "agent_active",

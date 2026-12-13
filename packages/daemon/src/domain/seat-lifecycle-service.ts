@@ -1,14 +1,14 @@
+import { claudeCodeModeHomeRequirement } from "./provider/ports.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
 import type { SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
-import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
-import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
+import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/ports.js";
 import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } from "./rigspec-schema.js";
 import { decideApplySeatSpec, decideSetSeatEnvPassthrough } from "./seat/ports.js";
-import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
+import { isValidMcpServerName, mcpRuntimeSupport, unsandboxedServerWarning } from "./provider/ports.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, readLeasesOnce, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -98,7 +98,7 @@ export interface SeatLifecycleDeps {
   /** Per-seat Codex MCP servers: the roots an operator-named spec (--spec) must lie under, and (tests only) the
    *  trust rule's file-system reads. Absent: no --spec file is accepted. */
   mcpTrust?: {
-    specRoots?: () => string[]; io: import("./provider/codex/codex-mcp-servers.js").PathJudgeIo;
+    specRoots?: () => string[]; io: import("./provider/ports.js").PathJudgeIo;
     /** The shared-docs rigs folder a recorded spec source may sit in (exactly <name>/rig.yaml): the host's, named by the composition root. */
     exactDepthRoot: () => string;
     /** workspaces-o9o.91: the running install's daemon folder, whose enclosing git tree does not make its specs untrusted. */
@@ -588,7 +588,7 @@ export class SeatLifecycleService {
     // workspaces-o9o.123 round 2 (verify-sec2 F1): clearing the home of a code_mode seat would strand the invariant (Code Mode's answer
     // has nowhere to live), so it is refused. Turn Code Mode off first (apply-spec with code_mode: false).
     if (to === null && from !== null && this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId).codeMode) {
-      return { ok: false, code: "code_mode_needs_home", message: `Seat "${input.seatRef}" runs Code Mode (code_mode), so its Claude home cannot be cleared: ${CODE_MODE_REQUIRES_OWN_HOME}. Turn Code Mode off first with \`rig seat apply-spec\` and code_mode: false.` };
+      return { ok: false, code: "code_mode_needs_home", message: `Seat "${input.seatRef}" runs Code Mode (code_mode), so its Claude home cannot be cleared: ${claudeCodeModeHomeRequirement()}. Turn Code Mode off first with \`rig seat apply-spec\` and code_mode: false.` };
     }
     let changed = false;
     if (from !== to) {
@@ -696,7 +696,7 @@ export class SeatLifecycleService {
     const required = this.requireReason(input.reason);
     if (required) return required;
     if (!input.actor?.trim()) return { ok: false, code: "missing_actor", message: "Sender identity is required for the MCP server audit; pass --operator <address> outside a managed seat." };
-    if (!MCP_SERVER_NAME.test(input.server ?? "") || isPrototypeName(input.server)) return { ok: false, code: "invalid_mcp_server", message: `"${input.server}" isn't an MCP server name: use the name declared under the member's mcp_servers.` };
+    if (!isValidMcpServerName(input.server ?? "")) return { ok: false, code: "invalid_mcp_server", message: `"${input.server}" isn't an MCP server name: use the name declared under the member's mcp_servers.` };
     if (input.state !== "on" && input.state !== "off") return { ok: false, code: "invalid_mcp_state", message: "State must be on or off." };
     if (input.specFile !== undefined && (input.state !== "on" || !nodePath.isAbsolute(input.specFile))) {
       return { ok: false, code: "invalid_mcp_spec_file", message: "--spec takes an absolute path and applies only to on." };
@@ -706,7 +706,8 @@ export class SeatLifecycleService {
     const seat = this.describe(resolved);
     const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
-    if (!isMcpSupportedRuntime(node.runtime)) return { ok: false, code: "mcp_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; MCP servers from the rig spec apply to ${MCP_SUPPORTED_RUNTIMES.join(", ")} seats only.` };
+    const mcpSupport = mcpRuntimeSupport(node.runtime);
+    if (!mcpSupport.supported) return { ok: false, code: "mcp_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; MCP servers from the rig spec apply to ${mcpSupport.supportedRuntimes} seats only.` };
     const before = this.seats.mcpServersOn(seatId(seat.rigId, seat.logicalId));
     if (before === null) return { ok: false, code: "mcp_unavailable", message: "This seat's stored MCP selection cannot be read; nothing was changed." };
     const from: "on" | "off" = before.includes(input.server) ? "on" : "off";
@@ -851,7 +852,7 @@ export class SeatLifecycleService {
     } else if (claude) {
       // Apply-spec never creates the seat's Claude home; refuse Code Mode before reading retained fields when it is absent.
       if (member.codeMode === true && this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
-        return { ok: false, code: "apply_spec_code_mode_needs_home", message: `The spec ${specPath} enables code_mode on seat ${seat.logicalId}, which has no per-seat Claude home. apply-spec does not set claude_config_dir, so nothing was changed: ${CODE_MODE_REQUIRES_OWN_HOME}.` };
+        return { ok: false, code: "apply_spec_code_mode_needs_home", message: `The spec ${specPath} enables code_mode on seat ${seat.logicalId}, which has no per-seat Claude home. apply-spec does not set claude_config_dir, so nothing was changed: ${claudeCodeModeHomeRequirement()}.` };
       }
       facts = { kind: "claude-code", retained: this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId) };
     } else {

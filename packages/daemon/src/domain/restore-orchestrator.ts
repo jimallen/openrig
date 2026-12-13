@@ -9,7 +9,7 @@ import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore/restore-running-sessions.js";
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
 import { effortPrecedence } from "./seat-effort.js";
-import type { SeatMcpSelection } from "./provider/codex/codex-mcp-servers.js";
+import type { SeatMcpSelection } from "./provider/ports.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { join } from "node:path";
 import type { SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
@@ -52,7 +52,7 @@ import { launchPrecedence } from "./rig-edge-service.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { classifySessionLiveness, isEmptyAgentShell, probePresence, type SessionPresence } from "./session-liveness.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
-import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/pi/pi-seat-identity.js";
+import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/ports.js";
 
 // L3: result shape for runtime-truth reconciliation. A reconciliation that
 // does NOT meet all four evidence preconditions is a no-op with a missing

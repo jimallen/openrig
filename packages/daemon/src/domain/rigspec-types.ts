@@ -1,6 +1,6 @@
 import type { StartupBlock } from "./startup-block.js";
 import type { RigServicesSpec } from "./rig-services-types.js";
-import type { PiSkillOverride } from "./provider/pi/pi-skills.js";
+import type { PiSkillOverride } from "./provider/ports.js";
 import type { SessionSourceSpec, StarterRefSpec } from "./session-source-types.js";
 import type { WorkspaceSpec } from "./workspace/workspace-spec-types.js";
 
@@ -20,7 +20,7 @@ export interface RigSpecPodMember {
   codexConfigProfile?: string | undefined;
   /** Codex MCP servers this member DECLARES (codex only). Off for every seat instance until one is
    *  switched on with `rig seat set-mcp`; see codex-mcp-servers.ts for the accepted shape. */
-  mcpServers?: import("./provider/codex/codex-mcp-servers.js").CodexMcpServers | undefined;
+  mcpServers?: import("./provider/ports.js").CodexMcpServers | undefined;
   model?: string | undefined;
   effort?: string | undefined;
   /**

@@ -12,7 +12,7 @@ import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import {
   commandBinarySha256, mcpArgFilePins, mcpServerPlacementProblem, normalizeMcpServers, serializeMcpServer, specFileTrustProblem, validateMcpServersBlock,
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
-} from "./provider/codex/codex-mcp-servers.js";
+} from "./provider/ports.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import { readOrRefuse } from "./files/files-ports.js";
 import type { NodeId } from "./node-id.js";

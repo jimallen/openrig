@@ -1,5 +1,5 @@
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { serializeMcpServer } from "./provider/codex/codex-mcp-servers.js";
+import { serializeMcpServer } from "./provider/ports.js";
 import { serializeRigSpecHosts } from "./rigspec-host-overlay.js";
 import type {
   RigServicesSpec,

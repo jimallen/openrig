@@ -1,4 +1,4 @@
-import { claudeCodeModePrefix } from "./provider/claude/claude-code-mode.js";
+import { claudeCodeModePrefix } from "./provider/ports.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 import nodePath from "node:path";

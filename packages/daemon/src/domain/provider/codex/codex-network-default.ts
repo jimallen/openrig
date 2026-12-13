@@ -18,6 +18,11 @@ import type { AppliedLaunchObservation } from "../../permission-drift.js";
 /** The override added to an eligible launch. */
 export const CODEX_NETWORK_DEFAULT_OVERRIDE = "sandbox_workspace_write.network_access=true";
 
+/** Whether a Codex launch already carries the default network override. */
+export function hasCodexNetworkDefaultOverride(configs: readonly string[]): boolean {
+  return configs.includes(CODEX_NETWORK_DEFAULT_OVERRIDE);
+}
+
 export type CodexNetworkDecision = { apply: true } | { apply: false; reason: string };
 export type CodexNetworkDefault = CodexNetworkDecision & { elapsedMs: number };
 /** Reads the network default for a seat that would run in `cwd`. */

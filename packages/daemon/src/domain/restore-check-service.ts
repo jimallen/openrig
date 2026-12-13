@@ -1,6 +1,6 @@
 import { timeTextOf } from "./time-values.js";
 import { savedRowDamageMessage } from "./node-row-damage.js";
-import { claudeActivityRelayPath } from "./provider/claude/claude-activity-hooks.js";
+import { claudeActivityRelayPath } from "./provider/ports.js";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { sharedDocsRoot } from "../shared-docs-root.js";
 import { shellQuote as quoteShellArgument } from "./shell-quote.js";

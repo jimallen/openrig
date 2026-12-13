@@ -7,5 +7,5 @@
     "session-source-types.ts",
     "startup-block.ts"
   ],
-  "enforcedCoreContexts": ["seat", "seat-messaging"]
+  "enforcedCoreContexts": ["seat", "seat-messaging", "provider"]
 }

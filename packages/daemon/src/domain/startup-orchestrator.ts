@@ -1,5 +1,5 @@
+import { applyClaudeCodeModeToLaunch } from "./provider/ports.js";
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
-import { withCodeMode } from "./provider/claude/claude-code-mode.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
@@ -14,7 +14,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SessionTransportTerminal } from "./session-transport.js";
-import { isClaudeResumeType } from "./provider/claude/claude-resume-type.js";
+import { isClaudeResumeType } from "./provider/ports.js";
 import type { StartupAction, StartupProofSelection } from "./startup-block.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
@@ -532,7 +532,7 @@ export class StartupOrchestrator {
           const codeMode = input.adapter.runtime === "claude-code" && continuedConversation
             ? this.sessionRecords.conversationCodeModeOf(continuedConversation, input.sessionId)
             : input.binding.codeMode === true;
-          const launchResult = await input.adapter.launchHarness(withCodeMode(input.binding, codeMode), {
+          const launchResult = await input.adapter.launchHarness(applyClaudeCodeModeToLaunch(input.binding, codeMode), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
             resumeToken: launchResumeToken,
             ...(launchResumeToken && input.adapter.runtime === "claude-code" ? { readinessTimeoutMs: resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings) } : {}),

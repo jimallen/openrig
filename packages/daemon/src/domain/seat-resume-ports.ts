@@ -3,7 +3,7 @@
 // port, and the composition root (startup.ts) hands the adapters in.
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
-import type { SeatMcpSelection } from "./provider/codex/codex-mcp-servers.js";
+import type { SeatMcpSelection } from "./provider/ports.js";
 import type { SessionName } from "./session-name.js";
 
 /** How one resume ended. `launchedProcess` (Claude): the process this resume's own identity check observed (#1077). `warnings`:

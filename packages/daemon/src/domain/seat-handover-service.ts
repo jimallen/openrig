@@ -12,7 +12,7 @@ import { decideFailedHandoverBinding, decideHandoverCommit, handoverResultOf, ty
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { claudeConfigDirLaunchRefusal } from "./provider/claude/claude-config-dir.js";
+import { claudeConfigDirLaunchRefusal } from "./provider/ports.js";
 import type { RigRepository } from "./rig-repository.js";
 import { startableSeatRefusal } from "./archived-rig.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
@@ -219,12 +219,12 @@ interface SeatHandoverServiceDeps {
    */
   tmuxOptionDefaults?: TmuxOptionDefaultsApplier | undefined;
   /** OF-183: forwarded to the successor launcher. */
-  codexConfigWritePolicy?: import("./provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy | undefined;
+  codexConfigWritePolicy?: import("./provider/ports.js").CodexConfigWritePolicy | undefined;
   /** workspaces-o9o.10: forwarded to the successor launcher for the no-model warning. */
-  claudeHomeRead?: import("./provider/claude/claude-config-dir.js").ClaudeHomeReader;
+  claudeHomeRead?: import("./provider/ports.js").ClaudeHomeReader;
   /** workspaces-o9o.151: the successor launcher judges a codex seat's auth.json link with it (required: the route wires it). */
   credentialFiles: CredentialFileReader;
-  codexSeatHomeFs?: import("./provider/codex/codex-seat-home.js").CodexSeatHomeFs;
+  codexSeatHomeFs?: import("./provider/ports.js").CodexSeatHomeFs;
   /** workspaces-o9o.50: the git worktree shim's file port, handed to the successor launcher this service builds. */
   shimFiles?: import("./git-worktree-shim.js").ShimFiles;
   /**
@@ -301,7 +301,7 @@ export class SeatHandoverService {
   private readonly rigNames: StartupRigNames | undefined;
   private readonly seatStartupSource: SeatStartupSpecReader | undefined;
   private readonly startupContextWriter: SeatStartupContextWriter | undefined;
-  private readonly claudeHomeRead: import("./provider/claude/claude-config-dir.js").ClaudeHomeReader | undefined;
+  private readonly claudeHomeRead: import("./provider/ports.js").ClaudeHomeReader | undefined;
   private readonly readStartupFile: ((file: ResolvedStartupFile) => string) | undefined;
 
   constructor(deps: SeatHandoverServiceDeps) {

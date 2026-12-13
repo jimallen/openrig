@@ -17,11 +17,11 @@ import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js
 import { seatId } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
 import type { HostEnvironment } from "./host-environment.js";
-import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.js";
+import type { RunningCodexLaunch } from "./provider/ports.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
-import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
-import { CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
-  type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
+import { hasCodexNetworkDefaultOverride } from "./provider/ports.js";
+import { namesCodexSeatWrapper, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
+  type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/ports.js";
 import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat-restart-outcome.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
@@ -1013,7 +1013,7 @@ function isStagedLaunchScript(row: NativeProcessRow): boolean {
  *  script's newlines as spaces, so its `$0` is a word of its own. */
 function isSocketSeatWrapper(row: NativeProcessRow): boolean {
   const argv = processArgv(row.command);
-  return SH_RUNS_AS.has(executableBase(row)) && /^(?:\/bin\/)?sh$/.test(argv[0] ?? "") && argv[1] === "-c" && argv.includes(CODEX_SEAT_WRAPPER_NAME);
+  return SH_RUNS_AS.has(executableBase(row)) && /^(?:\/bin\/)?sh$/.test(argv[0] ?? "") && argv[1] === "-c" && namesCodexSeatWrapper(argv);
 }
 
 /** workspaces-kox5: a remote TUI's seat wrapper and that wrapper's one app-server, when the wrapper is the pane root or the child of the staged
@@ -1082,7 +1082,7 @@ function runningLaunch(argv: string[]): RunningCodexLaunch {
     else if ((arg === "-c" || arg === "--config") && argv[index + 1] !== undefined) configs.push(argv[++index]!);
     else if (arg.startsWith("--config=")) configs.push(arg.slice("--config=".length));
   }
-  return { networkOverride: configs.includes(CODEX_NETWORK_DEFAULT_OVERRIDE), daemonOptOut: argv.includes("--no-daemon"), addDirs };
+  return { networkOverride: hasCodexNetworkDefaultOverride(configs), daemonOptOut: argv.includes("--no-daemon"), addDirs };
 }
 
 /** The settings a Codex command line runs with. cwd, add-dirs, images and the resume target are not settings. */

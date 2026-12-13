@@ -269,3 +269,8 @@ export function codexServerWritableRoots(args: readonly string[]): string[] | nu
     return null;
   }
 }
+
+/** Whether shell arguments name the managed Codex seat wrapper. */
+export function namesCodexSeatWrapper(argv: readonly string[]): boolean {
+  return argv.includes(CODEX_SEAT_WRAPPER_NAME);
+}

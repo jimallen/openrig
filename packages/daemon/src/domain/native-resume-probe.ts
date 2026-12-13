@@ -1,9 +1,9 @@
 import { shellQuote } from "./shell-quote.js";
-import { claudeCodeModePrefix } from "./provider/claude/claude-code-mode.js";
+import { claudeCodeModePrefix } from "./provider/ports.js";
 import { codexPostureArg } from "./yolo-mode.js";
 import type { SessionName } from "./session-name.js";
 import { programOfNative } from "./runtime.js";
-import { isClaudeChromeIntroduction } from "./provider/claude/claude-chrome-introduction.js";
+import { isClaudeChromeIntroduction } from "./provider/ports.js";
 
 // L3 adds `attention_required` for the Claude resume-selection prompt proxy.
 // Distinct from `inconclusive` (we don't know yet) and `failed` (terminal

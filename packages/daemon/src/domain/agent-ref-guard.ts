@@ -3,7 +3,7 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { checkGuardedFileWith, type GuardedFileKind } from "./culture-file-guard.js";
 import { runningShippedSpecsRoot } from "./builtin-startup-files.js";
 import { confineUnderRoot, isInside, realOrSame } from "./confined-ref.js";
-import { untrustedPathProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
+import { untrustedPathProblem, type PathJudgeIo } from "./provider/ports.js";
 
 /**
  * TRUST BOUNDARY (read this before changing anything here). Same decision as culture-file-guard.ts.

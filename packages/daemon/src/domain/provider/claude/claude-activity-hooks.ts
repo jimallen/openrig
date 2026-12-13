@@ -18,6 +18,11 @@ export function claudeActivityRelayPath(openrigHome: string): string {
 /** The `type` of the shipped runtime_resource that selects managed Claude activity hooks. */
 export const CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE = "claude_activity_hooks";
 
+/** Whether a selected runtime resource is the managed Claude activity hook. */
+export function isClaudeActivityHooksResource(type: unknown): boolean {
+  return type === CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE;
+}
+
 /** Minimal read surface (satisfied by both the adapter fs ops and the preflight fs ops). */
 export interface ActivityHookFsRead {
   exists(path: string): boolean;

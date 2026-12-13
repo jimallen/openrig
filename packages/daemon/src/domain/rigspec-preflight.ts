@@ -4,7 +4,7 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import type { ProbeFailureDescriber, RuntimeProbeExec } from "./runtime-probe-failure.js";
-import { piVersionNotice } from "./provider/pi/pi-version-notice.js";
+import { piVersionNotice } from "./provider/ports.js";
 import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js";
 import type { PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
@@ -154,10 +154,10 @@ import { resolveNodeConfig } from "./profile-resolver.js";
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
 import nodePath from "node:path";
 import { checkCultureFileWith, checkGuardedFileWith, resolveCultureFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
-import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
+import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/ports.js";
 import type { CatalogRepositoryReads } from "./skill/skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
-import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./provider/claude/claude-activity-hooks.js";
+import { validateClaudeActivityHookDelivery, isClaudeActivityHooksResource } from "./provider/ports.js";
 import {
   resolvePermissionPolicyAttachment,
   resolvePermissionPolicyRefValue,
@@ -222,7 +222,7 @@ export interface PreflightSpecContext {
    *  offer changing the spec's cwd. Absent = first launch, where the spec decides. */
   specDecidesSeatCwd?: boolean;
   /** The Codex MCP trust rule's file-system reads. */
-  mcpTrustIo?: import("./provider/codex/codex-mcp-servers.js").PathJudgeIo;
+  mcpTrustIo?: import("./provider/ports.js").PathJudgeIo;
   rigRoot: string;
   cwdOverride?: string | undefined;
   fsOps: GuardedRigSpecFsOps;
@@ -514,7 +514,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       // proceeds without activity tracking for that seat rather than failing.
       if (member.runtime === "claude-code") {
         const selectsActivityHooks = configResult.config.selectedResources.runtimeResources.some(
-          (qr) => (qr.resource as { type?: string }).type === CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE,
+          (qr) => isClaudeActivityHooksResource((qr.resource as { type?: string }).type),
         );
         if (selectsActivityHooks) {
           const relayPath = preflightCtx.claudeActivityAssets?.relayPath ?? DEFAULT_ACTIVITY_RELAY_PATH;
@@ -671,7 +671,7 @@ export async function verifyCodexProfiles(
   exec: (cmd: string) => Promise<string>,
   codexHome: () => string,
 ): Promise<string[]> {
-  const { verifyCodexProfileLoads } = await import("./provider/codex/codex-profile-preflight.js");
+  const { verifyCodexProfileLoads } = await import("./provider/ports.js");
   const errors: string[] = [];
   const checkedProfiles = new Set<string>();
   for (const pod of rigSpec.pods) {

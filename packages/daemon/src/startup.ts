@@ -3713,7 +3713,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // 51-08 A1 — the over-time series rides the SAME 30s tick (PM decision 1):
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
-  const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
+  const { providerWindowSamplesFromSignals } = await import("./domain/provider/ports.js");
   const contextMonitor = composeContextMonitor(db, contextUsageStore, seatWriter, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,

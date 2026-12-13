@@ -7,7 +7,8 @@
 // judges a launch applies. This module is the domain core: what a probe found becomes rows, with no I/O. The probe
 // runs through `SeatShellProbeTerminal` and the daemon-side reads through `HostReadinessIo`, both ports declared here.
 import nodePath from "node:path";
-import { untrustedPathProblem, type PathJudgeIo, type UntrustedRule } from "./provider/codex/codex-mcp-servers.js";
+import { untrustedPathProblem, type PathJudgeIo } from "./provider/ports.js";
+import type { UntrustedRule } from "./path-trust.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
 import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, catalogRootVerdict, type CatalogRepositoryReads, type CatalogTreeReads } from "./skill/skill-catalog.js";
 
