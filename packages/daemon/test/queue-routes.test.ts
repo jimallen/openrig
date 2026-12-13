@@ -17,7 +17,7 @@ import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_n
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, sqliteQueuePorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
@@ -81,8 +81,8 @@ describe("queue routes", () => {
 
   it("shows a foreign wake return explanation even after later transitions", async () => {
     const item = await queueRepo.create({ sourceSession: "lead@rig@foreign", destinationSession: "reviewer@rig", body: "work", nudge: false });
-    queueRepo.transitionLog.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "Wake target replaced: old node; no authenticated origin is recorded for the host-qualified sender, so no return was sent." });
-    queueRepo.transitionLog.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "later activity" });
+    sqliteQueuePorts(db).transitions.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "Wake target replaced: old node; no authenticated origin is recorded for the host-qualified sender, so no return was sent." });
+    sqliteQueuePorts(db).transitions.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "later activity" });
     const response = await app.request(`/api/queue/${item.qitemId}`);
     expect(response.status).toBe(200);
     const result: unknown = await response.json();

@@ -94,13 +94,13 @@ describe("original wake continuation after prompt clearing", () => {
         // Same persisted pending-baton specimen as prompt-blocked-alert.test.ts.
         const key = `${seat}|fixture#1`;
         for (const transitionNote of [`parked-owner wake reserved: ${key}; obligations ${id}`, `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`]) {
-          repo.transitionLog.append({ qitemId: id, state: "pending", actorSession: "watchdog@system", transitionNote });
+          sqliteQueuePorts(db).transitions.append({ qitemId: id, state: "pending", actorSession: "watchdog@system", transitionNote });
         }
       }
     }
     if (kind !== "claimed-normal") {
       repo.recordNudgeAttempt(id, kind === "pending-retained" ? "retained:typing_guard" : "failed:fixture");
-      if (kind === "claimed-failed") repo.transitionLog.append({ qitemId: id, state: "in-progress", actorSession: "watchdog@system", transitionNote: "parked-owner wake delivery failed: fixture" });
+      if (kind === "claimed-failed") sqliteQueuePorts(db).transitions.append({ qitemId: id, state: "in-progress", actorSession: "watchdog@system", transitionNote: "parked-owner wake delivery failed: fixture" });
     }
     const tick = async (second: number) => {
       vi.setSystemTime(at(second));
@@ -208,7 +208,7 @@ describe("original wake continuation after prompt clearing", () => {
     const f = await fixture("pending-failed");
     const key = `${seat}|fixture#2`;
     for (const transitionNote of [`parked-owner wake reserved: ${key}; obligations ${f.id}`, `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`]) {
-      repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "watchdog@system", transitionNote });
+      sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "watchdog@system", transitionNote });
     }
     const write = vi.fn(() => { throw new Error("prompt tag write failed"); });
     Reflect.set(repo, "itemWrites", { replaceWakeAggregateTags: write });
@@ -333,7 +333,7 @@ describe("original wake continuation after prompt clearing", () => {
 
     it("wake-escalation guard: with the retries spent, damaged tags read as 'not escalated' and the recovery is shown as owning the wake", async () => {
       const f = await fixture("pending-failed");
-      for (let n = 1; n <= 3; n++) repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+      for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
       damageAlertTags(f);
       expect(() => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).not.toThrow();
       expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-recovery:delegated", dueAt: null });
@@ -343,7 +343,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("keeps the original retry count and last-attempt cadence after clear", async () => {
     const f = await fixture("pending-failed");
     vi.setSystemTime(at(15));
-    for (let n = 1; n <= 2; n++) repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+    for (let n = 1; n <= 2; n++) sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
     f.observe("clear", 20); await f.tick(20);
     expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75).toISOString() });
     await f.tick(74); expect(f.wakes).toEqual([]);
@@ -355,7 +355,7 @@ describe("original wake continuation after prompt clearing", () => {
     const f = await fixture("pending-failed");
     const sibling = await repo.create({ sourceSession: "sender@fixture", destinationSession: seat, body: "other work", nudge: false });
     vi.setSystemTime(at(15));
-    for (let n = 1; n <= 3; n++) repo.transitionLog.append({ qitemId: sibling.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+    for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: sibling.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
     f.observe("clear", 20); await f.tick(20);
     expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75.001).toISOString() });
     await f.tick(75); expect(f.wakes).toEqual([]);
@@ -365,7 +365,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("does not restart an exhausted original ladder after a clear observation", async () => {
     const f = await fixture("pending-failed");
     vi.setSystemTime(at(15));
-    repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_EXHAUSTED_PREFIX} fixture` });
+    sqliteQueuePorts(db).transitions.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_EXHAUSTED_PREFIX} fixture` });
     f.observe("clear", 20);
     for (const second of [20, 60, 120, 180]) { await f.tick(second); await f.evaluate(second); }
     expect(f.wakes).toEqual([]);

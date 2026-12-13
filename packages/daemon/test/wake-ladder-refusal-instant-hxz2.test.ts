@@ -4,7 +4,7 @@ import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, sqliteQueuePorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
@@ -49,8 +49,8 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     const source = await repo.create({ sourceSession: "sender@fixture", destinationSession: "relay@fixture", body: "same work", nudge: false });
     const id = (await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@fixture", toSession: seat, nudge: false })).created.qitemId;
     for (const { key, storedTs } of refusals) {
-      repo.transitionLog.append({ qitemId: id, state: "pending", actorSession: "watchdog@system", transitionNote: `parked-owner wake reserved: ${seat}|${key}; obligations ${id}` });
-      repo.transitionLog.append({ qitemId: id, state: "pending", actorSession: "watchdog@system", transitionNote: `${REFUSED_PREFIX} ${seat}|${key}; Refused: interactive prompt` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: id, state: "pending", actorSession: "watchdog@system", transitionNote: `parked-owner wake reserved: ${seat}|${key}; obligations ${id}` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: id, state: "pending", actorSession: "watchdog@system", transitionNote: `${REFUSED_PREFIX} ${seat}|${key}; Refused: interactive prompt` });
       db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note LIKE ?").run(storedTs, id, `${REFUSED_PREFIX} ${seat}|${key};%`);
     }
     repo.recordNudgeAttempt(id, "failed:fixture");

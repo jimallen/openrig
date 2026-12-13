@@ -195,7 +195,9 @@ export { resolveSessionNodeId } from "../queue-owner.js";
  *  union is the complete audit history. */
 export const CUSTODY_VERIFIED_PREFIX = "custody-verified:";
 
-function custodyVerifiedTargets(transitions: QueueTransitions, qitemId: QitemId): Set<string> {
+type QueueTransitionReads = Omit<QueueTransitions, "append">;
+
+function custodyVerifiedTargets(transitions: QueueTransitionReads, qitemId: QitemId): Set<string> {
   const notes = transitions.custodyVerificationNotesOf(qitemId, CUSTODY_VERIFIED_PREFIX);
   const verified = new Set<string>();
   for (const note of notes) {
@@ -251,7 +253,7 @@ function unreadableSeatTargetSuccessors(items: Pick<QueueItems, "unreadableSweep
   }
 }
 
-function hasLiveLadder(transitions: QueueTransitions, qitemId: QitemId): boolean {
+function hasLiveLadder(transitions: QueueTransitionReads, qitemId: QitemId): boolean {
   const notes = transitions.sweepLadderNotesOf(qitemId);
   for (const note of notes) {
     if (!note) continue;
@@ -268,7 +270,7 @@ function minutesSince(iso: string | null | undefined, now: Date): number {
   return Math.max(0, Math.round((now.getTime() - then) / 60_000));
 }
 
-function lastTransitionLine(transitions: QueueTransitions, qitemId: QitemId): string {
+function lastTransitionLine(transitions: QueueTransitionReads, qitemId: QitemId): string {
   const row = transitions.sweepLastTransitionOf(qitemId, BOOKKEEPING_ACTORS);
   return row ? `${row.note ?? "(no note)"} at ${row.at.text}` : "(no transitions)";
 }
@@ -318,7 +320,7 @@ export function verificationCommand(target: string): string {
   return `OPENRIG_URL=<registered-host> rig queue list --destination ${target}`;
 }
 
-function evidenceBody(transitions: QueueTransitions, c: Candidate): string {
+function evidenceBody(transitions: QueueTransitionReads, c: Candidate): string {
   if (c.verificationTargets?.length) {
     const checks = c.verificationTargets
       .map((target) => `- ${target}\n  ${verificationCommand(target)}`)

@@ -786,7 +786,9 @@ export interface QueueRepositoryOptions {
 
 export class QueueRepository {
   private readonly queuePorts: QueuePorts;
-  readonly transitionLog: QueueTransitions;
+  private readonly transitions: QueueTransitions;
+  /** Read-only view over this repository's transition log; transition writes go through QueueRepository methods (workspaces-43k2.25 F136). */
+  readonly transitionLog: Omit<QueueTransitions, "append">;
   /** The finite-telemetry reader over the transition log, when the bundle carries one (Q2c-1). */
   readonly transitionTelemetry: QueueTransitionTelemetry | undefined;
   private readonly events: QueueEventJournal;
@@ -851,6 +853,7 @@ export class QueueRepository {
     this.events = events;
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.waitingRecoveryOwner = queuePorts.recoveryOwner;
+    this.transitions = queuePorts.transitions;
     this.transitionLog = queuePorts.transitions;
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
@@ -1140,7 +1143,7 @@ export class QueueRepository {
         const qitemId = mintQitemId(input.qitem);
         const item = this.getById(qitemId);
         if (item) {
-          this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote:
+          this.transitions.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote:
             `Wake target replaced: ${input.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent. Wake: ${input.id}` });
           event = this.events.recordInTransaction({ type: "queue.updated", qitemId, fromState: item.state, toState: item.state,
             closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
@@ -1341,7 +1344,7 @@ export class QueueRepository {
               if (item) {
                 const notePrefix = fate.kind === "removed" ? "Wake target replaced" : "Wake target removed";
                 const reason = fate.kind === "removed" || fate.kind === "gone" ? fate.reason : "target retired";
-                this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system",
+                this.transitions.append({ qitemId, state: item.state, actorSession: "queue@system",
                   transitionNote: `${notePrefix}: ${reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
                 returnedEvents.push(this.events.recordInTransaction({ type: "queue.updated", qitemId, fromState: item.state,
                   toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
@@ -1433,7 +1436,7 @@ export class QueueRepository {
         if (!blockerRef) return null;
 
         const item = this.getByIdOrThrow(qitemId);
-        const transition = this.transitionLog.append({
+        const transition = this.transitions.append({
           qitemId,
           state: item.state,
           actorSession: "queue@system",
@@ -1801,7 +1804,7 @@ export class QueueRepository {
           wakeStaged = true;
         } catch (err) {
           this.recordNudgeAttempt(created.qitemId, `failed:wake not retained: ${err instanceof Error ? err.message : String(err)}`);
-          if (err instanceof TargetNodeAdmissionError) this.transitionLog.append({ qitemId: created.qitemId, state: "pending", actorSession: "queue@system", transitionNote: `${err.code}: ${err.message}` });
+          if (err instanceof TargetNodeAdmissionError) this.transitions.append({ qitemId: created.qitemId, state: "pending", actorSession: "queue@system", transitionNote: `${err.code}: ${err.message}` });
         }
       }
       return created;
@@ -2031,7 +2034,7 @@ export class QueueRepository {
       destinationSession: input.destinationSession,
       nextState: "pending",
     });
-    this.transitionLog.append({
+    this.transitions.append({
       qitemId: id,
       state: "pending",
       actorSession: input.sourceSession,
@@ -2114,7 +2117,7 @@ export class QueueRepository {
     const txn = this.transaction(() => {
       this.items.recordHandoff(source.qitemId, "handed-off", ts, input.toSession, input.toSession);
 
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: source.qitemId,
         state: "handed-off",
         actorSession: input.fromSession,
@@ -2143,7 +2146,7 @@ export class QueueRepository {
         destinationSession: input.toSession,
         nextState: "pending",
       });
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: newId,
         state: "pending",
         actorSession: input.fromSession,
@@ -2265,7 +2268,7 @@ export class QueueRepository {
     const txn = this.transaction(() => {
       this.items.recordHandoff(source.qitemId, "done", ts, input.toSession, input.toSession);
 
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: source.qitemId,
         state: "done",
         actorSession: input.fromSession,
@@ -2293,7 +2296,7 @@ export class QueueRepository {
         destinationSession: input.toSession,
         nextState: "pending",
       });
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: newId,
         state: "pending",
         actorSession: input.fromSession,
@@ -2481,7 +2484,7 @@ export class QueueRepository {
     const txn = this.transaction(() => {
       this.items.recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
 
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: input.qitemId,
         state: input.terminalState,
         actorSession: input.fromSession,
@@ -2688,7 +2691,7 @@ export class QueueRepository {
       }
 
       this.clearActiveClosure(input.qitemId, "in-progress");
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: input.qitemId,
         state: "in-progress",
         actorSession: input.destinationSession,
@@ -2741,7 +2744,7 @@ export class QueueRepository {
       this.items.recordUnclaim(qitemId, ts);
 
       this.clearActiveClosure(qitemId, "pending");
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId,
         state: "pending",
         actorSession: destinationSession,
@@ -2896,7 +2899,7 @@ export class QueueRepository {
         this.items.updateDestinationTarget(input.qitemId, adoption.adoptedTarget, instantOf(new Date()));
       }
 
-      this.transitionLog.append({
+      this.transitions.append({
         qitemId: input.qitemId,
         state: qitem.state,
         actorSession: input.actorSession,
@@ -3240,7 +3243,7 @@ export class QueueRepository {
     if (hasValidSummary) this.persistSummary(input.qitemId, input.summary!);
     if (hasValidEvidenceRef) this.persistEvidenceRef(input.qitemId, input.evidenceRef!);
 
-    const transition = this.transitionLog.append({
+    const transition = this.transitions.append({
       qitemId: input.qitemId,
       state: input.state,
       actorSession: input.actorSession,
@@ -3380,7 +3383,7 @@ export class QueueRepository {
         // below is the result arrival that actually resumes its continuation.
         const oldWake = this.wakeRepo.getStatus(r.qitemId);
         this.items.retargetBlocker(r.qitemId, successor.qitemId, input.ts);
-        const rebound = this.transitionLog.append({ qitemId: r.qitemId, state: "blocked", actorSession: input.actorSession,
+        const rebound = this.transitions.append({ qitemId: r.qitemId, state: "blocked", actorSession: input.actorSession,
           transitionNote: `blocker custody moved from ${input.qitemId} to ${successor.qitemId}`,
           identityProvenance: input.identityProvenance });
         const jobs = this.requireWatchdogJobs();
@@ -3396,7 +3399,7 @@ export class QueueRepository {
       }
       this.items.resumeBlockedItem(r.qitemId, input.ts);
       this.clearActiveClosure(r.qitemId, "pending");
-      const resumeTransition = this.transitionLog.append({
+      const resumeTransition = this.transitions.append({
         qitemId: r.qitemId,
         state: "pending",
         actorSession: input.actorSession,
@@ -3468,7 +3471,7 @@ export class QueueRepository {
     this.events.runWithEventEnvelope((record) => {
       const item = this.getById(qitemId);
       if (!item || this.transitionLog.listForQitem(qitemId).some((transition) => transition.actorSession === "queue@system" && transition.transitionNote === note)) return;
-      this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
+      this.transitions.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
       record({ type: "queue.updated", qitemId, fromState: item.state,
         toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
     });
@@ -3482,7 +3485,7 @@ export class QueueRepository {
       if (!item) return;
       this.recordNudgeAttempt(qitemId, "indeterminate:native_target_replaced");
       if (this.transitionLog.listForQitem(qitemId).some((t) => t.actorSession === "queue@system" && t.transitionNote === note)) return;
-      this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
+      this.transitions.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
       record({ type: "queue.updated", qitemId, fromState: item.state,
         toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
     });
@@ -3502,6 +3505,25 @@ export class QueueRepository {
     return this.transitionLog.listRecent(typeof scope === "string" ? { kind: "rig", rig: scope } : scope, limit);
   }
 
+  /** workspaces-43k2.25 (F136): record a wake-ladder transition marker through the queue aggregate's own transition log.
+   *  Preserves any retained claim blocker when `includeRetainedClaimBlocker` is true (default: in-progress items). */
+  recordWakeLadderMarker(
+    row: Pick<QueueItem, "qitemId" | "state">,
+    actorSession: string,
+    transitionNote: string,
+    opts?: { includeRetainedClaimBlocker?: boolean },
+  ): void {
+    const includeBlocker = opts?.includeRetainedClaimBlocker ?? row.state === "in-progress";
+    this.transitions.append({
+      qitemId: row.qitemId,
+      state: row.state,
+      actorSession,
+      transitionNote,
+      // A scheduler receipt does not clear the claim's original gate. State writes do.
+      closureTarget: includeBlocker ? this.retainedClaimBlocker(row.qitemId) : undefined,
+    });
+  }
+
   /** Called by the watchdog engine after the delivery attempt is durably
    *  audited. The queue transition records that attempt independently of
    *  whether the HELD row's owner consumed it. */
@@ -3511,7 +3533,7 @@ export class QueueRepository {
     // Both receipt ownership and timer lifecycle follow the current park.
     const targets = this.wakeRepo.findBlockedQitemsByWatchdog(jobId, true);
     const recordFired = ({ qitemId, kind }: (typeof targets)[number]): PersistedEvent => {
-      const transition = this.transitionLog.append({
+      const transition = this.transitions.append({
         qitemId,
         state: "blocked",
         actorSession: "watchdog@system",
@@ -3853,7 +3875,7 @@ export class QueueRepository {
     }
     const txn = this.transaction(() => {
       if (hasTransitionHistory) {
-        this.transitionLog.append({
+        this.transitions.append({
           qitemId,
           state: qitem.state,
           actorSession: "daemon@system",
@@ -4108,7 +4130,7 @@ export class QueueRepository {
       const armedJob = armed?.kind === "timer" ? this.requireWatchdogJobs().getById(armed.ref) : null;
       if (!armedJob || !isQueueWait(armedJob.specYaml)) this.retireParkGeneratedTimer(qitemId, "park_rerouted");
 
-      const fallbackTransition = this.transitionLog.append({
+      const fallbackTransition = this.transitions.append({
         qitemId,
         state: nextState,
         actorSession: actor.actorSession,
@@ -4201,7 +4223,7 @@ export class QueueRepository {
       for (const qitem_id of rows) {
         this.items.releaseGenerationClaim(qitem_id, ts);
         this.clearActiveClosure(qitem_id, "pending");
-        this.transitionLog.append({
+        this.transitions.append({
           qitemId: qitem_id,
           state: "pending",
           actorSession: "system",

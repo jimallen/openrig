@@ -26,6 +26,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -267,8 +268,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   it("rolls back aggregate tag changes if the member transition fails", async () => {
     const baton = await mkBaton(); setNudgeResult(baton.qitemId, "failed:fixture", 10);
     const aggregate = await repo.create({ sourceSession: "sender@r", destinationSession: "orch@r", body: "existing", tags: ["wake-escalation:worker@r"], nudge: false });
-    const original = repo.transitionLog.append.bind(repo.transitionLog);
-    const append = vi.spyOn(repo.transitionLog, "append").mockImplementation(input => {
+    const realTransitions = sqliteQueuePorts(db).transitions;
+    const original = realTransitions.append.bind(realTransitions);
+    const append = vi.spyOn(SqliteQueueTransitions.prototype, "append").mockImplementation((input) => {
       if (input.transitionNote?.startsWith("wake-escalation members added:")) throw new Error("member transition failed");
       return original(input);
     });
@@ -513,7 +515,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       setNudgeResult(b.qitemId, "failed:tmux session not found", 120);
       // Pre-lay the exhausted retry history so all five are in the escalation phase.
       for (let a = 1; a <= 3; a++) {
-        repo.transitionLog.append({
+        sqliteQueuePorts(db).transitions.append({
           qitemId: b.qitemId,
           state: "pending",
           actorSession: "wake-ladder@system",
@@ -590,7 +592,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -623,7 +625,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -642,7 +644,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -663,7 +665,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton(dest);
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -791,7 +793,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -844,14 +846,14 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
         transitionNote: `${LADDER_ATTEMPT_PREFIX} ${a}/3 outcome=failed:tmux session not found`,
       });
     }
-    repo.transitionLog.append({
+    sqliteQueuePorts(db).transitions.append({
       qitemId: baton.qitemId,
       state: "pending",
       actorSession: "wake-ladder@system",
@@ -1020,7 +1022,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         return repo.create({ sourceSession: "sender@r", destinationSession: "orch@r", body: "prompt recovery", nudge: false, tags: [ALERT, `recovery-for:${b.qitemId}`] });
       }
       const pastCap = (b: QueueItem) => {
-        for (let n = 1; n <= 3; n++) repo.transitionLog.append({ qitemId: b.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
+        for (let n = 1; n <= 3; n++) sqliteQueuePorts(db).transitions.append({ qitemId: b.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
       };
 
       it("control: a readable recovery holds the original (zero wakes)", async () => {
@@ -1191,7 +1193,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     setNudgeResult(row.qitemId, "failed:tmux session not found", 120);
     // Past the cap so the escalation resolves the orchestrator via the default resolver.
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: row.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -1215,7 +1217,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     bindSeat("worker-c3@r", "worker.c3"); // bound seat, but no delegates_to parent
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 120);
     for (let a = 1; a <= 3; a++) {
-      repo.transitionLog.append({
+      sqliteQueuePorts(db).transitions.append({
         qitemId: baton.qitemId,
         state: "pending",
         actorSession: "wake-ladder@system",
@@ -1283,8 +1285,14 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const storage = createSqliteWakeLadderStorage(db);
 
     // 1. In-progress escalation forwards retainedClaimBlocker inside the transaction
-    const appended: Array<{ closureTarget?: string | null | undefined }> = [];
-    let blockerCalls = 0;
+    sqliteQueuePorts(db).transitions.append({
+      qitemId: esc.qitemId,
+      state: "in-progress",
+      actorSession: "orch@rig",
+      closureTarget: "claim-blocker-1",
+      transitionNote: "claim with gate",
+    });
+    const recorded: Array<{ includeRetainedClaimBlocker: boolean }> = [];
     storage.appendEscalationMembers(
       {
         qitemId: esc.qitemId,
@@ -1296,24 +1304,22 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       },
       {
         itemWrites: repo.itemWrites,
-        transitionLog: {
-          append(entry) {
-            appended.push({ closureTarget: entry.closureTarget });
-            return repo.transitionLog.append(entry);
-          },
-        },
-        retainedClaimBlocker: () => {
-          blockerCalls++;
-          return "claim-blocker-1";
+        recordMarker(entry) {
+          recorded.push({ includeRetainedClaimBlocker: entry.includeRetainedClaimBlocker });
+          repo.recordWakeLadderMarker(
+            { qitemId: entry.qitemId, state: entry.state },
+            entry.actorSession,
+            entry.transitionNote,
+            { includeRetainedClaimBlocker: entry.includeRetainedClaimBlocker },
+          );
         },
       },
     );
     expect(repo.getById(esc.qitemId)?.tags).toContain("recovery:q-new");
-    expect(blockerCalls).toBe(1);
-    expect(appended).toHaveLength(1);
-    expect(appended[0]?.closureTarget).toBe("claim-blocker-1");
+    expect(recorded).toEqual([{ includeRetainedClaimBlocker: true }]);
+    expect(repo.transitionLog.listForQitem(esc.qitemId).at(-1)?.closureTarget).toBe("claim-blocker-1");
 
-    // 2. Rollback: if transitionLog.append throws, replaceWakeAggregateTags rolls back atomically
+    // 2. Rollback: if recordMarker throws, replaceWakeAggregateTags rolls back atomically
     expect(() =>
       storage.appendEscalationMembers(
         {
@@ -1326,12 +1332,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
         },
         {
           itemWrites: repo.itemWrites,
-          transitionLog: {
-            append() {
-              throw new Error("injected transition failure");
-            },
+          recordMarker() {
+            throw new Error("injected transition failure");
           },
-          retainedClaimBlocker: () => undefined,
         },
       ),
     ).toThrow("injected transition failure");

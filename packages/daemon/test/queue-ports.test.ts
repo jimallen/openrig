@@ -893,7 +893,7 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
       VALUES (?, ?, ?, 'sender@rig-a', 'human@kernel', 'pending', 'ordering', 'update')`);
     for (const [id, time] of [[Q, "2026-11-24T11:00:00.000Z"], [Q2, "2026-11-24 12:00:00"]] as const) {
       insert.run(id, time, time);
-      const receipt = repo.transitionLog.append({ qitemId: id, state: "pending", actorSession: "sender@rig-a", transitionNote: "slack-owner-notification-posted receipt" });
+      const receipt = sqliteQueuePorts(db).transitions.append({ qitemId: id, state: "pending", actorSession: "sender@rig-a", transitionNote: "slack-owner-notification-posted receipt" });
       db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = ?").run(time, receipt.transitionId);
     }
     const rows = view === "whoami" ? repo.whoami("human@kernel", { recentLimit: 1 }).asDestination.recent : repo.listDeliveredHumanUpdates({ limit: 1 });

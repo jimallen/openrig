@@ -210,8 +210,7 @@ export interface EscalationMembershipUpdate {
 
 export interface EscalationMembershipCollaborators {
   readonly itemWrites: Pick<QueueRepository["itemWrites"], "replaceWakeAggregateTags">;
-  readonly transitionLog: Pick<QueueRepository["transitionLog"], "append">;
-  readonly retainedClaimBlocker: (qitemId: QitemId) => string | undefined;
+  readonly recordMarker: (update: EscalationMembershipUpdate) => void;
 }
 
 export interface WakeLadderStorage {
@@ -566,14 +565,7 @@ export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | 
 }
 
 function appendMarker(repo: QueueRepository, row: QueueItem, note: string): void {
-  repo.transitionLog.append({
-    qitemId: row.qitemId,
-    state: row.state,
-    actorSession: LADDER_ACTOR,
-    transitionNote: note,
-    // A scheduler receipt does not clear the claim's original gate. State writes do.
-    closureTarget: row.state === "in-progress" ? repo.retainedClaimBlocker(row.qitemId) : undefined,
-  });
+  repo.recordWakeLadderMarker(row, LADDER_ACTOR, note);
 }
 
 /** Whole minutes from a moment (ms) or a stored time to `now`; 0 when absent or unreadable (workspaces-8vpk S9: a stored time is read
@@ -1366,8 +1358,13 @@ function refreshEscalationRowIfExists(
     },
     {
       itemWrites: deps.queueRepo.itemWrites,
-      transitionLog: deps.queueRepo.transitionLog,
-      retainedClaimBlocker: (id) => deps.queueRepo.retainedClaimBlocker(id),
+      recordMarker: (entry) =>
+        deps.queueRepo.recordWakeLadderMarker(
+          { qitemId: entry.qitemId, state: entry.state },
+          entry.actorSession,
+          entry.transitionNote,
+          { includeRetainedClaimBlocker: entry.includeRetainedClaimBlocker },
+        ),
     },
   );
   return true;

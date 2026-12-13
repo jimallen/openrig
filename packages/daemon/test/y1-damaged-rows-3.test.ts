@@ -114,7 +114,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = 'failed:tmux session not found' WHERE qitem_id = ?")
       .run(new Date(Date.now() - 120 * 60_000).toISOString(), baton.qitemId);
     for (let attempt = 1; attempt <= 3; attempt++) {
-      repo.transitionLog.append({ qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${attempt}/3 outcome=failed:fixture` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${attempt}/3 outcome=failed:fixture` });
     }
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note LIKE 'wake-attempt:%'")
       .run(new Date(Date.now() - 30 * 60_000).toISOString(), baton.qitemId);

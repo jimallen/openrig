@@ -312,7 +312,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const row = await refusal();
     // Exercise the claimed failed-class escalation seam separately from the
     // unclaimed retained-result composition below.
-    repo.transitionLog.append({ qitemId: row.qitemId, state: row.state, actorSession: "watchdog@system", transitionNote: "parked-owner wake delivery failed: fixture" });
+    sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: row.state, actorSession: "watchdog@system", transitionNote: "parked-owner wake delivery failed: fixture" });
     db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:fixture' WHERE qitem_id = ?").run(row.qitemId);
     const posts: unknown[] = []; const port = engine(posts, false);
     for (let i = 0; i < 2; i++) expect((await tick(port, { retryCap: 0 })).outcome).not.toBe("failed");
@@ -332,7 +332,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     for (const transitionNote of [
       `parked-owner wake reserved: ${key}; obligations ${created.qitemId}`,
       `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`,
-    ]) repo.transitionLog.append({ qitemId: created.qitemId, state: "pending", actorSession: "watchdog@system", transitionNote });
+    ]) sqliteQueuePorts(db).transitions.append({ qitemId: created.qitemId, state: "pending", actorSession: "watchdog@system", transitionNote });
     repo.recordNudgeAttempt(created.qitemId, lastNudgeResult);
     const posts: unknown[] = []; const port = engine(posts, false);
     const dispatch = vi.spyOn(port, "dispatchEscalation");
@@ -424,7 +424,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     expect(repo.listTransitions(created.qitemId)).toEqual(before);
     expect(notes(created.qitemId).join("\n")).toContain("unresolved-route");
     expect(notes(created.qitemId).join("\n")).not.toContain("ladder-exhausted:");
-    repo.transitionLog.append({ qitemId: created.qitemId, state: created.state, actorSession: "wake-ladder@system", transitionNote: "ladder-exhausted: historical undeliverable disposition" });
+    sqliteQueuePorts(db).transitions.append({ qitemId: created.qitemId, state: created.state, actorSession: "wake-ladder@system", transitionNote: "ladder-exhausted: historical undeliverable disposition" });
     await tick(engine(posts), { retryCap: 0 });
     expect(posts).toEqual([]);
   });
@@ -525,7 +525,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     for (const transitionNote of [
       `parked-owner wake reserved: ${key}; obligations ${bad.qitemId}`,
       `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`,
-    ]) repo.transitionLog.append({qitemId:bad.qitemId,state:"pending",actorSession:"watchdog@system",transitionNote});
+    ]) sqliteQueuePorts(db).transitions.append({qitemId:bad.qitemId,state:"pending",actorSession:"watchdog@system",transitionNote});
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{",bad.qitemId);
     await refusal(); const posts: unknown[] = []; const log=vi.fn();
     for (let i=0;i<2;i++) expect((await tick(engine(posts),{log})).outcome).not.toBe("failed");
@@ -539,7 +539,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     for (const transitionNote of [
       `parked-owner wake reserved: ${key}; obligations ${primary.qitemId},${member.qitemId}`,
       `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`,
-    ]) repo.transitionLog.append({ qitemId: primary.qitemId, state: "pending", actorSession: "watchdog@system", transitionNote });
+    ]) sqliteQueuePorts(db).transitions.append({ qitemId: primary.qitemId, state: "pending", actorSession: "watchdog@system", transitionNote });
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{", member.qitemId);
     await refusal(); const posts: unknown[] = []; const port = engine(posts); const log = vi.fn();
     for (let i = 0; i < 2; i++) expect((await tick(port, { log })).outcome).not.toBe("failed");

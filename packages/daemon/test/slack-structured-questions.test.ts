@@ -17,6 +17,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire, makeHumanReplyResolver } from "./helpers/slack-gateway-files.js";
@@ -629,8 +630,9 @@ describe("structured human questions (#193)", () => {
     });
 
     it("rolls back the typed answer with a failed close, then records it once on retry", async () => {
-      const realAppend = repo.transitionLog.append.bind(repo.transitionLog);
-      const append = vi.spyOn(repo.transitionLog, "append").mockImplementation((input) => {
+      const realTransitions = sqliteQueuePorts(db).transitions;
+      const realAppend = realTransitions.append.bind(realTransitions);
+      const append = vi.spyOn(SqliteQueueTransitions.prototype, "append").mockImplementation((input) => {
         if (input.qitemId === decisionId && input.state === "done") throw new Error("injected close failure");
         return realAppend(input);
       });

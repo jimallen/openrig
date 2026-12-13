@@ -50,15 +50,7 @@ export function createSqliteWakeLadderStorage(db: Database.Database): WakeLadder
     appendEscalationMembers(update, collaborators): void {
       db.transaction(() => {
         collaborators.itemWrites.replaceWakeAggregateTags(update.qitemId, [...update.nextTags]);
-        collaborators.transitionLog.append({
-          qitemId: update.qitemId,
-          state: update.state,
-          actorSession: update.actorSession,
-          transitionNote: update.transitionNote,
-          closureTarget: update.includeRetainedClaimBlocker
-            ? collaborators.retainedClaimBlocker(update.qitemId)
-            : undefined,
-        });
+        collaborators.recordMarker(update);
       })();
     },
   };

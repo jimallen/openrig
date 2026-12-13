@@ -319,7 +319,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const [first] = exceptionRows();
     queueRepo.update({ qitemId: mintQitemId(first!.qitem_id), actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
     truncate(db, first!.qitem_id);
-    queueRepo.transitionLog.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved after the item closed" });
+    sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved after the item closed" });
 
     expect((await sweep()).exceptionItemsCreated, "the stale damaged disposition does not hold the new episode").toBe(1);
     expect(exceptionRows()).toHaveLength(2);
@@ -373,12 +373,12 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     ["exception class", "exception:stuck_overdue", "exception:workflow_failed"],
     ["workflow", "workflow:z4-stuck-pipeline", "workflow:another-pipeline"],
   ])("a damaged historical item of another %s with the same instance and occurrence does not suppress the needed item", async (_what, from, to) => {
-    const { sweep, ensureLines, exceptionRows, queueRepo, packetId } = await setup();
+    const { sweep, ensureLines, exceptionRows, packetId } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
     makeHistorical(first!);
     // The new item's id is derived from the packet's last meaningful transition; move it so the new item cannot collide with the old row.
-    queueRepo.transitionLog.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved" });
+    sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved" });
     const tags = (JSON.parse(rawTags(db, first!.qitem_id)) as string[]).map((tag) => (tag === from ? to : tag));
     expect(tags, "the fixture really carries the tag it swaps").toContain(to);
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(tags), first!.qitem_id);
@@ -430,7 +430,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     const baton = (await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@fixture", toSession: seat, nudge: false })).created;
     const key = `${seat}|fixture#1`;
     for (const transitionNote of [`parked-owner wake reserved: ${key}; obligations ${baton.qitemId}`, `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`]) {
-      repo.transitionLog.append({ qitemId: baton.qitemId, state: "pending", actorSession: "watchdog@system", transitionNote });
+      sqliteQueuePorts(db).transitions.append({ qitemId: baton.qitemId, state: "pending", actorSession: "watchdog@system", transitionNote });
     }
     repo.recordNudgeAttempt(baton.qitemId, "failed:fixture");
     return baton.qitemId;
@@ -497,7 +497,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     truncate(db, alert!.qitem_id);
     const key2 = `${seat}|fixture#2`;
     for (const transitionNote of [`parked-owner wake reserved: ${key2}; obligations ${original}`, `${REFUSED_PREFIX} ${key2}; Refused: interactive prompt`]) {
-      repo.transitionLog.append({ qitemId: mintQitemId(original), state: "pending", actorSession: "watchdog@system", transitionNote });
+      sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(original), state: "pending", actorSession: "watchdog@system", transitionNote });
     }
 
     await tick("blocked");

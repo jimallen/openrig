@@ -11,7 +11,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthProjectionService, type HealthDetectorObservation, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
 import { readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import { attentionRoutes } from "../src/routes/attention.js";
@@ -59,7 +59,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const read = async (item?: string): Promise<AttentionRead> => (await (await app.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`)).json()) as AttentionRead;
   const row = (id: string, destination = "human@kernel", state = "pending", blocked: string | null = null, tier: string | null = null) => {
     db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,body,summary,blocked_on,tier,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id, at, at, "author@fixture", destination, state, "urgent", `Real request for ${id}`, `Choose ${id}`, blocked, tier, '["project:a"]');
-    queue.transitionLog.append({ qitemId: mintQitemId(id), state: state, actorSession: "author@fixture", transitionNote: "Labelled fixture" });
+    sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(id), state: state, actorSession: "author@fixture", transitionNote: "Labelled fixture" });
   };
   const judge = (id: string, verdict: "accept" | "withdraw") => {
     const dir = join(root, id, "missions/release/slices/01-story"), item = readSliceReadiness(dir).items[0]!;

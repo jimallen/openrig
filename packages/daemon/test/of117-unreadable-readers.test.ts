@@ -28,7 +28,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, sqliteQueuePorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
@@ -195,7 +195,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     const deliver = async (body: string) => {
       const row = await item(body);
       db.prepare("UPDATE queue_items SET destination_session = 'human@kernel', human_intent = 'update' WHERE qitem_id = ?").run(row.qitemId);
-      repo.transitionLog.append({ qitemId: row.qitemId, state: "pending", actorSession: "gateway@system", transitionNote: `slack-owner-notification-posted notification_key=${row.qitemId}:1` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "pending", actorSession: "gateway@system", transitionNote: `slack-owner-notification-posted notification_key=${row.qitemId}:1` });
       return row;
     };
     const good = await deliver("update good");

@@ -50,7 +50,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { type QueueItem, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, sqliteQueuePorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { escalationDedupTag } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue/queue-stuck-sweep.js";
@@ -135,7 +135,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
     db.prepare("UPDATE queue_items SET last_nudge_attempt = ?, last_nudge_result = 'failed:tmux session not found' WHERE qitem_id = ?")
       .run(new Date(Date.now() - 120 * 60_000).toISOString(), baton.qitemId);
     for (let attempt = 1; attempt <= 3; attempt++) {
-      repo.transitionLog.append({ qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${attempt}/3 outcome=failed:fixture` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: baton.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${attempt}/3 outcome=failed:fixture` });
     }
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note LIKE 'wake-attempt:%'")
       .run(new Date(Date.now() - 30 * 60_000).toISOString(), baton.qitemId);
@@ -247,8 +247,8 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       const row = await repo.create({ sourceSession: "sender@r", destinationSession: dest, body: "work", nudge: false });
       repo.claim({ qitemId: row.qitemId, destinationSession: dest });
       const key = `${dest}|w1fixture#1`;
-      repo.transitionLog.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "watchdog@system", transitionNote: `${RESERVE_PREFIX} ${key}; generation g1; obligations ${row.qitemId}` });
-      repo.transitionLog.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "watchdog@system", transitionNote: `${REFUSED_PREFIX} ${key}` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "watchdog@system", transitionNote: `${RESERVE_PREFIX} ${key}; generation g1; obligations ${row.qitemId}` });
+      sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "watchdog@system", transitionNote: `${REFUSED_PREFIX} ${key}` });
       return row;
     }
     const promptAggregates = (dest: string): QueueItem[] =>
