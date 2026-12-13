@@ -47,6 +47,20 @@ function fixture(t) {
   return { root, write, track, run };
 }
 
+test("the repository Ruff policy enables PT, Q, INP, and non-conflicting COM findings", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "python-ruff-policy-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = join(root, "sample.py");
+  writeFileSync(file, "import unittest\n\nclass TestExample(unittest.TestCase):\n    def test_equal(self):\n        self.assertEqual('ok', 'ok')\n\nvalues = (1, 2, 3,)\n");
+  const ruff = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts/ruff.exe" : "bin/ruff");
+  const result = spawnSync(ruff, ["check", "--config", resolve("ruff.toml"), "--no-cache", "--output-format", "json", file], { encoding: "utf8" });
+  assert.equal(result.status, 1, result.stderr);
+  const findings = JSON.parse(result.stdout);
+  for (const code of ["PT009", "Q000", "INP001", "COM819"]) {
+    assert.ok(findings.some((finding) => finding.code === code), `${code} must be enabled`);
+  }
+});
+
 test("Python gate discovers new tracked extensionless scripts and fails on a finding", (t) => {
   const f = fixture(t);
   f.write("plain.py", "value: int = 1\n");

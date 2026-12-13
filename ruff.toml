@@ -5,9 +5,7 @@ target-version = "py39"
 preview = true
 select = ["ALL"]
 ignore = [
-  "PT",   # Jim, 2026-12-10: tests stay on unittest.
-  "Q",    # Jim, 2026-12-10: Ruff format owns quotes.
-  "COM",  # Jim, 2026-12-10: Ruff format owns commas.
+  "COM812", # Ruff formatter owns trailing commas.
   "CPY",  # Jim, 2026-12-10: copyright-header rules are off.
   "incorrect-blank-line-before-class", # Jim, 2026-12-10: choose D211.
   "multi-line-summary-second-line", # Jim, 2026-12-10: choose D212.
