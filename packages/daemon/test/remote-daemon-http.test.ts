@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { hostReadThrough } from "../src/middleware/host-read-through.js";
 import { remoteJsonRequest as realRemoteJsonRequest, remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient, HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { validateHostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { LOCAL_HOST_ID, hostsCovered } from "../src/domain/hosts/fanout-contract.js";
 import type { AggregatedPayload } from "../src/domain/hosts/fanout-contract.js";
@@ -39,6 +40,34 @@ function fetchStub(status: number, payload?: unknown, capture?: { url?: string; 
 }
 
 describe("remoteJsonRequest — structured outcomes (never hangs, never throws)", () => {
+  it("uses the configured URL for transport after registry validation returns a display URL", async () => {
+    const raw = "http://alice:synthetic-secret-bzttc@vps-b:7433";
+    const validated = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: raw }] }, "test.yaml");
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+    const host = validated.registry.hosts[0] as HttpHostEntry;
+    const capture: { url?: string } = {};
+    const result = await remoteJsonRequest(host, "/api/ps", {
+      method: "GET", timeoutMs: 1_000, fetchImpl: fetchStub(200, { ok: true }, capture),
+    });
+    expect(result.ok).toBe(true);
+    expect(capture.url).toBe(`${raw}/api/ps`);
+    expect(host.url).toBe("http://vps-b:7433");
+  });
+  it("uses the configured URL for a raw response after registry validation returns a display URL", async () => {
+    const raw = "http://alice:synthetic-secret-bzttc@vps-b:7433";
+    const validated = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: raw }] }, "test.yaml");
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+    const host = validated.registry.hosts[0] as HttpHostEntry;
+    const capture: { url?: string } = {};
+    const result = await remoteRawRequest(host, "/api/ps", {
+      timeoutMs: 1_000, fetchImpl: fetchStub(200, { ok: true }, capture),
+    });
+    expect(result.ok).toBe(true);
+    expect(capture.url).toBe(`${raw}/api/ps`);
+    expect(host.url).toBe("http://vps-b:7433");
+  });
   it("keeps synthetic host URL userinfo out of transport failure detail", async () => {
     const host: HttpHostEntry = { ...HOST, url: "http://alice:synthetic-secret@vps-b:7433/" };
     const failure = new Error("request to http://alice:synthetic-secret@vps-b:7433/ failed");

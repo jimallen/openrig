@@ -5,7 +5,8 @@ import { getDefaultOpenRigPath } from "./openrig-compat.js";
 import { VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import type { FailedStep } from "./cross-host-types.js";
 import { HOSTS_REGISTRY_POLICY, readCredentialFile } from "@openrig/daemon/credential-file";
-import { displayHostUrl } from "@openrig/daemon/host-url-display";
+import { displayHostUrl, publicHostEntry } from "@openrig/daemon/host-url-display";
+import { transportHostUrl } from "@openrig/daemon/host-url-transport";
 
 export { displayHostUrl } from "@openrig/daemon/host-url-display";
 
@@ -219,13 +220,13 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): a host is reached by its URL alone and no bearer is sent.
       // A registry written before then may still carry bearer_env / bearer_file: they are read past and dropped (the
       // next add rewrites the file without them), so an old registry keeps loading. A new add refuses them (LEGACY_BEARER_KEYS).
-      validated.push({
+      validated.push(publicHostEntry<HttpHostEntry>({
         id,
         ...(hostId !== undefined ? { hostId } : {}),
         transport: "http",
         url,
         ...(notes !== undefined ? { notes } : {}),
-      });
+      }));
     }
   }
   return { ok: true, registry: { hosts: validated } };
@@ -251,7 +252,7 @@ export function resolveHost(
   const match = registry.hosts.find((h) => h.id === id)
     ?? registry.hosts.find((h) => h.hostId === id)
     ?? (learnedBindings ? registry.hosts.find((h) => learnedBindings[h.id]?.hostId === id) : undefined);
-  if (match) return { ok: true, host: match };
+  if (match) return { ok: true, host: publicHostEntry(match) };
   const knownIds = registry.hosts.map((h) => h.id).slice(0, 10);
   const idsHint = knownIds.length > 0
     ? ` Known host ids: ${knownIds.join(", ")}${registry.hosts.length > knownIds.length ? ` (+${registry.hosts.length - knownIds.length} more)` : ""}.`
@@ -303,7 +304,7 @@ export function addHostEntry(rawEntry: Record<string, unknown>, path: string = d
     if (!loaded.ok) {
       return { ok: false, error: `refusing to modify an invalid registry: ${loaded.error}` };
     }
-    existing = loaded.registry.hosts;
+    existing = loaded.registry.hosts.map((host) => host.transport === "http" ? { ...host, url: transportHostUrl(host) } : host);
   }
 
   const candidate = { hosts: [...existing, rawEntry] };
@@ -316,7 +317,7 @@ export function addHostEntry(rawEntry: Record<string, unknown>, path: string = d
   try {
     mkdirSync(dirname(path), { recursive: true });
     const tmp = join(dirname(path), `.hosts.yaml.tmp-${process.pid}`);
-    writeFileSync(tmp, stringifyYaml({ hosts: validated.registry.hosts }), { mode: 0o600 });
+    writeFileSync(tmp, stringifyYaml({ hosts: validated.registry.hosts.map((host) => host.transport === "http" ? { ...host, url: transportHostUrl(host) } : host) }), { mode: 0o600 });
     renameSync(tmp, path);
   } catch (err) {
     return { ok: false, error: `failed to write host registry at ${path}: ${(err as Error).message}` };

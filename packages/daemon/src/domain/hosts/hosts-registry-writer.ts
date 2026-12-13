@@ -26,6 +26,7 @@ import {
   validateHostRegistry,
   type HostEntry,
 } from "./hosts-registry-reader.js";
+import { transportHostUrl } from "./host-url-display.js";
 
 export interface HostRegistryFileWriter {
   exists(path: string): boolean;
@@ -60,7 +61,7 @@ export function addHostEntry(
     if (!loaded.ok) {
       return { ok: false, error: `refusing to modify an invalid registry: ${loaded.error}` };
     }
-    existing = loaded.registry.hosts;
+    existing = loaded.registry.hosts.map((host) => host.transport === "http" ? { ...host, url: transportHostUrl(host) } : host);
   }
 
   const candidate = { hosts: [...existing, rawEntry] };
@@ -71,7 +72,7 @@ export function addHostEntry(
   const entry = validated.registry.hosts[validated.registry.hosts.length - 1]!;
 
   try {
-    writer.writeAtomically(path, stringifyYaml({ hosts: validated.registry.hosts }));
+    writer.writeAtomically(path, stringifyYaml({ hosts: validated.registry.hosts.map((host) => host.transport === "http" ? { ...host, url: transportHostUrl(host) } : host) }));
   } catch (err) {
     return { ok: false, error: `failed to write host registry at ${path}: ${(err as Error).message}` };
   }

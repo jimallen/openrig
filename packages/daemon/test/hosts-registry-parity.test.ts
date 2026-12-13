@@ -18,7 +18,7 @@ import {
   resolveHost,
   resolvePlacementHost,
 } from "../src/domain/hosts/hosts-registry-reader.js";
-import { validateHostRegistry as cliValidate } from "../../cli/src/host-registry.js";
+import { validateHostRegistry as cliValidate, resolveHost as cliResolve } from "../../cli/src/host-registry.js";
 
 const SRC = "/fixture/hosts.yaml";
 
@@ -76,6 +76,21 @@ const SHARED_FIXTURES: Array<{ label: string; parsed: unknown; ok: boolean }> = 
 ];
 
 describe("hosts-registry reader — CLI/daemon validator parity (shared fixtures)", () => {
+  it("returns the same display URL from both validator twins", () => {
+    const parsed = { hosts: [{ id: "h", transport: "http", url: "https://alice:synthetic-secret-bzttc@host.invalid:7433/path" }] };
+    const daemon = daemonValidate(parsed, SRC);
+    const cli = cliValidate(parsed, SRC);
+    expect(daemon.ok && daemon.registry.hosts[0]).toEqual({ id: "h", transport: "http", url: "https://host.invalid:7433/path" });
+    expect(cli.ok && cli.registry.hosts[0]).toEqual({ id: "h", transport: "http", url: "https://host.invalid:7433/path" });
+  });
+  it("resolves a raw injected entry to a display entry in both twins", () => {
+    const raw = "https://alice:synthetic-secret-bzttc@host.invalid:7433/path";
+    const registry = { hosts: [{ id: "h", transport: "http" as const, url: raw }] };
+    const daemon = resolveHost(registry, "h");
+    const cli = cliResolve(registry, "h");
+    expect(daemon.ok && daemon.host).toEqual({ id: "h", transport: "http", url: "https://host.invalid:7433/path" });
+    expect(cli.ok && cli.host).toEqual({ id: "h", transport: "http", url: "https://host.invalid:7433/path" });
+  });
   for (const f of SHARED_FIXTURES) {
     it(`agrees with the CLI validator: ${f.label}`, () => {
       const d = daemonValidate(f.parsed, SRC);

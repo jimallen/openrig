@@ -1,3 +1,4 @@
+import { httpGetForHost } from "../host-registry-transport.js";
 import { guidedRedirectPolicy, safeCredentialFetch } from "@openrig/daemon/credential-transport";
 import { publicHostEntry, redactHostUrlInText } from "@openrig/daemon/host-url-display";
 // OPR.0.4.4.13 — the host-registry verbs (add / list / doctor — arch
@@ -220,7 +221,7 @@ export async function doctorLegs(
 
   // http transport
   try {
-    const health = await deps.httpGet(`${host.url}/healthz`);
+    const health = await httpGetForHost(deps.httpGet, host, "/healthz");
     if (onHealthRefusal) {
       let parsedHealth: unknown = null;
       try { parsedHealth = JSON.parse(health.body); } catch { /* Older daemons may not return JSON. */ }
@@ -296,7 +297,7 @@ export async function doctorLegs(
     fix: "verify via an ssh-transport entry for this host, or on the host directly: rig --version",
   });
   try {
-    const ps = await deps.httpGet(`${host.url}/api/ps`);
+    const ps = await httpGetForHost(deps.httpGet, host, "/api/ps");
     if (onHealthRefusal) {
       let parsedPs: unknown = null;
       try { parsedPs = JSON.parse(ps.body); } catch { /* non-JSON body */ }

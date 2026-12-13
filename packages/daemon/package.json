@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./host-url-display": { "types": "./dist/host-url-display-surface.d.ts", "import": "./dist/host-url-display-surface.js" },
+    "./host-url-transport": { "types": "./dist/host-url-transport-surface.d.ts", "import": "./dist/host-url-transport-surface.js" },
     "./credential-transport": { "types": "./dist/credential-transport-surface.d.ts", "import": "./dist/credential-transport-surface.js" },
     "./bundle-behaviour": { "types": "./dist/bundle-behaviour-surface.d.ts", "import": "./dist/bundle-behaviour-surface.js" },
     "./spec-validation": {

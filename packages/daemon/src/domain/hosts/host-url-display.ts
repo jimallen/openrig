@@ -1,4 +1,4 @@
-/** A host's configured URL is used for transport unchanged. Only text shown to people is redacted. */
+/** Display the host URL without userinfo, preserving ordinary URL text. */
 export function displayHostUrl(rawUrl: string): string {
   try {
     const url = new URL(rawUrl);
@@ -23,9 +23,17 @@ export function redactHostUrlInText(text: string, rawUrl: string): string {
   });
 }
 
-/** Registry-to-output boundary. Transport callers retain the original entry and URL. */
+const transportUrls = new WeakMap<object, string>();
+
+/** Registry-to-output boundary. The original URL is kept only for the explicit transport accessor. */
 export function publicHostEntry<T extends { transport: string; url?: string }>(host: T): T {
-  return host.transport === "http" && typeof host.url === "string"
-    ? { ...host, url: displayHostUrl(host.url) }
-    : host;
+  if (host.transport !== "http" || typeof host.url !== "string") return host;
+  const entry = { ...host, url: displayHostUrl(host.url) };
+  transportUrls.set(entry, transportUrls.get(host) ?? host.url);
+  return entry;
+}
+
+/** The exact configured URL for an HTTP request or registry write, never for presentation. */
+export function transportHostUrl(host: { url: string }): string {
+  return transportUrls.get(host) ?? host.url;
 }

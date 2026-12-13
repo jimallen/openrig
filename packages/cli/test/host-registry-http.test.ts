@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { transportHostUrl } from "@openrig/daemon/host-url-transport";
+import { remoteDaemonClientForHost, httpGetForHost } from "../src/host-registry-transport.js";
+import { DaemonClient } from "../src/client.js";
 import {
   validateHostRegistry,
   classifyHttpFailedStep,
@@ -8,6 +11,27 @@ import {
 } from "../src/host-registry.js";
 
 describe("host-registry HTTP transport validation", () => {
+  it("returns a display URL by default for a host with userinfo", () => {
+    const r = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: "https://alice:synthetic-secret-bzttc@host.invalid:7433/path" }] }, "test.yaml");
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.registry.hosts[0]).toEqual({ id: "h", transport: "http", url: "https://host.invalid:7433/path" });
+      expect(transportHostUrl(r.registry.hosts[0] as HttpHostEntry)).toBe("https://alice:synthetic-secret-bzttc@host.invalid:7433/path");
+      expect(JSON.stringify(r.registry)).not.toContain("synthetic-secret-bzttc");
+    }
+  });
+  it("uses the configured URL only at the remote transport edge", async () => {
+    const raw = "https://alice:synthetic-secret-bzttc@host.invalid:7433/path";
+    const r = validateHostRegistry({ hosts: [{ id: "h", transport: "http", url: raw }] }, "test.yaml");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const host = r.registry.hosts[0] as HttpHostEntry;
+    const requested: string[] = [];
+    remoteDaemonClientForHost((url) => { requested.push(url); return new DaemonClient(url); }, host);
+    await httpGetForHost((url) => { requested.push(url); return Promise.resolve(200); }, host, "/healthz");
+    expect(requested).toEqual([raw, `${raw}/healthz`]);
+    expect(host.url).toBe("https://host.invalid:7433/path");
+  });
   it("keeps userinfo out of a displayed host target while preserving ordinary URL text", () => {
     expect(hostDisplayTarget({ id: "h", transport: "http", url: "https://alice:synthetic-secret@host.invalid:7433/path" })).toBe("https://host.invalid:7433/path");
     expect(hostDisplayTarget({ id: "h", transport: "http", url: "http://host.invalid:7433/" })).toBe("http://host.invalid:7433/");

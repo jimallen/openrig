@@ -1,8 +1,9 @@
+import { remoteDaemonClientForHost } from "../host-registry-transport.js";
 import { isDeepStrictEqual } from "node:util";
 import { Command } from "commander";
 import { readOwnHostName, resolveEffectiveHost } from "../host-selection.js";
 import { execFileSync } from "node:child_process";
-import { DaemonClient, remoteDaemonClient } from "../client.js";
+import { DaemonClient } from "../client.js";
 import {
   asPlainRecord,
   decodeRefusalPayload,
@@ -680,7 +681,7 @@ async function runHttpWhoami(
   const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
   // A4: stamp the origin triple on this remote read (fail-open to 2-part when unavailable).
   const originSelfHostId = await resolveOriginSelfHostId(deps.lifecycleDeps);
-  const client = remoteDaemonClient(deps.clientFactory, host.url, originSelfHostId);
+  const client = remoteDaemonClientForHost(deps.clientFactory, host, originSelfHostId);
 
   try {
     const infoRes = await client.get<{ installRoot?: string }>("/api/info");
@@ -777,7 +778,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         return { host: id, ok: false, failedStep: "remote-command-failed", error: `host ${id} uses transport ${host.transport}; whoami fan-out requires http` };
       }
       const httpHost = host;
-      const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
+      const client = remoteDaemonClientForHost(deps.clientFactory, httpHost, originSelfHostId);
       try {
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
         const infoRes = await client.get<{ installRoot?: string }>("/api/info");

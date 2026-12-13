@@ -1,10 +1,11 @@
+import { remoteDaemonClientForHost } from "../host-registry-transport.js";
 import { Command } from "commander";
 import { contextUrgency } from "@openrig/daemon/context-urgency";
 import { missingSessionAdvice } from "../fresh-seat-advice.js";
 import stringWidth from "string-width";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { sessionRigOf } from "../session-name.js";
-import { DaemonClient, remoteDaemonClient } from "../client.js";
+import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -1648,7 +1649,7 @@ async function runHttpPs(
 
   // A4: stamp the origin triple on this remote read (fail-open to 2-part when unavailable).
   const originSelfHostId = await resolveOriginSelfHostId(deps.lifecycleDeps);
-  const client = remoteDaemonClient(deps.clientFactory, host.url, originSelfHostId);
+  const client = remoteDaemonClientForHost(deps.clientFactory, host, originSelfHostId);
 
   try {
     if (opts.resources) {
@@ -1782,7 +1783,7 @@ async function runFanOutPs(
         return { host: id, ok: false, failedStep: "unsupported-transport", error: `host ${id} uses transport ${host.transport}; HTTP fan-out requires transport: http` };
       }
       const httpHost = host;
-      const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
+      const client = remoteDaemonClientForHost(deps.clientFactory, httpHost, originSelfHostId);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
         const res = await client.get<unknown>(`/api/ps${psQuery}`);

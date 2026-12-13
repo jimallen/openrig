@@ -1,4 +1,5 @@
-import { connectionProvablyNotSent, type DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient, transportErrorMayHaveArrived } from "./client.js";
+import { remoteDaemonClientForHost } from "./host-registry-transport.js";
+import { connectionProvablyNotSent, type DaemonClient, DaemonConnectionError, DaemonTimeoutError, transportErrorMayHaveArrived } from "./client.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { redactHostUrlInText } from "@openrig/daemon/host-url-display";
 import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError } from "./host-registry.js";
@@ -70,7 +71,7 @@ export async function runRemoteHttpOp(
   // A4: the SINGLE remote-origin construction for the 8 modules that route through this chokepoint —
   // stamp the origin triple (fail-open to 2-part when the local selfHostId is unavailable / no lifecycleDeps).
   const originSelfHostId = deps.lifecycleDeps ? await resolveOriginSelfHostId(deps.lifecycleDeps) : undefined;
-  const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
+  const client = remoteDaemonClientForHost(deps.clientFactory, httpHost, originSelfHostId);
   const requestOptions = opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {};
 
   try {

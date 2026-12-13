@@ -18,6 +18,7 @@ import { VIRTUAL_DOMAIN_TOKENS } from "../session-name.js";
 import { HOSTS_REGISTRY_POLICY, type CredentialFileReader } from "../credential-file.js";
 import type { HostEnvironment } from "../host-environment.js";
 import nodePath from "node:path";
+import { publicHostEntry } from "./host-url-display.js";
 
 export interface SshHostEntry {
   id: string;
@@ -197,13 +198,13 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       // workspaces-06u5 (Jim, 2026-12-03: "Trust the tailnet"): a host is reached by its URL alone and no bearer is sent.
       // A registry written before then may still carry bearer_env / bearer_file: they are read past and dropped (the
       // next add rewrites the file without them), so an old registry keeps loading. A new add refuses them (LEGACY_BEARER_KEYS).
-      validated.push({
+      validated.push(publicHostEntry<HttpHostEntry>({
         id,
         ...(hostId !== undefined ? { hostId: hostId } : {}),
         transport: "http",
         url: url,
         ...(notes !== undefined ? { notes: notes } : {}),
-      });
+      }));
     }
   }
   return { ok: true, registry: { hosts: validated } };
@@ -225,7 +226,7 @@ export function resolveHost(registry: HostRegistry, id: string): HostResolution 
   // would be dead surface. If placement ever grows a self-id lookup, take the CLI twin's shape.
   const match = registry.hosts.find((h) => h.id === id)
     ?? registry.hosts.find((h) => h.hostId === id);
-  if (match) return { ok: true, host: match };
+  if (match) return { ok: true, host: publicHostEntry(match) };
   const knownIds = registry.hosts.map((h) => h.id).slice(0, 10);
   const idsHint = knownIds.length > 0
     ? ` Known host ids: ${knownIds.join(", ")}${registry.hosts.length > knownIds.length ? ` (+${registry.hosts.length - knownIds.length} more)` : ""}.`

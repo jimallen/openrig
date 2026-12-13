@@ -74,6 +74,18 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
     expect(readFileSync(pathB, "utf8")).toBe(readFileSync(pathA, "utf8"));
   });
 
+  it("keeps configured userinfo in both registry files when adding another host", () => {
+    const pathA = join(dirA, "hosts.yaml");
+    const pathB = join(dirB, "hosts.yaml");
+    const entry = { id: "private-host", transport: "http", url: "https://alice:synthetic-secret-bzttc@host.invalid:7433/path" };
+    for (const next of [entry, { id: "later", transport: "http", url: "http://later.invalid:7433" }]) {
+      expect(cliAddHostEntry(next, pathA).ok).toBe(true);
+      expect(daemonAddHostEntry(nodeCredentialFileReader, next, pathB, nodeHostRegistryFileWriter).ok).toBe(true);
+    }
+    expect(readFileSync(pathB, "utf8")).toBe(readFileSync(pathA, "utf8"));
+    expect(readFileSync(pathA, "utf8")).toContain("alice:synthetic-secret-bzttc@");
+  });
+
   it("identical validation verdicts: reserved id, escaping id and an old bearer pointer rejected by BOTH, same error text", () => {
     const pathA = join(dirA, "hosts.yaml");
     const pathB = join(dirB, "hosts.yaml");

@@ -22,7 +22,7 @@ import { safeCredentialFetch, type CredentialProtection } from "./verified-crede
 // controller — no trust in fetch internals).
 
 import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
-import { redactHostUrlInText } from "../domain/hosts/host-url-display.js";
+import { redactHostUrlInText, transportHostUrl } from "../domain/hosts/host-url-display.js";
 import type {
   RemoteDaemonClient, RemoteJsonRequest, RemoteJsonResult, RemoteRawRequest, RemoteRawResult,
 } from "../domain/hosts/remote-daemon-client.js";
@@ -70,7 +70,7 @@ export class HttpRemoteDaemonClient implements RemoteDaemonClient {
  *  and never throws. */
 export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts: RemoteJsonOptions): Promise<RemoteJsonResult> {
   const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
-  const url = `${host.url.replace(/\/$/, "")}${path}`;
+  const url = `${transportHostUrl(host).replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
 
@@ -167,7 +167,7 @@ async function readBounded(res: Response, maxBytes: number): Promise<string | nu
  *  throws. */
 export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: RemoteRawOptions): Promise<RemoteRawResult> {
   const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
-  const url = `${host.url.replace(/\/$/, "")}${path}`;
+  const url = `${transportHostUrl(host).replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
 
