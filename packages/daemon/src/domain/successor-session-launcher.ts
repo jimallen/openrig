@@ -428,7 +428,7 @@ export class SuccessorSessionLauncher {
 
     // KI-14: VERIFY the blank slate before any launch. The fresh contract is a verified blank shell
     // or a loud refusal — never a launch driven into a resumed harness that then gets committed as a
-    // fresh successor. One bounded retry absorbs the shell's spawn latency. On failure the seat is
+    // fresh successor. A bounded wait absorbs shell startup. On failure the seat is
     // preserved (unwind invariant: never killSession) and no discovery candidate exists yet.
     const blank = await this.verifyPaneIsBlankShell(livePane.id, blankShell);
     if (!blank.ok) {
@@ -646,26 +646,19 @@ export class SuccessorSessionLauncher {
    *  a baked-in command (the resumed-old-context defect) or the respawn was ignored. Classification
    *  is the shared shell-classifier PLUS the basename of the shell this launcher itself selected
    *  (r2-B1: a configured tcsh/csh — or any configured default shell — is a valid blank; a
-   *  hard-coded set here false-refused AFTER the destructive cutover). One bounded retry absorbs
-   *  shell spawn latency; a null probe counts as unverified (refuse, never assume). */
+   *  hard-coded set here false-refused AFTER the destructive cutover). Wait within a fixed polling
+   *  bound for shell startup to finish; an unverified or non-shell foreground is refused. */
   private async verifyPaneIsBlankShell(paneId: string, expectedShell: string): Promise<{ ok: true } | { ok: false; observed: string | null }> {
     let observed = await this.tmuxAdapter.getPaneCommand(paneId);
     if (observed && isShellForeground(observed, expectedShell)) return { ok: true };
     await this.sleep(this.exitPollMs);
     observed = await this.tmuxAdapter.getPaneCommand(paneId);
     if (observed && isShellForeground(observed, expectedShell)) return { ok: true };
-    // A foreground that is not reported YET is not a foreground that is not a shell: hc names a terminal's foreground
-    // process only after its first hundreds of milliseconds (measured on a private core: 150 to 300 ms after a respawn,
-    // longer for a first start), so one retry reads "unknown" for a healthy blank shell. Keep asking, within the same
-    // bound the retiree's exit gets. A process that IS reported and is not a shell is refused after the one retry, as
-    // before; so is a foreground that never appears.
-    // workspaces-7ra: the respawn's own exec wrapper is not yet the pane's program either. hc respawns a seat as
-    // `env -u ... <shell> -l` (adapters/hc-lifecycle.ts), so until env execs the shell the foreground it names is `env`;
-    // under load that window outlasted the two quick reads and a healthy blank shell was refused. It is waited for like
-    // an unnamed foreground, within the same bound; what env execs is then judged, and an env that never execs is refused.
-    const notYetTheProgram = (command: string | null) => command === null || command === "env";
+    // A fresh shell may briefly run initialization commands (such as locale), and hc can report
+    // its env wrapper or no foreground before the shell starts. Wait for any of these to settle;
+    // only a verified shell permits launch, and a persistent foreground is refused at the bound.
     const polls = Math.ceil(this.exitTimeoutMs / this.exitPollMs);
-    for (let i = 0; i < polls && notYetTheProgram(observed); i++) {
+    for (let i = 0; i < polls; i++) {
       await this.sleep(this.exitPollMs);
       observed = await this.tmuxAdapter.getPaneCommand(paneId);
       if (observed && isShellForeground(observed, expectedShell)) return { ok: true };

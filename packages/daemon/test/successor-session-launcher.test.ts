@@ -6,6 +6,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -24,6 +26,10 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+
+// The private-pane regression below requires local tmux and zsh; no live server is contacted.
+const ZSH = spawnSync("sh", ["-c", "command -v zsh"], { encoding: "utf8" }).stdout.trim();
+const HAS_TMUX = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
 
 describe("SuccessorSessionLauncher", () => {
   let db: Database.Database;
@@ -949,11 +955,76 @@ describe("SuccessorSessionLauncher", () => {
       expect(launchHarness).not.toHaveBeenCalled();
     });
 
-    it("a foreground that IS named and is not a shell is refused after one retry, as before", async () => {
+    it("waits for a shell's delayed locale initialization to finish before launching", async () => {
+      let elapsed = 0;
+      const sleep = vi.fn(async (ms: number) => { elapsed += ms; });
+      getPaneCommand.mockImplementation(async () => elapsed < 3 ? "locale" : "zsh");
+      const res = await launcher(undefined, "/daemon-codex", { sleep, exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({
+        beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig"),
+      });
+      expect(res.ok, JSON.stringify(res)).toBe(true);
+      expect(elapsed).toBe(3);
+      expect(launchHarness).toHaveBeenCalledOnce();
+    });
+
+    it.runIf(HAS_TMUX && ZSH.length > 0 && process.platform !== "win32")("waits for a real private shell initialization command to finish", async () => {
+      const root = fs.realpathSync(fs.mkdtempSync(path.join("/tmp", "exbue-")));
+      const env = privateTmuxEnv(root);
+      env["ZDOTDIR"] = root;
+      const tmux = (...args: string[]) => execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8", timeout: 3_000 }).trim();
+      const gate = path.join(root, "gate.cjs");
+      const started = path.join(root, "started");
+      const release = path.join(root, "release");
+      const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+      fs.writeFileSync(gate, `const fs = require("node:fs"); fs.writeFileSync(${JSON.stringify(started)}, "ready"); const poll = setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) { clearInterval(poll); process.exit(0); } }, 10); setTimeout(() => process.exit(1), 10000).unref();\n`);
+      fs.writeFileSync(path.join(root, ".zshrc"), `${quote(process.execPath)} ${quote(gate)}\n`);
+      const observed: string[] = [];
+      const runnerName = path.basename(process.execPath);
+      let sleeps = 0;
+      try {
+        tmux("new-session", "-d", "-s", "exbue", "/bin/sh");
+        const pane = tmux("display-message", "-p", "-t", "=exbue", "#{pane_id}");
+        getDefaultShell.mockResolvedValue(ZSH);
+        respawnPane.mockImplementation(async () => {
+          tmux("respawn-pane", "-k", "-t", pane, `${quote(ZSH)} -i`);
+          for (let i = 0; i < 250; i++) {
+            if (fs.existsSync(started) && tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") === runnerName) return { ok: true };
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          throw new Error("private shell did not enter its initialization command");
+        });
+        getPaneCommand.mockImplementation(async () => {
+          const command = tmux("display-message", "-p", "-t", pane, "#{pane_current_command}");
+          observed.push(command);
+          return command;
+        });
+        const sleep = async () => {
+          if (++sleeps === 3) fs.writeFileSync(release, "go");
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        };
+        const result = await launcher(undefined, "/daemon-codex", { sleep, exitPollMs: 1, exitTimeoutMs: 100 }).createSuccessor({
+          beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig"),
+        });
+        expect(observed.slice(0, 2)).toEqual([runnerName, runnerName]);
+        expect(result.ok, JSON.stringify(result)).toBe(true);
+        expect(sleeps).toBeGreaterThanOrEqual(3);
+        expect(launchHarness).toHaveBeenCalledOnce();
+      } finally {
+        fs.writeFileSync(release, "stop");
+        try { tmux("kill-server"); } catch { /* already stopped */ }
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    }, 20_000);
+
+    it("refuses a named non-shell that persists through the bounded wait", async () => {
       getPaneCommand.mockResolvedValue("node");
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 50 }).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig") });
+      const sleep = vi.fn(async () => {});
+      const res = await launcher(undefined, "/daemon-codex", { sleep, exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig") });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
-      expect(getPaneCommand).toHaveBeenCalledTimes(2);
+      expect((res as { message: string }).message).toContain('is running "node"');
+      expect(getPaneCommand).toHaveBeenCalledTimes(12);
+      expect(sleep).toHaveBeenCalledTimes(11);
+      expect(launchHarness).not.toHaveBeenCalled();
     });
   });
 
