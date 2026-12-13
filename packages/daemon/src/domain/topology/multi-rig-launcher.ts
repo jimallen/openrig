@@ -19,8 +19,8 @@
 // (mixed state, no rollback ceremony).
 
 import type { TopologyManifest } from "./topology-manifest.js";
-import type { HostEntry, HostRegistryLoadResult } from "../hosts/hosts-registry-reader.js";
-import { resolvePlacementHost } from "../hosts/hosts-registry-reader.js";
+import type { HostEntry, HostRegistryLoadResult } from "../hosts/ports.js";
+import { resolvePlacementHost } from "../hosts/ports.js";
 
 export type TopologyEntryStatus = "ok" | "failed" | "skipped";
 

@@ -51,7 +51,7 @@ import {
   type ProjectStepResult,
   type WorkflowAmbient,
 } from "./workflow-projector.js";
-import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
+import { loadHostRegistry } from "../hosts/ports.js";
 import type { HostRegistryLookupFn } from "./workflow-validator.js";
 import type { CredentialFileReader } from "../credential-file.js";
 import { WorkflowSpecCache, WorkflowSpecError } from "./workflow-spec-cache.js";

@@ -10,10 +10,10 @@
 // overlapping requests here and again by the host's own coalescing. A failed leg is recorded here, in memory,
 // beside the host's kept observations.
 
-import type { AggregatedPayload, PerHostStatus } from "../hosts/fanout-contract.js";
-import { LOCAL_HOST_ID, resolvesToLocalHost } from "../hosts/fanout-contract.js";
-import type { HostEntry, HostRegistryLoadResult, HttpHostEntry } from "../hosts/hosts-registry-reader.js";
-import type { RemoteJsonResult, RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
+import type { AggregatedPayload, PerHostStatus } from "../hosts/ports.js";
+import { LOCAL_HOST_ID, resolvesToLocalHost } from "../hosts/ports.js";
+import type { HostEntry, HostRegistryLoadResult, HttpHostEntry } from "../hosts/ports.js";
+import type { RemoteJsonResult, RemoteDaemonClient } from "../hosts/ports.js";
 import { claudeUsageIdentityKey } from "./claude-usage-windows.js";
 import { codexUsageIdentityKey } from "./codex-usage-windows.js";
 import type {

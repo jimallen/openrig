@@ -36,11 +36,11 @@ import type {
   NeedsYouItem,
   SettledRow,
 } from "./types.js";
-import type { PerHostStatus } from "../hosts/fanout-contract.js";
-import { LOCAL_HOST_ID } from "../hosts/fanout-contract.js";
-import type { HostRegistryLoadResult } from "../hosts/hosts-registry-reader.js";
-import { resolveHost } from "../hosts/hosts-registry-reader.js";
-import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
+import type { PerHostStatus } from "../hosts/ports.js";
+import { LOCAL_HOST_ID } from "../hosts/ports.js";
+import type { HostRegistryLoadResult } from "../hosts/ports.js";
+import { resolveHost } from "../hosts/ports.js";
+import type { RemoteDaemonClient } from "../hosts/ports.js";
 
 /** The ordinary TUI/CLI caller gives GET five seconds. Reserve one second
  *  (20%) for union/serialization, transport and scheduling after fan-out;

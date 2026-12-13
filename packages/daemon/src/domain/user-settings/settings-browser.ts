@@ -7,7 +7,7 @@ import { SETTINGS_VALID_KEYS, type SettingsStore, type ResolvedSetting } from ".
 import { connectionsProjection, readConnectionConfiguration, type ConnectionAuditLog } from "../gateway/connections-projection.js";
 import { DEFAULT_CONFIG } from "../gateway/slack/config.js";
 import { projectionPath } from "../gateway/human-registry.js";
-import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
+import { loadHostRegistry } from "../hosts/ports.js";
 import { DEFAULT_HEALTH_POLICY, validateHealthPolicy } from "../health/health-policy.js";
 
 type Value = string | number | boolean | null;

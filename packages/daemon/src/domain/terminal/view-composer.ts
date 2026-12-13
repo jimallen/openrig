@@ -26,7 +26,7 @@
 // registry via the injected `resolveHost`.
 
 import { hcTerminalName } from "./hc-terminal-name.js";
-import type { HostEntry } from "../hosts/hosts-registry-reader.js";
+import type { HostEntry } from "../hosts/ports.js";
 import type {
   AbsentSeat,
   ComposedPane,

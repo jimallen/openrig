@@ -257,7 +257,7 @@ export interface ComposedRigAgents {
 // each host's own composed set (arch Q1 — each host is authoritative for
 // its own time-derived ▲; the fleet never recomputes exception truth). ---
 
-import type { PerHostStatus } from "../hosts/fanout-contract.js";
+import type { PerHostStatus } from "../hosts/ports.js";
 import type { QitemId } from "../qitem-id.js";
 import type { NativeRuntime } from "../runtime.js";
 

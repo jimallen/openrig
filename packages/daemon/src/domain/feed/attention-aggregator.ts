@@ -18,11 +18,11 @@
 // all-or-nothing, never a silently thinner feed. The registry is read ONLY
 // when ≥1 remote subscription is enabled (zero-config never touches it).
 
-import type { AggregatedPayload, PerHostStatus } from "../hosts/fanout-contract.js";
-import { LOCAL_HOST_ID } from "../hosts/fanout-contract.js";
-import type { HostRegistryLoadResult } from "../hosts/hosts-registry-reader.js";
-import { resolveHost } from "../hosts/hosts-registry-reader.js";
-import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
+import type { AggregatedPayload, PerHostStatus } from "../hosts/ports.js";
+import { LOCAL_HOST_ID } from "../hosts/ports.js";
+import type { HostRegistryLoadResult } from "../hosts/ports.js";
+import { resolveHost } from "../hosts/ports.js";
+import type { RemoteDaemonClient } from "../hosts/ports.js";
 
 /** The aggregation READ deadline class (per-host bound). Distinct from the
  *  up-leaf's long-running budget by design — named here, passed explicitly. */

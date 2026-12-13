@@ -29,7 +29,7 @@ import type { QueueItems } from "../queue-items.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "../queue-repository.js";
 import { stalledPickupFinding } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
-import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
+import { loadHostRegistry } from "../hosts/ports.js";
 import type { CredentialFileReader } from "../credential-file.js";
 import { isUnreadableRowError } from "../unreadable-row.js";
 import { namedRows } from "../named-rows.js";

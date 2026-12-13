@@ -42,7 +42,7 @@ import type {
   SavedViewMember,
   TerminalViewsStore,
 } from "./terminal-views-store.js";
-import type { HostEntry } from "../hosts/hosts-registry-reader.js";
+import type { HostEntry } from "../hosts/ports.js";
 import type {
   OpenViewResult,
   ComposedView,

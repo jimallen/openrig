@@ -11,8 +11,8 @@
 // [remote-command-failed] / [remote-daemon-unreachable]) — no new taxonomy
 // (FR-4 negative AC).
 
-import type { HttpHostEntry } from "../hosts/hosts-registry-reader.js";
-import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
+import type { HttpHostEntry } from "../hosts/ports.js";
+import type { RemoteDaemonClient } from "../hosts/ports.js";
 
 export interface RemoteUpLeafDeps {
   /** workspaces-o9o.161: the remote daemon, through the domain's port (the HTTP adapter carries fetch). */
