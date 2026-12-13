@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { after, test } from "node:test";
@@ -48,8 +48,10 @@ function fixture(t) {
 }
 
 test("the repository Python policy keeps only the approved Ruff exclusions", () => {
-  const python = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-  const parsed = spawnSync(python, ["-I", "-c", "import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], 'rb'))))", resolve("ruff.toml")], { encoding: "utf8" });
+  const bin = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts" : "bin");
+  const env = { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) };
+  const args = ["-I", "-c", "import json, sys, tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], 'rb'))))", resolve("ruff.toml")];
+  const parsed = process.platform === "win32" ? spawnSync("python", args, { encoding: "utf8", env }) : spawnSync("python3", args, { encoding: "utf8", env });
   assert.equal(parsed.status, 0, parsed.stderr);
   const config = JSON.parse(parsed.stdout);
   assert.equal(config["line-length"], 100);
@@ -69,8 +71,9 @@ test("the repository Ruff policy enables PT, Q, INP, and non-conflicting COM fin
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const file = join(root, "sample.py");
   writeFileSync(file, "import unittest\n\nclass TestExample(unittest.TestCase):\n    def test_equal(self):\n        self.assertEqual('ok', 'ok')\n\nvalues = (1, 2, 3,)\n");
-  const ruff = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts/ruff.exe" : "bin/ruff");
-  const result = spawnSync(ruff, ["check", "--config", resolve("ruff.toml"), "--no-cache", "--output-format", "json", file], { encoding: "utf8" });
+  const bin = join(toolsRoot, ".cache/python-lint", process.platform === "win32" ? "Scripts" : "bin");
+  const env = { ...process.env, PATH: [bin, process.env.PATH].join(delimiter) };
+  const result = spawnSync("ruff", ["check", "--config", resolve("ruff.toml"), "--no-cache", "--output-format", "json", file], { encoding: "utf8", env });
   assert.equal(result.status, 1, result.stderr);
   const findings = JSON.parse(result.stdout);
   for (const code of ["PT009", "Q000", "INP001", "COM819"]) {
