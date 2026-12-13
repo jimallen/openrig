@@ -217,7 +217,7 @@ export function diffSeatIdentity(
 type ApplySeatSpecFacts =
   | { kind: "identity-only" }
   | { kind: "pi-env-only"; retained: string[] }
-  | { kind: "claude"; retained: RetainedClaudeFields }
+  | { kind: Extract<Runtime, "claude-code">; retained: RetainedClaudeFields }
   | { kind: "pi"; retained: RetainedPiFields; unreadable: ReadonlySet<RetainedFieldName> };
 interface ApplySeatSpecDecision {
   fields: RetainedFieldDiff[];
@@ -253,7 +253,7 @@ export function decideApplySeatSpec(input: ApplySeatSpecInput): ApplySeatSpecEli
     fields = [diffRetainedPiEnvPassthrough(input.facts.retained, spec)];
     ({ added: envAdded, removed: envRemoved } = envNameChanges(input.facts.retained, spec));
     retainedWrite = { runtime: "pi-env-only", envPassthrough: spec };
-  } else if (input.facts.kind === "claude") {
+  } else if (input.facts.kind === "claude-code") {
     const spec = specClaudeFields(input.member);
     fields = diffRetainedClaudeFields(input.facts.retained, spec);
     retainedWrite = { runtime: "claude-code", fields: spec };

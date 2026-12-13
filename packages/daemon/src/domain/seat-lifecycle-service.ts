@@ -853,7 +853,7 @@ export class SeatLifecycleService {
       if (member.codeMode === true && this.rigRepo.getNodeClaudeConfigDir(seat.nodeId) === null) {
         return { ok: false, code: "apply_spec_code_mode_needs_home", message: `The spec ${specPath} enables code_mode on seat ${seat.logicalId}, which has no per-seat Claude home. apply-spec does not set claude_config_dir, so nothing was changed: ${CODE_MODE_REQUIRES_OWN_HOME}.` };
       }
-      facts = { kind: "claude", retained: this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId) };
+      facts = { kind: "claude-code", retained: this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId) };
     } else {
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
       const problems = validatePiRetainedMemberFields(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));

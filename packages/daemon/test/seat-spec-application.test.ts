@@ -25,7 +25,7 @@ describe("seat specification application decisions", () => {
   it("decides the Claude retained-field changes without changing identity", () => {
     const member = { id: "impl", cwd: ".", runtime: "claude-code", agentRef: "local:agent", profile: "default", codeMode: true };
     const result = decideApplySeatSpec({ phase: "decision", member, retainedIdentity: { agentRef: member.agentRef, profile: member.profile },
-      facts: { kind: "claude", retained: { remoteControl: false, askInModal: false, codeMode: false } } });
+      facts: { kind: "claude-code", retained: { remoteControl: false, askInModal: false, codeMode: false } } });
     expect(result.fields).toContainEqual({ field: "code_mode", retained: [], spec: ["true"], changed: true });
     expect(result.identity.every((field) => !field.changed)).toBe(true);
     expect(result.retainedWrite).toMatchObject({ runtime: "claude-code", fields: { codeMode: true } });
