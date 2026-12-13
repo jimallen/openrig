@@ -69,7 +69,10 @@ describe("o9o.29: a stub launch failure says what the pane showed", () => {
     const result = await adapterWith(() => exited, "booting\n[stub-runner] ERROR refused: no seat login\n");
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).toBe("stub launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited]");
+    expect(result.error).toBe(
+      "stub launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited] [cause=login_missing] No seat login is configured. Sign the seat in, then launch fresh.",
+    );
+    expect(result.error).not.toContain("[stub-runner] ERROR");
     expect(result.recovery).toBe("attention_required");
     expect(result.paneTail).toBe("booting | [stub-runner] ERROR refused: no seat login");
   });

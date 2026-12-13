@@ -17,6 +17,7 @@ import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-plann
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
+import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
 import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-patterns.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
@@ -537,12 +538,13 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         return { ok: true };
       }
 
-      // If agy exited back to a shell, fail fast with a response-only pane quote.
-      if (atShell && attempt >= 4 && paneContent.trim().length > 0 && /error|fatal|unknown flag|invalid model/i.test(paneContent)) {
+      // If agy exited back to a shell, fail fast with fixed classification and a response-only pane quote.
+      const shellDiagnosis = atShell && attempt >= 4 ? classifyLaunchFailurePane("agy", paneContent) : null;
+      if (atShell && attempt >= 4 && paneContent.trim().length > 0 && (shellDiagnosis !== null || /error|fatal|unknown flag|invalid model/i.test(paneContent))) {
         const tail = paneTailQuote(paneContent);
         return {
           ok: false,
-          error: `agy launch failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]`,
+          error: `agy launch failed: process exited back to shell${PANE_TAIL_NOT_STORED} [check=process_at_shell]${formatLaunchFailureDiagnosis(shellDiagnosis)}`,
           recovery: "attention_required",
           ...(tail ? { paneTail: tail } : {}),
         };
@@ -553,10 +555,11 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
 
     const paneContent = await this.joinedPane(sessionName);
     const classification = classifyAgyReadinessTimeout(paneContent, lastAtShell);
+    const diagnosis = classifyLaunchFailurePane("agy", paneContent);
     const tail = paneTailQuote(paneContent);
     return {
       ok: false,
-      error: `agy launch: timed out waiting for Antigravity CLI to become ready${PANE_TAIL_NOT_STORED} [${classification}]`,
+      error: `agy launch: timed out waiting for Antigravity CLI to become ready${PANE_TAIL_NOT_STORED} [${classification}]${formatLaunchFailureDiagnosis(diagnosis)}`,
       recovery: "attention_required",
       ...(tail ? { paneTail: tail } : {}),
     };

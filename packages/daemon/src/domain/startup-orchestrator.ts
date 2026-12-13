@@ -43,6 +43,7 @@ import { readStoredJsonObject } from "./stored-json.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import { boundedReadinessCode, boundedReadinessDetail, LAUNCH_LINE_PENDING, PANE_TAIL_NOT_STORED, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
+import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "./launch-failure-classification.js";
 import type { LaunchLineObservation } from "./launch-line-observation.js";
 import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
@@ -644,11 +645,12 @@ export class StartupOrchestrator {
           errors.push(`Startup requires attention: ${readiness.reason ?? "unknown"}`);
           return this.fail(input, "attention_required", errors, undefined, isFreshLaunch, undefined, false, undefined, isFreshLaunch && await this.terminalGone(input.binding));
         }
-        // The persisted error contains only fixed text and a bounded readiness code; the pane tail is response-only.
+        // The persisted error contains only fixed text, a bounded readiness code, and any fixed classified cause; the pane tail is response-only.
         const content = await this.paneContent(input.binding.tmuxSession);
+        const diagnosis = classifyLaunchFailurePane(input.adapter.runtime, content);
         // workspaces-sgoa: the launch's staged script still there means its shell had not run the typed line yet.
         const pending = await this.launchLinePending(input.binding.tmuxSession);
-        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive${boundedReadinessDetail(readiness.code, readiness.reason)}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${PANE_TAIL_NOT_STORED} [check=readiness_timeout code=${boundedReadinessCode(readiness.code)}]`);
+        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive${boundedReadinessDetail(readiness.code, readiness.reason)}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${PANE_TAIL_NOT_STORED} [check=readiness_timeout code=${boundedReadinessCode(readiness.code)}]${formatLaunchFailureDiagnosis(diagnosis)}`);
         return this.fail(input, "failed", errors, undefined, false, undefined, false, paneTailQuote(content) || undefined);
       }
     } catch (err) {

@@ -33,6 +33,7 @@ import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgen
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
+import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, piLaunchPending,
@@ -658,13 +659,14 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       if (state?.launchId === launchId) {
         if (state.exited) {
           const paneContent = await this.joinedPane(sessionName);
-          // Durable errors contain no pane text; the redacted pane tail stays response-only.
+          // Durable errors contain no pane text; only a fixed diagnosis code/guidance and bounded exit status enter.
+          const diagnosis = classifyLaunchFailurePane(this.runtime, paneContent);
           const tail = paneTailQuote(paneContent);
           return {
             ok: false,
             failure: {
               ok: false,
-              error: `${this.runtime} launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]`,
+              error: `${this.runtime} launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]${formatLaunchFailureDiagnosis(diagnosis)}`,
               recovery: "attention_required",
               ...(tail ? { paneTail: tail } : {}),
             },
@@ -675,12 +677,13 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       if (attempt < attempts - 1) await this.sleep(pollMs);
     }
     const paneContent = await this.joinedPane(sessionName);
+    const diagnosis = classifyLaunchFailurePane(this.runtime, paneContent);
     const tail = paneTailQuote(paneContent);
     return {
       ok: false,
       failure: {
         ok: false,
-        error: `${this.runtime} launch: timed out waiting for the runner to report ready${PANE_TAIL_NOT_STORED} [check=runner_not_ready]`,
+        error: `${this.runtime} launch: timed out waiting for the runner to report ready${PANE_TAIL_NOT_STORED} [check=runner_not_ready]${formatLaunchFailureDiagnosis(diagnosis)}`,
         recovery: "attention_required",
         ...(tail ? { paneTail: tail } : {}),
       },

@@ -52,6 +52,8 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
       expect(content(refused).find((l) => l.includes('agent dev.refused')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(refused), "the daemon's reason").toContain("stub launch failed: the runner exited (code 1)");
       expect(prose(refused), "the bounded failure classification").toContain("[check=runner_exited]");
+      expect(prose(refused), "the classified failure cause code").toContain("[cause=login_missing]");
+      expect(prose(refused), "the fixed login guidance").toContain("No seat login is configured. Sign the seat in, then launch fresh.");
       expect(prose(refused), "the pane-tail storage status").toContain("pane tail not stored");
       expect(prose(refused), "the ended-terminal explanation").toContain("The seat's terminal has ended, so it cannot be continued");
       expect(prose(refused), "the command that fixes it").toContain("rig seat launch 'dev.refused@tui-blocked' --fresh");

@@ -52,7 +52,8 @@ const CONTROL_CHARS = new RegExp(
   "g",
 );
 
-function cleanLines(content: string): string[] {
+/** Strip ANSI/control noise and split captured pane text into trimmed non-empty lines. Pure: no I/O. */
+export function cleanPaneLines(content: string): string[] {
   return content
     .replace(ESCAPE_SEQUENCES, "")
     .replace(/\t/g, " ")
@@ -69,13 +70,13 @@ function fit(text: string): string {
 /** The pane's last non-empty lines joined with " | ", redacted and capped; "" when the pane shows nothing. */
 export function paneTailQuote(content: string | null | undefined): string {
   if (!content) return "";
-  return fit(cleanLines(content).slice(-PANE_TAIL_LINES).join(" | "));
+  return fit(cleanPaneLines(content).slice(-PANE_TAIL_LINES).join(" | "));
 }
 
 /** The last runner ERROR line in the pane, redacted and capped; null when there is none. */
 export function runnerErrorQuote(content: string | null | undefined): string | null {
   if (!content) return null;
-  const line = cleanLines(content).filter((l) => RUNNER_ERROR_LINE.test(l)).at(-1);
+  const line = cleanPaneLines(content).filter((l) => RUNNER_ERROR_LINE.test(l)).at(-1);
   return line ? fit(line) : null;
 }
 
@@ -88,7 +89,8 @@ export function boundedRunnerExitCode(code: number | null): string {
 export function boundedReadinessCode(code: string | undefined): string {
   switch (code) {
     case "awaiting_runtime": case "process_exited": case "runner_exited": case "runner_error":
-    case "runner_stale": case "terminal_too_narrow": return code;
+    case "runner_stale": case "terminal_too_narrow": case "returned_to_shell": case "model_selection_gate":
+      return code;
     default: return "unknown";
   }
 }

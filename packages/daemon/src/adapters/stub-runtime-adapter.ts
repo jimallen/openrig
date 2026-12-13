@@ -36,6 +36,7 @@ import {
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
 import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
+import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -315,14 +316,15 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       // false-fail this launch.
       if (state && state.launchId === launchId) {
         if (state.exited) {
-          // Durable errors contain no pane text; the redacted pane tail stays response-only.
+          // Durable errors contain no pane text; only a fixed diagnosis code/guidance and bounded exit status enter.
           const paneContent = await this.joinedPane(binding.tmuxSession);
+          const diagnosis = classifyLaunchFailurePane("stub", paneContent);
           const tail = paneTailQuote(paneContent);
           return {
             ok: false,
             failure: {
               ok: false,
-              error: `stub launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]`,
+              error: `stub launch failed: the runner exited (code ${boundedRunnerExitCode(state.exited.code)})${PANE_TAIL_NOT_STORED} [check=runner_exited]${formatLaunchFailureDiagnosis(diagnosis)}`,
               recovery: "attention_required",
               ...(tail ? { paneTail: tail } : {}),
             },
@@ -333,12 +335,13 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       if (attempt < attempts - 1) await this.sleep(pollMs);
     }
     const paneContent = await this.joinedPane(binding.tmuxSession);
+    const diagnosis = classifyLaunchFailurePane("stub", paneContent);
     const tail = paneTailQuote(paneContent);
     return {
       ok: false,
       failure: {
         ok: false,
-        error: `stub launch: timed out waiting for the runner to report ready${PANE_TAIL_NOT_STORED} [check=runner_not_ready]`,
+        error: `stub launch: timed out waiting for the runner to report ready${PANE_TAIL_NOT_STORED} [check=runner_not_ready]${formatLaunchFailureDiagnosis(diagnosis)}`,
         recovery: "attention_required",
         ...(tail ? { paneTail: tail } : {}),
       },

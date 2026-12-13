@@ -459,7 +459,11 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
     const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
-    expect(result.error).toBe("pi launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited]");
+    expect(result.error).toBe(
+      "pi launch failed: the runner exited (code 1) — pane tail not stored [check=runner_exited] [cause=login_missing] No login or API credential is configured for this seat's provider. Configure pi.operator_login_dir, env_passthrough, or sign in for this seat, then launch fresh.",
+    );
+    expect(result.error).not.toContain("ollama");
+    expect(result.error).not.toContain(token);
     expect(result.evidence).toBeUndefined();
     expect(result.paneTail).toContain("ANTHROPIC_API_KEY=[REDACTED]");
     expect(result.paneTail).not.toContain(token);
