@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
+import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -968,10 +968,10 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     it.runIf(HAS_TMUX && ZSH.length > 0 && process.platform !== "win32")("waits for a real private shell initialization command to finish", async () => {
-      const root = fs.realpathSync(fs.mkdtempSync(path.join("/tmp", "exbue-")));
-      const env = privateTmuxEnv(root);
-      env["ZDOTDIR"] = root;
-      const tmux = (...args: string[]) => execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8", timeout: 3_000 }).trim();
+      const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"] } });
+      const root = scaffold.home;
+      const env = { ...scaffold.tmuxEnv, ZDOTDIR: root };
+      const tmux = (...args: string[]) => execFileSync("tmux", ["-S", scaffold.tmuxSocketPath, "-f", "/dev/null", ...args], { env, encoding: "utf8", timeout: 3_000 }).trim();
       const gate = path.join(root, "gate.cjs");
       const started = path.join(root, "started");
       const release = path.join(root, "release");
@@ -1011,8 +1011,7 @@ describe("SuccessorSessionLauncher", () => {
         expect(launchHarness).toHaveBeenCalledOnce();
       } finally {
         fs.writeFileSync(release, "stop");
-        try { tmux("kill-server"); } catch { /* already stopped */ }
-        fs.rmSync(root, { recursive: true, force: true });
+        scaffold.cleanup();
       }
     }, 20_000);
 
