@@ -98,7 +98,7 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
     const reads = createNodeCatalogGitReads(SHORT_BOUND_MS);
     expectBoundedTimeout(() => reads.gitDirectories(scratch), "git");
     expectBoundedTimeout(() => reads.repositoryRoot(scratch), "git");
-    expectBoundedTimeout(() => reads.statusPorcelain(scratch, "."), "git");
+    expectBoundedTimeout(() => reads.changedPaths(scratch, "."), "git");
     expectBoundedTimeout(() => reads.headRevision(scratch), "git");
     expectBoundedTimeout(() => reads.committedText(scratch, "HEAD", "a.txt"), "git");
     expectBoundedTimeout(() => reads.isIgnored(scratch, path.join(scratch, "a.txt")), "git");

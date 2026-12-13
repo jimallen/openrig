@@ -17,7 +17,7 @@ const ME = 1000;
 
 const notAsked = (question: string) => (): never => { throw new Error(`the git judgement asked a repository question: ${question}`); };
 const REPOSITORY_QUESTIONS_NOT_ASKED: Omit<CatalogRepositoryReads, "gitDirectories"> = {
-  repositoryRoot: notAsked("repositoryRoot"), statusPorcelain: notAsked("statusPorcelain"), headRevision: notAsked("headRevision"),
+  repositoryRoot: notAsked("repositoryRoot"), changedPaths: notAsked("changedPaths"), headRevision: notAsked("headRevision"),
   committedText: notAsked("committedText"), isIgnored: notAsked("isIgnored"), isTracked: notAsked("isTracked"),
 };
 const OTHER = 4242;

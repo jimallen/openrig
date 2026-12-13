@@ -6,8 +6,8 @@ import type { CatalogRepositoryReads } from "../../src/domain/skill/skill-catalo
 export interface FakeRepository {
   /** What `repositoryRoot` answers for any folder; null: not in a repository. */
   root: string | null;
-  /** The raw `status --porcelain=v1 -z` text; or a function of what was asked. */
-  status?: string | ((repoRoot: string, relativePath: string) => string);
+  /** Repository-relative changed paths, including both sides of a rename or copy. */
+  changedPaths?: string[] | ((repoRoot: string, relativePath: string) => string[]);
   /** HEAD; absent: the repository has no commit, so the question throws. */
   head?: string;
   /** The committed texts, by repository-relative path (at whatever revision is asked: the fake has one commit). */
@@ -27,10 +27,10 @@ export function fakeRepositoryReads(repo: FakeRepository): Omit<CatalogRepositor
   return {
     asked,
     repositoryRoot: (dir) => { asked.push(`repositoryRoot ${dir}`); return repo.root; },
-    statusPorcelain: (repoRoot, relativePath) => {
-      asked.push(`statusPorcelain ${repoRoot} ${relativePath}`);
-      fails("statusPorcelain");
-      return typeof repo.status === "function" ? repo.status(repoRoot, relativePath) : repo.status ?? "";
+    changedPaths: (repoRoot, relativePath) => {
+      asked.push(`changedPaths ${repoRoot} ${relativePath}`);
+      fails("changedPaths");
+      return typeof repo.changedPaths === "function" ? repo.changedPaths(repoRoot, relativePath) : repo.changedPaths ?? [];
     },
     headRevision: (repoRoot) => {
       asked.push(`headRevision ${repoRoot}`);

@@ -1,8 +1,9 @@
+import { searchPortFromExec, type SearchExec } from "../src/adapters/node-history-query-search.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { HistoryQuery, extractKeywords, type ExecDep } from "../src/domain/history-query.js";
+import { HistoryQuery, extractKeywords } from "../src/domain/history-query.js";
 import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -59,17 +60,29 @@ describe("HistoryQuery", () => {
   });
 
   describe("search", () => {
+    it("uses typed search answers and keeps fallback after a failed primary", async () => {
+      const rigDir = join(tmpDir, "my-rig");
+      mkdirSync(rigDir, { recursive: true });
+      writeFileSync(join(rigDir, "session.log"), "deployment found\n");
+      const primary = vi.fn(() => Promise.resolve({ kind: "failed" as const }));
+      const fallback = vi.fn(() => Promise.resolve({ kind: "answered" as const, lines: ["deployment found"] }));
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: { primary, fallback } });
+      expect(await hq.search("my-rig", "deployment")).toEqual({ backend: "grep", excerpts: ["deployment found"], insufficient: false });
+      expect(primary).toHaveBeenCalledWith("deployment", rigDir);
+      expect(fallback).toHaveBeenCalledWith("deployment", [join(rigDir, "session.log")]);
+    });
+
     it("searches transcripts with rg backend", async () => {
       const rigDir = join(tmpDir, "my-rig");
       mkdirSync(rigDir, { recursive: true });
       writeFileSync(join(rigDir, "dev-impl.log"), "line1 deployment started\nline2 nothing\nline3 deployment done\n");
 
-      const exec: ExecDep = vi.fn(() => Promise.resolve({
+      const exec: SearchExec = vi.fn(() => Promise.resolve({
         stdout: "line1 deployment started\nline3 deployment done\n",
         exitCode: 0,
       }));
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("my-rig", "what about deployment?");
 
       expect(result.backend).toBe("rg");
@@ -85,7 +98,7 @@ describe("HistoryQuery", () => {
       writeFileSync(join(rigDir, "session.log"), "test error handling\n");
 
       let callCount = 0;
-      const exec: ExecDep = vi.fn((cmd: string) => {
+      const exec: SearchExec = vi.fn((cmd: string) => {
         callCount++;
         if (callCount === 1) {
           // rg fails with exit code 2 (error)
@@ -97,7 +110,7 @@ describe("HistoryQuery", () => {
         return Promise.resolve({ stdout: "test error handling\n", exitCode: 0 });
       });
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("my-rig", "error handling");
 
       expect(result.backend).toBe("grep");
@@ -109,12 +122,12 @@ describe("HistoryQuery", () => {
       mkdirSync(rigDir, { recursive: true });
       writeFileSync(join(rigDir, "session.log"), "unrelated content\n");
 
-      const exec: ExecDep = vi.fn(() => Promise.resolve({
+      const exec: SearchExec = vi.fn(() => Promise.resolve({
         stdout: "",
         exitCode: 1,
       }));
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("my-rig", "deployment strategy");
 
       expect(result.excerpts).toEqual([]);
@@ -125,9 +138,9 @@ describe("HistoryQuery", () => {
       const rigDir = join(tmpDir, "my-rig");
       mkdirSync(rigDir, { recursive: true });
 
-      const exec: ExecDep = vi.fn();
+      const exec: SearchExec = vi.fn();
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("my-rig", "what is the");
 
       expect(result.insufficient).toBe(true);
@@ -136,9 +149,9 @@ describe("HistoryQuery", () => {
     });
 
     it("returns insufficient when transcript directory does not exist", async () => {
-      const exec: ExecDep = vi.fn();
+      const exec: SearchExec = vi.fn();
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("nonexistent-rig", "some query");
 
       expect(result.insufficient).toBe(true);
@@ -151,9 +164,9 @@ describe("HistoryQuery", () => {
       mkdirSync(rigDir, { recursive: true });
       writeFileSync(join(rigDir, "dev.log"), "some content\n");
 
-      const exec: ExecDep = vi.fn(() => Promise.resolve({ stdout: "", exitCode: 2 }));
+      const exec: SearchExec = vi.fn(() => Promise.resolve({ stdout: "", exitCode: 2 }));
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("my-rig", "deployment strategy");
 
       expect(result.insufficient).toBe(true);
@@ -166,12 +179,12 @@ describe("HistoryQuery", () => {
       mkdirSync(rigDir, { recursive: true });
       writeFileSync(join(rigDir, "session.log"), "content\n");
 
-      const exec: ExecDep = vi.fn(() => Promise.resolve({
+      const exec: SearchExec = vi.fn(() => Promise.resolve({
         stdout: "\x1b[1mdeployment\x1b[0m started\n\x1b[32mdeployment\x1b[0m finished\n",
         exitCode: 0,
       }));
 
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: tmpDir, search: searchPortFromExec(exec) });
       const result = await hq.search("my-rig", "deployment status");
 
       for (const excerpt of result.excerpts) {

@@ -230,24 +230,15 @@ export function readCatalogGitState(catalogRoot: string, reads: CatalogRepositor
   const repoRoot = reads.repositoryRoot(catalogRoot);
   if (repoRoot === null) throw new Error(`managed skill catalog is not inside a readable Git repository: ${catalogRoot}`);
   const rel = nodePath.relative(tree.realpath(repoRoot), tree.realpath(catalogRoot)).split(nodePath.sep).join("/");
-  const status = reads.statusPorcelain(repoRoot, rel || ".");
   const dirtyDirs = new Set<string>();
-  const fields = status.split("\0");
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i]!;
-    if (field.length < 4) continue;
-    const xy = field.slice(0, 2);
-    // A rename or copy is followed by its original path as the next field.
-    const paths = [field.slice(3), ...(/[RC]/.test(xy) ? [fields[++i] ?? ""] : [])];
-    for (const path of paths) {
-      const inCatalog = !rel ? path : path.startsWith(`${rel}/`) ? path.slice(rel.length + 1) : null;
-      if (inCatalog === null || inCatalog === "") continue;
-      const slash = inCatalog.indexOf("/");
-      if (slash < 0) {
-        throw new Error(`managed skill catalog has uncommitted content at ${nodePath.join(catalogRoot, inCatalog)}; commit or restore it before projection`);
-      }
-      dirtyDirs.add(inCatalog.slice(0, slash));
+  for (const path of reads.changedPaths(repoRoot, rel || ".")) {
+    const inCatalog = !rel ? path : path.startsWith(`${rel}/`) ? path.slice(rel.length + 1) : null;
+    if (inCatalog === null || inCatalog === "") continue;
+    const slash = inCatalog.indexOf("/");
+    if (slash < 0) {
+      throw new Error(`managed skill catalog has uncommitted content at ${nodePath.join(catalogRoot, inCatalog)}; commit or restore it before projection`);
     }
+    dirtyDirs.add(inCatalog.slice(0, slash));
   }
   const revision = reads.headRevision(repoRoot);
   // The frontmatter name of `dir`'s SKILL.md at HEAD: null when HEAD has none there, "" when it doesn't parse.

@@ -141,7 +141,7 @@ describe("the catalog is scanned through both ports, and no disk (workspaces-je6
   });
 
   it("a skill folder git calls dirty is skipped, named, and none of its files is read", () => {
-    const git = catalogReadsOver({ root: "/repo", head: "h1", status: " M skills/alpha/SKILL.md\0" });
+    const git = catalogReadsOver({ root: "/repo", head: "h1", changedPaths: ["skills/alpha/SKILL.md"] });
     const tree = catalogTree();
     const result = resolve(tree, git);
     expect(result.ok).toBe(true);

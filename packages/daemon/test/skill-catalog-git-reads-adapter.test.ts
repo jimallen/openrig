@@ -100,14 +100,21 @@ describe("the repository questions answer as git does (workspaces-vo33)", () => 
     expect(reads.repositoryRoot(join(plain, "missing"))).toBeNull();
   });
 
-  it("statusPorcelain: the modified and the untracked paths under a folder, in git's -z form, and nothing for another folder", () => {
+  it("changedPaths: the modified and the untracked paths under a folder, and nothing for another folder", () => {
     const { repo, skill } = repoWithSkill();
     writeFileSync(skill, "edited\n");
     mkdirSync(join(repo, "skills", "b"));
     writeFileSync(join(repo, "skills", "b", "new.txt"), "new\n");
-    expect(reads.statusPorcelain(repo, "skills")).toBe(" M skills/a/SKILL.md\0?? skills/b/new.txt\0");
-    expect(reads.statusPorcelain(repo, "other")).toBe("");
-    expect(() => reads.statusPorcelain(join(scratch(), "plain"), ".")).toThrow();
+    expect(reads.changedPaths(repo, "skills")).toEqual(["skills/a/SKILL.md", "skills/b/new.txt"]);
+    expect(reads.changedPaths(repo, "other")).toEqual([]);
+    expect(() => reads.changedPaths(join(scratch(), "plain"), ".")).toThrow();
+  });
+
+  it("returns changed repository paths as typed entries, including both sides of a rename", () => {
+    const { repo, skill } = repoWithSkill();
+    writeFileSync(skill, "edited\n");
+    git(repo, "mv", "skills/a/SKILL.md", "skills/a/RENAMED.md");
+    expect(reads.changedPaths(repo, "skills")).toEqual(["skills/a/RENAMED.md", "skills/a/SKILL.md"]);
   });
 
   it("headRevision: the commit HEAD names; a repository with no commit has none", () => {

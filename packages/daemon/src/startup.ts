@@ -91,6 +91,7 @@ import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
 import { openPrivateShadowWriter } from "./adapters/node-shadow-writer.js";
 import { nodeHistoryQueryFiles } from "./adapters/node-history-query-files.js";
+import { nodeTranscriptSearch } from "./adapters/node-history-query-search.js";
 import { nodeTerminalViewsFiles } from "./adapters/node-terminal-views-files.js";
 import { nodeActiveLensFiles } from "./adapters/node-active-lens-files.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "./adapters/sqlite-seat-delivery-guard.js";
@@ -355,7 +356,6 @@ import { SqliteAttentionBoard } from "./adapters/sqlite-attention-board.js";
 import { ProviderServiceImpl } from "./domain/provider/provider-service-impl.js";
 import { collectClaudeSignalsFromProviderUsageDirectory } from "./domain/provider/claude-usage-reader.js";
 import { legacyProviderUsageDirectory, providerUsageDirectory } from "./domain/telemetry-state-paths.js";
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -2517,22 +2517,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // P19 A5 (finding graduated): inject seatActivity like the attention path
       // (line ~919) — one terminalActive truth, never two divergent projections.
       const psProjectionService = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
-      const execDep = (cmd: string, args: string[]): Promise<{ stdout: string; exitCode: number }> =>
-        new Promise((resolve) => {
-          execFile(cmd, args, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
-            if (err && typeof (err as NodeJS.ErrnoException).code === "string" && (err as NodeJS.ErrnoException).code === "ENOENT") {
-              resolve({ stdout: "", exitCode: 2 });
-              return;
-            }
-            const exitCode = err ? (err as { code?: number }).code ?? 1 : 0;
-            resolve({ stdout: stdout ?? "", exitCode: typeof exitCode === "number" ? exitCode : 1 });
-          });
-        });
       const chatRepoForAsk = opts?.chatMessages ?? new SqliteChatMessages(db);
       const historyQuery = new HistoryQuery({
         host: hostEnvironment,
         transcriptsRoot: transcriptStore.enabled ? transcriptsRoot : compatibleTranscriptsRoot,
-        exec: execDep,
+        search: nodeTranscriptSearch,
         files: nodeHistoryQueryFiles,
         // Seats on their own Claude config home keep their conversations under <home>/projects.
         seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots(),

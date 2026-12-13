@@ -19,10 +19,9 @@ export interface CatalogRepositoryReads {
   gitDirectories(catalogRoot: string): GitDirectoryAnswer;
   /** The top-level folder of the repository that holds `dir`, as git names it; null when git cannot say (not in a readable repository). */
   repositoryRoot(dir: string): string | null;
-  /** The uncommitted and untracked paths under `relativePath` ("." for the whole repository) of the repository at `repoRoot`, in git's
-   *  `status --porcelain=v1 -z --untracked-files=all` form: NUL-separated fields, a rename or copy followed by its original path.
-   *  Throws when git cannot answer. */
-  statusPorcelain(repoRoot: string, relativePath: string): string;
+  /** Repository-relative uncommitted and untracked paths under `relativePath` ("." for the whole repository),
+   *  including both paths of a rename or copy. Throws when git cannot answer. */
+  changedPaths(repoRoot: string, relativePath: string): string[];
   /** The commit HEAD names in the repository at `repoRoot`. Throws when there is none (a repository with no commit). */
   headRevision(repoRoot: string): string;
   /** The text of `path` (relative to `repoRoot`) as committed at `revision`; null when that revision has no such file or git cannot read it. */

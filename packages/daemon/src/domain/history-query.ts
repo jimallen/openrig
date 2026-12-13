@@ -12,7 +12,12 @@ export interface HistoryQueryFiles {
   readUtf8(filePath: string): string;
 }
 
-export type ExecDep = (cmd: string, args: string[]) => Promise<{ stdout: string; exitCode: number }>;
+/** Search backend results; command syntax and exit codes belong to the adapter. */
+export type TranscriptMatch = { kind: "answered"; lines: string[] } | { kind: "failed" };
+export interface TranscriptSearchPort {
+  primary(pattern: string, path: string): Promise<TranscriptMatch>;
+  fallback(pattern: string, files: string[]): Promise<TranscriptMatch>;
+}
 
 export interface SearchResult {
   backend: "rg" | "grep" | "none";
@@ -59,7 +64,7 @@ interface HistoryQueryOpts {
   /** The host, for the home the default Claude projects root is under. */
   host: Pick<HostEnvironment, "homeDir">;
   transcriptsRoot: string;
-  exec: ExecDep;
+  search: TranscriptSearchPort;
   files: HistoryQueryFiles;
   chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
   /** root of per-session provider JSONL (Claude): ~/.claude/projects. Injectable for tests. */
@@ -168,7 +173,7 @@ const SEAT_LARGE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 
 export class HistoryQuery {
   private readonly transcriptsRoot: string;
-  private readonly exec: ExecDep;
+  private readonly searchPort: TranscriptSearchPort;
   private readonly files: HistoryQueryFiles;
   private readonly chatSearchFn: ((rigId: RigId, pattern: string) => ChatSearchResult[]) | undefined;
   private readonly claudeProjectsRoot: string;
@@ -176,7 +181,7 @@ export class HistoryQuery {
 
   constructor(opts: HistoryQueryOpts) {
     this.transcriptsRoot = opts.transcriptsRoot;
-    this.exec = opts.exec;
+    this.searchPort = opts.search;
     this.files = opts.files;
     this.chatSearchFn = opts.chatSearchFn;
     this.claudeProjectsRoot = opts.claudeProjectsRoot ?? join(opts.host.homeDir(), ".claude", "projects");
@@ -254,15 +259,15 @@ export class HistoryQuery {
     }
     const pattern = keywords.join("|");
 
-    const rg = await this.exec("rg", ["-i", "--no-filename", "-e", pattern, filePath]);
-    if (rg.exitCode === 0 || rg.exitCode === 1) {
-      const excerpts = redactedEvidence(this.parseExcerpts(rg.stdout), keywords).map((e) => truncateExcerpt(e));
+    const rg = await this.searchPort.primary(pattern, filePath);
+    if (rg.kind === "answered") {
+      const excerpts = redactedEvidence(this.cleanExcerpts(rg.lines), keywords).map((e) => truncateExcerpt(e));
       return { backend: "rg", token: sessionToken, found: true, path: filePath, sizeBytes, excerpts, insufficient: excerpts.length === 0, advisory };
     }
 
-    const grep = await this.exec("grep", ["-E", "-i", "-h", "-e", pattern, filePath]);
-    if (grep.exitCode === 0 || grep.exitCode === 1) {
-      const excerpts = redactedEvidence(this.parseExcerpts(grep.stdout), keywords).map((e) => truncateExcerpt(e));
+    const grep = await this.searchPort.fallback(pattern, [filePath]);
+    if (grep.kind === "answered") {
+      const excerpts = redactedEvidence(this.cleanExcerpts(grep.lines), keywords).map((e) => truncateExcerpt(e));
       return { backend: "grep", token: sessionToken, found: true, path: filePath, sizeBytes, excerpts, insufficient: excerpts.length === 0, advisory };
     }
 
@@ -294,11 +299,10 @@ export class HistoryQuery {
     const pattern = keywords.join("|");
 
     // Try rg first — use -e to avoid dash-led patterns being parsed as flags
-    const rgResult = await this.exec("rg", ["-i", "--no-filename", "-e", pattern, rigDir]);
+    const rgResult = await this.searchPort.primary(pattern, rigDir);
 
-    if (rgResult.exitCode === 0 || rgResult.exitCode === 1) {
-      const excerpts = redactedEvidence(this.parseExcerpts(rgResult.stdout), keywords);
-      // exit 0 = matches found, exit 1 = no matches → insufficient
+    if (rgResult.kind === "answered") {
+      const excerpts = redactedEvidence(this.cleanExcerpts(rgResult.lines), keywords);
       return { backend: "rg", excerpts, insufficient: excerpts.length === 0 };
     }
 
@@ -309,10 +313,10 @@ export class HistoryQuery {
     }
 
     // Use -e for grep too — prevents dash-led patterns from being parsed as flags
-    const grepResult = await this.exec("grep", ["-E", "-i", "-h", "-e", pattern, ...logFiles]);
+    const grepResult = await this.searchPort.fallback(pattern, logFiles);
 
-    if (grepResult.exitCode === 0 || grepResult.exitCode === 1) {
-      const excerpts = redactedEvidence(this.parseExcerpts(grepResult.stdout), keywords);
+    if (grepResult.kind === "answered") {
+      const excerpts = redactedEvidence(this.cleanExcerpts(grepResult.lines), keywords);
       return { backend: "grep", excerpts, insufficient: excerpts.length === 0 };
     }
 
@@ -413,10 +417,8 @@ export class HistoryQuery {
     return Promise.resolve({ ...base, generations, hits, insufficient: hits.length === 0, advisory });
   }
 
-  private parseExcerpts(stdout: string): string[] {
-    if (!stdout.trim()) return [];
-    return stdout
-      .split("\n")
+  private cleanExcerpts(lines: string[]): string[] {
+    return lines
       .filter((line) => line.trim() !== "")
       .map((line) => stripAnsi(line).trim())
       .filter((line) => line !== "");

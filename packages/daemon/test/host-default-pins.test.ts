@@ -2,6 +2,7 @@ import { NodeContextUsageSources } from "../src/adapters/node-context-usage-sour
 import { describe, expect, it } from "vitest";
 import { AgentStarterResolver } from "../src/domain/agent-starter-resolver.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
+import { searchPortFromExec } from "../src/adapters/node-history-query-search.js";
 import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { defaultCodexHome } from "../src/domain/kernel-boot.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -24,7 +25,7 @@ describe("a default folder comes from the host's home", () => {
   });
 
   it("history search: the Claude projects root is <home>/.claude/projects when none is given", () => {
-    const query = new HistoryQuery({ host: HOST, files: nodeHistoryQueryFiles, transcriptsRoot: "/pin/transcripts", exec: () => Promise.resolve({ stdout: "", exitCode: 0 }) });
+    const query = new HistoryQuery({ host: HOST, files: nodeHistoryQueryFiles, transcriptsRoot: "/pin/transcripts", search: searchPortFromExec(() => Promise.resolve({ stdout: "", exitCode: 0 })) });
     expect(query["claudeProjectsRoot"]).toBe("/pin/home/.claude/projects");
   });
 

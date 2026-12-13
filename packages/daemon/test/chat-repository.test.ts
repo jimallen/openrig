@@ -9,6 +9,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { chatMessagesSchema } from "../src/db/migrations/016_chat_messages.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
+import { searchPortFromExec } from "../src/adapters/node-history-query-search.js";
 import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { SqliteChatMessages } from "../src/adapters/sqlite-chat-messages.js";
 import { chatSearch } from "../src/domain/chat-repository.js";
@@ -40,7 +41,7 @@ describe("SqliteChatMessages", () => {
     chatRepo.send(mintRigId(rigId), "bob", "unrelated subject");
     const history = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles,
       transcriptsRoot: "/unused-chat-only-fixture",
-      exec: () => Promise.reject(new Error("chat search must not invoke a process")),
+      search: searchPortFromExec(() => Promise.reject(new Error("chat search must not invoke a process"))),
       chatSearchFn: chatSearch(chatRepo),
     });
     expect(history.searchChat(mintRigId(rigId), `What about ${keyword}?`).map((row) => row.body)).toEqual([`We discussed ${keyword}`]);

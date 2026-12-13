@@ -997,7 +997,7 @@ describe("managed catalog selection composition", () => {
       expect(realpathSync.native(requested)).toBe(join(outside, "local"));
       const fakeGit = {
         gitDirectories: () => ({ kind: "answered" as const, stdout: `${root}/gitdir\n${root}/gitdir\n` }),
-        repositoryRoot: () => root, statusPorcelain: () => "", headRevision: () => "fixture",
+        repositoryRoot: () => root, changedPaths: () => [], headRevision: () => "fixture",
         committedText: () => null, isIgnored: () => false, isTracked: () => false,
       };
       const spec = makeSpec({

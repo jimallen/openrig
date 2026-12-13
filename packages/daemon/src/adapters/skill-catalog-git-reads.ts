@@ -30,6 +30,19 @@ export function gitDirectoryFailure(err: unknown): GitDirectoryAnswer {
     : { kind: "failed", reason };
 }
 
+/** Git's -z status has one path per entry, then an original path after a rename or copy. */
+export function changedPathsFromPorcelain(status: string): string[] {
+  const paths: string[] = [];
+  const fields = status.split("\0");
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i]!;
+    if (field.length < 4) continue;
+    paths.push(field.slice(3));
+    if (/[RC]/.test(field.slice(0, 2))) paths.push(fields[++i] ?? "");
+  }
+  return paths;
+}
+
 export function createNodeCatalogGitReads(timeoutMs: number = CATALOG_GIT_TIMEOUT_MS): CatalogRepositoryReads {
   const boundMs = Math.max(1, Math.trunc(timeoutMs));
   return {
@@ -61,13 +74,14 @@ export function createNodeCatalogGitReads(timeoutMs: number = CATALOG_GIT_TIMEOU
         return null;
       }
     },
-    statusPorcelain: (repoRoot, relativePath) => {
+    changedPaths: (repoRoot, relativePath) => {
       try {
-        return execFileSync("git", ["-C", repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relativePath], {
+        const status = execFileSync("git", ["-C", repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", relativePath], {
           encoding: "utf8",
           timeout: boundMs,
           killSignal: "SIGKILL",
         });
+        return changedPathsFromPorcelain(status);
       } catch (err) {
         throwIfChildTimedOut(err, "git status", boundMs);
         throw err;

@@ -1,3 +1,4 @@
+import { searchPortFromExec, type SearchExec } from "../src/adapters/node-history-query-search.js";
 import { SqliteTranscriptSessions } from "../src/adapters/sqlite-transcript-sessions.js";
 // workspaces-o9o.47: every route that returns transcript text redacts it by default, with the shared transcript policy
 // (redactTranscriptContent). Before this, GET /api/transcripts/:s/full redacted at the route while /tail and /grep
@@ -20,7 +21,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
-import { HistoryQuery, type ExecDep } from "../src/domain/history-query.js";
+import { HistoryQuery } from "../src/domain/history-query.js";
 import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -37,7 +38,7 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const LINE = `export OPENAI_KEY=${SECRET} # set by the deploy step`;
 
 /** rg/grep for real, as the daemon runs them (startup.ts execDep shape). */
-const realExec: ExecDep = (cmd, args) => new Promise((resolve) => {
+const realExec: SearchExec = (cmd, args) => new Promise((resolve) => {
   execFile(cmd, args, { maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
     const code: unknown = err ? (err as { code?: unknown }).code : 0;
     resolve({ stdout: String(stdout), exitCode: typeof code === "number" ? code : 2 });
@@ -144,7 +145,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
 
   describe("POST /api/ask's evidence (HistoryQuery)", () => {
     const seat = "dev-impl@my-rig";
-    const hq = () => new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: join(root, "transcripts"), exec: realExec, claudeProjectsRoot: join(root, "projects") });
+    const hq = () => new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: join(root, "transcripts"), search: searchPortFromExec(realExec), claudeProjectsRoot: join(root, "projects") });
     const writeSession = (token: string) => {
       mkdirSync(join(root, "projects", "-work-repo"), { recursive: true });
       writeFileSync(join(root, "projects", "-work-repo", `${token}.jsonl`), `${JSON.stringify({ type: "user", text: LINE })}\n`);
@@ -216,8 +217,8 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     });
 
     describe("when rg fails and the search falls back to grep", () => {
-      const rgFails: ExecDep = (cmd, args) => (cmd === "rg" ? Promise.resolve({ stdout: "", exitCode: 2 }) : realExec(cmd, args));
-      const hqGrep = () => new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: join(root, "transcripts"), exec: rgFails, claudeProjectsRoot: join(root, "projects") });
+      const rgFails: SearchExec = (cmd, args) => (cmd === "rg" ? Promise.resolve({ stdout: "", exitCode: 2 }) : realExec(cmd, args));
+      const hqGrep = () => new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: join(root, "transcripts"), search: searchPortFromExec(rgFails), claudeProjectsRoot: join(root, "projects") });
 
       it("rig-wide search: excerpts are redacted", async () => {
         const result = await hqGrep().search("my-rig", "where is OPENAI_KEY exported");

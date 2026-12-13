@@ -1,3 +1,4 @@
+import { searchPortFromExec } from "../src/adapters/node-history-query-search.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +43,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
     // A DIFFERENT seat in the same rig dir must NOT be searched (scoping).
     writeSeatLog(rig, "review-r1@my-rig", "deployment noise in another seat\n");
 
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, exec: throwExec });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, search: searchPortFromExec(throwExec) });
     const res = await hq.searchSeat(rig, mintSessionName(seat), "deployment");
 
     expect(res.seat).toBe(seat);
@@ -61,7 +62,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
     const seat = "dev-guard@my-rig";
     writeSeatLog(rig, seat, "--- SESSION BOUNDARY: launch at 2026-08-06T00:00:00.000Z ---\n\n");
 
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, exec: throwExec });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, search: searchPortFromExec(throwExec) });
     const res = await hq.searchSeat(rig, mintSessionName(seat), "deployment");
 
     expect(res.degraded).toBeDefined();
@@ -72,7 +73,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
   });
 
   it("honest-degraded (capture_missing) when the seat has no transcript file", async () => {
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, exec: throwExec });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, search: searchPortFromExec(throwExec) });
     const res = await hq.searchSeat("my-rig", mintSessionName("ghost@my-rig"), "deployment");
 
     expect(res.degraded?.reason).toBe("capture_missing");

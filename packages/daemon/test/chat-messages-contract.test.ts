@@ -1,3 +1,4 @@
+import { searchPortFromExec } from "../src/adapters/node-history-query-search.js";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -90,7 +91,7 @@ it("uses an injected chat port in the route and history search", async () => {
   app.route("/api/rigs/:rigId/chat", chatRoutes());
   const response = await app.request("/api/rigs/rig-a/chat/history");
   expect(response.status).toBe(200); expect(await response.json()).toHaveLength(1); expect(history).toHaveBeenCalled();
-  const query = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: "/unused", exec: () => Promise.reject(new Error("unexpected exec")), chatSearchFn: chatSearch(chat) });
+  const query = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: "/unused", search: searchPortFromExec(() => Promise.reject(new Error("unexpected exec"))), chatSearchFn: chatSearch(chat) });
   vi.spyOn(query, "search").mockResolvedValue({ backend: "none", excerpts: [], insufficient: true });
   const ask = new AskService({
     psProjectionService: { getEntries: () => [] },

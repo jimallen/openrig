@@ -24,38 +24,38 @@ describe("the catalog's git state is read through the port (workspaces-vo33)", (
   });
 
   it("a clean catalog: the revision, no dirty folder, and exactly the questions asked: where, what is dirty (the catalog's own folder), HEAD", () => {
-    const reads = catalogReadsOver({ root: "/repo", status: "", head: "abc123" });
+    const reads = catalogReadsOver({ root: "/repo", changedPaths: [], head: "abc123" });
     const state = readCatalogGitState(ROOT, reads, fakeTree({}));
     expect([state.revision, [...state.dirtyDirs]]).toEqual(["abc123", []]);
-    expect(reads.asked).toEqual([`repositoryRoot ${ROOT}`, "statusPorcelain /repo skills", "headRevision /repo"]);
+    expect(reads.asked).toEqual([`repositoryRoot ${ROOT}`, "changedPaths /repo skills", "headRevision /repo"]);
   });
 
   it("a catalog that is the repository's top asks for the whole repository", () => {
     const reads = catalogReadsOver({ root: "/repo", head: "abc123" });
     readCatalogGitState("/repo", reads, fakeTree({}));
-    expect(reads.asked).toContain("statusPorcelain /repo .");
+    expect(reads.asked).toContain("changedPaths /repo .");
   });
 
   it("a modified, untracked or staged file marks its top-level skill folder dirty; a path outside the catalog marks nothing", () => {
     const reads = catalogReadsOver({
       root: "/repo", head: "h",
-      status: " M skills/alpha/SKILL.md\0?? skills/beta/notes/new.txt\0A  skills/gamma/SKILL.md\0 M elsewhere/file\0",
+      changedPaths: ["skills/alpha/SKILL.md", "skills/beta/notes/new.txt", "skills/gamma/SKILL.md", "elsewhere/file"],
     });
     expect([...readCatalogGitState(ROOT, reads, fakeTree({})).dirtyDirs].sort()).toEqual(["alpha", "beta", "gamma"]);
   });
 
   it("a rename or copy marks both the new folder and the original, which follows as the next field", () => {
-    const reads = catalogReadsOver({ root: "/repo", head: "h", status: "R  skills/new-name/SKILL.md\0skills/old-name/SKILL.md\0C  skills/copy/SKILL.md\0skills/source/SKILL.md\0" });
+    const reads = catalogReadsOver({ root: "/repo", head: "h", changedPaths: ["skills/new-name/SKILL.md", "skills/old-name/SKILL.md", "skills/copy/SKILL.md", "skills/source/SKILL.md"] });
     expect([...readCatalogGitState(ROOT, reads, fakeTree({})).dirtyDirs].sort()).toEqual(["copy", "new-name", "old-name", "source"]);
   });
 
   it("uncommitted content directly in the catalog root (catalog.yaml) makes the whole catalog unavailable, naming the file", () => {
-    const reads = catalogReadsOver({ root: "/repo", head: "h", status: "?? skills/catalog.yaml\0" });
+    const reads = catalogReadsOver({ root: "/repo", head: "h", changedPaths: ["skills/catalog.yaml"] });
     expect(() => readCatalogGitState(ROOT, reads, fakeTree({}))).toThrow(`managed skill catalog has uncommitted content at ${ROOT}/catalog.yaml; commit or restore it before projection`);
   });
 
   it("a question git cannot answer is not swallowed: status, and HEAD of a repository with no commit", () => {
-    expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo", head: "h", broken: new Set(["statusPorcelain"]) }), fakeTree({}))).toThrow(/cannot answer statusPorcelain/);
+    expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo", head: "h", broken: new Set(["changedPaths"]) }), fakeTree({}))).toThrow(/cannot answer changedPaths/);
     expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo" }), fakeTree({}))).toThrow(/unknown revision/);
   });
 
