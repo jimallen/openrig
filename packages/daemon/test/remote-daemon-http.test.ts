@@ -54,7 +54,7 @@ describe("typed remote-host capabilities", () => {
       .exchange(HOST, { kind: "read-attention", deadlineMs: 20 });
     expect(timedOut).toEqual({ ok: false, kind: "timeout", diagnostic: "read timed out after 20ms" });
 
-    const unreachable = await new HttpRemoteDaemonClient({ fetchImpl: (() => Promise.reject(new Error("offline"))) as typeof fetch, protection: fakeCredentialProtection })
+    const unreachable = await new HttpRemoteDaemonClient({ fetchImpl: () => Promise.reject(new Error("offline")), protection: fakeCredentialProtection })
       .exchange(HOST, { kind: "read-attention", deadlineMs: 1_000 });
     expect(unreachable).toEqual({ ok: false, kind: "unreachable", diagnostic: "offline" });
   });
