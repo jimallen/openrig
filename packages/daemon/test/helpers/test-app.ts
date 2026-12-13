@@ -316,6 +316,7 @@ export function createFullTestDb(): Database.Database {
 /** Plain own members of the tmux fixture, for tests that build a modified fake. */
 export function mockTmuxAdapterMembers() {
   const members = {
+    terminalOptionDefaultsSupported: true,
     createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     listSessions: vi.fn(() => Promise.resolve([])),

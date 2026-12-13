@@ -4,7 +4,7 @@
 // SESSION-scope (setSessionOption); set-clipboard/copy-command are SERVER-scope
 // (setServerOption) — the two are never crossed.
 import { describe, it, expect, vi } from "vitest";
-import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import {
   TmuxOptionDefaultsApplier,
   resolveCopyCommand,
@@ -38,7 +38,8 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("sets mouse on + status off (default) on the given session via SESSION scope only", async () => {
     const { adapter, setSessionOption, setServerOption } = mockAdapter();
-    expect(adapter.terminalOptionDefaultsSupported).toBe(true);
+    const realAdapterWithFakeExec = new TmuxAdapter(() => Promise.reject(new Error("unexpected exec")));
+    expect(realAdapterWithFakeExec.terminalOptionDefaultsSupported).toBe(true);
     // default reader (omitted) → statusBar false.
     const warnings = await new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true }, tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true })
       .applyToFreshSession(mintSessionName("r01-dev1@rig"));

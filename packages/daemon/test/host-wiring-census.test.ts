@@ -10,7 +10,7 @@ import { join, relative } from "node:path";
 const SRC = join(import.meta.dirname, "..", "src");
 
 /** `arg`: which argument carries the host; `how`: `key` = a `host` property at the top level of that object literal, `positional` = that argument is a host expression (not absent, not `undefined`). */
-type Site = { symbol: string; kind: "new" | "call"; minSites: number; arg: number; how: "key" | "positional" };
+type Site = { symbol: string; kind: "new" | "call"; minSites: number; arg: number; how: "key" | "positional"; capabilityKey?: "terminalOptions" };
 const SITES: Site[] = [
   { symbol: "composeSessionTransport", kind: "call", minSites: 2, arg: 1, how: "key" },
   { symbol: "SessionTransport", kind: "new", minSites: 1, arg: 0, how: "key" },
@@ -29,7 +29,7 @@ const SITES: Site[] = [
   { symbol: "composeSessionReconciler", kind: "call", minSites: 1, arg: 1, how: "key" },
   { symbol: "SessionReconciler", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "SeatIdentityReconciler", kind: "new", minSites: 1, arg: 0, how: "key" },
-  { symbol: "TmuxOptionDefaultsApplier", kind: "new", minSites: 1, arg: 0, how: "key" },
+  { symbol: "TmuxOptionDefaultsApplier", kind: "new", minSites: 1, arg: 0, how: "key", capabilityKey: "terminalOptions" },
   { symbol: "attachAgentActivity", kind: "call", minSites: 4, arg: 1, how: "key" },
   { symbol: "probeSessionActivity", kind: "call", minSites: 3, arg: 0, how: "key" },
   { symbol: "inventoryOfLiveRigsWithActivity", kind: "call", minSites: 1, arg: 2, how: "key" },
@@ -74,7 +74,7 @@ function splitArguments(args: string): string[] {
 }
 
 /** Whether an object literal has `host` as a property of its own (host: x, or the shorthand `host`), not inside a nested object, a comment or a string. */
-function hasHostKey(objectText: string): boolean {
+function hasHostKey(objectText: string, key: "host" | "terminalOptions"): boolean {
   const src = code(objectText);
   let flat = ""; let depth = 0;
   for (const ch of src) {
@@ -82,13 +82,13 @@ function hasHostKey(objectText: string): boolean {
     if (ch === "}" || ch === ")" || ch === "]") { depth--; if (depth === 0) flat += ch; continue; }
     if (depth === 1) flat += ch;
   }
-  return /[{,]\s*host\s*(?::|,|\})/.test(flat);
+  return new RegExp(`[{,]\\s*${key}\\s*(?::|,|\\})`).test(flat);
 }
 
 function carriesHost(site: Site, args: string): boolean {
   const arg = splitArguments(args)[site.arg];
   if (arg === undefined) return false;
-  if (site.how === "key") return arg.trimStart().startsWith("{") && hasHostKey(arg);
+  if (site.how === "key") return arg.trimStart().startsWith("{") && hasHostKey(arg, site.capabilityKey ?? "host");
   const e = code(arg).trim();
   return e.length > 0 && e !== "undefined" && e !== "null" && /host/i.test(e);
 }
@@ -139,16 +139,25 @@ function findSites(symbol: string, kind: "new" | "call"): Found[] {
 
 describe("the host reaches every production site that builds or calls a host-aware service", () => {
   for (const site of SITES) {
-    it(`${site.kind === "new" ? "new " : ""}${site.symbol}: every production site passes a host`, () => {
+    it(`${site.kind === "new" ? "new " : ""}${site.symbol}: every production site passes its host dependency`, () => {
       const found = findSites(site.symbol, site.kind);
       expect(found.length, `positive control: the census found only ${found.length} site(s) of ${site.symbol}`).toBeGreaterThanOrEqual(site.minSites);
       const missing = found
         .filter((f) => !FORWARDS[`${f.file}:${site.symbol}`])
         .filter((f) => !carriesHost(site, f.args))
         .map((f) => `${f.file}:${f.line}`);
-      expect(missing, `${site.symbol} is built or called without a host, so an hc host would read as tmux`).toEqual([]);
+      expect(missing, `${site.symbol} is built or called without its required host dependency`).toEqual([]);
     });
   }
+
+  it("requires the terminal capability at the applier call, not in nested values or comments", () => {
+    const site = SITES.find((s) => s.symbol === "TmuxOptionDefaultsApplier");
+    expect(site).toBeDefined();
+    if (!site) throw new Error("terminal capability site missing");
+    expect(carriesHost(site, "{ terminalOptions: { supported: true } }")).toBe(true);
+    expect(carriesHost(site, "{ nested: { terminalOptions: true } }")).toBe(false);
+    expect(carriesHost(site, "{ /* terminalOptions: true */ host: x }")).toBe(false);
+  });
 
   it("each forwarding exemption names a site that exists", () => {
     for (const key of Object.keys(FORWARDS)) {
