@@ -80,6 +80,19 @@ describe("startup consent and effect boundary", () => {
     const readback = await setup.app.request(`/api/startup/${rig.id}`);
     expect(((await readback.json()) as { seats: unknown[] }).seats[0]).toMatchObject({ freshAllowed: false, prerequisite: expect.stringContaining("unauthenticated") as unknown });
   });
+  it.each([
+    ["codex", false], ["claude-code", false], ["terminal", true], [null, true], ["other-runtime", true],
+  ])("previews runtime %s with the shared prerequisite rule", async (runtime, available) => {
+    const { rig, node } = seat();
+    db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(runtime, node.id);
+    vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "unavailable", claudeCode: "unavailable" });
+    const response = await setup.app.request(`/api/startup/${rig.id}`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as { seats: Array<{ runtime: string | null; freshAllowed: boolean; prerequisite?: string }> };
+    expect(body.seats[0]).toMatchObject({ runtime, freshAllowed: available });
+    if (available) expect(body.seats[0]).not.toHaveProperty("prerequisite");
+    else expect(body.seats[0]?.prerequisite).toBe(`${runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.`);
+  });
   it("reports unavailable transport without authorizing fresh replacement", async () => {
     const { rig, node } = seat();
     (Reflect.get(setup.tmuxAdapter, "probeSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.probeSession>>).mockResolvedValue({ state: "transport_unavailable", cause: "no server" });

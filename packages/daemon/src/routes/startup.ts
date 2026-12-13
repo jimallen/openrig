@@ -22,6 +22,7 @@ import "./spec-host-selector-context.js";
 import { seatLifecycleService } from "./seat.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
+import { runtimeAvailable } from "../domain/seat/ports.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat/seat-start-consent.js";
 import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
@@ -128,7 +129,7 @@ startupRoutes.get("/:rigId", async (c) => {
   for (const node of rig.nodes) {
     const forecast = plan.nodes.find((entry) => entry.logicalId === node.logicalId)!;
     const hasHistory = history.some((session) => session.nodeId === node.id);
-    const available = node.runtime === "codex" ? auth.codex === "ok" : node.runtime === "claude-code" ? auth.claudeCode === "ok" : true;
+    const available = runtimeAvailable(node.runtime, auth);
     const observed = observedByNode.get(node.id)!;
     seats.push({ ...forecast, hasHistory, nodeId: node.id, runtime: node.runtime, model: node.model,
       revision: consentRevision(startupPorts(c).consentState.read(node.id)), observed,
