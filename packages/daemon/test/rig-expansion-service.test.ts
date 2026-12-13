@@ -77,7 +77,9 @@ describe("RigExpansionService", () => {
     } }).catch((error: unknown) => ({ ok: false as const, code: "unexpected_throw", error: String(error) }));
     expect(setup.rigRepo.getRig(rig.id)?.edges).toEqual(before?.edges);
     expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
-    expect(result).toMatchObject({ ok: false, code: "materialize_conflict", error: expect.stringContaining("dev.b delegates_to dev.a") });
+    expect(result).toMatchObject({ ok: false, code: "materialize_conflict" });
+    if (result.ok) throw new Error("cycle unexpectedly accepted");
+    expect(result.error).toContain("dev.b delegates_to dev.a");
   });
 
   it("refuses a cycle crossing into an existing seat, including spawned_by precedence", async () => {
