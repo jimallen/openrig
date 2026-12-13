@@ -3,7 +3,7 @@ import type { QueueTransition } from "../queue-transition-log.js";
 import type { WatchdogHistoryEntry } from "../watchdog-history-log.js";
 import type { NodeInventoryEntry } from "../types.js";
 import type { ContextUsage } from "../context-usage-types.js";
-import type { OperatingPosture } from "../rig-mode/operating-posture.js";
+import type { OperatingPosture } from "../rig-mode/ports.js";
 import type { QitemId } from "../qitem-id.js";
 import { type RigId, rigId as mintRigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";

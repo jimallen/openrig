@@ -5,7 +5,7 @@ import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
 import { instantOf, storedInstantOf, type Instant } from "../time-values.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
-import type { OperatingPostureService } from "../rig-mode/operating-posture.js";
+import type { OperatingPostureService } from "../rig-mode/ports.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
 import { validateMissionComposition } from "../lifecycle-manifest.js";
 import { healthHash, type HealthPolicyStore } from "./health-policy.js";
