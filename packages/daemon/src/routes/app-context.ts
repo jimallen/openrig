@@ -28,7 +28,7 @@ declare module "hono" {
     resolveHomeDirByPid: CreateAppDeps["resolveHomeDirByPid"];
     generationCensus: CreateAppDeps["generationCensus"];
     generationThreadIds: CreateAppDeps["generationThreadIds"];
-    authStatusCommand: CreateAppDeps["authStatusCommand"];
+    authProbe: CreateAppDeps["authProbe"];
     continuityStates: ContinuityStates;
     nativePermissions: NativePermissionStore;
     launchObservations: AppliedLaunchObservations;

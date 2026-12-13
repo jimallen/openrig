@@ -213,7 +213,7 @@ export interface AppDeps {
   generationCensus: import("./domain/process-census.js").ProcessCensus;
   generationThreadIds: import("./domain/codex-thread-id.js").CodexThreadIdResolver;
   /** How an auth-status command line is run (the node adapter in production). */
-  authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
+  authProbe: import("./domain/auth-status-command.js").AuthProbe;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
   bindPlan?: import("./domain/network/bind-plan.js").BindPlan | undefined;
@@ -813,7 +813,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("resolveHomeDirByPid", deps.resolveHomeDirByPid);
     c.set("generationCensus", deps.generationCensus);
     c.set("generationThreadIds", deps.generationThreadIds);
-    c.set("authStatusCommand", deps.authStatusCommand);
+    c.set("authProbe", deps.authProbe);
     c.set("continuityStates", continuityStates);
     c.set("nativePermissions", nativePermissions);
     c.set("launchObservations", launchObservations);

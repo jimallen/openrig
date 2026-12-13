@@ -134,7 +134,7 @@ import { createNodeProcessTable } from "./adapters/node-process-table.js";
 import { createNodeCliProbe } from "./adapters/node-cli-probe.js";
 import { createNodeWorkspaceRepository } from "./adapters/node-workspace-repository.js";
 import { createNodeCodexAppServer } from "./adapters/node-codex-app-server.js";
-import { nodeAuthStatusCommand } from "./adapters/node-auth-status-command.js";
+import { nodeAuthProbe } from "./adapters/node-auth-probe.js";
 import { nodeRunClaudeAuthStatus } from "./adapters/node-claude-auth-status.js";
 import { createNodePreflightExec } from "./adapters/node-preflight-exec.js";
 import { describeShimRefresh, refreshGitWorktreeShim } from "./domain/git-worktree-shim.js";
@@ -817,7 +817,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const cliProbe = createNodeCliProbe();
   const workspaceRepository = createNodeWorkspaceRepository();
   const codexAppServer = createNodeCodexAppServer();
-  const authStatusCommand = nodeAuthStatusCommand;
+  const authProbe = nodeAuthProbe;
   // The host's process table (domain/process-table.ts), built once and HANDED to each reader as a lister or a home resolver; no reader finds it anywhere else
   // (test/process-table-wiring.test.ts proves each production construction names its dependency).
   const processTable = createNodeProcessTable();
@@ -1665,7 +1665,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       env: process.env,
       files: nodeLifecycleFiles,
       credentialFiles: nodeCredentialFileReader,
-      authStatus: authStatusCommand,
+      authStatus: authProbe,
       rigRepo,
       sessionRecords,
       eventBus,
@@ -2332,7 +2332,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatLifecycleStore: sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter }),
     fileIo,
     protectedPaths,
-    authStatusCommand,
+    authProbe,
     sessionRecords,
     launchGenerations,
     seatCredentials,

@@ -19,7 +19,7 @@
 import nodePath from "node:path";
 import { resolveSharedCodexHome } from "./shared-codex-home.js";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
-import type { AuthProbeOutput, AuthStatusCommand } from "./auth-status-command.js";
+import type { AuthProbe, AuthState } from "./auth-status-command.js";
 import { CODEX_CONFIG_POLICY, type CredentialFileReader } from "./credential-file.js";
 import { parse as parseToml } from "smol-toml";
 import type { RigRepository } from "./rig-repository.js";
@@ -70,9 +70,9 @@ export interface KernelBootDeps {
    *  callsite passes the resolved workspace.root setting; tests inject
    *  a fixture path. */
   cwdOverride: string;
-  /** How an auth-status command line is run (the node adapter in production). */
-  authStatus: AuthStatusCommand;
-  /** Runtime auth probe — defaults to the live auth-status commands; tests inject. */
+  /** Runtime authentication facts supplied by the adapter. */
+  authStatus: AuthProbe;
+  /** Override the combined runtime readiness result in tests. */
   probeRuntimes?: () => Promise<RuntimeProbeResult>;
   /** Logger sink; defaults to console.log/warn so daemon stdout/stderr
    *  carry the boot trace. */
@@ -243,7 +243,6 @@ export function selectVariant(probe: RuntimeProbeResult): string {
   return "rig.yaml";
 }
 
-/** Default auth probe — shells out to the runtime CLIs. */
 /** The Codex home the readiness probe reads: CODEX_HOME when set, else `.codex` under the host's home. */
 export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: NodeJS.ProcessEnv): string {
   return resolveSharedCodexHome(env["CODEX_HOME"], host.homeDir());
@@ -252,23 +251,14 @@ export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: No
 export async function defaultProbeRuntimes(
   host: Pick<HostEnvironment, "homeDir">,
   env: HostEnvVars,
-  runProbe: AuthStatusCommand,
+  authProbe: AuthProbe,
   credentialFiles: CredentialFileReader,
 ): Promise<RuntimeProbeResult> {
-  async function tryProbe(cmd: string): Promise<RuntimeAuthStatus> {
-    const result = await runProbe(cmd);
-    return classifyTextAuthStatus(result);
-  }
-
-  async function probeClaude(): Promise<ClaudeAuthClassification> {
-    return classifyClaudeAuthStatus(await runProbe("claude auth status"));
-  }
-
   const codexHome = defaultCodexHome(host, env);
   const [claude, codex] = await Promise.all([
-    probeClaude(),
+    authProbe.claude(),
     probeCodexReadiness({
-      run: tryProbe,
+      authProbe,
       // workspaces-o9o.160: under the credential rule (never chmod-ed: it is Codex's file); a refusal is said and counts Codex out.
       readConfig: () => {
         const read = credentialFiles.read(nodePath.join(codexHome, "config.toml"), CODEX_CONFIG_POLICY);
@@ -282,56 +272,15 @@ export async function defaultProbeRuntimes(
   ]);
 
   return {
-    claudeCode: claude.status,
+    claudeCode: readinessOf(claude),
     codex,
-    ...(claude.authMethod ? { claudeAuthMethod: claude.authMethod } : {}),
+    ...(claude.method ? { claudeAuthMethod: claude.method } : {}),
   };
 }
 
-export type { AuthProbeOutput };
-
-export interface ClaudeAuthClassification {
-  status: RuntimeAuthStatus;
-  authMethod?: string;
-}
-
-/** Legacy text rule, shared by Codex and the Claude fallback. Conservative: any indicator the CLI considers itself
- *  unauthenticated marks the runtime unavailable. A non-zero or missing exit code is always unavailable. */
-export function classifyTextAuthStatus(out: AuthProbeOutput): RuntimeAuthStatus {
-  if (out.exitCode !== 0) return "unavailable";
-  const text = `${out.stdout}\n${out.stderr}`.toLowerCase();
-  if (text.includes("not logged") || text.includes("not authenticated") || text.includes("login required")) {
-    return "unavailable";
-  }
-  return "ok";
-}
-
-/** Claude Code readiness from `claude auth status`. Claude Code 2.1.x prints JSON (`loggedIn`, `authMethod`) and
- *  exits 1 when logged out; older versions print prose. Rules, in order:
- *   1. A non-zero or missing exit code is unavailable, whatever was printed.
- *   2. JSON with a boolean `loggedIn` decides: false is unavailable even at exit 0, true is ok.
- *   3. Anything else falls back to the text rule.
- *  API-key auth (`authMethod: api_key`) counts as ok: the kernel boots, and the method is only reported so an
- *  API-billed kernel is visible. Choosing a variant by billing method is a product rule, not made here. */
-export function classifyClaudeAuthStatus(out: AuthProbeOutput): ClaudeAuthClassification {
-  const json = parseAuthStatusJson(out.stdout);
-  const authMethod = json && typeof json["authMethod"] === "string" && /^[A-Za-z0-9._-]{1,32}$/.test(json["authMethod"])
-    ? json["authMethod"]
-    : undefined;
-  const withMethod = (status: RuntimeAuthStatus): ClaudeAuthClassification =>
-    authMethod ? { status, authMethod } : { status };
-  if (out.exitCode !== 0) return withMethod("unavailable");
-  if (json && typeof json["loggedIn"] === "boolean") return withMethod(json["loggedIn"] ? "ok" : "unavailable");
-  return withMethod(classifyTextAuthStatus(out));
-}
-
-function parseAuthStatusJson(stdout: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(stdout);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
+/** Only confirmed authentication counts as ready; unknown is not a login. */
+function readinessOf(state: AuthState): RuntimeAuthStatus {
+  return state.kind === "signed_in" ? "ok" : "unavailable";
 }
 
 /** Issue #194 — how the Codex provider selected in `$CODEX_HOME/config.toml`
@@ -375,7 +324,7 @@ export function selectCodexProviderAuth(configToml: string | null): CodexProvide
  *  its variable is nonblank and the executable answers; this is local
  *  credential availability, not a remote authentication or inference check. */
 export async function probeCodexReadiness(deps: {
-  run: (cmd: string) => Promise<RuntimeAuthStatus>;
+  authProbe: Pick<AuthProbe, "codex" | "codexExecutableAvailable">;
   /** The config's text, null when absent, or a refusal (workspaces-o9o.160: the credential rule refused the file). */
   readConfig: () => string | null | { refused: string };
   env: Record<string, string | undefined>;
@@ -384,9 +333,9 @@ export async function probeCodexReadiness(deps: {
   // A refused config chooses no credential: Codex is not counted as ready (fail closed); the caller logs why.
   if (config !== null && typeof config === "object") return "unavailable";
   const auth = selectCodexProviderAuth(config);
-  if (auth.kind === "openai-login") return deps.run("codex login status");
+  if (auth.kind === "openai-login") return readinessOf(await deps.authProbe.codex());
   if (!deps.env[auth.envKey]?.trim()) return "unavailable";
-  return deps.run("codex --version");
+  return await deps.authProbe.codexExecutableAvailable() ? "ok" : "unavailable";
 }
 
 /** Honest 3-part-error message for the auth-block path. Per IMPL-PRD

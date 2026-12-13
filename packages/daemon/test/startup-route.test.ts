@@ -13,7 +13,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fileURLToPath } from "node:url";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
-import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
+import { nodeAuthProbe } from "../src/adapters/node-auth-probe.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
@@ -161,7 +161,7 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
       const liveIds = Array.from({ length: live }, () => setup.rigRepo.createRig("kernel").id);
       for (let i = 0; i < archived; i++) setup.rigRepo.archiveRig(setup.rigRepo.createRig("kernel").id);
       const bootstrap = vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockResolvedValue({ runId: "r", status: "completed", stages: [], errors: [], warnings: [] });
-      await bootKernelIfNeeded({ host: fixedHostEnvironment(), env: {}, files: nodeLifecycleFiles, credentialFiles: nodeCredentialFileReader, authStatus: nodeAuthStatusCommand, rigRepo: setup.rigRepo,
+      await bootKernelIfNeeded({ host: fixedHostEnvironment(), env: {}, files: nodeLifecycleFiles, credentialFiles: nodeCredentialFileReader, authStatus: nodeAuthProbe, rigRepo: setup.rigRepo,
         sessionRecords: setup.sessionRegistry.sessionRecords, eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
         specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => {}, degradedTimeoutMs: 0 });
       const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });

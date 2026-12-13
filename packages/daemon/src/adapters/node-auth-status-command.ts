@@ -1,7 +1,8 @@
-// workspaces-pocg.3 step 4: the node implementation of the domain's AuthStatusCommand (domain/auth-status-command.ts): a shell command line with a five-second bound.
+// Bounded Node command runner used by the runtime authentication adapter.
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import type { AuthProbeOutput, AuthStatusCommand } from "../domain/auth-status-command.js";
+export interface AuthProbeOutput { stdout: string; stderr: string; exitCode: number | null }
+type AuthStatusCommand = (command: string) => Promise<AuthProbeOutput>;
 
 const execAsync = promisify(exec);
 

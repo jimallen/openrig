@@ -66,7 +66,7 @@ describe("the in-place restart reads a seat's config.toml under the rule (o9o.16
 describe("the kernel boot probe does not choose a credential from a refused config (o9o.160)", () => {
   it("reports Codex unavailable when the config is refused, without running a probe", async () => {
     let ran = false;
-    const status = await probeCodexReadiness({ run: () => { ran = true; return Promise.resolve("ok"); }, readConfig: () => ({ refused: "the Codex config x can be changed by other users" }), env: {} });
+    const status = await probeCodexReadiness({ authProbe: { codex: () => { ran = true; return Promise.resolve({ kind: "signed_in", reason: "confirmed" }); }, codexExecutableAvailable: () => { ran = true; return Promise.resolve(true); } }, readConfig: () => ({ refused: "the Codex config x can be changed by other users" }), env: {} });
     expect(status).toBe("unavailable");
     expect(ran).toBe(false);
   });

@@ -20,7 +20,6 @@ import {
   authBlockMessage,
   probeCodexReadiness,
   selectCodexProviderAuth,
-  classifyClaudeAuthStatus,
   defaultProbeRuntimes,
   defaultCodexHome,
   type KernelBootDeps,
@@ -34,7 +33,13 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
-import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
+import { nodeAuthStatusCommand, type AuthProbeOutput } from "../src/adapters/node-auth-status-command.js";
+import { classifyAuthOutput, makeNodeAuthProbe, nodeAuthProbe } from "../src/adapters/node-auth-probe.js";
+
+function classifyClaudeAuthStatus(out: AuthProbeOutput): { status: RuntimeAuthStatus; authMethod?: string } {
+  const state = classifyAuthOutput("claude", out);
+  return { status: state.kind === "signed_in" ? "ok" : "unavailable", ...(state.method ? { authMethod: state.method } : {}) };
+}
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 
@@ -108,7 +113,7 @@ function makeBaseDeps(
     env: {},
     files: nodeLifecycleFiles,
     credentialFiles: nodeCredentialFileReader,
-    authStatus: nodeAuthStatusCommand,
+    authStatus: nodeAuthProbe,
     rigRepo: makeRigRepo([]),
     sessionRecords: makeSessionRecords(),
     eventBus: makeEventBus().bus,
@@ -192,7 +197,7 @@ describe("bootKernelIfNeeded — short-circuit branches", () => {
   });
 
   it("does not skip on the process's VITEST=true when the handed environment lacks it", async () => {
-    const noProbe = makeBaseDeps({ env: {}, authStatus: () => Promise.resolve({ stdout: "", stderr: "", exitCode: 1 }) }, tmpSpecsDir);
+    const noProbe = makeBaseDeps({ env: {}, authStatus: makeNodeAuthProbe(() => Promise.resolve({ stdout: "", stderr: "", exitCode: 1 })) }, tmpSpecsDir);
     delete noProbe.probeRuntimes;
     const tracker = await bootKernelIfNeeded(noProbe);
     expect(tracker.getStatus().detail).not.toBe("VITEST=true");
@@ -220,6 +225,20 @@ describe("bootKernelIfNeeded — short-circuit branches", () => {
     expect(status.kernelState).toBe("auth_blocked");
     expect(status.detail).toMatch(/^Error: Kernel rig cannot boot/);
     expect(bootstrapSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not boot when both adapters return unrecognized output", async () => {
+    const { orchestrator: bootstrap, bootstrapSpy } = makeBootstrapMock();
+    const deps = makeBaseDeps({
+      bootstrapOrchestrator: bootstrap,
+      authStatus: makeNodeAuthProbe(() => Promise.resolve({ stdout: "unknown fixture", stderr: "", exitCode: 0 })),
+      credentialFiles: { read: () => ({ ok: false, problem: "missing", message: "fixture absent" }), inspect: () => ({ ok: false, problem: "missing", message: "fixture absent" }) },
+    }, tmpSpecsDir);
+    delete deps.probeRuntimes;
+    const tracker = await bootKernelIfNeeded(deps);
+    expect(tracker.getStatus().kernelState).toBe("auth_blocked");
+    expect(bootstrapSpy).not.toHaveBeenCalled();
+    tracker.stop();
   });
 
   it("returns spec_missing tracker when the chosen variant file doesn't exist", async () => {
@@ -315,7 +334,10 @@ function codexProbe(opts: { config: string | null; env?: Record<string, string>;
     if (cmd === "codex login status") return opts.loggedIn ? "ok" : "unavailable";
     return "ok";
   });
-  return { ran, deps: { run, readConfig: () => opts.config, env: opts.env ?? {} } };
+  return { ran, deps: { authProbe: {
+    codex: async () => (await run("codex login status")) === "ok" ? { kind: "signed_in" as const, reason: "confirmed" as const } : { kind: "signed_out" as const, reason: "reported_signed_out" as const },
+    codexExecutableAvailable: async () => (await run("codex --version")) === "ok",
+  }, readConfig: () => opts.config, env: opts.env ?? {} } };
 }
 
 describe("selectCodexProviderAuth — provider-aware Codex readiness (#194)", () => {
@@ -406,6 +428,21 @@ describe("classifyClaudeAuthStatus — Claude Code 2.1.x JSON status (OF-58)", (
   const out = (stdout: string, exitCode: number | null, stderr = "") => ({ stdout, stderr, exitCode });
   const json = (o: Record<string, unknown>) => JSON.stringify(o, null, 2);
 
+  it("does not count an unrecognized successful response as authenticated", () => {
+    expect(classifyClaudeAuthStatus(out("unrecognized fixture output", 0)).status).toBe("unavailable");
+    expect(classifyAuthOutput("claude", out("unrecognized fixture output", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
+    expect(classifyAuthOutput("codex", out("unrecognized fixture output", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
+    expect(classifyAuthOutput("codex", out("Logged in", 0))).toEqual({ kind: "signed_in", reason: "confirmed" });
+    expect(classifyAuthOutput("codex", out("Logged in: false", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
+    expect(classifyAuthOutput("codex", out("Not logged in", 1))).toEqual({ kind: "signed_out", reason: "reported_signed_out" });
+  });
+
+  it("keeps probe failures unknown and never returns raw output as a reason", () => {
+    expect(classifyAuthOutput("claude", out('fixture-secret', null))).toEqual({ kind: "unknown", reason: "probe_failed" });
+    expect(classifyAuthOutput("codex", out('fixture-secret', 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
+    expect(classifyAuthOutput("claude", out(json({ loggedIn: true }), 2))).toEqual({ kind: "unknown", reason: "probe_failed" });
+  });
+
   it("JSON logged in with a subscription is ok and reports the method", () => {
     expect(classifyClaudeAuthStatus(out(json({ loggedIn: true, authMethod: "claude.ai" }), 0)))
       .toEqual({ status: "ok", authMethod: "claude.ai" });
@@ -439,14 +476,14 @@ describe("classifyClaudeAuthStatus — Claude Code 2.1.x JSON status (OF-58)", (
     expect(classifyClaudeAuthStatus(out("", 0, "Login required")).status).toBe("unavailable");
   });
 
-  it("empty or garbage output at exit 0 keeps today's text rule (ok)", () => {
-    expect(classifyClaudeAuthStatus(out("", 0)).status).toBe("ok");
-    expect(classifyClaudeAuthStatus(out("{not json", 0)).status).toBe("ok");
+  it("empty or garbage output at exit 0 is unavailable", () => {
+    expect(classifyClaudeAuthStatus(out("", 0)).status).toBe("unavailable");
+    expect(classifyClaudeAuthStatus(out("{not json", 0)).status).toBe("unavailable");
   });
 
   it("JSON without a boolean loggedIn falls back to the text rule rather than guessing", () => {
     expect(classifyClaudeAuthStatus(out(json({ loggedIn: "no", note: "not logged in" }), 0)).status).toBe("unavailable");
-    expect(classifyClaudeAuthStatus(out(json({ authMethod: "claude.ai" }), 0)).status).toBe("ok");
+    expect(classifyClaudeAuthStatus(out(json({ authMethod: "claude.ai" }), 0)).status).toBe("unavailable");
   });
 
   it("an authMethod that is not a short token is never reported", () => {
@@ -493,21 +530,21 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("logged-out JSON printed with exit 0 reads as unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, makeNodeAuthProbe(nodeAuthStatusCommand), nodeCredentialFileReader);
     expect(probe.claudeCode).toBe("unavailable");
     expect(probe.codex).toBe("unavailable");
   });
 
   it("logged-in JSON reads as ok and carries the auth method", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "api_key"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, makeNodeAuthProbe(nodeAuthStatusCommand), nodeCredentialFileReader);
     expect(probe.claudeCode).toBe("ok");
     expect(probe.claudeAuthMethod).toBe("api_key");
   });
 
   it("logged-out JSON with exit 1 stays unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'; exit 1`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, makeNodeAuthProbe(nodeAuthStatusCommand), nodeCredentialFileReader);
     expect(probe.claudeCode).toBe("unavailable");
     // exec rejects on a non-zero exit; the output it carried must still reach the classifier.
     expect(probe.claudeAuthMethod).toBe("none");
@@ -515,7 +552,7 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("a status command that outlives the 5s probe timeout is unavailable, even though it printed logged-in JSON first", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "claude.ai"}'; exec sleep 30`);
-    expect((await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader)).claudeCode).toBe("unavailable");
+    expect((await defaultProbeRuntimes(fixedHostEnvironment(), {}, makeNodeAuthProbe(nodeAuthStatusCommand), nodeCredentialFileReader)).claudeCode).toBe("unavailable");
   }, 20000);
 });
 

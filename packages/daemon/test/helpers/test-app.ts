@@ -130,7 +130,13 @@ import { nodeChromeSchema } from "../../src/db/migrations/151_node_chrome.js";
 import { queueTransitionsSchema } from "../../src/db/migrations/025_queue_transitions.js";
 import { scopedOperatingPostureSchema } from "../../src/db/migrations/080_scoped_operating_posture.js";
 import { humanNotificationIntentSchema } from "../../src/db/migrations/081_human_notification_intent.js";
-import { nodeAuthStatusCommand } from "../../src/adapters/node-auth-status-command.js";
+import type { AuthProbe } from "../../src/domain/auth-status-command.js";
+
+const testAuthProbe: AuthProbe = {
+  claude: () => Promise.resolve({ kind: "unknown", reason: "probe_failed" }),
+  codex: () => Promise.resolve({ kind: "unknown", reason: "probe_failed" }),
+  codexExecutableAvailable: () => Promise.resolve(false),
+};
 import { fixedHostEnvironment } from "./host-environment.js";
 import { createNodeHostEnvironment } from "../../src/adapters/node-host-environment.js";
 import type { HostEnvironment } from "../../src/domain/host-environment.js";
@@ -613,7 +619,7 @@ export function createTestApp(
     listProcesses, resolveHomeDirByPid,
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
     generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore }),
-    authStatusCommand: nodeAuthStatusCommand,
+    authProbe: testAuthProbe,
     telemetryHistory: (queue?: QueueTransitionTelemetry) => new SqliteTelemetryHistoryFacts(db, queue),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },
     rigRepo, composedRigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, composedRigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
@@ -673,7 +679,7 @@ export function createTestApp(
     seatHandoverPersistence: testAppDeps.seatHandoverPersistence,
     seatLifecycleStore: testAppDeps.seatLifecycleStore,
     seatLifecycleStoreFor: persistence.seatLifecycleStoreFor,
-    app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authProbe: testAuthProbe, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator, composedRestore,
     archivedRigReconciler, rigEdges,
     rigSpecExporter, rigSpecPreflight, composedRigSpecExporter, composedRigSpecPreflight, rigInstantiator,

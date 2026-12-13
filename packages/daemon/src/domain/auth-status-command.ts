@@ -1,12 +1,12 @@
-// workspaces-pocg.3 step 4, hexagonal burn-down: how the domain asks a runtime CLI whether it is logged in. The domain holds the command lines (`claude auth status`, the codex login status)
-// and judges what they print; the node adapter (src/adapters/node-auth-status-command.ts) runs one, bounded to five seconds, and reports what it printed even when it failed.
+/** Authentication evidence from a runtime adapter; reason codes never carry CLI output or credentials. */
+export type AuthState =
+  | { kind: "signed_in"; reason: "confirmed"; method?: string }
+  | { kind: "signed_out"; reason: "reported_signed_out"; method?: string }
+  | { kind: "unknown"; reason: "probe_failed" | "unrecognized_output"; method?: string };
 
-export interface AuthProbeOutput {
-  stdout: string;
-  stderr: string;
-  /** null when the command never produced one (timeout, missing binary). */
-  exitCode: number | null;
+/** Runtime auth and executable readiness as domain facts, independent of CLI text and commands. */
+export interface AuthProbe {
+  claude(): Promise<AuthState>;
+  codex(): Promise<AuthState>;
+  codexExecutableAvailable(): Promise<boolean>;
 }
-
-/** Runs one auth-status command line and reports its output; never rejects (a failure is an output with no or a non-zero exit code). */
-export type AuthStatusCommand = (command: string) => Promise<AuthProbeOutput>;
