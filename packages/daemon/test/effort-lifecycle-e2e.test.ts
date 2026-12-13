@@ -53,6 +53,16 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { seatId } from "../src/domain/seat/seat.js";
+import type { NodeId } from "../src/domain/node-id.js";
+
+/** The instantiator's private seat-config step (workspaces-43k2.34), reached as the spec-refresh tests below drive it. */
+type RecordSpecLaunchConfig = (
+  seat: ReturnType<typeof seatId>,
+  nodeId: NodeId,
+  resolved: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
+  member: Record<string, never>,
+) => { ok: boolean };
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -385,7 +395,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     const ctx = (() => {
       const db = createFullTestDb();
       const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
-      return { db, rigRepo };
+      return { db, rigRepo, composedRigRepo };
     })();
 
     // Set up rig + node with effort = "high"
@@ -402,7 +412,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     expect(before!.effort).toBe("high");
 
     // Now simulate updateNodeResolvedConfig with effort absent — should call clearNodeEffort
-    ctx.rigRepo.clearNodeEffort(node.id);
+    ctx.composedRigRepo.connection.clearNodeEffort(node.id);
 
     const after = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id);
     expect(after!.effort).toBeNull();
@@ -482,15 +492,15 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       tmuxAdapter: tmux,
     }));
 
-    // Invoke updateNodeResolvedConfig with effort absent (cleared)
-    const updateResolved = Reflect.get(instantiator, "updateNodeResolvedConfig") as (nodeId: typeof node.id, resolved: Record<string, unknown>) => void;
-    updateResolved.call(instantiator, node.id, {
+    // Record the launch's seat config with effort absent (cleared) (workspaces-43k2.34: one SeatWriter command)
+    const recordConfig = Reflect.get(instantiator, "recordSpecLaunchConfig") as RecordSpecLaunchConfig;
+    expect(recordConfig.call(instantiator, seatId(rig.id, node.logicalId), node.id, {
       restorePolicy: "checkpoint_only",
       resolvedSpecName: "worker-agent",
       resolvedSpecVersion: "1.0.0",
       resolvedSpecHash: "sha256:newhash",
       effort: undefined,
-    });
+    }, {})).toEqual({ ok: true });
 
     // Verify stored effort is now null in DB
     const refreshedNode = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
@@ -583,7 +593,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'sess-codex-1' WHERE id = ?").run(session.id);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    ctx.rigRepo.setNodeEffortChoice(node.id, "high");
+    ctx.composedRigRepo.connection.setNodeEffortChoice(node.id, "high");
 
     const codexResumeSpy = vi.fn<CodexResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
     const mockCodexResume = stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => true), resume: codexResumeSpy });
@@ -620,7 +630,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     ctx.db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-prec' WHERE id = ?").run(session.id);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot.data.nodes[0]!.effort).toBe("medium");
-    ctx.rigRepo.setNodeEffortChoice(node.id, "high");
+    ctx.composedRigRepo.connection.setNodeEffortChoice(node.id, "high");
 
     const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
     const mockClaudeResume = stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => true), resume: claudeResumeSpy });
@@ -665,7 +675,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       ctx.rigRepo.deleteNode(old.id);
       const regrown = ctx.rigRepo.addNode(rig.id, mintLogicalId("seat"), opts);
       expect(regrown.id).not.toBe(old.id);
-      ctx.rigRepo.setNodeEffortChoice(regrown.id, "high");
+      ctx.composedRigRepo.connection.setNodeEffortChoice(regrown.id, "high");
 
       const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
       const codexResumeSpy = vi.fn<CodexResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
@@ -702,13 +712,13 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-clear");
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("coder"), { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
-    ctx.rigRepo.setNodeEffortChoice(node.id, "high"); // the snapshot holds the choice high
+    ctx.composedRigRepo.connection.setNodeEffortChoice(node.id, "high"); // the snapshot holds the choice high
     const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("coder@prec-clear"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'sess-codex-2' WHERE id = ?").run(session.id);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    ctx.rigRepo.setNodeEffortChoice(node.id, null); // then cleared: the latest explicit act
+    ctx.composedRigRepo.connection.setNodeEffortChoice(node.id, null); // then cleared: the latest explicit act
     const codexResumeSpy = vi.fn<CodexResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
     const mockCodexResume = stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => true), resume: codexResumeSpy });
     const mockTmux = stubOf<TmuxAdapter>({
@@ -737,17 +747,17 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-refresh");
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", effort: "medium", cwd: "/w" });
-    ctx.rigRepo.setNodeEffortChoice(node.id, "high");
+    ctx.composedRigRepo.connection.setNodeEffortChoice(node.id, "high");
     const deps = withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: ctx.db, inventory: inventoryOver(ctx.db), composedRigRepo: ctx.composedRigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
       nodeLauncher: stubOf<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === ctx.db }), startupOrchestrator: stubOf<StartupOrchestrator>({}), fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: stubOf<TmuxAdapter>({}),
     });
     const savedEffort = vi.spyOn(deps.seatEffortReads, "savedEffortOf");
     const instantiator = podRigInstantiatorOverSqlite(deps);
-    const updateResolved = Reflect.get(instantiator, "updateNodeResolvedConfig") as (nodeId: typeof node.id, resolved: Record<string, unknown>) => void;
-    updateResolved.call(instantiator, node.id, {
+    const recordConfig = Reflect.get(instantiator, "recordSpecLaunchConfig") as RecordSpecLaunchConfig;
+    expect(recordConfig.call(instantiator, seatId(rig.id, node.logicalId), node.id, {
       restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x", effort: "low",
-    });
+    }, {})).toEqual({ ok: true });
     expect(savedEffort).toHaveBeenCalledWith(node.id);
     const refreshed = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
     expect(refreshed).toMatchObject({ restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x" });

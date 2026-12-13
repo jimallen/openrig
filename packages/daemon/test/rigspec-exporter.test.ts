@@ -312,7 +312,7 @@ describe("RigSpecExporter (pod-aware)", () => {
       defaultRepo: "app",
       knowledgeRoot: "/workspace/docs",
     };
-    rigRepo.setRigWorkspace(rig.id, workspace);
+    new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, workspace);
 
     const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.workspace).toEqual(workspace);

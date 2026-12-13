@@ -2993,8 +2993,8 @@ describe("RestoreOrchestrator", () => {
     const nodeOpts = { runtime, ...(opts?.podId ? { podId: opts.podId } : {}), ...(opts?.cwd ? { cwd: opts.cwd } : {}),
       ...(opts?.model ? { model: opts.model } : {}), ...(opts?.codexConfigProfile ? { codexConfigProfile: opts.codexConfigProfile } : {}) };
     const oldNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), nodeOpts);
-    if (opts?.remoteControl) rigRepo.setNodeRemoteControl(oldNode.id, true);
-    if (opts?.chrome) rigRepo.setNodeChrome(oldNode.id, true);
+    if (opts?.remoteControl) composedRigRepo.connection.setNodeRemoteControl(oldNode.id, true);
+    if (opts?.chrome) composedRigRepo.connection.setNodeChrome(oldNode.id, true);
     const sessionName = `dev-impl@${rigName}`;
     const session = sessionRegistry.registerSession(oldNode.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
@@ -3020,8 +3020,8 @@ describe("RestoreOrchestrator", () => {
       ...(opts?.live && "cwd" in opts.live ? (opts.live.cwd ? { cwd: opts.live.cwd } : {}) : (snapshotCwd ? { cwd: snapshotCwd } : {})), ...(liveModel ? { model: liveModel } : {}),
       ...(opts?.live?.codexConfigProfile ? { codexConfigProfile: opts.live.codexConfigProfile } : {}),
     });
-    if (opts?.live?.remoteControl) rigRepo.setNodeRemoteControl(newNode.id, true);
-    if (opts?.live?.chrome) rigRepo.setNodeChrome(newNode.id, true);
+    if (opts?.live?.remoteControl) composedRigRepo.connection.setNodeRemoteControl(newNode.id, true);
+    if (opts?.live?.chrome) composedRigRepo.connection.setNodeChrome(newNode.id, true);
     expect(newNode.id).not.toBe(oldNode.id);
     return { rig, snap, oldNode, newNode, sessionName };
   }

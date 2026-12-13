@@ -67,7 +67,7 @@ describe("whoami workspace block (PL-007)", () => {
   it("returns workspace block when rig has workspace declared", () => {
     const rig = rigRepo.createRig("alpha-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/Users/op/hub/main/sub" });
-    rigRepo.setRigWorkspace(rig.id, {
+    new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, {
       workspaceRoot: "/Users/op/hub",
       repos: [
         { name: "main", path: "/Users/op/hub/main", kind: "project" },
@@ -87,7 +87,7 @@ describe("whoami workspace block (PL-007)", () => {
   it("honors caller-supplied target repo override for CLI-scoped whoami", () => {
     const rig = rigRepo.createRig("alpha-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/Users/op/hub/main/sub" });
-    rigRepo.setRigWorkspace(rig.id, {
+    new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, {
       workspaceRoot: "/Users/op/hub",
       repos: [
         { name: "main", path: "/Users/op/hub/main", kind: "project" },
@@ -113,7 +113,7 @@ describe("whoami workspace block (PL-007)", () => {
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/x" });
     // setRigWorkspace is a no-op when column absent
-    rigRepo.setRigWorkspace(rig.id, {
+    new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, {
       workspaceRoot: "/Users/op/hub",
       repos: [{ name: "main", path: "/Users/op/hub/main", kind: "project" }],
     });

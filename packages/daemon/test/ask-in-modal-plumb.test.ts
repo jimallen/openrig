@@ -141,9 +141,9 @@ describe("ask_in_modal: persistence on the node (rig repository) and export", ()
   it("setNodeAskInModal declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
-    expect(rigRepo.setNodeAskInModal(node.id, true)).toBe(true);
+    expect(composedRigRepo.connection.setNodeAskInModal(node.id, true)).toBe(true);
     expect(rigRepo.getRig(rig.id)!.nodes[0]!.askInModal).toBe(true);
-    expect(rigRepo.setNodeAskInModal(node.id, false)).toBe(true);
+    expect(composedRigRepo.connection.setNodeAskInModal(node.id, false)).toBe(true);
     expect("askInModal" in rigRepo.getRig(rig.id)!.nodes[0]!).toBe(false);
   });
 

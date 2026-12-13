@@ -2126,7 +2126,7 @@ describe("SeatHandoverService", () => {
 
   it.each([[true], [false]])("a seat's handover carries its Chrome declaration (%s) through the persisted lookup to its successor", async (chrome) => {
     const { node } = seedSeat({ runtime: "codex" });
-    rigRepo.setNodeChrome(node.id, chrome);
+    new SqliteRigRepositoryRecords(db).setNodeChrome(node.id, chrome);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
@@ -2154,7 +2154,7 @@ describe("SeatHandoverService", () => {
   it.each([[true], [false]])("finding 4: a FORK successor runs in the forked conversation's mode (launched %s), not the seat's flipped declaration", async (launchedInCodeMode) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: launchedInCodeMode });
     updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
-    rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode); // what rig seat apply-spec does when the spec flips code_mode
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, !launchedInCodeMode); // what rig seat apply-spec does when the spec flips code_mode
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
@@ -2167,7 +2167,7 @@ describe("SeatHandoverService", () => {
   it.each([[true], [false]])("finding 4: a FRESH successor takes the seat's current declaration (%s), whatever the old conversation ran in", async (declaredNow) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: !declaredNow });
     updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
-    rigRepo.setNodeCodeMode(node.id, declaredNow);
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, declaredNow);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
@@ -2202,7 +2202,7 @@ describe("SeatHandoverService", () => {
 
   it("OPR.0.7.0.7: a seat's saved effort choice wins over its authored effort at handover (the shared resolver)", async () => {
     const { node } = seedSeat({ runtime: "codex", effort: "medium" });
-    rigRepo.setNodeEffortChoice(node.id, "high");
+    new SqliteRigRepositoryRecords(db).setNodeEffortChoice(node.id, "high");
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
     expect((launchHarness.mock.calls[0]![0] as { effort?: string }).effort).toBe("high");

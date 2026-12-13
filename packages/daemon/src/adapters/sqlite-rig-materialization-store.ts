@@ -9,6 +9,7 @@ import { SqliteRigRecords } from "./sqlite-rig-records.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import type { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";
 
@@ -30,6 +31,8 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
   private readonly pods: PodRepository | undefined;
   private readonly events: EventBus | undefined;
   private readonly rigs: RigRepository;
+  /** The rig columns this store writes one at a time (workspaces-43k2.34: the workspace write left the domain repository). */
+  private readonly rigColumns: SqliteRigRepositoryRecords;
   /** The rig record's atomic transitions; the generation swap archives through them (workspaces-7qaq). The composition root hands in
    *  the one instance its other collaborators use; it must write on this connection, so its transaction nests in the swap's. */
   private readonly records: RigRecords;
@@ -40,6 +43,7 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
     if (!composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RigInstantiator: rigRepo must share the same db handle");
     if (!records.sharesConnectionWith(db)) throw new Error("RigMaterializationStore: the rig records must share the same db handle");
     this.rigs = composedRigRepo.repository;
+    this.rigColumns = composedRigRepo.connection;
     this.records = records;
   }
 
@@ -57,7 +61,7 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
           rigId = this.rigs.createRig(plan.name).id;
           persisted.push(appendEventInTransaction(this.db, { type: "rig.created", rigId }));
         }
-        if (plan.workspace) this.rigs.setRigWorkspace(rigId, plan.workspace);
+        if (plan.workspace) this.rigColumns.setRigWorkspace(rigId, plan.workspace);
         if (plan.managedBlocks?.["claude-code"]) this.rigs.setRigClaudeManagedBlockFile(rigId, plan.managedBlocks["claude-code"]);
         if (plan.managedBlocks?.codex) this.rigs.setRigManagedBlockDestination(rigId, "codex", plan.managedBlocks.codex);
         if (plan.managedBlocks?.pi) this.rigs.setRigManagedBlockDestination(rigId, "pi", plan.managedBlocks.pi);
@@ -162,7 +166,7 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
         if (input.specSourcePath) this.rigs.setRigSpecSource(created.id, input.specSourcePath);
         if (input.nonInterruptive !== undefined) this.rigs.setRigNonInterruptive(created.id, input.nonInterruptive);
         if (input.questionAutoAnswerMinutes !== undefined) this.rigs.setRigQuestionAutoAnswerMinutes(created.id, input.questionAutoAnswerMinutes);
-        if (input.workspace) this.rigs.setRigWorkspace(created.id, input.workspace);
+        if (input.workspace) this.rigColumns.setRigWorkspace(created.id, input.workspace);
         if (input.managedBlocks?.["claude-code"]) this.rigs.setRigClaudeManagedBlockFile(created.id, input.managedBlocks["claude-code"]);
         if (input.managedBlocks?.codex) this.rigs.setRigManagedBlockDestination(created.id, "codex", input.managedBlocks.codex);
         if (input.managedBlocks?.pi) this.rigs.setRigManagedBlockDestination(created.id, "pi", input.managedBlocks.pi);

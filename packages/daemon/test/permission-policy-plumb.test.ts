@@ -21,6 +21,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { effortPrecedence } from "../src/domain/seat-effort.js";
 
 const RIG_ROOT = existingRigRoot("policy-rig");
 const CUSTOM_POLICY = `---
@@ -127,7 +128,7 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
 
 // workspaces-43k2.34 pin: a relaunch from an edited spec re-records the member's CURRENT attachment as the node's
 // provenance (restore and handover read the node), in both directions between the floor and full bypass.
-describe("workspaces-43k2.34 — a relaunch re-syncs the node's policy provenance", () => {
+describe("workspaces-43k2.34 — what a launch from the spec records on the seat", () => {
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
 
@@ -159,6 +160,64 @@ describe("workspaces-43k2.34 — a relaunch re-syncs the node's policy provenanc
     const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.impl"), nodeId });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(setup.rigRepo.getNodePolicyProvenance(nodeId)).toMatchObject({ origin: "builtin", ...expected });
+  });
+
+  // workspaces-43k2.34: what a launch from the spec writes on the seat, and how its failures are reported (the base swallowed them).
+  async function materialized(member: Record<string, unknown>) {
+    const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("impl", member)]), RIG_ROOT);
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    const rigId = mintRigId((outcome as { ok: true; result: { rigId: string } }).result.rigId);
+    const nodeId = mintNodeId((db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string }).id);
+    const spec = RigSpecSchema.normalize(rawSpec([rawMember("impl", member)]));
+    const pod = spec.pods[0]!;
+    const launch = () => setup.podInstantiator.launchBinding({ rigId, rigSpec: spec, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.impl"), nodeId });
+    return { rigId, nodeId, launch };
+  }
+  const nodeRow = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
+  const effortEvents = (nodeId: string) => db.prepare("SELECT payload FROM events WHERE type = 'node.effort_changed' AND node_id = ?").all(nodeId);
+
+  it("43k2.34: a provenance refresh that fails is a launch warning, the seat still launches, and the stored provenance stands", async () => {
+    const { nodeId, launch } = await materialized({ permission_policy: "builtin:yolo" });
+    const before = setup.rigRepo.getNodePolicyProvenance(nodeId);
+    db.exec("CREATE TRIGGER refuse_provenance BEFORE UPDATE OF policy_launch_posture ON nodes BEGIN SELECT RAISE(ABORT, 'provenance refused'); END");
+    const launched = await launch();
+    expect(launched.status, JSON.stringify(launched)).toBe("launched");
+    expect(launched.warnings?.filter((w) => w.startsWith("Permission policy provenance"))).toEqual([
+      "Permission policy provenance was not refreshed at launch (provenance refused); the seat launched, and restart reads the provenance stored before this launch.",
+    ]);
+    expect(setup.rigRepo.getNodePolicyProvenance(nodeId)).toEqual(before);
+  });
+
+  it("43k2.34: a seat-config write that fails fails the launch with the reason, writes none of the config, and registers no session", async () => {
+    const { nodeId, launch } = await materialized({ ask_in_modal: true, effort: "low" });
+    db.prepare("UPDATE nodes SET resolved_spec_hash = 'sha256:before', effort = 'medium', ask_in_modal = NULL WHERE id = ?").run(nodeId);
+    const before = nodeRow(nodeId);
+    db.exec("CREATE TRIGGER refuse_code_mode BEFORE UPDATE OF code_mode ON nodes BEGIN SELECT RAISE(ABORT, 'code_mode refused'); END");
+    const launched = await launch();
+    expect(launched).toMatchObject({ status: "failed", error: "Seat dev.impl: its launch config could not be recorded: code_mode refused" });
+    expect(nodeRow(nodeId)).toEqual(before);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE node_id = ?").get(nodeId)).toEqual({ n: 0 });
+  });
+
+  it("43k2.34: a refresh that clears the saved effort choice stores the clear and its event together, or neither", async () => {
+    const { nodeId, launch } = await materialized({ effort: "low" });
+    const columns = new SqliteRigRepositoryRecords(db);
+    columns.setNodeEffortChoice(nodeId, "high");
+    const clears = vi.spyOn(effortPrecedence, "specRefreshChoice").mockReturnValue("clear");
+    try {
+      db.exec("CREATE TRIGGER refuse_code_mode BEFORE UPDATE OF code_mode ON nodes BEGIN SELECT RAISE(ABORT, 'code_mode refused'); END");
+      expect((await launch()).status).toBe("failed");
+      expect(nodeRow(nodeId).effort_choice).toBe("high");
+      expect(effortEvents(nodeId)).toEqual([]);
+      db.exec("DROP TRIGGER refuse_code_mode");
+      expect((await launch()).status).toBe("launched");
+      expect(nodeRow(nodeId).effort_choice).toBeNull();
+      expect(effortEvents(nodeId).map((r) => JSON.parse((r as { payload: string }).payload) as unknown)).toEqual([
+        expect.objectContaining({ type: "node.effort_changed", from: "high", to: null, reason: "spec refresh cleared saved effort choice" }),
+      ]);
+    } finally {
+      clears.mockRestore();
+    }
   });
 });
 

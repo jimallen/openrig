@@ -50,11 +50,11 @@ it("the exact-seat read preserves choice, authored, default and missing results"
     const rig = rigs.createRig("r");
     const node = rigs.addNode(rig.id, logicalId("dev.a"), { runtime: "codex", effort: "low" });
     const reader = new SqliteSeatReader(db);
-    rigs.setNodeEffortChoice(node.id, "high");
+    new SqliteRigRepositoryRecords(db).setNodeEffortChoice(node.id, "high");
     expect(reader.savedEffortOf(node.id)).toEqual({ choice: "high", authored: "low", effective: "high", source: "seat_choice" });
-    rigs.setNodeEffortChoice(node.id, null);
+    new SqliteRigRepositoryRecords(db).setNodeEffortChoice(node.id, null);
     expect(reader.savedEffortOf(node.id)).toEqual({ choice: null, authored: "low", effective: "low", source: "authored" });
-    rigs.clearNodeEffort(node.id);
+    new SqliteRigRepositoryRecords(db).clearNodeEffort(node.id);
     expect(reader.savedEffortOf(node.id)).toEqual({ choice: null, authored: null, effective: null, source: "runtime_default" });
     db.prepare("DELETE FROM nodes WHERE id = ?").run(node.id);
     expect(reader.savedEffortOf(node.id)).toBeNull();

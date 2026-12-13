@@ -131,15 +131,15 @@ describe("workspaces-43k2.25 F134 — SqliteRigTeardownStorage clears bindings t
   });
 });
 
-describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice clear through SeatWriter.changeEffort", () => {
-  it("when specRefreshChoice decides 'clear', updateNodeResolvedConfig clears effort_choice through SeatWriter.changeEffort and audits node.effort_changed", () => {
+describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice clear through the SeatWriter", () => {
+  it("when specRefreshChoice decides 'clear', the launch's seat config clears effort_choice through SeatWriter.recordSpecLaunchConfig and audits node.effort_changed", () => {
     const db = createFullTestDb();
     try {
       const composedRigRepo = composeRigRepository(db);
       const rigRepo = composedRigRepo.repository;
       const rig = rigRepo.createRig("effort-f135");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", effort: "medium", cwd: "/tmp/w" });
-      rigRepo.setNodeEffortChoice(node.id, "high");
+      composedRigRepo.connection.setNodeEffortChoice(node.id, "high");
 
       const sessions = new SqliteSessionRecords(db);
       const sessionRegistry = new SessionRegistry(sessions);
@@ -168,26 +168,30 @@ describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice cl
         tmuxAdapter: stubOf<TmuxAdapter>({}),
       }));
 
-      const changeEffortSpy = vi.spyOn(SqliteSeatWriter.prototype, "changeEffort");
+      // workspaces-43k2.34: the clear now rides the launch's one seat-config command (SeatWriter.recordSpecLaunchConfig), with its event.
+      const recordSpy = vi.spyOn(SqliteSeatWriter.prototype, "recordSpecLaunchConfig");
       const policySpy = vi.spyOn(effortPrecedence, "specRefreshChoice").mockReturnValue("clear");
       try {
-        const updateResolved = Reflect.get(instantiator, "updateNodeResolvedConfig") as (
+        const record = Reflect.get(instantiator, "recordSpecLaunchConfig") as (
+          seat: ReturnType<typeof seatId>,
           nodeId: typeof node.id,
           resolved: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
-        ) => void;
-        updateResolved.call(instantiator, node.id, {
+          member: Record<string, never>,
+        ) => { ok: boolean };
+        const outcome = record.call(instantiator, seatId(rig.id, node.logicalId), node.id, {
           restorePolicy: "checkpoint_only",
           resolvedSpecName: "worker",
           resolvedSpecVersion: "1.0.0",
           resolvedSpecHash: "sha256:abc",
           effort: "low",
-        });
-        expect(changeEffortSpy).toHaveBeenCalledTimes(1);
-        expect(changeEffortSpy.mock.calls[0]?.[0]).toEqual(seatId(rig.id, node.logicalId));
-        expect(changeEffortSpy.mock.calls[0]?.[1]).toBeNull();
+        }, {});
+        expect(outcome).toEqual({ ok: true });
+        expect(recordSpy).toHaveBeenCalledTimes(1);
+        expect(recordSpy.mock.calls[0]?.[0]).toEqual(seatId(rig.id, node.logicalId));
+        expect(recordSpy.mock.calls[0]?.[1].clearSavedChoice).toMatchObject({ type: "node.effort_changed", from: "high", to: null });
       } finally {
         policySpy.mockRestore();
-        changeEffortSpy.mockRestore();
+        recordSpy.mockRestore();
       }
 
       const refreshed = rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;

@@ -254,7 +254,7 @@ describe("persistence and the fresh launch env", () => {
     it("says nothing when the seat has a model, the home sets one, the seat has no home of its own, or the seat is not Claude (terminal)", async () => {
       const rig = rigRepo.createRig("r");
       const pinned = rigRepo.addNode(rig.id, mintLogicalId("dev.pinned"), { runtime: "claude-code", claudeConfigDir: home() });
-      rigRepo.setNodeModel(pinned.id, "opus");
+      new SqliteRigRepositoryRecords(db).setNodeModel(pinned.id, "opus");
       rigRepo.addNode(rig.id, mintLogicalId("dev.homeset"), { runtime: "claude-code", claudeConfigDir: home(JSON.stringify({ model: "sonnet" })) });
       rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code" });
       rigRepo.addNode(rig.id, mintLogicalId("dev.term"), { runtime: "terminal", claudeConfigDir: home() });
@@ -416,14 +416,14 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     fs.mkdirSync(path.join(userHome, ".claude-cm"));
     const { node, sessionName } = seat("dev.cm");
     await service.setClaudeHome({ seatRef: sessionName, dir: "~/.claude-cm/", reason: "cel" });
-    rigRepo.setNodeCodeMode(node.id, true);                         // the seat now runs Code Mode
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, true);                         // the seat now runs Code Mode
     const refused = await service.setClaudeHome({ seatRef: sessionName, dir: null, reason: "clearing" });
     expect(refused).toMatchObject({ ok: false, code: "code_mode_needs_home" });
     expect(JSON.stringify(refused)).toMatch(/Code Mode \(code_mode\)/);
     expect(JSON.stringify(refused)).toMatch(/code_mode: false/);
     expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBe(path.join(userHome, ".claude-cm"));   // home untouched
     // Control: with Code Mode off, the same clear succeeds.
-    rigRepo.setNodeCodeMode(node.id, false);
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, false);
     const cleared = await service.setClaudeHome({ seatRef: sessionName, dir: null, reason: "clearing" });
     expect(cleared).toMatchObject({ ok: true, to: null, changed: true });
     expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBeNull();
@@ -463,7 +463,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     if (!first.ok) throw new Error(first.message);
     expect(first.findings).toContain(expected);
 
-    rigRepo.setNodeModel(node.id, "opus");
+    new SqliteRigRepositoryRecords(db).setNodeModel(node.id, "opus");
     const pinned = await service.setClaudeHome({ seatRef: sessionName, dir: cel, reason: "same" });
     if (!pinned.ok) throw new Error(pinned.message);
     expect(pinned.findings.filter((f) => f.includes("sets no model"))).toEqual([]);

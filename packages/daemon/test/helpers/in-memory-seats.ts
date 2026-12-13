@@ -109,6 +109,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   recordFreshLaunch(): never { throw new Error("InMemorySeats does not model the lifecycle command recordFreshLaunch"); }
   recordManagedStop(): never { throw new Error("InMemorySeats does not model the lifecycle command recordManagedStop"); }
   recordFailedFreshLaunch(): never { throw new Error("InMemorySeats does not model the lifecycle command recordFailedFreshLaunch"); }
+  recordSpecLaunchConfig(): never { throw new Error("InMemorySeats does not model the lifecycle command recordSpecLaunchConfig"); }
 
   seatsOfRig(rig: RigId): readonly Seat[] {
     return [...this.seats.values()]

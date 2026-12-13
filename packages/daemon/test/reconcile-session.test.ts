@@ -27,6 +27,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 /** Fully-instrumented tmux adapter: records every call by method name. */
 function spyTmux(overrides?: Partial<TmuxAdapter>) {
   const calls: Record<string, unknown[][]> = {};
@@ -141,7 +142,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const { node, sessionName } = await seedDetachedSeat();
     const newestLaunch = setup.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(launchedInCodeMode ? 1 : null, newestLaunch.id);
-    setup.rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode);
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, !launchedInCodeMode);
     setup.sessionRegistry.markDetached(newestLaunch.id);
     expect((await setup.sessionReconciler.reconcileSession({ sessionName })).ok).toBe(true);
     const newest = db.prepare("SELECT code_mode, origin FROM sessions WHERE node_id = ? ORDER BY rowid DESC LIMIT 1").get(node.id);

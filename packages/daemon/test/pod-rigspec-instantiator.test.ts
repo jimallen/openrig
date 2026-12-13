@@ -66,6 +66,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -274,11 +275,11 @@ profiles:
   });
 
   it("passes the saved seat effort into an existing member launch", async () => {
-    const { db, inst, rigRepo, adapter, seatEffortReads } = setup();
+    const { db, inst, adapter, seatEffortReads } = setup();
     const launch = vi.spyOn(adapter, "launchHarness");
     const read = seatEffortReads.savedEffortOf.bind(seatEffortReads);
     vi.spyOn(seatEffortReads, "savedEffortOf").mockImplementation((id) => {
-      rigRepo.setNodeEffortChoice(id, "high");
+      new SqliteRigRepositoryRecords(db).setNodeEffortChoice(id, "high");
       return read(id);
     });
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
@@ -1820,6 +1821,35 @@ state: 2-named
         { type: "rig.imported", specName: "test-rig", specVersion: "0.2" },
       ]);
       expect(seen).toEqual([["attention_required", "attention_required"]]);
+      ctx.db.close();
+    });
+
+    // workspaces-43k2.34: the import record failing (here the events table refuses rig.imported) is reported as a warning, not
+    // swallowed; the rig and its seats stand; and the roster is not stored without rig.imported (one commit).
+    function refuseRigImported(ctx: ReturnType<typeof setup>): void {
+      ctx.db.exec("CREATE TRIGGER refuse_rig_imported BEFORE INSERT ON events WHEN NEW.type = 'rig.imported' BEGIN SELECT RAISE(ABORT, 'events refused rig.imported'); END");
+    }
+    const importNotRecorded = "The import of test-rig was not recorded (events refused rig.imported): the rig and its seats exist, but its rig.imported and roster events were not stored.";
+
+    it("43k2.34: launched rig whose import record fails reports it as a warning, keeps its seats, and stores neither event", async () => {
+      const { ctx, run } = instantiator(() => false);
+      refuseRigImported(ctx);
+      const result = await run();
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      expect(result.result.warnings?.filter((w) => w.startsWith("The import of"))).toEqual([importNotRecorded]);
+      expect(result.result.nodes.map((n) => n.status)).toEqual(["launched", "launched"]);
+      expect(nodeIdsOf(ctx, result.result.rigId)).toHaveLength(2);
+      expect(importEventsOf(ctx, result.result.rigId)).toEqual([]);
+      ctx.db.close();
+    });
+
+    it("43k2.34: attention rig whose import record fails reports it as a warning and stores neither event", async () => {
+      const { ctx, run } = instantiator(() => true, () => "attention_required");
+      refuseRigImported(ctx);
+      const result = await run();
+      if (result.ok || result.code !== "attention_required") throw new Error(JSON.stringify(result));
+      expect((result as { warnings?: string[] }).warnings).toEqual([importNotRecorded]);
+      expect(importEventsOf(ctx, result.rigId)).toEqual([]);
       ctx.db.close();
     });
   });

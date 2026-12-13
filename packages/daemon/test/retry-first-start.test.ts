@@ -18,6 +18,7 @@ import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-env
 import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const root = existingRigRoot("first-start");
 
@@ -124,7 +125,7 @@ describe("explicit first-start retry after projection failure", () => {
   // start sends; without one, the authored value just resolved, exactly as before.
   it("a first start sends the seat's saved effort choice, and keeps the authored value apart", async () => {
     const f = await failedAdd({ effort: "medium" });
-    f.rigRepo.setNodeEffortChoice(f.node.id, "high");
+    new SqliteRigRepositoryRecords(f.db).setNodeEffortChoice(f.node.id, "high");
     const res = await f.request({ ...f.effectiveMember });
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
     expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ effort: "high" });
@@ -141,7 +142,7 @@ describe("explicit first-start retry after projection failure", () => {
 
   it("the materialized-seat launch (launchBinding, used by the kernel first start) sends the saved choice too", async () => {
     const f = await failedAdd({ effort: "medium" });
-    f.rigRepo.setNodeEffortChoice(f.node.id, "low");
+    new SqliteRigRepositoryRecords(f.db).setNodeEffortChoice(f.node.id, "low");
     type LaunchInput = Parameters<typeof f.podInstantiator.launchBinding>[0];
     const member = stubOf<LaunchInput["member"]>({ id: "pi", agentRef: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root, effort: "medium" });
     const pod = stubOf<LaunchInput["pod"]>({ id: "dev", label: "Dev", members: [member], edges: [] });

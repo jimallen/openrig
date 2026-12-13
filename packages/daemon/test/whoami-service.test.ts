@@ -687,7 +687,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("repo-rig");
-      rigRepo.setRigWorkspace(rig.id, {
+      new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, {
         workspaceRoot: "/workspace",
         repos: [{ name: "app", path: "/workspace/app", kind: "project" }, { name: "docs", path: "/workspace/docs", kind: "knowledge" }],
         defaultRepo: "app",

@@ -8,6 +8,7 @@
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { PersistedEvent } from "./rig-event-types.js";
+import type { WorkspaceSpec } from "./workspace/workspace-spec-types.js";
 
 
 /** The committed change and its event; `event` is null when the commit changed nothing. */
@@ -57,4 +58,13 @@ export interface RigRecords {
   removeNode(rigId: RigId, nodeId: NodeId, detachedSessionNames: readonly string[]): PersistedEvent[];
   /** Delete one pod's record: the `pod.deleted` event is stored first, then the pod goes, in one commit (its seats keep their rows, unpodded). */
   deletePod(rigId: RigId, podId: string): PersistedEvent;
+  /** A rig up's import (workspaces-43k2.34): `topology.roster_recorded` naming the seats it materialized, then `rig.imported` for the spec,
+   *  in one commit: both are stored or neither is. They come back in storage order for the caller to tell its subscribers after the commit. */
+  recordImported(rigId: RigId, roster: readonly NodeId[], spec: ImportedSpec): PersistedEvent[];
+  /** Record `workspace` as the rig's workspace block (workspaces-43k2.34): compared with what is recorded and written only if it differs, in
+   *  one transaction. No event tells of it (none exists for a workspace). `changed` is false when it was already recorded. */
+  setWorkspace(rigId: RigId, workspace: WorkspaceSpec): { changed: boolean };
 }
+
+/** The spec a rig was imported from, as `rig.imported` tells of it. */
+export interface ImportedSpec { name: string; version: string }

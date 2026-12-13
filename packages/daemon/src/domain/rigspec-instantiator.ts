@@ -54,6 +54,29 @@ class MaterializeConflictError extends Error {
 // Only these edge kinds constrain launch order
 const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
 
+/** A rig up's import record (workspaces-43k2.34): the roster and `rig.imported` in one commit, then its subscribers told. The rig and its
+ *  seats already exist, so a failure does not undo the import: it comes back as the instantiate warning it is, or null when all was done. */
+function recordRigImport(
+  transitions: Pick<RigRecordTransitions, "imported">,
+  eventBus: Pick<EventBus, "notifySubscribers">,
+  rigId: RigId,
+  roster: readonly NodeId[],
+  spec: { name: string; version: string },
+): string | null {
+  let events: PersistedEvent[];
+  try {
+    events = transitions.imported(rigId, roster, spec);
+  } catch (err) {
+    return `The import of ${spec.name} was not recorded (${err instanceof Error ? err.message : String(err)}): the rig and its seats exist, but its rig.imported and roster events were not stored.`;
+  }
+  try {
+    for (const event of events) eventBus.notifySubscribers(event);
+  } catch (err) {
+    return `The import of ${spec.name} was recorded, but its subscribers were not told (${err instanceof Error ? err.message : String(err)}).`;
+  }
+  return null;
+}
+
 interface RigInstantiatorDeps {
   materialization: Pick<RigMaterializationStore, "createRigWithTopology">;
   restorePolicyWriter: Pick<SessionRecords, "setRestorePolicy">;
@@ -62,7 +85,7 @@ interface RigInstantiatorDeps {
   runningNameFacts: RunningNameFacts;
   rigRepo: RigRepository;
   /** workspaces-43k2.15: a failed rig up removes its rig through the rig record lifecycle, so rig.deleted is stored with the delete. */
-  rigRecordTransitions: Pick<RigRecordTransitions, "delete">;
+  rigRecordTransitions: Pick<RigRecordTransitions, "delete" | "imported">;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
@@ -77,7 +100,7 @@ export class RigInstantiator {
   private inventory: SeatInventory;
   private runningNameFacts: RunningNameFacts;
   private rigRepo: RigRepository;
-  private rigRecordTransitions: Pick<RigRecordTransitions, "delete">;
+  private rigRecordTransitions: Pick<RigRecordTransitions, "delete" | "imported">;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
@@ -213,23 +236,9 @@ export class RigInstantiator {
       // Best-effort: import succeeded even if restorePolicy propagation fails
     }
 
-    // 6. Emit rig.imported (best-effort)
-    try {
-      this.eventBus.emit({
-        type: "topology.roster_recorded",
-        rigId: rigId!,
-        intendedNodeIds: Object.values(nodeIdMap),
-        source: "materialized_topology",
-      });
-      this.eventBus.emit({
-        type: "rig.imported",
-        rigId: rigId!,
-        specName: spec.name,
-        specVersion: spec.version,
-      });
-    } catch {
-      // Best-effort: import succeeded even if event persistence fails
-    }
+    // 6. Record the import: the roster and rig.imported in one commit (workspaces-43k2.34). The import stands if it fails, and says so.
+    const importWarning = recordRigImport(this.rigRecordTransitions, this.eventBus, rigId!, Object.values(nodeIdMap), { name: spec.name, version: spec.version });
+    if (importWarning) instantiateWarnings.push(importWarning);
 
     return {
       ok: true,
@@ -330,6 +339,7 @@ import type { StartupOrchestrator } from "./startup-orchestrator.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { AttentionNode } from "./attention-node.js";
 import type { Node } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import type { RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./rigspec-types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
@@ -380,11 +390,11 @@ interface PodInstantiatorDeps {
   archivedRigReconciler: ArchivedRigReconciler;
   /** workspaces-7qaq: the rig record's unarchive, so a rolled-back replacement restores its generation with rig.unarchived. */
   /** The rollback's unarchive and (workspaces-43k2.15) its delete: each is one commit of the record and its event. */
-  rigRecordTransitions: Pick<RigRecordTransitions, "unarchive" | "delete">;
+  rigRecordTransitions: Pick<RigRecordTransitions, "unarchive" | "delete" | "imported">;
   importReservations: RigImportReservations;
   seatEffortReads: SeatEffortReads & SeatStartupEvidence;
   /** workspaces-43k2.25 (F135): clearing a seat's saved effort choice goes through SeatWriter.changeEffort. */
-  seatWriter: Pick<SeatWriter, "changeEffort">;
+  seatWriter: Pick<SeatWriter, "recordSpecLaunchConfig">;
   projectionManifest: ProjectionManifest;
   files: RigSpecInstantiatorFiles;
   cwdFs: CwdFs;
@@ -1878,18 +1888,11 @@ export class PodRigInstantiator {
         }));
       // workspaces-o9o.89: every seat's tail, a failed one's beside the waiting ones' (as instantiate_error carries them).
       const attentionPaneTails = nodeResults.flatMap((n) => n.paneTail ? [{ logicalId: n.logicalId, paneTail: n.paneTail }] : []);
-      // Emit rig.imported so callers see the rig exists; nodes are
+      // Record rig.imported so callers see the rig exists; nodes are
       // attention_required, not "launched", so `rig ps` shows the
-      // correct lifecycle state.
-      try {
-        this.deps.eventBus.emit({
-          type: "topology.roster_recorded",
-          rigId,
-          intendedNodeIds: Object.values(nodeIdMap),
-          source: "materialized_topology",
-        });
-        this.deps.eventBus.emit({ type: "rig.imported", rigId, specName: rigSpec.name, specVersion: rigSpec.version });
-      } catch { /* best-effort */ }
+      // correct lifecycle state. One commit with the roster; a failure is a warning (workspaces-43k2.34).
+      const importWarning = recordRigImport(this.deps.rigRecordTransitions, this.deps.eventBus, rigId, Object.values(nodeIdMap), { name: rigSpec.name, version: rigSpec.version });
+      const attentionWarnings = [...(archivedGenerations.length > 0 ? podInstantiateWarnings : []), ...(importWarning ? [importWarning] : [])];
       return {
         ok: false,
         code: "attention_required",
@@ -1897,22 +1900,16 @@ export class PodRigInstantiator {
         rigId,
         attentionNodes,
         // #141: the replacement is kept on this path, so its archive notice must reach the user too.
-        ...(archivedGenerations.length > 0 ? { warnings: podInstantiateWarnings } : {}),
+        // workspaces-43k2.34: so must a failed import record.
+        ...(attentionWarnings.length > 0 ? { warnings: attentionWarnings } : {}),
         // workspaces-o9o.89: the seats' pane tails beside the attention nodes, as instantiate_error carries them (o9o.3).
         ...(attentionPaneTails.length > 0 ? { paneTails: attentionPaneTails } : {}),
       };
     }
 
-    // Emit rig.imported
-    try {
-      this.deps.eventBus.emit({
-        type: "topology.roster_recorded",
-        rigId,
-        intendedNodeIds: Object.values(nodeIdMap),
-        source: "materialized_topology",
-      });
-      this.deps.eventBus.emit({ type: "rig.imported", rigId, specName: rigSpec.name, specVersion: rigSpec.version });
-    } catch { /* best-effort */ }
+    // Record the import: the roster and rig.imported in one commit (workspaces-43k2.34); a failure is a warning, the rig stands.
+    const importWarning = recordRigImport(this.deps.rigRecordTransitions, this.deps.eventBus, rigId, Object.values(nodeIdMap), { name: rigSpec.name, version: rigSpec.version });
+    if (importWarning) podInstantiateWarnings.push(importWarning);
 
     // Carry sessionName + evidence through to InstantiateResult.nodes
     // so BootstrapOrchestrator can build AttentionNode[] in the mixed
@@ -2162,12 +2159,15 @@ export class PodRigInstantiator {
     });
   }
 
-  /** Seam B: the LAUNCH-time refresh stays best-effort (idempotent re-write on an already-
-   *  materialized node; a transient failure must not block a launch). */
-  private persistNodePolicyProvenance(nodeId: NodeId, attachment: ResolvedPolicyAttachment): void {
+  /** Seam B: the LAUNCH-time refresh never blocks a launch (an idempotent re-write on an already-materialized node). A failure is
+   *  reported as a launch warning, not swallowed (workspaces-43k2.34); the answer is that warning, or null when the refresh was written. */
+  private persistNodePolicyProvenance(nodeId: NodeId, attachment: ResolvedPolicyAttachment): string | null {
     try {
       this.persistNodePolicyProvenanceStrict(nodeId, attachment);
-    } catch { /* best-effort on launch refresh only */ }
+      return null;
+    } catch (err) {
+      return `Permission policy provenance was not refreshed at launch (${err instanceof Error ? err.message : String(err)}); the seat launched, and restart reads the provenance stored before this launch.`;
+    }
   }
 
   /** The S04 skill loadout a seat's launch reconciles, or null when there is nothing to reconcile (no loadout, no
@@ -2253,16 +2253,11 @@ export class PodRigInstantiator {
       return { status: "failed", error: configResult.errors.join("; ") };
     }
 
-    this.updateNodeResolvedConfig(input.nodeId, configResult.config, seatId(input.rigId, input.qualifiedId));
-    // Persist the member's current remote_control declaration (set or withdrawn) so restore, which reads
-    // the node, launches with exactly what the spec says. Outside the best-effort block above: a seat
-    // that silently lost its remote declaration would restore without it.
-    this.deps.rigRepo.setNodeRemoteControl(input.nodeId, input.member.remoteControl === true);
-    this.deps.rigRepo.setNodeChrome(input.nodeId, input.member.chrome === true);
-    // The same for ask_in_modal: restore and handover read the node, so it must hold the spec's current declaration.
-    this.deps.rigRepo.setNodeAskInModal(input.nodeId, input.member.askInModal === true);
-    // And code_mode (workspaces-o9o.123): restore, handover and the resume probe read the node.
-    this.deps.rigRepo.setNodeCodeMode(input.nodeId, input.member.codeMode === true);
+    // workspaces-43k2.34: the launch's seat config is one commit, and a write that fails fails the launch (it was swallowed). The member's
+    // current declarations (set or withdrawn) are stored so restore, handover and the resume probe, which read the node, launch with
+    // exactly what the spec says.
+    const recorded = this.recordSpecLaunchConfig(seatId(input.rigId, input.qualifiedId), input.nodeId, configResult.config, input.member);
+    if (!recorded.ok) return { status: "failed", error: recorded.error };
 
     // OPR.0.4.8.3 Seam B: resolve the seat's permission-policy attachment once for this
     // launch (member > rig precedence; declaring dir = the rig root, where the declaring
@@ -2272,7 +2267,7 @@ export class PodRigInstantiator {
     // when the in-memory spec resolves nothing, the PERSISTED node provenance (written in
     // the creation tx) and then the PERSISTED rig attachment are the binding's truth.
     const policyAttachment = this.resolveMemberPolicyAttachment(input.member.permissionPolicy, input.rigSpec.permissionPolicy, input.rigRoot);
-    if (policyAttachment) this.persistNodePolicyProvenance(input.nodeId, policyAttachment);
+    const provenanceWarning = policyAttachment ? this.persistNodePolicyProvenance(input.nodeId, policyAttachment) : null;
     // R2 terminal (954d97a0): TRUE ABSENCE binds the locked MINIMUM FLOOR explicitly
     // (README v4 "DEFAULT IF NONE ATTACHED = the minimum floor"; FINAL2) — ambient
     // OPENRIG_YOLO must never widen a seat with no attachment. Absence stays honest
@@ -2303,8 +2298,9 @@ export class PodRigInstantiator {
       silenceWindowSeconds: configResult.config.activity?.silenceWindowSeconds,
     });
     if (!launchResult.ok) {
-      return { status: "failed", error: launchResult.message };
+      return { status: "failed", error: launchResult.message, ...(provenanceWarning ? { warnings: [provenanceWarning] } : {}) };
     }
+    if (provenanceWarning) (launchResult.warnings ??= []).push(provenanceWarning);
 
     try {
       this.deps.sessionRegistry.sessionRecords.setRestorePolicy(launchResult.session.id, configResult.config.restorePolicy);
@@ -2562,7 +2558,7 @@ export class PodRigInstantiator {
     }
     const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride, this.deps.cwdFs.exists);
     const terminalPolicyAttachment = this.resolveMemberPolicyAttachment(input.member.permissionPolicy, input.rigSpec.permissionPolicy, input.rigRoot);
-    if (terminalPolicyAttachment) this.persistNodePolicyProvenance(input.nodeId, terminalPolicyAttachment);
+    const provenanceWarning = terminalPolicyAttachment ? this.persistNodePolicyProvenance(input.nodeId, terminalPolicyAttachment) : null;
     const terminalLaunchPosture = terminalPolicyAttachment?.launchPosture
       ?? this.deps.rigRepo.getNodePolicyProvenance(input.nodeId)?.launchPosture
       ?? this.deps.rigRepo.getRigPolicyProvenance(input.rigId)?.launchPosture
@@ -2575,8 +2571,9 @@ export class PodRigInstantiator {
     const canonicalSessionName = deriveCanonicalSessionName(input.pod.id, input.member.id, input.rigSpec.name);
     const launchResult = await this.deps.nodeLauncher.launchNode(input.rigId, input.qualifiedId, { sessionName: canonicalSessionName });
     if (!launchResult.ok) {
-      return { status: "failed", error: launchResult.message };
+      return { status: "failed", error: launchResult.message, ...(provenanceWarning ? { warnings: [provenanceWarning] } : {}) };
     }
+    if (provenanceWarning) (launchResult.warnings ??= []).push(provenanceWarning);
 
     try {
       this.deps.rigRepo.setNodeRestorePolicy(input.nodeId, "checkpoint_only");
@@ -2643,57 +2640,51 @@ export class PodRigInstantiator {
     };
   }
 
-  private findSeatOfNode(nodeId: NodeId): SeatId | null {
-    for (const rig of this.deps.rigRepo.listRigs({ includeArchived: true })) {
-      const node = this.deps.rigRepo.getRig(rig.id)?.nodes.find((candidate) => candidate.id === nodeId);
-      if (node) return seatId(node.rigId, node.logicalId);
-    }
-    return null;
-  }
-
-  private updateNodeResolvedConfig(
+  /** The seat config a launch from the spec records (workspaces-43k2.34), one SeatWriter command. Whether the refresh clears the seat's
+   *  saved effort choice is the domain's (effortPrecedence.specRefreshChoice); the write and its event are the adapter's transaction, and
+   *  the event is told after the commit. A failure is the launch's failure, never swallowed. */
+  private recordSpecLaunchConfig(
+    seat: SeatId,
     nodeId: NodeId,
-    config: {
-      restorePolicy: string;
-      resolvedSpecName: string;
-      resolvedSpecVersion: string;
-      resolvedSpecHash: string;
-      effort?: string | undefined;
-    },
-    seat?: SeatId,
-  ): void {
+    config: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
+    member: { remoteControl?: boolean | undefined; chrome?: boolean | undefined; askInModal?: boolean | undefined; codeMode?: boolean | undefined },
+  ): { ok: true } | { ok: false; error: string } {
+    const authoredEffort = config.effort || null;
+    const before = this.deps.seatEffortReads.savedEffortOf(nodeId);
+    const clears = before?.choice ? effortPrecedence.specRefreshChoice({
+      choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
+    }) === "clear" : false;
     try {
-      this.deps.rigRepo.setNodeResolvedSpec(nodeId, config);
-      // Always write the resolved effort — present value sets it, absent value
-      // clears a previously-stored effort so spec changes take effect on next launch.
-      // OPR.0.7.0.7: a seat's saved effort choice is a separate value; whether a refresh keeps
-      // it is the founder's open precedence decision, asked of the one seam.
-      const before = this.deps.seatEffortReads.savedEffortOf(nodeId);
-      if (before?.choice && effortPrecedence.specRefreshChoice({
-        choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
-      }) === "clear") {
-        const targetSeat = seat ?? this.findSeatOfNode(nodeId);
-        if (targetSeat) {
-          const written = this.deps.seatWriter.changeEffort(targetSeat, null, {
-            type: "node.effort_changed",
-            rigId: targetSeat.rig,
-            nodeId,
-            logicalId: targetSeat.logicalId,
-            from: before.choice,
-            to: null,
-            reason: "spec refresh cleared saved effort choice",
-            operator: null,
-          });
-          if (written.kind === "written") this.deps.eventBus.notifySubscribers(written.event);
-        }
-      }
-      if (config.effort) {
-        this.deps.rigRepo.setNodeEffort(nodeId, config.effort);
-      } else {
-        this.deps.rigRepo.clearNodeEffort(nodeId);
-      }
-    } catch {
-      /* best-effort */
+      const written = this.deps.seatWriter.recordSpecLaunchConfig(seat, {
+        resolvedSpec: {
+          restorePolicy: config.restorePolicy,
+          resolvedSpecName: config.resolvedSpecName,
+          resolvedSpecVersion: config.resolvedSpecVersion,
+          resolvedSpecHash: config.resolvedSpecHash,
+        },
+        authoredEffort,
+        clearSavedChoice: clears && before?.choice ? {
+          type: "node.effort_changed",
+          rigId: seat.rig,
+          nodeId,
+          logicalId: seat.logicalId,
+          from: before.choice,
+          to: null,
+          reason: "spec refresh cleared saved effort choice",
+          operator: null,
+        } : null,
+        declarations: {
+          remoteControl: member.remoteControl === true,
+          chrome: member.chrome === true,
+          askInModal: member.askInModal === true,
+          codeMode: member.codeMode === true,
+        },
+      });
+      if (written.kind === "no-seat") return { ok: false, error: `Seat ${seat.logicalId} was not found; its launch config was not recorded.` };
+      if (written.event) this.deps.eventBus.notifySubscribers(written.event);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: `Seat ${seat.logicalId}: its launch config could not be recorded: ${err instanceof Error ? err.message : String(err)}` };
     }
   }
 

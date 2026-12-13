@@ -168,9 +168,9 @@ describe("remote_control: persistence on the node (rig repository)", () => {
   it("setNodeRemoteControl declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
-    expect(rigRepo.setNodeRemoteControl(node.id, true)).toBe(true);
+    expect(new SqliteRigRepositoryRecords(db).setNodeRemoteControl(node.id, true)).toBe(true);
     expect(rigRepo.getRig(rig.id)!.nodes[0]!.remoteControl).toBe(true);
-    expect(rigRepo.setNodeRemoteControl(node.id, false)).toBe(true);
+    expect(new SqliteRigRepositoryRecords(db).setNodeRemoteControl(node.id, false)).toBe(true);
     expect("remoteControl" in rigRepo.getRig(rig.id)!.nodes[0]!).toBe(false);
   });
 

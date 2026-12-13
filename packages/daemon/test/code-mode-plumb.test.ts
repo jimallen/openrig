@@ -162,9 +162,9 @@ describe("code_mode: persistence on the node (rig repository) and export", () =>
   it("setNodeCodeMode declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
-    expect(rigRepo.setNodeCodeMode(node.id, true)).toBe(true);
+    expect(composedRigRepo.connection.setNodeCodeMode(node.id, true)).toBe(true);
     expect(rigRepo.getRig(rig.id)!.nodes[0]!.codeMode).toBe(true);
-    expect(rigRepo.setNodeCodeMode(node.id, false)).toBe(true);
+    expect(composedRigRepo.connection.setNodeCodeMode(node.id, false)).toBe(true);
     expect("codeMode" in rigRepo.getRig(rig.id)!.nodes[0]!).toBe(false);
   });
 

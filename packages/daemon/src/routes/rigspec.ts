@@ -29,6 +29,7 @@ function getDeps(c: Context) {
     preflight: c.get("rigSpecPreflight"),
     podInstantiator: c.get("podInstantiator"),
     rigRepo: c.get("rigRepo"),
+    rigRecords: c.get("rigRecords"),
   };
 }
 
@@ -146,7 +147,7 @@ rigspecImportRoutes.post("/", async (c) => {
 
 // POST /api/rigs/import/workspace -> apply only a validated workspace declaration
 rigspecImportRoutes.post("/workspace", async (c) => {
-  const { rigRepo } = getDeps(c);
+  const { rigRepo, rigRecords } = getDeps(c);
   const targetRigText = c.req.header("X-Target-Rig-Id");
   if (!targetRigText) {
     return c.json({ ok: false, code: "target_rig_required", error: "X-Target-Rig-Id header required for workspace-only apply" }, 400);
@@ -179,9 +180,10 @@ rigspecImportRoutes.post("/workspace", async (c) => {
     return c.json({ ok: false, code: "target_rig_not_found", error: `Rig not found: ${targetRigId}` }, 404);
   }
 
-  const current = rigRepo.getRigWorkspace(targetRigId);
-  const changed = JSON.stringify(current) !== JSON.stringify(normalizedWorkspace);
-  if (changed) rigRepo.setRigWorkspace(targetRigId, normalizedWorkspace);
+  // workspaces-43k2.34: the compare and the write are the RigRecords port's, one transaction. Where the daemon did not wire it this answers
+  // 503, as archive and delete do, never a silent no-op.
+  if (!rigRecords) return c.json({ ok: false, code: "rig_records_unavailable", error: "rig records unavailable" }, 503);
+  const { changed } = rigRecords.setWorkspace(targetRigId, normalizedWorkspace);
 
   return c.json({ rigId: targetRigId, changed, workspace: normalizedWorkspace });
 });

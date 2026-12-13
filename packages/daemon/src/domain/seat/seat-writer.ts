@@ -22,6 +22,7 @@ import type { StoredSeatMcpServer } from "../seat-mcp-servers.js";
 import type { PiModelOverrides } from "../runner-vocabulary.js";
 import type { PiSkillOverride } from "../provider/ports.js";
 import type { SkillsAfterLaunch } from "../seat-skill-drift.js";
+import type { ResolvedSeatSpec } from "../rig-repository-records.js";
 
 export type SeatWriteOutcome =
   | { readonly kind: "done" }
@@ -127,6 +128,21 @@ export interface FreshLaunchRecord {
   readonly skills: { readonly seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: SessionName }; readonly after: SkillsAfterLaunch };
 }
 
+/** What a launch from the spec records on the seat (workspaces-43k2.34): the resolved spec, the spec's authored effort (null clears a
+ *  previously stored one), the four Claude Code declarations as the member states them now, and, when the domain decided the refresh
+ *  clears the seat's saved effort choice (effortPrecedence.specRefreshChoice), that clear's `node.effort_changed` event. */
+export interface SpecLaunchConfig {
+  readonly resolvedSpec: ResolvedSeatSpec;
+  readonly authoredEffort: string | null;
+  readonly clearSavedChoice: RigEvent | null;
+  readonly declarations: { readonly remoteControl: boolean; readonly chrome: boolean; readonly askInModal: boolean; readonly codeMode: boolean };
+}
+
+/** The launch config written: the saved-choice clear's event when one was stored, for the caller to notify after the commit. */
+export type SpecLaunchConfigOutcome =
+  | { readonly kind: "written"; readonly event: PersistedEvent | null }
+  | { readonly kind: "no-seat" };
+
 export interface SeatWriter {
   /** SEAT-INV-3: supersede the live and parked rows, then register a new session under `sessionName`. */
   launchFreshSession(id: SeatId, sessionName: SessionName): SeatLaunchOutcome;
@@ -200,4 +216,8 @@ export interface SeatWriter {
   /** compensateFailedFreshLaunch: stopped, the row exits, the binding clears and the node is unknown/failed; otherwise the row needs attention and
    *  the node stays active/fresh. Then seat.fresh_launch_failed. */
   recordFailedFreshLaunch(id: SeatId, sessionId: string, outcome: "stopped" | "attention", event: RigEvent): PersistedEvent;
+  /** A launch from the spec (workspaces-43k2.34): the resolved spec, the authored effort set or cleared, the saved-choice clear with its event
+   *  when the domain decided one, and the four declarations, in ONE transaction. A write that fails throws and nothing is written; a column an
+   *  older database lacks is skipped as each per-column write skipped it, except a declared Chrome opt-in that cannot be stored, which throws. */
+  recordSpecLaunchConfig(id: SeatId, config: SpecLaunchConfig): SpecLaunchConfigOutcome;
 }

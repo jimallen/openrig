@@ -38,20 +38,20 @@ declare const otherKindOfId: string;
 const WITH_BRAND = `import type { NodeId } from ${JSON.stringify(NODE_ID)};\n` + PRELUDE;
 
 describe("a node's id is not a bare string, and not a rig's id", () => {
-  it("a bare string (a session name, a logical id) passed to setNodeModel as the node id is a type error", () => {
-    expect(codesOf(PRELUDE + 'repo.setNodeModel(otherKindOfId, "m");\n')).toEqual([2345]);
+  it("a bare string (a session name, a logical id) passed to setNodeRestorePolicy as the node id is a type error", () => {
+    expect(codesOf(PRELUDE + 'repo.setNodeRestorePolicy(otherKindOfId, "m");\n')).toEqual([2345]);
   });
 
   it("a rig's id passed where a node's id belongs is a type error (the swap)", () => {
-    expect(codesOf(PRELUDE + 'repo.setNodeModel(rig.id, "m");\n')).toEqual([2345]);
+    expect(codesOf(PRELUDE + 'repo.setNodeRestorePolicy(rig.id, "m");\n')).toEqual([2345]);
   });
 
   it("a logical id passed where a node's id belongs is a type error (the swap against another brand)", () => {
-    expect(codesOf(PRELUDE + 'repo.setNodeModel(logical, "m");\n')).toEqual([2345]);
+    expect(codesOf(PRELUDE + 'repo.setNodeRestorePolicy(logical, "m");\n')).toEqual([2345]);
   });
 
   it("a queue item id passed where a node's id belongs is a type error (the swap against another brand)", () => {
-    expect(codesOf(PRELUDE + 'repo.setNodeModel(qitem, "m");\n')).toEqual([2345]);
+    expect(codesOf(PRELUDE + 'repo.setNodeRestorePolicy(qitem, "m");\n')).toEqual([2345]);
   });
 
   it("a node's id passed where a rig's id belongs is a type error (the swap, the other way)", () => {
@@ -67,11 +67,11 @@ describe("a node's id is not a bare string, and not a rig's id", () => {
   });
 
   it("control: each id in its own place compiles", () => {
-    expect(codesOf(PRELUDE + 'repo.setNodeModel(node.id, "m");\nrepo.getRig(rig.id);\nrepo.addNode(rig.id, logical);\nqueue.getById(qitem);\n')).toEqual([]);
+    expect(codesOf(PRELUDE + 'repo.setNodeRestorePolicy(node.id, "m");\nrepo.getRig(rig.id);\nrepo.addNode(rig.id, logical);\nqueue.getById(qitem);\n')).toEqual([]);
   });
 
-  it("control: the id a node carries goes straight back into setNodeModel, and widens to a string", () => {
-    expect(codesOf(PRELUDE + 'repo.setNodeModel(node.id, "m");\nconst wide: string = node.id;\nvoid wide;\n')).toEqual([]);
+  it("control: the id a node carries goes straight back into setNodeRestorePolicy, and widens to a string", () => {
+    expect(codesOf(PRELUDE + 'repo.setNodeRestorePolicy(node.id, "m");\nconst wide: string = node.id;\nvoid wide;\n')).toEqual([]);
   });
 
   it("a string literal is not a NodeId until it is minted", () => {

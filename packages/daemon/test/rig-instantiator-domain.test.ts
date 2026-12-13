@@ -31,12 +31,15 @@ describe("rig materialization through its domain port", () => {
       materialization: { createRigWithTopology },
       restorePolicyWriter: { setRestorePolicy },
       rigRepo: stubOf<RigRepository>({ findRigsByName: () => [] }),
-      rigRecordTransitions: stubOf<Pick<RigRecordTransitions, "delete">>({}),
+      rigRecordTransitions: stubOf<Pick<RigRecordTransitions, "delete" | "imported">>({ imported: (id, roster, spec) => {
+        order.push(`commit:imported:${id}:${roster.join(",")}:${spec.name}@${spec.version}`);
+        return [stubOf<PersistedEvent>({ type: "topology.roster_recorded" }), stubOf<PersistedEvent>({ type: "rig.imported" })];
+      } }),
       preflight: stubOf<RigSpecPreflight>({ check: () => Promise.resolve({ ready: true, errors: [], warnings: [] }) }),
       inventory: stubOf<SeatInventory>({}), runningNameFacts: stubOf<RunningNameFacts>({}),
       sessionRegistry: stubOf<SessionRegistry>({}),
       sessionRecords: stubOf<SessionRecords>({ sessionsOfRig: () => [stubOf<Session>({ id: "session-one", nodeId: node })] }),
-      eventBus: stubOf<EventBus>({ emit: (event) => { order.push(event.type); return stubOf<PersistedEvent>({}); } }),
+      eventBus: stubOf<EventBus>({ notifySubscribers: (event) => { order.push(`notify:${event.type}`); } }),
       nodeLauncher: stubOf<NodeLauncher>({ launchNode: () => {
         order.push("launch");
         return Promise.resolve({ ok: true, sessionName: sessionName("worker@rig"), session: stubOf<Session>({}), binding: stubOf<Binding>({}) });
@@ -50,6 +53,8 @@ describe("rig materialization through its domain port", () => {
     expect(createRigWithTopology.mock.calls[0]?.[0]).toMatchObject({ name: "rig", nonInterruptive: true,
       nodes: [{ logicalId: "worker", options: { runtime: "codex", restorePolicy: "checkpoint_only" } }], edges: [] });
     expect(setRestorePolicy).toHaveBeenCalledWith("session-one", "checkpoint_only");
-    expect(order).toEqual(["materialize", "launch", "policy", "topology.roster_recorded", "rig.imported"]);
+    // workspaces-43k2.34: the roster and rig.imported are one commit, after the launches, and their subscribers are told after it.
+    expect(order).toEqual(["materialize", "launch", "policy", "commit:imported:rig-one:node-one:rig@1", "notify:topology.roster_recorded", "notify:rig.imported"]);
+    expect(result.ok && result.result.warnings).toBeUndefined();
   });
 });

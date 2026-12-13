@@ -22,6 +22,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import type { RigId } from "../src/domain/rig-id.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 type RigSpecJson = {
   rigId: RigId;
   name: string;
@@ -111,7 +112,7 @@ describe("Rigspec export routes", () => {
       defaultRepo: "app",
       knowledgeRoot: "/workspace/docs",
     };
-    rigRepo.setRigWorkspace(rig.id, workspace);
+    new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, workspace);
 
     const res = await app.request(`/api/rigs/${rig.id}/spec`);
     expect(res.status).toBe(200);
@@ -707,6 +708,20 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       .toEqual(rigRepo.getRigWorkspace(rig.id));
   });
 
+  it("workspaces-43k2.34: POST /api/rigs/import/workspace answers 503 and writes nothing where the daemon did not wire the rig records", async () => {
+    const rig = rigRepo.createRig("host-rig");
+    const preimage = db.prepare("SELECT workspace_json, updated_at FROM rigs WHERE id = ?").get(rig.id);
+    const unwired = createTestApp(db, { appDeps: { rigRecords: undefined } }).app;
+    const res = await unwired.request("/api/rigs/import/workspace", {
+      method: "POST",
+      headers: { "Content-Type": "text/yaml", "X-Target-Rig-Id": rig.id },
+      body: WORKSPACE_ONLY_YAML,
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false, code: "rig_records_unavailable", error: "rig records unavailable" });
+    expect(db.prepare("SELECT workspace_json, updated_at FROM rigs WHERE id = ?").get(rig.id)).toEqual(preimage);
+  });
+
   it("POST /api/rigs/import/workspace fails before mutation for invalid input or target", async () => {
     const rig = rigRepo.createRig("host-rig");
     const original = {
@@ -714,7 +729,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       repos: [{ name: "original", path: "/original", kind: "project" as const }],
       defaultRepo: "original",
     };
-    rigRepo.setRigWorkspace(rig.id, original);
+    new SqliteRigRepositoryRecords(db).setRigWorkspace(rig.id, original);
     const preimage = db.prepare("SELECT workspace_json, updated_at FROM rigs WHERE id = ?").get(rig.id);
 
     const invalidDefault = await app.request("/api/rigs/import/workspace", {

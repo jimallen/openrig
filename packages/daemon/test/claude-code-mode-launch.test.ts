@@ -440,7 +440,7 @@ describe("finding 4: a session records the mode its conversation was launched in
     const records = new SqliteSessionRecords(db);
     expect(records.sessionCodeModeOf(on.id)).toBe(true);
     expect(records.sessionCodeModeOf(off.id)).toBe(false);
-    rigRepo.setNodeCodeMode(onNode.id, false);
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(onNode.id, false);
     expect(records.sessionCodeModeOf(on.id)).toBe(true);
     expect(records.sessionCodeModeOf("no-such-session")).toBe(false);
     db.exec("ALTER TABLE sessions DROP COLUMN code_mode");
@@ -455,7 +455,7 @@ describe("finding 4: a session records the mode its conversation was launched in
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cm"), { runtime: "claude-code", codeMode: true });
     const first = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(first.id);
-    rigRepo.setNodeCodeMode(node.id, false);
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, false);
     const restoring = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(restoring.id); // the restore row already carries the id
     const records = new SqliteSessionRecords(db);
@@ -478,7 +478,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });
     const s1 = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'conv-1' WHERE id = ?").run(s1.id);
-    rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode);
+    new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, !launchedInCodeMode);
     const entry = inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "dev.cm")!;
     const prefix = launchedInCodeMode ? `${CM} ` : "";
     expect(entry.resumeCommand).toBe(`${prefix}claude --resume 'conv-1'`);

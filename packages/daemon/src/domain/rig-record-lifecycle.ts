@@ -13,12 +13,13 @@
 //     effort (the next boot reconcile retries a failure); after a delete the removed seats' simulators are erased, last.
 import type { EventBus } from "./event-bus.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
-import type { Committed, RigRecords, UnarchiveCommitted } from "./rig-records.js";
+import type { Committed, ImportedSpec, RigRecords, UnarchiveCommitted } from "./rig-records.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import type { NodeLifecycleState, RigLifecycleState } from "./lifecycle-state-types.js";
 import type { PersistedEvent } from "./rig-event-types.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 // ---- the precondition ---------------------------------------------------------------------------------------------------------------
 
@@ -55,6 +56,8 @@ export interface RigRecordTransitions {
   archive(rigId: RigId): Committed;
   unarchive(rigId: RigId): UnarchiveCommitted;
   delete(rigId: RigId): PersistedEvent;
+  /** A rig up's roster and `rig.imported`, one commit (workspaces-43k2.34). */
+  imported(rigId: RigId, roster: readonly NodeId[], spec: ImportedSpec): PersistedEvent[];
 }
 /** Tells subscribers of a committed event after the commit. */
 export interface LifecycleBroadcast { notify(event: PersistedEvent): void }
@@ -145,7 +148,12 @@ export function deleteRigRecord(
 
 // ---- the transitions over the RigRecords port --------------------------------------------------------------------------
 
-/** The three transitions over the RigRecords port: each is one atomic commit of the record and its event. */
+/** The transitions over the RigRecords port: each is one atomic commit of the record and its events. */
 export function rigRecordTransitionsOver(rigRecords: RigRecords): RigRecordTransitions {
-  return { archive: (rigId) => rigRecords.archiveRig(rigId), unarchive: (rigId) => rigRecords.unarchiveRig(rigId), delete: (rigId) => rigRecords.deleteRig(rigId) };
+  return {
+    archive: (rigId) => rigRecords.archiveRig(rigId),
+    unarchive: (rigId) => rigRecords.unarchiveRig(rigId),
+    delete: (rigId) => rigRecords.deleteRig(rigId),
+    imported: (rigId, roster, spec) => rigRecords.recordImported(rigId, roster, spec),
+  };
 }

@@ -61,7 +61,7 @@ describe("resolveSeatEffort: the one resolver for managed continuations", () => 
     const db = createFullTestDb();
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = repo.addNode(repo.createRig("r").id, mintLogicalId("dev.a"), { runtime: "codex", effort: "low" });
-    repo.setNodeEffortChoice(node.id, "high");
+    new SqliteRigRepositoryRecords(db).setNodeEffortChoice(node.id, "high");
     expect(new SqliteSeatReader(db).savedEffortOf(node.id)).toMatchObject({ effective: "high", source: "seat_choice" });
     expect(new SqliteSeatReader(db).savedEffortOf(mintNodeId("missing"))).toBeNull();
     db.exec("ALTER TABLE nodes DROP COLUMN effort_choice");

@@ -8,7 +8,7 @@ import type { RigServicesRecord } from "./rig-services-types.js";
 import type { ServicesProjectUsers } from "./services-project-successor.js";
 import type { Rig, Node, Edge, RigWithRelations } from "./types.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
-import type { ResolvedSeatSpec, RigRepositoryRecords } from "./rig-repository-records.js";
+import type { RigRepositoryRecords } from "./rig-repository-records.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./provider/pi/pi-skills.js";
@@ -129,7 +129,6 @@ export function readSavedSessionSource(text: string | null | undefined): { value
 export class RigRepository {
   private readonly records: RigRepositoryRecords;
   setNodeRestorePolicy(node: NodeId, policy: string): void { this.records.setNodeRestorePolicy(node, policy); }
-  setNodeResolvedSpec(node: NodeId, spec: ResolvedSeatSpec): void { this.records.setNodeResolvedSpec(node, spec); }
   /** OPR.0.5.6.24 — born-armed (advisor-ruled birth-property principle):
    *  protection arms in the same act that creates the rig. Wired at startup;
    *  optional so repo construction stays dependency-free. */
@@ -162,18 +161,6 @@ export class RigRepository {
   /** OF-32: the recorded spec source, or null when none was recorded (older rigs, specs without a file). */
   getRigSpecSource(rigId: RigId): string | null {
     return this.records.getRigSpecSource(rigId);
-  }
-
-  /**
-   * PL-007 Workspace Primitive — persist the typed workspace block on the
-   * rigs row. Stored as JSON in `workspace_json` (migration 038). Pass
-   * null to clear. Older test fixtures that bypass the canonical migration
-   * list don't have the column; setter is a no-op in that case (the
-   * caller's contract is "best-effort persistence"). Whoami / node-inventory
-   * read this column to surface the rig's workspace block alongside cwd.
-   */
-  setRigWorkspace(rigId: RigId, workspace: import("./workspace/workspace-spec-types.js").WorkspaceSpec | null): void {
-    return this.records.setRigWorkspace(rigId, workspace);
   }
 
   /** PL-007 — read the persisted workspace block for a rig. */
@@ -371,13 +358,6 @@ export class RigRepository {
     return this.records.nodeById(id);
   }
 
-  /** S5 (OPR.0.5.4.7) — the first supported nodes.model write (the inventory was insert-only;
-   *  KI-5.3-9). Every managed resume/successor launch reads node.model at call time, so this
-   *  UPDATE is the complete persistence half of set-model. Returns whether a row changed. */
-  setNodeModel(nodeId: NodeId, model: string): boolean {
-    return this.records.setNodeModel(nodeId, model);
-  }
-
   /** A Pi seat's stored model overrides (spec `model_overrides`), or undefined when it has none. Unlike the env names this
    *  FAILS LOUD: a stored value that is not valid throws, so the launch that asks refuses instead of starting a seat with
    *  a window other than the one its spec stated. */
@@ -470,32 +450,6 @@ export class RigRepository {
     return this.records.writeEnvPassthrough(nodeId, [...envPassthrough]);
   }
 
-  setNodeEffort(nodeId: NodeId, effort: string): boolean {
-    return this.records.setNodeEffort(nodeId, effort);
-  }
-
-  /** Declare (true) or withdraw (false) the seat's Claude Code Remote Control. A relaunch from the spec
-   *  writes the member's current declaration, so a spec change takes effect on the next launch. */
-  setNodeRemoteControl(nodeId: NodeId, remoteControl: boolean): boolean {
-    return this.records.setNodeRemoteControl(nodeId, remoteControl);
-  }
-
-  setNodeChrome(nodeId: NodeId, chrome: boolean): boolean {
-    if (chrome && !this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
-    return this.records.setNodeChrome(nodeId, chrome);
-  }
-
-  /** Declare (true) or withdraw (false) the seat's ask-in-modal guard, like setNodeRemoteControl: a relaunch from the
-   *  spec writes the member's current declaration, so a spec change takes effect on the next launch. */
-  setNodeAskInModal(nodeId: NodeId, askInModal: boolean): boolean {
-    return this.records.setNodeAskInModal(nodeId, askInModal);
-  }
-
-  /** Declare (true) or withdraw (false) the seat's Code Mode, like setNodeAskInModal (workspaces-o9o.123). */
-  setNodeCodeMode(nodeId: NodeId, codeMode: boolean): boolean {
-    return this.records.setNodeCodeMode(nodeId, codeMode);
-  }
-
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
   getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean; chrome: boolean } {
     return this.records.getNodeClaudeRetainedFields(nodeId);
@@ -531,16 +485,6 @@ export class RigRepository {
   /** The seat's own Claude config home, or null (the daemon's own selection). */
   getNodeClaudeConfigDir(nodeId: NodeId): string | null {
     return this.records.getNodeClaudeConfigDir(nodeId);
-  }
-
-  /** OPR.0.7.0.7: write or clear (null) a seat's explicit effort choice. Returns false when
-   *  the column isn't available or no row matched, so a caller never reports a change from it. */
-  setNodeEffortChoice(nodeId: NodeId, choice: string | null): boolean {
-    return this.records.setNodeEffortChoice(nodeId, choice);
-  }
-
-  clearNodeEffort(nodeId: NodeId): boolean {
-    return this.records.clearNodeEffort(nodeId);
   }
 
   addEdge(rigId: RigId, sourceId: NodeId, targetId: NodeId, kind: string): Edge {

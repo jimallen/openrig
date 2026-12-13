@@ -920,8 +920,8 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it("OPR.0.7.0.7: a fresh launch sends the seat's saved effort choice over its authored effort, and records it", async () => {
     const seat = seedSeat({ clean: true, runtime: "codex", model: "gpt-5.6-codex" });
-    rigRepo.setNodeEffort(seat.node.id, "medium");
-    rigRepo.setNodeEffortChoice(seat.node.id, "high");
+    new SqliteRigRepositoryRecords(db).setNodeEffort(seat.node.id, "medium");
+    new SqliteRigRepositoryRecords(db).setNodeEffortChoice(seat.node.id, "high");
     harnessResult = { ok: true, resumeToken: "codex-fresh-uuid", resumeType: "codex_thread_id" };
     paneCommand = "codex";
 

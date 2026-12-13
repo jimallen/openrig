@@ -173,8 +173,8 @@ function world(options: WorldOptions = {}) {
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/work", ...(options.savedModel !== null ? { model: options.savedModel ?? "gpt-5.5" } : {}) });
-  if (options.savedEffort?.authored) rigRepo.setNodeEffort(node.id, options.savedEffort.authored);
-  if (options.savedEffort?.choice) rigRepo.setNodeEffortChoice(node.id, options.savedEffort.choice);
+  if (options.savedEffort?.authored) new SqliteRigRepositoryRecords(db).setNodeEffort(node.id, options.savedEffort.authored);
+  if (options.savedEffort?.choice) new SqliteRigRepositoryRecords(db).setNodeEffortChoice(node.id, options.savedEffort.choice);
   const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
   forceSessionStatus(sessionRegistry, session.id, "running");
   let livePane = options.hc ? "t1" : "%1";

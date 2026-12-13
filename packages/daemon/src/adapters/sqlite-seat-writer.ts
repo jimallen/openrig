@@ -12,7 +12,7 @@ import type Database from "better-sqlite3";
 import type { Seat, SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
 import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planOccupantRegistration, planSessionRowWrite, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type {
-  DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
+  DeclaredRetainedFields, FreshLaunchRecord, SpecLaunchConfig, SpecLaunchConfigOutcome, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
   OccupantRegistration, ReconcileClaimedSeatInput, SeatCommandOutcome, SeatRegisterOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../domain/seat/seat-writer.js";
 import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
@@ -61,6 +61,8 @@ export class SqliteSeatWriter implements SeatWriter {
   private readonly records: SessionRecords;
   /** The node-row writes the lifecycle commands make; only its own connection and column probe are used (no rig-creation hook, no reservations). */
   private readonly rigs: RigRepository;
+  /** The node columns a lifecycle command writes one at a time (workspaces-43k2.34: the per-column writes left the domain repository). */
+  private readonly columns: SqliteRigRepositoryRecords;
 
   /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
    *  wiring error and refused here, at construction, not found as a half-written launch. */
@@ -70,7 +72,8 @@ export class SqliteSeatWriter implements SeatWriter {
     if (!sqliteConnectionOf(sessions.sessionRecords).sharesConnectionWith(db)) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
     this.records = sessions.sessionRecords;
-    this.rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    this.columns = new SqliteRigRepositoryRecords(db);
+    this.rigs = new RigRepository(this.columns);
     bindSqliteConnection(this, db);
   }
 
@@ -328,7 +331,7 @@ export class SqliteSeatWriter implements SeatWriter {
     return this.db.transaction((): SeatCommandOutcome => {
       const node = nodeOfSeat(this.db, id);
       if (node === null) return { kind: "no-seat" };
-      this.rigs.setNodeModel(asNodeId(node), model); // the base ignored a 0-row write here
+      this.columns.setNodeModel(asNodeId(node), model); // the base ignored a 0-row write here
       return { kind: "written", event: appendEventInTransaction(this.db, event) };
     })();
   }
@@ -355,7 +358,7 @@ export class SqliteSeatWriter implements SeatWriter {
     return this.db.transaction((): SeatCommandOutcome => {
       const node = nodeOfSeat(this.db, id);
       if (node === null) return { kind: "no-seat" };
-      if (!this.rigs.setNodeEffortChoice(asNodeId(node), choice)) return { kind: "not-written" };
+      if (!this.columns.setNodeEffortChoice(asNodeId(node), choice)) return { kind: "not-written" };
       return { kind: "written", event: appendEventInTransaction(this.db, event) };
     })();
   }
@@ -478,6 +481,30 @@ export class SqliteSeatWriter implements SeatWriter {
   }
 
   /** The seat's node row, inside the command's transaction; a seat that is no longer there writes nothing (the transaction rolls back). */
+  recordSpecLaunchConfig(id: SeatId, config: SpecLaunchConfig): SpecLaunchConfigOutcome {
+    return this.db.transaction((): SpecLaunchConfigOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      const seat = asNodeId(node);
+      this.columns.setNodeResolvedSpec(seat, config.resolvedSpec);
+      // The saved-choice clear the domain decided: its event only when the choice was stored (a database without the column stores none).
+      const event = config.clearSavedChoice !== null && this.columns.setNodeEffortChoice(seat, null)
+        ? appendEventInTransaction(this.db, config.clearSavedChoice)
+        : null;
+      // The authored effort is always rewritten: a value sets it, its absence clears a stored one, so a spec change takes effect on the next launch.
+      if (config.authoredEffort !== null) this.columns.setNodeEffort(seat, config.authoredEffort);
+      else this.columns.clearNodeEffort(seat);
+      const { remoteControl, chrome, askInModal, codeMode } = config.declarations;
+      this.columns.setNodeRemoteControl(seat, remoteControl);
+      // A declared Chrome opt-in that this database cannot store is refused, never dropped: the seat would launch without it.
+      if (chrome && !this.columns.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
+      this.columns.setNodeChrome(seat, chrome);
+      this.columns.setNodeAskInModal(seat, askInModal);
+      this.columns.setNodeCodeMode(seat, codeMode);
+      return { kind: "written", event };
+    })();
+  }
+
   private requireSeat(id: SeatId): NodeId {
     const node = nodeOfSeat(this.db, id);
     if (node === null) throw new Error(`Seat ${id.logicalId} in rig ${id.rig} no longer exists; nothing was written.`);
