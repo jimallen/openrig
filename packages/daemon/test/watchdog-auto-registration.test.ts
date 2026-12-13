@@ -22,6 +22,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -433,7 +434,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       const engine = new WatchdogPolicyEngine({
         jobsRepo: deps.watchdogJobsRepo!,
         historyLog: history,
-        eventBus: deps.eventBus,
+        evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: deps.watchdogJobsRepo!, historyLog: history, eventBus: deps.eventBus }),
         deliver,
         now: () => now,
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],

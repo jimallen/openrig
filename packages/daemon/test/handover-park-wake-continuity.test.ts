@@ -16,6 +16,7 @@ import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.j
 import { occupantInvalidatorQueue, occupantInvalidatorWatchdog } from "../src/adapters/occupant-invalidator-ports.js";
 import { diagnoseSeatParked } from "../src/domain/parked-query.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -169,8 +170,9 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   // active jobs; this evaluates every active job, due or not, through the real engine and pre-delivery check.
   async function fireAllActive() {
     const deliveries: Array<{ targetSession: string; message: string }> = [];
+    const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
-      jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
+      jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       resolvePreDeliveryTerminalReason: ({ jobId }: { jobId: string }) => queue.resolveWatchdogPreDeliveryTerminalReason(jobId),
       resolveQueueWait: (input: { jobId: string }) => queue.evaluateWaitReminder(input),

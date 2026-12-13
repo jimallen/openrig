@@ -12,6 +12,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { pruneWatchdogHistory } from "../src/adapters/sqlite-storage-retention.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -60,8 +61,9 @@ describe("watchdog retention timestamp ties", () => {
       watchedFilePath: null,
       specYaml: "policy: context-usage-threshold\ngenerated_by: continuity-policy-materializer\ncontinuity_mode: managed-compaction\nmessage: owned wake\n" });
     const deliveries: string[] = [];
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const engine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources, jobsRepo: jobs, historyLog: history,
-      eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(old), resolveTargetGeneration: () => "generation",
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus }), now: () => new Date(old), resolveTargetGeneration: () => "generation",
       deliver: request => { deliveries.push(request.targetSession); return Promise.resolve({ status: "ok" }); } });
     await engine.evaluate(job);
     expect(deliveries).toEqual(["worker@rig"]);

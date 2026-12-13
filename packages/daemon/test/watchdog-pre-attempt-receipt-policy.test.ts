@@ -14,6 +14,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { watchdogDeliveryOutcome, type WatchdogSendResult } from "../src/domain/watchdog-delivery-status.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
 import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
@@ -95,7 +96,7 @@ function setupIdleGate(firstResult: WatchdogSendResult) {
   const engine = new WatchdogPolicyEngine({
     jobsRepo: jobs,
     historyLog: history,
-    eventBus: bus,
+    evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }),
     now: () => new Date(nowMs),
     deliver: () => {
       deliveries += 1;
@@ -151,7 +152,7 @@ function setupWorkflowKeepalive(firstResult: WatchdogSendResult) {
   const engine = new WatchdogPolicyEngine({
     jobsRepo: jobs,
     historyLog: history,
-    eventBus: bus,
+    evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog: history, eventBus: bus }),
     now: () => new Date(nowMs),
     deliver: () => {
       deliveries += 1;

@@ -27,7 +27,9 @@ import {
 } from "../src/domain/watchdog-policy-engine.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import type { PolicyEvaluation } from "../src/domain/policies/types.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigEventLog, appendEventInTransaction } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
+import type { WatchdogEvaluationUnitOfWork } from "../src/domain/watchdog-evaluation-unit-of-work.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
 
@@ -46,10 +48,24 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
     now?: () => Date;
     onWakeAttempt?: (input: { jobId: string; deliveryStatus: string }) => void;
   }): WatchdogPolicyEngine {
+    const evaluationUnitOfWork: WatchdogEvaluationUnitOfWork = opts?.history
+      ? {
+          runAtomic: (work) => {
+            const persisted: PersistedEvent[] = [];
+            const out = db.transaction(() => work((ev) => {
+              const row = appendEventInTransaction(db, ev);
+              persisted.push(row);
+              return row;
+            }))();
+            for (const row of persisted) bus.notifySubscribers(row);
+            return out;
+          },
+        }
+      : new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus });
     return new WatchdogPolicyEngine(stubOf<ConstructorParameters<typeof WatchdogPolicyEngine>[0]>({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: opts?.history ?? log,
-      eventBus: bus,
+      evaluationUnitOfWork,
       deliver: opts?.deliver ?? deliver,
       now: opts?.now,
       onWakeAttempt: opts?.onWakeAttempt,
@@ -427,7 +443,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
     return new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       deliver: (req) => { deliveryCalls.push(req); return Promise.resolve({ status: "ok" }); },
       resolveTargetGeneration: (s) => liveGenBySession.get(s) ?? null,
     });
@@ -499,7 +515,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
     const engine = new WatchdogPolicyEngine(stubOf<ConstructorParameters<typeof WatchdogPolicyEngine>[0]>({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       deliver: opts.deliver ?? (() => Promise.resolve({ status: "ok" as const })),
       additionalPolicies: [
         { name: "parked-owner-consumer", evaluate: () => opts.policyResult() },

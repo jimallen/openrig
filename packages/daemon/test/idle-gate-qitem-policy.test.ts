@@ -19,6 +19,7 @@ import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -195,7 +196,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
       return Promise.resolve({ status: deliveryStatus() });
     };
     const engine = new WatchdogPolicyEngine({
-      jobsRepo, historyLog, eventBus, deliver, now: () => clock,
+      jobsRepo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }), deliver, now: () => clock,
       additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
     });
     const registered = jobsRepo.register({
@@ -500,7 +501,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
       const engine = new WatchdogPolicyEngine({
         jobsRepo,
         historyLog,
-        eventBus,
+        evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
         deliver,
         now: () => NOW,
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
@@ -569,7 +570,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
       const engine = new WatchdogPolicyEngine({
         jobsRepo,
         historyLog,
-        eventBus,
+        evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
         deliver,
         now: () => NOW,
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],

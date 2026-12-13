@@ -16,6 +16,7 @@ import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
 import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
@@ -48,8 +49,9 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue.attachActivityReader(session => ({ activity: session === "worker@rig" ? worker : owner, needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
     jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
+    const historyLog = new WatchdogHistoryLog(db);
     scheduler = new WatchdogScheduler({ jobsRepo: jobs, beforeTick: () => queue.reconcileWaitReminders(), policyEngine: new WatchdogPolicyEngine({
-      jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
+      jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => queue.evaluateWaitReminder(input),
       onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
       deliver: ({ targetSession: target, message }, source) => {

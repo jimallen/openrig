@@ -306,6 +306,7 @@ import { wireViewEventBridge } from "./domain/view-event-bridge.js";
 import { SqliteWatchdogJobs } from "./adapters/sqlite-watchdog-jobs.js";
 import type { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
 import { SqliteWatchdogHistory } from "./adapters/sqlite-watchdog-history.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "./adapters/sqlite-watchdog-unit-of-work.js";
 import { composeWatchdogAutoRegistration } from "./adapters/sqlite-watchdog-registration-facts.js";
 import {
   formatWatchdogDeliveryMessage,
@@ -3294,12 +3295,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const nodeId = resolveSessionNodeId(sessionNameLookup, session);
       return nodeId ? seatActivityService.getSeatState(nodeId) : null;
     });
+    const watchdogEvaluationUnitOfWork = new SqliteWatchdogEvaluationUnitOfWork(db, {
+      jobsRepo: watchdogJobsRepoInstance,
+      historyLog: watchdogHistoryLogInstance,
+      eventBus,
+    });
     const watchdogPolicyEngine = new WatchdogPolicyEngine({
       seatTranscripts: new SqliteSeatReader(db, sessionRecords),
       policySources: { artifactPools: createNodeArtifactPoolSource(), watchedFileMeter: createNodeWatchedFileMeter() },
       jobsRepo: watchdogJobsRepoInstance,
       historyLog: watchdogHistoryLogInstance,
-      eventBus,
+      evaluationUnitOfWork: watchdogEvaluationUnitOfWork,
       pumpCarries: (session) => tmuxAdapter.messageHandOff?.takes(session) === true,
       deliver: async ({ targetSession, message, continuityAction }, source) => {
         let continuityActionCompleted = false;

@@ -3,6 +3,7 @@ import { ulid } from "ulid";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import type { WatchdogHistory, WatchdogHistoryRecordInput, WatchdogHistoryEntry, WatchdogOutcome } from "../domain/watchdog-history-log.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface HistoryRow {
   history_id: string;
@@ -20,6 +21,7 @@ export class SqliteWatchdogHistory implements WatchdogHistory {
   private readonly db: Database.Database;
   constructor(db: Database.Database) {
     this.db = db;
+    bindSqliteConnection(this, db);
   }
 
   /**

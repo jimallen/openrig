@@ -23,6 +23,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -108,7 +109,7 @@ describe("context-usage-threshold watchdog", () => {
     return new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
       deliver: (request) => {
         deliveries.push(request);
         return Promise.resolve({ status: "ok" as const });
@@ -295,7 +296,7 @@ describe("context-usage-threshold watchdog", () => {
     const retryEngine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
       deliver: async (request) => {
         let continuityActionCompleted = false;
         try {
@@ -370,7 +371,7 @@ describe("context-usage-threshold watchdog", () => {
       policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
       deliver: async (request) => {
         if (request.continuityAction) {
           const created = await createContinuityCutoverBaton(request.continuityAction, queue);
@@ -532,7 +533,7 @@ describe("context-usage-threshold watchdog", () => {
     const passEngine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo, historyLog: history, eventBus: bus }),
       deliver: (request) => {
         deliveries.push(request);
         return Promise.resolve({ status: "ok" as const });

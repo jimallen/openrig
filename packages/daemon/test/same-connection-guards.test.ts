@@ -76,6 +76,8 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { SqliteWatchdogHistory } from "../src/adapters/sqlite-watchdog-history.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
@@ -179,6 +181,7 @@ function on(db: DB) {
     continuityStates: new SqliteContinuityStates(db),
     podRepo: new SqlitePodRepository(db),
     watchdogJobs: new SqliteWatchdogJobs(db),
+    watchdogHistory: new SqliteWatchdogHistory(db),
     workflowInstances: new SqliteWorkflowInstances(db),
     workflowStepTrails: new SqliteWorkflowStepTrails(db),
     items: sqliteQueuePorts(db).items,
@@ -258,6 +261,12 @@ const ROWS: Row[] = [
   // ---- adapters ----
   { site: "adapters/sqlite-guard-node-targets.ts", text: "SqliteGuardNodeTargets: session records must share the same database connection",
     act: (db, other) => new SqliteGuardNodeTargets(db, new SqliteSessionRecords(other)) },
+  { site: "adapters/sqlite-watchdog-unit-of-work.ts", text: "WatchdogEvaluationUnitOfWork: jobsRepo must share the same database connection",
+    act: (db, other) => new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: on(other).watchdogJobs, historyLog: on(db).watchdogHistory, eventBus: on(db).eventBus }) },
+  { site: "adapters/sqlite-watchdog-unit-of-work.ts", text: "WatchdogEvaluationUnitOfWork: historyLog must share the same database connection",
+    act: (db, other) => new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: on(db).watchdogJobs, historyLog: on(other).watchdogHistory, eventBus: on(db).eventBus }) },
+  { site: "adapters/sqlite-watchdog-unit-of-work.ts", text: "WatchdogEvaluationUnitOfWork: eventBus must share the same database connection",
+    act: (db, other) => new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: on(db).watchdogJobs, historyLog: on(db).watchdogHistory, eventBus: on(other).eventBus }) },
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },
   { site: "adapters/sqlite-mission-control-write-store.ts", code: "action_log_other_connection",

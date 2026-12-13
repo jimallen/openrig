@@ -19,6 +19,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -143,8 +144,10 @@ describe("the engine with a wake the pump carries", () => {
     const repo = new WatchdogJobsRepository(f.db, undefined, () => "gen-1");
     const seen: { thresholdBeforeDeliver?: string | null } = {};
     const job = repo.register({ policy: "context-usage-threshold", specYaml: JSON.stringify({ policy: "context-usage-threshold", target: { session: SEAT }, message: "too big" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1", watchedFilePath: transcript, thresholdBytes: 1024 });
+    const historyLog = new WatchdogHistoryLog(f.db);
+    const eventBus = new EventBus(new SqliteRigEventLog(f.db));
     const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
-      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(new SqliteRigEventLog(f.db)),
+      jobsRepo: repo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(f.db, { jobsRepo: repo, historyLog, eventBus }),
       deliver: () => { seen.thresholdBeforeDeliver = repo.getByIdOrThrow(job.jobId).lastFiredGeneration ?? null; return Promise.resolve(answer()); },
       resolveTargetGeneration: () => "gen-1",
       pumpCarries: () => carried,
@@ -178,8 +181,10 @@ describe("a condition's receipt", () => {
     const repo = new WatchdogJobsRepository(f.db);
     const job = repo.register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: SEAT }, message: "stand by" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1" });
     const ids: string[] = [];
+    const historyLog = new WatchdogHistoryLog(f.db);
+    const eventBus = new EventBus(new SqliteRigEventLog(f.db));
     const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
-      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(new SqliteRigEventLog(f.db)), pumpCarries: () => true,
+      jobsRepo: repo, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(f.db, { jobsRepo: repo, historyLog, eventBus }), pumpCarries: () => true,
       deliver: (_request, source) => {
         const id = `guard-watchdog-${source.occurrenceId}`;
         ids.push(id);

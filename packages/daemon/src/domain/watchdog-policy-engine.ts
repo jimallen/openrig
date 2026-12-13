@@ -3,7 +3,6 @@ import { instantOf, timeTextOf } from "./time-values.js";
 import { deliveryRetryDelay, isQueueWait } from "./watchdog-due.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
-import type { EventBus } from "./event-bus.js";
 import type { AfterHistoryRecorded, Policy, PolicyEvaluation, PolicyJob } from "./policies/types.js";
 import { makeArtifactPoolReadyPolicy } from "./policies/artifact-pool-ready.js";
 import { makeEdgeArtifactRequiredPolicy } from "./policies/edge-artifact-required.js";
@@ -16,6 +15,7 @@ import {
   type WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
 import type { WatchdogHistoryEntry, WatchdogHistory } from "./watchdog-history-log.js";
+import type { WatchdogEvaluationUnitOfWork } from "./watchdog-evaluation-unit-of-work.js";
 
 /**
  * Watchdog policy engine (PL-004 Phase C R1).
@@ -113,7 +113,7 @@ interface WatchdogPolicyEngineDeps {
   policySources?: WatchdogPolicySources;
   jobsRepo: WatchdogJobsRepository;
   historyLog: WatchdogHistory;
-  eventBus: EventBus;
+  evaluationUnitOfWork: WatchdogEvaluationUnitOfWork;
   deliver: DeliveryFn;
   /** The pump serves this seat, so a wake is durable once `deliver` commits its row. Absent: none is. */
   pumpCarries?: (session: string) => boolean;
@@ -237,7 +237,7 @@ export class WatchdogPolicyEngine {
   private readonly jobsRepo: WatchdogJobsRepository;
   private readonly seatTranscripts: WatchdogPolicyEngineDeps["seatTranscripts"];
   private readonly historyLog: WatchdogHistory;
-  private readonly eventBus: EventBus;
+  private readonly evaluationUnitOfWork: WatchdogEvaluationUnitOfWork;
   private readonly deliver: DeliveryFn;
   private readonly pumpCarries: ((session: string) => boolean) | undefined;
   private readonly parseSpec: PolicyContextParser;
@@ -254,7 +254,7 @@ export class WatchdogPolicyEngine {
     this.seatTranscripts = deps.seatTranscripts;
     this.jobsRepo = deps.jobsRepo;
     this.historyLog = deps.historyLog;
-    this.eventBus = deps.eventBus;
+    this.evaluationUnitOfWork = deps.evaluationUnitOfWork;
     this.deliver = deps.deliver;
     this.pumpCarries = deps.pumpCarries;
     this.resolveTargetGeneration = deps.resolveTargetGeneration;
@@ -283,21 +283,24 @@ export class WatchdogPolicyEngine {
 
     if (!policy) {
       const reason = `unknown_policy:${job.policy}`;
-      this.jobsRepo.markTerminal(job.jobId, reason);
-      const history = this.historyLog.record({
-        jobId: job.jobId,
-        evaluatedAt: timeTextOf(evaluatedAt),
-        outcome: "terminal",
-        skipReason: reason,
-      });
-      this.eventBus.emit({
-        type: "watchdog.evaluation_terminal",
-        jobId: job.jobId,
-        policy: job.policy,
-        terminalReason: reason,
+      const { updatedJob, history } = this.evaluationUnitOfWork.runAtomic((recordEvent) => {
+        this.jobsRepo.markTerminal(job.jobId, reason);
+        const recorded = this.historyLog.record({
+          jobId: job.jobId,
+          evaluatedAt: timeTextOf(evaluatedAt),
+          outcome: "terminal",
+          skipReason: reason,
+        });
+        recordEvent({
+          type: "watchdog.evaluation_terminal",
+          jobId: job.jobId,
+          policy: job.policy,
+          terminalReason: reason,
+        });
+        return { updatedJob: this.jobsRepo.getByIdOrThrow(job.jobId), history: recorded };
       });
       return {
-        job: this.jobsRepo.getByIdOrThrow(job.jobId),
+        job: updatedJob,
         outcome: { action: "terminal", reason },
         history,
         delivery: null,
@@ -323,17 +326,20 @@ export class WatchdogPolicyEngine {
       if (!this.seatTranscripts) throw new Error("WatchdogPolicyEngine: seat transcript reader is not wired");
       watchedFilePath = this.seatTranscripts.transcriptOfOccupant(job.targetSession, occupantGeneration);
       if (watchedFilePath) {
-        this.jobsRepo.recordWatchedFileBinding(job.jobId, watchedFilePath, occupantGeneration);
-        this.historyLog.record({
-          jobId: job.jobId,
-          evaluatedAt: timeTextOf(evaluatedAt),
-          outcome: "skipped",
-          skipReason: "watched_file_bound",
-          evaluationNotes: {
-            boundAt: evaluatedAt,
-            occupantGeneration,
-            watchedFilePath,
-          },
+        const boundFilePath = watchedFilePath;
+        this.evaluationUnitOfWork.runAtomic(() => {
+          this.jobsRepo.recordWatchedFileBinding(job.jobId, boundFilePath, occupantGeneration);
+          this.historyLog.record({
+            jobId: job.jobId,
+            evaluatedAt: timeTextOf(evaluatedAt),
+            outcome: "skipped",
+            skipReason: "watched_file_bound",
+            evaluationNotes: {
+              boundAt: evaluatedAt,
+              occupantGeneration,
+              watchedFilePath: boundFilePath,
+            },
+          });
         });
       } else {
         currentGenerationTranscriptPending = true;
@@ -389,34 +395,42 @@ export class WatchdogPolicyEngine {
     if (outcome.action === "skip") {
       // POC parity: skip clears actionable. Loud-vs-quiet decides
       // whether to record + emit.
-      this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
-      this.jobsRepo.setActionable(job.jobId, false, evaluatedAt);
       const isQuiet = QUIET_SKIP_REASONS.has(outcome.reason);
       if (isQuiet) {
+        const updatedJob = this.evaluationUnitOfWork.runAtomic(() => {
+          this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
+          this.jobsRepo.setActionable(job.jobId, false, evaluatedAt);
+          return this.jobsRepo.getByIdOrThrow(job.jobId);
+        });
         return {
-          job: this.jobsRepo.getByIdOrThrow(job.jobId),
+          job: updatedJob,
           outcome,
           history: null,
           delivery: null,
           meaningful: false,
         };
       }
-      const history = this.historyLog.record({
-        jobId: job.jobId,
-        evaluatedAt: timeTextOf(evaluatedAt),
-        outcome: "skipped",
-        skipReason: outcome.reason,
-        evaluationNotes: outcome.notes ?? null,
+      const { updatedJob, history } = this.evaluationUnitOfWork.runAtomic((recordEvent) => {
+        this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
+        this.jobsRepo.setActionable(job.jobId, false, evaluatedAt);
+        const recorded = this.historyLog.record({
+          jobId: job.jobId,
+          evaluatedAt: timeTextOf(evaluatedAt),
+          outcome: "skipped",
+          skipReason: outcome.reason,
+          evaluationNotes: outcome.notes ?? null,
+        });
+        recordEvent({
+          type: "watchdog.evaluation_skipped",
+          jobId: job.jobId,
+          policy: job.policy,
+          skipReason: outcome.reason,
+        });
+        return { updatedJob: this.jobsRepo.getByIdOrThrow(job.jobId), history: recorded };
       });
       runAfterRecorded(outcome.afterRecorded, history, job, this.log);
-      this.eventBus.emit({
-        type: "watchdog.evaluation_skipped",
-        jobId: job.jobId,
-        policy: job.policy,
-        skipReason: outcome.reason,
-      });
       return {
-        job: this.jobsRepo.getByIdOrThrow(job.jobId),
+        job: updatedJob,
         outcome,
         history,
         delivery: null,
@@ -425,22 +439,25 @@ export class WatchdogPolicyEngine {
     }
 
     if (outcome.action === "terminal") {
-      this.jobsRepo.markTerminal(job.jobId, outcome.reason);
-      const history = this.historyLog.record({
-        jobId: job.jobId,
-        evaluatedAt: timeTextOf(evaluatedAt),
-        outcome: "terminal",
-        skipReason: outcome.reason,
-        evaluationNotes: outcome.notes ?? null,
-      });
-      this.eventBus.emit({
-        type: "watchdog.evaluation_terminal",
-        jobId: job.jobId,
-        policy: job.policy,
-        terminalReason: outcome.reason,
+      const { updatedJob, history } = this.evaluationUnitOfWork.runAtomic((recordEvent) => {
+        this.jobsRepo.markTerminal(job.jobId, outcome.reason);
+        const recorded = this.historyLog.record({
+          jobId: job.jobId,
+          evaluatedAt: timeTextOf(evaluatedAt),
+          outcome: "terminal",
+          skipReason: outcome.reason,
+          evaluationNotes: outcome.notes ?? null,
+        });
+        recordEvent({
+          type: "watchdog.evaluation_terminal",
+          jobId: job.jobId,
+          policy: job.policy,
+          terminalReason: outcome.reason,
+        });
+        return { updatedJob: this.jobsRepo.getByIdOrThrow(job.jobId), history: recorded };
       });
       return {
-        job: this.jobsRepo.getByIdOrThrow(job.jobId),
+        job: updatedJob,
         outcome,
         history,
         delivery: null,
@@ -468,10 +485,13 @@ export class WatchdogPolicyEngine {
         // wake window is closed. Update last_evaluation_at, do NOT
         // touch last_fire_at, keep actionable=true and preserve
         // last_actionable_at.
-        this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
-        this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, "preserve");
+        const updatedJob = this.evaluationUnitOfWork.runAtomic(() => {
+          this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
+          this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, "preserve");
+          return this.jobsRepo.getByIdOrThrow(job.jobId);
+        });
         return {
-          job: this.jobsRepo.getByIdOrThrow(job.jobId),
+          job: updatedJob,
           outcome: { action: "skip", reason: "active_wake_not_due" },
           history: null,
           delivery: null,
@@ -489,27 +509,30 @@ export class WatchdogPolicyEngine {
       const liveGeneration = this.resolveTargetGeneration(outcome.target.session);
       if (liveGeneration !== null && liveGeneration !== job.targetGeneration) {
         const reason = "target_generation_mismatch";
-        this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
-        this.jobsRepo.setActionable(job.jobId, false, evaluatedAt);
-        const history = this.historyLog.record({
-          jobId: job.jobId,
-          evaluatedAt: timeTextOf(evaluatedAt),
-          outcome: "skipped",
-          skipReason: reason,
-          evaluationNotes: {
-            armedForGeneration: job.targetGeneration,
-            liveGeneration,
-            targetSession: outcome.target.session,
-          },
-        });
-        this.eventBus.emit({
-          type: "watchdog.evaluation_skipped",
-          jobId: job.jobId,
-          policy: job.policy,
-          skipReason: reason,
+        const { updatedJob, history } = this.evaluationUnitOfWork.runAtomic((recordEvent) => {
+          this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
+          this.jobsRepo.setActionable(job.jobId, false, evaluatedAt);
+          const recorded = this.historyLog.record({
+            jobId: job.jobId,
+            evaluatedAt: timeTextOf(evaluatedAt),
+            outcome: "skipped",
+            skipReason: reason,
+            evaluationNotes: {
+              armedForGeneration: job.targetGeneration,
+              liveGeneration,
+              targetSession: outcome.target.session,
+            },
+          });
+          recordEvent({
+            type: "watchdog.evaluation_skipped",
+            jobId: job.jobId,
+            policy: job.policy,
+            skipReason: reason,
+          });
+          return { updatedJob: this.jobsRepo.getByIdOrThrow(job.jobId), history: recorded };
         });
         return {
-          job: this.jobsRepo.getByIdOrThrow(job.jobId),
+          job: updatedJob,
           outcome: { action: "skip", reason },
           history,
           delivery: null,
@@ -525,21 +548,24 @@ export class WatchdogPolicyEngine {
     // before any custody or message delivery side effect.
     const preDeliveryTerminalReason = this.resolvePreDeliveryTerminalReason?.({ jobId: job.jobId });
     if (preDeliveryTerminalReason) {
-      this.jobsRepo.markTerminal(job.jobId, preDeliveryTerminalReason);
-      const history = this.historyLog.record({
-        jobId: job.jobId,
-        evaluatedAt: timeTextOf(evaluatedAt),
-        outcome: "terminal",
-        skipReason: preDeliveryTerminalReason,
-      });
-      this.eventBus.emit({
-        type: "watchdog.evaluation_terminal",
-        jobId: job.jobId,
-        policy: job.policy,
-        terminalReason: preDeliveryTerminalReason,
+      const { updatedJob, history } = this.evaluationUnitOfWork.runAtomic((recordEvent) => {
+        this.jobsRepo.markTerminal(job.jobId, preDeliveryTerminalReason);
+        const recorded = this.historyLog.record({
+          jobId: job.jobId,
+          evaluatedAt: timeTextOf(evaluatedAt),
+          outcome: "terminal",
+          skipReason: preDeliveryTerminalReason,
+        });
+        recordEvent({
+          type: "watchdog.evaluation_terminal",
+          jobId: job.jobId,
+          policy: job.policy,
+          terminalReason: preDeliveryTerminalReason,
+        });
+        return { updatedJob: this.jobsRepo.getByIdOrThrow(job.jobId), history: recorded };
       });
       return {
-        job: this.jobsRepo.getByIdOrThrow(job.jobId),
+        job: updatedJob,
         outcome: { action: "terminal", reason: preDeliveryTerminalReason },
         history,
         delivery: null,
@@ -572,62 +598,65 @@ export class WatchdogPolicyEngine {
         job.jobId, occupantGeneration, outcome.conditionReceipt ?? (job.policy === "periodic-reminder" ? job.lastFireAtText : outcome.message),
       ])).digest("hex") },
     );
-    if (
-      isContextUsageThreshold &&
-      occupantGeneration &&
-      (continuityAction ? delivery.continuityActionCompleted === true : carried && delivery.status === "ok")
-    ) {
-      this.jobsRepo.recordThresholdFire(job.jobId, occupantGeneration, evaluatedAt);
-    }
-    const history = this.historyLog.record({
-      jobId: job.jobId,
-      evaluatedAt: timeTextOf(evaluatedAt),
-      outcome: delivery.status === "retained" ? "skipped" : "sent",
-      skipReason: delivery.status === "retained" ? "typing_guard_retained" : null,
-      deliveryTargetSession: outcome.target.session,
-      deliveryStatus: delivery.status,
-      deliveryMessage: outcome.message,
-      // OPR.0.5.6.24 — the delivery error/reason string survives into the
-      // durable record so a policy can distinguish an interactive-prompt
-      // refusal from a generic failure (status alone discards that identity).
-      evaluationNotes: delivery.error !== undefined || delivery.reason !== undefined || delivery.status === "retained"
-        ? { ...(outcome.notes ?? {}), ...(delivery.error !== undefined ? { deliveryReason: delivery.error } : {}),
-          ...(delivery.reason !== undefined ? { transportReason: delivery.reason } : {}),
-          ...(delivery.status === "retained" ? { outboxIds: delivery.outboxIds ?? [], retainedNotDelivered: true } : {}) }
-        : outcome.notes ?? null,
+    const { updatedJob, history } = this.evaluationUnitOfWork.runAtomic((recordEvent) => {
+      if (
+        isContextUsageThreshold &&
+        occupantGeneration &&
+        (continuityAction ? delivery.continuityActionCompleted === true : carried && delivery.status === "ok")
+      ) {
+        this.jobsRepo.recordThresholdFire(job.jobId, occupantGeneration, evaluatedAt);
+      }
+      const recorded = this.historyLog.record({
+        jobId: job.jobId,
+        evaluatedAt: timeTextOf(evaluatedAt),
+        outcome: delivery.status === "retained" ? "skipped" : "sent",
+        skipReason: delivery.status === "retained" ? "typing_guard_retained" : null,
+        deliveryTargetSession: outcome.target.session,
+        deliveryStatus: delivery.status,
+        deliveryMessage: outcome.message,
+        // OPR.0.5.6.24 — the delivery error/reason string survives into the
+        // durable record so a policy can distinguish an interactive-prompt
+        // refusal from a generic failure (status alone discards that identity).
+        evaluationNotes: delivery.error !== undefined || delivery.reason !== undefined || delivery.status === "retained"
+          ? { ...(outcome.notes ?? {}), ...(delivery.error !== undefined ? { deliveryReason: delivery.error } : {}),
+            ...(delivery.reason !== undefined ? { transportReason: delivery.reason } : {}),
+            ...(delivery.status === "retained" ? { outboxIds: delivery.outboxIds ?? [], retainedNotDelivered: true } : {}) }
+          : outcome.notes ?? null,
+      });
+      if (!isContextUsageThreshold) {
+        const retryEligible = job.policy === "periodic-reminder" && !isQueueWait(job.specYaml) && !this.isParkGeneratedTimer?.({ jobId: job.jobId });
+        this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, delivery.status !== "failed" || !retryEligible);
+        if (delivery.status === "failed" && retryEligible) {
+          const previous = job.deliveryRetryDueAt && job.deliveryRetryAnchor === job.lastFireAtText ? job.deliveryRetryCount ?? 0 : 0;
+          if (previous < 6) {
+            const delay = deliveryRetryDelay(previous, job.scanIntervalSeconds ?? job.intervalSeconds);
+            this.jobsRepo.recordDeliveryRetry(job.jobId, job.lastFireAtText, instantOf(new Date(Date.parse(evaluatedAt) + delay * 1000)), previous + 1);
+          } else this.jobsRepo.clearDeliveryRetry(job.jobId);
+        } else this.jobsRepo.clearDeliveryRetry(job.jobId);
+      }
+      // OPR.0.5.8.1 S2 — a policy's condition receipt is banked ONLY on positive
+      // delivery (a wake the pump took is `ok` at commit). `status` is "ok" | "failed"; anything that is not a definite ok
+      // leaves the receipt untouched so the next scan retries. EXCEPT `unconfirmed` (hc): the text may still land, and a retry types
+      // it again, so it banks like an ok. A policy that does
+      // not propose a receipt is untouched by this, so no other policy's
+      // behaviour changes.
+      if (outcome.conditionReceipt !== undefined && (delivery.status === "ok" || delivery.status === "unconfirmed")) {
+        this.jobsRepo.recordConditionReceipt(job.jobId, outcome.conditionReceipt);
+      }
+      this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, "preserve");
+      recordEvent({
+        type: "watchdog.evaluation_fired",
+        jobId: job.jobId,
+        policy: job.policy,
+        targetSession: outcome.target.session,
+        deliveryStatus: delivery.status,
+      });
+      return { updatedJob: this.jobsRepo.getByIdOrThrow(job.jobId), history: recorded };
     });
     runAfterRecorded(outcome.afterRecorded, history, job, this.log);
-    if (!isContextUsageThreshold) {
-      const retryEligible = job.policy === "periodic-reminder" && !isQueueWait(job.specYaml) && !this.isParkGeneratedTimer?.({ jobId: job.jobId });
-      this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, delivery.status !== "failed" || !retryEligible);
-      if (delivery.status === "failed" && retryEligible) {
-        const previous = job.deliveryRetryDueAt && job.deliveryRetryAnchor === job.lastFireAtText ? job.deliveryRetryCount ?? 0 : 0;
-        if (previous < 6) {
-          const delay = deliveryRetryDelay(previous, job.scanIntervalSeconds ?? job.intervalSeconds);
-          this.jobsRepo.recordDeliveryRetry(job.jobId, job.lastFireAtText, instantOf(new Date(Date.parse(evaluatedAt) + delay * 1000)), previous + 1);
-        } else this.jobsRepo.clearDeliveryRetry(job.jobId);
-      } else this.jobsRepo.clearDeliveryRetry(job.jobId);
-    }
-    // OPR.0.5.8.1 S2 — a policy's condition receipt is banked ONLY on positive
-    // delivery (a wake the pump took is `ok` at commit). `status` is "ok" | "failed"; anything that is not a definite ok
-    // leaves the receipt untouched so the next scan retries. EXCEPT `unconfirmed` (hc): the text may still land, and a retry types
-    // it again, so it banks like an ok. A policy that does
-    // not propose a receipt is untouched by this, so no other policy's
-    // behaviour changes.
-    if (outcome.conditionReceipt !== undefined && (delivery.status === "ok" || delivery.status === "unconfirmed")) {
-      this.jobsRepo.recordConditionReceipt(job.jobId, outcome.conditionReceipt);
-    }
-    this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, "preserve");
-    this.eventBus.emit({
-      type: "watchdog.evaluation_fired",
-      jobId: job.jobId,
-      policy: job.policy,
-      targetSession: outcome.target.session,
-      deliveryStatus: delivery.status,
-    });
     this.onWakeAttempt?.({ jobId: job.jobId, deliveryStatus: delivery.status });
     return {
-      job: this.jobsRepo.getByIdOrThrow(job.jobId),
+      job: updatedJob,
       outcome,
       history,
       delivery,

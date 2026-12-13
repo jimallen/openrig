@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { WatchdogScheduler, isDue } from "../src/domain/watchdog-scheduler.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -36,7 +37,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     return new WatchdogPolicyEngine({
       jobsRepo,
       historyLog: log,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       deliver: (req) => {
         deliveries.push(req);
         return Promise.resolve({ status: "ok" });
@@ -313,7 +314,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const engine = new WatchdogPolicyEngine({
       jobsRepo,
       historyLog: log,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       deliver: (req) => {
         policyCalled += 1;
         deliveries.push(req);
@@ -345,7 +346,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const engine = new WatchdogPolicyEngine({
       jobsRepo,
       historyLog: log,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
       deliver: (req) => {
         policyCalled += 1;
         deliveries.push(req);
@@ -377,7 +378,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     const engine2 = new WatchdogPolicyEngine({
       jobsRepo: repo2,
       historyLog: log2,
-      eventBus: bus,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: repo2, historyLog: log2, eventBus: bus }),
       deliver: (req) => {
         deliveries.push(req);
         return Promise.resolve({ status: "ok" });

@@ -15,6 +15,7 @@ import { composeQueueRepository, type ComposedQueueRepository } from "../src/ada
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
@@ -61,8 +62,9 @@ describe("authored mission boundary with event-first wait", () => {
     queue.attachWatchdogJobsRepository(jobs);
     stopEvents = queue.startWaitReminders();
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
+    const historyLog = new WatchdogHistoryLog(db);
     scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: new WatchdogPolicyEngine({
-      jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
+      jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: ({ message }) => { delivered.push(message); return Promise.resolve({ status: "ok" }); },
       onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
     }), onTickError: (error) => { throw error; } });

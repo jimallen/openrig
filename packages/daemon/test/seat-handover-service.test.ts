@@ -28,6 +28,7 @@ import type { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-regis
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
@@ -657,10 +658,11 @@ describe("SeatHandoverService", () => {
           deliveries.push(request);
           return Promise.resolve({ status: "ok" });
         };
+        const historyLog = new WatchdogHistoryLog(db);
         const engine = new WatchdogPolicyEngine({
           jobsRepo,
-          historyLog: new WatchdogHistoryLog(db),
-          eventBus,
+          historyLog,
+          evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
           deliver,
           now: () => now,
           additionalPolicies: [composeIdleGateQitemPolicy({
@@ -723,10 +725,11 @@ describe("SeatHandoverService", () => {
       deliveries.push(request);
       return Promise.resolve({ status: "ok" });
     };
+    const historyLog = new WatchdogHistoryLog(db);
     const engine = new WatchdogPolicyEngine({
       jobsRepo,
-      historyLog: new WatchdogHistoryLog(db),
-      eventBus,
+      historyLog,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog, eventBus }),
       deliver,
       now: () => now,
       additionalPolicies: [composeIdleGateQitemPolicy({
