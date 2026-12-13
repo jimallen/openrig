@@ -7,6 +7,7 @@
 //             and one seat removing another live seat tree;
 //   out of scope: a same-uid adversary and trees outside .rig-worktrees (already refused).
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -19,7 +20,17 @@ import { sessionName } from "../../daemon/src/domain/session-name.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 import { createProgram } from "../src/index.js";
 import type { GcRunReport } from "../src/worktree-gc.js";
+import type { CwdProbeResult } from "../src/worktree-sweep.js";
 import type { WorktreeSeatInventory } from "../src/worktree-seat-inventory.js";
+
+// workspaces-6jlyp: gc reads the host process table once per tree it judges, and under merge-gate load that scan took the
+// guard test below past its time budget. One CLI run here reads the real table once and every tree in that run sees the same
+// snapshot; runCli starts each run with no snapshot, so the next run reads it afresh (the in-use guard still sees a real child).
+const cwdProbeRun = vi.hoisted(() => ({ current: null as Promise<CwdProbeResult> | null }));
+vi.mock("../src/worktree-sweep.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/worktree-sweep.js")>();
+  return { ...real, defaultCwdProbe: () => (cwdProbeRun.current ??= real.defaultCwdProbe()) };
+});
 
 const savedEnv: Record<string, string | undefined> = {};
 beforeAll(() => {
@@ -117,10 +128,20 @@ function makeFixture(): Fixture {
   };
 }
 
-async function runCli(
-  args: string[],
-  inventory?: WorktreeSeatInventory,
-): Promise<{ exitCode: number; stdout: string; stderr: string; report: GcRunReport | null }> {
+type CliRun = { exitCode: number; stdout: string; stderr: string; report: GcRunReport | null };
+
+// workspaces-6jlyp: vitest does not stop a test that timed out; its pending runCli kept going and, when it finished, put back the
+// console.log it had saved while a later test's run was capturing, so that run's JSON went to the real console and its report was
+// null. Runs are serialized: each starts only after the previous one has restored the console.
+let previousRun: Promise<unknown> = Promise.resolve();
+function runCli(args: string[], inventory?: WorktreeSeatInventory): Promise<CliRun> {
+  const run = previousRun.then(() => runCliAlone(args, inventory));
+  previousRun = run.catch(() => undefined);
+  return run;
+}
+
+async function runCliAlone(args: string[], inventory?: WorktreeSeatInventory): Promise<CliRun> {
+  cwdProbeRun.current = null;
   const program = createProgram(inventory ? { worktreeSeatInventory: inventory } : undefined);
   program.exitOverride();
   const stdoutLines: string[] = [];
@@ -224,8 +245,8 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
     // Spawn a real child whose cwd is inside `inUse` so the real OS cwd probe detects it.
     const sleeper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { cwd: inUse, stdio: "ignore" });
     children.push(sleeper);
-    // Wait briefly so the child process has settled in cwd `inUse`.
-    await new Promise((r) => setTimeout(r, 150));
+    // The child's cwd is set before it execs, so once it has spawned the probe can see it.
+    await once(sleeper, "spawn");
 
     vi.stubEnv("OPENRIG_SESSION_NAME", "build-impl2@openrig");
     vi.stubEnv("OPENRIG_NODE_ID", NODE_LIVE_2);
