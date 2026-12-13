@@ -275,9 +275,9 @@ describe("the far daemon's accept", () => {
   });
 
   it("refuses a first legacy accept on an upgraded receiver without creating a row", async () => {
-    const response = await post(far.app, "/api/messages/accept", originBody({ id: "old-sender-first" }));
+    const response = await post(far.app, "/api/messages/accept", originBody({ id: "old-sender-first", seat: "ghost@far" }));
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ code: "far_unbound" });
+    expect(await response.json()).toEqual({ error: "far_unbound: a first remote acceptance requires the original target node", code: "far_unbound" });
     expect(rowCount(far.db)).toBe(0);
     expect(far.hopCalls).toEqual([]);
   });
@@ -299,7 +299,9 @@ describe("the far daemon's accept", () => {
     far.db.prepare("DELETE FROM nodes WHERE id = ?").run(binding.nodeId);
     expect((await post(far.app, "/api/messages/accept-bound", body)).status).toBe(200);
     expect((await post(far.app, "/api/messages/accept", originBody())).status).toBe(200);
-    expect((await post(far.app, "/api/messages/accept", originBody({ body: "changed" }))).status).toBe(409);
+    const conflict = await post(far.app, "/api/messages/accept", originBody({ body: "changed" }));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" });
     expect(rowCount(far.db)).toBe(1);
   });
 

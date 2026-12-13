@@ -9,7 +9,7 @@ import { mintMessageId } from "../domain/seat-messaging/ports.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { formatNonSeatSender } from "../domain/seat-messaging/non-seat-sender.js";
-import { isSameMessage, storedIdentityOf } from "../domain/seat-messaging/message-identity.js";
+import { admitRemoteMessage, isSameMessage, storedIdentityOf } from "../domain/seat-messaging/ports.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
 import { replaceKeyNotHere, requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -125,40 +125,37 @@ export function messageRoutes(opts?: { far?: FarDaemons | undefined; hosts?: Hos
       ? (acceptOrigin ? arrivalSender(existing?.senderSession, acceptOrigin, opts?.hosts ?? NAMES_NONE, isKnownSeat)
         : formatNonSeatSender({ host: opts?.hosts?.nameFor(accept.origin.host) ?? accept.origin.host, isKnownSeat }))
       : accept.origin.sender;
-    if (existing) {
-      // workspaces-865n: the Message aggregate's one idempotency rule; /accept-bound also requires the recorded node.
-      const stored = storedIdentityOf(existing);
-      if (!stored || !isSameMessage(stored, {
+    const decision = await admitRemoteMessage({ existing, bound, targetNodeId: typeof body.targetNodeId === "string" ? body.targetNodeId : undefined }, {
+      identity: () => ({
         sender: resolvedSender, destination: { kind: "seat", seat: accept.seat }, body: arrivedText(c, id, accept, opts?.hosts, isKnownSeat),
         messageClass: accept.class, ...(bound ? { targetNode: { nodeId: mintNodeId(body.targetNodeId as string), required: true } } : {}),
-      })) {
-        return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
-      }
-      return c.json({ ok: true, id, urgency: existing.urgency });
-    }
-    if (!bound) {
-      return c.json({ error: "far_unbound: a first remote acceptance requires the original target node", code: "far_unbound" }, 409);
-    }
-    const resolved = await transport.resolveSessions({ session: accept.seat });
-    // Only a seat that is not there is final (decision 37): an ambiguous name keeps its plain text, so the origin keeps trying.
-    if (!resolved.ok && resolved.code === "unavailable") return c.json({ error: resolved.error, code: resolved.code }, 503);
-    if (!resolved.ok) return resolved.code === "ambiguous" ? c.json({ error: resolved.error, code: SEAT_UNRESOLVED }, 409) : c.json({ error: `${SEAT_UNRESOLVED}: ${resolved.error}`, code: SEAT_UNRESOLVED }, 404);
-    const seat = resolved.sessions[0]!.sessionName;
-    if (!handOff.takes(seat)) return c.json({ error: `${SEAT_NOT_GATED}: ${seat} has no gate, so nothing could confirm a message to it.`, code: SEAT_NOT_GATED }, 409);
-    if (bound) {
-      let current;
-      try { current = handOff.targetAtAdmission(seat); } catch { return c.json({ error: "Destination identity is ambiguous", code: "seat_identity_ambiguous" }, 409); }
-      if (current.kind !== "node" || current.nodeId !== body.targetNodeId) return c.json({ error: "target_replaced: Destination node has changed", code: "target_replaced" }, 409);
-    }
-    const isNonSeat = accept.origin.sender === "unknown";
-    const result = await transport.send(seat, arrivedText(c, id, accept, opts?.hosts, isKnownSeat), {
-      deliveryId: id,
-      actorSession: isNonSeat ? null : accept.origin.sender,
-      senderDisplay: isNonSeat ? resolvedSender : null,
-      messageClass: accept.class, lane: 2, auditPointer: `cross-host:${accept.origin.host}:${accept.id}`,
-      ...(accept.urgency === "urgent" ? { urgency: "urgent" as const } : {}),
-      ...(bound ? { admissionNodeId: mintNodeId(body.targetNodeId as string) } : {}),
+      }),
+      resolve: () => transport.resolveSessions({ session: accept.seat }),
+      takes: (seat) => handOff.takes(seat),
+      targetAtAdmission: (seat) => handOff.targetAtAdmission(seat),
+      send: (seat) => {
+        const isNonSeat = accept.origin.sender === "unknown";
+        return transport.send(seat, arrivedText(c, id, accept, opts?.hosts, isKnownSeat), {
+          deliveryId: id,
+          actorSession: isNonSeat ? null : accept.origin.sender,
+          senderDisplay: isNonSeat ? resolvedSender : null,
+          messageClass: accept.class, lane: 2, auditPointer: `cross-host:${accept.origin.host}:${accept.id}`,
+          ...(accept.urgency === "urgent" ? { urgency: "urgent" as const } : {}),
+          ...(bound ? { admissionNodeId: mintNodeId(body.targetNodeId as string) } : {}),
+        });
+      },
     });
+    if (decision.kind === "replay") return c.json({ ok: true, id, urgency: decision.urgency });
+    if (decision.kind === "identity_conflict") return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
+    if (decision.kind === "unbound") return c.json({ error: "far_unbound: a first remote acceptance requires the original target node", code: "far_unbound" }, 409);
+    if (decision.kind === "resolution_failed") {
+      if (decision.code === "unavailable") return c.json({ error: decision.error, code: decision.code }, 503);
+      return decision.code === "ambiguous" ? c.json({ error: decision.error, code: SEAT_UNRESOLVED }, 409) : c.json({ error: `${SEAT_UNRESOLVED}: ${decision.error}`, code: SEAT_UNRESOLVED }, 404);
+    }
+    if (decision.kind === "not_gated") return c.json({ error: `${SEAT_NOT_GATED}: ${decision.seat} has no gate, so nothing could confirm a message to it.`, code: SEAT_NOT_GATED }, 409);
+    if (decision.kind === "target_ambiguous") return c.json({ error: "Destination identity is ambiguous", code: "seat_identity_ambiguous" }, 409);
+    if (decision.kind === "target_replaced") return c.json({ error: "target_replaced: Destination node has changed", code: "target_replaced" }, 409);
+    const result = decision.outcome;
     if (result.reason === HANDED_TO_PUMP || result.reason === "message_already_ended") {
       const stored = c.get("outboxHandler")?.getById(id);
       return c.json({ ok: true, id, ...(stored ? { urgency: stored.urgency } : {}) });

@@ -185,3 +185,5 @@ export type { ReplaceKey } from "./replace-key.js";
 export type { ReplacementReturnItem, ReplacementReturns } from "./replacement-returns.js";
 export type { SeatHistory } from "./seat-history-port.js";
 export type { Supersession } from "./supersession.js";
+
+export { admitRemoteMessage } from "./remote-acceptance.js";
