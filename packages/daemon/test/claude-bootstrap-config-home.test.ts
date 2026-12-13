@@ -39,6 +39,7 @@ import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { eventsSchema } from "../src/db/migrations/003_events.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -91,6 +92,7 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
   db.exec(`CREATE TABLE nodes(id TEXT, runtime TEXT, cwd TEXT);
     CREATE TABLE bindings(id TEXT, node_id TEXT, tmux_session TEXT, tmux_pane TEXT);
     CREATE TABLE occupant_tenures(node_id TEXT, generation_uuid TEXT, generation_ordinal INTEGER);`);
+  db.exec(eventsSchema.sql);
   db.prepare("INSERT INTO nodes VALUES ('node','claude-code',?)").run(cwd);
   db.exec("INSERT INTO bindings VALUES ('binding','node','seat','%1'); INSERT INTO occupant_tenures VALUES ('node','generation',1)");
   const managed = composeClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
@@ -144,7 +146,7 @@ function fakeSeatWriter(db: Database.Database, registry: SessionRegistry, status
   });
 }
 function fakeEventBus(db: Database.Database): EventBus {
-  return stubOf<EventBus>({ eventLog: new SqliteRigEventLog(db), emit: vi.fn() });
+  return stubOf<EventBus>({ eventLog: new SqliteRigEventLog(db), emit: vi.fn(), notifySubscribers: vi.fn() });
 }
 
 describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects the launch config home", () => {

@@ -1509,6 +1509,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         db,
         sessionRecords,
         eventBus,
+        seatWriter: validSeatWriter,
         nativePermissions: validPermissions,
         launchObservations: validObservations,
       });

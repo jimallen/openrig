@@ -511,6 +511,7 @@ describe("StartupOrchestrator", () => {
   it("does not promote a seat when saving its pending-context failure event aborts", async () => {
     const seed = seedSession();
     const observed: string[] = [];
+    const notify = vi.spyOn(eventBus, "notifySubscribers");
     eventBus.subscribe((event) => observed.push(event.type));
     seedSeatBinding(sessionRegistry, seed.nodeId, { tmuxSession: "r01-impl" });
     db.exec(`CREATE TRIGGER reject_startup_failure BEFORE INSERT ON events
@@ -525,6 +526,7 @@ describe("StartupOrchestrator", () => {
     await monitor.pollOnce();
     expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "pending" });
     expect(observed).not.toContain("node.startup_failed");
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("notifies a startup failure only after its status and pending marker commit", async () => {
