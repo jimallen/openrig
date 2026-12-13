@@ -51,7 +51,7 @@ import {
   DELIVERY_TERMINATION_PREFIX,
   type DeliveryDecision,
 } from "../delivery-rules-engine.js";
-import { armDeliveryDeferral } from "../../policies/delivery-deferral.js";
+import { armDeliveryDeferral } from "../../policies/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 const SECRET_BOT = "SLACK_BOT_TOKEN";
