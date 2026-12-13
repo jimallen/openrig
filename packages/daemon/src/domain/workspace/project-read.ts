@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { parse, YAMLParseError } from "yaml";
-import type { SettingsReader } from "../user-settings/settings-store.js";
+import type { SettingsReader } from "../user-settings/ports.js";
 import { NODE_FILE_PRECEDENCE } from "../scope/ports.js";
 import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 import { readProjectCatalog, selectCatalogProject, yamlObject, ProjectReadError, type CatalogReader } from "./project-catalog.js";

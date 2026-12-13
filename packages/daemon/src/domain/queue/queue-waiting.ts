@@ -1,5 +1,5 @@
 import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import type { ArbitratedSeatState } from "../activity-taxonomy.js";
 import { nextDueAt } from "../watchdog-due.js";
 import type { WatchdogJob } from "../watchdog-jobs-repository.js";

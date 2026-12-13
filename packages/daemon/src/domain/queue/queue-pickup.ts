@@ -17,7 +17,7 @@
 // null-tolerant. Wiring reopens only for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row,
 // the first honest row-scoped writer. SqliteDaemonLifecycle.recordHeartbeat (adapters/sqlite-daemon-lifecycle.ts) remains live and distinct.
 
-import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import type { QitemId } from "../qitem-id.js";
 import { storedInstantMs } from "../time-values.js";
 

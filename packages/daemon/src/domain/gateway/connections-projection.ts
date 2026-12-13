@@ -5,7 +5,7 @@ import { loadConfig, configPathFor, DEFAULT_CONFIG, type SlackConnectorConfig, t
 import { resolveSecret } from "./slack/secrets.js";
 import { loadHumanRegistry, type HumanConnectorBinding, type HumanFragment, type HumanPrefs, type HumanRegistryFiles } from "./human-registry.js";
 import { channelStateDigest, type ChannelOperation } from "./channel-operations.js";
-import type { SettingsStore } from "../user-settings/settings-store.js";
+import type { SettingsStore } from "../user-settings/ports.js";
 
 export interface ConnectionAuditLog {
   /** The log opened for a bounded tail, or null when there is no log. Any other failure throws. */

@@ -9,7 +9,7 @@ import { routeWorkflowSpecs, type RouteWorkflowSpecsResult } from "./bundle-work
 import { routeContextPacks, type RouteContextPacksResult } from "./bundle-context-packs-router.js";
 import { routeAgentImages, type RouteAgentImagesResult } from "./bundle-agent-images-router.js";
 import type { FileIo } from "../files/files-ports.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 import { parse as parseYaml } from "yaml";
 import { registerBundleProject, type ProjectRegistrationResult } from "../workspace/project-registration.js";
 

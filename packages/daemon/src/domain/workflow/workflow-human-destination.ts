@@ -1,5 +1,5 @@
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "../gateway/ports.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/ports.js";
 
 export class WorkflowHumanDestinationError extends Error {
   public readonly details: { state: string; [key: string]: unknown };
