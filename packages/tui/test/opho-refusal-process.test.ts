@@ -6,11 +6,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 interface RefusalCase { surface: "startup" | "events" | "hydrate" | "tail" | "concurrent"; status: number; guided: boolean }
 
 /** How long the TUI's start is held back in the slow-start case: past the whole of the 3 s window the exit used to be given from spawn. */
 const SLOW_START_MS = 3_500;
+
+/** The start, judged apart from the exit (workspaces-lbirk, as runStartedChild): from spawn until the fixture has answered the refusal.
+ *  A tsx start with no cache takes ~0.8 s alone and far longer under a loaded gate; load-scaled, and re-armed while the TUI keeps asking. */
+const START_BASE_MS = 10_000;
+/** The behaviour under test: once the refusal is answered, the TUI exits within this (load-scaled). A TUI that hangs fails here. */
+const EXIT_BASE_MS = 3_000;
+/** A case's vitest timeout: the start's bound at the load ceiling (x4, which waitBound requires of its test), and the exit's after it. */
+const CASE_TIMEOUT_MS = 60_000;
 
 /** Runs the TUI against a fixture daemon that refuses `surface`, and asserts it exits 1 with the refusal. `startDelayMs` holds the child
  *  back before its entry runs (a preloaded module that waits), as a loaded host does to a tsx start (workspaces-lbirk). */
@@ -59,8 +68,22 @@ async function refusalExits({ surface, status, guided }: RefusalCase, startDelay
   const slowStart = startDelayMs > 0 ? ["--import", `data:text/javascript,await new Promise((resolve) => setTimeout(resolve, ${String(startDelayMs)}));`] : [];
   const child = spawn(process.execPath, [...slowStart, "--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${address.port}`], { env, stdio: ["pipe", outputFd, outputFd] });
   const exit = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
+  let exited: { code: number | null } | undefined;
+  void exit.then((code) => { exited = { code }; });
+  const tick = () => new Promise<void>(resolve => setTimeout(resolve, 25));
   try {
-    const code = await Promise.race([exit, new Promise<"timed out">(resolve => setTimeout(() => resolve("timed out"), 3000))]);
+    const start = waitBound(START_BASE_MS);
+    while (!answeredRefusal && !exited) {
+      start.observe(requests.length);
+      if (start.expired()) throw waitTimedOut(`opho ${surface} HTTP ${String(status)}: the TUI never reached its refusal`, start, JSON.stringify(requests));
+      await tick();
+    }
+    const stop = waitBound(EXIT_BASE_MS);
+    while (!exited) {
+      if (stop.expired()) throw waitTimedOut(`opho ${surface} HTTP ${String(status)}: the TUI did not exit after its refusal was answered`, stop, JSON.stringify(requests));
+      await tick();
+    }
+    const code = exited.code;
     expect(answeredRefusal).toBe(true);
     if (surface === "concurrent") expect(pendingRefusals).toHaveLength(2);
     expect(code).toEqual(1);
@@ -91,7 +114,7 @@ it.each([
   { surface: "tail", status: 403, guided: true },
   { surface: "concurrent", status: 403, guided: true },
   { surface: "startup", status: 503, guided: false },
-] as const)("exits nonzero for $surface HTTP $status (guided=$guided)", (row) => refusalExits(row), 15_000);
+] as const)("exits nonzero for $surface HTTP $status (guided=$guided)", (row) => refusalExits(row), CASE_TIMEOUT_MS);
 
 it("a TUI slow to start still reaches its refusal and exits nonzero (workspaces-lbirk)", () =>
-  refusalExits({ surface: "startup", status: 403, guided: true }, SLOW_START_MS), 15_000);
+  refusalExits({ surface: "startup", status: 403, guided: true }, SLOW_START_MS), CASE_TIMEOUT_MS);
