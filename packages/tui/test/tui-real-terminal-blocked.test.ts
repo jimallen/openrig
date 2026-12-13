@@ -9,6 +9,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { canRunTuiHarness, FIXTURE_ROOT, startTuiHarness, stopHarnesses, type StartTuiHarnessOptions, type TuiHarness } from "./helpers/tui-harness.js";
 import { BLOCKED_ROW_MS, command, content, HAS_PROC, prose, SCREEN_MS, STOP_AFTER_EACH_MS } from "./helpers/tui-real-terminal-helpers.js";
 
+const REFUSED_PAGE = /┃[^\n]*agent dev\.refused[^\n]*✕ blocked/;
+const HELD_PAGE = /┃[^\n]*agent dev\.held[^\n]*✕ blocked/;
+
 const BLOCKED: StartTuiHarnessOptions = {
   cols: 0, rows: 0, topology: "topo-tui-blocked", stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold" },
 };
@@ -21,6 +24,25 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
     started.push(h);
     return h;
   };
+
+  it("does not mistake typed commands for seat pages", async () => {
+    const h = await start({ ...BLOCKED, cols: 80, rows: 24 });
+    await h.waitForScreen(/tui-(blocked|…)/, SCREEN_MS, "the rig in the Explorer");
+    command(h, "rig tui-blocked");
+    await h.waitForScreen(/✕ refused\b/, SCREEN_MS, "the rig's seat table");
+    for (const c of "agent dev.refused") h.keys(c === " " ? "space" : c);
+    const commandBar = await h.waitForScreen(/agent dev\.refused/, SCREEN_MS, "the typed command");
+    expect(REFUSED_PAGE.test(commandBar), "the command bar is not a seat page").toBe(false);
+    h.keys("enter");
+    const screen = await h.waitForScreen(REFUSED_PAGE, SCREEN_MS, "the refused seat's page");
+    expect(content(screen).find((line) => line.includes("agent dev.refused")), "the page header, not the command bar").toMatch(/✕ blocked/);
+    for (const c of "agent dev.held") h.keys(c === " " ? "space" : c);
+    const heldCommand = await h.waitForScreen(/agent dev\.held/, SCREEN_MS, "the typed held-seat command");
+    expect(HELD_PAGE.test(heldCommand), "the command bar is not the held seat page").toBe(false);
+    h.keys("enter");
+    const heldScreen = await h.waitForScreen(HELD_PAGE, SCREEN_MS, "the held seat's page");
+    expect(content(heldScreen).find((line) => line.includes("agent dev.held")), "the held page header").toMatch(/✕ blocked/);
+  }, BLOCKED_ROW_MS);
 
   for (const [cols, rows] of [[80, 24], [120, 40]] as const) {
     it(`f4v ${cols}x${rows}: a failed and a held launch read blocked, and each seat's page names the daemon's reason and its fix`, async () => {
@@ -48,7 +70,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
       }
 
       command(h, "agent dev.refused");
-      const refused = await h.waitForScreen(/agent dev\.refused/, SCREEN_MS, "the refused seat's page");
+      const refused = await h.waitForScreen(REFUSED_PAGE, SCREEN_MS, "the refused seat's page");
       expect(content(refused).find((l) => l.includes('agent dev.refused')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(refused), "the daemon's reason").toContain("stub launch failed: the runner exited (code 1)");
       expect(prose(refused), "the bounded failure classification").toContain("[check=runner_exited]");
@@ -61,7 +83,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
       expect(prose(refused), "the displayed cause excludes raw runner text").not.toContain("[stub-runner] ERROR no seat login");
 
       command(h, "agent dev.held");
-      const held = await h.waitForScreen(/agent dev\.held/, SCREEN_MS, "the held seat's page");
+      const held = await h.waitForScreen(HELD_PAGE, SCREEN_MS, "the held seat's page");
       expect(content(held).find((l) => l.includes('agent dev.held')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(held), "the daemon's reason").toContain("timed out waiting for the runner to report ready");
       expect(prose(held), "the command that fixes it").toContain("rig seat continue 'dev-held@tui-blocked'");
