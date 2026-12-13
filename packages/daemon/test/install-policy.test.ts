@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyPolicy } from "../src/domain/install-policy.js";
+import { annotatePackagePlan, applyPolicy } from "../src/domain/install-policy.js";
 import type { InstallPlanEntry } from "../src/domain/install-planner.js";
 import type { RefinedInstallPlan } from "../src/domain/conflict-detector.js";
 
@@ -31,6 +31,43 @@ function makePlan(
     noOps,
   };
 }
+
+describe("package plan entry annotation", () => {
+  const deferred = makeEntry({ deferred: true });
+  const present = makeEntry({});
+  const rejected = { entry: present, reason: "fixture" };
+  const annotate = (entry: InstallPlanEntry, noOps: InstallPlanEntry[], conflicts: InstallPlanEntry[], approved: InstallPlanEntry[], rejections: typeof rejected[]) =>
+    annotatePackagePlan({ ...makePlan([], conflicts, noOps), entries: [entry] }, { approved, rejected: rejections })[0]!;
+
+  it("prefers no-op over conflict, deferred, approved and rejected", () => {
+    expect(annotate(deferred, [present], [present], [present], [rejected]).policyStatus).toBe("noop");
+  });
+  it("prefers conflict over deferred, approved and rejected", () => {
+    expect(annotate(deferred, [], [present], [present], [rejected]).policyStatus).toBe("conflict");
+  });
+  it("prefers deferred over approved and rejected", () => {
+    expect(annotate(deferred, [], [], [present], [rejected]).policyStatus).toBe("deferred");
+  });
+  it("prefers approved over rejected", () => {
+    expect(annotate(present, [], [], [present], [rejected]).policyStatus).toBe("approved");
+  });
+  it("reports rejected when no earlier class applies", () => {
+    expect(annotate(present, [], [], [], [rejected]).policyStatus).toBe("rejected");
+  });
+  it("reports unknown when no class applies", () => {
+    expect(annotate(present, [], [], [], []).policyStatus).toBe("unknown");
+  });
+  it("uses both export type and name, preserves entry order and does not mutate the input", () => {
+    const first = makeEntry({ exportName: "same", exportType: "skill" });
+    const second = makeEntry({ exportName: "same", exportType: "agent" });
+    const plan = { ...makePlan([], [], [second]), entries: [first, second] };
+    expect(annotatePackagePlan(plan, { approved: [first], rejected: [] })).toEqual([
+      { ...first, policyStatus: "approved" }, { ...second, policyStatus: "noop" },
+    ]);
+    expect(plan.entries).toEqual([first, second]);
+    expect("policyStatus" in first).toBe(false);
+  });
+});
 
 describe("InstallPolicy", () => {
   // Test 1: safe_projection -> approved

@@ -7,7 +7,7 @@ import type { InstallEngine } from "../domain/install-engine.js";
 import type { PackageInstallService } from "../domain/bundle/package-install-service.js";
 import { InstallPlanner } from "../domain/install-planner.js";
 import { detectConflicts } from "../domain/conflict-detector.js";
-import { applyPolicy } from "../domain/install-policy.js";
+import { annotatePackagePlan, applyPolicy } from "../domain/install-policy.js";
 import type { FsOps } from "../domain/bundle/package-resolver.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
@@ -129,23 +129,7 @@ packagesRoutes.post("/plan", async (c) => {
     return c.json({ error: (err as Error).message, code: "plan_error" }, 400);
   }
 
-  // Build a set of approved entry keys for annotation
-  const approvedKeys = new Set(policyResult.approved.map((e) => `${e.exportType}:${e.exportName}`));
-  const rejectedKeys = new Set(policyResult.rejected.map((r) => `${r.entry.exportType}:${r.entry.exportName}`));
-  const noOpKeys = new Set(refined.noOps.map((e) => `${e.exportType}:${e.exportName}`));
-  const conflictKeys = new Set(refined.conflicts.map((e) => `${e.exportType}:${e.exportName}`));
-
-  const annotatedEntries = refined.entries.map((e) => {
-    const key = `${e.exportType}:${e.exportName}`;
-    let policyStatus: string;
-    if (noOpKeys.has(key)) policyStatus = "noop";
-    else if (conflictKeys.has(key)) policyStatus = "conflict";
-    else if (e.deferred) policyStatus = "deferred";
-    else if (approvedKeys.has(key)) policyStatus = "approved";
-    else if (rejectedKeys.has(key)) policyStatus = "rejected";
-    else policyStatus = "unknown";
-    return { ...e, policyStatus };
-  });
+  const annotatedEntries = annotatePackagePlan(refined, policyResult);
 
   const { eventBus } = getDeps(c);
   eventBus.emit({

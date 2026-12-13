@@ -76,3 +76,25 @@ export function applyPolicy(
 
   return { approved, rejected };
 }
+
+export type PlanEntryPolicyStatus = "noop" | "conflict" | "deferred" | "approved" | "rejected" | "unknown";
+
+/** Annotate entries using the plan's established identity and precedence without changing the plan. */
+export function annotatePackagePlan(plan: RefinedInstallPlan, policy: PolicyResult): Array<InstallPlanEntry & { policyStatus: PlanEntryPolicyStatus }> {
+  const keyOf = (entry: InstallPlanEntry): string => `${entry.exportType}:${entry.exportName}`;
+  const approvedKeys = new Set(policy.approved.map(keyOf));
+  const rejectedKeys = new Set(policy.rejected.map(({ entry }) => keyOf(entry)));
+  const noOpKeys = new Set(plan.noOps.map(keyOf));
+  const conflictKeys = new Set(plan.conflicts.map(keyOf));
+  return plan.entries.map((entry) => {
+    const key = keyOf(entry);
+    let policyStatus: PlanEntryPolicyStatus;
+    if (noOpKeys.has(key)) policyStatus = "noop";
+    else if (conflictKeys.has(key)) policyStatus = "conflict";
+    else if (entry.deferred) policyStatus = "deferred";
+    else if (approvedKeys.has(key)) policyStatus = "approved";
+    else if (rejectedKeys.has(key)) policyStatus = "rejected";
+    else policyStatus = "unknown";
+    return { ...entry, policyStatus };
+  });
+}

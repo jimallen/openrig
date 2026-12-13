@@ -310,6 +310,29 @@ roles:
     expect(body.errors).toBeUndefined();
   });
 
+  it("delegates plan-entry classification to the package domain", () => {
+    const source = fs.readFileSync(new URL("../src/routes/packages.ts", import.meta.url), "utf8");
+    expect(source).toContain("annotatePackagePlan");
+    expect(source).not.toContain("const approvedKeys");
+  });
+
+  it("preserves the exact plan response and invalid-runtime precedence", async () => {
+    writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
+    const invalid = await app.request("/api/packages/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "invalid" }) });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({ error: "Unknown runtime: 'invalid'. Must be 'claude-code' or 'codex'" });
+    const missing = await app.request("/api/packages/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toEqual({ error: "sourceRef and targetRoot are required" });
+    const res = await app.request("/api/packages/plan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      packageName: "test-pkg", packageVersion: "1.0.0",
+      entries: [{ exportType: "skill", exportName: "helper/SKILL.md", classification: "safe_projection", targetPath: path.join(targetDir, ".claude/skills/helper/SKILL.md"), sourcePath: path.join(pkgDir, "skills/helper/SKILL.md"), scope: "project_shared", deferred: false, policyStatus: "approved" }],
+      actionable: 1, deferred: 0, conflicts: 0, noOps: 0, rejected: 0,
+    });
+  });
+
   // --- Test 4: POST /plan → 200 with classified entries ---
   it("POST /api/packages/plan → 200 with classified entries", async () => {
     writePkg(pkgDir, VALID_MANIFEST_YAML, {
