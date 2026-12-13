@@ -4,8 +4,14 @@
 // `session.resume_token_set` event commit in one transaction (both or neither).
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { sessionAdminRoutes } from "../src/routes/sessions.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeOperatorResumeTokenService } from "../src/adapters/sqlite-operator-resume-token.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import type { RigEventLog } from "../src/domain/rig-event-log.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
@@ -277,6 +283,109 @@ describe("workspaces-43k2.32 pins: POST /api/sessions/:sessionName/resume-token"
       expect(ev).toBeDefined();
       expect(ev).not.toHaveProperty("heldByOtherSeatOverride");
       expect(ev).not.toHaveProperty("heldBy");
+    });
+  });
+
+  describe("atomicity (F216): token write and FR-5 event commit together or neither does", () => {
+    it("when appending the FR-5 session.resume_token_set event fails, a fresh token write rolls back and no subscriber is notified", async () => {
+      const { app, sessionRegistry, eventBus } = createTestApp(db);
+      const s = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
+      const notified: PersistedEvent[] = [];
+      eventBus.subscribe((ev) => {
+        if (ev.type === "session.resume_token_set") notified.push(ev);
+      });
+
+      db.exec(`
+        CREATE TRIGGER fail_resume_token_event
+        BEFORE INSERT ON events
+        WHEN NEW.type = 'session.resume_token_set'
+        BEGIN
+          SELECT RAISE(ABORT, 'simulated audit log failure');
+        END;
+      `);
+
+      const res = await post(app, "dev1-impl@test-rig", { token: "claude-atomic-fresh", reason: "must be atomic" });
+      expect(res.status).toBeGreaterThanOrEqual(500);
+
+      // Neither the token write nor the audit event may persist.
+      expect(sessionTokenRow(db, s.id)).toEqual({
+        resume_token: null,
+        resume_type: null,
+        resume_provenance: null,
+      });
+      expect(resumeTokenEvents(db)).toEqual([]);
+      expect(notified).toEqual([]);
+    });
+
+    it("when appending the FR-5 event fails on an overwrite, the prior hook token and provenance remain intact", async () => {
+      const { app, sessionRegistry, eventBus } = createTestApp(db);
+      const s = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
+      updateResumeToken(sessionRegistry, s.id, "claude_id", "prior-hook-token", "hook");
+      const notified: PersistedEvent[] = [];
+      eventBus.subscribe((ev) => {
+        if (ev.type === "session.resume_token_set") notified.push(ev);
+      });
+
+      db.exec(`
+        CREATE TRIGGER fail_resume_token_event_overwrite
+        BEFORE INSERT ON events
+        WHEN NEW.type = 'session.resume_token_set'
+        BEGIN
+          SELECT RAISE(ABORT, 'simulated audit log failure');
+        END;
+      `);
+
+      const res = await post(app, "dev1-impl@test-rig", { token: "claude-atomic-overwrite", reason: "must roll back" });
+      expect(res.status).toBeGreaterThanOrEqual(500);
+
+      expect(sessionTokenRow(db, s.id)).toEqual({
+        resume_token: "prior-hook-token",
+        resume_type: "claude_id",
+        resume_provenance: "hook",
+      });
+      expect(resumeTokenEvents(db)).toEqual([]);
+      expect(notified).toEqual([]);
+    });
+
+    it("fails closed with 503 when operatorResumeTokenService is not wired on the Hono context", async () => {
+      const bare = new Hono();
+      bare.route("/api/sessions", sessionAdminRoutes);
+      const res = await post(bare, "dev1-impl@test-rig", { token: "claude-tok", reason: "audit" });
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({
+        error: "service_unavailable",
+        message: "Operator resume-token service is not configured on this daemon.",
+      });
+    });
+
+    it("composeOperatorResumeTokenService refuses an EventBus not backed by SqliteRigEventLog", () => {
+      const stubLog: RigEventLog = {
+        append: () => { throw new Error("unused"); },
+        eventsAfter: () => [],
+        eventsForRigAfter: () => [],
+        latestSeq: () => 0,
+        hasAgentBoundarySince: () => false,
+        hasAgentActivityOfKindsSince: () => false,
+        recentAgentActivityPayloads: () => [],
+        latestSeatSkillsDriftObservation: () => undefined,
+        freshLaunchEvents: () => [],
+        restoreStartedEvent: () => undefined,
+        nextRestoreStartedSeq: () => undefined,
+        firstRestoreCompletedBetween: () => undefined,
+        restoreReconciliationsOfAttempt: () => [],
+        damagedRestoreReconciliationSeqs: () => [],
+        nodeEventsNewestFirst: () => [],
+        rigEventsNewestFirst: () => [],
+        eventsNewestFirst: () => [],
+        eventsOfTypesByNode: () => [],
+        latestRestoreCompletedAfter: () => undefined,
+        latestNodeReconciliationOfAttempt: () => undefined,
+        latestDamagedNodeReconciliationSeqAfter: () => undefined,
+      };
+      expect(() => composeOperatorResumeTokenService(composeRigRepository(db), {
+        sessionRecords: new SqliteSessionRecords(db),
+        eventBus: new EventBus(stubLog),
+      })).toThrow("OperatorResumeTokenService: eventBus must be backed by a SqliteRigEventLog");
     });
   });
 });

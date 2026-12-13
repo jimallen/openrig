@@ -252,7 +252,7 @@ export type RigEvent =
   | { type: "seat.question_auto_answered"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; takenAt: string; waitedMs: number; waitConfiguredMs: number; questions: Array<{ question: string; chosen: string }> }
   | { type: "seat.question_held"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; reason: string }
   | { type: "seat.pda_release_requested"; rigId: RigId; nodeId: NodeId; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }
-  | { type: "session.resume_token_set"; rigId: RigId; nodeId: NodeId; sessionName: string; sessionId: string; resumeType: string; previousProvenance: "hook" | "scrape" | "operator" | null; newProvenance: "operator" | "scrape"; source: "operator_set" | "reconcile_capture"; reason?: string; operator?: string;
+  | { type: "session.resume_token_set"; rigId: RigId; nodeId: NodeId; sessionName: string; sessionId: string; resumeType: string; previousProvenance: "hook" | "scrape" | "operator" | "adoption" | null; newProvenance: "operator" | "scrape"; source: "operator_set" | "reconcile_capture"; reason?: string; operator?: string;
       /** workspaces-dnec: the operator overrode the refusal of a token other seats held; `heldBy` names them (never the token). */
       heldByOtherSeatOverride?: true; heldBy?: string[]; redacted: true }
   // OPR.0.4.3.20 FR-3 — append-only observability of an adoption-boundary

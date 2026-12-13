@@ -8,7 +8,6 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { sessionName as mintSessionName } from "../domain/session-name.js";
 import { observeInventoryHandler } from "../middleware/request-phase.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
-import { describeResumeTokenRefusal } from "../domain/session-registry.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import {
   attachAgentActivity,
@@ -16,7 +15,6 @@ import {
 } from "../domain/node-inventory.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
 import { launchStatusIsRunning } from "../domain/launch-status.js";
-import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { resolveLiveCodexThreadId } from "../domain/model-divergence/current-generation-record.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
 import { createHash } from "node:crypto";
@@ -559,103 +557,42 @@ sessionAdminRoutes.post("/:sessionName/clear-attention", async (c) => {
   return c.json(result, 200);
 });
 
-/** workspaces-dnec: the one answer for a token another seat holds, at the route's check and at the registry's own check at the write. */
-function heldElsewhereAnswer(holders: string[]): { error: "resume_token_held_elsewhere"; holders: string[]; message: string } {
-  return {
-    error: "resume_token_held_elsewhere",
-    holders,
-    message: `Resume token not set: another seat already holds it (${holders.join(", ")}), in a rig that is not archived. Two seats`
-      + " resuming one conversation would both write to it. To give it to this seat anyway, run again with"
-      + " --allow-held-by-other-seat; your --reason is recorded with the override.",
-  };
-}
-
-// POST /api/sessions/:sessionName/resume-token — OPR.0.4.0.22.
-// Managed, attested, audited SET of a seat's durable resume token (the
-// host-upgrade de-risk gate; replaces the manual-SQLite-edit anti-pattern).
-// Reached only by a trusted peer (the /api peer-trust gate, workspaces-06u5; credential write). The raw token arrives in
-// the request BODY (the CLI reads it from stdin, never argv) and is NEVER
-// echoed back, placed in an error message, logged, or written to the audit
-// event — it is credential-class.
+// POST /api/sessions/:sessionName/resume-token — OPR.0.4.0.22 / workspaces-43k2.32.
+// Thin HTTP adapter over `OperatorResumeTokenService`: parses the request body,
+// delegates validation, holder checks, override policy, and the atomic token+FR-5
+// audit-event commit to the domain service, and maps the domain result to HTTP status.
 sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const { sessionRecords } = getDeps(c);
-  const eventBus = c.get("eventBus");
+  const service = c.get("operatorResumeTokenService");
+  if (!service) {
+    return c.json({ error: "service_unavailable", message: "Operator resume-token service is not configured on this daemon." }, 503);
+  }
 
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
-  const reason = typeof body["reason"] === "string" ? body["reason"].trim() : "";
-  if (!reason) {
-    return c.json({ error: "missing_reason", message: "set-resume-token requires --reason (operator attestation)." }, 400);
-  }
-
-  const ctx = sessionRecords.findResumeContextByName(sessionName);
-  if (!ctx) {
-    return c.json({ error: "session_not_found", message: `Session '${sessionName}' not found.` }, 404);
-  }
-
-  // FR-2: validate per runtime; reject malformed. The error is redacted (it
-  // never contains the token value).
-  const validation = validateResumeToken(ctx.runtime, body["token"]);
-  if (!validation.ok) {
-    return c.json({ error: "invalid_token", message: validation.error }, 422);
-  }
-
-  // workspaces-dnec: a token another seat holds (another node's row, in a rig that is not archived) is refused unless the operator
-  // overrides it, exactly `allowHeldByOtherSeat: true` (the CLI's --allow-held-by-other-seat); the override and the seats that held
-  // it ride the audit event with the operator's reason. An unreadable holder check refuses (the registry would refuse the write).
-  let heldBy: string[];
-  try {
-    heldBy = sessionRecords.resumeTokenHoldersElsewhere(ctx.sessionId, validation.resumeType, validation.token);
-  } catch {
-    return c.json({ error: "resume_token_holders_unreadable", message: "Resume token not set: could not check whether another seat holds it." }, 503);
-  }
-  const override = body["allowHeldByOtherSeat"] === true && heldBy.length > 0;
-  if (heldBy.length > 0 && !override) {
-    return c.json(heldElsewhereAnswer(heldBy), 409);
-  }
-
-  // FR-1: operator/attested provenance OUTRANKS hook/scrape.
-  // workspaces-dnec (verify-qa2 F3): the registry checks the holders again at the write; a refusal there (a holder that arrived
-  // after the check above, or a check it could not read) is answered as not set, with no audit event.
-  const write = sessionRecords.writeResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator", { allowHeldByOtherSeat: override });
-  if (!write.written) {
-    if (write.reason === "held_by_other_seat") {
-      return c.json(heldElsewhereAnswer(write.heldBy), 409);
-    }
-    if (write.reason === "holders_unreadable") {
-      return c.json({ error: "resume_token_holders_unreadable", message: "Resume token not set: could not check whether another seat holds it." }, 503);
-    }
-    return c.json({ error: "resume_token_not_set", reason: write.reason, message: `Resume token not set: ${describeResumeTokenRefusal(write)}.` }, 409);
-  }
-
-  // FR-5: append-only audit event — NO raw token.
-  if (eventBus) {
-    eventBus.emit({
-      type: "session.resume_token_set",
-      rigId: ctx.rigId,
-      nodeId: ctx.nodeId,
-      sessionName,
-      sessionId: ctx.sessionId,
-      resumeType: validation.resumeType,
-      previousProvenance: (ctx.currentProvenance as "hook" | "scrape" | "operator" | null) ?? null,
-      newProvenance: "operator",
-      source: "operator_set",
-      reason,
-      ...(override ? { heldByOtherSeatOverride: true, heldBy } : {}),
-      redacted: true,
-    });
-  }
-
-  // Response carries NO token (FR-2 redaction).
-  return c.json({
-    ok: true,
+  const outcome = service.setResumeToken({
     sessionName,
-    resumeType: validation.resumeType,
-    provenance: "operator",
-    previousProvenance: ctx.currentProvenance ?? null,
-    reason,
-    redacted: true,
-  }, 200);
+    token: body["token"],
+    reason: body["reason"],
+    allowHeldByOtherSeat: body["allowHeldByOtherSeat"],
+  });
+
+  if (outcome.ok) {
+    return c.json(outcome, 200);
+  }
+  switch (outcome.error) {
+    case "missing_reason":
+      return c.json({ error: outcome.error, message: outcome.message }, 400);
+    case "session_not_found":
+      return c.json({ error: outcome.error, message: outcome.message }, 404);
+    case "invalid_token":
+      return c.json({ error: outcome.error, message: outcome.message }, 422);
+    case "resume_token_held_elsewhere":
+      return c.json({ error: outcome.error, holders: outcome.holders, message: outcome.message }, 409);
+    case "resume_token_holders_unreadable":
+      return c.json({ error: outcome.error, message: outcome.message }, 503);
+    case "resume_token_not_set":
+      return c.json({ error: outcome.error, reason: outcome.reason, message: outcome.message }, 409);
+  }
 });
 
 // GET /api/sessions/:sessionName/generation-record?sinceBytes=N

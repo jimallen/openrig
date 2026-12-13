@@ -4,6 +4,7 @@
 import type { CreateAppDeps } from "../server.js";
 import type { SeatStatusService } from "../domain/seat-status-service.js";
 import type { RigSpecSourceService } from "../domain/rig-spec-source-service.js";
+import type { OperatorResumeTokenService } from "../domain/operator-resume-token.js";
 import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { NativePermissionStore } from "../domain/native-permission-store.js";
 import type { AppliedLaunchObservations } from "../domain/applied-launch-observation-store.js";
@@ -21,6 +22,7 @@ declare module "hono" {
     composedRigRepo: CreateAppDeps["composedRigRepo"];
     seatStatusService: SeatStatusService;
     rigSpecSourceService: RigSpecSourceService | undefined;
+    operatorResumeTokenService: OperatorResumeTokenService;
     hostEnvironment: CreateAppDeps["hostEnvironment"];
     listProcesses: CreateAppDeps["listProcesses"];
     resolveHomeDirByPid: CreateAppDeps["resolveHomeDirByPid"];

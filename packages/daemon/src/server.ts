@@ -1,4 +1,5 @@
 import { composeRigSpecSourceService } from "./adapters/sqlite-rig-source-composition.js";
+import { composeOperatorResumeTokenService } from "./adapters/sqlite-operator-resume-token.js";
 import { nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { nodeMissionStatusStore } from "./adapters/node-mission-status-store.js";
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
@@ -775,6 +776,10 @@ export function createApp(deps: CreateAppDeps): Hono {
     trust: specSourceTrustOf(nodeSpecSourceFiles, deps.mcpTrust, resolveSharedDocsRigsRoot),
     specHostSelector,
   }) : undefined;
+  const operatorResumeTokenService = composeOperatorResumeTokenService(deps.composedRigRepo, {
+    sessionRecords: deps.sessionRecords,
+    eventBus: deps.eventBus,
+  });
 
   const app = new Hono();
   // First, so it is outside every other middleware and route: no answer carries a message's native nonce (middleware/native-nonce-redaction.ts).
@@ -794,6 +799,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("composedRigRepo", deps.composedRigRepo);
     c.set("seatStatusService", seatStatusService);
     c.set("rigSpecSourceService", rigSpecSourceService);
+    c.set("operatorResumeTokenService", operatorResumeTokenService);
     c.set("hostEnvironment", deps.hostEnvironment);
     c.set("listProcesses", deps.listProcesses);
     c.set("resolveHomeDirByPid", deps.resolveHomeDirByPid);

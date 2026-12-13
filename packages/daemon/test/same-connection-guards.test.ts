@@ -10,6 +10,7 @@ import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-conte
 import { composeNodeLauncher, composeStartupOrchestrator, type ComposedNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
+import { SqliteOperatorResumeTokenStore, composeOperatorResumeTokenService } from "../src/adapters/sqlite-operator-resume-token.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHandoverPlanner, composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
@@ -267,6 +268,12 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: on(db).watchdogJobs, historyLog: on(other).watchdogHistory, eventBus: on(db).eventBus }) },
   { site: "adapters/sqlite-watchdog-unit-of-work.ts", text: "WatchdogEvaluationUnitOfWork: eventBus must share the same database connection",
     act: (db, other) => new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: on(db).watchdogJobs, historyLog: on(db).watchdogHistory, eventBus: on(other).eventBus }) },
+  { site: "adapters/sqlite-operator-resume-token.ts", text: "SqliteOperatorResumeTokenStore: sessionRecords must share the same database connection",
+    act: (db, other) => new SqliteOperatorResumeTokenStore(db, on(other).sessionRecords) },
+  { site: "adapters/sqlite-operator-resume-token.ts", text: "OperatorResumeTokenService: eventBus must share the rig repository's db handle",
+    act: (db, other) => composeOperatorResumeTokenService(on(db).composedRigRepo, { sessionRecords: on(db).sessionRecords, eventBus: on(other).eventBus }) },
+  { site: "adapters/sqlite-operator-resume-token.ts", text: "OperatorResumeTokenService: sessionRecords must share the rig repository's db handle",
+    act: (db, other) => composeOperatorResumeTokenService(on(db).composedRigRepo, { sessionRecords: on(other).sessionRecords, eventBus: on(db).eventBus }) },
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },
   { site: "adapters/sqlite-mission-control-write-store.ts", code: "action_log_other_connection",
