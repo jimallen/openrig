@@ -39,7 +39,7 @@
 //   5. Anything else is unroutable, with teaching that names BOTH checks.
 import { parseSessionName } from "../session-name.js";
 import { resolveRegisteredHumanAddress, type HumanFragment } from "./human-registry.js";
-import type { SeatAttachmentQuery } from "../seat/seat-reader.js";
+import type { SeatAttachmentQuery } from "../seat/ports.js";
 
 /** The one address that names the operator's own inbox on this machine (Jim, 2026-10-28). */
 export const LOCAL_HUMAN_INBOX_ADDRESS = "human@kernel";
