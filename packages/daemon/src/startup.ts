@@ -221,6 +221,7 @@ import { composePackageInstallService, SqliteInstallRepository } from "./adapter
 import { InstallEngine } from "./domain/install-engine.js";
 import { InstallVerifier } from "./domain/install-verifier.js";
 import { BootstrapRepository } from "./domain/bootstrap-repository.js";
+import { BootstrapRuns } from "./domain/bootstrap-runs.js";
 import { RuntimeVerifier } from "./domain/runtime-verifier.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "./adapters/seat-runtime-probe.js";
 import { describeRuntimeProbeFailure, nodeRuntimeProbeExec } from "./adapters/node-runtime-probe-failure.js";
@@ -1620,7 +1621,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
     settings: daemonSettings,
     host: hostEnvironment,
-    db, bootstrapRepo, runtimeVerifier, probeRegistry,
+    db, bootstrapRepo, bootstrapRuns: new BootstrapRuns(bootstrapRepo, eventBus), runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: resolverFsOps,
     bundleSourceResolver, podInstantiator, podBundleSourceResolver, bundleIo,

@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
@@ -226,7 +227,7 @@ describe("BootstrapOrchestrator", () => {
 
     return composeBootstrapOrchestrator({ composedRigRepo: opts?.composedRigRepo ?? composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo,
+      ...bootstrapRunsOn(bootstrapRepo),
       runtimeVerifier,
       probeRegistry,
       installPlanner,
@@ -914,7 +915,7 @@ requirements:
     const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), ...bootstrapRunsOn(bootstrapRepo), runtimeVerifier, probeRegistry, installPlanner, installExecutor,
       packageInstallService, rigInstantiator: createMockInstantiator(), fsOps: realFsOps(), bundleSourceResolver: null,
     });
 
@@ -961,7 +962,7 @@ edges: []
     expect(() => {
       composeBootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles, composedRigRepo: composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
         db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-        bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db2)), // Wrong db
+        ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db2))), // Wrong db
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn<ExecFn>(), verifications: new SqliteRuntimeVerifications(db), hcHello }),
         probeRegistry: new RequirementsProbeRegistry(vi.fn<ExecFn>()),
         installPlanner: new ExternalInstallPlanner(),
@@ -1603,7 +1604,7 @@ exports:
       workspaceRepository: createNodeWorkspaceRepository(),
       preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
       host: fixedHostEnvironment(),
-      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry,
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), ...bootstrapRunsOn(bootstrapRepo), runtimeVerifier, probeRegistry,
       installPlanner, installExecutor: installExecutor, packageInstallService,
       rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
@@ -1721,7 +1722,7 @@ ${integrityYaml}
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
@@ -1798,7 +1799,7 @@ edges: []
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
@@ -1878,7 +1879,7 @@ edges: []
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
@@ -1953,7 +1954,7 @@ edges: []
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
@@ -2013,7 +2014,7 @@ edges: []
 
     const orch = new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),

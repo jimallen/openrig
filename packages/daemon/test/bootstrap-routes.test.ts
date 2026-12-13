@@ -341,9 +341,11 @@ describe("Bootstrap API routes", () => {
         body: JSON.stringify({ sourceRef: writeSpec(SIMPLE_SPEC_YAML), autoApprove: true }),
       });
       expect(JSON.stringify(await res.json())).toContain("PANE-TAIL-SENTINEL");
-      const failed = getEvents(db).filter((e) => e.type === "bootstrap.failed");
-      expect(failed).toHaveLength(1);
-      expect(failed[0]!.payload).not.toContain("PANE-TAIL-SENTINEL");
+      // workspaces-43k2.43: the run's bootstrap.failed is published by the orchestrator's settlement (settlementOf, errors[0] only:
+      // pinned with this fixture in bootstrap-runs.test.ts). The route publishes no run event of its own, so a stubbed bootstrap
+      // leaves none, and no route path can carry the tail into one.
+      expect(getEvents(db).filter((e) => e.type.startsWith("bootstrap.") && e.type !== "bootstrap.started")).toEqual([]);
+      expect(JSON.stringify(getEvents(db))).not.toContain("PANE-TAIL-SENTINEL");
     } finally { spy.mockRestore(); }
   });
 

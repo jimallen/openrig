@@ -167,6 +167,7 @@ import { queueItemsDestinationNodeSchema } from "./migrations/149_queue_items_de
 import { queueRecoveryLinksSchema } from "./migrations/150_queue_recovery_links.js";
 import { nodeChromeSchema } from "./migrations/151_node_chrome.js";
 import { replacementReturnsSchema } from "./migrations/152_replacement_returns.js";
+import { bootstrapRunSettlementSchema } from "./migrations/153_bootstrap_run_settlement.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -318,4 +319,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   queueRecoveryLinksSchema,
   nodeChromeSchema,
   replacementReturnsSchema,
+  bootstrapRunSettlementSchema,
 ];

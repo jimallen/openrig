@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // A bundle's declared contents are routed before any seat launches.
@@ -180,7 +181,7 @@ describe("bundle contents are routed before any seat launches", () => {
   function orchestrator(route?: (bundlePath: string) => Promise<BundleContentRouting>): BootstrapOrchestrator {
     return new BootstrapOrchestrator({ specFile: nodeBootstrapSpecFile, projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(noExec),
       installPlanner: new ExternalInstallPlanner(),

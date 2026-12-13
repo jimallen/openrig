@@ -17,7 +17,8 @@ import type { RequirementsProbeRegistry, RequirementSpec } from "./requirements-
 import type { ExternalInstallPlanner } from "./external-install-planner.js";
 import type { ExternalInstallExecutor, TaggedAction } from "./external-install-executor.js";
 import type { RigInstantiator } from "./rigspec-instantiator.js";
-import type { BootstrapStatus } from "./bootstrap-types.js";
+import type { BootstrapRun, BootstrapStatus } from "./bootstrap-types.js";
+import type { BootstrapRuns } from "./bootstrap-runs.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import type { RuntimeProbeExec } from "./runtime-probe-failure.js";
@@ -121,6 +122,8 @@ interface BootstrapOrchestratorDeps {
   /** Runs the preflight's runtime probes (`<runtime> --version`), paired with the describer of their failures; the node adapter in production. */
   preflightExec: RuntimeProbeExec;
   bootstrapRepo: BootstrapRepository;
+  /** The run lifecycle (workspaces-43k2.43): every run settles through it, once, with its event. */
+  bootstrapRuns: BootstrapRuns;
   runtimeVerifier: RuntimeVerifier;
   probeRegistry: RequirementsProbeRegistry;
   installPlanner: ExternalInstallPlanner;
@@ -188,17 +191,49 @@ export class BootstrapOrchestrator {
     }
   }
 
+  /** An apply run the caller holds before the bootstrap starts: recorded as running with its `bootstrap.started` event. */
+  startRun(sourceKind: string, sourceRef: string): BootstrapRun {
+    return this.deps.bootstrapRuns.start(sourceKind, sourceRef);
+  }
+
+  /** Settles a run the caller started as failed, unless it already settled; false when its outcome already stands. */
+  failRun(run: BootstrapRun, error: string): boolean {
+    return this.deps.bootstrapRuns.fail(run, error);
+  }
+
+  /** Runs the bootstrap and settles its run once (workspaces-43k2.43): the run's outcome and its event commit together, a run the
+   *  caller started (opts.runId) included. A throw settles the run as failed and is rethrown. */
   async bootstrap(opts: BootstrapOptions): Promise<BootstrapResult> {
+    const sourceKind = opts.sourceKind ?? "rig_spec";
+    const run = this.runFor(opts, sourceKind);
+    let result: BootstrapResult;
+    try {
+      result = await this.runStages(opts, run);
+    } catch (err) {
+      this.deps.bootstrapRuns.fail(run, err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+    this.deps.bootstrapRuns.settle(run, result, opts.mode);
+    return result;
+  }
+
+  private runFor(opts: BootstrapOptions, sourceKind: string): BootstrapRun {
+    if (opts.runId) {
+      const run = this.deps.bootstrapRepo.getRun(opts.runId);
+      if (!run) throw new Error(`bootstrap run ${opts.runId} does not exist`);
+      return run;
+    }
+    return opts.mode === "apply"
+      ? this.deps.bootstrapRuns.start(sourceKind, opts.sourceRef)
+      : this.deps.bootstrapRuns.open(sourceKind, opts.sourceRef);
+  }
+
+  private async runStages(opts: BootstrapOptions, run: BootstrapRun): Promise<BootstrapResult> {
     const { mode, sourceRef } = opts;
     const sourceKind = opts.sourceKind ?? "rig_spec";
     const stages: BootstrapStageResult[] = [];
     const errors: string[] = [];
     const warnings: string[] = [];
-
-    // Use pre-created run or create new one
-    const run = opts.runId
-      ? this.deps.bootstrapRepo.getRun(opts.runId)!
-      : this.deps.bootstrapRepo.createRun(sourceKind, sourceRef);
     const seqCounter = 1;
 
     // --- Stage 1: RESOLVE_SPEC ---
@@ -237,7 +272,6 @@ export class BootstrapOrchestrator {
         const message = versionFailures.map((f) => f.description).join("; ");
         stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "bundle_version_mismatch", failures: versionFailures, error: message } });
         errors.push(message);
-        this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
         return { runId: run.id, status: "failed", stages, errors, warnings };
       }
 
@@ -263,7 +297,6 @@ export class BootstrapOrchestrator {
               if (mode === "apply" && context.existing.some(rig => rig.state === "running")) {
                 const message = [...lines, "No bundle files were written and no team was created or launched."].join("\n");
                 stages.push({ stage: "import_rig", status: "failed", detail: { code: "rig_name_running", message } });
-                this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
                 return { runId: run.id, status: "failed", stages, errors: [message], warnings, bundleInstall: context };
               }
               // OF-287: a crashed team (rows still `running`, every terminal gone) is resumed or archived by the operator, never
@@ -282,7 +315,6 @@ export class BootstrapOrchestrator {
                   goneResolutions = refusal.resolutions;
                 } else if (refusal) {
                   stages.push({ stage: "import_rig", status: "failed", detail: { code: "generation_unconfirmed", message: refusal.message } });
-                  this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
                   return { runId: run.id, status: "failed", stages, errors: [refusal.message], warnings: [...warnings, ...refusal.resolutions], bundleInstall: { ...context, resolutions: refusal.resolutions } };
                 }
               }
@@ -296,7 +328,6 @@ export class BootstrapOrchestrator {
                 const msg = "Service-backed rigs cannot be launched from .rigbundle archives. The services block requires a stable source directory. Use the source directory path instead: rig up <path/to/rig.yaml>";
                 stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "services_unsupported", error: msg } });
                 errors.push(msg);
-                this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
                 return { runId: run.id, status: "failed" as BootstrapStatus, stages, errors, warnings };
               }
             } catch { /* YAML parse failure — let handlePodAwareSpec deal with it */ }
@@ -315,7 +346,6 @@ export class BootstrapOrchestrator {
                 if (!stopped.ok) {
                   const message = `Could not confirm the existing team is stopped: ${stopped.reason}. No target files were written and no team was created.`;
                   stages.push({ stage: "import_rig", status: "failed", detail: { code: "generation_unconfirmed", message } });
-                  this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
                   return { runId: run.id, status: "failed", stages, errors: [message], warnings: [...warnings, ...context.resolutions], bundleInstall: context };
                 }
               }
@@ -326,7 +356,6 @@ export class BootstrapOrchestrator {
                 const msg = `Install target ${targetRoot} already has different content at bundle path(s): ${shown}${more}. Nothing was written. Choose an empty or dedicated --target directory.`;
                 stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "target_conflict", error: msg, conflicts: materialized.conflicts } });
                 errors.push(msg);
-                this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
                 return { runId: run.id, status: "failed" as BootstrapStatus, stages, errors, warnings };
               }
               if (materialized.backupPath) warnings.push(`Existing target files were preserved at ${materialized.backupPath} before installing the replacement. Unrelated target files were kept.`);
@@ -346,7 +375,6 @@ export class BootstrapOrchestrator {
           const msg = (err as Error).message;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "bundle_error", error: msg } });
           errors.push(msg);
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors, warnings };
         }
       }
@@ -364,13 +392,11 @@ export class BootstrapOrchestrator {
         const validation = RigSpecSchema.validate(raw);
         if (!validation.valid) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "validation_failed", errors: validation.errors } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
         const flatProjectRig = flatSpecProjectRigError(raw);
         if (flatProjectRig) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: flatProjectRig } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [flatProjectRig], warnings };
         }
         spec = this.resolveLegacyNodeCwds(RigSpecSchema.normalize(raw), specDir, opts.cwdOverride);
@@ -379,7 +405,6 @@ export class BootstrapOrchestrator {
         const msg = (err as Error).message;
         stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "bundle_error", error: msg } });
         errors.push(msg);
-        this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
         return { runId: run.id, status: "failed", stages, errors, warnings };
       }
     } else {
@@ -391,7 +416,6 @@ export class BootstrapOrchestrator {
           const msg = read.message;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: read.absent ? "file_not_found" : resolveSpecFailureCode(msg), error: msg } });
           errors.push(msg);
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors, warnings };
         }
         const rawYaml = read.value;
@@ -407,7 +431,6 @@ export class BootstrapOrchestrator {
               const msg = `This spec has no ${CONFIGURATIONS_FILE} beside ${nodePath.resolve(sourceRef)}; add ${CONFIGURATIONS_FILE} or launch without --preset/--seat/--runtime.`;
               stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "invalid_configuration", error: msg } });
               errors.push(msg);
-              this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
               return { runId: run.id, status: "failed", stages, errors, warnings };
             }
             try {
@@ -419,7 +442,6 @@ export class BootstrapOrchestrator {
               const msg = err instanceof ConfigurationError ? err.message : (err instanceof Error ? err.message : String(err));
               stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "invalid_configuration", error: msg } });
               errors.push(msg);
-              this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
               return { runId: run.id, status: "failed", stages, errors, warnings };
             }
           }
@@ -431,13 +453,11 @@ export class BootstrapOrchestrator {
         const validation = RigSpecSchema.validate(raw);
         if (!validation.valid) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "validation_failed", errors: validation.errors } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
         const flatProjectRig = flatSpecProjectRigError(raw);
         if (flatProjectRig) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: flatProjectRig } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [flatProjectRig], warnings };
         }
         spec = this.resolveLegacyNodeCwds(RigSpecSchema.normalize(raw), specDir, opts.cwdOverride);
@@ -446,7 +466,6 @@ export class BootstrapOrchestrator {
           .find((error): error is string => Boolean(error));
         if (cwdError) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "invalid_cwd", error: cwdError } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [cwdError], warnings };
         }
         stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: spec.name, specVersion: spec.schemaVersion } });
@@ -455,7 +474,6 @@ export class BootstrapOrchestrator {
         const code = resolveSpecFailureCode(msg);
         stages.push({ stage: "resolve_spec", status: "failed", detail: { code, error: msg } });
         errors.push(msg);
-        this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
         return { runId: run.id, status: "failed", stages, errors, warnings };
       }
     }
@@ -523,7 +541,6 @@ export class BootstrapOrchestrator {
 
     if (unresolvedRefs.length > 0) {
       stages.push({ stage: "resolve_packages", status: "blocked", detail: { unresolved: unresolvedRefs, errors } });
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return { runId: run.id, status: "failed", stages, errors, warnings };
     }
     stages.push({ stage: "resolve_packages", status: "ok", detail: { resolved: [...resolvedPackages.keys()] } });
@@ -566,7 +583,6 @@ export class BootstrapOrchestrator {
       stages.push({ stage: "verify_runtimes", status: "blocked", detail: { blocked: runtimeBlocked } });
       if (runtimeNotFound.length > 0) errors.push(`Required runtimes not found: ${runtimeNotFound.join(", ")}`);
       errors.push(...runtimeFailed);
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return { runId: run.id, status: "failed", stages, errors, warnings };
     }
     stages.push({
@@ -659,7 +675,6 @@ export class BootstrapOrchestrator {
     // --- APPLY MODE: Check manual_only blocks ---
     if (hasManualOnly) {
       errors.push(`${installPlan.manualOnly.length} manual-only requirements cannot be auto-installed: ${installPlan.manualOnly.map((a) => a.requirementName).join(", ")}`);
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return { runId: run.id, status: "failed", stages, errors, warnings };
     }
 
@@ -691,7 +706,6 @@ export class BootstrapOrchestrator {
     if (hasActionableInstalls && !anyApproved) {
       errors.push("External installs require approval. Use --yes for auto-approvable actions, or provide approvedActionKeys.");
       stages.push({ stage: "execute_external_installs", status: "blocked", detail: { reason: "no approval provided" } });
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return { runId: run.id, status: "failed", stages, errors, warnings };
     }
 
@@ -749,7 +763,6 @@ export class BootstrapOrchestrator {
     if (packageInstallFailed) {
       errors.push("Rig import skipped due to package install failures");
       stages.push({ stage: "import_rig", status: "skipped", detail: { reason: "package install failures" } });
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return { runId: run.id, status: "failed", stages, errors, warnings };
     }
 
@@ -765,7 +778,6 @@ export class BootstrapOrchestrator {
       errors.push(`Rig import failed: ${instantiateOutcome.code}`);
       stages.push({ stage: "import_rig", status: "failed", detail: instantiateOutcome });
       const finalStatus: BootstrapStatus = hasExecFailures || packageInstallFailed ? "partial" : "failed";
-      this.deps.bootstrapRepo.updateRunStatus(run.id, finalStatus);
       return { runId: run.id, status: finalStatus, stages, errors, warnings };
     }
 
@@ -776,7 +788,6 @@ export class BootstrapOrchestrator {
 
     // --- DONE ---
     const finalStatus: BootstrapStatus = hasExecFailures || packageInstallFailed ? "partial" : "completed";
-    this.deps.bootstrapRepo.updateRunStatus(run.id, finalStatus, { rigId: instantiateOutcome.result.rigId });
 
     return {
       runId: run.id,
@@ -822,7 +833,6 @@ export class BootstrapOrchestrator {
     const projectRig = applyProjectRig(rigSpecYaml, opts.cwdOverride);
     if (projectRig.kind === "error") {
       stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: projectRig.error } });
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return { runId: run.id, status: "failed", stages, errors: [projectRig.error], warnings };
     }
     if (projectRig.kind === "project_rig") {
@@ -852,7 +862,6 @@ export class BootstrapOrchestrator {
           const msg = `A stopped rig named "${projectRig.rigName}" belongs to another folder (${foreign[0]!.cwd}), not to ${projectRig.projectRoot}; this launch will not resume or replace it. `
             + `Rename this project folder, or archive that rig first with ${setOff(`rig archive ${shellWord(foreign[0]!.rigId)}`)}.`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_foreign", rigName: projectRig.rigName, rigIds: [...new Set(foreign.map((f) => f.rigId))], error: msg } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [msg], warnings };
         }
         if (mode === "plan") {
@@ -862,7 +871,6 @@ export class BootstrapOrchestrator {
             + `Resume it with ${setOff(`rig up ${shellWord(existing.length === 1 ? rigAdviceHandle(repo, existing[0]!.id, projectRig.rigName) : projectRig.rigName)} --existing`)}. `
             + `Or start fresh (archives it): add ${setOff("--on-existing fresh")}.`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_exists", rigName: projectRig.rigName, rigIds: existing.map((rig) => rig.id), error: msg } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [msg], warnings };
         }
       }
@@ -873,7 +881,6 @@ export class BootstrapOrchestrator {
         } catch (err) {
           const msg = `Could not prepare the project rig's workspace folders in ${projectRig.projectRoot}: ${(err as Error).message}`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: msg } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [msg], warnings };
         }
       }
@@ -890,14 +897,12 @@ export class BootstrapOrchestrator {
         const validation = PodSchema.validate(raw);
         if (!validation.valid) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "validation_failed", errors: validation.errors } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
         const hostSelector = podInstantiator.resolveSpecHostSelector?.() ?? {};
         const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
         if (!resolved.ok) {
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: resolved.error, errors: [resolved.message] } });
-          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: [resolved.message], warnings };
         }
         const spec = resolved.spec;
@@ -933,7 +938,6 @@ export class BootstrapOrchestrator {
           detail: { errors: preflight.errors, warnings: preflight.warnings },
         });
 
-        this.deps.bootstrapRepo.updateRunStatus(run.id, preflight.ready ? "planned" : "failed");
         return {
           runId: run.id,
           status: preflight.ready ? "planned" : "failed",
@@ -943,7 +947,6 @@ export class BootstrapOrchestrator {
         };
       } catch (err) {
         stages.push({ stage: "resolve_spec", status: "failed", detail: { error: (err as Error).message } });
-        this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
         return { runId: run.id, status: "failed", stages, errors: [(err as Error).message], warnings };
       }
     }
@@ -1006,7 +1009,6 @@ export class BootstrapOrchestrator {
             ...(attentionPaneTails?.length ? { paneTails: attentionPaneTails } : {}),
           },
         });
-        this.deps.bootstrapRepo.updateRunStatus(run.id, "partial", { rigId: (outcome as { rigId: RigId }).rigId });
         return withRouting({
           runId: run.id,
           status: "partial",
@@ -1024,7 +1026,6 @@ export class BootstrapOrchestrator {
       // `errors` stays tail-free because the routes persist errors[0] as bootstrap.failed.
       const paneTails = outcome.code === "instantiate_error" ? outcome.paneTails : undefined;
       stages.push({ stage: "import_rig", status: "failed", detail: { code: outcome.code, ...(paneTails?.length ? { paneTails } : {}) } });
-      this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
       return withRouting({ runId: run.id, status: "failed", stages, errors: outErrors, warnings: [...warnings, ...outWarnings] });
     }
 
@@ -1077,7 +1078,6 @@ export class BootstrapOrchestrator {
       warnings.push(...result.warnings);
     }
 
-    this.deps.bootstrapRepo.updateRunStatus(run.id, finalStatus, { rigId: result.rigId });
     return withRouting({
       runId: run.id,
       status: finalStatus,

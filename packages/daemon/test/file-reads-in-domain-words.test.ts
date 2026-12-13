@@ -178,7 +178,11 @@ describe("a direct bootstrap reads its rig spec in the domain's words", () => {
     const statuses: string[] = [];
     const orchestrator = new BootstrapOrchestrator(stubOf<Deps>({
       specFile, fsOps: { readFile: codeless, exists: () => false },
-      bootstrapRepo: stubOf<Deps["bootstrapRepo"]>({ createRun: () => stubOf<ReturnType<Deps["bootstrapRepo"]["createRun"]>>({ id: "run-1" }), updateRunStatus: (_id: string, status: string) => { statuses.push(status); } }),
+      // workspaces-43k2.43: the run starts and settles through the run lifecycle; the status it settles at is what is recorded here.
+      bootstrapRuns: stubOf<Deps["bootstrapRuns"]>({
+        start: () => stubOf<ReturnType<Deps["bootstrapRuns"]["start"]>>({ id: "run-1", sourceRef: "/specs/rig.yaml" }),
+        settle: (_run: unknown, outcome: { status: string }) => { statuses.push(outcome.status); return true; },
+      }),
     }));
     return { statuses, run: orchestrator.bootstrap({ mode: "apply", sourceRef: "/specs/rig.yaml" }) };
   };

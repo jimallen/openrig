@@ -1,9 +1,11 @@
 import type Database from "better-sqlite3";
-import type { BootstrapActionRecord, BootstrapRecords, BootstrapRunRecord } from "../domain/bootstrap-repository.js";
+import type { BootstrapActionRecord, BootstrapRecords, BootstrapRunRecord, BootstrapRunSettlement } from "../domain/bootstrap-repository.js";
+import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import type { ActionKind, ActionStatus, BootstrapStatus } from "../domain/bootstrap-types.js";
 import type { RigId } from "../domain/rig-id.js";
 import { timeTextOf, type Instant } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 interface BootstrapRunSqlRow {
   id: string;
@@ -68,6 +70,29 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
     this.db.prepare(
       "INSERT INTO bootstrap_runs (id, source_kind, source_ref) VALUES (?, ?, ?)",
     ).run(id, sourceKind, sourceRef);
+  }
+
+  startRun(id: string, sourceKind: string, sourceRef: string, started: RigEvent): PersistedEvent {
+    return this.db.transaction((): PersistedEvent => {
+      this.db.prepare("INSERT INTO bootstrap_runs (id, source_kind, source_ref, status) VALUES (?, ?, ?, 'running')")
+        .run(id, sourceKind, sourceRef);
+      return appendEventInTransaction(this.db, started);
+    })();
+  }
+
+  settleRun(id: string, settlement: BootstrapRunSettlement): PersistedEvent | null {
+    return this.db.transaction((): PersistedEvent | null => {
+      const row = this.db.prepare("SELECT settled_event_seq FROM bootstrap_runs WHERE id = ?").get(id) as { settled_event_seq: number | null } | undefined;
+      if (!row) throw new Error(`bootstrap run ${id} does not exist`);
+      if (row.settled_event_seq !== null) return null;
+      const event = appendEventInTransaction(this.db, settlement.event);
+      // A planned run is not applied; every other outcome records when it was reached, as updateRunStatus does.
+      const appliedAt = settlement.status === "planned" ? null : new Date().toISOString();
+      this.db.prepare(
+        "UPDATE bootstrap_runs SET status = ?, rig_id = COALESCE(?, rig_id), applied_at = COALESCE(?, applied_at), settled_event_seq = ? WHERE id = ?",
+      ).run(settlement.status, settlement.rigId, appliedAt, event.seq, id);
+      return event;
+    })();
   }
 
   findRun(id: string): BootstrapRunRecord | undefined {

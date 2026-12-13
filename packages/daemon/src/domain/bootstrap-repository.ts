@@ -2,6 +2,7 @@ import { ulid } from "ulid";
 import type { BootstrapRun, BootstrapAction, BootstrapStatus, ActionKind, ActionStatus } from "./bootstrap-types.js";
 import type { RigId } from "./rig-id.js";
 import type { Instant, TimeText } from "./time-values.js";
+import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 
 export interface BootstrapRunRecord {
   id: string;
@@ -27,8 +28,20 @@ export interface BootstrapActionRecord {
   createdAt: TimeText;
 }
 
+/** A run's settled outcome: the status and the event that publishes it, committed together (workspaces-43k2.43). */
+export interface BootstrapRunSettlement {
+  status: BootstrapStatus;
+  rigId: RigId | null;
+  event: RigEvent;
+}
+
 export interface BootstrapRecords {
   insertRun(id: string, sourceKind: string, sourceRef: string): void;
+  /** Records a run as running together with its `bootstrap.started` event, in one commit. */
+  startRun(id: string, sourceKind: string, sourceRef: string, started: RigEvent): PersistedEvent;
+  /** Records a run's outcome together with its event, in one commit, unless the run is already settled: then nothing is written and
+   *  null is returned. A run is settled at most once. */
+  settleRun(id: string, settlement: BootstrapRunSettlement): PersistedEvent | null;
   findRun(id: string): BootstrapRunRecord | undefined;
   listRuns(): BootstrapRunRecord[];
   updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void;

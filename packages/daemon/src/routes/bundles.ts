@@ -3,7 +3,6 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
-import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
 import { LegacyBundleAssembler as BundleAssembler } from "../domain/bundle/bundle-assembler.js";
 import { PodBundleAssembler, CultureFileRefused } from "../domain/pod-bundle-assembler.js";
 import { computeIntegrity, writeIntegrity, verifyIntegrity } from "../domain/bundle/bundle-integrity.js";
@@ -157,7 +156,6 @@ function getDeps(c: { get: (key: string) => unknown }) {
   return {
     eventBus: c.get("eventBus") as EventBus,
     bootstrapOrchestrator: c.get("bootstrapOrchestrator") as BootstrapOrchestrator,
-    bootstrapRepo: c.get("bootstrapRepo") as BootstrapRepository,
     rigRepo: c.get("rigRepo") as RigRepository | undefined,
     liveRigTopology: c.get("liveRigTopology") as LiveRigTopology | undefined,
     tmuxAdapter: c.get("tmuxAdapter") as { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined,
@@ -627,7 +625,7 @@ bundleRoutes.get("/history", (c) => {
 
 // POST /api/bundles/install — reuses full bootstrap lifecycle
 bundleRoutes.post("/install", async (c) => {
-  const { bootstrapOrchestrator, bootstrapRepo, eventBus, rigRepo, tmuxAdapter, bundleIo } = getDeps(c);
+  const { bootstrapOrchestrator, rigRepo, tmuxAdapter, bundleIo } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const bundlePath = typeof body["bundlePath"] === "string" ? body["bundlePath"] : "";
   const plan = body["plan"] === true;
@@ -723,12 +721,9 @@ bundleRoutes.post("/install", async (c) => {
       const result = await bootstrapOrchestrator.bootstrap({
         mode: "plan", sourceRef: bundlePath, sourceKind: "rig_bundle", cwdOverride, skipVersionCheck, cliVersion: clientCliVersion,
       });
-      if (result.status === "planned") {
-        eventBus.emit({ type: "bootstrap.planned", runId: result.runId, sourceRef: bundlePath, stages: result.stages.length });
-        return c.json(result, 200);
-      }
+      // The orchestrator settled the run and published its outcome (workspaces-43k2.43).
+      if (result.status === "planned") return c.json(result, 200);
       // Plan failed — structured mapping (same as bootstrap plan route)
-      eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef: bundlePath, error: result.errors[0] ?? "plan failed" });
       const failure = bootstrapFailureResponse(result, "plan");
       return c.json(failure.body, failure.status);
     } catch (err) {
@@ -736,10 +731,8 @@ bundleRoutes.post("/install", async (c) => {
     }
   }
 
-  // Apply mode: full run lifecycle with bootstrap.started
-  const run = bootstrapRepo.createRun("rig_bundle", bundlePath);
-  bootstrapRepo.updateRunStatus(run.id, "running");
-  eventBus.emit({ type: "bootstrap.started", runId: run.id, sourceRef: bundlePath });
+  // Apply mode: the run starts (running, with bootstrap.started, in one commit); the orchestrator settles it once (workspaces-43k2.43).
+  const run = bootstrapOrchestrator.startRun("rig_bundle", bundlePath);
 
   try {
     const result = await bootstrapOrchestrator.bootstrap({
@@ -760,13 +753,6 @@ bundleRoutes.post("/install", async (c) => {
       // The hook already put its failures in warnings; the legacy fallback adds its own here.
       const warnings = bundleRouting ? (result.warnings ?? []) : [...(result.warnings ?? []), ...routingFailureWarnings(routing)];
       const responseBody = routing ? { ...bootstrapResult, ...routing, warnings } : { ...bootstrapResult, warnings };
-      if (result.status === "completed") {
-        eventBus.emit({ type: "bootstrap.completed", runId: result.runId, rigId: result.rigId!, sourceRef: bundlePath });
-      } else {
-        const ok = result.stages.filter((s: { status: string }) => s.status === "ok").length;
-        const fail = result.stages.filter((s: { status: string }) => s.status === "failed" || s.status === "blocked").length;
-        eventBus.emit({ type: "bootstrap.partial", runId: result.runId, sourceRef: bundlePath, rigId: result.rigId, completed: ok, failed: fail });
-      }
       writeInstallAudit({
         auditFsOps: bundleIo.fsOps.audit,
         bundlePath, outcome: result.status === "completed" ? "success" : "partial", targetRigId: result.rigId,
@@ -776,7 +762,6 @@ bundleRoutes.post("/install", async (c) => {
       });
       return c.json(responseBody, result.status === "completed" ? 201 : 200);
     }
-    eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef: bundlePath, error: result.errors[0] ?? "failed" });
     // The pre-launch hook may have routed contents before a later failure; the result carries what it did.
     writeInstallAudit({
       auditFsOps: bundleIo.fsOps.audit,
@@ -788,8 +773,8 @@ bundleRoutes.post("/install", async (c) => {
     const failure = bootstrapFailureResponse(result, "apply");
     return c.json(failure.body, failure.status);
   } catch (err) {
-    bootstrapRepo.updateRunStatus(run.id, "failed");
-    eventBus.emit({ type: "bootstrap.failed", runId: run.id, sourceRef: bundlePath, error: (err as Error).message });
+    // The run settles as failed unless it already settled: a throw after a settled outcome does not rewrite it.
+    bootstrapOrchestrator.failRun(run, (err as Error).message);
     writeInstallAudit({
       auditFsOps: bundleIo.fsOps.audit,
       bundlePath, outcome: "failed",

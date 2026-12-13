@@ -198,10 +198,11 @@ describe("POST /api/up — topology branch", () => {
     expect(data.entries[0]).toMatchObject({ status: "ok" });
     expect(data.entries[1]).toMatchObject({ status: "failed", error: "Stage IMPORT_RIG failed: boom" });
     expect(data.entries[2]).toMatchObject({ status: "skipped" }); // explicit, never absent
-    expect(events.map((event) => event.type)).toEqual(["bootstrap.completed", "bootstrap.failed"]);
+    // workspaces-43k2.43: each leaf's run is settled and published by the orchestrator (stubbed here), never by the route.
+    expect(events).toEqual([]);
   });
 
-  it("records a partial topology leaf as bootstrap.partial while keeping the aggregate failed", async () => {
+  it("keeps the aggregate failed for a partial topology leaf, and publishes no run event of its own (workspaces-43k2.43)", async () => {
     fs.writeFileSync(path.join(tmpDir, "a.yaml"), VALID_SPEC);
     const manifest = writeManifest("rigs:\n  - source: ./a.yaml\n");
     const { app, events } = makeApp({ bootstrapResult: () => ({
@@ -213,7 +214,9 @@ describe("POST /api/up — topology branch", () => {
       body: JSON.stringify({ sourceRef: manifest }),
     });
     expect(res.status).toBe(500);
-    expect(events).toEqual([{ type: "bootstrap.partial", runId: "run-1", sourceRef: path.join(tmpDir, "a.yaml"), rigId: "rig-1", completed: 1, failed: 2 }]);
+    // workspaces-43k2.43: the leaf's bootstrap.partial (ok 1, failed+blocked 2) is the orchestrator's settlement, pinned in
+    // bootstrap-runs.test.ts; the route publishes no run event of its own.
+    expect(events).toEqual([]);
   });
 
   it("plan + topology → 400 topology_plan_unsupported (no silent half-support)", async () => {

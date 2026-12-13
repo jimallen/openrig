@@ -87,7 +87,6 @@ export function buildAttentionResponse(result: {
 function getDeps(c: Context) {
   return {
     bootstrapOrchestrator: c.get("bootstrapOrchestrator"),
-    bootstrapRepo: c.get("bootstrapRepo"),
     seatInventory: seatInventoryOf(c),
     eventBus: c.get("eventBus"),
     sessionRegistry: c.get("sessionRegistry"),
@@ -246,7 +245,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
 
 // POST /api/up — the hero route
 upRoutes.post("/", async (c) => {
-  const { bootstrapOrchestrator, bootstrapRepo, eventBus, upRouter } = getDeps(c);
+  const { bootstrapOrchestrator, upRouter } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const plan = body["plan"] === true;
@@ -435,17 +434,8 @@ upRoutes.post("/", async (c) => {
           skipVersionCheck: body["skipVersionCheck"] === true,
           cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
         });
-        if (result.status === "completed") {
-          eventBus.emit({ type: "bootstrap.completed", runId: result.runId, rigId: result.rigId!, sourceRef: entryRef });
-          return { ok: true };
-        }
-        if (result.status === "partial") {
-          const completed = result.stages.filter((stage) => stage.status === "ok").length;
-          const failed = result.stages.filter((stage) => stage.status === "failed" || stage.status === "blocked").length;
-          eventBus.emit({ type: "bootstrap.partial", runId: result.runId, sourceRef: entryRef, rigId: result.rigId, completed, failed });
-        } else {
-          eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef: entryRef, error: result.errors[0] ?? result.status });
-        }
+        // The orchestrator started this run and settled it with its event (workspaces-43k2.43).
+        if (result.status === "completed") return { ok: true };
         return { ok: false, error: result.errors[0] ?? `bootstrap ${result.status}` };
       },
       // The SHIPPED remote single-rig leaf (POST {host}/api/up). Path-form
@@ -488,20 +478,15 @@ upRoutes.post("/", async (c) => {
         ...(configuration ? { configuration } : {}),
       });
 
-      if (result.status === "planned") {
-        eventBus.emit({ type: "bootstrap.planned", runId: result.runId, sourceRef, stages: result.stages.length });
-        return c.json(result, 200);
-      }
+      // The orchestrator settled the run and published its outcome (workspaces-43k2.43).
+      if (result.status === "planned") return c.json(result, 200);
       // Plan failed
-      eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef, error: result.errors[0] ?? "plan failed" });
       const failure = bootstrapFailureResponse(result, "plan");
       return c.json(failure.body, failure.status);
     }
 
-    // Apply mode — full lifecycle
-    const run = bootstrapRepo.createRun(sourceKind, sourceRef);
-    bootstrapRepo.updateRunStatus(run.id, "running");
-    eventBus.emit({ type: "bootstrap.started", runId: run.id, sourceRef });
+    // Apply mode — the run starts (running, with bootstrap.started, in one commit); the orchestrator settles it once (workspaces-43k2.43).
+    const run = bootstrapOrchestrator.startRun(sourceKind, sourceRef);
 
     try {
       const result = await bootstrapOrchestrator.bootstrap({
@@ -521,8 +506,6 @@ upRoutes.post("/", async (c) => {
       });
 
       if (result.status === "completed") {
-        eventBus.emit({ type: "bootstrap.completed", runId: result.runId, rigId: result.rigId!, sourceRef });
-
         // Compute attach command from first running node
         let attachCommand: string | null = null;
         if (result.rigId) {
@@ -534,10 +517,6 @@ upRoutes.post("/", async (c) => {
         return c.json({ ...result, attachCommand }, 201);
       }
       if (result.status === "partial") {
-        const ok = result.stages.filter((s) => s.status === "ok").length;
-        const fail = result.stages.filter((s) => s.status === "failed" || s.status === "blocked").length;
-        eventBus.emit({ type: "bootstrap.partial", runId: result.runId, sourceRef, rigId: result.rigId, completed: ok, failed: fail });
-
         // Compute attach command from first running node
         let attachCommand: string | null = null;
         if (result.rigId) {
@@ -571,12 +550,11 @@ upRoutes.post("/", async (c) => {
 
         return c.json({ ...result, attachCommand }, 200);
       }
-      eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef, error: result.errors[0] ?? "failed" });
       const failure = bootstrapFailureResponse(result, "apply");
       return c.json(failure.body, failure.status);
     } catch (err) {
-      bootstrapRepo.updateRunStatus(run.id, "failed");
-      eventBus.emit({ type: "bootstrap.failed", runId: run.id, sourceRef, error: (err as Error).message });
+      // The run settles as failed unless it already settled: a throw after a settled outcome does not rewrite it (F304).
+      bootstrapOrchestrator.failRun(run, (err as Error).message);
       return c.json({ runId: run.id, status: "failed", error: (err as Error).message }, 500);
     }
   } finally {

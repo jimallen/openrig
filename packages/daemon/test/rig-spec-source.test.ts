@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { bootstrapRunsOn } from "./helpers/bootstrap-runs.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -180,7 +181,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
     const instantiate = vi.fn<NonNullable<BootDeps["podInstantiator"]>["instantiate"]>(() => Promise.resolve().then(() => ({ ok: true as const, result: { rigId: mintRigId("rig-1"), specName: "team", specVersion: "0.2", nodes: [] } })));
     const orch = new BootstrapOrchestrator(stubOf<BootDeps>({ specFile: nodeBootstrapSpecFile, runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: nodeRuntimeProbeExec(createNodePreflightExec("bootstrap.plan.preflight")),
       inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
-      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
+      ...bootstrapRunsOn(new BootstrapRepository(new SqliteBootstrapRecords(db))),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
       runtimeVerifier: stubOf<BootDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootDeps["installExecutor"]>({}), packageInstallService: stubOf<BootDeps["packageInstallService"]>({}),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },

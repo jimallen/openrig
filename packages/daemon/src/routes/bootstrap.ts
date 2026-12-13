@@ -1,7 +1,6 @@
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
-import type { EventBus } from "../domain/event-bus.js";
 import type { Hono } from "hono";
 
 export const bootstrapRoutes: Hono = createRouteApp();
@@ -10,7 +9,6 @@ function getDeps(c: { get: (key: string) => unknown }) {
   return {
     bootstrapOrchestrator: c.get("bootstrapOrchestrator") as BootstrapOrchestrator,
     bootstrapRepo: c.get("bootstrapRepo") as BootstrapRepository,
-    eventBus: c.get("eventBus") as EventBus,
   };
 }
 
@@ -33,7 +31,7 @@ function planFailureStatus(result: { stages: Array<{ stage: string; status: stri
 
 // POST /api/bootstrap/plan
 bootstrapRoutes.post("/plan", async (c) => {
-  const { bootstrapOrchestrator, eventBus } = getDeps(c);
+  const { bootstrapOrchestrator } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwdOverride = typeof body["cwdOverride"] === "string" ? body["cwdOverride"] : undefined;
@@ -57,18 +55,8 @@ bootstrapRoutes.post("/plan", async (c) => {
       sourceKind: typeof body["sourceKind"] === "string" ? body["sourceKind"] : undefined,
     });
 
-    if (result.status === "planned") {
-      eventBus.emit({
-        type: "bootstrap.planned",
-        runId: result.runId,
-        sourceRef,
-        stages: result.stages.length,
-      });
-      return c.json(result, 200);
-    }
-
-    // Plan failed — emit failed event, return appropriate status
-    eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef, error: result.errors[0] ?? "plan failed" });
+    // The orchestrator settled the run and published its outcome (workspaces-43k2.43).
+    if (result.status === "planned") return c.json(result, 200);
     return c.json(result, planFailureStatus(result));
   } finally {
     bootstrapOrchestrator.release(sourceRef);
@@ -77,7 +65,7 @@ bootstrapRoutes.post("/plan", async (c) => {
 
 // POST /api/bootstrap/apply
 bootstrapRoutes.post("/apply", async (c) => {
-  const { bootstrapOrchestrator, bootstrapRepo, eventBus } = getDeps(c);
+  const { bootstrapOrchestrator } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
 
@@ -96,10 +84,8 @@ bootstrapRoutes.post("/apply", async (c) => {
   const approvedActionKeys = Array.isArray(body["approvedActionKeys"]) ? body["approvedActionKeys"] as string[] : undefined;
 
   try {
-    // Pre-create run + set running + emit started BEFORE orchestrator work
-    const run = bootstrapRepo.createRun(sourceKind, sourceRef);
-    bootstrapRepo.updateRunStatus(run.id, "running");
-    eventBus.emit({ type: "bootstrap.started", runId: run.id, sourceRef });
+    // The run starts (running, with bootstrap.started, in one commit) BEFORE orchestrator work.
+    const run = bootstrapOrchestrator.startRun(sourceKind, sourceRef);
 
     let result;
     try {
@@ -115,25 +101,18 @@ bootstrapRoutes.post("/apply", async (c) => {
         cliVersion: typeof body["cliVersion"] === "string" ? body["cliVersion"] : undefined,
       });
     } catch (err) {
-      // Exception boundary: update run to failed, emit failed event
-      bootstrapRepo.updateRunStatus(run.id, "failed");
+      // Exception boundary: the run settles as failed unless it already settled (workspaces-43k2.43).
       const errorMsg = (err as Error).message ?? "bootstrap failed";
-      eventBus.emit({ type: "bootstrap.failed", runId: run.id, sourceRef, error: errorMsg });
+      bootstrapOrchestrator.failRun(run, errorMsg);
       return c.json({ runId: run.id, status: "failed", error: errorMsg }, 500);
     }
 
-    // Emit outcome event
+    // The orchestrator settled the run and published its outcome.
     if (result.status === "completed") {
-      eventBus.emit({ type: "bootstrap.completed", runId: result.runId, rigId: result.rigId!, sourceRef });
       return c.json(result, 201);
     } else if (result.status === "partial") {
-      const completedCount = result.stages.filter((s) => s.status === "ok").length;
-      const failedCount = result.stages.filter((s) => s.status === "failed" || s.status === "blocked").length;
-      eventBus.emit({ type: "bootstrap.partial", runId: result.runId, sourceRef, rigId: result.rigId, completed: completedCount, failed: failedCount });
       return c.json(result, 200);
     } else {
-      const errorMsg = result.errors[0] ?? "bootstrap failed";
-      eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef, error: errorMsg });
       const hasBlocked = result.stages.some((s) => s.status === "blocked");
       const hasBadRequest = result.stages.some((s) => {
         if (s.stage !== "resolve_spec") return false;
