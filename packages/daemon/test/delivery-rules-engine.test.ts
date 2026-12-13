@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -331,13 +332,13 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: (_url, init) => {
+      transport: slackTransportFromFetch((_url, init) => {
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }));
-      },
+      }),
     });
   }
 
@@ -474,7 +475,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: (url, init) => {
+      transport: slackTransportFromFetch((url, init) => {
         if (opts?.failFetch) {
           return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "fatal_error" }), { status: 500, headers: { "content-type": "application/json" } }));
         }
@@ -486,7 +487,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
           return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.9${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
         }
         return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } }));
-      },
+      }),
     });
   }
 
@@ -1030,13 +1031,13 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: (_url, init) => {
+      transport: slackTransportFromFetch((_url, init) => {
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.100${posts.length}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }));
-      },
+      }),
     });
   }
 

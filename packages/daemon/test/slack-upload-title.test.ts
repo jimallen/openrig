@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // #300: the uploaded file's title carries the queue summary, so it must be redacted like the
 // message text. Hermetic: a fake Slack at the fetch boundary; no network, no real token.
 import { describe, it, expect } from "vitest";
@@ -25,7 +26,7 @@ function slack(): { transport: SlackTransport; calls: { url: string; body: strin
   const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
   return {
     calls,
-    transport: (url, init) => {
+    transport: slackTransportFromFetch((url, init) => {
       const bodyStr = init?.body instanceof Uint8Array
         ? "<bytes>"
         : typeof init?.body === "string"
@@ -38,7 +39,7 @@ function slack(): { transport: SlackTransport; calls: { url: string; body: strin
       if (url === "https://files.slack.invalid/put/abc") return Promise.resolve(new Response("ok", { status: 200 }));
       if (url.endsWith("files.completeUploadExternal")) return Promise.resolve(json({ ok: true }));
       return Promise.resolve(json({ ok: true, ts: "9000.1" }));
-    },
+    }),
   };
 }
 

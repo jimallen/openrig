@@ -11,6 +11,7 @@ const { subsystemSlackDeliver } = await load("domain/gateway/slack/slack-deliver
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore } = await load("domain/gateway/slack/state-store");
 const { fetchRecentMessageTexts } = await load("domain/gateway/slack/slack-api");
+const { slackTransportFromFetch } = await load("adapters/slack-http-transport");
 const { reconcileToken } = await load("domain/gateway/slack/message");
 const scenarios = group === "recovery" ? ["root", "thread", "found-first", "absent", "deep-absent-root", "deep-absent-thread", "receipt-retry", "pending-receipt"] : ["api-error", "initial-api-error", "cursor-loop", "missing-cursor", "page-bound", "deadline"];
 // The scan's total budget must be shorter than two responses together and longer than one response plus the
@@ -70,7 +71,7 @@ for (const scenario of scenarios) {
     const attempted = new SeenStore(join(home, scenario, "attempted.jsonl"), nodeStateFs);
     const delivered = new SeenStore(join(home, scenario, "delivered.jsonl"), nodeStateFs);
     const seen = new SeenStore(join(home, scenario, "seen.jsonl"), nodeStateFs);
-    const transport = (url, init) => fetch(`http://127.0.0.1:${server.address().port}${new URL(url).pathname}${new URL(url).search}`, init);
+    const transport = slackTransportFromFetch((url, init) => fetch(`http://127.0.0.1:${server.address().port}${new URL(url).pathname}${new URL(url).search}`, init));
     const opts = { botToken: "synthetic-bot-token", channel: "C-FIXTURE", sourceLabel: "fixture", transport, attempted, delivered, outboundSeen: seen,
       log: (message) => logs.push(message), onPosted: (_payload, ts, threadTs) => {
         assert.equal(delivered.load().has(decision.decisionId), false, "receipt precedes delivered");

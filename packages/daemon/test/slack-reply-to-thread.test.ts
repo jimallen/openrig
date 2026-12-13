@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -131,7 +132,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
       posts = [];
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: (_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); } });
+      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
       stops.push(() => wire.stop()); wire.startServices?.();
     });
 
@@ -205,10 +206,10 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
         resolveHumanReply: makeHumanReplyResolver(repo, contract),
         wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
         inboundMaxConnects: 1,
-        transport: (url, init) => {
+        transport: slackTransportFromFetch((url, init) => {
           if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
           posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
-        },
+        }),
       });
       stops.push(() => wire.stop()); wire.startServices?.();
       await vi.waitFor(() => expect(sockets).toHaveLength(1));
@@ -483,7 +484,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(first.qitemId);
       wire.stop();
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OTHER", secretsEnvFile: join(home, "fake.env"), minimumLevelThatInterrupts: "NOTICE" }, home);
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: (_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); } });
+      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); }) });
       stops.push(() => wire.stop()); wire.startServices?.();
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
@@ -536,11 +537,11 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       // The first post times out: its outcome is ambiguous, so the replay must reconcile, not repost blindly.
       const scans: string[] = [];
       let failNext = true;
-      const transport: SlackTransport = (url, init) => {
+      const transport: SlackTransport = slackTransportFromFetch((url, init) => {
         if (!url.endsWith("chat.postMessage")) { scans.push(url); return Promise.resolve(reply({ ok: true, messages: [] })); }
         if (failNext) { failNext = false; return Promise.reject(new Error("synthetic timeout")); }
         posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
-      };
+      });
       const rebuild = () => {
         wire.stop();
         wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { slackCommand, type SlackDeps } from "../src/commands/slack.js";
+import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-transport.js";
 import { buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES } from "@openrig/daemon/gateway-slack";
 import { slackSurfaceStub, type SlackSurface } from "./helpers/slack-surface.js";
 import type { DaemonClient } from "../src/client.js";
@@ -196,11 +197,11 @@ describe("Slack verify reports optional capabilities from granted scopes", () =>
       const logs: string[] = [];
       process.exitCode = 0;
       try {
-        await run(slackCommand({ home, log: message => logs.push(message), transport: (url, init) => {
+        await run(slackCommand({ home, log: message => logs.push(message), transport: slackTransportFromFetch((url, init) => {
           const target = new URL(url);
           expect(target.hostname).toBe("slack.com");
           return fetch(`http://127.0.0.1:${port}${target.pathname}${target.search}`, init);
-        } }), json ? ["verify", "--json"] : ["verify"]);
+        }) }), json ? ["verify", "--json"] : ["verify"]);
         expect(process.exitCode).toBe(ready ? 0 : 1);
         expect(requests).toEqual(["POST /api/auth.test", "GET /api/conversations.info"]);
         const missing = known ? FEATURE_SCOPES.filter(f => !grants!.includes(f.scope)) : null;
@@ -230,12 +231,12 @@ describe("Slack status separates local configuration from bounded daemon observa
       expect(path).toBe("/api/gateway/slack/status");expect(opts).toEqual({timeoutMs:900});
       return Promise.resolve({status:200,data:{state:"active",connector:{configurationDigest:"observed-digest",inbound:{state:"connected",generation:2},recovery:{state:"incomplete",reason:"pass-budget"}}} as T});
     });
-    const transport=vi.fn(()=>{return Promise.reject(new Error("no Slack call"));});
-    const {deps,logs,posts}=makeDeps({transport,clientFactory:()=>asDaemonClient({get,post:vi.fn()})});
+    const fetchTransport=vi.fn(()=>{return Promise.reject(new Error("no Slack call"));});
+    const {deps,logs,posts}=makeDeps({transport:slackTransportFromFetch(fetchTransport),clientFactory:()=>asDaemonClient({get,post:vi.fn()})});
     await run(slackCommand(deps),["status","--json"]);
     expect(JSON.parse(logs[0]!)).toMatchObject({config:{enabled:false},readiness:[],permWarning:null,next:null,
       observation:{state:"active",connector:{configurationDigest:"observed-digest",recovery:{state:"incomplete"}}}});
-    expect(posts).toEqual([]);expect(transport).not.toHaveBeenCalled();
+    expect(posts).toEqual([]);expect(fetchTransport).not.toHaveBeenCalled();
   });
   it.each(["offline","malformed","slow"])("keeps configuration and labels live state unknown when %s",async mode=>{
     vi.useFakeTimers();

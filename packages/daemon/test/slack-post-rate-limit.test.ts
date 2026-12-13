@@ -6,14 +6,15 @@
 // double-post, and the delivery path already reconciles by marker on replay.
 import { describe, it, expect, vi } from "vitest";
 import { postChatMessage, type SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 
 function scriptedSlack(responses: Response[]): { transport: SlackTransport; calls: () => number } {
   let i = 0;
-  const transport = (() => {
+  const transport = slackTransportFromFetch(() => {
     const res = responses[Math.min(i, responses.length - 1)]!;
     i += 1;
     return Promise.resolve(res);
-  }) as SlackTransport;
+  });
   return { transport, calls: () => i };
 }
 

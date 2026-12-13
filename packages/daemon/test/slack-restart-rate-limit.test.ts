@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -52,7 +53,7 @@ describe("restart inside the rate-limit wait", () => {
     let wire1Posts = 0;
     let wire2Posts = 0;
     let okPosts = 0;
-    const fetch1: SlackTransport = (url) => {
+    const fetch1: SlackTransport = slackTransportFromFetch((url) => {
       if (!isPost(url)) return Promise.resolve(reply({ ok: true, messages: [] }));
       wire1Posts += 1;
       if (wire1Posts === 1) {
@@ -60,13 +61,13 @@ describe("restart inside the rate-limit wait", () => {
       }
       okPosts += 1; // the stale run's retry — the double post this test forbids
       return Promise.resolve(reply({ ok: true, ts: "stale.1" }));
-    };
-    const fetch2: SlackTransport = (url) => {
+    });
+    const fetch2: SlackTransport = slackTransportFromFetch((url) => {
       if (!isPost(url)) return Promise.resolve(reply({ ok: true, messages: [] })); // reconcile scan: no marker yet
       wire2Posts += 1;
       okPosts += 1;
       return Promise.resolve(reply({ ok: true, ts: "fresh.1" }));
-    };
+    });
 
     const wire1 = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: fetch1 });
     stops.push(() => wire1.stop());

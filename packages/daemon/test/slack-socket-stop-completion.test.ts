@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
@@ -45,7 +46,7 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
-    const transport = (_url: string, init?: RequestInit) => fetch(`http://127.0.0.1:${address.port}`, init);
+    const transport = slackTransportFromFetch((_url: string, init?: RequestInit) => fetch(`http://127.0.0.1:${address.port}`, init));
     for (const phase of ["backoff", "immediate", "finite"]) {
       handle = startSocketInbound("synthetic-app-token", router, { transport, ...(phase === "finite" ? { inboundMaxConnects: 1 } : {}) });
       if (phase !== "immediate") {
@@ -98,7 +99,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
     handle = startSocketInbound("synthetic-app-token", router, {
-      transport: (_url, init) => fetch(`http://127.0.0.1:${address.port}`, init),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
     });
     await expect.poll(() => handle!.status().state).toBe("connected");
     handle.stop();
@@ -143,7 +144,7 @@ it("abandons a native WebSocket whose upgrade never answers and opens a new one"
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
     handle = startSocketInbound("synthetic-app-token", router, {
-      transport: (_url, init) => fetch(`http://127.0.0.1:${address.port}`, init),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
       openTimeoutMs: 200,
       inboundMaxConnects: 2,
     });
@@ -184,7 +185,7 @@ it("retries when a native WebSocket handshake is refused, though Node fires no c
       resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),
     });
     handle = startSocketInbound("synthetic-app-token", router, {
-      transport: (_url, init) => fetch(`http://127.0.0.1:${address.port}`, init),
+      transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init)),
       openTimeoutMs: 60_000, // far beyond the test: the refusal alone must end the attempt
       inboundMaxConnects: 2,
     });

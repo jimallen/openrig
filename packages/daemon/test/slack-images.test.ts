@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 — outbound images via the EXTERNAL-UPLOAD flow (files.upload is sunset and dead).
 // Hermetic, fixture-backed: the three legs (getUploadURLExternal → byte POST → complete with
 // thread_ts) are captured at the fetch boundary. The live phone render is the named external
@@ -34,7 +35,7 @@ function slackFetch(failLeg?: "get-url" | "put" | "complete"): { transport: Slac
   const calls: Call[] = [];
   return {
     calls,
-    transport: (url, init) => {
+    transport: slackTransportFromFetch((url, init) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const contentType = headers["content-type"];
       const isBytes = contentType === "application/octet-stream";
@@ -59,7 +60,7 @@ function slackFetch(failLeg?: "get-url" | "put" | "complete"): { transport: Slac
       }
       // chat.postMessage
       return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "9000.1" }), { status: 200, headers: { "content-type": "application/json" } }));
-    },
+    }),
   };
 }
 

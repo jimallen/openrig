@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 — identity policy receipts (A1.2): the structured attribution header (rig/host/seat/
 // session) rides every outbound post in ONE honest bot identity; ZERO per-message
 // username/icon overrides (customize ABSENCE pinned at the posted-bytes level); the interim
@@ -74,11 +75,11 @@ describe("customize ABSENCE — posted bytes carry the app identity ONLY", () =>
     const bodies: Record<string, unknown>[] = [];
     return {
       bodies,
-      transport: (_url, init) => {
+      transport: slackTransportFromFetch((_url, init) => {
         const raw = typeof init?.body === "string" ? init.body : "{}";
         bodies.push(JSON.parse(raw) as Record<string, unknown>);
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1.1" }), { status: 200, headers: { "content-type": "application/json" } }));
-      },
+      }),
     };
   }
   const decision = (payload: Record<string, unknown>): OutboundDecision => ({

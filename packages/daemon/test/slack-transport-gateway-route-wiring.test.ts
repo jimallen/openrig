@@ -13,7 +13,12 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 
 const seen = vi.hoisted(() => ({
-  sentinel: ((url: string) => Promise.reject(new Error(`the gateway-route sentinel transport was called for ${url}`))),
+  sentinel: {
+    webApi: (method: string) => Promise.reject(new Error(`the gateway-route sentinel transport was called for ${method}`)),
+    webhook: (url: string) => Promise.reject(new Error(`the gateway-route sentinel transport was called for ${url}`)),
+    privateFile: (url: string) => Promise.reject(new Error(`the gateway-route sentinel transport was called for ${url}`)),
+    upload: (url: string) => Promise.reject(new Error(`the gateway-route sentinel transport was called for ${url}`)),
+  },
   transports: [] as unknown[],
 }));
 
@@ -50,7 +55,7 @@ afterEach(() => { for (const h of homes.splice(0)) rmSync(h, { recursive: true, 
 describe("workspaces-09u: the gateway readiness route hands the domain the production Slack transport", () => {
   it("positive control: the sentinel is not a working transport, so an identity match cannot be a coincidence", async () => {
     const transport: SlackTransport = seen.sentinel;
-    await expect(transport("https://slack.com/api/auth.test")).rejects.toThrow(/gateway-route sentinel/);
+    await expect(transport.webApi("auth.test", "fixture-token", {}, new AbortController().signal)).rejects.toThrow(/gateway-route sentinel/);
   });
 
   it("GET /human/:entityId/readiness (no readiness override) passes the adapter's transport to resolveHumanDeliveryReadiness", async () => {

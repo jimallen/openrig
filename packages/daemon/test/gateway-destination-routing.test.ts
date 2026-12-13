@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.5.6.14 — gateway external routing: the fresh base-scoped REDs.
 // Already folded at this base (regression FLOORS here, never absence REDs):
@@ -379,7 +380,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
     const logs: string[] = [];
     const postedTexts: Array<{ text: string; ts: string }> = [];
     const postStatuses = [...(opts?.postStatuses ?? [])];
-    const transport = (url: string, init?: RequestInit): Promise<Response> => {
+    const transport = slackTransportFromFetch((url: string, init?: RequestInit): Promise<Response> => {
       if (url.includes("chat.postMessage")) {
         posts.push(url);
         const postStatus = postStatuses.shift() ?? opts?.postStatus ?? 200;
@@ -394,7 +395,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
       }
       // reconcile scans see what was actually posted
       return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: postedTexts }), { status: 200, headers: { "content-type": "application/json" } }));
-    };
+    });
     const attempted = opts?.attemptedStore ?? memStore();
     const delivered = memStore();
     const outboundSeen = memStore();

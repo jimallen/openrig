@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -223,13 +224,13 @@ describe("S22 OpenRig skill router coverage", () => {
         queueRepo: repo,
         registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
         outboundIntervalMs: 60_000,
-        transport: (_url, init) => {
+        transport: slackTransportFromFetch((_url, init) => {
           posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
           return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1724.0001" }), {
             status: 200,
             headers: { "content-type": "application/json" },
           }));
-        },
+        }),
       });
       try {
         wire.startServices?.();

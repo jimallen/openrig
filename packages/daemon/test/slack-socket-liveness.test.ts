@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // Socket Mode liveness. On Build (10-09) a connection reported "connected" for an hour while Slack
 // delivered nothing to it, and two button presses were lost. These tests drive the real socket
 // loop with a fake socket, a fake ping channel and fake timers: a stale or silent connection is
@@ -8,7 +9,6 @@ import type { WsLike, PingChannel, SocketInboundHandle } from "../src/domain/gat
 import { startTestSocketInbound as startSocketInbound } from "./helpers/slack-socket-port.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
-import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
@@ -27,8 +27,6 @@ function memFs(): StateFsOps {
 }
 
 interface FakeWs { ws: WsLike; sent: string[]; closed: boolean }
-const openFetch: SlackTransport = () =>
-  Promise.resolve(new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } }));
 const message = (ws: FakeWs, data: unknown) => ws.ws.onmessage!({ data: JSON.stringify(data) });
 const botEcho = (ts: string) => ({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", bot_id: "B1", text: "ours", ts, channel: "C1" } } });
 
@@ -65,11 +63,11 @@ describe("Socket Mode liveness", () => {
       log: () => {},
     });
     handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
-      transport: async (...args) => {
+      transport: slackTransportFromFetch(async () => {
         openCalls += 1;
         if (openGate) await openGate;
-        return openFails ? new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 }) : openFetch(...args);
-      },
+        return new Response(JSON.stringify(openFails ? { ok: false, error: "temporary outage" } : { ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } });
+      }),
       wsFactory: () => {
         const sent: string[] = [];
         const ws: WsLike = { send: (d) => sent.push(d), close: () => { fake.closed = true; }, onopen: null, onmessage: null, onclose: null, onerror: null };

@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import * as probes from "../src/domain/crash/crash-cart-probes.js";
-import { healthzFetchFailureOf } from "../src/adapters/node-crash-cart-probes.js";
+import { healthzFetchFailureOf, healthzRequestFromFetch } from "../src/adapters/node-crash-cart-probes.js";
 import { resolveDaemonState } from "../src/domain/crash/crash-cart-detect.js";
 
 const guide = { error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." };
+
+function probeWithFetch(url: string, deps: { fetch: (url: string, init?: { signal?: AbortSignal }) => Promise<Response>; fetchFailureOf: typeof healthzFetchFailureOf; timeoutMs?: number }) {
+  return probes.probeHealthz(url, { requestHealth: healthzRequestFromFetch(deps.fetch), fetchFailureOf: deps.fetchFailureOf, ...(deps.timeoutMs !== undefined ? { timeoutMs: deps.timeoutMs } : {}) });
+}
 
 describe("guided crash-cart health evidence", () => {
   it.each([
@@ -14,7 +18,7 @@ describe("guided crash-cart health evidence", () => {
     { status: 200, body: JSON.stringify({ what_to_do: "  " }), result: "answered" },
     { status: 403, body: "not-json", result: "not-openrig" },
   ])("classifies status=$status body=$body", async ({ status, body, result }) => {
-    const response = await probes.probeHealthz("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status })) });
+    const response = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status })) });
     expect(response.result).toBe(result);
     if (result === "guided") expect(response.guidance).toEqual({ status, error: "outside_tailnet", whatToDo: guide.what_to_do });
   });
@@ -31,14 +35,14 @@ describe("guided crash-cart health evidence", () => {
   it("treats an unreadable response body as unguided by status", async () => {
     const response = new Response("{}", { status: 503 });
     Object.defineProperty(response, "body", { get() { throw new Error("unreadable body"); } });
-    await expect(probes.probeHealthz("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(response) }))
+    await expect(probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(response) }))
       .resolves.toEqual({ result: "not-openrig", status: 503 });
   });
 
   it("bounds a stalled response body by the probe deadline", async () => {
     const body = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("{")); } });
     const started = Date.now();
-    const result = await probes.probeHealthz("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 503 })), timeoutMs: 40 });
+    const result = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 503 })), timeoutMs: 40 });
     expect(result).toEqual({ result: "not-openrig", status: 503 });
     const elapsed = Date.now() - started;
     expect(elapsed).toBeGreaterThanOrEqual(20);
@@ -47,7 +51,7 @@ describe("guided crash-cart health evidence", () => {
 
   it.each([200, 403])("treats a response body over 16 KiB as unguided (status=%s)", async (status) => {
     const body = JSON.stringify({ ...guide, padding: "x".repeat(16 * 1024) });
-    const response = await probes.probeHealthz("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status })) });
+    const response = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status })) });
     expect(response.result).toBe(status === 200 ? "answered" : "not-openrig");
     expect(response.guidance).toBeUndefined();
   });
@@ -56,14 +60,14 @@ describe("guided crash-cart health evidence", () => {
     const prefix = '{"what_to_do":"Connect.","pad":"'; const suffix = '"}';
     const body = prefix + "x".repeat(16 * 1024 - prefix.length - suffix.length) + suffix;
     expect(new TextEncoder().encode(body)).toHaveLength(16 * 1024);
-    const response = await probes.probeHealthz("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 403 })) });
+    const response = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 403 })) });
     expect(response.guidance?.whatToDo).toBe("Connect.");
   });
 
   it("stops consuming chunks once the body exceeds the byte limit", async () => {
     let pulls = 0;
     const body = new ReadableStream<Uint8Array>({ pull(controller) { pulls++; controller.enqueue(new Uint8Array(4096)); if (pulls === 100) controller.close(); } });
-    const response = await probes.probeHealthz("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 403 })) });
+    const response = await probeWithFetch("http://fixture/healthz", { fetchFailureOf: healthzFetchFailureOf, fetch: () => Promise.resolve(new Response(body, { status: 403 })) });
     expect(response.result).toBe("not-openrig");
     expect(pulls).toBeLessThan(10);
   });

@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { describe, it, expect } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -13,7 +14,7 @@ describe("Slack private-file download host gate", () => {
     const r = await downloadPrivateFile(
       "https://evilslack.com/files-pri/T1-FX/steal.png",
       "xox" + "b-test-token",
-      spyFetch,
+      slackTransportFromFetch(spyFetch),
       5_000,
       32_768,
     );
@@ -29,7 +30,7 @@ describe("Slack private-file download host gate", () => {
       calls += 1;
       return Promise.resolve(new Response("body", { status: 200 }));
     }, { preconnect: () => {} });
-    const r = await downloadPrivateFile("http://files.slack.com/files-pri/T1/x", "xox" + "b-test-token", spyFetch, 5_000, 32_768);
+    const r = await downloadPrivateFile("http://files.slack.com/files-pri/T1/x", "xox" + "b-test-token", slackTransportFromFetch(spyFetch), 5_000, 32_768);
     expect(r.ok).toBe(false);
     expect(calls).toBe(0);
   });
@@ -73,12 +74,12 @@ describe("Slack private-file download size bound", () => {
       return fetch(`${base}${u.pathname}`, init);
     }) as typeof fetch;
     try {
-      const small = await downloadPrivateFile(`https://files.slack.com/small`, "fixture-only", toLocalFixture, 5_000, maxBytes);
+      const small = await downloadPrivateFile(`https://files.slack.com/small`, "fixture-only", slackTransportFromFetch(toLocalFixture), 5_000, maxBytes);
       expect(small.ok).toBe(true);
       if (!small.ok) throw new Error(small.error);
       expect(Buffer.from(small.bytes)).toEqual(Buffer.alloc(maxBytes, 0x42));
 
-      const large = await downloadPrivateFile(`https://files.slack.com/large`, "fixture-only", toLocalFixture, 5_000, maxBytes);
+      const large = await downloadPrivateFile(`https://files.slack.com/large`, "fixture-only", slackTransportFromFetch(toLocalFixture), 5_000, maxBytes);
       expect(large.ok).toBe(false);
       if (large.ok) throw new Error("oversized download was accepted");
       expect(large.error).toContain("exceeds size bound");

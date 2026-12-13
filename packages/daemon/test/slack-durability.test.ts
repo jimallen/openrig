@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 — durability through failure, duplicate ABSENCE pinned (proof contract):
 //   1. induced Slack API TIMEOUT → the retry RECONCILES BY MARKER before any send: marker
@@ -39,7 +40,7 @@ const activeCount = (s: string, form: string): number => s.split(form).length - 
 function slackDouble(opts: { timeoutFirstPost: boolean; timeoutLanded: boolean; historyReadable?: boolean; extraHistory?: string[] }) {
   const posted: string[] = []; // texts that actually LANDED on "Slack"
   let postCalls = 0;
-  const transport: SlackTransport = (url, init) => {
+  const transport: SlackTransport = slackTransportFromFetch((url, init) => {
     if (url.endsWith("chat.postMessage")) {
       postCalls++;
       const text = String((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
@@ -59,7 +60,7 @@ function slackDouble(opts: { timeoutFirstPost: boolean; timeoutLanded: boolean; 
       return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: texts.map((t) => ({ text: t })) }), { status: 200, headers: { "content-type": "application/json" } }));
     }
     return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
-  };
+  });
   return { transport, posted, postCount: () => postCalls };
 }
 

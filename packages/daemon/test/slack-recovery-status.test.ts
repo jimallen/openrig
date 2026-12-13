@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -35,7 +36,7 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   const ws:WsLike={send:()=>{},close:()=>{},onopen:null,onclose:null,onmessage:null,onerror:null};
   const subsystem=new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
     registry:{loadHumanRegistry:()=>({ok:true as const,entities:[]}),resolveSlackHandle:()=>({kind:"registered" as const,address:"human-fixture@external",entityId:"fixture",handle:"U1"})},
-    transport:url=>{calls.push(url);return Promise.resolve(Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false}));},
+    transport:slackTransportFromFetch(url=>{calls.push(url);return Promise.resolve(Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false}));}),
     wsFactory:()=>{opened();return ws;}})});
   cleanup.unshift(()=>subsystem.stop());subsystem.start();expect(calls).toHaveLength(0);
   subsystem.startServices();await ready;ws.onopen?.();

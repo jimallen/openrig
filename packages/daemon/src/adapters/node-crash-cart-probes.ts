@@ -4,8 +4,17 @@
 import { join } from "node:path";
 import { DAEMON_STATE_POLICY } from "../domain/credential-file.js";
 import type { DaemonStateFile } from "../domain/crash/crash-cart-detect.js";
-import { parseDaemonState, type HealthzFetchFailure } from "../domain/crash/crash-cart-probes.js";
+import { parseDaemonState, type HealthzFetchFailure, type ProbeDeps } from "../domain/crash/crash-cart-probes.js";
 import { readOwnFile } from "./node-credential-file-reader.js";
+import { boundedHealthBody } from "./healthz-response-body.js";
+
+/** Translate Fetch responses to bounded health evidence before domain classification. */
+export function healthzRequestFromFetch(fetchImpl: (url: string, init?: { signal?: AbortSignal }) => Promise<Response>): ProbeDeps["requestHealth"] {
+  return async (url, signal) => {
+    const response = await fetchImpl(url, { signal });
+    return { status: response.status, bodyText: await boundedHealthBody(response, signal) };
+  };
+}
 
 /** True if `pid` is a live process. `process.kill(pid, 0)` throws ESRCH when absent, EPERM when it
  *  exists but we can't signal it (still alive). */

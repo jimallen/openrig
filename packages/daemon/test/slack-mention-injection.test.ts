@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 FIX ROUND 1 (R2 B1) — the mention-injection posted-byte discriminator, driven through the
 // REAL subsystemSlackDeliver seam. Contract (mini-req 4): "escalations mention, all else
 // quiet-threaded" is a POSTED-BYTE property of untrusted content, not just of what the renderer
@@ -36,11 +37,11 @@ function capture(): { transport: SlackTransport; bodies: Record<string, unknown>
   const bodies: Record<string, unknown>[] = [];
   return {
     bodies,
-    transport: (_url, init) => {
+    transport: slackTransportFromFetch((_url, init) => {
       const raw = typeof init?.body === "string" ? init.body : "{}";
       bodies.push(JSON.parse(raw) as Record<string, unknown>);
       return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "2.2" }), { status: 200, headers: { "content-type": "application/json" } }));
-    },
+    }),
   };
 }
 

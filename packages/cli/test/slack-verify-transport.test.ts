@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES, mappedChannels, type SlackTransport } from "@openrig/daemon/gateway-slack";
 import { slackCommand, type SlackDeps } from "../src/commands/slack.js";
+import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-transport.js";
 import { slackSurfaceStub } from "./helpers/slack-surface.js";
 
 const homes: string[] = [];
@@ -16,7 +17,7 @@ function setup(injected?: SlackTransport) {
   const home = mkdtempSync(join(tmpdir(), "slack-verify-transport-"));
   homes.push(home);
   const seen: Array<{ check: string; transport: unknown }> = [];
-  const surfaceTransport: SlackTransport = () => { return Promise.reject(new Error("the surface transport is a sentinel here")); };
+  const surfaceTransport: SlackTransport = slackTransportFromFetch(() => { return Promise.reject(new Error("the surface transport is a sentinel here")); });
   const deps: SlackDeps = {
     home,
     log: () => {},
@@ -46,7 +47,7 @@ describe("rig slack verify hands the Slack checks a transport (o9o.183)", () => 
   });
 
   it("CONTROL: an injected transport reaches every check, and the surface's is never used", async () => {
-    const injected: SlackTransport = () => { return Promise.reject(new Error("injected sentinel")); };
+    const injected: SlackTransport = slackTransportFromFetch(() => { return Promise.reject(new Error("injected sentinel")); });
     const { deps, seen, surfaceTransport } = setup(injected);
     await slackCommand(deps).parseAsync(["node", "slack", "verify", "--json", "--actor", "test@rig"]);
     expect(seen.map((s) => s.check)).toEqual(["scopes", "membership"]);

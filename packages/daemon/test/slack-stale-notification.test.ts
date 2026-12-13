@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -56,10 +57,10 @@ describe("a retained Slack post replayed after its row closed", () => {
   /** Run 1: the first post fails in transport, so the decision stays in the dispatch buffer. */
   async function failFirstPost(): Promise<string> {
     const item = await repo.create(request);
-    const wire1 = wire((url) => {
+    const wire1 = wire(slackTransportFromFetch((url) => {
       if (isPost(url)) return Promise.reject(new TypeError("fetch failed"));
       return Promise.resolve(reply({ ok: true, messages: [] }));
-    });
+    }));
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire1.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => expect(notes(item.qitemId).some((n) => n.startsWith("slack-owner-notification-transport-failed "))).toBe(true));
@@ -73,10 +74,10 @@ describe("a retained Slack post replayed after its row closed", () => {
     repo.update({ qitemId: mintQitemId(qitemId), actorSession: "human-founder@external", state: "done", closureReason: "no-follow-on", transitionNote: "answered elsewhere" });
 
     let posts = 0;
-    const wire2 = wire((url) => {
+    const wire2 = wire(slackTransportFromFetch((url) => {
       if (isPost(url)) { posts += 1; return Promise.resolve(reply({ ok: true, ts: "late.1" })); }
       return Promise.resolve(reply({ ok: true, messages: [] }));
-    });
+    }));
     wire2.startServices?.();
 
     await vi.waitFor(() => expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(0));
@@ -89,10 +90,10 @@ describe("a retained Slack post replayed after its row closed", () => {
   it("still posts the replay once for a row that is still open", async () => {
     const qitemId = await failFirstPost();
     let posts = 0;
-    const wire2 = wire((url) => {
+    const wire2 = wire(slackTransportFromFetch((url) => {
       if (isPost(url)) { posts += 1; return Promise.resolve(reply({ ok: true, ts: "fresh.1" })); }
       return Promise.resolve(reply({ ok: true, messages: [] }));
-    });
+    }));
     wire2.startServices?.();
 
     await vi.waitFor(() => expect(posts).toBe(1), { timeout: 5_000 });
@@ -110,7 +111,7 @@ describe("a retained Slack post replayed after its row closed", () => {
       qitemId: item.qitemId, notificationKey: `${item.qitemId}:resolved`, ownerNotificationKind: "human-decision-resolved",
       destinationSession: request.destinationSession, summary: "Resolved", body: "Your answer was handed back.",
     });
-    wire((url) => Promise.resolve(isPost(url) ? reply({ ok: true, ts: "resolved.1" }) : reply({ ok: true, messages: [] }))).startServices?.();
+    wire(slackTransportFromFetch((url) => Promise.resolve(isPost(url) ? reply({ ok: true, ts: "resolved.1" }) : reply({ ok: true, messages: [] })))).startServices?.();
     // Whatever the delivery engine decides for it, the decision leaves the buffer; it must not be the stale drop.
     await vi.waitFor(() => expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(0));
     expect(notes(item.qitemId).some((n) => n.startsWith("slack-owner-notification-dropped "))).toBe(false);
@@ -123,7 +124,7 @@ describe("a retained Slack post replayed after its row closed", () => {
     repo.update({ qitemId: item.qitemId, actorSession: "human-founder@external", state: "done", closureReason: "no-follow-on", transitionNote: "answered" });
     retain("d-posted", { qitemId: item.qitemId, notificationKey: key, destinationSession: request.destinationSession, summary: "S", body: "B" });
     let posts = 0;
-    wire((url) => { if (isPost(url)) posts += 1; return Promise.resolve(isPost(url) ? reply({ ok: true, ts: "dup.1" }) : reply({ ok: true, messages: [] })); }).startServices?.();
+    wire(slackTransportFromFetch((url) => { if (isPost(url)) posts += 1; return Promise.resolve(isPost(url) ? reply({ ok: true, ts: "dup.1" }) : reply({ ok: true, messages: [] })); })).startServices?.();
     await vi.waitFor(() => expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(0));
     expect(posts).toBe(0);
     expect(notes(item.qitemId).some((n) => n.startsWith("slack-owner-notification-dropped "))).toBe(false);
@@ -143,10 +144,10 @@ describe("a retained Slack post replayed after its row closed", () => {
     expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending(), "enable drains nothing").toHaveLength(2);
 
     let posts = 0;
-    wire((url) => {
+    wire(slackTransportFromFetch((url) => {
       if (isPost(url)) { posts += 1; return Promise.resolve(reply({ ok: true, ts: "late-but-open.1" })); }
       return Promise.resolve(reply({ ok: true, messages: [] }));
-    }).startServices?.();
+    })).startServices?.();
     await vi.waitFor(() => expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(0), { timeout: 5_000 });
     expect(posts, "the open row's alert, which the person never saw, posts").toBe(1);
     expect(notes(openRow).some((n) => n.startsWith("slack-owner-notification-dropped "))).toBe(false);

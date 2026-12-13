@@ -17,7 +17,7 @@ export function probeResultOf(failure: HealthzFetchFailure): HealthzProbeResult 
 }
 
 export interface ProbeDeps {
-  fetch: (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
+  requestHealth: (url: string, signal: AbortSignal) => Promise<{ status: number; bodyText: string | null }>;
   /** Reads the fetch's rejection into the domain's words (the node adapter: healthzFetchFailureOf). */
   fetchFailureOf: (rejection: unknown) => HealthzFetchFailure;
   timeoutMs?: number;
@@ -36,45 +36,13 @@ export function healthzAnswerOf(status: number, bodyText: string | null): Health
   return { result: status >= 200 && status < 300 ? "answered" : "not-openrig", status };
 }
 
-/** Read at most the configured byte cap while the probe's original deadline is active. */
-export async function boundedHealthBody(response: Pick<Response, "body">, signal: AbortSignal): Promise<string | null> {
-  let reader: ReadableStreamDefaultReader<Uint8Array>;
-  try {
-    if (!response.body) return null;
-    reader = response.body.getReader();
-  } catch { return null; }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  let onAbort: (() => void) | undefined;
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(new Error("health body deadline exceeded"));
-    if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true });
-  });
-  try {
-    while (true) {
-      const part = await Promise.race([reader.read(), aborted]);
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > MAX_HEALTH_BODY_BYTES) return null;
-      chunks.push(part.value);
-    }
-    const bytes = new Uint8Array(size); let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    return new TextDecoder().decode(bytes);
-  } catch { return null; }
-  finally {
-    if (onAbort) signal.removeEventListener("abort", onAbort);
-    void reader.cancel().catch(() => {});
-  }
-}
-
 /** Probe one daemon health response within one deadline; refusal guidance is decisive. */
 export async function probeHealthz(url: string, deps: ProbeDeps): Promise<HealthzProbe> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 800);
   try {
-    const res = await deps.fetch(url, { signal: controller.signal });
-    return healthzAnswerOf(res.status, await boundedHealthBody(res, controller.signal));
+    const res = await deps.requestHealth(url, controller.signal);
+    return healthzAnswerOf(res.status, res.bodyText);
   } catch (e) {
     return { result: probeResultOf(deps.fetchFailureOf(e ?? {})) };
   } finally { clearTimeout(timer); }

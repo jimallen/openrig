@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { slackCommand, type SlackDeps } from "../src/commands/slack.js";
+import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-transport.js";
 import { buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES } from "@openrig/daemon/gateway-slack";
 import { slackSurfaceStub } from "./helpers/slack-surface.js";
 
@@ -21,7 +22,7 @@ function offline(overrides: Partial<SlackDeps> = {}): { deps: SlackDeps; logs: s
       home,
       log: (m) => logs.push(m),
       clientFactory: () => { throw new Error("manifest must not contact the daemon"); },
-      transport: () => { return Promise.reject(new Error("manifest must not use the network")); },
+      transport: slackTransportFromFetch(() => { return Promise.reject(new Error("manifest must not use the network")); }),
       ...overrides,
     },
   };

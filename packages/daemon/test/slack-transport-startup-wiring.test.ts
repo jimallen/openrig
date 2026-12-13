@@ -16,7 +16,12 @@ import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-map
 type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
 
 const seen = vi.hoisted(() => ({
-  sentinel: ((url: string) => Promise.reject(new Error(`the startup-wiring sentinel transport was called for ${url}`))),
+  sentinel: {
+    webApi: (method: string) => Promise.reject(new Error(`the startup-wiring sentinel transport was called for ${method}`)),
+    webhook: (url: string) => Promise.reject(new Error(`the startup-wiring sentinel transport was called for ${url}`)),
+    privateFile: (url: string) => Promise.reject(new Error(`the startup-wiring sentinel transport was called for ${url}`)),
+    upload: (url: string) => Promise.reject(new Error(`the startup-wiring sentinel transport was called for ${url}`)),
+  },
   readinessTransports: [] as unknown[],
   wireTransports: [] as unknown[],
   wireFiles: [] as [unknown, SlackWireOpts["readLocalImage"], unknown][],
@@ -96,7 +101,7 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
 
   it("positive control: the sentinel is not a working transport, so an identity match cannot be a coincidence", async () => {
     const transport: SlackTransport = seen.sentinel;
-    await expect(transport("https://slack.com/api/auth.test")).rejects.toThrow(/startup-wiring sentinel/);
+    await expect(transport.webApi("auth.test", "fixture-token", {}, new AbortController().signal)).rejects.toThrow(/startup-wiring sentinel/);
   });
 
   it("health readiness: the diagnosis service's readiness check passes the adapter's transport to the domain", async () => {

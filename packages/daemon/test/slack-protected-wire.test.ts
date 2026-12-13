@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // Real queue and Slack wire, with private canaries and a fake Slack transport.
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -49,12 +50,12 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
       readLocalImage: (ref) => defaultReadLocalImage(ref, instanceCredentialPaths(home, { legacyRiggedHome: join(home, "legacy"), dbPath: null, transcriptsRoots: [] })),
       log: (message) => logs.push(message),
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
-      transport: async (url, init) => {
+      transport: slackTransportFromFetch(async (url, init) => {
         if (url.endsWith("files.getUploadURLExternal")) return reply({ ok: true, upload_url: "https://files.slack.invalid/put/x", file_id: "F-X" });
         if (url === "https://files.slack.invalid/put/x") { uploaded = Buffer.from(await new Response(init?.body).arrayBuffer()); return new Response("ok"); }
         if (url.endsWith("files.completeUploadExternal")) { completes++; return reply({ ok: true }); }
         posts++; return reply({ ok: true, ts: "123.456" });
-      },
+      }),
     });
     wire.startServices?.();
   });

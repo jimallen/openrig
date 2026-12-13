@@ -13,6 +13,7 @@ const moduleRoot = sourceRoot ? join(sourceRoot, "packages/daemon/src") : fileUR
 const load = (path) => import(pathToFileURL(join(moduleRoot, path + (sourceRoot ? ".ts" : ".js"))));
 const { startSocketInbound } = await load("domain/gateway/slack/socket-inbound");
 const { nodeSlackSocketTime } = await load("adapters/node-slack-socket-time");
+const { slackTransportFromFetch } = await load("adapters/slack-http-transport");
 const { InboundRouter } = await load("domain/gateway/slack/inbound");
 const { nodeStateFs } = await load("adapters/node-slack-state-files");
 const { SeenStore, DeadLetterStore, InboundReceiptStore } = await load("domain/gateway/slack/state-store");
@@ -69,7 +70,7 @@ try {
     time: nodeSlackSocketTime,
     retryIntervalMs: 30,
     receipts: new InboundReceiptStore(join(home, "receipts.jsonl"), nodeStateFs),
-    transport: (_url, init) => fetch(`http://127.0.0.1:${server.address().port}`, init),
+    transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${server.address().port}`, init)),
     log: (message) => {
       if (!message.includes("dead-letter retry failed")) return;
       assert.match(message, /EACCES|EPERM/);

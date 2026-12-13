@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 — deterministic thread↔seat routing receipts (proof contract: wrong-seat ABSENCE pinned
@@ -219,10 +220,10 @@ describe("outbound threading through the REAL delivery path (one reply root per 
     const bodies: Record<string, unknown>[] = [];
     return {
       bodies,
-      transport: (_url, init) => {
+      transport: slackTransportFromFetch((_url, init) => {
         bodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${rootTs}.${bodies.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
-      },
+      }),
     };
   }
 
@@ -273,7 +274,7 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
   it("posts, reconciles an ambiguous earlier attempt and uploads in the payload's channel, never the default", async () => {
     const fsx = memFs();
     const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
-    const transport: SlackTransport = (url, init) => {
+    const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       const method = new URL(url).pathname.split("/").pop() ?? "";
       const raw = typeof init?.body === "string" ? init.body : "";
       const body: Record<string, unknown> = raw.startsWith("{") ? JSON.parse(raw) as Record<string, unknown>
@@ -283,7 +284,7 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
         : method === "files.getUploadURLExternal" ? { ok: true, upload_url: "https://files.slack.com/upload/v1/x", file_id: "F1" }
         : { ok: true, ts: "1800.1" };
       return Promise.resolve(new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } }));
-    };
+    });
     const attempted = new SeenStore("/att.jsonl", fsx, clock);
     attempted.mark("d-1", "attempted"); // an earlier attempt with an unknown outcome
     const roots: string[] = [];

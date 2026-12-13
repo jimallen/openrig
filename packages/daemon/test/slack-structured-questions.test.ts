@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
@@ -281,7 +282,7 @@ describe("structured human questions (#193)", () => {
         wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
         inboundMaxConnects: 1,
         inboundRetryIntervalMs: 50, // dead-lettered clicks retry promptly
-        transport: (url, init) => {
+        transport: slackTransportFromFetch((url, init) => {
           if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
           const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
           if (body.thread_ts && failThreadPosts > 0) { failThreadPosts -= 1; return Promise.resolve(reply({ ok: false, error: "internal_error" })); }
@@ -290,7 +291,7 @@ describe("structured human questions (#193)", () => {
             return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 429, headers: { "retry-after": "1" } }));
           }
           posts.push(body); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
-        },
+        }),
       });
       stops.push(() => wire.stop()); wire.startServices?.();
       await vi.waitFor(() => expect(sockets).toHaveLength(1));

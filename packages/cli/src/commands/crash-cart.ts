@@ -114,7 +114,7 @@ async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance
   // target); the detector is always given that address, so it never reaches its own 127.0.0.1:7433 default. A home that
   // names no daemon gets the no-daemon address, which is never fetched: its probe reads as refused, and nothing is sent.
   const { openrigUrl, fetch: guardedFetch } = crashCartDaemonTarget(cc.readDaemonJson(home), fetch);
-  const probeClassified = (url: string) => cc.probeHealthz(url, { fetch: guardedFetch, fetchFailureOf: cc.healthzFetchFailureOf, timeoutMs: 700 });
+  const probeClassified = (url: string) => cc.probeHealthz(url, { requestHealth: cc.healthzRequestFromFetch(guardedFetch), fetchFailureOf: cc.healthzFetchFailureOf, timeoutMs: 700 });
   const detectDeps = {
     openrigHome: home,
     readDaemonJson: cc.readDaemonJson,

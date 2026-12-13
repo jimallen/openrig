@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 post-seal request-shape fix — RED-first. Operator live measurement (testimony, mirrored
 // here as a fixture — no credentials, no live Slack): conversations.info over JSON POST returns
 // Slack `invalid_arguments`; the same token/channel over GET + URL query returns ok + is_member.
@@ -27,7 +28,7 @@ function shapeEnforcingSlack(): { transport: SlackTransport; calls: Captured[] }
   const READ_METHODS = ["conversations.info", "conversations.history", "conversations.replies"];
   return {
     calls,
-    transport: (url, init) => {
+    transport: slackTransportFromFetch((url, init) => {
       const method = (init?.method ?? "GET").toUpperCase();
       const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
       const body = init?.body === undefined ? undefined : typeof init.body === "string" ? init.body : "";
@@ -48,7 +49,7 @@ function shapeEnforcingSlack(): { transport: SlackTransport; calls: Captured[] }
       }
       // JSON-POST family: accepted as-is.
       return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1.1", url: "wss://fake" }), { status: 200, headers: { ...jsonHeaders, "x-oauth-scopes": "chat:write" } }));
-    },
+    }),
   };
 }
 
@@ -114,14 +115,14 @@ describe("external-upload methods are form-encoded POSTs (files.getUploadURLExte
     const calls: Captured[] = [];
     return {
       calls,
-      transport: (url, init) => {
+      transport: slackTransportFromFetch((url, init) => {
         const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
         calls.push({ url, method: (init?.method ?? "GET").toUpperCase(), headers, body: init?.body === undefined ? undefined : typeof init.body === "string" ? init.body : init.body instanceof URLSearchParams ? init.body.toString() : "" });
         const form = headers["content-type"]?.startsWith("application/x-www-form-urlencoded");
         const ok = !url.endsWith("files.getUploadURLExternal") || form; // live: a JSON body is invalid_arguments
         return Promise.resolve(new Response(JSON.stringify(ok ? { ok: true, upload_url: "https://files.slack.invalid/u", file_id: "F1" } : { ok: false, error: "invalid_arguments" }),
           { status: 200, headers: { "content-type": "application/json" } }));
-      },
+      }),
     };
   }
 

@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -77,7 +78,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "CFIXTURE", secretsEnvFile: secrets }, home);
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       registry: { loadHumanRegistry: load, resolveSlackHandle },
-      transport: (url, init) => {
+      transport: slackTransportFromFetch((url, init) => {
         expect(String(url)).toBe("https://slack.com/api/chat.postMessage");
         // Re-open the on-disk buffer at the real HTTP boundary. Acceptance is
         // persistence-before-send, not a stub's ok=true response.
@@ -86,7 +87,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
         acceptedAtSink.push(...pending.map(d => d.decisionId));
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>);
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1.${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
-      },
+      }),
     });
     wires.push(wire); wire.startServices?.();
     return makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo,

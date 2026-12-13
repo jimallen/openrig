@@ -202,8 +202,8 @@ describe("the domain decides on the fetch failure's words", () => {
   it("probeHealthz answers from the port's reading, not from the rejection's code", async () => {
     const { probeHealthz } = await probes();
     const rejecting = () => Promise.reject(errno("ECONNREFUSED"));
-    expect(await probeHealthz("http://x/healthz", { fetch: rejecting, fetchFailureOf: () => "unresolved", timeoutMs: 500 })).toEqual({ result: "timeout" });
-    expect(await probeHealthz("http://x/healthz", { fetch: () => Promise.reject(errno("ETIMEDOUT")), fetchFailureOf: () => "connection_refused", timeoutMs: 500 })).toEqual({ result: "refused" });
+    expect(await probeHealthz("http://x/healthz", { requestHealth: rejecting, fetchFailureOf: () => "unresolved", timeoutMs: 500 })).toEqual({ result: "timeout" });
+    expect(await probeHealthz("http://x/healthz", { requestHealth: () => Promise.reject(errno("ETIMEDOUT")), fetchFailureOf: () => "connection_refused", timeoutMs: 500 })).toEqual({ result: "refused" });
   });
   const verdictFor = async (rejection: Error) => {
     const { probeHealthz } = await probes();
@@ -212,7 +212,7 @@ describe("the domain decides on the fetch failure's words", () => {
       openrigHome: "/nonexistent-ca02-6",
       readDaemonJson: () => undefined,
       isProcessAlive: () => false,
-      probeHealthz: (url) => probeHealthz(url, { fetch: () => Promise.reject(rejection), fetchFailureOf: healthzFetchFailureOf, timeoutMs: 500 }),
+      probeHealthz: (url) => probeHealthz(url, { requestHealth: () => Promise.reject(rejection), fetchFailureOf: healthzFetchFailureOf, timeoutMs: 500 }),
     });
   };
   it("a refused chain with no live daemon is down (the answer that offers RESTORE)", async () => {

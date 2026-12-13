@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -23,7 +24,7 @@ it("authenticates with unquoted, single-quoted and double-quoted file secrets", 
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     // Only the transport destination is redirected: native fetch still carries
     // the production client's actual Authorization header to a local server.
-    const transport: SlackTransport = (_url, init) => fetch(`http://127.0.0.1:${address.port}`, init);
+    const transport: SlackTransport = slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${address.port}`, init));
     const envFile = join(scratch, "secret.env");
     for (const quote of ["", "'", '"']) {
       writeFileSync(envFile, `SLACK_BOT_TOKEN=${quote}${token}${quote}\n`, { mode: 0o600 });

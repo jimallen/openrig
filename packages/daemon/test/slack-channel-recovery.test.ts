@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
@@ -42,7 +43,7 @@ function fixture() {
   const queries: URL[] = [];
   let pageSize = 25;
   let response: ((url: URL) => Response | Promise<Response>) | undefined;
-  const transport: SlackTransport = async (url) => {
+  const transport: SlackTransport = slackTransportFromFetch(async (url) => {
     const u = new URL(url);
     if (u.pathname.endsWith("apps.connections.open")) return Response.json({ ok: true, url: "wss://fixture" });
     queries.push(u);
@@ -52,7 +53,7 @@ function fixture() {
       .sort((a, b) => slackMicros(a.ts)! > slackMicros(b.ts)! ? -1 : 1);
     const messages = matches.slice(0, pageSize);
     return Response.json({ ok: true, messages, has_more: matches.length > messages.length });
-  };
+  });
   const recovery = (token: string | null = "fixture-token", channel = "C1") => {
     const r = new ChannelRecovery({ token, channel, stateDir: "/s", store, router, transport, now: () => now });
     r.initialize(); closes.push(() => r.stop()); return r;

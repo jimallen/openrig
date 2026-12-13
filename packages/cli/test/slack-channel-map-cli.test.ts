@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { slackCommand, type SlackDeps } from "../src/commands/slack.js";
 import { DEFAULT_CONFIG, loadConfig, saveConfig } from "@openrig/daemon/gateway-slack";
+import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-transport.js";
 
 const homes: string[] = [];
 afterEach(() => { homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })); process.exitCode = 0; vi.unstubAllEnvs(); });
@@ -120,7 +121,7 @@ describe("rig slack channel-map", () => {
 
 describe("rig slack verify with a channel map", () => {
   // Membership answers per channel; everything else is a granted-scope auth.test.
-  const slack = (members: Record<string, boolean>, infoChannels: string[]) => (url: string) => {
+  const slack = (members: Record<string, boolean>, infoChannels: string[]) => slackTransportFromFetch((url: string) => {
     const target = new URL(url);
     if (target.pathname.endsWith("/auth.test")) {
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json", "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(", ") } }));
@@ -128,7 +129,7 @@ describe("rig slack verify with a channel map", () => {
     const channel = target.searchParams.get("channel") ?? "";
     infoChannels.push(channel);
     return Promise.resolve(new Response(JSON.stringify({ ok: true, channel: { is_member: members[channel] ?? false, name: `name-${channel}` } }), { status: 200, headers: { "content-type": "application/json" } }));
-  };
+  });
   const map = [{ match: "my-rig", channel: "C0EXAMPLE1" }, { match: "other-rig", channel: "C0EXAMPLE1" }, { match: "pr@my-rig", channel: "C0EXAMPLE2" }];
 
   it("checks membership once per unique channel and is READY only when the app is in all of them", async () => {

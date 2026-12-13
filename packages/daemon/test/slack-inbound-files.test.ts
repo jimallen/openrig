@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // OPR.0.5.6.2 — inbound images/files: the deferred half of images-both-ways.
 // The T1076 seam cleanly IGNORES file-bearing events (ingestDecision rejects
 // subtype file_share, then files[]), so a human dropping an image into a mapped
@@ -42,14 +43,14 @@ const clock = () => new Date("2026-08-30T01:40:00Z");
 /** Stubbed Slack transport: url -> bytes (or an induced failure). */
 function stubFetch(routes: Record<string, Uint8Array | { status: number } | { html: true }>) {
   const seenAuth: string[] = [];
-  const transport = (url: string, init?: RequestInit): Promise<Response> => {
+  const transport = slackTransportFromFetch((url: string, init?: RequestInit): Promise<Response> => {
     seenAuth.push(String((init?.headers as Record<string, string> | undefined)?.["authorization"] ?? ""));
     const hit = routes[url];
     if (hit === undefined) return Promise.resolve(new Response("not found", { status: 404 }));
     if (hit instanceof Uint8Array) return Promise.resolve(new Response(hit.slice().buffer, { status: 200, headers: { "content-type": "application/octet-stream" } }));
     if ("html" in hit) return Promise.resolve(new Response("<html>login</html>", { status: 200, headers: { "content-type": "text/html" } }));
     return Promise.resolve(new Response("err", { status: hit.status }));
-  };
+  });
   return { transport, seenAuth };
 }
 

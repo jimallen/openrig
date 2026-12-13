@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 // S10 port: the slice-11 transport receipts, re-homed onto the daemon's socket-inbound
 // service (runInboundLoop moved verbatim from the retired CLI runner; the queue seam is the
 // in-process port). The receipts themselves are unchanged — B1 periodic drain included.
@@ -36,8 +37,8 @@ function makeFakeWs() {
   return { ws, sent };
 }
 // transport that answers apps.connections.open with a ws url.
-const openFetch: SlackTransport = () =>
-  Promise.resolve(new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } }));
+const openFetch: SlackTransport = slackTransportFromFetch(() =>
+  Promise.resolve(new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } })));
 
 const envelope = (event: SlackEvent, id = `e-${event.ts}`) => JSON.stringify({ envelope_id: id, type: "events_api", payload: { event } });
 
@@ -53,7 +54,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
     });
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
-      transport: () => Promise.resolve(new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 })),
+      transport: slackTransportFromFetch(() => Promise.resolve(new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 }))),
       inboundMaxConnects: 1,
       receipts,
     });

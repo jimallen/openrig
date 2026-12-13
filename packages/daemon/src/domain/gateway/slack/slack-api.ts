@@ -12,10 +12,18 @@
 // reads exactly that header. Channel membership is likewise verified live
 // (conversations.info.is_member) before declaring inbound ready.
 
-/** The domain's port for HTTP to Slack (workspaces-o9o.183): every Slack call here goes through the transport its caller hands
- *  in; the domain holds no default. The production transport is src/adapters/slack-http-transport.ts, wired in startup.ts, the
- *  gateway routes and the CLI (through the gateway-slack surface); tests hand in a fake. */
-export type SlackTransport = (url: string, init?: RequestInit) => Promise<Response>;
+/** Slack's outbound capabilities. Fetch request/response parsing stays in the adapter. */
+export interface SlackTransport {
+  webhook(url: string, payload: unknown, signal: AbortSignal): Promise<{ ok: boolean; status: number; errorBody: string }>;
+  webApi(method: string, token: string, body: Record<string, unknown>, signal: AbortSignal): Promise<WebApiResult>;
+  privateFile(url: string, token: string, maxBytes: number, signal: AbortSignal): Promise<
+    | { kind: "http"; status: number }
+    | { kind: "html"; status: number }
+    | { kind: "too_large"; length: number }
+    | { kind: "bytes"; bytes: Uint8Array }
+  >;
+  upload(url: string, bytes: Uint8Array, signal: AbortSignal): Promise<{ ok: boolean; status: number }>;
+}
 const DEFAULT_TIMEOUT_MS = 15000;
 
 export interface HttpResult {
@@ -51,15 +59,9 @@ export async function postWebhook(
 ): Promise<HttpResult> {
   try {
     return await withTimeout(timeoutMs, async (signal) => {
-      const res = await transport(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        signal,
-      });
+      const res = await transport.webhook(url, payload, signal);
       if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        return { ok: false, status: res.status, error: `slack ${res.status}: ${text.slice(0, 160)}` };
+        return { ok: false, status: res.status, error: `slack ${res.status}: ${res.errorBody.slice(0, 160)}` };
       }
       return { ok: true, status: res.status };
     });
@@ -77,17 +79,6 @@ export interface WebApiResult {
   error?: string | undefined;
 }
 
-/** S10 shape-fix — the per-method REQUEST SHAPE. Slack's read methods (conversations.info /
- *  history / replies) reject a JSON POST with `invalid_arguments` (operator-measured live);
- *  their supported shape is GET with URL-query args. The external-upload methods
- *  (files.getUploadURLExternal / files.completeUploadExternal) are sent "form-post": url-encoded
- *  fields, objects/arrays as JSON strings, which is how Slack's own Web API client sends every call.
- *  files.getUploadURLExternal answers a JSON body with `invalid_arguments` ("missing required
- *  field: length / filename") although its reference lists JSON. Write methods (auth.test,
- *  apps.connections.open, chat.postMessage) keep JSON POST byte-identically — the default, so no
- *  existing caller changes shape implicitly. */
-export type WebApiRequestShape = "json-post" | "get-query" | "form-post";
-
 /** Call a Slack Web API method (Bearer token) and surface the granted-scope header. */
 export async function callWebApi(
   method: string,
@@ -95,66 +86,10 @@ export async function callWebApi(
   body: Record<string, unknown>,
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
-  shape: WebApiRequestShape = "json-post",
 ): Promise<WebApiResult> {
   try {
     return await withTimeout(timeoutMs, async (signal) => {
-      const paramValue = (v: unknown): string =>
-        typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v);
-      let res: Response;
-      if (shape === "get-query") {
-        // The read shape: args in the query string, Authorization only — no body, no
-        // content-type (a body or JSON content-type is exactly what the endpoint rejects).
-        const url = new URL(`https://slack.com/api/${method}`);
-        for (const [k, v] of Object.entries(body)) {
-          if (v !== undefined && v !== null) url.searchParams.set(k, paramValue(v));
-        }
-        res = await transport(url.toString(), {
-          method: "GET",
-          headers: { authorization: `Bearer ${token}` },
-          signal,
-        });
-      } else if (shape === "form-post") {
-        const form = new URLSearchParams();
-        for (const [k, v] of Object.entries(body)) {
-          if (v !== undefined && v !== null) form.set(k, paramValue(v));
-        }
-        res = await transport(`https://slack.com/api/${method}`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/x-www-form-urlencoded; charset=utf-8" },
-          body: form.toString(),
-          signal,
-        });
-      } else {
-        res = await transport(`https://slack.com/api/${method}`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
-          body: JSON.stringify(body),
-          signal,
-        });
-      }
-      const scopeHeader = res.headers.get("x-oauth-scopes") ?? "";
-      const grantedScopes = scopeHeader
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      let json: Record<string, unknown> = {};
-      try {
-        json = (await res.json()) as Record<string, unknown>;
-      } catch {
-        /* non-JSON */
-      }
-      const ok = res.ok && json["ok"] === true;
-      const retryAfter = Number(res.headers.get("retry-after"));
-      const errorText = ok
-        ? undefined
-        : typeof json["error"] === "string"
-          ? json["error"]
-          : json["error"] !== undefined && json["error"] !== null
-            ? paramValue(json["error"])
-            : `http ${res.status}`;
-      return { ok, status: res.status, grantedScopes, json,
-        ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}), error: errorText };
+      return transport.webApi(method, token, body, signal);
     });
   } catch (e) {
     return { ok: false, status: 0, grantedScopes: [], json: {}, error: `web-api transport: ${(e as Error).message}` };
@@ -207,40 +142,11 @@ export async function downloadPrivateFile(
   }
   try {
     return await withTimeout(timeoutMs, async (signal) => {
-      const res = await transport(url, { headers: { authorization: `Bearer ${token}` }, signal });
-      if (!res.ok) return { ok: false as const, error: `http ${res.status}` };
-      const contentType = res.headers.get("content-type") ?? "";
-      if (contentType.includes("text/html")) {
-        return { ok: false as const, error: "auth failure (Slack served an HTML page instead of the file)" };
-      }
-      // Enforce the bound while receiving, including chunked responses without
-      // Content-Length. arrayBuffer() would allocate the entire oversized file
-      // before checking the limit.
-      if (!res.body) return { ok: true as const, bytes: new Uint8Array() };
-      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
-      const chunks: Uint8Array[] = [];
-      let length = 0;
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          length += value.byteLength;
-          if (length > maxBytes) {
-            await reader.cancel().catch(() => {});
-            return { ok: false as const, error: `exceeds size bound (${length} > ${maxBytes})` };
-          }
-          chunks.push(value);
-        }
-      } finally {
-        reader.releaseLock();
-      }
-      const bytes = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return { ok: true as const, bytes };
+      const res = await transport.privateFile(url, token, maxBytes, signal);
+      if (res.kind === "http") return { ok: false as const, error: `http ${res.status}` };
+      if (res.kind === "html") return { ok: false as const, error: "auth failure (Slack served an HTML page instead of the file)" };
+      if (res.kind === "too_large") return { ok: false as const, error: `exceeds size bound (${res.length} > ${maxBytes})` };
+      return { ok: true as const, bytes: res.bytes };
     });
   } catch (e) {
     return { ok: false, error: (e as Error).message || "download failed" };
@@ -275,7 +181,7 @@ export async function verifyChannelMembership(
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; isMember: boolean; name?: string | undefined; error?: string | undefined }> {
-  const r = await callWebApi("conversations.info", token, { channel }, transport, timeoutMs, "get-query");
+  const r = await callWebApi("conversations.info", token, { channel }, transport, timeoutMs);
   if (!r.ok) return { ok: false, isMember: false, error: r.error };
   const ch = (r.json["channel"] ?? {}) as { is_member?: boolean; name?: string };
   return { ok: true, isMember: ch.is_member === true, name: ch.name };
@@ -306,7 +212,7 @@ export async function getUploadURLExternal(
   transport: SlackTransport,
   timeoutMs: number = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; uploadUrl?: string; fileId?: string; error?: string | undefined }> {
-  const r = await callWebApi("files.getUploadURLExternal", token, { filename, length }, transport, timeoutMs, "form-post");
+  const r = await callWebApi("files.getUploadURLExternal", token, { filename, length }, transport, timeoutMs);
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, uploadUrl: r.json["upload_url"] as string, fileId: r.json["file_id"] as string };
 }
@@ -321,12 +227,7 @@ export async function uploadBytesExternal(
 ): Promise<HttpResult> {
   try {
     return await withTimeout(timeoutMs, async (signal) => {
-      const res = await transport(uploadUrl, {
-        method: "POST",
-        headers: { "content-type": "application/octet-stream" },
-        body: new Uint8Array(bytes),
-        signal,
-      });
+      const res = await transport.upload(uploadUrl, bytes, signal);
       if (!res.ok) return { ok: false, status: res.status, error: `upload ${res.status}` };
       return { ok: true, status: res.status };
     });
@@ -344,7 +245,7 @@ export async function completeUploadExternal(
   const body: Record<string, unknown> = { files: input.files, channel_id: input.channelId };
   if (input.threadTs) body["thread_ts"] = input.threadTs;
   if (input.initialComment) body["initial_comment"] = input.initialComment;
-  const r = await callWebApi("files.completeUploadExternal", token, body, transport, timeoutMs, "form-post");
+  const r = await callWebApi("files.completeUploadExternal", token, body, transport, timeoutMs);
   return { ok: r.ok, error: r.error };
 }
 
@@ -378,7 +279,7 @@ export async function fetchRecentMessageTexts(
     const remainingMs = deadline - performance.now();
     if (remainingMs <= 0) return incomplete("reconcile pagination exceeded its total timeout");
     const body: Record<string, unknown> = { channel, limit, ...(threadTs ? { ts: threadTs } : {}), ...(cursor ? { cursor } : {}) };
-    const response = await callWebApi(method, token, body, transport, remainingMs, "get-query");
+    const response = await callWebApi(method, token, body, transport, remainingMs);
     if (!response.ok) return incomplete(response.error ?? "reconcile request failed");
     usablePages++;
     const pageMessages = (response.json["messages"] ?? []) as { text?: string; ts?: string }[];

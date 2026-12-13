@@ -7,6 +7,7 @@ import {
   openSocketConnection,
   type SlackTransport,
 } from "../src/domain/gateway/slack/slack-api.js";
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 
 // Fake Slack: routes by URL, returns real Response objects (headers + json).
 function fakeSlack(spec: {
@@ -15,7 +16,7 @@ function fakeSlack(spec: {
   methods?: Record<string, { status?: number; json: Record<string, unknown> }>;
   throwOn?: string;
 }): SlackTransport {
-  return (url) => {
+  return slackTransportFromFetch((url) => {
     if (spec.throwOn && url.includes(spec.throwOn)) return Promise.reject(new Error("ECONNREFUSED"));
     if (url.includes("hooks.slack.com") || (!url.includes("slack.com/api/") && url.startsWith("http"))) {
       const st = spec.webhookStatus ?? 200;
@@ -26,7 +27,7 @@ function fakeSlack(spec: {
     const headers = new Headers({ "content-type": "application/json" });
     if (spec.scopesHeader !== undefined) headers.set("x-oauth-scopes", spec.scopesHeader);
     return Promise.resolve(new Response(JSON.stringify(m.json), { status: m.status ?? 200, headers }));
-  };
+  });
 }
 
 describe("Slice-11 slack-api — fail-visible webhook (item 3)", () => {
@@ -47,6 +48,16 @@ describe("Slice-11 slack-api — fail-visible webhook (item 3)", () => {
 });
 
 describe("Slice-11 slack-api — GRANTED-scope-from-headers (item 5, the setup trap)", () => {
+  it("accepts a typed Slack API answer from the transport", async () => {
+    const transport: SlackTransport = {
+      webApi: () => Promise.resolve({ status: 200, ok: true, grantedScopes: ["chat:write"], json: { ok: true } }),
+      webhook: () => Promise.resolve({ status: 200, ok: true, errorBody: "" }),
+      privateFile: () => Promise.resolve({ kind: "bytes", bytes: new Uint8Array() }),
+      upload: () => Promise.resolve({ status: 200, ok: true }),
+    };
+    const result = await callWebApi("auth.test", "fixture-token", {}, transport);
+    expect(result.grantedScopes).toEqual(["chat:write"]);
+  });
   it("reads x-oauth-scopes from the response header, not config", async () => {
     const r = await callWebApi("auth.test", "xoxb-t", {}, fakeSlack({ scopesHeader: "incoming-webhook,chat:write", methods: { "auth.test": { json: { ok: true, user: "bot" } } } }));
     expect(r.ok).toBe(true);

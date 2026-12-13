@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -47,11 +48,11 @@ describe("echo registration for every post", () => {
     let posts = 0;
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
-      transport: (url) => {
+      transport: slackTransportFromFetch((url) => {
         if (String(url).endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://example.invalid/socket" }));
         if (String(url).endsWith("chat.postMessage")) { posts += 1; return Promise.resolve(reply({ ok: true, ts: `${posts}.000001` })); }
         return Promise.resolve(reply({ ok: true, messages: [] }));
-      },
+      }),
       wsFactory: () => {
         const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null };
         sockets.push(ws);

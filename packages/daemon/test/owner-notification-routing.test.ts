@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
@@ -286,13 +287,13 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: (_url, init) => {
+      transport: slackTransportFromFetch((_url, init) => {
         posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
         }));
-      },
+      }),
     });
     try {
       wire.startServices?.();
@@ -356,7 +357,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     let postCalls = 0;
-    const transport = (url: string | URL) => {
+    const transport = slackTransportFromFetch((url: string | URL) => {
       if (String(url).includes("conversations.history")) {
         return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: [] }), {
           status: 200,
@@ -368,7 +369,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         status: 200,
         headers: { "content-type": "application/json" },
       }));
-    };
+    });
 
     const firstWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
@@ -434,7 +435,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     let postCalls = 0;
     let landedText = "";
-    const transport = (url: string | URL, init?: RequestInit) => {
+    const transport = slackTransportFromFetch((url: string | URL, init?: RequestInit) => {
       if (String(url).includes("conversations.history")) {
         return Promise.resolve(new Response(JSON.stringify({
           ok: true,
@@ -450,7 +451,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         status: 200,
         headers: { "content-type": "application/json" },
       }));
-    };
+    });
 
     const firstWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,

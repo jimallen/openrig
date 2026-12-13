@@ -1,3 +1,4 @@
+import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 CUTOVER — the slice-11 locked receipts, carried through the relay→subsystem cutover
 // (ported from the retired cli/test/slack-orchestration.test.ts; the semantics under test are
@@ -63,14 +64,14 @@ function capturingFetch(status = 200): { transport: SlackTransport; calls: { url
   const calls: { url: string; body: Record<string, unknown> }[] = [];
   return {
     calls,
-    transport: (url: string, init?: RequestInit) => {
+    transport: slackTransportFromFetch((url: string, init?: RequestInit) => {
       const raw = typeof init?.body === "string" ? init.body : "{}";
       calls.push({ url, body: JSON.parse(raw) as Record<string, unknown> });
       return Promise.resolve(new Response(JSON.stringify({ ok: status === 200, ts: "1724.0001", error: status === 200 ? undefined : "posting_failed" }), {
         status,
         headers: { "content-type": "application/json" },
       }));
-    },
+    }),
   };
 }
 
