@@ -22,6 +22,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { effortPrecedence } from "../src/domain/seat-effort.js";
+import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 
 const RIG_ROOT = existingRigRoot("policy-rig");
 const CUSTOM_POLICY = `---
@@ -217,6 +218,51 @@ describe("workspaces-43k2.34 — what a launch from the spec records on the seat
       ]);
     } finally {
       clears.mockRestore();
+    }
+  });
+
+  it("43k2.34: a cleared effort choice whose subscribers cannot be told is still recorded, and the launch says so rather than failing", async () => {
+    const { nodeId, launch } = await materialized({ effort: "low" });
+    new SqliteRigRepositoryRecords(db).setNodeEffortChoice(nodeId, "high");
+    const clears = vi.spyOn(effortPrecedence, "specRefreshChoice").mockReturnValue("clear");
+    const notify = setup.eventBus.notifySubscribers.bind(setup.eventBus);
+    const told = vi.spyOn(setup.eventBus, "notifySubscribers").mockImplementation((event) => {
+      if (event.type === "node.effort_changed") throw new Error("drain boom");
+      notify(event);
+    });
+    try {
+      const launched = await launch();
+      expect(launched.status, JSON.stringify(launched)).toBe("launched");
+      expect(launched.warnings?.filter((w) => w.startsWith("Seat dev.impl"))).toEqual([
+        "Seat dev.impl: its launch config was recorded, but its subscribers were not told (drain boom).",
+      ]);
+      expect(nodeRow(nodeId).effort_choice).toBeNull();
+      expect(effortEvents(nodeId)).toHaveLength(1);
+    } finally {
+      told.mockRestore();
+      clears.mockRestore();
+    }
+  });
+
+  it("43k2.34: a fresh rig up whose seat waits for attention still reports the provenance refresh that failed", async () => {
+    const waits = vi.spyOn(setup.startupOrchestrator, "startNode").mockResolvedValue({
+      ok: false,
+      startupStatus: "attention_required",
+      errors: ["Harness launch requires attention: trust_gate"],
+      evidence: "Claude is waiting for workspace trust approval.",
+    });
+    try {
+      const spec = RigSpecSchema.normalize(rawSpec([rawMember("impl", { permission_policy: "builtin:yolo" })]));
+      // The seat's creation stores its provenance (from NULL); only the launch's refresh of a stored value is refused.
+      db.exec("CREATE TRIGGER refuse_provenance BEFORE UPDATE OF policy_launch_posture ON nodes WHEN OLD.policy_launch_posture IS NOT NULL BEGIN SELECT RAISE(ABORT, 'provenance refused'); END");
+      const outcome = await setup.podInstantiator.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
+      expect(outcome.ok, JSON.stringify(outcome)).toBe(false);
+      if (outcome.ok || outcome.code !== "attention_required") throw new Error(JSON.stringify(outcome));
+      expect(outcome.warnings?.filter((w) => w.startsWith("Permission policy provenance"))).toEqual([
+        "Permission policy provenance was not refreshed at launch (provenance refused); the seat launched, and restart reads the provenance stored before this launch.",
+      ]);
+    } finally {
+      waits.mockRestore();
     }
   });
 });

@@ -77,6 +77,9 @@ function recordRigImport(
   return null;
 }
 
+/** One agent member's launch outcome, as the pod instantiator gathers it. */
+type AgentMemberLaunch = { status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string };
+
 interface RigInstantiatorDeps {
   materialization: Pick<RigMaterializationStore, "createRigWithTopology">;
   restorePolicyWriter: Pick<SessionRecords, "setRestorePolicy">;
@@ -1586,6 +1589,8 @@ export class PodRigInstantiator {
     const nodeIdMap: Record<string, NodeId> = {}; // "pod.member" -> node DB id
     const launchedSessionNames: string[] = []; // Track for orphan cleanup on total failure
     const podInstantiateWarnings = preflight.warnings;
+    // What this rig up adds after the preflight (archive notices, topology defaults, each seat's launch warnings) starts here.
+    const preflightWarningCount = podInstantiateWarnings.length;
     for (const id of archivedGenerations) {
       podInstantiateWarnings.push(`Archived the stopped earlier "${rigSpec.name}" rig ${id}; its records are kept. Restore it with ${setOff(`rig unarchive ${shellWord(id)}`)}.`);
     }
@@ -1892,15 +1897,19 @@ export class PodRigInstantiator {
       // attention_required, not "launched", so `rig ps` shows the
       // correct lifecycle state. One commit with the roster; a failure is a warning (workspaces-43k2.34).
       const importWarning = recordRigImport(this.deps.rigRecordTransitions, this.deps.eventBus, rigId, Object.values(nodeIdMap), { name: rigSpec.name, version: rigSpec.version });
-      const attentionWarnings = [...(archivedGenerations.length > 0 ? podInstantiateWarnings : []), ...(importWarning ? [importWarning] : [])];
+      const attentionWarnings = [
+        ...(archivedGenerations.length > 0 ? podInstantiateWarnings : podInstantiateWarnings.slice(preflightWarningCount)),
+        ...(importWarning ? [importWarning] : []),
+      ];
       return {
         ok: false,
         code: "attention_required",
         message: `${attentionNodes.length} node${attentionNodes.length === 1 ? " requires" : "s require"} attention before becoming interactive. Inspect the affected sessions and reasons before choosing recovery.`,
         rigId,
         attentionNodes,
-        // #141: the replacement is kept on this path, so its archive notice must reach the user too.
-        // workspaces-43k2.34: so must a failed import record.
+        // #141: the replacement is kept on this path, so its archive notice (with the preflight's warnings) must reach the user too.
+        // workspaces-43k2.34: so must everything this rig up added after the preflight, a launch's unrecorded provenance among them,
+        // and a failed import record.
         ...(attentionWarnings.length > 0 ? { warnings: attentionWarnings } : {}),
         // workspaces-o9o.89: the seats' pane tails beside the attention nodes, as instantiate_error carries them (o9o.3).
         ...(attentionPaneTails.length > 0 ? { paneTails: attentionPaneTails } : {}),
@@ -2231,7 +2240,7 @@ export class PodRigInstantiator {
     force?: boolean | undefined;
     resolveResult?: ReturnType<typeof resolveAgentRef> extends infer T ? T : never;
     configResult?: ReturnType<typeof resolveNodeConfig> extends infer T ? T : never;
-  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string | undefined; evidence?: string | undefined; sessionName?: SessionName | undefined; warnings?: string[] | undefined; paneTail?: string }> {
+  }): Promise<AgentMemberLaunch> {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingAgentMember(input));
@@ -2268,6 +2277,9 @@ export class PodRigInstantiator {
     // the creation tx) and then the PERSISTED rig attachment are the binding's truth.
     const policyAttachment = this.resolveMemberPolicyAttachment(input.member.permissionPolicy, input.rigSpec.permissionPolicy, input.rigRoot);
     const provenanceWarning = policyAttachment ? this.persistNodePolicyProvenance(input.nodeId, policyAttachment) : null;
+    // workspaces-43k2.34: what this launch could not record is said on every outcome from here, launched, failed or attention_required.
+    const launchWarnings = [recorded.warning, provenanceWarning].filter((w): w is string => w !== null);
+    const carry = (r: AgentMemberLaunch): AgentMemberLaunch => launchWarnings.length > 0 ? { ...r, warnings: [...(r.warnings ?? []), ...launchWarnings] } : r;
     // R2 terminal (954d97a0): TRUE ABSENCE binds the locked MINIMUM FLOOR explicitly
     // (README v4 "DEFAULT IF NONE ATTACHED = the minimum floor"; FINAL2) — ambient
     // OPENRIG_YOLO must never widen a seat with no attachment. Absence stays honest
@@ -2279,7 +2291,7 @@ export class PodRigInstantiator {
 
     const sessionNameErrors = validateSessionComponents(input.pod.id, input.member.id, input.rigSpec.name);
     if (sessionNameErrors.length > 0) {
-      return { status: "failed", error: sessionNameErrors.join("; ") };
+      return carry({ status: "failed", error: sessionNameErrors.join("; ") });
     }
 
     const canonicalSessionName = deriveCanonicalSessionName(input.pod.id, input.member.id, input.rigSpec.name);
@@ -2287,7 +2299,7 @@ export class PodRigInstantiator {
     const skills = this.seatSkillProjection(configResult.config, canonicalSessionName);
     if (skills) {
       const projected = this.reconcileSeatSkills(skills, true);
-      if (!projected.ok) return { status: "failed", error: projected.error, sessionName: canonicalSessionName };
+      if (!projected.ok) return carry({ status: "failed", error: projected.error, sessionName: canonicalSessionName });
       keptSkillWarnings.push(...projected.warnings);
     }
     // Forward per-seat silenceWindowSeconds from the resolved profile.
@@ -2298,9 +2310,8 @@ export class PodRigInstantiator {
       silenceWindowSeconds: configResult.config.activity?.silenceWindowSeconds,
     });
     if (!launchResult.ok) {
-      return { status: "failed", error: launchResult.message, ...(provenanceWarning ? { warnings: [provenanceWarning] } : {}) };
+      return carry({ status: "failed", error: launchResult.message });
     }
-    if (provenanceWarning) (launchResult.warnings ??= []).push(provenanceWarning);
 
     try {
       this.deps.sessionRegistry.sessionRecords.setRestorePolicy(launchResult.session.id, configResult.config.restorePolicy);
@@ -2308,7 +2319,7 @@ export class PodRigInstantiator {
 
     const adapter = this.deps.adapters[input.member.runtime];
     if (!adapter) {
-      return { status: "failed", error: `No adapter for runtime "${input.member.runtime}"`, sessionName: canonicalSessionName, warnings: launchResult.warnings };
+      return carry({ status: "failed", error: `No adapter for runtime "${input.member.runtime}"`, sessionName: canonicalSessionName, warnings: launchResult.warnings });
     }
 
     const startup = this.buildMemberStartup({
@@ -2325,7 +2336,7 @@ export class PodRigInstantiator {
       force: input.force,
     });
     if (!startup.ok) {
-      return { status: "failed", error: startup.errors.join("; "), sessionName: canonicalSessionName, warnings: launchResult.warnings };
+      return carry({ status: "failed", error: startup.errors.join("; "), sessionName: canonicalSessionName, warnings: launchResult.warnings });
     }
     // P17: a divergent target is never SILENT again — each conflict rides the
     // instantiate warnings surface with the file, reason, and consequence.
@@ -2380,7 +2391,7 @@ export class PodRigInstantiator {
       const { resolveRebuildArtifacts } = await import("./session-source-rebuild-resolver.js");
       const resolved = resolveRebuildArtifacts(input.member.sessionSource, { exists: this.deps.cwdFs.exists });
       if (!resolved.ok) {
-        return { status: "failed", error: resolved.error, sessionName: canonicalSessionName };
+        return carry({ status: "failed", error: resolved.error, sessionName: canonicalSessionName });
       }
       rebuildArtifactsOpt = { rebuildArtifacts: resolved.files };
     } else if (input.member.sessionSource?.mode === "agent_image") {
@@ -2390,11 +2401,11 @@ export class PodRigInstantiator {
       // (docs/as-built/architecture/adapters-and-runtimes.md § Resume honesty).
       const library = this.deps.agentImageLibrary;
       if (!library) {
-        return {
+        return carry({
           status: "failed",
           error: `session_source: mode: agent_image requires the daemon AgentImageLibraryService to be wired; have the operator restart the daemon or check ~/.openrig/agent-images/ exists.`,
           sessionName: canonicalSessionName,
-        };
+        });
       }
       const ref = input.member.sessionSource.ref;
       const version = ref.version ?? "1";
@@ -2404,25 +2415,25 @@ export class PodRigInstantiator {
         image = library.currentImage(ref.value, version);
       } catch (err) {
         if (!(err instanceof AgentImageError)) throw err;
-        return {
+        return carry({
           status: "failed",
           error: `Agent image '${ref.value}' v${version} cannot be launched (${err.code}): ${err.message}`,
           sessionName: canonicalSessionName,
-        };
+        });
       }
       if (!image) {
-        return {
+        return carry({
           status: "failed",
           error: `Agent image '${ref.value}' v${version} not found in library. Run 'rig agent-image list' to see what's installed.`,
           sessionName: canonicalSessionName,
-        };
+        });
       }
       if (image.runtime !== input.member.runtime) {
-        return {
+        return carry({
           status: "failed",
           error: `Agent image '${ref.value}' v${version} runtime '${image.runtime}' does not match member '${input.member.id}' runtime '${input.member.runtime}'.`,
           sessionName: canonicalSessionName,
-        };
+        });
       }
       forkSourceOpt = {
         forkSource: { kind: "native_id", value: image.sourceResumeToken },
@@ -2463,12 +2474,12 @@ export class PodRigInstantiator {
         const resolved = resolver.resolveStarter(input.member.starterRef.name);
         starterArtifacts = resolved.files;
       } catch (err) {
-        return {
+        return carry({
           status: "failed",
           error: `Agent Starter resolver failed: ${(err as Error).message}`,
           sessionName: canonicalSessionName,
           warnings: launchResult.warnings,
-        };
+        });
       }
     }
 
@@ -2526,20 +2537,20 @@ export class PodRigInstantiator {
     // persisted by startupOrchestrator.fail() (see startup-orchestrator.ts
     // lines 223-225, 241-243).
     if (startupResult.ok) {
-      return {
+      return carry({
         status: "launched",
         sessionName: canonicalSessionName,
         warnings: startupResult.warnings?.length ? [...(launchResult.warnings ?? []), ...startupResult.warnings] : launchResult.warnings,
-      };
+      });
     }
-    return {
+    return carry({
       status: startupResult.startupStatus === "attention_required" ? "attention_required" : "failed",
       error: startupResult.errors.join("; "),
       evidence: startupResult.evidence,
       ...(startupResult.paneTail ? { paneTail: startupResult.paneTail } : {}),
       sessionName: canonicalSessionName,
       warnings: startupResult.warnings?.length ? [...(launchResult.warnings ?? []), ...startupResult.warnings] : launchResult.warnings,
-    };
+    });
   }
 
   private async launchExistingTerminalMember(input: {
@@ -2565,7 +2576,7 @@ export class PodRigInstantiator {
       ?? "floor"; // R2 terminal: absence = the locked floor, explicitly
     const sessionNameErrors = validateSessionComponents(input.pod.id, input.member.id, input.rigSpec.name);
     if (sessionNameErrors.length > 0) {
-      return { status: "failed", error: sessionNameErrors.join("; ") };
+      return { status: "failed", error: sessionNameErrors.join("; "), ...(provenanceWarning ? { warnings: [provenanceWarning] } : {}) };
     }
 
     const canonicalSessionName = deriveCanonicalSessionName(input.pod.id, input.member.id, input.rigSpec.name);
@@ -2642,20 +2653,21 @@ export class PodRigInstantiator {
 
   /** The seat config a launch from the spec records (workspaces-43k2.34), one SeatWriter command. Whether the refresh clears the seat's
    *  saved effort choice is the domain's (effortPrecedence.specRefreshChoice); the write and its event are the adapter's transaction, and
-   *  the event is told after the commit. A failure is the launch's failure, never swallowed. */
+   *  the event is told after the commit. A failed write is the launch's failure; a failed telling is a launch warning. Neither is swallowed. */
   private recordSpecLaunchConfig(
     seat: SeatId,
     nodeId: NodeId,
     config: { restorePolicy: string; resolvedSpecName: string; resolvedSpecVersion: string; resolvedSpecHash: string; effort?: string | undefined },
     member: { remoteControl?: boolean | undefined; chrome?: boolean | undefined; askInModal?: boolean | undefined; codeMode?: boolean | undefined },
-  ): { ok: true } | { ok: false; error: string } {
+  ): { ok: true; warning: string | null } | { ok: false; error: string } {
     const authoredEffort = config.effort || null;
     const before = this.deps.seatEffortReads.savedEffortOf(nodeId);
     const clears = before?.choice ? effortPrecedence.specRefreshChoice({
       choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
     }) === "clear" : false;
+    let written: ReturnType<SeatWriter["recordSpecLaunchConfig"]>;
     try {
-      const written = this.deps.seatWriter.recordSpecLaunchConfig(seat, {
+      written = this.deps.seatWriter.recordSpecLaunchConfig(seat, {
         resolvedSpec: {
           restorePolicy: config.restorePolicy,
           resolvedSpecName: config.resolvedSpecName,
@@ -2680,12 +2692,18 @@ export class PodRigInstantiator {
           codeMode: member.codeMode === true,
         },
       });
-      if (written.kind === "no-seat") return { ok: false, error: `Seat ${seat.logicalId} was not found; its launch config was not recorded.` };
-      if (written.event) this.deps.eventBus.notifySubscribers(written.event);
-      return { ok: true };
     } catch (err) {
       return { ok: false, error: `Seat ${seat.logicalId}: its launch config could not be recorded: ${err instanceof Error ? err.message : String(err)}` };
     }
+    if (written.kind === "no-seat") return { ok: false, error: `Seat ${seat.logicalId} was not found; its launch config was not recorded.` };
+    if (!written.event) return { ok: true, warning: null };
+    // The write is committed: a subscriber that cannot be told is a warning on the launch, never a failed write (as recordRigImport).
+    try {
+      this.deps.eventBus.notifySubscribers(written.event);
+    } catch (err) {
+      return { ok: true, warning: `Seat ${seat.logicalId}: its launch config was recorded, but its subscribers were not told (${err instanceof Error ? err.message : String(err)}).` };
+    }
+    return { ok: true, warning: null };
   }
 
   private buildTerminalResolvedStartupFiles(
