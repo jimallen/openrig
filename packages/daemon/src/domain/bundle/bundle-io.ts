@@ -1,4 +1,4 @@
-import type { PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../path-trust.js";
 import type { PodAssemblerFsOps } from "../pod-bundle-assembler.js";
 import type { VendoredTreeDeps } from "../vendored-file-guard.js";
 import type { BundleArchive } from "./bundle-archive.js";

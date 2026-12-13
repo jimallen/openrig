@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps } from "../credential-file.js";
-import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
+import { unprotectedChainProblem, type PathJudgeIo } from "../path-trust.js";
 import { readOrRefuse } from "../files/files-ports.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent } from "./skill-catalog-tree-reads.js";
