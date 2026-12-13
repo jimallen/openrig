@@ -376,7 +376,6 @@ nodesRoutes.post("/launch-subset", async (c) => {
 nodesRoutes.get("/:logicalId/preview", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
   const seatRef = c.req.param("logicalId");
-  const logicalId = mintLogicalId(seatRef);
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport");
   const rateLimiter = c.get("previewRateLimiter");
@@ -387,10 +386,9 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found.` }, 404);
 
-  // Resolve canonical session name. The node-detail projector already
-  // does this; we re-use the raw rig object to keep the route cheap.
-  const node = rig.nodes.find((n) => n.logicalId === logicalId || n.id === seatRef);
-  if (!node) return c.json({ error: `Node "${logicalId}" not found in rig "${rigId}".` }, 404);
+  // Resolve canonical session name without branding a maybe-node-id path segment as LogicalId (workspaces-43k2.25 F144).
+  const node = rig.nodes.find((n) => n.logicalId === seatRef || n.id === seatRef);
+  if (!node) return c.json({ error: `Node "${seatRef}" not found in rig "${rigId}".` }, 404);
   const sessionName = node.binding?.tmuxSession;
   if (!sessionName) {
     return c.json({
