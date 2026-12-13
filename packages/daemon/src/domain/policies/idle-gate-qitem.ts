@@ -23,7 +23,7 @@ import type { SeatActivityService } from "../seat-activity-service.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems } from "../queue-items.js";
-import { classifyDestinationNode, classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "../queue/queue-destination-node.js";
+import { classifyDestinationNode, classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "../queue/ports.js";
 import type { QueueTransitions } from "../queue-transition-log.js";
 import type { SeatDirectory } from "../seat-messaging/pump-ports.js";
 import type { WatchdogJobs } from "../watchdog-jobs.js";

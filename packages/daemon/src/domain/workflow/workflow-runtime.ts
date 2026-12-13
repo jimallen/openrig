@@ -1014,7 +1014,7 @@ export class WorkflowRuntime {
       acceptance: WorkflowStepSpec["acceptance"] | null;
       receiptRequired: boolean;
       deadline: WorkflowDeadlineVerdict;
-      waiting: import("../queue/queue-waiting.js").WaitingView | null;
+      waiting: import("../queue/ports.js").WaitingView | null;
     }>;
     failures: Array<WorkflowFailureOccurrence & { targetedAction: "resume" | "none" }>;
     unknowns: string[];
