@@ -16,7 +16,7 @@ including `skills/refocusing/scripts/trace-to-root.py` and
 `skills/openrig-operating-model/scripts/compose.py`, are OpenRig product files.
 They are outside a project's cleanup of its own Python code; request changes from
 OpenRig rather than editing a managed copy. Their presence remains a runtime
-dependency: the refocus hook needs Python 3 (using `PYTHON` when set, otherwise
+dependency: the refocus hook needs Python 3 (using `PYTHON` when nonempty, otherwise
 `python3`), and the operating-model compose step needs Python 3 and PyYAML to
 parse YAML frontmatter. Without the interpreter the hook reports a trace gap;
 without PyYAML the composer reports a frontmatter parsing gap.
