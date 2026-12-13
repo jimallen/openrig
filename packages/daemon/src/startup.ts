@@ -27,6 +27,7 @@ import { evaluatePersonaReleaseDrift } from "./domain/persona-release-drift.js";
 import { SeatPersonaHealthSource } from "./domain/seat-persona-health.js";
 import { SeatConversationHealthSource } from "./domain/seat-conversation-health.js";
 import { NodeSeatConversationRecord } from "./adapters/node-seat-conversation-record.js";
+import { selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "./domain/seat/ports.js";
 import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
@@ -622,36 +623,27 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const personaReleasePorts = { launched: new SqliteLaunchedPersona(db, sessionRecords), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
   const seatInventoryFacts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
   const conversationRecord = new NodeSeatConversationRecord({
-    codex: (name, node) => {
-      const current = sessionNameLookup.latest(name);
-      if (!current || current.nodeId !== node) return null;
-      const session = sessionRecords.latestSessionOf(current.nodeId);
-      // A claimed process may use a different Codex home, which this row does not record.
-      if (!session || session.id !== current.id || session.origin !== "launched") return null;
-      const token = sessionRecords.resumeTokenOf(current.id);
-      return token ? contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, name)) : null;
-    },
-    claude: (name, node) => {
-      const current = sessionNameLookup.latest(name);
-      if (!current || current.nodeId !== node) return null;
-      const endpoint = claudeNativeInbox.endpointFor(current.nodeId);
-      const generation = sessionRecords.currentTenureOf(current.nodeId)?.generationUuid;
-      return generation && endpoint?.generation === generation && endpoint.sessionName === name ? endpoint.transcriptPath : null;
-    },
-    pi: (name, node) => {
-      const current = sessionNameLookup.latest(name);
-      if (!current || current.nodeId !== node) return null;
-      const result = piAdapter.readSessionFile(sessionName(name));
-      const evidence = sessionRecords.findResumeContextByName(name);
-      // Adoption copies this same name-keyed sidecar, so it cannot independently prove the current conversation.
-      if (!evidence || evidence.sessionId !== current.id || !["scrape", "hook", "operator"].includes(evidence.currentProvenance ?? "")) return null;
-      return result.ok && sessionRecords.resumeTokenOf(current.id) === result.sessionFile ? result.sessionFile : null;
-    },
-    agy: (name, node) => {
-      const current = sessionNameLookup.latest(name);
-      if (!current || current.nodeId !== node) return null;
-      return agyAdapter.readTranscriptPath(name);
-    },
+    codex: (name, node) => selectCodexConversation(name, node, {
+      latest: (session) => sessionNameLookup.latest(session),
+      latestSession: (seat) => sessionRecords.latestSessionOf(seat),
+      resumeToken: (id) => sessionRecords.resumeTokenOf(id),
+      transcriptPath: (token, session) => contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, session)),
+    }),
+    claude: (name, node) => selectClaudeConversation(name, node, {
+      latest: (session) => sessionNameLookup.latest(session),
+      endpoint: (seat) => claudeNativeInbox.endpointFor(seat),
+      generation: (seat) => sessionRecords.currentTenureOf(seat)?.generationUuid,
+    }),
+    pi: (name, node) => selectPiConversation(name, node, {
+      latest: (session) => sessionNameLookup.latest(session),
+      sessionFile: (session) => piAdapter.readSessionFile(sessionName(session)),
+      resumeEvidence: (session) => sessionRecords.findResumeContextByName(session),
+      resumeToken: (id) => sessionRecords.resumeTokenOf(id),
+    }),
+    agy: (name, node) => selectAgyConversation(name, node, {
+      latest: (session) => sessionNameLookup.latest(session),
+      transcriptPath: (session) => agyAdapter.readTranscriptPath(session),
+    }),
   });
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
     personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord, env: process.env });

@@ -17,3 +17,5 @@ export type { ClaudeRetainedFields, DeclaredRetainedFields, PiRetainedFields, Ol
 export { identityOfVerdict, seatId } from "./seat.js";
 export type { SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity } from "./seat.js";
 export { decideApplySeatSpec, decideSetSeatEnvPassthrough } from "./seat-spec-apply.js";
+export { selectAgyConversation, selectClaudeConversation, selectCodexConversation, selectPiConversation } from "./seat-conversation-selection.js";
+export type { AgyConversationSources, ClaudeConversationSources, CodexConversationSources, ConversationSession, ConversationSessionLookup, PiConversationSources } from "./seat-conversation-selection.js";
