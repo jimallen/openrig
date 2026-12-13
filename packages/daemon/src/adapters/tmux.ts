@@ -385,6 +385,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   private argvExec: ArgvExecFn | undefined;
   private respawnCredentials: RespawnCredentialIssuer | undefined;
   readonly hostKind: "tmux" | "hc" = "tmux";
+  readonly terminalOptionDefaultsSupported: boolean = true;
   deliveryGuard?: SeatDeliveryGuard | undefined;
   /** Seat Messaging S3: set by startup, as `deliveryGuard` is, so every SessionTransport sees it. Absent: the pump is off. */
   messageHandOff?: import("../domain/seat-messaging/hand-off.js").MessageHandOff | undefined;

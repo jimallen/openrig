@@ -27,7 +27,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
+import { launchHostOf } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -366,7 +366,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const tmux = Object.assign(mockTmuxAdapter(), { createSession });
     box.built = createTestApp(db, { activityHookToken: "tok", tmux });
     // The applier runs after the session is made and before the registration: a rejection there throws out of launchNode.
-    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ hasCommand: () => false, host: fixedHostEnvironment(), tmuxAdapter: tmux });
+    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ hasCommand: () => false, terminalOptions: { supported: true }, tmuxAdapter: tmux });
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }

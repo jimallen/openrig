@@ -984,7 +984,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({
     hasCommand: (bin) => cliProbe.toolPresent(bin),
     tmuxAdapter,
-    host: hostEnvironment,
+    terminalOptions: { supported: tmuxAdapter.terminalOptionDefaultsSupported },
     platform: opts?.tmuxOptionPlatform,
     readTmuxOptionDefaults: () => {
       try {

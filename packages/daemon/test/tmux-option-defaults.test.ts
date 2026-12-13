@@ -3,7 +3,6 @@
 // copy-command table. Scope-discipline teeth (guard b2): mouse/status are
 // SESSION-scope (setSessionOption); set-clipboard/copy-command are SERVER-scope
 // (setServerOption) — the two are never crossed.
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { describe, it, expect, vi } from "vitest";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import {
@@ -28,10 +27,20 @@ function mockAdapter(overrides?: {
 }
 
 describe("TmuxOptionDefaultsApplier", () => {
+  it("does not apply defaults when the host reports that option defaults are unsupported", async () => {
+    const { adapter, setSessionOption, setServerOption } = mockAdapter();
+    const capability = { terminalOptions: { supported: false } };
+    const applier = new TmuxOptionDefaultsApplier({ ...capability, tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true });
+    expect(await applier.applyToFreshSession(mintSessionName("fixture@rig"))).toEqual([]);
+    expect(setSessionOption).not.toHaveBeenCalled();
+    expect(setServerOption).not.toHaveBeenCalled();
+  });
+
   it("sets mouse on + status off (default) on the given session via SESSION scope only", async () => {
     const { adapter, setSessionOption, setServerOption } = mockAdapter();
+    expect(adapter.terminalOptionDefaultsSupported).toBe(true);
     // default reader (omitted) → statusBar false.
-    const warnings = await new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true })
+    const warnings = await new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true }, tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true })
       .applyToFreshSession(mintSessionName("r01-dev1@rig"));
 
     expect(warnings).toEqual([]);
@@ -48,7 +57,7 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("sets status on when the config reader returns statusBar=true (future-launches read at apply)", async () => {
     const { adapter, setSessionOption } = mockAdapter();
-    const applier = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(),
+    const applier = new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true },
       tmuxAdapter: adapter,
       readTmuxOptionDefaults: () => ({ statusBar: true }),
       platform: "linux",
@@ -60,7 +69,7 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("falls back to status off when the reader throws", async () => {
     const { adapter, setSessionOption } = mockAdapter();
-    const applier = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(),
+    const applier = new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true },
       tmuxAdapter: adapter,
       readTmuxOptionDefaults: () => { throw new Error("settings unavailable"); },
       platform: "darwin",
@@ -72,7 +81,7 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("asserts server defaults ONCE per applier (memoized) but re-applies session opts every call", async () => {
     const { adapter, setSessionOption, setServerOption } = mockAdapter();
-    const applier = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true });
+    const applier = new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true }, tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true });
 
     await applier.applyToFreshSession(mintSessionName("sess-a"));
     await applier.applyToFreshSession(mintSessionName("sess-b"));
@@ -87,13 +96,13 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("darwin sets copy-command=pbcopy via SERVER scope", async () => {
     const { adapter, setServerOption } = mockAdapter();
-    await new TmuxOptionDefaultsApplier({ hasCommand: () => false, host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "darwin" }).applyToFreshSession(mintSessionName("s"));
+    await new TmuxOptionDefaultsApplier({ hasCommand: () => false, terminalOptions: { supported: true }, tmuxAdapter: adapter, platform: "darwin" }).applyToFreshSession(mintSessionName("s"));
     expect(setServerOption).toHaveBeenCalledWith("copy-command", "pbcopy");
   });
 
   it("linux without wl-copy/xclip skips copy-command (falls back to set-clipboard OSC 52)", async () => {
     const { adapter, setServerOption } = mockAdapter();
-    await new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "linux", hasCommand: () => false }).applyToFreshSession(mintSessionName("s"));
+    await new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true }, tmuxAdapter: adapter, platform: "linux", hasCommand: () => false }).applyToFreshSession(mintSessionName("s"));
     const copyCalls = setServerOption.mock.calls.filter((c) => c[0] === "copy-command");
     expect(copyCalls).toHaveLength(0);
     // set-clipboard is still asserted.
@@ -107,7 +116,7 @@ describe("TmuxOptionDefaultsApplier", () => {
       setServerOption: (o) =>
         Promise.resolve(o === "set-clipboard" ? { ok: false, code: "unknown", message: "no server" } : OK),
     });
-    const applier = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "linux", hasCommand: () => false });
+    const applier = new TmuxOptionDefaultsApplier({ terminalOptions: { supported: true }, tmuxAdapter: adapter, platform: "linux", hasCommand: () => false });
     const warnings = await applier.applyToFreshSession(mintSessionName("sess-x"));
     expect(warnings.some((w) => w.includes("mouse") && w.includes("boom"))).toBe(true);
     expect(warnings.some((w) => w.includes("set-clipboard") && w.includes("no server"))).toBe(true);
@@ -119,7 +128,8 @@ describe("TmuxOptionDefaultsApplier on an hc seat host", () => {
     // The real hc adapter, pointed at a socket nothing listens on: `mouse`, `status` and `detach-on-destroy` are refused by
     // the adapter before any call to the core (a launch reported three "option not set" warnings for every hc seat).
     const adapter = new HcAdapter(new HcClient("/nonexistent/w17-option-defaults.sock"));
-    const warnings = await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, host: fixedHostEnvironment({ hostKind: "hc" }), platform: "linux", hasCommand: () => false })
+    expect(adapter.terminalOptionDefaultsSupported).toBe(false);
+    const warnings = await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, terminalOptions: { supported: adapter.terminalOptionDefaultsSupported }, platform: "linux", hasCommand: () => false })
       .applyToFreshSession(mintSessionName("dev-a@rig"));
     expect(warnings).toEqual([]);
   });

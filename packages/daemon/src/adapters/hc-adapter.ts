@@ -27,6 +27,7 @@ function refuseTmux(what: string): Error {
 export class HcAdapter extends TmuxAdapter {
   readonly client: HcClient;
   override readonly hostKind = "hc" as const;
+  override readonly terminalOptionDefaultsSupported: boolean = false;
   private readonly identity: HcIdentity;
   private readonly capture: HcCapture;
   /** What the seats' terminals were made with, shared by the host that makes them and the lifecycle that respawns them (OF-200); it outlives a rewire. */

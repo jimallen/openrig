@@ -21,7 +21,6 @@ import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { WorkspaceRepository } from "../src/domain/workspace-repository.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 
@@ -166,7 +165,7 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
       setServerOption: vi.fn(() => Promise.resolve(okResult)),
     });
     const applier = new TmuxOptionDefaultsApplier({
-      host: fixedHostEnvironment(),
+      terminalOptions: { supported: true },
       tmuxAdapter: adapter,
       platform: "linux",
       hasCommand: (bin) => probe.toolPresent(bin),
