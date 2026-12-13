@@ -13,9 +13,8 @@ import type { SessionRecords } from "../domain/session-records.js";
 import { SessionRegistry } from "../domain/session-registry.js";
 import type { SeatWriteOutcome } from "../domain/seat/seat-writer.js";
 import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
-import { seatOfSession } from "./sqlite-seat-reader.js";
+import { seatOfNode, seatOfSession } from "./sqlite-seat-reader.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
-import { deleteSeatBindingRow } from "./sqlite-seat-binding.js";
 
 export class SqliteRigTeardownStorage implements RigTeardownStorage {
   private readonly db: Database.Database;
@@ -32,7 +31,7 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
   commitStoppedSeat(input: StoppedSeatCommit, sessions: SessionRecords): void {
     this.db.transaction(() => {
       this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
-      deleteSeatBindingRow(this.db, input.nodeId);
+      this.clearNodeBinding(input.nodeId, sessions);
     })();
   }
 
@@ -44,7 +43,7 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
         && JSON.stringify(sessions.bindingOf(input.nodeId)) === JSON.stringify(input.expectedBinding)
       ) {
         this.onSeatOfRow(input.sessionId, sessions, (writer, seat) => writer.stopSessionRow(seat, input.sessionId));
-        deleteSeatBindingRow(this.db, input.nodeId);
+        this.clearNodeBinding(input.nodeId, sessions);
         return true;
       }
       return false;
@@ -68,6 +67,12 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
   private onSeatOfRow(sessionId: string, sessions: SessionRecords, write: (writer: SqliteSeatWriter, seat: NonNullable<ReturnType<typeof seatOfSession>>) => SeatWriteOutcome): void {
     const seat = seatOfSession(this.db, sessionId);
     if (seat !== null) write(new SqliteSeatWriter(this.db, new SessionRegistry(sessions)), seat);
+  }
+
+  /** workspaces-43k2.25 (F134): binding clears go through SeatWriter.clearBinding, never raw SQL bypass. */
+  private clearNodeBinding(nodeId: NodeId, sessions: SessionRecords): void {
+    const seat = seatOfNode(this.db, nodeId);
+    if (seat !== null) new SqliteSeatWriter(this.db, new SessionRegistry(sessions)).clearBinding(seat);
   }
 
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {
