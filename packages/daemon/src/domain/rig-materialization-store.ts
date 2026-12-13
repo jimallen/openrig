@@ -45,7 +45,8 @@ export type MaterializeConflict =
   | { kind: "logical_id_exists"; logicalId: LogicalId; rig: string }
   | { kind: "existing_pod_missing"; pod: string; rig: string }
   | { kind: "pod_edge_missing_node"; pod: string; from: string; to: string }
-  | { kind: "cross_edge_missing_node"; from: string; to: string };
+  | { kind: "cross_edge_missing_node"; from: string; to: string }
+  | { kind: "edge_would_cycle"; from: string; to: string; edgeKind: string };
 
 /** Atomically records a rig and its initial topology before any seats launch. */
 export interface RigMaterializationStore {

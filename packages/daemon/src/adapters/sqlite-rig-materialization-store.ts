@@ -12,6 +12,7 @@ import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";
+import { wouldCreateLaunchCycle } from "../domain/rig-edge-service.js";
 
 class GenerationSetChanged extends Error {}
 class TopologyConflict extends Error {
@@ -110,15 +111,23 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
             persisted.push(event);
           }
         }
+        const edges = current.edges.map(({ sourceId, targetId, kind }) => ({ sourceId, targetId, kind }));
+        const logicalByNodeId = new Map([...nodeIdsByLogical].map(([logical, id]) => [id, logical]));
+        const addResolvedEdge = (resolved: { from: NodeId; to: NodeId; kind: string }) => {
+          const next = { sourceId: resolved.from, targetId: resolved.to, kind: resolved.kind };
+          if (wouldCreateLaunchCycle(edges, next)) throw new TopologyConflict({ kind: "edge_would_cycle", from: logicalByNodeId.get(resolved.from) ?? resolved.from, to: logicalByNodeId.get(resolved.to) ?? resolved.to, edgeKind: resolved.kind });
+          this.rigs.addEdge(rigId, resolved.from, resolved.to, resolved.kind);
+          edges.push(next);
+        };
         for (const pod of plan.pods) for (const edge of pod.edges) {
           const resolved = resolvePodEdge({ podId: pod.id, edge, nodeIdsByLogical });
           if (!resolved.ok) throw new TopologyConflict(resolved.conflict);
-          this.rigs.addEdge(rigId, resolved.from, resolved.to, resolved.kind);
+          addResolvedEdge(resolved);
         }
         for (const edge of plan.edges) {
           const resolved = resolveCrossEdge({ edge, nodeIdsByLogical });
           if (!resolved.ok) throw new TopologyConflict(resolved.conflict);
-          this.rigs.addEdge(rigId, resolved.from, resolved.to, resolved.kind);
+          addResolvedEdge(resolved);
         }
         persisted.push(appendEventInTransaction(this.db, { type: "topology.roster_recorded", rigId, intendedNodeIds: [...nodeIdsByLogical.values()], source: "materialized_topology" }));
         if (!plan.suppressSummaryEvent) persisted.push(appendEventInTransaction(this.db, { type: "rig.imported", rigId, specName: plan.name, specVersion: plan.version }));

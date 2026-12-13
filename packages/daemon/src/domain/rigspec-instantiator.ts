@@ -573,6 +573,7 @@ function materializationConflictMessage(conflict: MaterializeConflict): string {
     case "existing_pod_missing": return `Existing pod '${conflict.pod}' not found in rig '${conflict.rig}'`;
     case "pod_edge_missing_node": return `Pod-local edge references missing node: ${conflict.pod}.${conflict.from} -> ${conflict.pod}.${conflict.to}`;
     case "cross_edge_missing_node": return `Cross-pod edge references missing node: ${conflict.from} -> ${conflict.to}`;
+    case "edge_would_cycle": return `Edge ${conflict.from} ${conflict.edgeKind} ${conflict.to} would make the launch order circular`;
   }
 }
 

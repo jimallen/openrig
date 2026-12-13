@@ -16,6 +16,27 @@ export function launchPrecedence(kind: string, sourceId: NodeId, targetId: NodeI
   return kind === "delegates_to" ? { first: sourceId, then: targetId } : { first: targetId, then: sourceId };
 }
 
+/** Whether adding an edge closes a launch-order path in the current topology. */
+export function wouldCreateLaunchCycle(edges: readonly { kind: string; sourceId: NodeId; targetId: NodeId }[], added: { kind: string; sourceId: NodeId; targetId: NodeId }): boolean {
+  const precedence = launchPrecedence(added.kind, added.sourceId, added.targetId);
+  if (!precedence) return false;
+  const next = new Map<NodeId, NodeId[]>();
+  for (const edge of edges) {
+    const p = launchPrecedence(edge.kind, edge.sourceId, edge.targetId);
+    if (p) next.set(p.first, [...(next.get(p.first) ?? []), p.then]);
+  }
+  const seen = new Set<NodeId>();
+  const stack = [precedence.then];
+  while (stack.length > 0) {
+    const at = stack.pop()!;
+    if (at === precedence.first) return true;
+    if (seen.has(at)) continue;
+    seen.add(at);
+    stack.push(...(next.get(at) ?? []));
+  }
+  return false;
+}
+
 export interface RigEdgeView { id: string; from: string; to: string; kind: string }
 
 export type AddRigEdgeResult =
@@ -72,24 +93,8 @@ export class RigEdgeService {
     if (existing) return { ok: true, created: false, edge: view(existing.id) };
 
     // A launch-order cycle would drop its seats from the restore plan (the topological sort never frees them).
-    const added = launchPrecedence(kind, source.id, target.id);
-    if (added) {
-      const next = new Map<NodeId, NodeId[]>();
-      for (const e of rig.edges) {
-        const p = launchPrecedence(e.kind, e.sourceId, e.targetId);
-        if (p) next.set(p.first, [...(next.get(p.first) ?? []), p.then]);
-      }
-      const seen = new Set<NodeId>();
-      const stack = [added.then];
-      while (stack.length > 0) {
-        const at = stack.pop()!;
-        if (at === added.first) {
-          return { ok: false, code: "would_cycle", message: `Adding ${source.logicalId} ${kind} ${target.logicalId} would make the launch order circular, and a restore would leave these seats out of its plan.` };
-        }
-        if (seen.has(at)) continue;
-        seen.add(at);
-        stack.push(...(next.get(at) ?? []));
-      }
+    if (wouldCreateLaunchCycle(rig.edges, { kind, sourceId: source.id, targetId: target.id })) {
+      return { ok: false, code: "would_cycle", message: `Adding ${source.logicalId} ${kind} ${target.logicalId} would make the launch order circular, and a restore would leave these seats out of its plan.` };
     }
 
     const { edgeId, event } = this.deps.rigRecords.addEdge(rig.rig.id, {

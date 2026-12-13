@@ -63,6 +63,70 @@ describe("RigExpansionService", () => {
     expect(updatedRig!.nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
   });
 
+  it("refuses an expansion whose new seats form a launch cycle without storing topology", async () => {
+    const rig = seedRig();
+    const before = setup.rigRepo.getRig(rig.id);
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: {
+      id: "dev", label: "Dev", members: [
+        { id: "a", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" },
+        { id: "b", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" },
+      ], edges: [
+        { kind: "delegates_to", from: "a", to: "b" },
+        { kind: "delegates_to", from: "b", to: "a" },
+      ],
+    } }).catch((error: unknown) => ({ ok: false as const, code: "unexpected_throw", error: String(error) }));
+    expect(setup.rigRepo.getRig(rig.id)?.edges).toEqual(before?.edges);
+    expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
+    expect(result).toMatchObject({ ok: false, code: "materialize_conflict", error: expect.stringContaining("dev.b delegates_to dev.a") });
+  });
+
+  it("refuses a cycle crossing into an existing seat, including spawned_by precedence", async () => {
+    const rig = seedRig();
+    expect((await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment("orch", "lead") })).ok).toBe(true);
+    const before = setup.rigRepo.getRig(rig.id);
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment("dev", "impl"),
+      crossPodEdges: [
+        { kind: "delegates_to", from: "orch.lead", to: "dev.impl" },
+        { kind: "spawned_by", from: "orch.lead", to: "dev.impl" },
+      ],
+    });
+    expect(result).toMatchObject({ ok: false, code: "materialize_conflict" });
+    expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
+  });
+
+  it("allows a reverse record-only edge that does not constrain launch order", async () => {
+    const rig = seedRig();
+    expect((await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment("orch", "lead") })).ok).toBe(true);
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment("dev", "impl"),
+      crossPodEdges: [
+        { kind: "delegates_to", from: "orch.lead", to: "dev.impl" },
+        { kind: "can_observe", from: "dev.impl", to: "orch.lead" },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    expect(setup.rigRepo.getRig(rig.id)?.edges).toHaveLength(2);
+  });
+
+  it("includes existing rig edges when deciding an expansion cycle", async () => {
+    const rig = seedRig();
+    const first = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "orch", label: "Orch",
+      members: [
+        { id: "a", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" },
+        { id: "b", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" },
+      ], edges: [{ kind: "delegates_to", from: "a", to: "b" }],
+    } });
+    expect(first.ok).toBe(true);
+    const before = setup.rigRepo.getRig(rig.id);
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment("dev", "impl"),
+      crossPodEdges: [
+        { kind: "delegates_to", from: "orch.b", to: "dev.impl" },
+        { kind: "delegates_to", from: "dev.impl", to: "orch.a" },
+      ],
+    });
+    expect(result).toMatchObject({ ok: false, code: "materialize_conflict" });
+    expect(setup.rigRepo.getRig(rig.id)).toEqual(before);
+  });
+
   it("accepts labels and summaries with YAML-significant characters", async () => {
     // A cwd with quotes and a colon must survive the YAML round trip; preflight also needs it to exist (OF-63).
     const QUOTED_CWD = nodePath.join(existingRigRoot("quoted-cwd"), '"quoted":path');
