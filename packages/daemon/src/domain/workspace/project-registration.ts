@@ -1,7 +1,7 @@
 import nodePath from "node:path";
 import { type Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import { decodeUtf8, type FileIo, type FileReader, type FileSnapshot } from "../files/files-ports.js";
-import { projectManifestId } from "../bundle/bundle-carried-project.js";
+import { projectManifestId } from "../bundle/ports.js";
 
 /**
  * Registers a bundle's project in the workspace catalog and records which rig
