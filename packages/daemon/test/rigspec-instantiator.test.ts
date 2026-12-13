@@ -482,15 +482,10 @@ describe("RigInstantiator", () => {
     const inst = createInstantiator();
     const spec = validSpec({ nodes: [{ id: "worker", runtime: "claude-code", cwd: "/" }], edges: [] });
 
-    // Let the materialization transaction succeed, then sabotage events for the post-launch emit
-    const origEmit = eventBus.emit.bind(eventBus);
-    vi.spyOn(eventBus, "emit").mockImplementation((event) => {
-      // Block only the rig.imported emit (not node.launched from NodeLauncher)
-      if (event.type === "rig.imported") {
-        throw new Error("event persistence failed");
-      }
-      return origEmit(event);
-    });
+    // Let the materialization transaction succeed, then make the post-launch import record fail where it is persisted. Since
+    // workspaces-43k2.34 the import events are stored by RigRecords.recordImported (one commit with the roster), not by eventBus.emit,
+    // so the store refuses the rig.imported row.
+    db.exec("CREATE TRIGGER refuse_rig_imported BEFORE INSERT ON events WHEN NEW.type = 'rig.imported' BEGIN SELECT RAISE(ABORT, 'event persistence failed'); END");
 
     const result = await inst.instantiate(spec);
 
@@ -505,6 +500,11 @@ describe("RigInstantiator", () => {
       // No rig.imported event row
       const importedEvents = db.prepare("SELECT * FROM events WHERE type = 'rig.imported'").all();
       expect(importedEvents).toHaveLength(0);
+      // The roster commits with it, so neither is stored, and the failure is reported rather than swallowed
+      expect(db.prepare("SELECT * FROM events WHERE type = 'topology.roster_recorded'").all()).toHaveLength(0);
+      expect(result.result.warnings).toEqual([
+        "The import of r99 was not recorded (event persistence failed): the rig and its seats exist, but its rig.imported and roster events were not stored.",
+      ]);
     }
   });
 
