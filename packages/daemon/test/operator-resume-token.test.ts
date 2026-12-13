@@ -14,7 +14,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import type { ResumeTokenWrite } from "../src/domain/resume-token-policy.js";
 import type { ResumeContext } from "../src/domain/session-records.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 
 interface FakeState {
   context: ResumeContext | null;

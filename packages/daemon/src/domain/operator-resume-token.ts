@@ -12,7 +12,7 @@ import type { ResumeTokenRefusal, ResumeTokenWrite } from "./resume-token-policy
 import { validateResumeToken, type ResumeType } from "./resume-token-validation.js";
 import type { ResumeContext, ResumeProvenance } from "./session-records.js";
 import { describeResumeTokenRefusal } from "./session-registry.js";
-import type { PersistedEvent, RigEvent } from "./types.js";
+import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 
 export type OperatorResumeTokenSetEvent = Extract<RigEvent, { type: "session.resume_token_set" }> & {
   source: "operator_set";
