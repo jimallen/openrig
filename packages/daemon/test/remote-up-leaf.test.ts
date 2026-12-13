@@ -54,6 +54,11 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     });
     expect(auth.error).toContain("[permission-gate]");
 
+    const forbidden = await upLeaf({ sourceRef: "r" }, HOST, {
+      fetchImpl: fetchStub(403),
+    });
+    expect(forbidden.error).toContain("[permission-gate]");
+
     const failed = await upLeaf({ sourceRef: "r" }, HOST, {
       fetchImpl: fetchStub(409, { error: "Already in progress for this source" }),
     });
