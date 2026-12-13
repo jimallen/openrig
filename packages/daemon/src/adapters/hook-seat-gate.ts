@@ -13,6 +13,8 @@ import fs from "node:fs";
 import { storedInstantOrNull } from "../domain/sqlite-time.js";
 import { instantOf } from "../domain/time-values.js";
 import type { GateLookup, GateLookupMode, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
+import { decideUnconfirmedBody } from "../domain/seat-messaging/unconfirmed-body-policy.js";
+export { BODY_GRACE_MS, MAX_UNCONFIRMED_RESENDS } from "../domain/seat-messaging/unconfirmed-body-policy.js";
 import { HOOK_GATE_VERSION } from "./hook-gate-version.js";
 import type { HookSeenStore, SeenRecord } from "./hook-seen-store.js";
 
@@ -33,15 +35,6 @@ export interface HookSeatGateDeps {
   maxResends?: number | undefined;
 }
 
-/** OF-243. A rollout path that is wrong for good would clear the record, and send the part, every grace period for ever. Three: each resend is one more
- *  9000-byte copy in the agent's conversation, and a relay that is killed inside its 7 ms window three attempts running does not happen by chance, so
- *  a part still missing from the file after three is a file we cannot read the way we think we can. Then the record stands, as it did before the text
- *  was checked, and `rig health` says so. */
-export const MAX_UNCONFIRMED_RESENDS = 3;
-
-/** Longer than the hook's own timeout (5 s) and the time Codex takes to put its context on file. A text that shows up later than this is delivered twice, never lost. */
-export const BODY_GRACE_MS = 30_000;
-
 export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
   const now = deps.now ?? Date.now;
   /** null: the record stands. Otherwise what the gate says instead. */
@@ -56,24 +49,18 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
       if (held === true) return null;
       if (held === null) unreadable = true;
     }
-    const age = now() - Date.parse(record.recordedAt);
-    const lapsed = Number.isFinite(age) && age >= (deps.bodyGraceMs ?? BODY_GRACE_MS);
-    if (unreadable) {
-      // A file that stays unreadable proves nothing either way, and `unavailable` holds the seat's whole lane (OF-212), so it is bounded: from the grace on, the
-      // record stands as it did before the text was checked. Clearing it instead would resend a copy every grace period for as long as the file stays unreadable.
-      return lapsed ? null : { kind: "unavailable", cause: "transcript_unreadable" };
-    }
-    if (lapsed) {
-      const marker = { id, nonce };
-      if (deps.store.resentOf(seat, marker) >= (deps.maxResends ?? MAX_UNCONFIRMED_RESENDS)) {
-        deps.store.giveUp(seat, marker);
-        return null;
-      }
-      deps.store.noteResent(seat, marker);
-      deps.store.clear(seat, marker);
-      return { kind: "not_seen" };
-    }
-    return { kind: "unavailable", cause: "body_unconfirmed" };
+    const marker = { id, nonce };
+    const decision = decideUnconfirmedBody({
+      evidence: unreadable ? "unreadable" : "missing",
+      delivery: { kind: "active", ageMs: now() - Date.parse(record.recordedAt), graceMs: deps.bodyGraceMs },
+      resends: deps.store.resentOf(seat, marker), maxResends: deps.maxResends,
+    });
+    if (decision === "wait") return { kind: "unavailable", cause: unreadable ? "transcript_unreadable" : "body_unconfirmed" };
+    if (decision === "give_up") deps.store.giveUp(seat, marker);
+    if (decision !== "resend") return null;
+    deps.store.noteResent(seat, marker);
+    deps.store.clear(seat, marker);
+    return { kind: "not_seen" };
   };
   return {
     family: "hook",

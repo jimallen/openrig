@@ -128,6 +128,36 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
     expect(fs.existsSync(recordPath())).toBe(false);
     expect(store().resentOf(SEAT, { id: "m", nonce: NONCE })).toBe(1);
   });
+  it("a seat restart stops clearing the same unconfirmed body after three resends", () => {
+    fs.writeFileSync(missing, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `${spooledNote(null, { id: "m", nonce: NONCE })}\n[openrig-msg m:${NONCE}]` }] } })}\n`);
+    const marker = { id: "m", nonce: NONCE };
+    for (let count = 1; count <= 3; count += 1) {
+      writeRecord();
+      expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([marker]);
+      expect(store().resentOf(SEAT, marker)).toBe(count);
+    }
+    writeRecord();
+    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([]);
+    expect(store().resentOf(SEAT, marker)).toBe(3);
+    expect(store().read(SEAT, marker).kind).toBe("seen");
+    expect(store().gaveUp(86_400_000)).toEqual([{ seat: SEAT, id: "m", at: new Date(clock).toISOString() }]);
+  });
+  it("live gate and restart reconcile share one count and the same fourth-attempt give-up", async () => {
+    fs.writeFileSync(missing, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `${spooledNote(null, { id: "m", nonce: NONCE })}\n[openrig-msg m:${NONCE}]` }] } })}\n`);
+    const marker = { id: "m", nonce: NONCE };
+    expect(await cycle()).toBe("not_seen");
+    expect(store().resentOf(SEAT, marker)).toBe(1);
+    writeRecord();
+    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([marker]);
+    expect(store().resentOf(SEAT, marker)).toBe(2);
+    expect(await cycle()).toBe("not_seen");
+    expect(store().resentOf(SEAT, marker)).toBe(3);
+    writeRecord();
+    expect(reconcileCodexSeatGate(store(), SEAT, missing).cleared).toEqual([]);
+    expect(store().resentOf(SEAT, marker)).toBe(3);
+    expect(store().read(SEAT, marker).kind).toBe("seen");
+    expect(store().gaveUp(86_400_000)).toHaveLength(1);
+  });
   it("the finding stays for 24 hours, written here as a literal, and the health source asks for that much", () => {
     expect(GAVE_UP_WINDOW_MS).toBe(86_400_000);
     const asked: number[] = [];

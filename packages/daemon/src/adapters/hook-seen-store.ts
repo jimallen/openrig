@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import nodePath from "node:path";
+import { decideUnconfirmedBody } from "../domain/seat-messaging/unconfirmed-body-policy.js";
 import {
   isSeenRecordPrunable,
   SEEN_RETENTION_MS,
@@ -355,8 +356,21 @@ export function reconcileSeen(input: {
     if (!record && marker.spooled) continue;  // the hook never ran, so its body never reached the agent
     if (record?.bodySha256 !== undefined && marker.spooled && input.bodies !== undefined) {
       // The record and the note are here; is the text? Unknown (a file unreadable) settles nothing. Known and missing: the relay was killed after its record.
-      if (!bodiesKnown) { result.unsettled.push({ id: record.id, nonce: record.nonce }); continue; }
-      if (!bodies.has(record.bodySha256)) { input.store.noteResent(input.seat, record); input.store.clear(input.seat, record); result.cleared.push({ id: record.id, nonce: record.nonce }); continue; }
+      if (!bodiesKnown || !bodies.has(record.bodySha256)) {
+        const decision = decideUnconfirmedBody({
+          evidence: bodiesKnown ? "missing" : "unreadable",
+          delivery: { kind: "ended" },
+          resends: input.store.resentOf(input.seat, record),
+        });
+        if (decision === "wait") result.unsettled.push({ id: record.id, nonce: record.nonce });
+        if (decision === "give_up") input.store.giveUp(input.seat, record);
+        if (decision === "resend") {
+          input.store.noteResent(input.seat, record);
+          input.store.clear(input.seat, record);
+          result.cleared.push({ id: record.id, nonce: record.nonce });
+        }
+        continue;
+      }
     }
     input.store.markReceived(input.seat, marker);
     if (!record) result.received.push(marker);
