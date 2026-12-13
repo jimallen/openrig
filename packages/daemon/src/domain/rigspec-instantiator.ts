@@ -8,11 +8,7 @@ import type { PathJudgeIo } from "./provider/ports.js";
 import nodePath from "node:path";
 import { effortPrecedence } from "./seat-effort.js";
 import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
-import {
-  resolvePermissionPolicyAttachment,
-  resolvePermissionPolicyRefValue,
-  type ResolvedPolicyAttachment,
-} from "./permission-policy/policy-ref.js";
+import { resolvePermissionPolicyAttachment, resolvePermissionPolicyRefValue, type ResolvedPolicyAttachment } from "./permission-policy/ports.js";
 import type { NodeOptions, RigRepository } from "./rig-repository.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff, type RunningNameFacts } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
@@ -25,8 +21,7 @@ import type { Committed } from "./rig-records.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
 import { deriveCanonicalSessionName, validateSessionComponents, type SessionName } from "./session-name.js";
-import type { TaskRef, TaskSeat } from "./seat-tasks/seat-tasks.js";
-import type { AdmittedSeatTasks, SeatAdmissionRefusalCode, SeatAdmissionVerdict, SeatsAdmissionVerdict } from "./seat-tasks/seat-admission.js";
+import type { TaskRef, TaskSeat, AdmittedSeatTasks, SeatAdmissionRefusalCode, SeatAdmissionVerdict, SeatsAdmissionVerdict } from "./seat-tasks/ports.js";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -353,13 +348,12 @@ import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { judgeSpecSource, readSpecSource, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
 import { resolveConcreteHint } from "./runtime-adapter.js";
-import { installTopologyDefaults } from "./topology/topology-defaults-installer.js";
+import { installTopologyDefaults } from "./topology/ports.js";
 import type {
   CompactionStrategy,
   ContinuityPolicyMaterializer,
 } from "./continuity-policy-materializer.js";
-import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
-import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout } from "./skill/skill-catalog.js";
+import { type CatalogTreeReads, isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout } from "./skill/ports.js";
 import type { NativeRuntime } from "./runtime.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/ports.js";
@@ -370,7 +364,7 @@ import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { seatId, type SeatId } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
-import { AgentImageError, type AgentImageEntry } from "./agent-images/agent-image-types.js";
+import { AgentImageError, type AgentImageEntry } from "./agent-images/ports.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -434,7 +428,7 @@ interface PodInstantiatorDeps {
    *  session_source: mode: agent_image entries can resolve to the
    *  image's resume token. Optional — when absent, agent_image session
    *  source surfaces a structured error at instantiation time. */
-  agentImageLibrary?: import("./agent-images/agent-image-library-service.js").AgentImageLibraryService;
+  agentImageLibrary?: import("./agent-images/ports.js").AgentImageLibraryService;
   /** The preflight's runtime probe exec, paired with the describer of its failures (workspaces-ca02.8). */
   probeExec?: import("./runtime-probe-failure.js").RuntimeProbeExec | undefined;
   /** workspaces-o9o.65: the Pi a seat would launch, probed on a seat's PATH for the preflight's version notice. */
@@ -2378,7 +2372,7 @@ export class PodRigInstantiator {
     // already bumped optimistically in the dispatch branch).
     let consumedAgentImageId: string | undefined;
     let consumedAgentImageRoot: string | undefined;
-    let consumedAgentImageLibrary: import("./agent-images/agent-image-library-service.js").AgentImageLibraryService | undefined;
+    let consumedAgentImageLibrary: import("./agent-images/ports.js").AgentImageLibraryService | undefined;
     if (input.member.sessionSource?.mode === "fork") {
       const ref = input.member.sessionSource.ref;
       forkSourceOpt = {

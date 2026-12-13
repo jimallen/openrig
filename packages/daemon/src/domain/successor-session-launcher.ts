@@ -1,7 +1,7 @@
 import { timeTextOf } from "./time-values.js";
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
-import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
+import { SEAT_CREDENTIAL_ENV } from "./seat-identity/ports.js";
 import { seatBeadsActor } from "./seat/ports.js";
 import { seatGitEditorEnv } from "./seat/ports.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/ports.js";

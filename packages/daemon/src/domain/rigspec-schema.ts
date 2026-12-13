@@ -26,7 +26,7 @@ import { parseAgentRef } from "./agent-ref-grammar.js";
 import { AGENTS_MANAGED_BLOCK_DESTINATIONS, CLAUDE_MANAGED_BLOCK_FILES } from "./managed-blocks.js";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
 import { aliasModelPinAdvisory } from "./spec-validation-advisory.js";
-import { validatePermissionPolicyRef } from "./permission-policy/policy-ref.js";
+import { validatePermissionPolicyRef } from "./permission-policy/ports.js";
 import { validateStartupBlock, normalizeStartupBlock } from "./startup-validation.js";
 import { COMPOSE_PROJECT_NAME_PATTERN, deriveComposeProjectName } from "./compose-project-name.js";
 import { validateMcpServersBlock, normalizeMcpServers } from "./provider/ports.js";

@@ -1,6 +1,4 @@
-// workspaces-j6qm U1: pure domain model for per-host runtime overlays in rig.yaml (`hosts:`).
-// Zero I/O, zero node:* imports, zero better-sqlite3 imports.
-import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
+import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/ports.js";
 import { normalizeMcpServers, serializeMcpServer, type CodexMcpServers } from "./provider/ports.js";
 import { normalizePiModelOverrides } from "./runner-vocabulary.js";
 import { normalizePiSkills, type PiSkillOverride } from "./provider/ports.js";

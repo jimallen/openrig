@@ -44,7 +44,7 @@ import type { SettingsReader } from "./user-settings/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
+import type { SeatCredentials } from "./seat-identity/ports.js";
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's

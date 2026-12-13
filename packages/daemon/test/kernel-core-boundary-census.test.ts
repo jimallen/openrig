@@ -50,6 +50,19 @@ describe("kernel member and core context boundary census", () => {
     expect(config.enforcedCoreContexts).toContain(context);
   });
 
+  // 43k2.40: each of the remaining small contexts stays enforced; dropping any one from the list fails here.
+  it.each([
+    "skill",
+    "permission-policy",
+    "seat-tasks",
+    "agent-images",
+    "topology",
+    "hosts",
+    "seat-identity",
+  ])("keeps the %s core contract enforced", (context) => {
+    expect(config.enforcedCoreContexts).toContain(context);
+  });
+
   it("checks a nonempty, unique list of existing value-only members and all their resolved dependencies", () => {
     const issues = validateMembers(domain, config.kernelMembers, resolve);
     expect(config.kernelMembers.length).toBeGreaterThan(0);

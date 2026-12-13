@@ -16,7 +16,7 @@ import type { SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycl
 import type { StartupInput, StartupResult } from "./startup-orchestrator.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
-import { resolvePermissionPolicyAttachment } from "./permission-policy/policy-ref.js";
+import { resolvePermissionPolicyAttachment } from "./permission-policy/ports.js";
 import type { SessionRecords } from "./session-records.js";
 import { claudeResumeRotation } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";

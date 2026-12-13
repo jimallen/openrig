@@ -15,7 +15,7 @@ import type { PersistedEvent } from "./rig-event-types.js";
 import type { SessionName } from "./session-name.js";
 import type { NodeBinding } from "./runtime-adapter.js";
 import type { EffortResolution } from "./seat-effort.js";
-import type { DiscoveryOutcome } from "./agent-images/resume-token-discovery.js";
+import type { DiscoveryOutcome } from "./agent-images/ports.js";
 import type { HostKind } from "./host-environment.js";
 import { validateResumeToken, type ResumeType } from "./resume-token-validation.js";
 

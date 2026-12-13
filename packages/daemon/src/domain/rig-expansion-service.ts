@@ -8,7 +8,7 @@ import type { RigId } from "./rig-id.js";
 import { archivedRigRefusal } from "./archived-rig.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
-import { admitSeats, type SeatAdmission } from "./seat-tasks/seat-admission.js";
+import { admitSeats, type SeatAdmission } from "./seat-tasks/ports.js";
 
 import { resolveRigSpecForHost } from "./rigspec-schema.js";
 

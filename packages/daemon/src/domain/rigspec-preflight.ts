@@ -155,14 +155,9 @@ import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd,
 import nodePath from "node:path";
 import { checkCultureFileWith, checkGuardedFileWith, resolveCultureFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/ports.js";
-import type { CatalogRepositoryReads } from "./skill/skill-catalog-repository-reads.js";
-import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
+import type { CatalogRepositoryReads, CatalogTreeReads } from "./skill/ports.js";
 import { validateClaudeActivityHookDelivery, isClaudeActivityHooksResource } from "./provider/ports.js";
-import {
-  resolvePermissionPolicyAttachment,
-  resolvePermissionPolicyRefValue,
-  type ResolvedPolicyAttachment,
-} from "./permission-policy/policy-ref.js";
+import { resolvePermissionPolicyAttachment, resolvePermissionPolicyRefValue, type ResolvedPolicyAttachment } from "./permission-policy/ports.js";
 import { logicalId as mintLogicalId, qualifyLogicalId } from "./logical-id.js";
 import { estimateSeatPrefixFootprint, extractSkillFrontmatterBytes, type SeatPrefixFootprint } from "./seat-prefix-footprint.js";
 

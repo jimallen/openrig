@@ -10,7 +10,7 @@ import nodePath from "node:path";
 import { untrustedPathProblem, type PathJudgeIo } from "./provider/ports.js";
 import type { UntrustedRule } from "./path-trust.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
-import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, catalogRootVerdict, type CatalogRepositoryReads, type CatalogTreeReads } from "./skill/skill-catalog.js";
+import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, catalogRootVerdict, type CatalogRepositoryReads, type CatalogTreeReads } from "./skill/ports.js";
 
 /** The part of a SpecSourceTrust the readiness check judges: the roots only. It never reads a spec, so it takes no SpecSourceFiles
  *  (workspaces-c2w). */

@@ -1,6 +1,6 @@
 import type { NodeBinding } from "./runtime-adapter.js";
 import { permissionBindingOverride, type NativePermissionSelection } from "./native-permission-selection.js";
-import { builtinLaunchPosture } from "./permission-policy/policy-ref.js";
+import { builtinLaunchPosture } from "./permission-policy/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { NativePermissionRecords } from "./native-permission-records.js";

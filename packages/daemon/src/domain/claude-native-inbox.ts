@@ -23,7 +23,7 @@ import type { NativeEndpoints, NativeEndpointRow, NativeEndpointSnapshot } from 
 export type { NativeEndpointRow } from "./native-endpoints.js";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
-import { getSelfHostId } from "./hosts/fanout-contract.js";
+import { getSelfHostId } from "./hosts/ports.js";
 
 /** Resolve the sender name for Claude's `from-name` attribute: never bare `"unknown"` (even for legacy DB rows). */
 function resolveNativeFromName(sender: string, text: string): string {

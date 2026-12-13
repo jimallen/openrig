@@ -31,8 +31,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
-import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
-import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
+import { type SeatCredentials, SEAT_CREDENTIAL_ENV } from "./seat-identity/ports.js";
 import { seatBeadsActor } from "./seat/ports.js";
 import { seatGitEditorEnv } from "./seat/ports.js";
 

@@ -13,7 +13,7 @@ import { identityOfVerdict, seatId, type SeatId } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
 import { rigId } from "./rig-id.js";
 import { logicalId } from "./logical-id.js";
-import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
+import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/ports.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { programOfNative } from "./runtime.js";

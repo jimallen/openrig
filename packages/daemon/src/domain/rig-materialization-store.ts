@@ -4,7 +4,7 @@ import type { Committed } from "./rig-records.js";
 import type { NodeOptions } from "./rig-repository.js";
 import type { Rig } from "./types.js";
 import type { RigSpec, RigSpecPod } from "./rigspec-types.js";
-import type { ResolvedPolicyAttachment } from "./permission-policy/policy-ref.js";
+import type { ResolvedPolicyAttachment } from "./permission-policy/ports.js";
 
 /** A domain decision, retaining the exact value thrown at its original transaction step. */
 export type DeferredMaterialization<T> = { ok: true; value: T } | { ok: false; failure: unknown };

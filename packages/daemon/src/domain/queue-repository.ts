@@ -18,7 +18,7 @@ export { deriveCrossHostSuccessorId };
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { inertStartupText } from "./packet-text.js";
-import { getSelfHostId } from "./hosts/fanout-contract.js";
+import { getSelfHostId } from "./hosts/ports.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
 import { parseReplyToChoice, formatReplyToChoice, describeReplyToFallback, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "./reply-to-choice.js";
 import { classifyDestination, terminalTransportFor, type DestinationClass } from "./gateway/destination-resolver.js";

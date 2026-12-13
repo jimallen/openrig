@@ -13,7 +13,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { ClaudeRetainedFields } from "./seat/ports.js";
-import type { TaskRef } from "./seat-tasks/seat-tasks.js";
+import type { TaskRef } from "./seat-tasks/ports.js";
 
 /** Resolved startup spec recorded on a seat after its configuration is read. */
 export interface ResolvedSeatSpec {

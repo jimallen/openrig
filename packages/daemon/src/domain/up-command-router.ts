@@ -2,7 +2,7 @@ import { LegacyRigSpecCodec as LegacyCodec } from "./rigspec-codec.js";
 import { LegacyRigSpecSchema as LegacySchema } from "./rigspec-schema.js";
 import { RigSpecCodec as PodCodec } from "./rigspec-codec.js";
 import { RigSpecSchema as PodSchema } from "./rigspec-schema.js";
-import { yamlTextHasTopLevelRigsList } from "./topology/topology-manifest.js";
+import { yamlTextHasTopLevelRigsList } from "./topology/ports.js";
 
 export type SourceKind = "rig_spec" | "rig_bundle" | "rig_name" | "topology";
 

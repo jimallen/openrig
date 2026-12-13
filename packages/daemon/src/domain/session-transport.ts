@@ -43,7 +43,7 @@ import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING
 import { DeliveryGuardError, type GuardTarget, type SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { UnreadableRowError } from "./unreadable-row.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, renderShortStamp, renderToLine, type EnvelopeScope } from "../lib/pane-envelope.js";
-import { getSelfHostId } from "./hosts/fanout-contract.js";
+import { getSelfHostId } from "./hosts/ports.js";
 import { identityOfVerdict, seatId } from "./seat/ports.js";
 import type { SeatWriter } from "./seat/ports.js";
 import type { SeatInventoryFacts } from "./seat/ports.js";

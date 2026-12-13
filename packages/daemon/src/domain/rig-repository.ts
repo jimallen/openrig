@@ -16,7 +16,7 @@ import type { LogicalId } from "./logical-id.js";
 import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/ports.js";
-import type { TaskRef } from "./seat-tasks/seat-tasks.js";
+import type { TaskRef } from "./seat-tasks/ports.js";
 import type { RigRefLookup } from "./rig-ref.js";
 
 /** OPR.0.5.7.1: a snapshot is usable iff at least one node RESOLVES to an active occupant carrying a token (the same
