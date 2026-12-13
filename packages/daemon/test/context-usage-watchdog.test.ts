@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -641,6 +641,21 @@ describe("context-usage-threshold registration", () => {
     };
   }
 
+  it("delegates context-usage default decisions to the watchdog domain", () => {
+    const source = readFileSync(new URL("../src/routes/watchdog.ts", import.meta.url), "utf8");
+    expect(source).toContain("prepareWatchdogRegistration");
+    expect(source).not.toContain("const isContextUsageThreshold");
+  });
+
+  it("reports missing transcript before an invalid threshold with the exact body", async () => {
+    const response = await app().request("/api/watchdog/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body({ thresholdBytes: 0 })),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "watched_file_unresolved", message: "no readable transcript file could be resolved for target@rig", targetSession: "target@rig", watchedFilePath: null });
+  });
+
   it.each(["2026-08-28T09:00:00.000Z", "2026-08-28 09:00:00"])("derives a transcript path after boot %s", async (boot) => {
     const derived = join(tmp, "derived.jsonl");
     writeFileSync(derived, "1234");
@@ -693,6 +708,21 @@ describe("context-usage-threshold registration", () => {
     });
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({ watchedFilePath: explicit });
+  });
+
+  it("prefers request values over spec defaults in the registration response", async () => {
+    const explicit = join(tmp, "explicit.jsonl");
+    const fromSpec = join(tmp, "spec.jsonl");
+    writeFileSync(explicit, "1234");
+    writeFileSync(fromSpec, "1234");
+    const response = await app().request("/api/watchdog/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body({ watchedFilePath: explicit, thresholdBytes: 16,
+        specYaml: `policy: context-usage-threshold\ncontext:\n  watched_file: ${fromSpec}\n  threshold_bytes: 32\n` })),
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ watchedFilePath: explicit, thresholdBytes: 16 });
   });
 
   it("fails registration loudly when neither resolution path exists", async () => {

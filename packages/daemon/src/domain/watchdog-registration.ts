@@ -1,5 +1,39 @@
 import { PHASE_D_POLICIES, WatchdogJobsError, type RegisterWatchdogJobInput, type WatchdogPolicyName, type WatchdogJob } from "./watchdog-jobs-repository.js";
 
+/** Resolve registration defaults using the caller's transcript and file capabilities. */
+export function prepareWatchdogRegistration(input: {
+  policy: string;
+  targetSession: string;
+  watchedFilePath?: string | undefined;
+  thresholdBytes?: number | undefined;
+  requiresJobId?: string | undefined;
+  context: Record<string, unknown>;
+}, sources: {
+  transcriptOfCurrent: (session: string) => string | null;
+  isRegularFile: (path: string) => boolean;
+}): { watchedFilePath: string | null; thresholdBytes: number | null; requiresJobId: string | null } {
+  if (input.policy !== "context-usage-threshold") {
+    return { watchedFilePath: null, thresholdBytes: null, requiresJobId: null };
+  }
+  const specWatchedFile = typeof input.context["watched_file"] === "string" ? input.context["watched_file"] : null;
+  const specThresholdBytes = typeof input.context["threshold_bytes"] === "number" ? input.context["threshold_bytes"] : null;
+  const specRequiresJobId = typeof input.context["requires"] === "string" ? input.context["requires"] : null;
+  let watchedFilePath = input.watchedFilePath ?? specWatchedFile;
+  if (!watchedFilePath) watchedFilePath = sources.transcriptOfCurrent(input.targetSession);
+  try {
+    if (!watchedFilePath || !sources.isRegularFile(watchedFilePath)) throw new Error("not a file");
+  } catch {
+    throw new WatchdogJobsError("watched_file_unresolved",
+      `no readable transcript file could be resolved for ${input.targetSession}`,
+      { targetSession: input.targetSession, watchedFilePath });
+  }
+  return {
+    watchedFilePath,
+    thresholdBytes: input.thresholdBytes ?? specThresholdBytes,
+    requiresJobId: input.requiresJobId ?? specRequiresJobId,
+  };
+}
+
 /** Domain registration rules; persistence capabilities are supplied as facts. */
 export function assertKnownWatchdogPolicy(input: RegisterWatchdogJobInput): void {
   if (!PHASE_D_POLICIES.includes(input.policy as WatchdogPolicyName)) {

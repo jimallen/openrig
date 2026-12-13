@@ -11,6 +11,7 @@ import {
   WatchdogJobsError,
 } from "../domain/watchdog-jobs-repository.js";
 import { parseWatchdogSpec } from "../domain/watchdog-policy-engine.js";
+import { prepareWatchdogRegistration } from "../domain/watchdog-registration.js";
 
 /** Preserve the stored spelling on the existing HTTP surface, including damaged rows. */
 function jobResponse(job: WatchdogJob): Record<string, unknown> {
@@ -36,9 +37,6 @@ function jobResponse(job: WatchdogJob): Record<string, unknown> {
  *   GET  /:job_id/status    job + recent history (compact summary)
  *   POST /:job_id/stop      operator stop
  */
-// Known policy keys remain unknown until the type checks in the route.
-type WatchdogContext = Record<string, unknown> & Partial<Record<"watched_file" | "threshold_bytes" | "requires", unknown>>;
-
 export function watchdogRoutes(deps?: {
   seatTranscripts: Pick<import("../domain/seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
   sessionRecords: Pick<import("../domain/session-records.js").SessionRecords, "currentGenerationOfSessionName">;
@@ -108,33 +106,14 @@ export function watchdogRoutes(deps?: {
     if (!body.registeredBySession) return c.json({ error: "registeredBySession is required" }, 400);
     try {
       const jobsRepo = getJobsRepo(c);
-      const context: WatchdogContext = parseWatchdogSpec(body.specYaml).context;
-      const isContextUsageThreshold = body.policy === "context-usage-threshold";
-      const specWatchedFile = typeof context.watched_file === "string"
-        ? context.watched_file
-        : null;
-      const specThresholdBytes = typeof context.threshold_bytes === "number"
-        ? context.threshold_bytes
-        : null;
-      const specRequiresJobId = typeof context.requires === "string"
-        ? context.requires
-        : null;
-      let watchedFilePath = isContextUsageThreshold ? (body.watchedFilePath ?? specWatchedFile) : null;
-      if (isContextUsageThreshold && !watchedFilePath) {
-        if (!deps) throw new Error("watchdog seat transcript reader is not wired");
-        watchedFilePath = deps.seatTranscripts.transcriptOfOccupant(body.targetSession, deps.sessionRecords.currentGenerationOfSessionName(body.targetSession));
-      }
-      if (isContextUsageThreshold) {
-        try {
-          if (!watchedFilePath || !statSync(watchedFilePath).isFile()) throw new Error("not a file");
-        } catch {
-          throw new WatchdogJobsError(
-            "watched_file_unresolved",
-            `no readable transcript file could be resolved for ${body.targetSession}`,
-            { targetSession: body.targetSession, watchedFilePath },
-          );
-        }
-      }
+      const context = parseWatchdogSpec(body.specYaml).context;
+      const registration = prepareWatchdogRegistration({ ...body, policy: body.policy, targetSession: body.targetSession, context }, {
+        transcriptOfCurrent: (session) => {
+          if (!deps) throw new Error("watchdog seat transcript reader is not wired");
+          return deps.seatTranscripts.transcriptOfOccupant(session, deps.sessionRecords.currentGenerationOfSessionName(session));
+        },
+        isRegularFile: (path) => statSync(path).isFile(),
+      });
       const job = jobsRepo.register({
         policy: body.policy,
         specYaml: body.specYaml,
@@ -143,13 +122,7 @@ export function watchdogRoutes(deps?: {
         activeWakeIntervalSeconds: body.activeWakeIntervalSeconds,
         scanIntervalSeconds: body.scanIntervalSeconds,
         registeredBySession: body.registeredBySession,
-        watchedFilePath,
-        thresholdBytes: isContextUsageThreshold
-          ? (body.thresholdBytes ?? specThresholdBytes)
-          : null,
-        requiresJobId: isContextUsageThreshold
-          ? (body.requiresJobId ?? specRequiresJobId)
-          : null,
+        ...registration,
       });
       getEventBus(c).emit({
         type: "watchdog.job_registered",
