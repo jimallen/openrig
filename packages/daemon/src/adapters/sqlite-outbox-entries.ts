@@ -1,3 +1,4 @@
+import { decideHeldRetirement } from "../domain/held-message-retirement.js";
 import { nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type NativeClaimRequest } from "../domain/native-custody.js";
 import type Database from "better-sqlite3";
 import type { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
@@ -352,25 +353,31 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   /** OF-179 F2: retiring leaves the outcome label as retain() wrote it (tmux / retained): the label records the delivery
    *  attempt, and the retired_* columns record the operator's act. Nothing is sent, so there is no new path to record. */
   retire(outboxId: string, actor: string, reason: string): OutboxEntry {
-    if (!actor.trim() || !reason.trim()) throw new OutboxHandlerError("retirement_reason_required", "Actor and reason are required.");
-    // A held row that cannot name a node is released by this explicit act by id. It is the only way out of the quota it
-    // counts against, and the act needs nothing the binding holds; the reason records which form was unreadable.
-    if (this.isUnreadableHeld(outboxId)) {
-      const binding = this.db.prepare("SELECT json_valid(guard_binding) AS valid FROM outbox_entries WHERE outbox_id=?")
-        .get(outboxId) as { valid: number };
-      const suffix = binding.valid === 1 ? "guard_binding did not name a node when retired" : "guard_binding was not readable JSON when retired";
-      this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
-        WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, `${reason} [${suffix}]`, outboxId);
-      return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+    // A held row that cannot name a node is released by this explicit act by id: it is the only way out of the quota it counts against.
+    let entry: OutboxEntry | undefined;
+    const decision = decideHeldRetirement(actor, reason, {
+      unreadableHeld: () => this.isUnreadableHeld(outboxId),
+      bindingIsJson: () => (this.db.prepare("SELECT json_valid(guard_binding) AS valid FROM outbox_entries WHERE outbox_id=?").get(outboxId) as { valid: number }).valid === 1,
+      releasedUnreadable: () => this.hasUnassignedBinding(outboxId, "retired"),
+      deliveryState: () => (entry = this.getByIdOrThrow(outboxId)).deliveryState,
+    });
+    switch (decision.kind) {
+      case "release_unreadable":
+        this.markRetired(outboxId, actor, decision.reason);
+        return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+      case "already_released":
+        return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+      case "already_retired":
+        return entry ?? this.getByIdOrThrow(outboxId);
+      case "retire":
+        this.markRetired(outboxId, actor, decision.reason);
+        return this.getByIdOrThrow(outboxId);
     }
-    // Retiring it again is the same answer, not a refusal of the row that was just released.
-    if (this.hasUnassignedBinding(outboxId, "retired")) return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
-    const entry = this.getByIdOrThrow(outboxId);
-    if (entry.deliveryState === "retired") return entry;
-    if (entry.deliveryState !== "retained") throw new OutboxHandlerError("delivery_not_retained", "Only retained messages can be retired.");
+  }
+
+  private markRetired(outboxId: string, actor: string, reason: string): void {
     this.db.prepare(`UPDATE outbox_entries SET delivery_state='retired', retired_at=?, retired_by=?, retirement_reason=?
       WHERE outbox_id=? AND delivery_state='retained'`).run(new Date().toISOString(), actor, reason, outboxId);
-    return this.getByIdOrThrow(outboxId);
   }
 
   heldForNode(nodeId: NodeId, limit = 100, offset = 0): HeldMessagesPage {

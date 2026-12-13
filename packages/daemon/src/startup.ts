@@ -151,7 +151,8 @@ import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
 import { messageId } from "./domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "./adapters/runtime-seat-ports.js";
 import { ComposedRetiredTargetHandler } from "./adapters/retired-target-handler.js";
-import { FileRetiredTargetReceipts } from "./adapters/retired-target-receipts.js";
+import { FileRetiredEvidence } from "./adapters/retired-target-receipts.js";
+import { RetiredReceiptJudge } from "./domain/seat-messaging/retired-target-receipts.js";
 import { SqliteReplacementReturns } from "./adapters/sqlite-replacement-returns.js";
 import { hcHopInput } from "./adapters/seat-hops.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
@@ -3252,7 +3253,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     let messagePump: MessagePump | undefined;
     const replacementReturns = new SqliteReplacementReturns(db);
     queueRepoInstance.attachReplacementReturns(replacementReturns);
-    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new FileRetiredTargetReceipts(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), piStateRoot), replacementReturns, queueRepoInstance);
+    const retiredTargets = new ComposedRetiredTargetHandler(seatMessages, new RetiredReceiptJudge(new FileRetiredEvidence(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), piStateRoot), Date.now), replacementReturns, queueRepoInstance);
     if (messagePumpEnabled) {
       messagePump = new MessagePump({
         store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,

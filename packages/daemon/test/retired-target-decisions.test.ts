@@ -1,0 +1,147 @@
+// workspaces-43k2.20: the retired-target and held-retirement decisions, in the domain, driven by in-memory fakes only.
+import { describe, expect, it, vi } from "vitest";
+import { decideRetiredTarget } from "../src/domain/seat-messaging/retired-target-settlement.js";
+import { RetiredReceiptJudge, type RetiredEvidence, type RetiredReceipt, type RetiredTargetReceiptQuery } from "../src/domain/seat-messaging/retired-target-receipts.js";
+import { decideHeldRetirement, type HeldRetirementFacts } from "../src/domain/held-message-retirement.js";
+import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
+import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { SEEN_RETENTION_MS } from "../src/domain/seat-messaging/seen-retention.js";
+import { instantOf } from "../src/domain/time-values.js";
+import type { SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
+
+const removed: SeatFate = { kind: "removed", reason: "replaced by node-2" };
+const gone: SeatFate = { kind: "gone", reason: "removed from rig-1", removedFromRig: "rig-1" };
+const record = { id: messageId("m"), nonce: "n", recordedAt: null, recordedAtText: "2026-12-11T00:00:00.000Z" };
+
+describe("decideRetiredTarget", () => {
+  const decide = (over: Partial<Parameters<typeof decideRetiredTarget>[0]>, receipt: RetiredReceipt = { kind: "absent" }) =>
+    decideRetiredTarget({ messageId: "m", unwantedReason: null, fate: removed, senderHasReturnQueue: true, receipt: () => receipt, ...over });
+
+  it("holds a message whose target is not proven retired, without reading a receipt", () => {
+    for (const fate of [{ kind: "ambiguous" }, { kind: "gone", reason: "no rig named" }] satisfies SeatFate[]) {
+      const receipt = vi.fn((): RetiredReceipt => ({ kind: "absent" }));
+      expect(decideRetiredTarget({ messageId: "m", unwantedReason: null, fate, senderHasReturnQueue: true, receipt })).toEqual({ kind: "hold" });
+      expect(receipt).not.toHaveBeenCalled();
+    }
+  });
+
+  it("cancels an unwanted message with the caller's reason and no re-wake", () => {
+    expect(decide({ unwantedReason: "superseded" })).toEqual({ kind: "supersede", wake: false, rewake: false, cancelReason: "superseded", wakeReason: "replaced by node-2" });
+  });
+
+  it("supersedes a wake and re-wakes its item, recording the fate's reason", () => {
+    expect(decide({ messageId: "wake-intent-q1", fate: gone })).toEqual({ kind: "supersede", wake: true, rewake: true, cancelReason: "wake target retired", wakeReason: "removed from rig-1" });
+  });
+
+  it("settles a receipt as received", () => {
+    expect(decide({}, { kind: "received", family: "pi", record })).toEqual({ kind: "received", receipt: { kind: "received", family: "pi", record } });
+  });
+
+  it("gives proven absence for a sender with no return queue to the established fallback", () => {
+    expect(decide({ senderHasReturnQueue: false })).toEqual({ kind: "fallback" });
+  });
+
+  it("never reports unknown evidence as non-delivery, with or without a return queue", () => {
+    expect(decide({ senderHasReturnQueue: false }, { kind: "unknown", cause: "x" })).toEqual({ kind: "unverifiable", reason: "replaced by node-2", returnPath: "none" });
+    expect(decide({}, { kind: "unknown", cause: "x" })).toEqual({ kind: "unverifiable", reason: "replaced by node-2", returnPath: "replacement" });
+  });
+
+  it("names a replaced target target_replaced and a gone one seat_gone", () => {
+    expect(decide({})).toEqual({ kind: "undeliverable", reason: "replaced by node-2", cause: "target_replaced" });
+    expect(decide({ fate: gone })).toEqual({ kind: "undeliverable", reason: "removed from rig-1", cause: "seat_gone" });
+  });
+});
+
+describe("RetiredReceiptJudge", () => {
+  const NOW = Date.parse("2026-12-12T00:00:00.000Z");
+  const row: RetiredTargetReceiptQuery = { id: messageId("m"), seat: "s@r", nonce: "n", gateFamily: "pi", attempted: true, writeUncertain: false,
+    admittedAt: instantOf(new Date(NOW - 60_000)) };
+  const notFound = { kind: "not_found", unavailable: false, bodyUnconfirmed: false, piLogMissing: false } as const;
+  const judge = (evidence: RetiredEvidence) => {
+    const evidenceOf = vi.fn(() => evidence);
+    return { judge: new RetiredReceiptJudge({ evidenceOf }, () => NOW), evidenceOf };
+  };
+
+  it("refuses an attempted multi-part message and a missing nonce before reading anything", () => {
+    const j = judge(notFound);
+    expect(j.judge.receiptOf({ ...row, multipart: true })).toEqual({ kind: "unknown", cause: "multipart_not_verified" });
+    expect(j.judge.receiptOf({ ...row, nonce: null })).toEqual({ kind: "unknown", cause: "missing_nonce" });
+    expect(j.judge.receiptOf({ ...row, nonce: null, attempted: false })).toEqual({ kind: "absent" });
+    expect(j.evidenceOf).not.toHaveBeenCalled();
+  });
+
+  it("returns a found receipt, whatever else is uncertain", () => {
+    expect(judge({ kind: "received", family: "hook", record }).judge.receiptOf({ ...row, gateFamily: null, writeUncertain: true }))
+      .toEqual({ kind: "received", family: "hook", record });
+  });
+
+  it("names each reason absence is not proven, in order", () => {
+    expect(judge(notFound).judge.receiptOf({ ...row, gateFamily: null })).toEqual({ kind: "unknown", cause: "unknown_gate_family" });
+    expect(judge({ ...notFound, bodyUnconfirmed: true }).judge.receiptOf(row)).toEqual({ kind: "unknown", cause: "body_unconfirmed" });
+    expect(judge({ ...notFound, unavailable: true }).judge.receiptOf(row)).toEqual({ kind: "unknown", cause: "insufficient_evidence" });
+    expect(judge(notFound).judge.receiptOf({ ...row, writeUncertain: true })).toEqual({ kind: "unknown", cause: "insufficient_evidence" });
+    expect(judge({ ...notFound, piLogMissing: true }).judge.receiptOf(row)).toEqual({ kind: "unknown", cause: "insufficient_evidence" });
+  });
+
+  it("proves absence without an attempt even when evidence is unreadable", () => {
+    expect(judge({ ...notFound, unavailable: true }).judge.receiptOf({ ...row, attempted: false })).toEqual({ kind: "absent" });
+  });
+
+  it("proves absence only from a readable admission inside the retention window", () => {
+    const at = (ms: number) => instantOf(new Date(ms));
+    expect(judge(notFound).judge.receiptOf(row)).toEqual({ kind: "absent" });
+    expect(judge(notFound).judge.receiptOf({ ...row, gateFamily: "hook", admittedAt: at(NOW - SEEN_RETENTION_MS + 1) })).toEqual({ kind: "absent" });
+    for (const admittedAt of [at(NOW - SEEN_RETENTION_MS), at(NOW + 1), null]) {
+      expect(judge(notFound).judge.receiptOf({ ...row, admittedAt })).toEqual({ kind: "unknown", cause: "insufficient_evidence" });
+    }
+  });
+
+  it("does not hold a missing Pi log against a hook seat", () => {
+    expect(judge({ ...notFound, piLogMissing: true }).judge.receiptOf({ ...row, gateFamily: "hook" })).toEqual({ kind: "absent" });
+  });
+});
+
+describe("decideHeldRetirement", () => {
+  const facts = (over: Partial<{ unreadable: boolean; json: boolean; released: boolean; state: string }>) => {
+    const f = { unreadable: false, json: false, released: false, state: "retained", ...over };
+    const calls: string[] = [];
+    const held: HeldRetirementFacts = {
+      unreadableHeld: () => { calls.push("unreadableHeld"); return f.unreadable; },
+      bindingIsJson: () => { calls.push("bindingIsJson"); return f.json; },
+      releasedUnreadable: () => { calls.push("releasedUnreadable"); return f.released; },
+      deliveryState: () => { calls.push("deliveryState"); return f.state; },
+    };
+    return { held, calls };
+  };
+
+  it("requires an actor and a reason before reading anything", () => {
+    for (const [actor, reason] of [[" ", "why"], ["ops@rig", "  "]] as const) {
+      const f = facts({});
+      expect(() => decideHeldRetirement(actor, reason, f.held)).toThrow(expect.objectContaining({ code: "retirement_reason_required" }));
+      expect(f.calls).toEqual([]);
+    }
+  });
+
+  it("releases an unreadable held row, naming which form was unreadable", () => {
+    const notJson = facts({ unreadable: true });
+    expect(decideHeldRetirement("ops@rig", "why", notJson.held)).toEqual({ kind: "release_unreadable", reason: "why [guard_binding was not readable JSON when retired]" });
+    expect(notJson.calls).toEqual(["unreadableHeld", "bindingIsJson"]);
+    expect(decideHeldRetirement("ops@rig", "why", facts({ unreadable: true, json: true }).held))
+      .toEqual({ kind: "release_unreadable", reason: "why [guard_binding did not name a node when retired]" });
+  });
+
+  it("answers a second retirement the same, released or retired", () => {
+    const released = facts({ released: true });
+    expect(decideHeldRetirement("ops@rig", "why", released.held)).toEqual({ kind: "already_released" });
+    expect(released.calls).toEqual(["unreadableHeld", "releasedUnreadable"]);
+    expect(decideHeldRetirement("ops@rig", "why", facts({ state: "retired" }).held)).toEqual({ kind: "already_retired" });
+  });
+
+  it("retires a held row and refuses any other", () => {
+    expect(decideHeldRetirement("ops@rig", "why", facts({}).held)).toEqual({ kind: "retire", reason: "why" });
+    for (const state of ["pending", "delivered", "failed"]) {
+      expect(() => decideHeldRetirement("ops@rig", "why", facts({ state }).held)).toThrow(OutboxHandlerError);
+      expect(() => decideHeldRetirement("ops@rig", "why", facts({ state }).held)).toThrow(expect.objectContaining({ code: "delivery_not_retained" }));
+    }
+  });
+});
