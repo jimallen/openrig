@@ -7,6 +7,7 @@
 // generic check token (runner_exited / process_at_shell / returned_to_shell). Pure domain module: no I/O, no adapters.
 
 import { cleanPaneLines } from "./launch-failure-report.js";
+import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX } from "./staged-send-script.js";
 
 export type LaunchFailureCauseCode =
   | "login_missing"
@@ -69,14 +70,17 @@ const SEAT_CONFIG_INVALID: LaunchFailureDiagnosis = Object.freeze({
   guidance: "The seat's Pi launch configuration (model overrides, skills, env_passthrough, or runner flags) was refused. Fix the rig or member configuration, then launch fresh.",
 });
 
+const STAGED_SCRIPT_PREFIX = `\\/[\\w./-]+\\/${SEND_SCRIPT_PREFIX}\\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}${SEND_SCRIPT_SUFFIX.replace(".", "\\.")}`;
+const SHELL_OR_SCRIPT_PREFIX = `(?:(?:\\/[\\w./-]+\\/)?-?(?:sh|bash|zsh|dash|ash|ksh|mksh|fish)|${STAGED_SCRIPT_PREFIX}|\\/[\\w./-]+\\.sh)`;
+
 function shellCommandNotFoundRules(binary: "pi" | "codex" | "claude" | "agy"): readonly LaunchFailurePatternRule[] {
   return [
     {
-      pattern: new RegExp(`^(?:[\\w./-]+:\\s*(?:\\d+:\\s*|line \\d+:\\s*)?)?${binary}:\\s*(?:command )?not found(?:$|[\\s;,.])`),
+      pattern: new RegExp(`^(?:${SHELL_OR_SCRIPT_PREFIX}:\\s*(?:(?:line\\s+)?\\d+:\\s*)?)?${binary}:\\s*(?:command )?not found(?:$|[\\s;,.])`),
       diagnosis: BINARY_NOT_FOUND,
     },
     {
-      pattern: new RegExp(`^(?:[\\w./-]+:\\s*(?:\\d+:\\s*)?)?command not found:\\s*${binary}(?:$|[\\s;,.])`),
+      pattern: new RegExp(`^${SHELL_OR_SCRIPT_PREFIX}:\\s*(?:(?:line\\s+)?\\d+:\\s*)?command not found:\\s*${binary}(?:$|[\\s;,.])`),
       diagnosis: BINARY_NOT_FOUND,
     },
   ];
@@ -89,7 +93,7 @@ const PI_LAUNCH_FAILURE_PATTERNS: readonly LaunchFailurePatternRule[] = [
   { pattern: /^\[pi-runner\] ERROR launch: (?:pi\.operator_login_dir\b|the operator's (?:auth|models)\.json\b|cannot resolve the operator's (?:auth|models)\.json\b|not linking this seat to the operator's (?:auth|models)\.json\b)/, diagnosis: OPERATOR_LOGIN_INVALID },
   { pattern: /^\[pi-runner\] ERROR launch: cannot inspect .+; not linking the operator (?:auth|models)\.json\.$/, diagnosis: OPERATOR_LOGIN_INVALID },
   { pattern: /^\[pi-runner\] ERROR launch: seat credential file:/, diagnosis: SEAT_CREDENTIAL_REFUSED },
-  { pattern: /^\[pi-runner\] ERROR failed to spawn pi:.*\bENOENT\b/, diagnosis: BINARY_NOT_FOUND },
+  { pattern: /^\[pi-runner\] ERROR failed to spawn pi:\s+spawn\s+.+\s+ENOENT$/, diagnosis: BINARY_NOT_FOUND },
   ...shellCommandNotFoundRules("pi"),
   { pattern: /^\[pi-runner\] Pi invoked as .+ rejects the managed --name\/--(?:approve|no-approve) flags\b/, diagnosis: RUNTIME_VERSION_INCOMPATIBLE },
   { pattern: /^\[pi:err\] (?:Error:\s*)?Unknown options?:.*--(?:name|approve|no-approve)(?=[\s,.:]|$)/i, diagnosis: RUNTIME_VERSION_INCOMPATIBLE },
@@ -123,6 +127,11 @@ const LAUNCH_FAILURE_PATTERNS_BY_RUNTIME: Readonly<Record<LaunchFailureRuntime, 
   stub: STUB_LAUNCH_FAILURE_PATTERNS,
 };
 
+const RUNNER_ERROR_LINE_BY_RUNTIME: Readonly<Partial<Record<LaunchFailureRuntime, RegExp>>> = {
+  pi: /^\[pi-runner\] ERROR\b/,
+  stub: /^\[stub-runner\] ERROR\b/,
+};
+
 function rulesForRuntime(runtime: string): readonly LaunchFailurePatternRule[] | null {
   switch (runtime) {
     case "pi":
@@ -136,9 +145,20 @@ function rulesForRuntime(runtime: string): readonly LaunchFailurePatternRule[] |
   }
 }
 
+function runnerErrorLineForRuntime(runtime: string): RegExp | null {
+  switch (runtime) {
+    case "pi":
+    case "stub":
+      return RUNNER_ERROR_LINE_BY_RUNTIME[runtime] ?? null;
+    default:
+      return null;
+  }
+}
+
 /** Classify a failed launch's captured pane text into a fixed cause code and fixed operator guidance for the runtime.
- *  Scans cleaned lines from most recent to oldest so the latest recognised failure line wins; returns null when no
- *  anchored rule matches. Never returns raw pane bytes or interpolated capture groups. */
+ *  Scans cleaned lines from most recent to oldest so the latest recognised failure line wins, without scanning backwards
+ *  past a newer unrecognised runner ERROR line into an older recognised one. Returns null when no anchored rule matches.
+ *  Never returns raw pane bytes or interpolated capture groups. */
 export function classifyLaunchFailurePane(
   runtime: string,
   paneContent: string | null | undefined,
@@ -146,12 +166,14 @@ export function classifyLaunchFailurePane(
   if (!paneContent) return null;
   const rules = rulesForRuntime(runtime);
   if (!rules) return null;
+  const runnerErrorLine = runnerErrorLineForRuntime(runtime);
   const lines = cleanPaneLines(paneContent);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]!;
     for (const rule of rules) {
       if (rule.pattern.test(line)) return rule.diagnosis;
     }
+    if (runnerErrorLine?.test(line)) return null;
   }
   return null;
 }

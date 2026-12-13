@@ -81,6 +81,7 @@ async function runStartupScenario(opts: {
   stubMode?: "exit" | "timeout" | undefined;
   readinessCode?: string | undefined;
   readinessReason?: string | undefined;
+  tmuxOverrides?: Partial<TmuxAdapter> | undefined;
 }) {
   const db = createFullTestDb();
   try {
@@ -111,6 +112,7 @@ async function runStartupScenario(opts: {
       }),
       getPaneCommand: vi.fn(() => Promise.resolve(opts.paneCommand ?? (opts.runtime === "agy" ? "zsh" : "node"))),
       capturePaneContent: vi.fn(() => Promise.resolve(opts.paneContent)),
+      ...opts.tmuxOverrides,
     });
 
     let adapter: RuntimeAdapter;
@@ -306,7 +308,7 @@ describe("workspaces-iefen: classifies the 7 verified launch-failure codes with 
       runtime: "pi" as const,
       piExitCode: 127,
       marker: "IEFEN_PI_SPAWN_PATH",
-      pane: `[pi-runner] ERROR failed to spawn pi: spawn pi ENOENT IEFEN_PI_SPAWN_PATH ${FAKE_TOKEN}`,
+      pane: `[pi-runner] ERROR failed to spawn pi: spawn /opt/IEFEN_PI_SPAWN_PATH/${FAKE_TOKEN}/pi ENOENT`,
       expectedCheck: "[check=runner_exited]",
       expectedCode: "binary_not_found",
       expectedGuidanceSnippet: "not found on the seat's PATH",
@@ -540,5 +542,164 @@ describe("workspaces-iefen: classifyLaunchFailurePane unit edge cases", () => {
     expect(res.error).toContain("check=last_process_at_shell");
     expect(res.error).toContain("[cause=binary_not_found]");
     expect(res.error).toContain("not found on the seat's PATH");
+  });
+});
+
+describe("workspaces-iefen R2 (F1 + F2): measured diagnostic anchoring and current-launch boundary scoping", () => {
+  it.each([
+    ["comment: prefix on codex command not found", "codex", "comment: codex: command not found"],
+    ["user: prefix on claude command not found", "claude-code", "user: claude: command not found"],
+    ["foo: prefix on agy command not found", "agy", "foo: agy: command not found"],
+    ["comment: prefix on zsh-shaped command not found", "codex", "comment: command not found: codex"],
+    ["user: prefix on zsh-shaped command not found", "claude-code", "user: command not found: claude"],
+    ["note: prefix on pi not found", "pi", "note: pi: not found"],
+    ["Pi spawn EACCES with ENOENT in path", "pi", "[pi-runner] ERROR failed to spawn pi: EACCES /tmp/ENOENT/pi"],
+    ["Pi spawn EACCES with ENOENT path after spawn token", "pi", "[pi-runner] ERROR failed to spawn pi: spawn /tmp/ENOENT/pi EACCES"],
+    ["Pi spawn EACCES with spaced ENOENT dir name", "pi", "[pi-runner] ERROR failed to spawn pi: spawn /tmp/my ENOENT dir EACCES"],
+    ["Bare zsh-shaped prose without shell prefix", "codex", "command not found: codex"],
+  ])("F1 negative control: %s returns null", (_label, runtime, line) => {
+    expect(classifyLaunchFailurePane(runtime, line)).toBeNull();
+  });
+
+  it.each([
+    ["staged OpenRig send script bash line", "codex", "/tmp/openrig-tmux-send-1234-01234567-89ab-cdef-0123-456789abcdef.txt: line 1: codex: command not found"],
+    ["staged OpenRig send script zsh line", "claude-code", "/tmp/openrig-tmux-send-1234-01234567-89ab-cdef-0123-456789abcdef.txt:1: command not found: claude"],
+    ["login shell -zsh prefix", "agy", "-zsh: command not found: agy"],
+    ["absolute /bin/sh prefix", "pi", "/bin/sh: 1: pi: not found"],
+    ["Pi spawn ENOENT exact shape", "pi", "[pi-runner] ERROR failed to spawn pi: spawn pi ENOENT"],
+  ])("F1 positive control: %s -> binary_not_found", (_label, runtime, line) => {
+    expect(classifyLaunchFailurePane(runtime, line)?.code).toBe("binary_not_found");
+  });
+
+  it("F1 startup-path: prose 'comment: codex: command not found' does not persist [cause=binary_not_found]", async () => {
+    const { result, payloads } = await runStartupScenario({
+      runtime: "codex",
+      paneCommand: "zsh",
+      paneContent: "comment: codex: command not found\n$ ",
+      readinessCode: "returned_to_shell",
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("[check=readiness_timeout code=returned_to_shell]");
+    expect(result.errors[0]).not.toContain("[cause=");
+    expect(payloads[0]).not.toContain("[cause=");
+  });
+
+  it("F1 startup-path: Pi EACCES spawn error with ENOENT in path does not persist [cause=binary_not_found]", async () => {
+    const { result, payloads } = await runStartupScenario({
+      runtime: "pi",
+      piExitCode: 1,
+      paneContent: "[pi-runner] ERROR failed to spawn pi: EACCES /tmp/ENOENT/pi\n",
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("[check=runner_exited]");
+    expect(result.errors[0]).not.toContain("[cause=");
+    expect(payloads[0]).not.toContain("[cause=");
+  });
+
+  it("F2 direct classifier: newer unrecognised runner ERROR overrides earlier recognised runner ERROR", () => {
+    expect(classifyLaunchFailurePane(
+      "pi",
+      "[pi-runner] ERROR launch: No Pi credential for provider openai in this managed seat\n[pi-runner] ERROR rpc: unrecognised current fault",
+    )).toBeNull();
+    expect(classifyLaunchFailurePane(
+      "stub",
+      "[stub-runner] ERROR no seat login\n[stub-runner] ERROR refused: unrecognised current fault",
+    )).toBeNull();
+  });
+
+  it("F2 Pi reused pane: prior login error before current launch marker does not classify current silent/non-ERROR exit", async () => {
+    const anchor = "/tmp/openrig-launch-pi-2.sh";
+    const marker = "OPENRIG_LAUNCH_PI_2";
+    const pane = [
+      "[pi-runner] ERROR launch: No Pi credential for provider openai in this managed seat; the launch is refused before Pi starts.",
+      marker,
+      "[pi-runner] EXITED code=137",
+    ].join("\n");
+    const { result, payloads } = await runStartupScenario({
+      runtime: "pi",
+      piExitCode: 137,
+      paneContent: pane,
+      tmuxOverrides: {
+        launchAnchor: vi.fn(() => anchor),
+        launchMarker: vi.fn(() => marker),
+      },
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("[check=runner_exited]");
+    expect(result.errors[0]).not.toContain("[cause=");
+    expect(payloads[0]).not.toContain("[cause=");
+  });
+
+  it("F2 Pi reused pane with unproved boundary (marker absent, script unconsumed) keeps generic runner_exited", async () => {
+    const anchor = "/tmp/openrig-launch-pi-3.sh";
+    const marker = "OPENRIG_LAUNCH_PI_3";
+    const pane = "[pi-runner] ERROR launch: No Pi credential for provider openai in this managed seat; the launch is refused before Pi starts.\n";
+    const { result, payloads } = await runStartupScenario({
+      runtime: "pi",
+      piExitCode: 1,
+      paneContent: pane,
+      tmuxOverrides: {
+        launchAnchor: vi.fn(() => anchor),
+        launchMarker: vi.fn(() => marker),
+        launchScreenReset: vi.fn(() => true),
+        launchScriptConsumed: vi.fn(() => Promise.resolve(false)),
+      },
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("[check=runner_exited]");
+    expect(result.errors[0]).not.toContain("[cause=");
+    expect(payloads[0]).not.toContain("[cause=");
+  });
+
+  it("F2 Stub reused pane: prior no seat login before current launch marker does not classify current silent/non-ERROR exit", async () => {
+    const anchor = "/tmp/openrig-launch-stub-2.sh";
+    const marker = "OPENRIG_LAUNCH_STUB_2";
+    const pane = [
+      "[stub-runner] ERROR no seat login",
+      marker,
+      "[stub-runner] EXITED code=137",
+    ].join("\n");
+    const { result, payloads } = await runStartupScenario({
+      runtime: "stub",
+      piExitCode: 137,
+      paneContent: pane,
+      tmuxOverrides: {
+        launchAnchor: vi.fn(() => anchor),
+        launchMarker: vi.fn(() => marker),
+      },
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("[check=runner_exited]");
+    expect(result.errors[0]).not.toContain("[cause=");
+    expect(payloads[0]).not.toContain("[cause=");
+  });
+
+  it("F2 Pi reused pane: current-launch error AFTER marker IS classified cleanly", async () => {
+    const anchor = "/tmp/openrig-launch-pi-4.sh";
+    const marker = "OPENRIG_LAUNCH_PI_4";
+    const pane = [
+      "[pi-runner] ERROR unknown flag: --old",
+      marker,
+      "[pi-runner] ERROR launch: No Pi credential for provider openai in this managed seat; the launch is refused before Pi starts.",
+    ].join("\n");
+    const { result, payloads } = await runStartupScenario({
+      runtime: "pi",
+      piExitCode: 78,
+      paneContent: pane,
+      tmuxOverrides: {
+        launchAnchor: vi.fn(() => anchor),
+        launchMarker: vi.fn(() => marker),
+      },
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toContain("[check=runner_exited]");
+    expect(result.errors[0]).toContain("[cause=login_missing]");
+    expect(payloads[0]).toContain("[cause=login_missing]");
   });
 });

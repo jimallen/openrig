@@ -37,6 +37,7 @@ import {
 } from "./stub-runner-protocol.js";
 import { boundedRunnerExitCode, PANE_TAIL_NOT_STORED, paneTailQuote } from "../domain/launch-failure-report.js";
 import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../domain/launch-failure-classification.js";
+import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
 
@@ -348,12 +349,12 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  /** The pane's recent text with soft-wrapped lines joined (as Pi reads it, o9o.3), so a token wider than the pane is
-   *  redacted whole; "" when the pane cannot be read. */
+  /** This launch's recent pane text with soft-wrapped lines joined (workspaces-o9o.3, workspaces-siv6.4, workspaces-iefen),
+   *  so a token wider than the pane is redacted whole and an earlier launch's scrollback never classifies this launch; "" when unreadable. */
   private async joinedPane(sessionName: SessionName | null | undefined): Promise<string> {
     if (!sessionName) return "";
     try {
-      return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
+      return (await captureLaunchOutput(this.tmux, sessionName, 40, { joinWrappedLines: true })) ?? "";
     } catch {
       return "";
     }

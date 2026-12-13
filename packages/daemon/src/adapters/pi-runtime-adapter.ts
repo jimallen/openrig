@@ -690,10 +690,10 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  /** The pane's recent text with soft-wrapped lines joined (workspaces-o9o.3 review), so a token wider than the pane
-   *  reaches redaction whole. */
+  /** This launch's recent pane text with soft-wrapped lines joined (workspaces-o9o.3, workspaces-siv6.4, workspaces-iefen),
+   *  so a token wider than the pane reaches redaction whole and an earlier launch's scrollback never classifies this launch. */
   private async joinedPane(sessionName: SessionName): Promise<string> {
-    return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
+    return (await captureLaunchOutput(this.tmux, sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 
   private seatHomeOps(): SeatHomeAgentsFsOps {
