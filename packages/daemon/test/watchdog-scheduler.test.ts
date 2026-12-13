@@ -14,6 +14,10 @@ import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { WatchdogScheduler, isDue } from "../src/domain/watchdog-scheduler.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { makeDeliveryDeferralPolicy } from "../src/domain/policies/delivery-deferral.js";
+import type { QueueRepository } from "../src/domain/queue-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 describe("WatchdogScheduler (PL-004 Phase C)", () => {
   let db: Database.Database;
@@ -250,6 +254,82 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
     await new WatchdogScheduler({ jobsRepo, policyEngine: engine }).runTickNow();
     expect(deliveries).toEqual([]);
     expect(jobsRepo.getByIdOrThrow(job.jobId).state).toBe("stopped");
+  });
+
+  it("records the terminal decision for a receipted delivery deferral", async () => {
+    const job = jobsRepo.register({
+      policy: "delivery-deferral", targetSession: "person@external", intervalSeconds: 60,
+      registeredBySession: "ops@kernel",
+      specYaml: 'context:\n  qitemId: "q-1"\n  entityId: "person"\n  minutes: 1\n  armedAt: "2000-01-01T00:00:00.000Z"\n  notificationKey: "key-1"\n',
+    });
+    const events: string[] = [];
+    bus.subscribe((event) => events.push(event.type));
+    const queueRepo = stubOf<QueueRepository>({
+      listTransitions: () => [stubOf<ReturnType<QueueRepository["listTransitions"]>[number]>({ transitionNote: "slack-owner-notification-posted notification_key=key-1" })],
+      update: vi.fn(),
+    });
+    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [makeDeliveryDeferralPolicy({ jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
+      deliver: () => Promise.resolve({ status: "ok" }),
+    });
+    const result = await engine.evaluate(job);
+    expect(result.outcome).toEqual({ action: "terminal", reason: "delivery-deferral fired" });
+    expect(log.listForJob(job.jobId)).toMatchObject([{ outcome: "terminal", skipReason: "delivery-deferral fired" }]);
+    expect(events).toContain("watchdog.evaluation_terminal");
+    expect(jobsRepo.getByIdOrThrow(job.jobId).state).toBe("terminal");
+  });
+
+  it("keeps the existing skipped history when a deferral spec is unparseable", async () => {
+    const job = jobsRepo.register({ policy: "delivery-deferral", targetSession: "person@external", intervalSeconds: 60, registeredBySession: "ops@kernel", specYaml: "context: {}" });
+    const events: string[] = [];
+    bus.subscribe((event) => events.push(event.type));
+    const queueRepo = stubOf<QueueRepository>({});
+    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [makeDeliveryDeferralPolicy({ jobsRepo, queueRepo, deliverInterrupt: () => Promise.resolve({ ok: true }) })],
+      deliver: () => Promise.resolve({ status: "ok" }),
+    });
+    const result = await engine.evaluate(job);
+    expect(result.outcome).toEqual({ action: "skip", reason: "not due" });
+    expect(log.listForJob(job.jobId)).toMatchObject([{ outcome: "skipped", skipReason: "not due" }]);
+    expect(events).toContain("watchdog.evaluation_skipped");
+    expect(jobsRepo.getByIdOrThrow(job.jobId)).toMatchObject({ state: "terminal", terminalReason: "delivery-deferral spec unparseable (fail closed, loudly terminal)" });
+  });
+
+  it.each(["stop", "terminalize"])("does not record a policy terminal result when another actor %ss the job", async (transition) => {
+    const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "context: {}", targetSession: "target@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" });
+    const events: string[] = [];
+    bus.subscribe((event) => events.push(event.type));
+    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [{ name: "periodic-reminder", evaluate: () => {
+        if (transition === "stop") jobsRepo.stop(job.jobId, "external stop");
+        else jobsRepo.markTerminal(job.jobId, "external terminal");
+        return Promise.resolve({ action: "terminal", reason: "policy terminal" });
+      } }], deliver: () => Promise.resolve({ status: "ok" }),
+    });
+    const result = await engine.evaluate(job);
+    expect(result.outcome).toEqual({ action: "skip", reason: "job_no_longer_active" });
+    expect(log.listForJob(job.jobId)).toEqual([]);
+    expect(events).not.toContain("watchdog.evaluation_terminal");
+    expect(jobsRepo.getByIdOrThrow(job.jobId).terminalReason).toBe(transition === "stop" ? "external stop" : "external terminal");
+  });
+
+  it("uses the current wake throttle when it changes during policy evaluation", async () => {
+    const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "context: {}", targetSession: "target@rig", intervalSeconds: 60, activeWakeIntervalSeconds: 120, registeredBySession: "ops@kernel" });
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    const engine = new WatchdogPolicyEngine({ jobsRepo, historyLog: log, now: () => now,
+      evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo, historyLog: log, eventBus: bus }),
+      additionalPolicies: [{ name: "periodic-reminder", evaluate: () => {
+        jobsRepo.recordEvaluation(job.jobId, instantOf(now), true);
+        jobsRepo.setActionable(job.jobId, true, instantOf(now));
+        return Promise.resolve({ action: "send", target: { session: "target@rig" }, message: "stale" });
+      } }], deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
+    });
+    const result = await engine.evaluate(job);
+    expect(result.outcome).toEqual({ action: "skip", reason: "active_wake_not_due" });
+    expect(deliveries).toEqual([]);
   });
 
   it("terminal jobs are excluded from evaluation", async () => {

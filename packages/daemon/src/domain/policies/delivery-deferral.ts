@@ -85,6 +85,8 @@ export interface FireDeliveryDeferralInput {
    *  current-episode-exact — never the bare-qitemId fallback. */
   deliverInterrupt: (qitemId: QitemId, notificationKey: string) => Promise<{ ok: boolean }>;
   now?: Date;
+  /** The watchdog engine commits the decision with its history and event. */
+  deferTerminalization?: boolean;
 }
 
 function parseContext(specYaml: string): DeferralContext | null {
@@ -109,13 +111,14 @@ function parseContext(specYaml: string): DeferralContext | null {
  *  decision id (`deferral:<key>`), so a replayed pending decision and a
  *  re-dispatch converge on one post; a death anywhere before the receipt
  *  leaves the ACTIVE job to redrive after reconstruction. */
-export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput): Promise<{ fired: boolean }> {
+export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput): Promise<{ fired: boolean; terminalReason?: string }> {
   const job = input.jobsRepo.getById(input.jobId);
   if (!job || job.state !== "active") return { fired: false };
   const ctx = parseContext(job.specYaml);
   if (!ctx) {
-    input.jobsRepo.markTerminal(input.jobId, "delivery-deferral spec unparseable (fail closed, loudly terminal)");
-    return { fired: false };
+    const terminalReason = "delivery-deferral spec unparseable (fail closed, loudly terminal)";
+    if (!input.deferTerminalization) input.jobsRepo.markTerminal(input.jobId, terminalReason);
+    return { fired: false, ...(input.deferTerminalization ? { terminalReason } : {}) };
   }
   const now = input.now ?? new Date();
   const fireAt = Date.parse(ctx.armedAt) + ctx.minutes * 60_000;
@@ -139,7 +142,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
         ].join(" "),
       });
     }
-    input.jobsRepo.markTerminal(input.jobId, "delivery-deferral fired (receipt observed)");
+    if (!input.deferTerminalization) input.jobsRepo.markTerminal(input.jobId, "delivery-deferral fired (receipt observed)");
     return { fired: true };
   }
 
@@ -186,14 +189,15 @@ export function makeDeliveryDeferralPolicy(deps: {
   return {
     name: DELIVERY_DEFERRAL_POLICY,
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-      const { fired } = await fireDeliveryDeferralIfDue({
+      const { fired, terminalReason } = await fireDeliveryDeferralIfDue({
         jobsRepo: deps.jobsRepo,
         queueRepo: deps.queueRepo,
         jobId: job.jobId,
         deliverInterrupt: deps.deliverInterrupt,
+        deferTerminalization: true,
       });
       if (fired) return { action: "terminal", reason: "delivery-deferral fired" };
-      return { action: "skip", reason: "not due" };
+      return { action: "skip", reason: "not due", ...(terminalReason ? { terminalReason } : {}) };
     },
   };
 }

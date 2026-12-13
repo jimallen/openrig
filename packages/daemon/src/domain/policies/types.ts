@@ -68,7 +68,7 @@ export type PolicyEvaluation =
       conditionReceipt?: string;
       afterRecorded?: AfterHistoryRecorded;
     }
-  | { action: "skip"; reason: string; notes?: Record<string, unknown>; afterRecorded?: AfterHistoryRecorded }
+  | { action: "skip"; reason: string; notes?: Record<string, unknown>; afterRecorded?: AfterHistoryRecorded; terminalReason?: string }
   | { action: "terminal"; reason: string; notes?: Record<string, unknown> };
 
 export interface Policy {
