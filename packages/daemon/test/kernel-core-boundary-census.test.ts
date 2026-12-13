@@ -39,6 +39,13 @@ describe("kernel member and core context boundary census", () => {
     expect(config.enforcedCoreContexts).toContain("provider");
   });
 
+  it("keeps the queue, bundle and terminal core contracts enforced", () => {
+    // 43k2.38
+    expect(config.enforcedCoreContexts).toContain("queue");
+    expect(config.enforcedCoreContexts).toContain("bundle");
+    expect(config.enforcedCoreContexts).toContain("terminal");
+  });
+
   it("checks a nonempty, unique list of existing value-only members and all their resolved dependencies", () => {
     const issues = validateMembers(domain, config.kernelMembers, resolve);
     expect(config.kernelMembers.length).toBeGreaterThan(0);
