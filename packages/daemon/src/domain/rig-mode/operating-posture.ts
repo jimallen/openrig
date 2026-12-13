@@ -11,7 +11,7 @@ import { RowColumnReader } from "../unreadable-row.js";
 import { type CatalogReader, inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/project-catalog.js";
 import type { SettingsStore } from "../user-settings/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
-import type { WorkflowInstances } from "../workflow/workflow-instances.js";
+import type { WorkflowInstances } from "../workflow/ports.js";
 import type { QueueItems } from "../queue-items.js";
 
 /** Production wiring for the catalogPath callback: an explicitly configured

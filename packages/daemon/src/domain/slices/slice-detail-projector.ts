@@ -24,11 +24,11 @@ import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
 import type { SliceRecord, SliceProofPacket } from "./slice-indexer.js";
 import type { SliceIndex } from "./slice-indexes.js";
-import type { WorkflowSpecCache } from "../workflow/workflow-spec-cache.js";
+import type { WorkflowSpecCache } from "../workflow/ports.js";
 import { sessionRigOf } from "../session-name.js";
-import { findSliceWorkflowBinding } from "../workflow/slice-workflow-binding.js";
-import type { WorkflowInstances } from "../workflow/workflow-instances.js";
-import type { WorkflowStepTrails } from "../workflow/workflow-step-trails.js";
+import { findSliceWorkflowBinding } from "../workflow/ports.js";
+import type { WorkflowInstances } from "../workflow/ports.js";
+import type { WorkflowStepTrails } from "../workflow/ports.js";
 import {
   isScaffoldPlaceholderText,
   GENERIC_SCAFFOLD_ACCEPTANCE,
@@ -66,7 +66,7 @@ import {
   type SpecGraphPayload,
   type PhaseDefinition,
   type CurrentStepPayload,
-} from "../workflow/slice-workflow-projection.js";
+} from "../workflow/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { MissionControlActionQuestions } from "../mission-control/ports.js";
 import type { QueueItems } from "../queue-items.js";

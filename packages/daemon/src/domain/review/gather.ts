@@ -49,7 +49,7 @@ function proofFsFromReviewFiles(files: ReviewFiles): ProofReadFs {
   };
 }
 import { readProofArtifacts } from "./proof-io.js";
-import { evaluateStepDeadline } from "../workflow/workflow-deadline.js";
+import { evaluateStepDeadline } from "../workflow/ports.js";
 import type { AgentActivityStore } from "../agent-activity-store.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/ports.js";
