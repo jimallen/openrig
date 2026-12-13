@@ -13,7 +13,7 @@
 // hermetically unit-testable.
 
 import { basename, isAbsolute, join } from "node:path";
-import { formatDaemonHostForUrl } from "../network/daemon-url.js";
+import { formatDaemonHostForUrl } from "../network/ports.js";
 import type { QitemId } from "../qitem-id.js";
 import type { RigId } from "../rig-id.js";
 import { DEFAULT_DB_FILE } from "../instance-privacy.js";
