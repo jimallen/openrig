@@ -47,12 +47,12 @@ describe("Claude statusline collector", () => {
   const base = { session_id: "sess-1", session_name: "dev@r", context_window: { used_percentage: 5, total_input_tokens: 10, total_output_tokens: 2 } };
 
   it("passes cost.total_cost_usd through, and nothing else from cost", () => {
-    expect(run({ ...base, cost: { total_cost_usd: 1.2345, total_duration_ms: 99 } }).cost).toEqual({ total_cost_usd: 1.2345 });
+    expect(run({ ...base, cost: { total_cost_usd: 1.2345, total_duration_ms: 99 } })["cost"]).toEqual({ total_cost_usd: 1.2345 });
   });
 
   it("records no cost when Claude sends none (absent, not zero)", () => {
-    expect(run(base).cost).toBeNull();
-    expect(run({ ...base, cost: { total_cost_usd: "n/a" } }).cost).toBeNull();
+    expect(run(base)["cost"]).toBeNull();
+    expect(run({ ...base, cost: { total_cost_usd: "n/a" } })["cost"]).toBeNull();
   });
 });
 

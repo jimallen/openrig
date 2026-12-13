@@ -46,9 +46,9 @@ const picker12 = ["Which region?", "❯ 1. us-east", "     First region descript
   "     Description continuation C", footer].join("\n");
 const picker13 = picker12.replace(footer, "     One extra description continuation\n" + footer);
 const shapes: Record<string, { content: string; state: string }> = {
-  picker160: { content: native.picker160!, state: "attention" },
-  picker100: { content: native.picker100!, state: "attention" },
-  dismissed100: { content: native.dismissed100!, state: "agent_idle" },
+  picker160: { content: native["picker160"]!, state: "attention" },
+  picker100: { content: native["picker100"]!, state: "attention" },
+  dismissed100: { content: native["dismissed100"]!, state: "agent_idle" },
   picker12: { content: picker12, state: "attention" },
   picker13: { content: picker13, state: "attention" },
   history_idle: { content: picker13 + "\n" + framed("❯ "), state: "agent_idle" },
@@ -96,7 +96,7 @@ describe("current Claude question picker", () => {
   });
 
   it("classifies a new draft below a historical picker as draft, not as the old picker", () => {
-    expect(classifyPaneActivity(shapes.history_draft!.content)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(classifyPaneActivity(shapes["history_draft"]!.content)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("keeps the selector guard across the former twelve-line boundary", () => {
@@ -114,7 +114,7 @@ describe("current Claude question picker", () => {
     "⏸ plan mode on (shift+tab to cycle)",
     "? for shortcuts",
   ])("allows the history exemption under the recognized Claude bar: %s", bar => {
-    const content = shapes.unvalidated_history_frame!.content.replace("Not an input mode bar", bar);
+    const content = shapes["unvalidated_history_frame"]!.content.replace("Not an input mode bar", bar);
     expect(classifyPaneActivity(content).state).toBe("agent_idle");
   });
 
@@ -136,7 +136,7 @@ describe("current Claude question picker", () => {
   });
 
   it("shares native picker recognition with the structural consumer", async () => {
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(native.picker100!) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(native["picker100"]!) });
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "attention", reason: "selection_prompt" });
   });
 });

@@ -39,12 +39,12 @@ const ENV = { OPENRIG_SESSION_NAME: "dev-impl@r", OPENRIG_RUNTIME: "claude-code"
 
 describe("the relay does not forward Code Mode's code output as a prompt", () => {
   it("the captured poll_event UserPromptSubmit is not relayed", () => {
-    expect(captured.codeOutput.source).toBe("poll_event");
+    expect(captured.codeOutput["source"]).toBe("poll_event");
     expect(relay.buildOpenRigPayload(captured.codeOutput, ENV)).toBeNull();
   });
 
   it("control: the captured typed prompt (no source) is relayed as UserPromptSubmit", () => {
-    expect(captured.typedPrompt.source).toBeUndefined();
+    expect(captured.typedPrompt["source"]).toBeUndefined();
     expect(relay.buildOpenRigPayload(captured.typedPrompt, ENV)?.hookEvent).toBe("UserPromptSubmit");
   });
 });
@@ -52,7 +52,7 @@ describe("the relay does not forward Code Mode's code output as a prompt", () =>
 describe("one name for Code Mode's code-output source", () => {
   it("the relay's twin equals the daemon's CODE_OUTPUT_PROMPT_SOURCE, which is the captured source", () => {
     expect(relay.CODE_OUTPUT_PROMPT_SOURCE).toBe(CODE_OUTPUT_PROMPT_SOURCE);
-    expect(captured.codeOutput.source).toBe(CODE_OUTPUT_PROMPT_SOURCE);
+    expect(captured.codeOutput["source"]).toBe(CODE_OUTPUT_PROMPT_SOURCE);
   });
 });
 

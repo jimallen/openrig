@@ -110,7 +110,7 @@ describe("mn5k: rig queue --steer wakes the destination with an urgent message",
   it("Q1: create --steer stages the wake as urgent", async () => {
     const r = await h.run(["create", "--destination", "reader@fixture", "--body", "look now", "--summary", "s", "--id", "qitem-steer", "--steer"]);
     expect(r.code).toBe(0);
-    expect(h.posted[0]!.body.steer).toBe(true);
+    expect(h.posted[0]!.body["steer"]).toBe(true);
     expect(h.wakeRow("qitem-steer")).toEqual({ urgency: "urgent", class: "nudge" });
   });
 
@@ -133,7 +133,7 @@ describe("mn5k: rig queue --steer wakes the destination with an urgent message",
     await h.seedSource();
     const r = await h.run([verb, "qitem-source", "--to", "reader@fixture", "--summary", "s", "--steer"]);
     expect(r.code).toBe(0);
-    expect(h.posted[0]!.body.steer).toBe(true);
+    expect(h.posted[0]!.body["steer"]).toBe(true);
     expect(h.wakeRow(h.successorOf("qitem-source")!)).toEqual({ urgency: "urgent", class: "nudge" });
   });
 

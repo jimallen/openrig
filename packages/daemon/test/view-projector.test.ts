@@ -73,7 +73,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
 
   afterEach(() => {
     db.close();
-    delete process.env.OPENRIG_VIEW_INCLUDE_FIXTURES;
+    delete process.env["OPENRIG_VIEW_INCLUDE_FIXTURES"];
   });
 
   it("BUILT_IN_VIEW_NAMES includes all 8 expected names", () => {
@@ -100,7 +100,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
         insert.run(id, time, time, time);
         db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES (?, ?, 'blocked', 'planning@product-lab')").run(id, time);
       }
-      expect(projector.show(view, { limit: 1 }).rows[0]?.qitem_id).toBe(view === "pickup" ? "qi-earlier" : "qi-later");
+      expect(projector.show(view, { limit: 1 }).rows[0]?.["qitem_id"]).toBe(view === "pickup" ? "qi-earlier" : "qi-later");
     },
   );
 
@@ -109,7 +109,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     vi.spyOn(items, "pickupQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "in-progress", claimedAt: storedTimeOf("bad claim"), lastHeartbeat: null, updatedAt: storedTimeOf("raw update") }]);
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("pickup");
     expect(view.rows[0]).toMatchObject({ qitem_id: "injected", source_session: "a@r", destination_session: "b@r", state: "in-progress", claimed_at: "bad claim", last_heartbeat: null, ts_updated: "raw update", pickup_state: "stalled-after-claim" });
-    expect(String(view.rows[0]?.pickup_evidence)).toContain("bad claim");
+    expect(String(view.rows[0]?.["pickup_evidence"])).toContain("bad claim");
   });
   it("uses injected pod-load Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
@@ -133,19 +133,19 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "founderQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "pending", priority: "critical", tier: null, updatedAt: storedTimeOf("raw time") }]);
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("founder");
-    expect(view.rows[0]?.qitem_id).toBe("injected"); expect(view.rows[0]?.ts_updated).toBe("raw time");
+    expect(view.rows[0]?.["qitem_id"]).toBe("injected"); expect(view.rows[0]?.["ts_updated"]).toBe("raw time");
   });
   it("uses injected escalation Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "escalationQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "done", closureReason: "escalation", closureTarget: "next", updatedAt: storedTimeOf("raw time") }]);
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("escalations");
-    expect(view.rows[0]?.qitem_id).toBe("injected"); expect(view.rows[0]?.closure_target).toBe("next");
+    expect(view.rows[0]?.["qitem_id"]).toBe("injected"); expect(view.rows[0]?.["closure_target"]).toBe("next");
   });
   it("uses injected held Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "heldQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "blocked", blockedOn: null, updatedAt: storedTimeOf("raw time"), body: "body" }]);
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("held");
-    expect(view.rows[0]?.qitem_id).toBe("injected"); expect(view.rows[0]?.blocked_on).toBeNull();
+    expect(view.rows[0]?.["qitem_id"]).toBe("injected"); expect(view.rows[0]?.["blocked_on"]).toBeNull();
   });
   it("propagates built-in Queue port failures", () => {
     const items = sqliteQueuePorts(db).items;
@@ -157,19 +157,19 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     const result = projector.show("recently-active");
     expect(result.viewName).toBe("recently-active");
     expect(result.rowCount).toBe(3); // 3 product-lab qitems; fixture excluded
-    expect(result.rows.every((r) => !String(r.destination_session).includes("@test-"))).toBe(true);
+    expect(result.rows.every((r) => !String(r["destination_session"]).includes("@test-"))).toBe(true);
   });
 
   it("show founder returns critical-priority OR fast/critical-tier qitems", () => {
     const result = projector.show("founder");
     expect(result.rowCount).toBe(1); // only the critical/fast qitem
-    expect(result.rows[0]!.priority).toBe("critical");
+    expect(result.rows[0]!["priority"]).toBe("critical");
   });
 
   it("show pod-load groups counts by destination_session", () => {
     const result = projector.show("pod-load");
     expect(result.rowCount).toBe(2); // planning@... and delivery@...
-    const podMap = new Map<string, number>(result.rows.map((r) => [String(r.pod), Number(r.active_count)]));
+    const podMap = new Map<string, number>(result.rows.map((r) => [String(r["pod"]), Number(r["active_count"])]));
     expect(podMap.get("planning@product-lab")).toBe(2);
     expect(podMap.get("delivery@product-lab")).toBe(1);
   });
@@ -177,7 +177,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("show held returns blocked qitems", () => {
     const result = projector.show("held");
     expect(result.rowCount).toBe(1);
-    expect(result.rows[0]!.state).toBe("blocked");
+    expect(result.rows[0]!["state"]).toBe("blocked");
   });
 
   it("show escalations returns qitems with closure_reason='escalation'", () => {
@@ -220,7 +220,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   });
 
   it("includeFixtures (OPENRIG_VIEW_INCLUDE_FIXTURES=1 at the composition root) includes fixture rigs, and the process environment alone does not", () => {
-    process.env.OPENRIG_VIEW_INCLUDE_FIXTURES = "1";
+    process.env["OPENRIG_VIEW_INCLUDE_FIXTURES"] = "1";
     expect(projector.show("recently-active").rowCount).toBe(3); // control: the environment is not read by the domain
     projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { includeFixtures: true });
     const result = projector.show("recently-active");

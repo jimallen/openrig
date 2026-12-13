@@ -140,7 +140,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(result.ok).toBe(true);
-    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env.BEADS_ACTOR).toBe("operator-choice");
+    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["BEADS_ACTOR"]).toBe("operator-choice");
   });
 
   // workspaces-pocg.2 group 2 (battery H7): the successor's transient launch binding names the host it runs on, from the HostEnvironment the launcher was given.
@@ -179,8 +179,8 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"), occupantGeneration: "gen-2", seatCredential: credential,
     })).ok).toBe(true);
     const opts = respawnPane.mock.calls[0]![2] as { env: Record<string, string>; unsetEnv?: string[] };
-    expect(opts.env.OPENRIG_SEAT_CREDENTIAL).toBe(credential);
-    expect(opts.env.OPENRIG_OCCUPANT_GENERATION).toBe("gen-2");
+    expect(opts.env["OPENRIG_SEAT_CREDENTIAL"]).toBe(credential);
+    expect(opts.env["OPENRIG_OCCUPANT_GENERATION"]).toBe("gen-2");
     expect(opts).not.toHaveProperty("unsetEnv");
   });
 
@@ -192,7 +192,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(ok.ok).toBe(true);
-    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env.CLAUDE_CONFIG_DIR).toBe(seatHomes);
+    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["CLAUDE_CONFIG_DIR"]).toBe(seatHomes);
     // workspaces-8en0: this successor carries no seat credential, so the retiree's is unset (the only name unset here).
     expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["OPENRIG_SEAT_CREDENTIAL"]);
 
@@ -559,7 +559,7 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(respawnPane.mock.calls[0]![2]?.env?.OPENRIG_OCCUPANT_GENERATION).toBe("reserved-generation");
+    expect(respawnPane.mock.calls[0]![2]?.env?.["OPENRIG_OCCUPANT_GENERATION"]).toBe("reserved-generation");
   });
 
   it("CUTOVER forced fallback: retiree survives graceful SIGTERM → bounded SIGKILL, then respawns", async () => {
@@ -1129,7 +1129,7 @@ describe("SuccessorSessionLauncher", () => {
   // Measured at base 936abf41b and at 792305f6: the respawn PATH was the daemon's own (/usr/bin:/bin), no <home>/rig-bin.
   describe("the git worktree shim at a handover (workspaces-o9o.50)", () => {
     const shimEnv = () => ({ OPENRIG_HOME: seatHomes, HOME: "/daemon-home", CODEX_HOME: "/daemon-codex", PATH: "/usr/bin:/bin" });
-    const respawnPath = () => (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env.PATH;
+    const respawnPath = () => (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["PATH"];
     const handOver = (overrides: Partial<ConstructorParameters<typeof SuccessorSessionLauncher>[2]>) =>
       launcher(undefined, "/daemon-codex", { sessionEnv: shimEnv(), ...overrides }).createSuccessor({ beforeReplacement: () => {},
         node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },

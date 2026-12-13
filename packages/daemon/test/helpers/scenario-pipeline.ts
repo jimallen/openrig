@@ -59,7 +59,7 @@ export class ScenarioPreconditionError extends Error {
 /** Extract + shape-check `env.stub_scripts` (D1). Shape is validator-checked at
  *  load; this is the pipeline's own read of the same field. */
 export function extractStubScripts(env: Record<string, unknown> | undefined): Record<string, string> {
-  const raw = env?.stub_scripts;
+  const raw = env?.["stub_scripts"];
   if (raw === undefined) return {};
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new ScenarioPreconditionError("env.stub_scripts must be a mapping of <seat> → <script path>");
@@ -93,7 +93,7 @@ export interface QueuePrecondition {
 
 /** Extract + shape-check the `env.queue` preconditions (loud on a malformed entry). */
 export function extractQueuePreconditions(env: Record<string, unknown> | undefined): QueuePrecondition[] {
-  const q = env?.queue;
+  const q = env?.["queue"];
   if (q === undefined) return [];
   if (!Array.isArray(q)) {
     throw new ScenarioPreconditionError("env.queue must be a list of {id, source, destination, claim?} entries");
@@ -106,12 +106,12 @@ export function extractQueuePreconditions(env: Record<string, unknown> | undefin
       }
     }
     return {
-      id: e.id as string,
-      source: e.source as string,
-      destination: e.destination as string,
-      summary: typeof e.summary === "string" ? e.summary : undefined,
-      body: typeof e.body === "string" ? e.body : undefined,
-      claim: e.claim === true,
+      id: e["id"] as string,
+      source: e["source"] as string,
+      destination: e["destination"] as string,
+      summary: typeof e["summary"] === "string" ? e["summary"] : undefined,
+      body: typeof e["body"] === "string" ? e["body"] : undefined,
+      claim: e["claim"] === true,
     };
   });
 }
@@ -288,7 +288,7 @@ export async function runScenarioFile(
 
   // workspaces-o9o.132 (ROUTING R-14): no runner code provides the pre-existing tmux server fixture, so a scenario that declares it is NOT
   // RUN, named, before any daemon or scaffold exists, rather than run without the fixture it depends on.
-  if (loaded.loaded.scenario.env?.pre_existing_tmux === true) {
+  if (loaded.loaded.scenario.env?.["pre_existing_tmux"] === true) {
     return notRunResult(loaded.loaded.scenario.scenario, {
       step: null,
       verb: "env.pre_existing_tmux",
@@ -354,8 +354,8 @@ export async function runScenarioFile(
       // workspaces-o9o.132 (R-12): a per-step `up: {topology}` resolves against the scenario's folder in plain host mode; a staged
       // topology has no such folder to offer, so there the step fails loud.
       scenarioDir: staged ? undefined : dirname(path),
-      scopeMission: typeof loaded.loaded.scenario.env?.scope_mission === "string"
-        ? (loaded.loaded.scenario.env.scope_mission)
+      scopeMission: typeof loaded.loaded.scenario.env?.["scope_mission"] === "string"
+        ? (loaded.loaded.scenario.env["scope_mission"])
         : undefined,
       ...opts.deps,
     });
@@ -370,7 +370,7 @@ export async function runScenarioFile(
     // named failure on early exit/timeout, and the socket path threaded into the
     // read env so the tui_socket surface can find it. Never the operator's TUI:
     // it runs in the scaffold's own tmux server (D5) on a scaffold socket path.
-    const wantsTui = loaded.loaded.scenario.env?.tui === true;
+    const wantsTui = loaded.loaded.scenario.env?.["tui"] === true;
     const tuiSocketPath = join(scaffold.root, "tui.sock");
     const runAction: typeof baseDeps.runAction = async (verb, payload, seat) => {
       const res = await baseDeps.runAction(verb, payload, seat);
@@ -386,7 +386,7 @@ export async function runScenarioFile(
           ...(opts.tuiReadiness ?? {}),
         });
         // the surface reader finds the socket through the SAME env the CLI reads
-        daemon.readEnv.OPENRIG_TUI_SOCKET = tuiSocketPath;
+        daemon.readEnv["OPENRIG_TUI_SOCKET"] = tuiSocketPath;
       }
       return res;
     };

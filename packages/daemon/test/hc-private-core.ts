@@ -31,7 +31,7 @@ export class PrivateCore {
     this.root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`));
     registerPrivateHcRoot(this.root);
     this.env = {
-      PATH: process.env.PATH, HOME: join(this.root, "h"), HC_SESSION: `${tag}${process.pid}`,
+      PATH: process.env["PATH"], HOME: join(this.root, "h"), HC_SESSION: `${tag}${process.pid}`,
       XDG_CONFIG_HOME: join(this.root, "c"), XDG_DATA_HOME: join(this.root, "d"), XDG_STATE_HOME: join(this.root, "s"), XDG_RUNTIME_DIR: join(this.root, "r"),
       ...extraEnv,
       TSX_DISABLE_CACHE: "1",
@@ -46,7 +46,7 @@ export class PrivateCore {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(this.root, d), { recursive: true, mode: 0o700 });
     // The core's own config (workspaces-xquh, helpers/hc-scratch.ts PRIVATE_CORE_CONFIG), under its own XDG_CONFIG_HOME, never the host's.
     ensurePrivateCoreConfig(this.env);
-    this.socketPath = resolveHcSocket(this.env, this.env.HOME);
+    this.socketPath = resolveHcSocket(this.env, this.env["HOME"]);
     // Measured as hc measures it (the socket plus HC_SOCKET_PATH_RESERVE), so a root hc would refuse is refused here first.
     if (!hcSocketFits(this.socketPath)) {
       rmSync(this.root, { recursive: true, force: true });
@@ -90,12 +90,12 @@ export class PrivateCore {
    * a real core can pass. False when unreadable.
    */
   isMine(pid: number): boolean {
-    const entry = `HC_SESSION=${this.env.HC_SESSION}`;
+    const entry = `HC_SESSION=${this.env["HC_SESSION"]}`;
     try {
       if (existsSync("/proc/self/environ")) {
         // The session name alone is not an identity: another core made by the same test run can share it. The runtime dir is this core's own.
         const environ = readFileSync(`/proc/${pid}/environ`, "utf8").split("\0");
-        return environ.includes(entry) && environ.includes(`XDG_RUNTIME_DIR=${this.env.XDG_RUNTIME_DIR}`);
+        return environ.includes(entry) && environ.includes(`XDG_RUNTIME_DIR=${this.env["XDG_RUNTIME_DIR"]}`);
       }
       const out = spawnSync("ps", ["-Ewwo", "command=", "-p", String(pid)], { encoding: "utf8" });
       if (out.status !== 0) return false;
@@ -114,7 +114,7 @@ export class PrivateCore {
     if (!lsof) return false;
     const out = spawnSync(lsof, ["-nP", "-a", "-p", String(pid), "-U", "-Fn"], { encoding: "utf8" });
     const names = out.stdout.split("\n").filter((line) => line.startsWith("n/")).map((line) => line.slice(1));
-    const session = this.env.HC_SESSION;
+    const session = this.env["HC_SESSION"];
     return names.some((name) => name === this.socketPath || (dirname(name) === dirname(this.socketPath) && basename(name).startsWith(`${session}.holder.`) && name.endsWith(".sock")));
   }
 

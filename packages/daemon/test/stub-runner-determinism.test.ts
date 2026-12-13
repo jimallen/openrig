@@ -78,7 +78,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
 
     const markerPath = join(home, "compaction", "restore-pending", `${SANITIZED}.json`);
     await waitFor(() => existsSync(markerPath));
-    await waitFor(() => sink.filter((c) => c.run === run).some((c) => c.body.hookEvent === "Stop"));
+    await waitFor(() => sink.filter((c) => c.run === run).some((c) => c.body["hookEvent"] === "Stop"));
 
     const marker = JSON.parse(readFileSync(markerPath, "utf8")) as { createdAt?: string; outputDir?: string };
     // Normalize the per-run temp path so the clock-derived content compares byte-equal.

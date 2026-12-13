@@ -12,7 +12,7 @@ const CORE_ENV = { DISABLE_GROWTHBOOK: "core", DO_NOT_TRACK: "core", ANTHROPIC_B
 
 describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
   const core = new PrivateCore("rc", CORE_ENV);
-  const daemonEnv = { PATH: process.env.PATH, HOME: core.env.HOME, SHELL: "/bin/sh", DISABLE_TELEMETRY: "daemon" };
+  const daemonEnv = { PATH: process.env["PATH"], HOME: core.env["HOME"], SHELL: "/bin/sh", DISABLE_TELEMETRY: "daemon" };
   const host = new HcHost(core.client, { daemonEnv });
   const lifecycle = new HcLifecycle(core.client, { daemonEnv });
 

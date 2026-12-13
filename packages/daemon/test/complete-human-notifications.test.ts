@@ -150,7 +150,7 @@ describe("complete human notifications", () => {
     expect(wire.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => expect(repo.getById(item.qitemId)?.state).toBe("done"));
     expect(posts).toHaveLength(2); expect(JSON.stringify(posts)).not.toContain("<@UFOUNDER>");
-    expect(posts[1]?.thread_ts).toBe(posts[0] ? "1.1" : "missing");
+    expect(posts[1]?.["thread_ts"]).toBe(posts[0] ? "1.1" : "missing");
     const history = repo.listDeliveredHumanUpdates({ limit: 1 });
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ qitemId: item.qitemId, state: "done", humanIntent: "update", evidenceRef: request.evidenceRef });

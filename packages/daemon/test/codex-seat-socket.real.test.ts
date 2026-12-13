@@ -12,7 +12,7 @@ import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapter
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
-const codexBin = (process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, "codex")).find((p) => {
+const codexBin = (process.env["PATH"] ?? "").split(path.delimiter).map((d) => path.join(d, "codex")).find((p) => {
   try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; }
 });
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -70,7 +70,7 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
     });
     const started = await scratch.client().call<{ address: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", `exec ${codexSocketSeatCommand(q(codexBin!), script)}`], name: `hfdb3-${label}`, cwd,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: scratch.home, TERM: "xterm-256color", LANG: "C.UTF-8" },
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: scratch.home, TERM: "xterm-256color", LANG: "C.UTF-8" },
       no_parent: true, no_notify: true, outlive_parent: true,
     });
     await until(() => fs.existsSync(sock), Boolean, "the seat's socket");

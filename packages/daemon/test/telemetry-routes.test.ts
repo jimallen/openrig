@@ -73,7 +73,7 @@ describe("telemetry routes", () => {
       expect(stored.map((r) => r.captured_at)).toEqual(["2026-08-07T11:00:01Z", "2026-08-07T11:30:01Z", "2026-08-07T11:30:02Z"]);
       const app = appWith(db, NOW);
       const { rows } = await (await app.request("/api/telemetry/usage/series?seat=text%40r")).json() as { rows: Record<string, unknown>[] };
-      expect(rows.map((r) => [r.sampledAt, r.capturedAt, r.resetsAt])).toEqual(stored.map((r) => [r.sampled_at, r.captured_at, r.resets_at]));
+      expect(rows.map((r) => [r["sampledAt"], r["capturedAt"], r["resetsAt"]])).toEqual(stored.map((r) => [r.sampled_at, r.captured_at, r.resets_at]));
       const domainKeys = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "text@r" }).map((r) => Object.keys(r));
       expect(rows.map((r) => Object.keys(r))).toEqual(domainKeys);
       const top = await (await app.request("/api/telemetry/usage/top?window_hours=4")).json() as { ranked: { seatSession: string; windows: { resetsAt: string | null }[] }[] };
@@ -103,7 +103,7 @@ describe("telemetry routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { rows: Array<Record<string, unknown>> };
     expect(body.rows.length).toBe(2);
-    expect(body.rows[0]!.seatSession).toBe("burner@r");
+    expect(body.rows[0]!["seatSession"]).toBe("burner@r");
     expect(JSON.stringify(body).toLowerCase()).not.toContain("account");
   });
 

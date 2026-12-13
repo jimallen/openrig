@@ -13,9 +13,9 @@ if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
 // message-pump-census-daemon is spawned in PrivateCore's scrubbed env without VITEST=true or hermetic-env.setup.ts;
 // disable kernel auto-boot (CLI auth probes), GitHub plugin auto-fetch (5 s timeout), and host memory kill authority
 // during boot (matching test/helpers/delivery-daemon.ts, workspaces-l871).
-process.env.OPENRIG_NO_KERNEL ??= "1";
-process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1";
-process.env.OPENRIG_HOST_MEMORY_WATCH_KILL ??= "0";
+process.env["OPENRIG_NO_KERNEL"] ??= "1";
+process.env["OPENRIG_NO_PLUGIN_FETCH"] ??= "1";
+process.env["OPENRIG_HOST_MEMORY_WATCH_KILL"] ??= "0";
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const hang = () => new Promise<never>(() => undefined);
 
@@ -46,14 +46,14 @@ const daemon = await createDaemon({
   messagePumpTiming: { tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, 300, 300] },
 });
 note("booted");
-if (process.env.MPD_SEND) {
-  const { seat, id, body } = JSON.parse(process.env.MPD_SEND) as { seat: string; id: string; body: string };
+if (process.env["MPD_SEND"]) {
+  const { seat, id, body } = JSON.parse(process.env["MPD_SEND"]) as { seat: string; id: string; body: string };
   const result = await daemon.deps.sessionTransport!.send(seat, body, { deliveryId: id, actorSession: "lead@cr" });
   note(`transport ${id} ${result.reason ?? ""} sent=${String(result.sent)}`);
 }
 // A seat restart's reconcile: startup's own closure. The parent asks by making this file.
 const reconcile = join(dir, "reconcile");
-const seat = process.env.MPD_SEAT;
+const seat = process.env["MPD_SEAT"];
 setInterval(() => {
   if (!seat || !existsSync(reconcile)) return;
   reconcileSeat?.(mintSessionName(seat), null);

@@ -77,14 +77,14 @@ describe("node worktree inventory: a real repo", () => {
       const listing = await inv.list(repo!);
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
       expect(Object.keys(byName).sort()).toEqual(["dirty", "gone", "inner", "locked", "merged", "outside", "safe", "unique", "unmerged"]);
-      expect(byName.safe).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
-      expect(byName.safe!.ownerMarker).toContain("session=build-impl@openrig");
-      expect(byName.dirty).toMatchObject({ dirtyEntries: 2 });
-      expect(byName.unique).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
-      expect(byName.unmerged).toMatchObject({ dirtyEntries: 0, branch: "wip", factError: null });
-      expect(byName.merged).toMatchObject({ dirtyEntries: 0, branch: "done", factError: null });
-      expect(byName.locked).toMatchObject({ locked: true });
-      expect(byName.gone).toMatchObject({ prunable: true });
+      expect(byName["safe"]).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
+      expect(byName["safe"]!.ownerMarker).toContain("session=build-impl@openrig");
+      expect(byName["dirty"]).toMatchObject({ dirtyEntries: 2 });
+      expect(byName["unique"]).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
+      expect(byName["unmerged"]).toMatchObject({ dirtyEntries: 0, branch: "wip", factError: null });
+      expect(byName["merged"]).toMatchObject({ dirtyEntries: 0, branch: "done", factError: null });
+      expect(byName["locked"]).toMatchObject({ locked: true });
+      expect(byName["gone"]).toMatchObject({ prunable: true });
       expect(listing.rigWorktreeEntries).toEqual(["dirty", "locked", "merged", "nest", "not-a-tree", "safe", "unique", "unmerged"].map(wt));
 
       const live = { sessions: new Set<string>(), nodeIds: new Set<string>() };
@@ -167,10 +167,10 @@ describe("node worktree inventory: a real repo", () => {
         includeStatus: (tree) => tree.ownerMarker?.includes("node=MINE") === true,
       });
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
-      expect(byName.mine).toMatchObject({ dirtyEntries: 1, factError: null });
-      expect(byName.mine!.ownerMarker).toContain("node=MINE");
-      expect(byName.theirs).toMatchObject({ dirtyEntries: null, factError: null });
-      expect(byName.theirs!.ownerMarker).toContain("node=THEIRS");
+      expect(byName["mine"]).toMatchObject({ dirtyEntries: 1, factError: null });
+      expect(byName["mine"]!.ownerMarker).toContain("node=MINE");
+      expect(byName["theirs"]).toMatchObject({ dirtyEntries: null, factError: null });
+      expect(byName["theirs"]!.ownerMarker).toContain("node=THEIRS");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -214,12 +214,12 @@ describe("node worktree inventory: a real repo", () => {
       const listing = await inv.list(repo!, { includeStatus: () => false });
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
 
-      expect(byName.abs).toMatchObject({ ownerMarker: "node=ABS\n", dirtyEntries: null, factError: null });
-      expect(byName.rel).toMatchObject({ ownerMarker: "node=REL\n", dirtyEntries: null, factError: null });
-      expect(byName.broken!.ownerMarker).toBeNull();
-      expect(byName.broken!.factError).toContain("owner marker:");
-      expect(byName.nongit!.ownerMarker).toBeNull();
-      expect(byName.nongit!.factError).toContain("owner marker:");
+      expect(byName["abs"]).toMatchObject({ ownerMarker: "node=ABS\n", dirtyEntries: null, factError: null });
+      expect(byName["rel"]).toMatchObject({ ownerMarker: "node=REL\n", dirtyEntries: null, factError: null });
+      expect(byName["broken"]!.ownerMarker).toBeNull();
+      expect(byName["broken"]!.factError).toContain("owner marker:");
+      expect(byName["nongit"]!.ownerMarker).toBeNull();
+      expect(byName["nongit"]!.factError).toContain("owner marker:");
 
       // Symlinked worktree with relative pointer in a different directory depth must match git rev-parse.
       const deep = path.join(root, "deep", "nested");

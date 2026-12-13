@@ -132,7 +132,7 @@ export function stageTopologyRoot(sourceTopologyPath: string, destRoot: string):
   const doc = parseYaml(readFileSync(topologyPath, "utf-8")) as Record<string, unknown>;
 
   const seatCwds: Record<string, string> = {};
-  const pods = Array.isArray(doc.pods) ? doc.pods : [];
+  const pods = Array.isArray(doc["pods"]) ? doc["pods"] : [];
   for (const pod of pods) {
     const podId = (pod as { id?: unknown }).id;
     const members = (pod as { members?: unknown }).members;
@@ -145,7 +145,7 @@ export function stageTopologyRoot(sourceTopologyPath: string, destRoot: string):
       // seat's managed writes (AGENTS.md, readiness sidecar) stay in scratch.
       const cwd = join(destRoot, "seat-cwd", qualified);
       mkdirSync(cwd, { recursive: true });
-      (m as Record<string, unknown>).cwd = cwd;
+      (m as Record<string, unknown>)["cwd"] = cwd;
       seatCwds[qualified] = cwd;
     }
   }

@@ -95,8 +95,8 @@ describe("executeStubScript (R1 dispatch over the StubRunnerIO seam)", () => {
     expect(io.activities.at(-1)).toMatchObject({ hookEvent: "Stop", runtime: "stub" });
     // Every payload carries the canonical field shape (occurredAt from the injected clock).
     for (const a of io.activities) {
-      expect(a.occurredAt).toBe("2021-06-06T06:06:06.000Z");
-      expect(a.sessionName).toBe(IDENTITY.sessionName);
+      expect(a["occurredAt"]).toBe("2021-06-06T06:06:06.000Z");
+      expect(a["sessionName"]).toBe(IDENTITY.sessionName);
     }
   });
 
@@ -124,7 +124,7 @@ describe("executeStubScript (R1 dispatch over the StubRunnerIO seam)", () => {
       ],
     }, io, IDENTITY);
     // The turn opened (UserPromptSubmit) but died before completing — NO Stop was posted.
-    const events = io.activities.map((a) => a.hookEvent);
+    const events = io.activities.map((a) => a["hookEvent"]);
     expect(events).toContain("UserPromptSubmit");
     expect(events).not.toContain("Stop"); // hooks ceased
     // The process was told to die (real runner exits here); later steps never ran.

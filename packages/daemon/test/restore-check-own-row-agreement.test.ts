@@ -202,10 +202,10 @@ describe("restore-check and restore agree about a seat's own saved startup row (
         .run(`$.nodeStartupContext.${seat.nodeId}.resolvedStartupFiles[0].absolutePath`, "/gone/guidance/role.md", snapshotId); },
     });
     // Both the check and an unnamed restore read S1 (the auto-pre-down snapshot), not the newest.
-    expect(chosenSnapshotId(seat.rigId), "the snapshot both read").toBe(ids.S1);
+    expect(chosenSnapshotId(seat.rigId), "the snapshot both read").toBe(ids["S1"]);
 
     const check = await runCheck(mode.listed);
-    const restore = await runRestore(ids.S1!, mode.listed);
+    const restore = await runRestore(ids["S1"]!, mode.listed);
 
     // A seat listed with --fresh that cannot be given a usable copy is refused on its own ("Fresh start refused": the seat
     // fails, the other seats are restored); an unlisted one makes pre-restore validation refuse the whole restore.

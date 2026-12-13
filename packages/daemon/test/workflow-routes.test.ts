@@ -464,10 +464,10 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
       });
       expect(res.status).toBe(409);
       const body = (await res.json()) as Record<string, unknown>;
-      expect(body.error).toBe("instance_version_conflict");
-      expect(typeof body.expectedVersion).toBe("number");
-      expect(typeof body.actualVersion).toBe("number");
-      expect(body.actualVersion).toBe((body.expectedVersion as number) + 1);
+      expect(body["error"]).toBe("instance_version_conflict");
+      expect(typeof body["expectedVersion"]).toBe("number");
+      expect(typeof body["actualVersion"]).toBe("number");
+      expect(body["actualVersion"]).toBe((body["expectedVersion"] as number) + 1);
       vi.restoreAllMocks();
       // Whole-txn rollback: the packet is untouched; a clean retry works.
       const retry = await app2.request("/api/workflow/project", {
@@ -535,9 +535,9 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe("spec_unknown_key");
-    expect(body.key).toBe("extra_root_key");
-    expect(body.path).toBe("(document root)");
+    expect(body["error"]).toBe("spec_unknown_key");
+    expect(body["key"]).toBe("extra_root_key");
+    expect(body["path"]).toBe("(document root)");
   });
 
   it("POST /validate on an invalid loop_guards.max_hops returns 400 + spec_field_invalid + field details", async () => {
@@ -550,8 +550,8 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe("spec_field_invalid");
-    expect(body.field).toBe("workflow.loop_guards.max_hops");
+    expect(body["error"]).toBe("spec_field_invalid");
+    expect(body["field"]).toBe("workflow.loop_guards.max_hops");
   });
 
   it("POST /instantiate hits the same mapper: a strict-validation rejection is 400, never 500", async () => {
@@ -568,7 +568,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe("spec_field_invalid");
+    expect(body["error"]).toBe("spec_field_invalid");
   });
 });
 
@@ -607,14 +607,14 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: TMP_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     tmp = mkdtempSync(join(tmpdir(), "wf2-routes-"));
-    prevHome = process.env.OPENRIG_HOME;
+    prevHome = process.env["OPENRIG_HOME"];
   });
 
   afterEach(() => {
     db.close();
     rmSync(tmp, { recursive: true, force: true });
-    if (prevHome === undefined) delete process.env.OPENRIG_HOME;
-    else process.env.OPENRIG_HOME = prevHome;
+    if (prevHome === undefined) delete process.env["OPENRIG_HOME"];
+    else process.env["OPENRIG_HOME"] = prevHome;
   });
 
   async function instantiate(specPath: string): Promise<Response> {
@@ -630,7 +630,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
       join(tmp, "hosts.yaml"),
       "hosts:\n  - id: vps-1\n    transport: ssh\n    target: vps-1.invalid\n",
     );
-    process.env.OPENRIG_HOME = tmp;
+    process.env["OPENRIG_HOME"] = tmp;
     const specPath = join(tmp, "remote.yaml");
     writeFileSync(specPath, `workflow:
   id: rb-remote

@@ -107,7 +107,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it("extends with a ready successor without copying the release graph", () => {
-    mission.lifecycle = { profile: "release-boundary-v0", mode: "extend", workflow: {
+    mission["lifecycle"] = { profile: "release-boundary-v0", mode: "extend", workflow: {
       context_refs: ["SPEC.md"], steps: [{ id: "activate-successor", actor_role: "orchestrator", depends_on: ["release-boundary"], objective: "Judge the authored ready successor and explicitly activate it", allowed_exits: ["done", "waiting", "failed"] }],
     } };
     save();
@@ -118,8 +118,8 @@ describe("project-owned boundary profile", () => {
 
   it("permits an explicit override but preserves required IDs and prerequisite order", () => {
     const workflow = structuredClone(project.lifecycle.profiles!["release-boundary-v0"]!.workflow);
-    workflow.roles.orchestrator!.preferred_targets = ["other@example"];
-    mission.lifecycle = { profile: "release-boundary-v0", mode: "override", workflow };
+    workflow.roles["orchestrator"]!.preferred_targets = ["other@example"];
+    mission["lifecycle"] = { profile: "release-boundary-v0", mode: "override", workflow };
     save();
     expect(compile()).toMatchObject({ eligible: true, graphSource: { mode: "mission-override" } });
     workflow.steps.find((s) => s.id === "public-release")!.depends_on = ["mission-outcome"];
@@ -134,7 +134,7 @@ describe("project-owned boundary profile", () => {
     const workflow = structuredClone(project.lifecycle.profiles!["release-boundary-v0"]!.workflow);
     workflow.steps.find((step) => step.id === "record-shipped")!.depends_on!.push("release-boundary");
     if (maxHops !== undefined) workflow.loop_guards = { max_hops: maxHops };
-    mission.lifecycle = { profile: "release-boundary-v0", mode: "override", workflow };
+    mission["lifecycle"] = { profile: "release-boundary-v0", mode: "override", workflow };
     save();
     const result = compile();
     expect(result.eligible).toBe(false);
@@ -148,7 +148,7 @@ describe("project-owned boundary profile", () => {
     ["unknown key", { workflow_ref: "ignored.yaml" }, "lifecycle_boundary_unknown_key"],
     ["step collision", { mode: "extend", workflow: { steps: [{ id: "exact-cut-substance" }] } }, "lifecycle_extension_collision"],
   ])("refuses %s without silently falling back", (_name, settings, code) => {
-    mission.lifecycle = { profile: "release-boundary-v0", ...settings as object };
+    mission["lifecycle"] = { profile: "release-boundary-v0", ...settings as object };
     save();
     expect(compile).toThrow(expect.objectContaining({ code }));
   });
@@ -166,7 +166,7 @@ describe("project-owned boundary profile", () => {
   it("preserves legacy mission precedence explicitly until a project graph is installed", () => {
     const workflow = project.lifecycle.profiles!["release-boundary-v0"]!.workflow;
     delete project.lifecycle.profiles;
-    mission.lifecycle = { profile: "release-boundary-v0", workflow };
+    mission["lifecycle"] = { profile: "release-boundary-v0", workflow };
     save();
     expect(compile()).toMatchObject({ eligible: true, graphSource: { mode: "legacy-mission", requiredSteps: [] } });
     project.lifecycle.profiles = structuredClone(example.lifecycle.profiles);
@@ -175,7 +175,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it.each([false, true])("executes the full boundary, receipts and optional successor=%s", async (successor) => {
-    if (successor) mission.lifecycle = { profile: "release-boundary-v0", mode: "extend", workflow: {
+    if (successor) mission["lifecycle"] = { profile: "release-boundary-v0", mode: "extend", workflow: {
       steps: [{ id: "activate-successor", actor_role: "orchestrator", depends_on: ["release-boundary"], allowed_exits: ["done", "waiting", "failed"] }],
     } };
     save();

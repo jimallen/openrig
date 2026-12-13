@@ -189,7 +189,7 @@ describe("a wake on a seat the pump serves", () => {
     gone = true;
     await pump.tick();
     expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
-    expect(row(wakeId).ack_detail).toBeNull();
+    expect(row(wakeId)["ack_detail"]).toBeNull();
   });
 
   it("does not return a still-wanted wake when its seat is gone", async () => {
@@ -197,7 +197,7 @@ describe("a wake on a seat the pump serves", () => {
     gone = true;
     await pump.tick();
     expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
-    expect(row(wakeId).ack_detail).toBeNull();
+    expect(row(wakeId)["ack_detail"]).toBeNull();
     expect(item(qitemId).state).toBe("pending");
   });
 
@@ -235,7 +235,7 @@ describe("a wake on a seat the pump serves", () => {
 
     it("the ladder adds no attempt: no retry marker, no second row, however many ticks", async () => {
       const { qitemId, wakeId } = await baton();
-      const attempts = () => row(wakeId).attempts;
+      const attempts = () => row(wakeId)["attempts"];
       const before = attempts();
       for (let i = 0; i < 6; i++) { age(qitemId, 5 * i); await ladder(); }
       expect(attempts()).toBe(before);
@@ -342,7 +342,7 @@ describe("a wake on a seat the pump serves", () => {
       db.prepare("UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = 'the first wake ended', ack_evidence = NULL WHERE outbox_id = ?").run(wakeId);
       // The newer row sorts BEFORE the first by outbox id ("aaa-" < "wake-intent-"), so only the write order puts it last.
       db.prepare(`INSERT INTO outbox_entries (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`)
-        .run(...cols.map((c) => (c === "outbox_id" ? `aaa-${wakeId}` : c === "message_state" ? "received" : c === "message_id" ? `aaa-${typeof first.message_id === "string" ? first.message_id : wakeId}` : c === "message_closed_reason" ? null : (first[c] ?? null))));
+        .run(...cols.map((c) => (c === "outbox_id" ? `aaa-${wakeId}` : c === "message_state" ? "received" : c === "message_id" ? `aaa-${typeof first["message_id"] === "string" ? first["message_id"] : wakeId}` : c === "message_closed_reason" ? null : (first[c] ?? null))));
       expect((db.prepare("SELECT outbox_id FROM outbox_entries WHERE audit_pointer = ? ORDER BY rowid").all(qitemId) as Array<{ outbox_id: string }>).map((r) => r.outbox_id)).toEqual([wakeId, `aaa-${wakeId}`]);
       expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });
@@ -353,7 +353,7 @@ describe("a wake on a seat the pump serves", () => {
       await settle();
       await pump.tick();
       await pump.tick();
-      expect(row(wakeId).message_state).toBe("received");
+      expect(row(wakeId)["message_state"]).toBe("received");
       db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:old', last_nudge_attempt = ? WHERE qitem_id = ?").run(new Date(nowMs - 20 * MINUTE).toISOString(), qitemId);
       await ladder();
       await settle();
@@ -367,7 +367,7 @@ describe("a wake on a seat the pump serves", () => {
       expect(repo.pumpedWake(src.qitemId)).toBeNull();
       const other = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "y", nudge: false });
       composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
-      expect(row("ledger-1").message_state).toBe("accepted");
+      expect(row("ledger-1")["message_state"]).toBe("accepted");
       expect(repo.pumpedWake(other.qitemId)).toBeNull();
     });
   });
@@ -393,12 +393,12 @@ describe("a wake on a seat the pump serves", () => {
       const { qitemId, wakeId } = await baton();
       repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
       await pump.tick();
-      expect(row(wakeId).message_state).toBe("undeliverable");
+      expect(row(wakeId)["message_state"]).toBe("undeliverable");
       await repo.maybeNudge(mintQitemId(qitemId), SEAT, true, "relay@hr", "Your decision came back.");
       await settle();
       await pump.tick();
       const nudge = rowsFor(qitemId).map((r) => r.outbox_id).find((id) => id.startsWith("guard-nudge-"))!;
-      expect(row(nudge).message_state).toBe("attempting");
+      expect(row(nudge)["message_state"]).toBe("attempting");
       await settle();
       db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(qitemId);
       await pump.tick();
@@ -427,7 +427,7 @@ describe("a wake on a seat the pump serves", () => {
       await repo.deliverWakeForSuccessor(created.qitemId, SEAT, true);
       await pump.tick();
       expect(row(first.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "attempting" });
-      expect(row(secondWake).message_state).toBe("accepted");  // its turn comes after the row ahead of it
+      expect(row(secondWake)["message_state"]).toBe("accepted");  // its turn comes after the row ahead of it
     });
 
     it("a second delivery of a row the pump has is a skip, and leaves it open", async () => {
@@ -452,12 +452,12 @@ describe("a wake on a seat the pump serves", () => {
 
       outbox.reconcileAbandonedDirect("tmux");
       expect(outbox.claimDelivery([gated.wakeId])).toBeNull();
-      expect(row(gated.wakeId).delivery_state).toBe("sending");
-      expect(row(plainWake).delivery_state).toBe("sending");
+      expect(row(gated.wakeId)["delivery_state"]).toBe("sending");
+      expect(row(plainWake)["delivery_state"]).toBe("sending");
       expect(repo.reconcileAbandonedWakeIntents("tmux", { deferPump: true })).toBe(1);
       await settle();
       expect(hopTexts).toEqual([]);
-      expect(row(plainWake).delivery_state).toBe("indeterminate");
+      expect(row(plainWake)["delivery_state"]).toBe("indeterminate");
       expect(row(gated.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "accepted", message_pump_owned: 1 });
       await pump.tick();
       expect(hopTexts.flat()).toContain(gated.wakeId);
@@ -475,7 +475,7 @@ describe("a wake on a seat the pump serves", () => {
       outbox.claimForDelivery(plainWake);
 
       expect(repo.reconcileAbandonedWakeIntents()).toBe(1);
-      expect(row(plainWake).delivery_state).toBe("indeterminate");
+      expect(row(plainWake)["delivery_state"]).toBe("indeterminate");
       expect(row(gated.wakeId)).toMatchObject({ delivery_state: "pending", message_state: "accepted", message_pump_owned: 1 });
       await pump.tick();
       expect(hopTexts.flat().filter((id) => id === gated.wakeId).length).toBeGreaterThan(0);

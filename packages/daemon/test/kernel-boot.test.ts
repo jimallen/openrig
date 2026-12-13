@@ -479,15 +479,15 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
   }
   beforeEach(() => {
     binDir = mkdtempSync(join(tmpdir(), "kernel-probe-bin-"));
-    savedPath = process.env.PATH;
-    savedCodexHome = process.env.CODEX_HOME;
-    process.env.PATH = `${binDir}:/usr/bin:/bin`;
-    process.env.CODEX_HOME = binDir; // no config.toml: the codex login-status path
+    savedPath = process.env["PATH"];
+    savedCodexHome = process.env["CODEX_HOME"];
+    process.env["PATH"] = `${binDir}:/usr/bin:/bin`;
+    process.env["CODEX_HOME"] = binDir; // no config.toml: the codex login-status path
     stub("codex", "exit 1");
   });
   afterEach(() => {
-    process.env.PATH = savedPath;
-    if (savedCodexHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = savedCodexHome;
+    process.env["PATH"] = savedPath;
+    if (savedCodexHome === undefined) delete process.env["CODEX_HOME"]; else process.env["CODEX_HOME"] = savedCodexHome;
     rmSync(binDir, { recursive: true, force: true });
   });
 

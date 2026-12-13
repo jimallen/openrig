@@ -75,9 +75,9 @@ describe.each(LISTERS)("%s under an inherited non-English locale", (_name, list)
       expect(childEnv).toContain(`PATH=${scratch}`);
 
       // The override is child-only: the daemon's own environment is untouched.
-      expect(process.env.LC_ALL).toBe(locale.LC_ALL);
-      expect(process.env.LC_TIME).toBe(locale.LC_TIME);
-      expect(process.env.LANG).toBe(locale.LANG);
+      expect(process.env["LC_ALL"]).toBe(locale.LC_ALL);
+      expect(process.env["LC_TIME"]).toBe(locale.LC_TIME);
+      expect(process.env["LANG"]).toBe(locale.LANG);
     });
   }
 });

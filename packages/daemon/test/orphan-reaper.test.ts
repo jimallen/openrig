@@ -45,7 +45,7 @@ const identity = (pid: number) => { const id = identityOf(pid); if (id === null)
 function tmuxFixture() {
   const dir = tempDir(), socket = path.join(dir, "tmux");
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, TMPDIR: dir };
-  delete env.TMUX;
+  delete env["TMUX"];
   cleanups.push(() => { try { execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "kill-server"], { env, stdio: "ignore", timeout: 5000 }); } catch { /* gone */ } });
   execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "new-session", "-d", "-s", "a", "sleep 600"], { env });
   const serverPid = Number(execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim());
@@ -165,7 +165,7 @@ describe("owned tmux sockets", () => {
   it.skipIf(!hasTmux)("ownedDefaultSocket follows tmux's own rule for a server started with TMUX_TMPDIR, and that server stops", async () => {
     const dir = tempDir();
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, TMUX_TMPDIR: dir };
-    delete env.TMUX;
+    delete env["TMUX"];
     execFileSync("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", "a", "sleep 600"], { env });
     const reported = execFileSync("tmux", ["-f", "/dev/null", "display-message", "-p", "#{socket_path}"], { env, encoding: "utf8" }).trim();
     const server = identity(Number(execFileSync("tmux", ["-f", "/dev/null", "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim()));
@@ -277,7 +277,7 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
       it("never signals a recorded server whose pid now belongs to another process (a reused pid)", async () => {
         const socket = path.join(tempDir(), "tmux"); // no server was ever started here
         const env: NodeJS.ProcessEnv = { ...process.env };
-        delete env.TMUX;
+        delete env["TMUX"];
         const bystander = longSleeper();
         const reused = { ...identity(bystander), started: "Thu Jan  1 00:00:00 1970" };
         await stop(socket, env, { server: reused, commandTimeoutMs: 5_000, graceMs: 300 });
@@ -558,10 +558,10 @@ esac
     const { bin, pidFile } = fakeRig(dir, {});
     const scaffold = prepareHermeticEnv();
     cleanups.push(() => scaffold.cleanup());
-    const realPath = process.env.PATH;
+    const realPath = process.env["PATH"];
     const realPs = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" }).trim();
-    cleanups.push(() => { process.env.PATH = realPath; });
-    process.env.PATH = `${shimDir}:${realPath}`;
+    cleanups.push(() => { process.env["PATH"] = realPath; });
+    process.env["PATH"] = `${shimDir}:${realPath}`;
     const startOf = (ps: string) => execFileSync(ps, ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8" }).trim();
     const truth = startOf(realPs);
     expect(startOf("ps"), "positive control: the helper's ps is the stand-in, and it names an earlier start than the real one").not.toBe(truth);
@@ -921,9 +921,9 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const armWithFailingPpid = (failPid: number, targets: { ownerPid: number; armerPid?: number }) => {
       const dir = tempDir();
       fs.writeFileSync(path.join(dir, "ps"), `#!/bin/sh\ncase "$*" in *ppid=*"-p ${failPid}") exit 1 ;; esac\nexec ${realPs} "$@"\n`, { mode: 0o755 });
-      const saved = process.env.PATH;
-      process.env.PATH = `${dir}:${saved}`;
-      try { return reapWhenOwnerDies({ ...targets, environ: [fixtureEntry()], startSource: "ps" }); } finally { process.env.PATH = saved; }
+      const saved = process.env["PATH"];
+      process.env["PATH"] = `${dir}:${saved}`;
+      try { return reapWhenOwnerDies({ ...targets, environ: [fixtureEntry()], startSource: "ps" }); } finally { process.env["PATH"] = saved; }
     };
     it("the owner's chain", () => {
       const owner = plainSleeper();

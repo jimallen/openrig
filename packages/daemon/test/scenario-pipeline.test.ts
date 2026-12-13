@@ -135,8 +135,8 @@ describe("authored evidence scenarios (expressibility)", () => {
 
     // 51-03: equals is now the declarative MAPPING (A-N1's scenario-facing form),
     // each surface declaring the field that carries the shared truth.
-    const equalsStep = expects.find((e) => e.equals)!;
-    expect(equalsStep.equals).toEqual({
+    const equalsStep = expects.find((e) => e["equals"])!;
+    expect(equalsStep["equals"]).toEqual({
       ps: { pluck: "name" },
       queue: { pluck: "destinationSession", rig: true },
     });
@@ -145,10 +145,10 @@ describe("authored evidence scenarios (expressibility)", () => {
     // folded into the equality: both of the shipped control socket's OBSERVE
     // verbs return UI/registry state, so it carries no daemon truth to compare
     // and including it could only pass by comparing something trivially equal.
-    const tuiStep = expects.find((e) => e.surface === "tui_socket")!;
+    const tuiStep = expects.find((e) => e["surface"] === "tui_socket")!;
     expect(tuiStep).toBeDefined();
-    expect(tuiStep.match).toEqual({ ok: true });
-    expect(equalsStep.equals).not.toHaveProperty("tui_socket");
+    expect(tuiStep["match"]).toEqual({ ok: true });
+    expect(equalsStep["equals"]).not.toHaveProperty("tui_socket");
   });
 });
 
@@ -168,10 +168,10 @@ describe("queue-baton preconditions (post-P21 identity: env-carried, never a bod
     // the argv would be a stale claim in the harness — assert its ABSENCE.
     expect(calls[0]!.args.slice(0, 6)).toEqual(["queue", "create", "--id", "baton-1", "--destination", "dev-worker@r"]);
     expect(calls[0]!.args).not.toContain("--source");
-    expect(calls[0]!.env.OPENRIG_SESSION_NAME).toBe("harness@r");
-    expect(calls[0]!.env.OPENRIG_URL).toBe("http://127.0.0.1:9"); // daemon target preserved
+    expect(calls[0]!.env["OPENRIG_SESSION_NAME"]).toBe("harness@r");
+    expect(calls[0]!.env["OPENRIG_URL"]).toBe("http://127.0.0.1:9"); // daemon target preserved
     expect(calls[1]!.args).toEqual(["queue", "claim", "baton-1", "--destination", "dev-worker@r", "--json"]);
-    expect(calls[1]!.env.OPENRIG_SESSION_NAME).toBe("dev-worker@r");
+    expect(calls[1]!.env["OPENRIG_SESSION_NAME"]).toBe("dev-worker@r");
   });
 
   it("skips claim when claim is not set, and fails closed on a create error", async () => {
@@ -229,13 +229,13 @@ describe("D3 — env.scope_mission survives the WHOLE path into the shipped argv
 
       const fakeDaemon = (scaffold: { cleanup: () => void }): Promise<ScenarioDaemon> => Promise.resolve(stubOf<ScenarioDaemon>({
         // a real ScenarioDaemon's readEnv carries the scaffold env (PATH included)
-        readEnv: { PATH: process.env.PATH }, baseUrl: "http://127.0.0.1:1",
+        readEnv: { PATH: process.env["PATH"] }, baseUrl: "http://127.0.0.1:1",
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
         sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
       }));
       await runScenarioFile(scenarioPath, {
         rigBin: fakeRig,
-        baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+        baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
         daemon: fakeDaemon,
         deps: { defaults: { withinMs: 0, pollIntervalMs: 1 } },
       });

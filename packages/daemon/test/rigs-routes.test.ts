@@ -380,20 +380,20 @@ describe("Rig CRUD routes", () => {
     let data: Record<string, unknown>;
     try {
       seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, unknown>>)
-        .find((n) => n.logicalId === "dev.held")!;
+        .find((n) => n["logicalId"] === "dev.held")!;
       data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: Record<string, unknown> }> })
-        .nodes.find((n) => n.data.logicalId === "dev.held")!.data;
+        .nodes.find((n) => n.data["logicalId"] === "dev.held")!.data;
     } finally {
       vi.useRealTimers();
     }
-    expect(seat.heldReason, "positive control: the node route reads the seat held").toBe("waiting for operator");
-    const usage = (seat.contextUsage ?? {}) as Record<string, unknown>;
+    expect(seat["heldReason"], "positive control: the node route reads the seat held").toBe("waiting for operator");
+    const usage = (seat["contextUsage"] ?? {}) as Record<string, unknown>;
     const nodeRoute: Record<string, unknown> = {
       ...Object.fromEntries(Object.keys(data).filter((k) => k in seat).map((k) => [k, seat[k]])),
-      status: seat.sessionStatus,
-      ...("contextUsage" in seat ? { contextUsedPercentage: usage.usedPercentage ?? null, contextFresh: usage.fresh ?? false,
-        contextAvailability: usage.availability ?? "unknown", contextTotalInputTokens: usage.totalInputTokens ?? null,
-        contextTotalOutputTokens: usage.totalOutputTokens ?? null } : {}),
+      status: seat["sessionStatus"],
+      ...("contextUsage" in seat ? { contextUsedPercentage: usage["usedPercentage"] ?? null, contextFresh: usage["fresh"] ?? false,
+        contextAvailability: usage["availability"] ?? "unknown", contextTotalInputTokens: usage["totalInputTokens"] ?? null,
+        contextTotalOutputTokens: usage["totalOutputTokens"] ?? null } : {}),
     };
     const graphRoute = Object.fromEntries(Object.keys(nodeRoute).map((k) => [k, data[k]]));
     expect(Object.keys(nodeRoute).length, `positive control: the fields compared (${Object.keys(nodeRoute).sort().join(", ")})`).toBeGreaterThanOrEqual(20);

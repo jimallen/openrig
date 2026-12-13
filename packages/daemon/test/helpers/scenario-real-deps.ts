@@ -129,8 +129,8 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
           const r = await runRig(extraArgs, daemon.readEnv, rigBin, UP_TIMEOUT_MS);
           try {
             const j = JSON.parse(r.stdout) as Record<string, unknown>;
-            const rig = (j.rig as Record<string, unknown> | undefined) ?? undefined;
-            const name = (j.rigName as string) ?? (rig?.name as string) ?? (j.rigId as string) ?? (rig?.id as string);
+            const rig = (j["rig"] as Record<string, unknown> | undefined) ?? undefined;
+            const name = (j["rigName"] as string) ?? (rig?.["name"] as string) ?? (j["rigId"] as string) ?? (rig?.["id"] as string);
             if (name) extraRigs.push(name);
           } catch { /* non-JSON up output: the rig is not tracked, and its down will not run */ }
           return r;
@@ -142,9 +142,9 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
         // captured too, when its output names them, and a later `down` stops what it started.
         try {
           const j = JSON.parse(r.stdout) as Record<string, unknown>;
-          const rig = (j.rig as Record<string, unknown> | undefined) ?? undefined;
-          rigId = (j.rigId as string) ?? (rig?.id as string) ?? rigId;
-          rigName = (j.rigName as string) ?? (rig?.name as string) ?? rigName;
+          const rig = (j["rig"] as Record<string, unknown> | undefined) ?? undefined;
+          rigId = (j["rigId"] as string) ?? (rig?.["id"] as string) ?? rigId;
+          rigName = (j["rigName"] as string) ?? (rig?.["name"] as string) ?? rigName;
         } catch {
           /* non-JSON up output — leave the rig ids uncaptured; down/restart will fail loud */
         }

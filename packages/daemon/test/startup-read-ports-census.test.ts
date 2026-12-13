@@ -52,18 +52,18 @@ it("builds rig repository, snapshot capture and both startup-reader paths on the
   };
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRigRepository") {
-      found.RigRepository!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
+      found["RigRepository"]!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
     }
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteSeatRehydrateCapture") {
       const arg = node.arguments?.[0];
       const db = arg && ts.isObjectLiteralExpression(arg) ? arg.properties.find((p) => p.name?.getText(source) === "db") : undefined;
-      found.SqliteSeatRehydrateCapture!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
+      found["SqliteSeatRehydrateCapture"]!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
     }
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "sqliteStartupReadPorts") found.sqliteStartupReadPorts!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "sqliteStartupReadPorts") found["sqliteStartupReadPorts"]!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRestoreOrchestrator") {
       const arg = node.arguments[0];
       const db = arg && ts.isObjectLiteralExpression(arg) ? arg.properties.find((p) => p.name?.getText(source) === "db") : undefined;
-      found.composeRestoreOrchestrator!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
+      found["composeRestoreOrchestrator"]!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
     }
     ts.forEachChild(node, visit);
   };

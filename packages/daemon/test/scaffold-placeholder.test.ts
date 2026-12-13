@@ -206,8 +206,8 @@ describe("isPristineScaffoldSection — section-level pristine grammar (PM dogfo
   type Fn = (body: string | null) => boolean;
   const load = async (): Promise<Fn> => {
     const mod = (await import("../src/domain/scope/scaffold-placeholder.js")) as Record<string, unknown>;
-    expect(typeof mod.isPristineScaffoldSection, "isPristineScaffoldSection must be exported from the twin module").toBe("function");
-    return mod.isPristineScaffoldSection as Fn;
+    expect(typeof mod["isPristineScaffoldSection"], "isPristineScaffoldSection must be exported from the twin module").toBe("function");
+    return mod["isPristineScaffoldSection"] as Fn;
   };
 
   it("template mini-reqs row (numbered marker + bracket text) is pristine", async () => {

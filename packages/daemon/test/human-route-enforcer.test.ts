@@ -242,7 +242,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
       repo.update({ qitemId: item.qitemId, actorSession: "driver@rig", state: "blocked", blockedOn });
     } catch (err) {
       expect((err as QueueRepositoryError).code).toBe("human_route_fields_required");
-      expect((err as QueueRepositoryError).meta?.missingFields).toEqual(["summary", "evidence_ref"]);
+      expect((err as QueueRepositoryError).meta?.["missingFields"]).toEqual(["summary", "evidence_ref"]);
     }
   });
 

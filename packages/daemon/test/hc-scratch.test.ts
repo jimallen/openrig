@@ -14,7 +14,7 @@ import { canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, sameProcess, waitG
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const HC = findHc();
-const PATH = process.env.PATH ?? "";
+const PATH = process.env["PATH"] ?? "";
 
 const scratches: HcScratch[] = [];
 const dirs: string[] = [];
@@ -222,7 +222,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     try {
       const s = startHcScratch({ baseEnv: { PATH: [seatBin, rigBin, PATH].join(":") } });
       scratches.push(s);
-      expect((s.env.PATH ?? "").split(":").filter((d) => d === rigBin || d === seatBin)).toEqual([]);
+      expect((s.env["PATH"] ?? "").split(":").filter((d) => d === rigBin || d === seatBin)).toEqual([]);
     } finally {
       rmSync(seatHome, { recursive: true, force: true });
     }
@@ -309,9 +309,9 @@ describe("pidsWithEnv finds a session's processes", () => {
     const entry = `HC_SESSION=${session}`;
     // The carrier is an unprotected program with the entry in its environment; its child runs with no environment at all.
     const carrier = spawn(process.execPath, ["-e", "require('child_process').spawn('env',['-i','sleep','300'],{stdio:'ignore'}); setTimeout(()=>{},300000)"],
-      { env: { PATH: process.env.PATH, HC_SESSION: session }, stdio: "ignore" });
+      { env: { PATH: process.env["PATH"], HC_SESSION: session }, stdio: "ignore" });
     // The decoy names the entry only in its argument list, as a watchdog does.
-    const decoy = spawn(process.execPath, ["-e", "setTimeout(()=>{},300000)", entry], { env: { PATH: process.env.PATH }, stdio: "ignore" });
+    const decoy = spawn(process.execPath, ["-e", "setTimeout(()=>{},300000)", entry], { env: { PATH: process.env["PATH"] }, stdio: "ignore" });
     const mine: number[] = [];
     try {
       const carrierPid = carrier.pid!;

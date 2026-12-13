@@ -29,7 +29,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const cleanBase = () => ({ HOME: "/tmp/whatever", PATH: process.env.PATH, TERM: "xterm" });
+const cleanBase = () => ({ HOME: "/tmp/whatever", PATH: process.env["PATH"], TERM: "xterm" });
 
 describe("D5 p1 — an ambient TMUX attachment refuses BEFORE any side effect", () => {
   it("detects TMUX as its own named hazard category (not a daemon target, not a clock)", () => {
@@ -49,8 +49,8 @@ describe("D5 p1 — an ambient TMUX attachment refuses BEFORE any side effect", 
     // shared /tmp (counting shared dirs is a self-induced contention flake).
     const priv = mkdtempSync(join(tmpdir(), "tmux-preeffect-"));
     dirs.push(priv);
-    const savedTmp = process.env.TMPDIR;
-    process.env.TMPDIR = priv;
+    const savedTmp = process.env["TMPDIR"];
+    process.env["TMPDIR"] = priv;
     let msg = "";
     try {
       expect(() => {
@@ -64,8 +64,8 @@ describe("D5 p1 — an ambient TMUX attachment refuses BEFORE any side effect", 
       // pre-effect: the private root is still EMPTY — no scaffold was created
       expect(readdirSync(priv)).toEqual([]);
     } finally {
-      if (savedTmp === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = savedTmp;
+      if (savedTmp === undefined) delete process.env["TMPDIR"];
+      else process.env["TMPDIR"] = savedTmp;
     }
     expect(msg).toContain("TMUX");
     expect(msg.toLowerCase()).toContain("server");
@@ -79,9 +79,9 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
       const s = prepareHermeticEnv({ baseEnv: { ...cleanBase(), TMUX_TMPDIR: inherited } });
       scaffolds.push(s);
       // (a) the inherited value is gone
-      expect(s.env.TMUX_TMPDIR).not.toBe(inherited);
+      expect(s.env["TMUX_TMPDIR"]).not.toBe(inherited);
       // (b) it is replaced by a scaffold-OWNED, existing directory
-      expect(s.env.TMUX_TMPDIR).toBe(s.tmuxTmpDir);
+      expect(s.env["TMUX_TMPDIR"]).toBe(s.tmuxTmpDir);
       expect(s.tmuxTmpDir.startsWith(s.root)).toBe(true);
       expect(existsSync(s.tmuxTmpDir)).toBe(true);
     } finally {
@@ -92,7 +92,7 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
   it("sets an owned TMUX_TMPDIR even when the base env carries none", () => {
     const s = prepareHermeticEnv({ baseEnv: cleanBase() });
     scaffolds.push(s);
-    expect(s.env.TMUX_TMPDIR).toBe(s.tmuxTmpDir);
+    expect(s.env["TMUX_TMPDIR"]).toBe(s.tmuxTmpDir);
     expect(s.tmuxTmpDir.startsWith(s.root)).toBe(true);
     expect(existsSync(s.tmuxTmpDir)).toBe(true);
     // cleanup removes the scaffold-owned server dir with everything else
@@ -116,8 +116,8 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
 
     const directEnv = () => {
       const env = { ...process.env };
-      delete env.TMUX;
-      delete env.TMUX_TMPDIR;
+      delete env["TMUX"];
+      delete env["TMUX_TMPDIR"];
       return env;
     };
     const at = (socketPath: string, args: string[]) =>
@@ -209,14 +209,14 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
       // refuses outright at startHcCore, so the base env here carries the session and the runtime dir.)
       const scaffold = prepareHermeticEnv({
         baseEnv: {
-          HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm", HC_SESSION: sentinel.session,
-          XDG_RUNTIME_DIR: sentinel.env.XDG_RUNTIME_DIR, XDG_STATE_HOME: sentinel.env.XDG_STATE_HOME,
+          HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm", HC_SESSION: sentinel.session,
+          XDG_RUNTIME_DIR: sentinel.env["XDG_RUNTIME_DIR"], XDG_STATE_HOME: sentinel.env["XDG_STATE_HOME"],
         },
       });
       scaffolds.push(scaffold);
-      expect(scaffold.env.HC_SESSION).toBeUndefined();
-      expect(scaffold.env.XDG_RUNTIME_DIR).toBeUndefined();
-      expect(scaffold.env.XDG_STATE_HOME).not.toBe(sentinel.env.XDG_STATE_HOME);
+      expect(scaffold.env["HC_SESSION"]).toBeUndefined();
+      expect(scaffold.env["XDG_RUNTIME_DIR"]).toBeUndefined();
+      expect(scaffold.env["XDG_STATE_HOME"]).not.toBe(sentinel.env["XDG_STATE_HOME"]);
 
       // Guard finding 2: stage per-seat scaffold cwds with the slice's OWN staging helper, so the seats' writes
       // (AGENTS.md, .openrig/stub/**) land in the scaffold and not in the source tree.

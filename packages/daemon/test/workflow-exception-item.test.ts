@@ -144,21 +144,21 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
     const item = rows[0]!;
-    expect(item.destination_session).toBe("orch-lead@rig");
+    expect(item["destination_session"]).toBe("orch-lead@rig");
     // THE TIER-SPLIT NEGATIVE at the wire: neither attention-union leg
     // matches — ordinary tier AND non-human destination.
-    expect(item.tier).not.toBe("human-gate");
-    expect(isHumanSeatSession(item.destination_session)).toBe(false);
+    expect(item["tier"]).not.toBe("human-gate");
+    expect(isHumanSeatSession(item["destination_session"])).toBe(false);
     // identity tags: queryable joins, never summary parsing
-    const tags = String(item.tags);
+    const tags = String(item["tags"]);
     expect(tags).toContain(`instance:${instanceId}`);
     expect(tags).toContain("step:produce");
     expect(tags).toContain("exception:unmapped_failed");
     expect(tags).toContain(`occurrence:${packetId}`);
     // actionable: summary + evidence pointer + resolution affordance
-    expect(String(item.summary)).toContain("no remediation branch");
-    expect(String(item.evidence_ref)).toContain("rig workflow trace");
-    expect(String(item.body)).toContain("rig workflow resume");
+    expect(String(item["summary"])).toContain("no remediation branch");
+    expect(String(item["evidence_ref"])).toContain("rig workflow trace");
+    expect(String(item["body"])).toContain("rig workflow resume");
   });
 
   it("ATOMICITY: an injected failure during item creation rolls back the ENTIRE close — no failed-without-item window, no item-without-failure", async () => {
@@ -204,8 +204,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     await failEntryStep(seed(SPEC_NO_ROUTING));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.destination_session).toBe("human@host");
-    expect(rows[0]!.tier).toBe("human-gate");
+    expect(rows[0]!["destination_session"]).toBe("human@host");
+    expect(rows[0]!["tier"]).toBe("human-gate");
   });
 
   it("HUMAN-ONLY dial: the item routes human@host FIRST with the human-gate tier (matches the shipped attention union's tier leg)", async () => {
@@ -213,8 +213,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     await failEntryStep(seed(SPEC_HUMAN_ONLY));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.destination_session).toBe("human@host");
-    expect(rows[0]!.tier).toBe("human-gate");
+    expect(rows[0]!["destination_session"]).toBe("human@host");
+    expect(rows[0]!["tier"]).toBe("human-gate");
   });
 
   it("host dial default (link 3) applies when the spec declares nothing", async () => {
@@ -222,7 +222,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     await failEntryStep(seed(SPEC_NO_ROUTING.replace("wf5-exc-noroute", "wf5-exc-hostdial")));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.tier).toBe("human-gate");
+    expect(rows[0]!["tier"]).toBe("human-gate");
   });
 
   it("WRITE-GATE FALLBACK: a routed destination the queue gate rejects re-routes human@host instead of losing the exception or failing the close", async () => {
@@ -232,8 +232,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const { instanceId } = await failEntryStep(seed(SPEC_WITH_ORCH));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.destination_session).toBe("human@host");
-    expect(rows[0]!.tier).toBe("human-gate");
+    expect(rows[0]!["destination_session"]).toBe("human@host");
+    expect(rows[0]!["tier"]).toBe("human-gate");
     const instRow = db
       .prepare(`SELECT status FROM workflow_instances WHERE instance_id = ?`)
       .get(instanceId) as { status: string };
@@ -304,15 +304,15 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     expect(rows).toHaveLength(1);
     const item = rows[0]!;
     // ONE item: the gate packet ITSELF (no second minted item)
-    expect(item.qitem_id).toBe(r.nextQitemId);
-    const tags = String(item.tags);
+    expect(item["qitem_id"]).toBe(r.nextQitemId);
+    const tags = String(item["tags"]);
     expect(tags).toContain("exception:human_gate_trip");
     expect(tags).toContain("step:review");
     expect(tags).toContain(`occurrence:${r.nextQitemId}`);
     expect(tags).toContain(`instance:${inst.instance.instanceId}`);
     // attention via the park leg (blocked_on human@host)
-    expect(item.state).toBe("blocked");
-    expect(item.blocked_on).toBe("human@host");
+    expect(item["state"]).toBe("blocked");
+    expect(item["blocked_on"]).toBe("human@host");
   });
 
   it("class (c) GATED ENTRY: the entry gate packet carries the class-c identity from birth", async () => {
@@ -340,8 +340,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const entryId = inst.instance.currentFrontier[0]!;
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.qitem_id).toBe(entryId);
-    const tags = String(rows[0]!.tags);
+    expect(rows[0]!["qitem_id"]).toBe(entryId);
+    const tags = String(rows[0]!["tags"]);
     expect(tags).toContain("exception:human_gate_trip");
     expect(tags).toContain("step:produce");
     expect(tags).toContain(`occurrence:${entryId}`);

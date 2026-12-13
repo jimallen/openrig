@@ -103,8 +103,8 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
 
     it("strips wrapping single + double quotes from values", () => {
       const fm = parseFrontmatter(`---\nslice: 'pl-019-x'\ntitle: "Quoted"\n---\nbody`);
-      expect(fm.slice).toBe("pl-019-x");
-      expect(fm.title).toBe("Quoted");
+      expect(fm["slice"]).toBe("pl-019-x");
+      expect(fm["title"]).toBe("Quoted");
     });
 
     it("returns empty object when no frontmatter delimiter present", () => {

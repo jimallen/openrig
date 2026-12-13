@@ -147,7 +147,7 @@ describe("queue unknown-write reconciliation", () => {
       const first = await h.run(createArgs);
       expect(first.code).not.toBe(0);
       expect(h.rows()).toEqual([]); // request accepted but not yet transacted
-      const id = h.requests[0]!.body.qitemId;
+      const id = h.requests[0]!.body["qitemId"];
       // Use the offered recovery ID, if any. The old CLI offered none, so an
       // ordinary retry after this negative read reproduces two owed rows.
       if (typeof id === "string") expect(h.repo.getById(mintQitemId(id))).toBeNull();

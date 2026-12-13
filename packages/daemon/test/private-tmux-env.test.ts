@@ -22,7 +22,7 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
   it("privateTmuxEnv puts HOME and TMUX_TMPDIR at the root and XDG_CONFIG_HOME under it, keeps PATH, and sets no TMUX", () => {
     const env = privateTmuxEnv(root, { shell: "/bin/zsh" });
     expect(env).toEqual({
-      PATH: process.env.PATH, HOME: root, XDG_CONFIG_HOME: join(root, ".config"), TMUX_TMPDIR: root,
+      PATH: process.env["PATH"], HOME: root, XDG_CONFIG_HOME: join(root, ".config"), TMUX_TMPDIR: root,
       TERM: "xterm-256color", SHELL: "/bin/zsh",
     });
     expect(TMUX_PRIVATE_VARS).toEqual(["HOME", "XDG_CONFIG_HOME", "TMUX_TMPDIR"]);
@@ -34,14 +34,14 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
   });
 
   it.each<[string, (env: NodeJS.ProcessEnv, root: string, outside: string) => void, RegExp]>([
-    ["HOME outside the root", (e, _r, o) => { e.HOME = o; }, /HOME=.* outside/],
-    ["XDG_CONFIG_HOME unset (tmux would fall back to an unchecked default)", (e) => { delete e.XDG_CONFIG_HOME; }, /XDG_CONFIG_HOME must be an absolute path/],
-    ["XDG_CONFIG_HOME outside the root", (e, _r, o) => { e.XDG_CONFIG_HOME = join(o, ".config"); }, /XDG_CONFIG_HOME=.* outside/],
-    ["TMUX_TMPDIR relative", (e) => { e.TMUX_TMPDIR = "x"; }, /TMUX_TMPDIR must be an absolute path/],
-    ["TMUX_TMPDIR a sibling that only shares the root's prefix", (e, r) => { e.TMUX_TMPDIR = `${r}x`; }, /TMUX_TMPDIR=.* outside/],
-    ["TMUX_TMPDIR climbing out with ..", (e, r, o) => { e.TMUX_TMPDIR = join(r, "..", o.split("/").pop()!); }, /TMUX_TMPDIR=.* outside/],
-    ["TMUX set (a client tied to an inherited server)", (e) => { e.TMUX = "/tmp/tmux-1000/default,1,0"; }, /TMUX is set/],
-    ["TMUX_PANE set", (e) => { e.TMUX_PANE = "%1"; }, /TMUX_PANE is set/],
+    ["HOME outside the root", (e, _r, o) => { e["HOME"] = o; }, /HOME=.* outside/],
+    ["XDG_CONFIG_HOME unset (tmux would fall back to an unchecked default)", (e) => { delete e["XDG_CONFIG_HOME"]; }, /XDG_CONFIG_HOME must be an absolute path/],
+    ["XDG_CONFIG_HOME outside the root", (e, _r, o) => { e["XDG_CONFIG_HOME"] = join(o, ".config"); }, /XDG_CONFIG_HOME=.* outside/],
+    ["TMUX_TMPDIR relative", (e) => { e["TMUX_TMPDIR"] = "x"; }, /TMUX_TMPDIR must be an absolute path/],
+    ["TMUX_TMPDIR a sibling that only shares the root's prefix", (e, r) => { e["TMUX_TMPDIR"] = `${r}x`; }, /TMUX_TMPDIR=.* outside/],
+    ["TMUX_TMPDIR climbing out with ..", (e, r, o) => { e["TMUX_TMPDIR"] = join(r, "..", o.split("/").pop()!); }, /TMUX_TMPDIR=.* outside/],
+    ["TMUX set (a client tied to an inherited server)", (e) => { e["TMUX"] = "/tmp/tmux-1000/default,1,0"; }, /TMUX is set/],
+    ["TMUX_PANE set", (e) => { e["TMUX_PANE"] = "%1"; }, /TMUX_PANE is set/],
   ])("refuses %s", (_name, mutate, message) => {
     const env = ok();
     mutate(env, root, outside);

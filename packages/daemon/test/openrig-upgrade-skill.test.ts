@@ -707,8 +707,8 @@ exit 7
       expect.objectContaining({ decision: "preserve-legacy-fallback", kind: "provider" }),
       expect.objectContaining({ decision: "pin-library-during-activation", to: path.join(fixture.home, "context-packs") }),
     ]));
-    expect(planned.actions?.some((a) => a.decision === "preserve-legacy-fallback" && a.kind === "context" && typeof a.path === "string" && a.path.includes("/context/"))).toBe(true);
-    expect(planned.actions?.some((a) => a.decision === "preserve-legacy-fallback" && a.kind === "provider" && typeof a.path === "string" && a.path.includes("/provider-usage/"))).toBe(true);
+    expect(planned.actions?.some((a) => a.decision === "preserve-legacy-fallback" && a["kind"] === "context" && typeof a["path"] === "string" && a["path"].includes("/context/"))).toBe(true);
+    expect(planned.actions?.some((a) => a.decision === "preserve-legacy-fallback" && a["kind"] === "provider" && typeof a["path"] === "string" && a["path"].includes("/provider-usage/"))).toBe(true);
     expect(fs.existsSync(path.join(fixture.home, "state"))).toBe(false);
 
     const applied = runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
@@ -1241,8 +1241,8 @@ exit 7
     expect(result.body.issues?.some(
       (issue) =>
         issue.code === "system_world_conflict"
-        && typeof issue.path === "string"
-        && issue.path.includes(path.join(fixture.home, "context", "system")),
+        && typeof issue["path"] === "string"
+        && issue["path"].includes(path.join(fixture.home, "context", "system")),
     )).toBe(true);
     expect(fs.readFileSync(path.join(fixture.home, "context", "system", "system-world.yaml"), "utf8"))
       .toBe(systemWorld);

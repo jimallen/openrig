@@ -27,7 +27,7 @@ describe.each(["sqlite", "fake"] as const)("projection manifest contract (%s)", 
     manifest.record({ targetPath: "target", lastHash: hashContent("old"), writtenAt: timeTextOf("T0") });
     manifest.record({ targetPath: "other", lastHash: "other-hash", writtenAt: timeTextOf("T0") });
     expect(classifyResourceProjection("src", "target", "skill", undefined, fs, p => manifest.lastHash(p))).toBe("stale_overwrite");
-    files.target = "operator";
+    files["target"] = "operator";
     expect(classifyResourceProjection("src", "target", "skill", undefined, fs, p => manifest.lastHash(p))).toBe("operator_conflict");
     manifest.record({ targetPath: "target", lastHash: "new-hash", writtenAt: timeTextOf("T1"), category: "skill" });
     expect(manifest.get("target")).toMatchObject({ lastHash: "new-hash", category: "skill", writtenAt: { at: null, text: "T1" } });

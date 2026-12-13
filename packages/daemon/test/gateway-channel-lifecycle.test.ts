@@ -192,7 +192,7 @@ describe("human channel lifecycle at the daemon door", () => {
     expect(f.selectionCount()).toBe(0);
     expect(existsSync(join(f.home, "state", "human-channel-operations.jsonl"))).toBe(false);
     expect((await f.post("enable", { reason: "  resume delivery  " })).status).toBe(200);
-    expect(f.receipts().map((row) => row.reason)).toEqual(["resume delivery", "resume delivery"]);
+    expect(f.receipts().map((row) => row["reason"])).toEqual(["resume delivery", "resume delivery"]);
   });
 
   it("requires a recordable actor without inventing an identity", async () => {

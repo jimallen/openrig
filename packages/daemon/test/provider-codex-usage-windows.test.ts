@@ -254,7 +254,7 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
 describe("codexUsageReader against a fake codex app-server", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "usage-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeCodex>, deadlineMs = 5_000) =>
-    codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200 });
+    codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home: home(), codexHome: fake.codexHome, deadlineMs, graceMs: 200 });
 
   it("reads account/read and account/rateLimits/read and returns them as sent", async () => {
     const fake = makeFakeCodex();

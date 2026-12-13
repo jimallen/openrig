@@ -86,7 +86,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
     expect(answer.ok).toBe(true);
     const request = seen as ClaudeAuthStatusRequest | null;
     expect(request?.file).toBe(nodePath.join(bin, "claude"));
-    expect(request?.env.ILU0B_PROBE).toBe("from-host");
+    expect(request?.env["ILU0B_PROBE"]).toBe("from-host");
   });
 
   it("a host whose PATH holds no claude executable answers binary_not_found, whatever the process PATH holds", async () => {

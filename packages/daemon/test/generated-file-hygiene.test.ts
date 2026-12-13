@@ -343,7 +343,7 @@ describe("generated file Git hygiene", () => {
   it("batches index and metadata reads regardless of plugin file count", () => {
     const linked = path.join(root, "linked"); git(repo, "worktree", "add", "-q", "-b", "linked", linked);
     const files = Array.from({ length: 24 }, (_, i) => write(`.codex/plugins/openrig-core/file${i}`));
-    const beforePath = process.env.PATH;
+    const beforePath = process.env["PATH"];
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "bin"), log = path.join(root, "git-calls"); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!${process.execPath}
@@ -353,9 +353,9 @@ try { process.stdout.write(cp.execFileSync(${JSON.stringify(realGit)},process.ar
 catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
 `, { mode: 0o755 });
     try {
-      process.env.PATH = bin + path.delimiter + beforePath;
+      process.env["PATH"] = bin + path.delimiter + beforePath;
       expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, files)).toEqual([]);
-    } finally { process.env.PATH = beforePath; }
+    } finally { process.env["PATH"] = beforePath; }
     const calls: string[][] = fs.readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
     for (const cwd of [repo, linked]) {
       expect(calls.filter(args => args[1] === cwd && args.includes("ls-files"))).toHaveLength(1);
@@ -391,7 +391,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
   });
 
   it("uses one overall Git deadline and leaves excludes unchanged when it expires", () => {
-    const beforePath = process.env.PATH;
+    const beforePath = process.env["PATH"];
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const bin = path.join(root, "slow-bin"); fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "git"), `#!${process.execPath}
@@ -405,9 +405,9 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     const start = performance.now();
     let warnings: string[];
     try {
-      process.env.PATH = bin + path.delimiter + beforePath;
+      process.env["PATH"] = bin + path.delimiter + beforePath;
       warnings = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [file]);
-    } finally { process.env.PATH = beforePath; }
+    } finally { process.env["PATH"] = beforePath; }
     expect(performance.now() - start).toBeLessThan(6500);
     expect(warnings.join(" ")).toContain("generated_file_exclude_skipped");
     expect(fs.readFileSync(excludePath(repo))).toEqual(before);

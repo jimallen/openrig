@@ -23,7 +23,7 @@ describe("startup wires the herdr provider to the herdr-app channel", () => {
 require("node:fs").appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "\\n");
 if (process.argv[2] === "ls") process.stdout.write('{"spaces":[]}'); else process.exit(1);
 `, { mode: 0o700 });
-    vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env.PATH ?? ""}`);
+    vi.stubEnv("PATH", `${dir}${path.delimiter}${process.env["PATH"] ?? ""}`);
     const { deps, db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
       const status = await deps.terminalService!.status("herdr");

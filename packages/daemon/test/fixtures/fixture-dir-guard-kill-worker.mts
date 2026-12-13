@@ -10,7 +10,7 @@ import { armFixtureDirGuard } from "../helpers/fixture-dir-guard.js";
 import { hasProcFs, startToken } from "../helpers/orphan-reaper.js";
 
 const source = hasProcFs() ? "proc" : "ps";
-const dir = process.env.FIXTURE_DIR_GUARD_WORKER_DIR ?? "";
+const dir = process.env["FIXTURE_DIR_GUARD_WORKER_DIR"] ?? "";
 if (!isAbsolute(dir)) throw new Error("the row passes the fixture directory in FIXTURE_DIR_GUARD_WORKER_DIR");
 const guard = armFixtureDirGuard(dir);
 const TERM_PROOF = "process.on('SIGTERM',()=>{});process.on('SIGHUP',()=>{});setInterval(()=>{},1000)";

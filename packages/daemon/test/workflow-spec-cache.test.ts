@@ -76,7 +76,7 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
     expect(row.name).toBe("test-three-step");
     expect(row.version).toBe("1");
     expect(row.spec.steps).toHaveLength(3);
-    expect(row.spec.roles.producer).toBeDefined();
+    expect(row.spec.roles["producer"]).toBeDefined();
     expect(row.sourceHash).toMatch(/^[0-9a-f]{64}$/);
   });
 

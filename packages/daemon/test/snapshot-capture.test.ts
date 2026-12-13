@@ -104,7 +104,7 @@ describe("SnapshotCapture", () => {
   });
 
   it("does not collapse a dangling current effect into a never-occupied seat", () => {
-    expect(deriveRehydrateOccupantsByNode([], [mintNodeId("n1")], { n1: "missing-session" }).n1).toEqual({ kind: "ambiguous", candidateIds: [] });
+    expect(deriveRehydrateOccupantsByNode([], [mintNodeId("n1")], { n1: "missing-session" })["n1"]).toEqual({ kind: "ambiguous", candidateIds: [] });
   });
 
   it("uses the current fresh effect consistently in reboot capture, live preview and snapshot matching", () => {

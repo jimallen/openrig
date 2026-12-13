@@ -51,7 +51,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "pi-held-"));
+    home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "pi-held-"));
     now = T0; typed = []; open = []; dropped = 0;
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("verify-sec"), { role: "worker", runtime: "pi" });

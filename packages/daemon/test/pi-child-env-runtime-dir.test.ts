@@ -16,7 +16,7 @@ const OPTS = { agentDir: "/a", sessionsDir: "/s" };
 
 describe("the pi child's env carries the seat pane's runtime dir, and no other XDG or session-bus name", () => {
   it("pi: XDG_RUNTIME_DIR crosses with the pane's value", () => {
-    expect(buildPiChildEnv(PANE, OPTS).XDG_RUNTIME_DIR).toBe("/private/run");
+    expect(buildPiChildEnv(PANE, OPTS)["XDG_RUNTIME_DIR"]).toBe("/private/run");
   });
   it("brings in nothing else the pane holds: the other XDG dirs, the session bus, the ssh agent, the display and HC_* stay out", () => {
     const env = buildPiChildEnv(PANE, OPTS);

@@ -38,7 +38,7 @@ const SHIM_MARKER = "openrig git worktree placement shim";
 /** The first git on the test process's PATH that is a real git and not any openrig shim (a seat's own live
  * shim is on this PATH too), so shim rows never depend on the host's installed shim. */
 function realGitDir(): string {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+  for (const dir of (process.env["PATH"] ?? "").split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, "git");
     if (!existsSync(candidate)) continue;
@@ -1242,7 +1242,7 @@ describe("git-worktree-shim", () => {
     const rig = rigRepo.createRig("shim-path");
     rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "coordinator", runtime: "claude-code" });
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
-    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env.PATH }, shimFiles: nodeShimFiles, db });
+    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env["PATH"] }, shimFiles: nodeShimFiles, db });
 
     const r1 = await launcher.launchNode(rig.id, mintLogicalId("exec-cos"));
     expect(r1.ok).toBe(true);
@@ -1250,7 +1250,7 @@ describe("git-worktree-shim", () => {
     expect(r2.ok).toBe(true);
 
     for (const c of captured) {
-      expect(c.env!.PATH!.startsWith(shimDir(openrigHome) + ":")).toBe(true);
+      expect(c.env!["PATH"]!.startsWith(shimDir(openrigHome) + ":")).toBe(true);
     }
     db.close();
     await fs.rm(fakeOs, { recursive: true, force: true });

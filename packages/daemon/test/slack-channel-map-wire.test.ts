@@ -72,7 +72,7 @@ describe("#192 channel map through the real Slack wire", () => {
         const rawBody = typeof init?.body === "string" ? init.body : "";
         if (url.includes("conversations.history") || url.includes("conversations.replies")) {
           const params = rawBody.startsWith("{") ? JSON.parse(rawBody) as Record<string, string> : Object.fromEntries(new URLSearchParams(rawBody));
-          const channel = new URL(url).searchParams.get("channel") ?? params.channel ?? "";
+          const channel = new URL(url).searchParams.get("channel") ?? params["channel"] ?? "";
           historyChannels.push(channel);
           return Promise.resolve(reply({ ok: true, messages: landed.filter((m) => m.channel === channel).map(({ ts, text }) => ({ ts, text })), has_more: false }));
         }
@@ -81,7 +81,7 @@ describe("#192 channel map through the real Slack wire", () => {
         const ts = `${posts.length}.1`;
         const mode = nextPost; nextPost = "ok";
         if (mode === "failed") return Promise.resolve(reply({ ok: false, error: "ratelimited" }));
-        landed.push({ channel: typeof body.channel === "string" ? body.channel : "", ts, text: typeof body.text === "string" ? body.text : "" });
+        landed.push({ channel: typeof body["channel"] === "string" ? body["channel"] : "", ts, text: typeof body["text"] === "string" ? body["text"] : "" });
         if (mode === "landed") return Promise.resolve(reply({ ok: false, error: "fake_lost_response" }));
         return Promise.resolve(reply({ ok: true, ts }));
       }),
@@ -146,9 +146,9 @@ describe("#192 channel map through the real Slack wire", () => {
     const pr = await ask("pr@my-rig");
     const lead = await ask("lead@my-rig");
     const other = await ask("impl@other-rig");
-    expect((await deliver(pr.qitemId)).channel).toBe("C0EXAMPLE2");
-    expect((await deliver(lead.qitemId)).channel).toBe("C0EXAMPLE1");
-    expect((await deliver(other.qitemId)).channel).toBe("C0DEFAULT");
+    expect((await deliver(pr.qitemId))["channel"]).toBe("C0EXAMPLE2");
+    expect((await deliver(lead.qitemId))["channel"]).toBe("C0EXAMPLE1");
+    expect((await deliver(other.qitemId))["channel"]).toBe("C0DEFAULT");
   });
 
   it("a new root records the channel it was posted in, on the thread map and on the rebuild stamp", async () => {
@@ -163,7 +163,7 @@ describe("#192 channel map through the real Slack wire", () => {
   it("without a map every seat posts to the default channel (today's behaviour)", async () => {
     rewire(undefined);
     const pr = await ask("pr@my-rig");
-    expect((await deliver(pr.qitemId)).channel).toBe("C0DEFAULT");
+    expect((await deliver(pr.qitemId))["channel"]).toBe("C0DEFAULT");
     expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.channel).toBe("C0DEFAULT");
   });
 
@@ -213,7 +213,7 @@ describe("#192 channel map through the real Slack wire", () => {
     expect(posts.at(-1)).toMatchObject({ channel: "C0EXAMPLE2", thread_ts: "1.1" });
     expect(historyChannels).toEqual(["C0EXAMPLE2"]); // the reconcile scan targets the original channel
     await vi.waitFor(() => expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("posted"));
-    expect(posts.slice(before).some((p) => p.channel === "C0EXAMPLE3")).toBe(false);
+    expect(posts.slice(before).some((p) => p["channel"] === "C0EXAMPLE3")).toBe(false);
   });
 
   it("the reply-to choice records its channel only when a map is configured", async () => {
@@ -254,8 +254,8 @@ describe("#192 channel map through the real Slack wire", () => {
     expect(await deliver(update.qitemId)).toMatchObject({ channel: "C0EXAMPLE2", thread_ts: "1.1" }); // the root is now shared
     expect(repo.isReplyToThread("1.1")).toBe(true);
     const again = await deliverEpisode(decision.qitemId, "re-park");
-    expect(again.channel).toBe("C0EXAMPLE2");
-    expect(again.thread_ts).toBeUndefined(); // a fresh root, never the shared FYI thread
+    expect(again["channel"]).toBe("C0EXAMPLE2");
+    expect(again["thread_ts"]).toBeUndefined(); // a fresh root, never the shared FYI thread
   });
 
   it("an ambiguous fresh-root attempt that landed is reconciled in its original channel after a remap; nothing posts to the new one", async () => {
@@ -298,7 +298,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await vi.waitFor(() => expect(repo.getById(first.qitemId)?.deliveryOutcome).toBe("posted"));
     expect(posts.at(-1)).toMatchObject({ channel: "C0EXAMPLE2" }); // the retained post finished where it started
     const next = await ask("pr@my-rig");
-    expect((await deliver(next.qitemId)).channel).toBe("C0EXAMPLE3");
+    expect((await deliver(next.qitemId))["channel"]).toBe("C0EXAMPLE3");
   });
 
   it("a supplemental part retried after a remap follows its primary into the original channel and thread", async () => {
@@ -374,7 +374,7 @@ describe("#192 channel map through the real Slack wire", () => {
     await vi.waitFor(() => expect(repo.getById(first.qitemId)?.deliveryOutcome).toBe("posted"));
     expect(posts.at(-1)).toMatchObject({ channel: "C0DEFAULT" });
     const next = await ask("pr@my-rig");
-    expect((await deliver(next.qitemId)).channel).toBe("C0EXAMPLE2");
+    expect((await deliver(next.qitemId))["channel"]).toBe("C0EXAMPLE2");
   });
 
   it("no map: a retained retry after the default channel changes resolves the channel as before (the current default)", async () => {
@@ -392,7 +392,7 @@ describe("#192 channel map through the real Slack wire", () => {
     // was posted in, and the post goes to the current default channel with that root's thread_ts.
     rewire(undefined, false, "C0OLDDEFAULT");
     const pr = await ask("pr@my-rig");
-    expect((await deliver(pr.qitemId)).channel).toBe("C0OLDDEFAULT");
+    expect((await deliver(pr.qitemId))["channel"]).toBe("C0OLDDEFAULT");
     rewire(undefined, false, "C0NEWDEFAULT");
     const again = await deliverEpisode(pr.qitemId, "episode-2");
     expect(again).toMatchObject({ channel: "C0NEWDEFAULT", thread_ts: "1.1" });
@@ -404,8 +404,8 @@ describe("#192 channel map through the real Slack wire", () => {
     await deliver(pr.qitemId);
     rewire([{ match: "pr@my-rig", channel: "C0EXAMPLE3" }]);
     const again = await deliverEpisode(pr.qitemId, "episode-2");
-    expect(again.channel).toBe("C0EXAMPLE3");
-    expect(again.thread_ts).toBeUndefined();
+    expect(again["channel"]).toBe("C0EXAMPLE3");
+    expect(again["thread_ts"]).toBeUndefined();
 
     const decision = await ask("lead@my-rig");
     rewire(MAP);
@@ -414,8 +414,8 @@ describe("#192 channel map through the real Slack wire", () => {
     rewire(undefined);
     const update = await ask("lead@my-rig", { humanIntent: "update", summary: "Merged.", body: "Merged.", replyTo: decision.qitemId });
     const posted = await deliver(update.qitemId);
-    expect(posted.channel).toBe("C0DEFAULT");
-    expect(posted.thread_ts).toBeUndefined();
+    expect(posted["channel"]).toBe("C0DEFAULT");
+    expect(posted["thread_ts"]).toBeUndefined();
     expect(repo.getById(update.qitemId)?.replyToFallback).toMatch(/^root-other-channel/);
   });
 
@@ -425,7 +425,7 @@ describe("#192 channel map through the real Slack wire", () => {
     const pr = await ask("pr@my-rig", { body: longBody });
     await deliver(pr.qitemId);
     expect(posts.length).toBeGreaterThan(2);
-    expect(new Set(posts.map((p) => p.channel))).toEqual(new Set(["C0EXAMPLE2"]));
+    expect(new Set(posts.map((p) => p["channel"]))).toEqual(new Set(["C0EXAMPLE2"]));
     const map = new ThreadSeatMap(new SqliteThreadSeatMappings(db));
     for (let n = 2; n <= posts.length; n++) {
       expect(map.partOf(`${n}.1`, "C0EXAMPLE2")).toMatchObject({ threadTs: "1.1", seat: "pr@my-rig", conversationId: pr.qitemId });
@@ -444,7 +444,7 @@ describe("#192 channel map through the real Slack wire", () => {
       summary: "Delivery digest (4h) — 1 item(s)", body: "• Merge it?", memberReceipts: [],
     }, { decisionId: "digest:d1" })).toMatchObject({ ok: true });
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before));
-    expect(posts.at(-1)?.channel).toBe("C0DEFAULT");
+    expect(posts.at(-1)?.["channel"]).toBe("C0DEFAULT");
   });
 
   // workspaces-pocg.14 (verify-screen nit on the qitemId fix): the member receipt's row id comes from the member's own qitemId, not from its
@@ -514,6 +514,6 @@ describe("#192 channel map through the real Slack wire", () => {
     stops.push(() => wire.stop()); wire.startServices?.();
     expect(logs.some((l) => l.includes("IGNORING unsupported field(s) channelMap[0].inbound"))).toBe(true);
     const pr = await ask("pr@my-rig");
-    expect((await deliver(pr.qitemId)).channel).toBe("C0EXAMPLE2");
+    expect((await deliver(pr.qitemId))["channel"]).toBe("C0EXAMPLE2");
   });
 });

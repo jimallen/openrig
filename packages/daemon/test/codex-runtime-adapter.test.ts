@@ -1592,10 +1592,10 @@ describe("Codex runtime adapter", () => {
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
 
     const parsed = parseCodexToml(read());
-    expect(parsed.mcp_servers?.exa?.url).toBe("https://exa.internal.example/mcp");
-    expect(parsed.mcp_servers?.exa?.api_key).toBe("USER-OWNED");
+    expect(parsed.mcp_servers?.["exa"]?.url).toBe("https://exa.internal.example/mcp");
+    expect(parsed.mcp_servers?.["exa"]?.api_key).toBe("USER-OWNED");
     // the non-colliding half of the fragment still lands
-    expect(parsed.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(parsed.mcp_servers?.["context7"]?.url).toBe("https://mcp.context7.com/mcp");
     expect(parsed.projects?.["/tmp/workspace"]?.trust_level).toBe("trusted");
   });
 
@@ -1612,8 +1612,8 @@ describe("Codex runtime adapter", () => {
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
 
     const parsed = parseCodexToml(read());
-    expect(parsed.mcp_servers?.exa?.url).toBe("https://exa.internal.example/mcp");
-    expect(parsed.mcp_servers?.context7?.url).toBe("https://c7.internal.example/mcp");
+    expect(parsed.mcp_servers?.["exa"]?.url).toBe("https://exa.internal.example/mcp");
+    expect(parsed.mcp_servers?.["context7"]?.url).toBe("https://c7.internal.example/mcp");
   });
 
   it("still lands the whole fragment when the user owns a DIFFERENT table under the same parent", async () => {
@@ -1627,9 +1627,9 @@ describe("Codex runtime adapter", () => {
 
     await project();
     const parsed = parseCodexToml(read());
-    expect(parsed.mcp_servers?.other?.url).toBe("https://other.example/mcp");
-    expect(parsed.mcp_servers?.exa?.url).toBe("https://mcp.exa.ai/mcp");
-    expect(parsed.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(parsed.mcp_servers?.["other"]?.url).toBe("https://other.example/mcp");
+    expect(parsed.mcp_servers?.["exa"]?.url).toBe("https://mcp.exa.ai/mcp");
+    expect(parsed.mcp_servers?.["context7"]?.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("re-projects idempotently over a collision without duplicating the managed block", async () => {
@@ -1647,7 +1647,7 @@ describe("Codex runtime adapter", () => {
     expect(afterSecond).toBe(afterFirst);
     expect(() => parseToml(afterSecond)).not.toThrow();
     expect(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)!.length).toBe(1);
-    expect(parseCodexToml(afterSecond).mcp_servers?.exa?.url)
+    expect(parseCodexToml(afterSecond).mcp_servers?.["exa"]?.url)
       .toBe("https://exa.internal.example/mcp");
   });
 
@@ -1664,7 +1664,7 @@ describe("Codex runtime adapter", () => {
     expect(afterSecond).toBe(afterFirst);
     expect(afterSecond.startsWith(userConfig)).toBe(true);
     expect(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)!.length).toBe(1);
-    expect(parseCodexToml(afterSecond).mcp_servers?.dollar?.command).toBe("echo $$ $& $` $'");
+    expect(parseCodexToml(afterSecond).mcp_servers?.["dollar"]?.command).toBe("echo $$ $& $` $'");
   });
 
   it("does not mistake a header after an ESCAPED delimiter inside a multi-line string (r2 NOT-CLEAR, 09-01)", async () => {
@@ -1691,10 +1691,10 @@ describe("Codex runtime adapter", () => {
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
     const after = parseCodexToml(read());
     // fact 3 — BOTH managed tables land
-    expect(after.mcp_servers?.exa?.url).toBe("https://mcp.exa.ai/mcp");
-    expect(after.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(after.mcp_servers?.["exa"]?.url).toBe("https://mcp.exa.ai/mcp");
+    expect(after.mcp_servers?.["context7"]?.url).toBe("https://mcp.context7.com/mcp");
     // fact 4 — the user's string is untouched
-    expect(after.profiles?.notes?.text).toBe(parseCodexToml(userConfig).profiles?.notes?.text);
+    expect(after.profiles?.["notes"]?.text).toBe(parseCodexToml(userConfig).profiles?.["notes"]?.text);
   });
 
   it("projects a fragment containing a multi-line nested array (r2 NOT-CLEAR #3, 09-01)", async () => {
@@ -1737,8 +1737,8 @@ describe("Codex runtime adapter", () => {
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
     const after = parseCodexToml(read());
-    expect(after.mcp_servers?.exa?.url).toBe("https://user.example/mcp");   // user wins
-    expect(after.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(after.mcp_servers?.["exa"]?.url).toBe("https://user.example/mcp");   // user wins
+    expect(after.mcp_servers?.["context7"]?.url).toBe("https://mcp.context7.com/mcp");
     expect(after.managed?.data?.matrix).toEqual([[1, 2]]);                  // array intact
   });
 
@@ -1787,7 +1787,7 @@ describe("Codex runtime adapter", () => {
     const { project, read } = await projectFragment(original, fragment);
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    expect(parseCodexToml(read()).mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(parseCodexToml(read()).mcp_servers?.["context7"]?.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("leaves the shipped codex-default-config fragment unaffected (OPR.0.5.8.15 regression)", async () => {
@@ -1801,9 +1801,9 @@ describe("Codex runtime adapter", () => {
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
     const after = parseCodexToml(read());
-    expect(after.mcp_servers?.exa?.url).toBe("https://exa.internal.example/mcp");
-    expect(after.mcp_servers?.exa?.api_key).toBe("USER-SECRET");
-    expect(after.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(after.mcp_servers?.["exa"]?.url).toBe("https://exa.internal.example/mcp");
+    expect(after.mcp_servers?.["exa"]?.api_key).toBe("USER-SECRET");
+    expect(after.mcp_servers?.["context7"]?.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("refuses an intrinsically invalid managed fragment instead of deleting it (r2 NOT-CLEAR, 09-01)", async () => {
@@ -1857,7 +1857,7 @@ describe("Codex runtime adapter", () => {
 
     await project();
     // exa was never really declared by the user, so the managed table must land
-    expect(parseCodexToml(read()).mcp_servers?.exa?.url).toBe("https://mcp.exa.ai/mcp");
+    expect(parseCodexToml(read()).mcp_servers?.["exa"]?.url).toBe("https://mcp.exa.ai/mcp");
   });
 
   it("refuses a duplicate root-level key rather than writing it, file untouched", async () => {

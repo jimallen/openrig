@@ -31,7 +31,7 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
   };
   const ready = () => core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: session, sessionId: "x" } }));
   const started = (text: string) => core.handlePiLine(JSON.stringify({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } }));
-  const inputs = () => rpc.filter((cmd) => cmd.type !== "get_state" && cmd.type !== "get_entries");
+  const inputs = () => rpc.filter((cmd) => cmd["type"] !== "get_state" && cmd["type"] !== "get_entries");
   const seen = () => gateLogRecord(fs.readFileSync(log, "utf8"), M) !== null;
 
   beforeEach(() => {
@@ -97,14 +97,14 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
   it("Pi's `handled` answer is the record: no message_start will come", () => {
     ready();
     core.handleUserBlock(marked("hello"));
-    core.handlePiLine(JSON.stringify({ type: "response", id: inputs()[0]!.id, success: true, data: { disposition: "handled" } }));
+    core.handlePiLine(JSON.stringify({ type: "response", id: inputs()[0]!["id"], success: true, data: { disposition: "handled" } }));
     expect(seen()).toBe(true);
   });
 
   it("`started` records nothing by itself", () => {
     ready();
     core.handleUserBlock(marked("hello"));
-    core.handlePiLine(JSON.stringify({ type: "response", id: inputs()[0]!.id, success: true, data: { disposition: "started" } }));
+    core.handlePiLine(JSON.stringify({ type: "response", id: inputs()[0]!["id"], success: true, data: { disposition: "started" } }));
     expect(seen()).toBe(false);
   });
 
@@ -113,7 +113,7 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
     core.handleUserBlock(marked("/abort"));
     expect(seen()).toBe(true);
     core.handleUserBlock(marked("/abort"));
-    expect(rpc.filter((cmd) => cmd.type === "abort")).toHaveLength(1);
+    expect(rpc.filter((cmd) => cmd["type"] === "abort")).toHaveLength(1);
   });
 
   it("a marker with no message reaches nothing", () => {

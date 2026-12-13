@@ -108,7 +108,7 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
   const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"].includes(key))),
   RI_META: metaFile, RI_TEST_TIMEOUT_MS: String(testTimeoutMs) };
-  if (noReady) env.RI_NO_READY = "1";
+  if (noReady) env["RI_NO_READY"] = "1";
   // detached: the runner leads its own process group, so stopRun can find the whole run by group as well as by RI_META.
   const runner = spawn(process.execPath, [VITEST, "run", "--config", join(FIXTURE_DIR, "vitest.config.mts")], {
     cwd: FIXTURE_DIR, env, stdio: ["ignore", "pipe", "pipe"], detached: true,

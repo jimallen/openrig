@@ -259,7 +259,7 @@ describe("HcIdentity options held as labels", () => {
   it("clears an option by writing the empty value, which removes the label", async () => {
     const hc = new FakeHc({ "terminal.label": () => ({}) });
     await new HcIdentity(hc).setSessionOption(mintSessionName("qa@rig"), "@rigged_node_id", "");
-    expect(hc.calls[0]?.params.labels).toEqual({ [OPT]: "" });
+    expect(hc.calls[0]?.params["labels"]).toEqual({ [OPT]: "" });
   });
   it("refuses a built-in option without asking the core", async () => {
     const hc = new FakeHc({});

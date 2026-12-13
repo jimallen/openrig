@@ -217,8 +217,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       overrideReason: "unblock stuck release prompt",
     });
     // overrideReason (caller) is distinct from detectedReason (classifier) — not overloaded.
-    expect(typeof events[0]!.detectedReason).toBe("string");
-    expect(events[0]!.detectedReason).not.toBe(events[0]!.overrideReason);
+    expect(typeof events[0]!["detectedReason"]).toBe("string");
+    expect(events[0]!["detectedReason"]).not.toBe(events[0]!["overrideReason"]);
   });
 
   // K-5: Codex approval prompt via the capture-pane fallback (Codex has no needs_input hook).

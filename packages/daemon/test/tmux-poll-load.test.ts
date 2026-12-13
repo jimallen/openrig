@@ -268,7 +268,7 @@ describe("SeatIdentityReconciler sweep", () => {
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);
-    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeIds.gone!))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeIds["gone"]!))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
   });
 });
 

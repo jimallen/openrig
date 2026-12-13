@@ -129,8 +129,8 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       const res = await launcher.launchNode(rig.id, mintLogicalId("dev.impl"));
       expect(res.ok, runtime).toBe(true);
       const launchedEnv = captured[0];
-      expect(launchedEnv?.GIT_EDITOR, runtime).toBe("true");
-      expect(launchedEnv?.GIT_SEQUENCE_EDITOR, runtime).toBe("true");
+      expect(launchedEnv?.["GIT_EDITOR"], runtime).toBe("true");
+      expect(launchedEnv?.["GIT_SEQUENCE_EDITOR"], runtime).toBe("true");
       db.close();
     }
 
@@ -211,13 +211,13 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       expect((await launcher.launchNode(rig.id, mintLogicalId("dev.pi"))).ok).toBe(true);
       const piEnv = captured[0];
       expect(piEnv).not.toHaveProperty("GIT_EDITOR");
-      expect(piEnv?.GIT_SEQUENCE_EDITOR).toBe("session-seq");
+      expect(piEnv?.["GIT_SEQUENCE_EDITOR"]).toBe("session-seq");
 
       // claude-code: runtimeSessionEnv wins for both keys.
       expect((await launcher.launchNode(rig.id, mintLogicalId("dev.claude"))).ok).toBe(true);
       const claudeEnv = captured[1];
-      expect(claudeEnv?.GIT_EDITOR).toBe("claude-ed");
-      expect(claudeEnv?.GIT_SEQUENCE_EDITOR).toBe("claude-seq");
+      expect(claudeEnv?.["GIT_EDITOR"]).toBe("claude-ed");
+      expect(claudeEnv?.["GIT_SEQUENCE_EDITOR"]).toBe("claude-seq");
       db.close();
     }
   });
@@ -271,8 +271,8 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
     };
 
     const defaultEnv = await runHandover("pi");
-    expect(defaultEnv?.GIT_EDITOR).toBe("true");
-    expect(defaultEnv?.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(defaultEnv?.["GIT_EDITOR"]).toBe("true");
+    expect(defaultEnv?.["GIT_SEQUENCE_EDITOR"]).toBe("true");
 
     const terminalEnv = await runHandover("terminal");
     expect(terminalEnv).not.toHaveProperty("GIT_EDITOR");
@@ -283,7 +283,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       runtimeSessionEnv: { pi: { GIT_SEQUENCE_EDITOR: "custom-seq" } },
     });
     expect(preservedEnv).not.toHaveProperty("GIT_EDITOR");
-    expect(preservedEnv?.GIT_SEQUENCE_EDITOR).toBe("custom-seq");
+    expect(preservedEnv?.["GIT_SEQUENCE_EDITOR"]).toBe("custom-seq");
   });
 
   it("seatRestartEnv + hc seatEnvironment defaults agent respawns, skips terminal, and preserves daemon/user overrides", () => {
@@ -291,15 +291,15 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       sessionEnv: { PATH: "/usr/bin:/bin", OPENRIG_HOME: "/h/.openrig" },
       runtimeSessionEnv: {},
       host: fixedHostEnvironment(),
-      runtimeOf: (id: Readonly<Record<string, string>>) => (id.OPENRIG_NODE_ID === "n-term" ? "terminal" : "codex"),
+      runtimeOf: (id: Readonly<Record<string, string>>) => (id["OPENRIG_NODE_ID"] === "n-term" ? "terminal" : "codex"),
     };
 
     const agentRestart = seatRestartEnv({ OPENRIG_NODE_ID: "n-codex", OPENRIG_SESSION_NAME: "impl@rig" }, baseSources);
-    expect(agentRestart.GIT_EDITOR).toBe("true");
-    expect(agentRestart.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(agentRestart["GIT_EDITOR"]).toBe("true");
+    expect(agentRestart["GIT_SEQUENCE_EDITOR"]).toBe("true");
     const hcAgent = seatEnvironment(agentRestart, { PATH: "/usr/bin:/bin" });
-    expect(hcAgent.env.GIT_EDITOR).toBe("true");
-    expect(hcAgent.env.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(hcAgent.env["GIT_EDITOR"]).toBe("true");
+    expect(hcAgent.env["GIT_SEQUENCE_EDITOR"]).toBe("true");
 
     const termRestart = seatRestartEnv({ OPENRIG_NODE_ID: "n-term", OPENRIG_SESSION_NAME: "human@rig" }, baseSources);
     expect(termRestart).not.toHaveProperty("GIT_EDITOR");
@@ -312,30 +312,30 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       { ...baseSources, host: fixedHostEnvironment({ environment: daemonWithUserEditor }) },
     );
     expect(preservedRestart).not.toHaveProperty("GIT_EDITOR");
-    expect(preservedRestart.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(preservedRestart["GIT_SEQUENCE_EDITOR"]).toBe("true");
     const hcPreserved = seatEnvironment(preservedRestart, daemonWithUserEditor);
-    expect(hcPreserved.env.GIT_EDITOR).toBe("nano");
-    expect(hcPreserved.env.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(hcPreserved.env["GIT_EDITOR"]).toBe("nano");
+    expect(hcPreserved.env["GIT_SEQUENCE_EDITOR"]).toBe("true");
   });
 
   it("Pi runner (RPC buildPiChildEnv and TUI buildPiTuiChildPlan) defaults unset/blank git editors to true and preserves user/seat overrides", () => {
     const defaulted = buildPiChildEnv({ PATH: "/usr/bin:/bin" }, { agentDir: "/a", sessionsDir: "/s" });
-    expect(defaulted.GIT_EDITOR).toBe("true");
-    expect(defaulted.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(defaulted["GIT_EDITOR"]).toBe("true");
+    expect(defaulted["GIT_SEQUENCE_EDITOR"]).toBe("true");
 
     const blankReset = buildPiChildEnv(
       { PATH: "/usr/bin:/bin", GIT_EDITOR: "", GIT_SEQUENCE_EDITOR: "   " },
       { agentDir: "/a", sessionsDir: "/s" },
     );
-    expect(blankReset.GIT_EDITOR).toBe("true");
-    expect(blankReset.GIT_SEQUENCE_EDITOR).toBe("true");
+    expect(blankReset["GIT_EDITOR"]).toBe("true");
+    expect(blankReset["GIT_SEQUENCE_EDITOR"]).toBe("true");
 
     const preserved = buildPiChildEnv(
       { PATH: "/usr/bin:/bin", GIT_EDITOR: "code --wait", GIT_SEQUENCE_EDITOR: "custom-seq" },
       { agentDir: "/a", sessionsDir: "/s" },
     );
-    expect(preserved.GIT_EDITOR).toBe("code --wait");
-    expect(preserved.GIT_SEQUENCE_EDITOR).toBe("custom-seq");
+    expect(preserved["GIT_EDITOR"]).toBe("code --wait");
+    expect(preserved["GIT_SEQUENCE_EDITOR"]).toBe("custom-seq");
 
     const tuiAssets = makeTempDir("0ik2-pi-tui-");
     const plan = buildPiTuiChildPlan({
@@ -350,8 +350,8 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
     });
     expect(plan.ok).toBe(true);
     if (plan.ok) {
-      expect(plan.env.GIT_EDITOR).toBe("user-ed");
-      expect(plan.env.GIT_SEQUENCE_EDITOR).toBe("true");
+      expect(plan.env["GIT_EDITOR"]).toBe("user-ed");
+      expect(plan.env["GIT_SEQUENCE_EDITOR"]).toBe("true");
     }
   });
 
@@ -407,7 +407,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
 
   it("real git rebase --continue completes non-interactively under the composed Pi child env, while bare git commit still aborts fast", () => {
     const root = makeTempDir("0ik2-git-rebase-");
-    const piEnv = buildPiChildEnv({ PATH: process.env.PATH, HOME: root }, { agentDir: path.join(root, "agent"), sessionsDir: path.join(root, "sessions") });
+    const piEnv = buildPiChildEnv({ PATH: process.env["PATH"], HOME: root }, { agentDir: path.join(root, "agent"), sessionsDir: path.join(root, "sessions") });
     const gitEnv = { ...GIT_ENV, ...piEnv };
     const runGit = (...args: string[]) =>
       execFileSync("git", args, { cwd: root, env: gitEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 5000 });

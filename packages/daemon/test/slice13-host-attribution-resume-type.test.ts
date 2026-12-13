@@ -54,7 +54,7 @@ describe("fix 2 — host attribution on node records", () => {
     expect(nodes.length).toBeGreaterThan(0);
     for (const n of nodes) {
       expect("hostSelfId" in n).toBe(true);
-      expect(n.hostSelfId).toBeNull();
+      expect(n["hostSelfId"]).toBeNull();
     }
     db.close();
   });

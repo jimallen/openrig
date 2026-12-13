@@ -38,7 +38,7 @@ describe("R3 — openrig-core router stub teaches the pull", () => {
   });
 
   it("carries the R6 selection trigger net in its description", () => {
-    const description = String(fm.description ?? "");
+    const description = String(fm["description"] ?? "");
     const triggerNet = [
       /\bfleet (recovery|restore)\b/i,
       /\bseat handover\b/i,
@@ -74,8 +74,8 @@ describe("R3 — openrig-core router stub teaches the pull", () => {
   });
 
   it("routes natural capability discovery to the router before the command reference", () => {
-    const routerDescription = String(fm.description ?? "").replace(/\s+/g, " ");
-    const commandReferenceDescription = String(commandReferenceFm.description ?? "").replace(/\s+/g, " ");
+    const routerDescription = String(fm["description"] ?? "").replace(/\s+/g, " ");
+    const commandReferenceDescription = String(commandReferenceFm["description"] ?? "").replace(/\s+/g, " ");
 
     expect.soft(routerDescription).toMatch(/\bcross-host\b.*\banother machine\b/i);
     expect.soft(commandReferenceDescription).toMatch(/\balready (known|selected)\b/i);

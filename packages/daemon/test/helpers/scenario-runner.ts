@@ -174,16 +174,16 @@ async function runExpect(
   exp: Record<string, unknown>,
   deps: ScenarioRunnerDeps,
 ): Promise<{ diff: string; observation?: RunRecord["observation"] } | null> {
-  const surface = exp.surface as ExpectSurface;
-  const seat = exp.seat as string | undefined;
-  const withinMs = typeof exp.within === "string" || typeof exp.within === "number" ? parseDuration(String(exp.within)) : deps.defaults.withinMs;
+  const surface = exp["surface"] as ExpectSurface;
+  const seat = exp["seat"] as string | undefined;
+  const withinMs = typeof exp["within"] === "string" || typeof exp["within"] === "number" ? parseDuration(String(exp["within"])) : deps.defaults.withinMs;
   const pollIntervalMs = deps.defaults.pollIntervalMs;
   // workspaces-o9o.172: when this expect began, handed to every read it makes.
   const since = deps.now();
 
   // `equals` compares MULTIPLE surfaces after normalization — a distinct shape.
   if ("equals" in exp) {
-    const diff = await runEqualsExpect(exp.equals, { withinMs, pollIntervalMs, since }, deps);
+    const diff = await runEqualsExpect(exp["equals"], { withinMs, pollIntervalMs, since }, deps);
     return diff === null ? null : { diff };
   }
 
@@ -205,11 +205,11 @@ function buildSingleSurfacePredicate(exp: Record<string, unknown>): {
   expected: unknown;
 } {
   if ("match" in exp) {
-    return { predicate: (o) => structuralSubsetMatch(o, exp.match), expected: exp.match };
+    return { predicate: (o) => structuralSubsetMatch(o, exp["match"]), expected: exp["match"] };
   }
   if ("contains" in exp) {
-    const needle = String(exp.contains);
-    return { predicate: (o) => containsMatch(o, needle), expected: exp.contains };
+    const needle = String(exp["contains"]);
+    return { predicate: (o) => containsMatch(o, needle), expected: exp["contains"] };
   }
   // The validator guarantees exactly one match mode; this is unreachable.
   throw new Error("expect has no match mode");

@@ -26,7 +26,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // normally on /exit; this checks terminal preservation, not provider authentication.
 // process.title / foreground-process evidence here is bound to Linux.
 it.runIf(process.platform === "linux" && !!findHc())("launch does not call an exited agent already running in its preserved shell", async () => {
-  const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color" } });
+  const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color" } });
   const rigBin = resolve(dirname(fileURLToPath(import.meta.url)), "../../cli/dist/bin-wrapper.js");
   let scratch: HcScratch | undefined;
   let daemon: Awaited<ReturnType<typeof spawnScenarioDaemon>> | undefined;

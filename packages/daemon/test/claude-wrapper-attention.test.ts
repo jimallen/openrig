@@ -316,7 +316,7 @@ describe("Claude wrapper manual attention recovery", () => {
     } }));
     const result = await f.post();
     expect(result.status).toBe(422);
-    expect(result.body.detail).toContain("strict restore reconciler is unavailable");
+    expect(result.body["detail"]).toContain("strict restore reconciler is unavailable");
     expect(f.listProcesses).not.toHaveBeenCalled();
     await f.poll.reconcileAll();
     expect(f.store.identityForNode(f.node.id)?.verdict).toBe("verified");

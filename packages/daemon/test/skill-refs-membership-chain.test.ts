@@ -56,10 +56,10 @@ function fullMembershipSkills(m: Membership): Set<string> {
     if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && out.add(x));
     else if (v && typeof v === "object") Object.values(v as Record<string, unknown>).forEach(eat);
   };
-  eat(m.product_public);
-  eat(m.vendored_ship_with_provenance);
-  eat(m.not_public);
-  eat(m.pending_author_public);
+  eat(m["product_public"]);
+  eat(m["vendored_ship_with_provenance"]);
+  eat(m["not_public"]);
+  eat(m["pending_author_public"]);
   return out;
 }
 
@@ -83,7 +83,7 @@ function refsNotInMembership(skills: AgentSkill[], m: Membership): string[] {
 // Leg 2 — membership ⊆ SHIP_CATEGORIES. Every product_public category the oracle declares MUST be
 // consumed by the mirror's ship set, or a whole category of skills is accepted-and-dropped.
 function categoriesNotConsumed(m: Membership, shipCategories: readonly string[]): string[] {
-  const declared = Object.keys((m.product_public as Record<string, unknown>) ?? {});
+  const declared = Object.keys((m["product_public"] as Record<string, unknown>) ?? {});
   const consumed = new Set(shipCategories);
   return declared.filter((c) => !consumed.has(c));
 }

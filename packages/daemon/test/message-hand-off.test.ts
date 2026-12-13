@@ -328,9 +328,9 @@ describe("SessionTransport and the pump", () => {
       expect(result).toMatchObject({ ok: true, outcome: "retained", reason: "handed_to_pump" });
       for (const id of ["wake-intent-a", "wake-intent-b"]) {
         expect(row(id)).toMatchObject({ delivery_state: "pending", lane: 2, class: "nudge" });
-        expect(row(id)!.message_state).not.toBeNull();
+        expect(row(id)!["message_state"]).not.toBeNull();
         outbox.finalizeDelivery(id, "retained");
-        expect(row(id)!.delivery_state).toBe("pending");
+        expect(row(id)!["delivery_state"]).toBe("pending");
       }
       expect(outbox.listPending("wake-intent-")).toEqual([]);
     });
@@ -359,7 +359,7 @@ describe("SessionTransport and the pump", () => {
       const result = await transport.send(SEAT, "/status", { deliveryId: "s1", actorSession: "lead@hr" });
       expect(result.reason).not.toBe("handed_to_pump");
       expect(writes.join("")).toContain("/status");
-      expect(row("s1")?.message_state ?? null).toBeNull();
+      expect(row("s1")?.["message_state"] ?? null).toBeNull();
       expect(hopCalls).toEqual([]);
     });
 
@@ -392,13 +392,13 @@ describe("SessionTransport and the pump", () => {
         const result = await transport.send(SEAT, "text", { deliveryId: "d1", keepRowOpenOnRefusal: true, ...opts });
         expect(result.reason).not.toBe("handed_to_pump");
         expect(writes.join("")).toContain("text");
-        expect(row("d1")?.message_state ?? null).toBeNull();
+        expect(row("d1")?.["message_state"] ?? null).toBeNull();
       });
     }
 
     it("a direct send's row is closed to the pump before the write, not after it", async () => {
       let during: unknown = "unset";
-      await transport.send(SEAT, "text", { deliveryId: "d1", beforeWrite: () => { during = row("d1")?.message_state ?? null; } });
+      await transport.send(SEAT, "text", { deliveryId: "d1", beforeWrite: () => { during = row("d1")?.["message_state"] ?? null; } });
       expect(during).toBeNull();
     });
   });

@@ -55,7 +55,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
       mgr.acquire("bob@rig");
     } catch (err) {
       expect((err as ClassifierLeaseError).code).toBe("lease_held");
-      expect((err as ClassifierLeaseError).meta?.holder).toBe("alice@rig");
+      expect((err as ClassifierLeaseError).meta?.["holder"]).toBe("alice@rig");
     }
   });
 

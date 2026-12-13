@@ -38,8 +38,8 @@ afterEach(() => {
   vi.useRealTimers();
   if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
   // Clear env var overrides set by individual tests.
-  delete process.env.OPENRIG_TRANSCRIPTS_LINES;
-  delete process.env.OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS;
+  delete process.env["OPENRIG_TRANSCRIPTS_LINES"];
+  delete process.env["OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"];
 });
 
 describe("startTranscriptRotation — capture-pane invocation contract", () => {
@@ -295,16 +295,16 @@ describe("getTranscriptRotationOptionsFromEnv — env override + defaults", () =
   });
 
   it("honors OPENRIG_TRANSCRIPTS_LINES + OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS overrides", () => {
-    process.env.OPENRIG_TRANSCRIPTS_LINES = "500";
-    process.env.OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS = "5";
+    process.env["OPENRIG_TRANSCRIPTS_LINES"] = "500";
+    process.env["OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"] = "5";
     const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore());
     expect(opts.lines).toBe(500);
     expect(opts.pollIntervalMs).toBe(5000);
   });
 
   it("rejects non-positive / non-numeric values and uses defaults", () => {
-    process.env.OPENRIG_TRANSCRIPTS_LINES = "0";
-    process.env.OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS = "not-a-number";
+    process.env["OPENRIG_TRANSCRIPTS_LINES"] = "0";
+    process.env["OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"] = "not-a-number";
     const opts = getTranscriptRotationOptionsFromEnv(openSettingsStore());
     expect(opts.lines).toBe(DEFAULT_TRANSCRIPT_LINES);
     expect(opts.pollIntervalMs).toBe(DEFAULT_TRANSCRIPT_POLL_INTERVAL_MS);

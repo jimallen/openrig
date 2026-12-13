@@ -138,9 +138,9 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       { type: "agent_end", messages: [] },
       { type: "agent_settled" },
     );
-    const prompts1 = rpc.filter((r) => r.type === "prompt");
+    const prompts1 = rpc.filter((r) => r["type"] === "prompt");
     expect(prompts1).toHaveLength(1);
-    expect(prompts1[0]?.message).toBe(PI_INCOMPLETE_CONTINUE_PROMPT);
+    expect(prompts1[0]?.["message"]).toBe(PI_INCOMPLETE_CONTINUE_PROMPT);
     expect(sidecars.at(-1)?.transportRecovery?.kind).toBe("incomplete_continue");
 
     // Second turn hits 60-minute cap BEFORE any clean answer: single arm is spent -> NO second auto-continue!
@@ -151,7 +151,7 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       { type: "agent_end", messages: [] },
       { type: "agent_settled" },
     );
-    expect(rpc.filter((r) => r.type === "prompt")).toHaveLength(1);
+    expect(rpc.filter((r) => r["type"] === "prompt")).toHaveLength(1);
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Notification", subtype: "runtime_error" });
 
     // A clean answer re-arms the single arm; a later connection cap can recover once.
@@ -169,9 +169,9 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       { type: "agent_end", messages: [] },
       { type: "agent_settled" },
     );
-    const prompts2 = rpc.filter((r) => r.type === "prompt");
+    const prompts2 = rpc.filter((r) => r["type"] === "prompt");
     expect(prompts2).toHaveLength(2);
-    expect(prompts2[1]?.message).toBe(PI_TRANSPORT_CONTINUE_PROMPT);
+    expect(prompts2[1]?.["message"]).toBe(PI_TRANSPORT_CONTINUE_PROMPT);
   });
 
   it("raises runtime_error attention on a second consecutive incomplete turn (arm spent) and never retries policy refusals", () => {
@@ -184,7 +184,7 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       { type: "agent_end", messages: [] },
       { type: "agent_settled" },
     );
-    expect(rpc.filter((r) => r.type === "prompt")).toHaveLength(1);
+    expect(rpc.filter((r) => r["type"] === "prompt")).toHaveLength(1);
 
     // Second empty stop: arm spent -> raises Notification/runtime_error instead of silent Stop.
     activity.length = 0;
@@ -195,9 +195,9 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       { type: "agent_end", messages: [] },
       { type: "agent_settled" },
     );
-    expect(rpc.filter((r) => r.type === "prompt")).toHaveLength(1);
+    expect(rpc.filter((r) => r["type"] === "prompt")).toHaveLength(1);
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Notification", subtype: "runtime_error" });
-    expect(activity.some((a) => a.hookEvent === "Stop")).toBe(false);
+    expect(activity.some((a) => a["hookEvent"] === "Stop")).toBe(false);
 
     // Policy refusal after a clean answer: NEVER auto-retried, raises runtime_error.
     feed(
@@ -215,7 +215,7 @@ describe("HarnessTax 2D — ModelErrorLoopTracker & RunnerCore single-arm recove
       { type: "agent_end", messages: [] },
       { type: "agent_settled" },
     );
-    expect(rpc.filter((r) => r.type === "prompt")).toHaveLength(1);
+    expect(rpc.filter((r) => r["type"] === "prompt")).toHaveLength(1);
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Notification", subtype: "runtime_error" });
   });
 });

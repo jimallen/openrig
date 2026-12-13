@@ -65,8 +65,8 @@ const decision = (payload: Record<string, unknown>, id = "d-inj"): OutboundDecis
 
 /** Every posted-byte surface: top-level text plus every string anywhere in blocks. */
 function allSurfaces(body: Record<string, unknown>): string {
-  const text = typeof body.text === "string" ? body.text : "";
-  return `${text}\n${JSON.stringify(body.blocks ?? [])}`;
+  const text = typeof body["text"] === "string" ? body["text"] : "";
+  return `${text}\n${JSON.stringify(body["blocks"] ?? [])}`;
 }
 function activeCount(surfaces: string, form: string): number {
   return surfaces.split(form).length - 1;

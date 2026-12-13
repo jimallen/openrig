@@ -285,8 +285,8 @@ describe("structured human questions (#193)", () => {
         transport: slackTransportFromFetch((url, init) => {
           if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
           const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
-          if (body.thread_ts && failThreadPosts > 0) { failThreadPosts -= 1; return Promise.resolve(reply({ ok: false, error: "internal_error" })); }
-          if (body.thread_ts && rateLimitThreadPosts > 0) {
+          if (body["thread_ts"] && failThreadPosts > 0) { failThreadPosts -= 1; return Promise.resolve(reply({ ok: false, error: "internal_error" })); }
+          if (body["thread_ts"] && rateLimitThreadPosts > 0) {
             rateLimitThreadPosts -= 1; rateLimited += 1;
             return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 429, headers: { "retry-after": "1" } }));
           }
@@ -308,7 +308,7 @@ describe("structured human questions (#193)", () => {
     // The inbound receipt ledger: every envelope ends with one typed disposition.
     const finals = (envelopeId: string) => new InboundReceiptStore(join(home, "state", "slack-inbound-receipts.jsonl"), nodeStateFs).readAll()
       .filter((r) => r.envelopeId === envelopeId && r.status !== "received");
-    const threadAcks = () => posts.filter((p) => p.thread_ts === "1.1").map((p) => String(p.text));
+    const threadAcks = () => posts.filter((p) => p["thread_ts"] === "1.1").map((p) => String(p["text"]));
 
     let clicks = 0;
     // A block_actions envelope, as Socket Mode delivers a button click on the root message "1.1".
@@ -351,7 +351,7 @@ describe("structured human questions (#193)", () => {
     }
 
     it("posts the buttons, records each click, and resolves back to the seat once every question is answered", async () => {
-      expect(JSON.stringify(posts[0]?.blocks)).toContain("or-opt:pg");
+      expect(JSON.stringify(posts[0]?.["blocks"])).toContain("or-opt:pg");
 
       await click("db", "sqlite");
       await click("db", "pg"); // the human changes their mind before finishing
@@ -393,11 +393,11 @@ describe("structured human questions (#193)", () => {
       wire.dispatcher.dispatch("post_message", human, alert);
       await vi.waitFor(() => expect(posts).toHaveLength(3));
       const [root, detail] = [posts[1]!, posts[2]!];
-      expect(root.thread_ts).toBeUndefined();
-      expect(JSON.stringify(root.blocks)).toContain("or-opt:pg");
-      expect(detail.thread_ts).toBe("2.1");
-      expect(JSON.stringify(detail.blocks)).not.toContain("or-opt:");
-      expect(String(detail.text)).not.toContain("Which database?");
+      expect(root["thread_ts"]).toBeUndefined();
+      expect(JSON.stringify(root["blocks"])).toContain("or-opt:pg");
+      expect(detail["thread_ts"]).toBe("2.1");
+      expect(JSON.stringify(detail["blocks"])).not.toContain("or-opt:");
+      expect(String(detail["text"])).not.toContain("Which database?");
 
       await click("db", "pg", { root: "2.1" });
       expect(repo.getById(withDetail.qitemId)).toMatchObject({ state: "done", humanAnswers: { db: "pg" } });
@@ -422,7 +422,7 @@ describe("structured human questions (#193)", () => {
       const alert = async () => (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === secret.qitemId);
       wire.dispatcher.dispatch("post_message", human, await alert());
       await vi.waitFor(async () => expect(await alert()).toBeUndefined()); // posted and its thread mapped
-      const acks = () => posts.filter((p) => p.thread_ts === "2.1").map((p) => String(p.text));
+      const acks = () => posts.filter((p) => p["thread_ts"] === "2.1").map((p) => String(p["text"]));
 
       await click("tok", "a", { root: "2.1" });
       await click("ship", "yes", { root: "2.1" });
@@ -471,7 +471,7 @@ describe("structured human questions (#193)", () => {
       await click("db", "mysql");
       await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.stale]));
       await click("db", "pg", { root: "9.9" }); // a message with no decision mapped to it
-      await vi.waitFor(() => expect(posts.filter((p) => p.thread_ts === "9.9").map((p) => String(p.text))).toEqual([CLICK_REPLIES.unmapped]));
+      await vi.waitFor(() => expect(posts.filter((p) => p["thread_ts"] === "9.9").map((p) => String(p["text"]))).toEqual([CLICK_REPLIES.unmapped]));
       expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 

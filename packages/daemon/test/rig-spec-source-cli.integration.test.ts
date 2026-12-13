@@ -77,12 +77,12 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     // (the test runner points HOME at a temp fixture; `makeTrustedBase` names the folder: the run's trusted base or HOME outside temp, else the account's home, and a contained run refuses).
     ctx.base = makeTrustedBase(".of102-e2e-"); // before the core: a refusal here must leave nothing running
     ctx.core = startHcScratch();
-    const savedTmp = process.env.TMPDIR;
-    process.env.TMPDIR = ctx.base;
-    try { ctx.scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/bash" } }); }
-    finally { if (savedTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = savedTmp; }
+    const savedTmp = process.env["TMPDIR"];
+    process.env["TMPDIR"] = ctx.base;
+    try { ctx.scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } }); }
+    finally { if (savedTmp === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmp; }
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env.XDG_RUNTIME_DIR, HC_SOCKET: ctx.core.socketPath });
+    Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env["XDG_RUNTIME_DIR"], HC_SOCKET: ctx.core.socketPath });
     root = realpathSync(ctx.scaffold.root);
     for (const d of [root, ctx.scaffold.openrigHome]) chmodSync(d, 0o755);
     ctx.daemon = await spawnScenarioDaemon(ctx.scaffold, { rigBin });
@@ -114,7 +114,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     const rigs = dir(ctx.scaffold.openrigHome, "shared-docs", "rigs");
     exactSpec = join(dir(rigs, rigName), "rig.yaml");
     file(exactSpec, RIG(`path:${join(root, "current", "agents", "impl")}`));
-    const released = join(ctx.scaffold.env.HOME!, ".agents-release");
+    const released = join(ctx.scaffold.env["HOME"]!, ".agents-release");
     realSpec = join(dir(released, "rel1", "rigs", "team"), "rig.yaml");
     file(realSpec, RIG(`path:${join(root, "current", "agents", "impl")}`));
     symlinkSync(join(released, "rel1"), join(released, "current"));

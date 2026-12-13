@@ -69,7 +69,7 @@ function writeSpec(root: string, dir: string, frontmatter: string, body: string)
 
 /** The queue_db cell of the document's sources; a document without one fails the row that asked. */
 function queueDbSource(doc: Record<string, unknown>): Record<string, unknown> {
-  const cell = (doc.sources as Record<string, Record<string, unknown> | undefined>).queue_db;
+  const cell = (doc["sources"] as Record<string, Record<string, unknown> | undefined>)["queue_db"];
   if (cell === undefined) throw new Error("the execution document has no queue_db source cell");
   return cell;
 }
@@ -292,15 +292,15 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
   it("answers the six questions in ONE read over the fixture rig (RED at base: the view does not exist)", async () => {
     const doc = await show();
-    expect(doc.view).toBe("execution");
-    expect(doc.mission).toBe(MISSION);
+    expect(doc["view"]).toBe("execution");
+    expect(doc["mission"]).toBe(MISSION);
     for (const key of ["q1_lanes", "q2_sequencing", "q3_care", "q4_ladder", "q5_park", "q6_parallelism"]) {
       expect(doc, `six-question bar: ${key} present`).toHaveProperty(key);
     }
-    const lanes = doc.q1_lanes as Record<string, unknown>[];
-    expect(lanes.map((l) => l.slice).sort()).toEqual(["OPR.9.9.31", "OPR.9.9.32"]);
-    const q6 = doc.q6_parallelism as Record<string, unknown>;
-    expect(q6.lanes_live).toBe(2);
+    const lanes = doc["q1_lanes"] as Record<string, unknown>[];
+    expect(lanes.map((l) => l["slice"]).sort()).toEqual(["OPR.9.9.31", "OPR.9.9.32"]);
+    const q6 = doc["q6_parallelism"] as Record<string, unknown>;
+    expect(q6["lanes_live"]).toBe(2);
   });
 
   it("keeps indefinitely supported README-backed missions and slices on the execution board", async () => {
@@ -314,20 +314,20 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.prepare("UPDATE queue_items SET tags = replace(tags, ?, ?), body = replace(body, ?, ?)")
       .run(MISSION, "OPR.9.9", MISSION, "OPR.9.9");
     const doc = await show();
-    const ladder = doc.q4_ladder as Record<string, unknown>[];
+    const ladder = doc["q4_ladder"] as Record<string, unknown>[];
     expect(ladder).toHaveLength(3);
-    const alpha = ladder.find(slice => slice.slice_id === "OPR.9.9.31")!;
-    expect((alpha.locked as Record<string, unknown>).value).toBe(true);
-    expect((alpha.built as Record<string, unknown>).resolved_commit).toBe(candidateSha);
-    expect(doc.q1_lanes).toHaveLength(2);
+    const alpha = ladder.find(slice => slice["slice_id"] === "OPR.9.9.31")!;
+    expect((alpha["locked"] as Record<string, unknown>)["value"]).toBe(true);
+    expect((alpha["built"] as Record<string, unknown>)["resolved_commit"]).toBe(candidateSha);
+    expect(doc["q1_lanes"]).toHaveLength(2);
   });
 
   it("prefers current SPEC files when a legacy README is also present", async () => {
     const missionDir = path.join(missionsRoot, MISSION);
     fs.writeFileSync(path.join(missionDir, "README.md"), "---\nid: OTHER.1\n---\nLegacy mission\n");
     fs.writeFileSync(path.join(missionDir, "slices", "31-alpha", "README.md"), "---\nid: OTHER.1.1\n---\nLegacy slice\n");
-    const ladder = (await show()).q4_ladder as Record<string, unknown>[];
-    expect(ladder.map(slice => slice.slice_id)).toEqual(["OPR.9.9.31", "OPR.9.9.32", "OPR.9.9.33"]);
+    const ladder = (await show())["q4_ladder"] as Record<string, unknown>[];
+    expect(ladder.map(slice => slice["slice_id"])).toEqual(["OPR.9.9.31", "OPR.9.9.32", "OPR.9.9.33"]);
   });
 
   it("uses injected mission rows to derive the lanes", async () => {
@@ -337,7 +337,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
       workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }, { mission: MISSION });
-    expect(view.q1_lanes).toEqual([]);
+    expect(view["q1_lanes"]).toEqual([]);
   });
 
   it("uses injected candidate ID order to determine the built rung", async () => {
@@ -347,8 +347,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
       workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }, { mission: MISSION });
-    const alpha = (view.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((alpha.built as Record<string, unknown>).candidate_sha).toBe("INDETERMINATE");
+    const alpha = (view["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((alpha["built"] as Record<string, unknown>)["candidate_sha"]).toBe("INDETERMINATE");
   });
 
   it.each(["executionMissionRows", "executionMissionCandidateIds"] as const)("propagates %s failures", async (method) => {
@@ -369,7 +369,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
       workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() });
-    expect(view.mission).toBe("release-10.0");
+    expect(view["mission"]).toBe("release-10.0");
   });
 
   it("uses injected wave-map facts in the execution source", async () => {
@@ -379,7 +379,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
       workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }, { mission: MISSION });
-    expect(((view.sources as Record<string, Record<string, unknown>>).wave_map)!.row).toBe("injected-wave");
+    expect(((view["sources"] as Record<string, Record<string, unknown>>)["wave_map"])!["row"]).toBe("injected-wave");
   });
 
   it("propagates execution mission fact errors", async () => {
@@ -400,7 +400,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       VALUES ('qitem-new-mission', ?, ?, 'lead@exec-fixture', ?, 'in-progress', 'routine', ?, 'body')`)
       .run("2026-01-01 11:00:00", "2026-01-01 11:00:00", SEAT_A, JSON.stringify(["mission:release-10.0"]));
     const result = await projector.show("execution");
-    expect(must(result.rows[0]).mission).toBe("release-10.0");
+    expect(must(result.rows[0])["mission"]).toBe("release-10.0");
   });
 
   it("3gvk: wave map source is the latest created instant across encodings", async () => {
@@ -408,8 +408,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
       SELECT 'qitem-wave-new', ?, ?, source_session,destination_session,state,priority,tags,body FROM queue_items WHERE qitem_id='qitem-wave-map'`)
       .run("2026-01-01 11:00:00", "2026-01-01 11:00:00");
-    const sources = (await show()).sources as Record<string, Record<string, unknown>>;
-    expect(sources.wave_map?.row).toBe("qitem-wave-new");
+    const sources = (await show())["sources"] as Record<string, Record<string, unknown>>;
+    expect(sources["wave_map"]?.["row"]).toBe("qitem-wave-new");
   });
 
   it("3gvk: candidate authority is the latest created instant across encodings", async () => {
@@ -417,9 +417,9 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
       SELECT 'qitem-candidate-new', ?, ?, source_session,destination_session,'done',priority,tags,body FROM queue_items WHERE qitem_id='qitem-lane-31'`)
       .run("2026-01-01 11:00:00", "2026-01-01 11:00:00");
-    const ladder = (await show()).q4_ladder as Record<string, unknown>[];
-    const built = ladder.find((s) => s.slice_id === "OPR.9.9.31")?.built as Record<string, unknown>;
-    expect(String(built.basis)).toContain("qitem-candidate-new");
+    const ladder = (await show())["q4_ladder"] as Record<string, unknown>[];
+    const built = ladder.find((s) => s["slice_id"] === "OPR.9.9.31")?.["built"] as Record<string, unknown>;
+    expect(String(built["basis"])).toContain("qitem-candidate-new");
   });
 
   // 3gvk: a time no reading parses never outranks a readable one in these newest-first selections (CoS 08:31Z).
@@ -432,29 +432,29 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       VALUES ('qitem-damaged-mission', 'not a time', 'not a time', 'lead@exec-fixture', ?, 'in-progress', 'routine', ?, 'body')`)
       .run(SEAT_A, JSON.stringify(["mission:release-10.0"]));
     const result = await projector.show("execution");
-    expect(before.mission, "control: the readable in-progress row's mission").not.toBe("release-10.0");
-    expect(must(result.rows[0]).mission).toBe(before.mission);
+    expect(before["mission"], "control: the readable in-progress row's mission").not.toBe("release-10.0");
+    expect(must(result.rows[0])["mission"]).toBe(before["mission"]);
   });
 
   it("3gvk: a wave map with an unreadable creation time is not the wave map source", async () => {
     db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
       SELECT 'qitem-wave-damaged', 'not a time', 'not a time', source_session,destination_session,state,priority,tags,body FROM queue_items WHERE qitem_id='qitem-wave-map'`).run();
-    const sources = (await show()).sources as Record<string, Record<string, unknown>>;
-    expect(sources.wave_map?.row).toBe("qitem-wave-map");
+    const sources = (await show())["sources"] as Record<string, Record<string, unknown>>;
+    expect(sources["wave_map"]?.["row"]).toBe("qitem-wave-map");
   });
 
   it("3gvk: a candidate with an unreadable creation time is not the candidate authority", async () => {
     db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
       SELECT 'qitem-candidate-damaged', 'not a time', 'not a time', source_session,destination_session,'done',priority,tags,body FROM queue_items WHERE qitem_id='qitem-lane-31'`).run();
-    const ladder = (await show()).q4_ladder as Record<string, unknown>[];
-    const built = ladder.find((s) => s.slice_id === "OPR.9.9.31")?.built as Record<string, unknown>;
-    expect(String(built.basis)).not.toContain("qitem-candidate-damaged");
+    const ladder = (await show())["q4_ladder"] as Record<string, unknown>[];
+    const built = ladder.find((s) => s["slice_id"] === "OPR.9.9.31")?.["built"] as Record<string, unknown>;
+    expect(String(built["basis"])).not.toContain("qitem-candidate-damaged");
   });
 
   it("defaults to the mission with real in-progress work before a newer planned release directory", async () => {
     fs.mkdirSync(path.join(missionsRoot, "release-10.0", "slices"), { recursive: true });
     const result = await projector.show("execution");
-    expect(must(result.rows[0]).mission).toBe(MISSION);
+    expect(must(result.rows[0])["mission"]).toBe(MISSION);
   });
 
   it("accepts a unique body-only mission on the active row before the newer-directory fallback", async () => {
@@ -466,8 +466,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     );
     const result = await projector.show("execution");
     const doc = must(result.rows[0]);
-    expect(doc.mission).toBe(MISSION);
-    expect((doc.q1_lanes as Record<string, unknown>[]).map((lane) => lane.slice)).toContain("OPR.9.9.31");
+    expect(doc["mission"]).toBe(MISSION);
+    expect((doc["q1_lanes"] as Record<string, unknown>[]).map((lane) => lane["slice"])).toContain("OPR.9.9.31");
   });
 
   it("includes a legacy id-form mission-tagged lane when the directory form is selected", async () => {
@@ -478,8 +478,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       JSON.stringify(["mission:OPR.9.9", "wave-map", "format:wave-map-v1"]),
     );
     const doc = await show();
-    expect((doc.q1_lanes as Record<string, unknown>[]).map((lane) => lane.qitem_id)).toContain("qitem-lane-31");
-    expect(((doc.sources as Record<string, Record<string, unknown>>).wave_map)!.row).toBe("qitem-wave-map");
+    expect((doc["q1_lanes"] as Record<string, unknown>[]).map((lane) => lane["qitem_id"])).toContain("qitem-lane-31");
+    expect(((doc["sources"] as Record<string, Record<string, unknown>>)["wave_map"])!["row"]).toBe("qitem-wave-map");
   });
 
   it("defaults an active legacy id-form mission tag to its canonical mission directory", async () => {
@@ -490,29 +490,29 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     );
     const result = await projector.show("execution");
     const doc = must(result.rows[0]);
-    expect(doc.mission).toBe(MISSION);
-    expect((doc.q1_lanes as Record<string, unknown>[]).map((lane) => lane.qitem_id)).toContain("qitem-lane-31");
+    expect(doc["mission"]).toBe(MISSION);
+    expect((doc["q1_lanes"] as Record<string, unknown>[]).map((lane) => lane["qitem_id"])).toContain("qitem-lane-31");
   });
 
   it("carries planned components separately from current queue ownership, including waiting and handoff", async () => {
     const file = path.join(missionsRoot, MISSION, "slices", "31-alpha", "slice.yaml");
     fs.appendFileSync(file, "sdlc:\n  components:\n    - { id: build.minimal-gap, owner: planned@fixture }\n");
-    const read = async () => ((await show()).q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((await read()).planned_owners).toEqual([{ component: "build.minimal-gap", owner: "planned@fixture", source: fs.realpathSync(file) + "#sdlc.components[0].owner" }]);
-    expect((await read()).work_rows).toEqual(expect.arrayContaining([expect.objectContaining({ qitem_id: "qitem-lane-31", seat: SEAT_A, state: "in-progress" })]));
+    const read = async () => ((await show())["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((await read())["planned_owners"]).toEqual([{ component: "build.minimal-gap", owner: "planned@fixture", source: fs.realpathSync(file) + "#sdlc.components[0].owner" }]);
+    expect((await read())["work_rows"]).toEqual(expect.arrayContaining([expect.objectContaining({ qitem_id: "qitem-lane-31", seat: SEAT_A, state: "in-progress" })]));
     db.prepare("UPDATE queue_items SET state='blocked', blocked_on='external:review' WHERE qitem_id='qitem-lane-31'").run();
-    expect((await read()).work_rows).toEqual(expect.arrayContaining([expect.objectContaining({ seat: SEAT_A, state: "blocked", blocked_on: "external:review" })]));
+    expect((await read())["work_rows"]).toEqual(expect.arrayContaining([expect.objectContaining({ seat: SEAT_A, state: "blocked", blocked_on: "external:review" })]));
     db.prepare("UPDATE queue_items SET state='handed-off' WHERE qitem_id='qitem-lane-31'").run();
-    expect(((await read()).work_rows as Record<string, unknown>[]).some(w => w.qitem_id === "qitem-lane-31")).toBe(false);
-    expect((await read()).planned_owners).toHaveLength(1);
+    expect(((await read())["work_rows"] as Record<string, unknown>[]).some(w => w["qitem_id"] === "qitem-lane-31")).toBe(false);
+    expect((await read())["planned_owners"]).toHaveLength(1);
   });
 
   it("orders slice work rows by stored instant", async () => {
     db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id = 'qitem-lane-31'").run("2026-11-24T11:00:00.000Z");
     db.prepare(`INSERT INTO queue_items(qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tags, body)
       SELECT 'qitem-later', ts_created, ?, source_session, destination_session, state, priority, tags, body FROM queue_items WHERE qitem_id='qitem-lane-31'`).run("2026-11-24 12:00:00");
-    const slice = ((await show()).q2_sequencing as Record<string, unknown>[]).find((row) => row.slice_id === "OPR.9.9.31")!;
-    const ids = (slice.work_rows as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
+    const slice = ((await show())["q2_sequencing"] as Record<string, unknown>[]).find((row) => row["slice_id"] === "OPR.9.9.31")!;
+    const ids = (slice["work_rows"] as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
     expect(ids).toContain("qitem-later");
     expect(ids).toContain("qitem-lane-31");
     expect(ids.indexOf("qitem-later")).toBeLessThan(ids.indexOf("qitem-lane-31"));
@@ -520,53 +520,53 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
   it("EC-3: the worktree_path field is Q1's join key; a legacy baton falls back marked fragile", async () => {
     const doc = await show();
-    const lanes = doc.q1_lanes as Record<string, unknown>[];
-    const ec3 = lanes.find((l) => l.slice === "OPR.9.9.31")!;
-    expect(ec3.worktree_path).toBe(laneWorktree);
-    expect(ec3.fragile_join).toBe(false);
-    expect(ec3.branch).toBe(branchName);
-    expect(ec3.head_sha).toBe(git(laneWorktree, "rev-parse", "HEAD"));
-    const legacy = lanes.find((l) => l.slice === "OPR.9.9.32")!;
-    expect(legacy.fragile_join).toBe(true);
-    expect(legacy.worktree_path).toBe("INDETERMINATE");
-    expect(String(legacy.join_basis)).toContain("EC-3 field absent");
+    const lanes = doc["q1_lanes"] as Record<string, unknown>[];
+    const ec3 = lanes.find((l) => l["slice"] === "OPR.9.9.31")!;
+    expect(ec3["worktree_path"]).toBe(laneWorktree);
+    expect(ec3["fragile_join"]).toBe(false);
+    expect(ec3["branch"]).toBe(branchName);
+    expect(ec3["head_sha"]).toBe(git(laneWorktree, "rev-parse", "HEAD"));
+    const legacy = lanes.find((l) => l["slice"] === "OPR.9.9.32")!;
+    expect(legacy["fragile_join"]).toBe(true);
+    expect(legacy["worktree_path"]).toBe("INDETERMINATE");
+    expect(String(legacy["join_basis"])).toContain("EC-3 field absent");
   });
 
   it("EC-2: Q3 derives {build_wave, review_model, planning_dial} from row/frontmatter data alone, citing the wave-map row", async () => {
     const doc = await show();
-    const q3 = doc.q3_care as Record<string, unknown>[];
-    const s31 = q3.find((s) => s.slice_id === "OPR.9.9.31")!;
-    expect(s31.build_wave).toBe("WA");
-    expect(s31.review_model).toBe("author-excluded-r1-r2-wave");
-    expect(s31.planning_dial).toBe("P1");
-    expect((s31.source as Record<string, unknown>).wave_map_row).toBe("qitem-wave-map");
+    const q3 = doc["q3_care"] as Record<string, unknown>[];
+    const s31 = q3.find((s) => s["slice_id"] === "OPR.9.9.31")!;
+    expect(s31["build_wave"]).toBe("WA");
+    expect(s31["review_model"]).toBe("author-excluded-r1-r2-wave");
+    expect(s31["planning_dial"]).toBe("P1");
+    expect((s31["source"] as Record<string, unknown>)["wave_map_row"]).toBe("qitem-wave-map");
     // The no-data arm floors to INDETERMINATE, never a guess.
-    const s33 = q3.find((s) => s.slice_id === "OPR.9.9.33")!;
-    expect(s33.build_wave).toBe("INDETERMINATE");
-    expect(s33.planning_dial).toBe("INDETERMINATE");
+    const s33 = q3.find((s) => s["slice_id"] === "OPR.9.9.33")!;
+    expect(s33["build_wave"]).toBe("INDETERMINATE");
+    expect(s33["planning_dial"]).toBe("INDETERMINATE");
   });
 
   it("promotes mission/slice YAML ahead of a parity-matched legacy wave map and names the superseded authority", async () => {
     const doc = await show();
-    const q2 = doc.q2_sequencing as Record<string, unknown>[];
-    expect((q2.find((s) => s.slice_id === "OPR.9.9.31")?.source as Record<string, unknown>).arrangement_path)
+    const q2 = doc["q2_sequencing"] as Record<string, unknown>[];
+    expect((q2.find((s) => s["slice_id"] === "OPR.9.9.31")?.["source"] as Record<string, unknown>)["arrangement_path"])
       .toContain("31-alpha/slice.yaml");
-    expect(q2.find((s) => s.slice_id === "OPR.9.9.32")?.depends_on).toEqual(["OPR.9.9.31"]);
-    const q3 = doc.q3_care as Record<string, unknown>[];
-    expect(q3.find((s) => s.slice_id === "OPR.9.9.31")?.build_wave).toBe("WA");
-    const sources = doc.sources as Record<string, Record<string, unknown>>;
-    expect(String(sources.arrangement?.basis)).toContain("mission.yaml");
-    expect(String(sources.wave_map?.superseded_by)).toContain("mission.yaml");
+    expect(q2.find((s) => s["slice_id"] === "OPR.9.9.32")?.["depends_on"]).toEqual(["OPR.9.9.31"]);
+    const q3 = doc["q3_care"] as Record<string, unknown>[];
+    expect(q3.find((s) => s["slice_id"] === "OPR.9.9.31")?.["build_wave"]).toBe("WA");
+    const sources = doc["sources"] as Record<string, Record<string, unknown>>;
+    expect(String(sources["arrangement"]?.["basis"])).toContain("mission.yaml");
+    expect(String(sources["wave_map"]?.["superseded_by"])).toContain("mission.yaml");
     fs.unlinkSync(path.join(missionsRoot, MISSION, "mission.yaml"));
     const legacy = await show();
-    const comparableQ2 = (value: Record<string, unknown>) => (value.q2_sequencing as Record<string, unknown>[]).map((item) => ({
-      slice_id: item.slice_id,
-      depends_on: item.depends_on,
+    const comparableQ2 = (value: Record<string, unknown>) => (value["q2_sequencing"] as Record<string, unknown>[]).map((item) => ({
+      slice_id: item["slice_id"],
+      depends_on: item["depends_on"],
     }));
-    const comparableQ3 = (value: Record<string, unknown>) => (value.q3_care as Record<string, unknown>[]).map((item) => ({
-      slice_id: item.slice_id,
-      build_wave: item.build_wave,
-      review_model: item.review_model,
+    const comparableQ3 = (value: Record<string, unknown>) => (value["q3_care"] as Record<string, unknown>[]).map((item) => ({
+      slice_id: item["slice_id"],
+      build_wave: item["build_wave"],
+      review_model: item["review_model"],
     }));
     expect(comparableQ2(doc)).toEqual(comparableQ2(legacy));
     expect(comparableQ3(doc)).toEqual(comparableQ3(legacy));
@@ -581,67 +581,67 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       "      review_model: author-excluded-r1-r2-wave\n      admission: Investigate beta early; implement alpha first.\n      review: Independently judge changed consequences.\n      exit: Both full contracts need the shared journey.",
     ));
     const current = await show();
-    expect(current.planning_guidance).toEqual(expect.arrayContaining([
+    expect(current["planning_guidance"]).toEqual(expect.arrayContaining([
       { label: "Integration decision", text: "Alpha core accepted; full contract remains open.", source: manifest + "#arrangement.source.rule" },
       { label: "Admission", text: "Investigate beta early; implement alpha first.", source: manifest + "#arrangement.waves[0].admission", wave: "WA" },
     ]));
     for (const key of ["q1_lanes", "q2_sequencing", "q3_care", "q4_ladder", "readiness"])
       expect(current[key]).toEqual(before[key]);
     fs.writeFileSync(manifest, fs.readFileSync(manifest, "utf8").replace("Investigate beta early; implement alpha first.", "Defer beta pending the owning decision."));
-    expect(JSON.stringify((await show()).planning_guidance)).toContain("Defer beta pending the owning decision.");
+    expect(JSON.stringify((await show())["planning_guidance"])).toContain("Defer beta pending the owning decision.");
     fs.writeFileSync(manifest, "composition: [invalid");
-    expect((await show()).planning_guidance).toEqual([]);
+    expect((await show())["planning_guidance"]).toEqual([]);
   });
 
   it("malformed YAML emits one named warning cell and falls back to the legacy arrangement without blanking the view", async () => {
     fs.writeFileSync(path.join(missionsRoot, MISSION, "mission.yaml"), "composition: [not: valid");
     const doc = await show();
-    const q3 = doc.q3_care as Record<string, unknown>[];
-    expect(q3.find((s) => s.slice_id === "OPR.9.9.31")?.build_wave).toBe("WA");
-    expect(doc.q1_lanes).toBeInstanceOf(Array);
-    const arrangement = (doc.sources as Record<string, Record<string, unknown>>).arrangement;
-    expect(arrangement!.value).toBe("INDETERMINATE");
-    expect(String(arrangement!.basis)).toMatch(/mission\.yaml[\s\S]*fallback/i);
+    const q3 = doc["q3_care"] as Record<string, unknown>[];
+    expect(q3.find((s) => s["slice_id"] === "OPR.9.9.31")?.["build_wave"]).toBe("WA");
+    expect(doc["q1_lanes"]).toBeInstanceOf(Array);
+    const arrangement = (doc["sources"] as Record<string, Record<string, unknown>>)["arrangement"];
+    expect(arrangement!["value"]).toBe("INDETERMINATE");
+    expect(String(arrangement!["basis"])).toMatch(/mission\.yaml[\s\S]*fallback/i);
   });
 
   it("missing optional YAML falls back silently to the legacy arrangement", async () => {
     fs.unlinkSync(path.join(missionsRoot, MISSION, "mission.yaml"));
     const doc = await show();
-    const q3 = doc.q3_care as Record<string, unknown>[];
-    expect(q3.find((s) => s.slice_id === "OPR.9.9.31")?.build_wave).toBe("WA");
-    expect(JSON.stringify(doc.sources)).not.toMatch(/missing mission\.yaml/i);
+    const q3 = doc["q3_care"] as Record<string, unknown>[];
+    expect(q3.find((s) => s["slice_id"] === "OPR.9.9.31")?.["build_wave"]).toBe("WA");
+    expect(JSON.stringify(doc["sources"])).not.toMatch(/missing mission\.yaml/i);
   });
 
   it("Q2: EC-1 frontmatter edges + SOFT-AFTER line + blocked rows derive sequencing; absent EC-1 floors INDETERMINATE", async () => {
     const doc = await show();
-    const q2 = doc.q2_sequencing as Record<string, unknown>[];
-    const s32 = q2.find((s) => s.slice_id === "OPR.9.9.32")!;
-    expect(s32.depends_on).toEqual(["OPR.9.9.31"]);
-    expect(s32.soft_after).toEqual(["OPR.9.9.31"]);
-    const s33 = q2.find((s) => s.slice_id === "OPR.9.9.33")!;
-    expect(s33.depends_on).toBe("INDETERMINATE");
-    expect(s33.next_up).toBe("INDETERMINATE");
-    expect(String(s33.next_up_basis)).toContain("EC-1");
+    const q2 = doc["q2_sequencing"] as Record<string, unknown>[];
+    const s32 = q2.find((s) => s["slice_id"] === "OPR.9.9.32")!;
+    expect(s32["depends_on"]).toEqual(["OPR.9.9.31"]);
+    expect(s32["soft_after"]).toEqual(["OPR.9.9.31"]);
+    const s33 = q2.find((s) => s["slice_id"] === "OPR.9.9.33")!;
+    expect(s33["depends_on"]).toBe("INDETERMINATE");
+    expect(s33["next_up"]).toBe("INDETERMINATE");
+    expect(String(s33["next_up_basis"])).toContain("EC-1");
   });
 
   it("ladder honesty: folded derives from git at read time, adopted floors INDETERMINATE on a dev daemon, and no 'done' boolean exists", async () => {
     const doc = await show();
-    const q4 = doc.q4_ladder as Record<string, unknown>[];
-    const s31 = q4.find((s) => s.slice_id === "OPR.9.9.31")!;
-    expect((s31.locked as Record<string, unknown>).value).toBe(true);
+    const q4 = doc["q4_ladder"] as Record<string, unknown>[];
+    const s31 = q4.find((s) => s["slice_id"] === "OPR.9.9.31")!;
+    expect((s31["locked"] as Record<string, unknown>)["value"]).toBe(true);
     // The built rung carries the tag's own (abbreviated) token plus the
     // commit-resolved identity.
-    expect((s31.built as Record<string, unknown>).candidate_sha).toBe(candidateSha.slice(0, 9));
-    expect((s31.built as Record<string, unknown>).resolved_commit).toBe(candidateSha);
-    const folded = s31.folded as Record<string, unknown>;
-    expect(folded.value).toBe(true);
-    expect(String(folded.basis)).toContain("merge-base --is-ancestor");
-    const adopted = s31.adopted as Record<string, unknown>;
-    expect(adopted.value).toBe("INDETERMINATE");
-    expect(String(adopted.basis)).toContain("dev run");
-    const reviewed = s31.reviewed as Record<string, unknown>;
-    expect(reviewed.value).toBe(true);
-    expect((reviewed.legs as Record<string, unknown>[])[0]!.verdict).toBe("CLEAR");
+    expect((s31["built"] as Record<string, unknown>)["candidate_sha"]).toBe(candidateSha.slice(0, 9));
+    expect((s31["built"] as Record<string, unknown>)["resolved_commit"]).toBe(candidateSha);
+    const folded = s31["folded"] as Record<string, unknown>;
+    expect(folded["value"]).toBe(true);
+    expect(String(folded["basis"])).toContain("merge-base --is-ancestor");
+    const adopted = s31["adopted"] as Record<string, unknown>;
+    expect(adopted["value"]).toBe("INDETERMINATE");
+    expect(String(adopted["basis"])).toContain("dev run");
+    const reviewed = s31["reviewed"] as Record<string, unknown>;
+    expect(reviewed["value"]).toBe(true);
+    expect((reviewed["legs"] as Record<string, unknown>[])[0]!["verdict"]).toBe("CLEAR");
     // "done" as a single boolean is pinned ABSENT from the schema.
     for (const entry of q4) {
       expect(Object.keys(entry)).not.toContain("done");
@@ -653,26 +653,26 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     // parallel ingest store, while arbitration says working. Q1 must say working.
     db.prepare(`UPDATE sessions SET status = 'superseded' WHERE session_name = ?`).run(SEAT_A);
     const doc = await show();
-    const lane = (doc.q1_lanes as Record<string, unknown>[]).find((l) => l.slice === "OPR.9.9.31")!;
-    const act = lane.activity as Record<string, unknown>;
-    expect(act.activity).toBe("working");
-    expect(String(act.source)).toContain("arbitrated");
-    expect(act.decided_by).toBe("self-report");
+    const lane = (doc["q1_lanes"] as Record<string, unknown>[]).find((l) => l["slice"] === "OPR.9.9.31")!;
+    const act = lane["activity"] as Record<string, unknown>;
+    expect(act["activity"]).toBe("working");
+    expect(String(act["source"])).toContain("arbitrated");
+    expect(act["decided_by"]).toBe("self-report");
   });
 
   it("Q1 passes through idle-at-prompt and unknown as canonical vocabulary, and floors INDETERMINATE only for a never-seen seat", async () => {
     arbitratedBySession.set(SEAT_A, { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "window-sampling", changedAt: "2026-08-29T21:59:10.000Z" });
     const idle = await show();
-    expect(((idle.q1_lanes as Record<string, unknown>[]).find((l) => l.slice === "OPR.9.9.31")!.activity as Record<string, unknown>).activity).toBe("idle-at-prompt");
+    expect(((idle["q1_lanes"] as Record<string, unknown>[]).find((l) => l["slice"] === "OPR.9.9.31")!["activity"] as Record<string, unknown>)["activity"]).toBe("idle-at-prompt");
     // 'unknown' is a CANONICAL member of the arbitrated vocabulary — passed
     // through as itself, never rewritten to INDETERMINATE.
     arbitratedBySession.set(SEAT_A, { activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null, changedAt: "2026-08-29T21:59:20.000Z" });
     const unk = await show();
-    expect(((unk.q1_lanes as Record<string, unknown>[]).find((l) => l.slice === "OPR.9.9.31")!.activity as Record<string, unknown>).activity).toBe("unknown");
+    expect(((unk["q1_lanes"] as Record<string, unknown>[]).find((l) => l["slice"] === "OPR.9.9.31")!["activity"] as Record<string, unknown>)["activity"]).toBe("unknown");
     // INDETERMINATE is reserved for NO arbitrated answer at all.
     arbitratedBySession.delete(SEAT_A);
     const gone = await show();
-    expect(((gone.q1_lanes as Record<string, unknown>[]).find((l) => l.slice === "OPR.9.9.31")!.activity as Record<string, unknown>).activity).toBe("INDETERMINATE");
+    expect(((gone["q1_lanes"] as Record<string, unknown>[]).find((l) => l["slice"] === "OPR.9.9.31")!["activity"] as Record<string, unknown>)["activity"]).toBe("INDETERMINATE");
   });
 
   it("Q1 carries needsInput separately — count and reason ride beside activity, never folded into it", async () => {
@@ -683,10 +683,10 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       changedAt: "2026-08-29T21:59:30.000Z",
     });
     const doc = await show();
-    const act = (doc.q1_lanes as Record<string, unknown>[]).find((l) => l.slice === "OPR.9.9.31")!.activity as Record<string, unknown>;
-    expect(act.activity).toBe("working");
-    expect((act.needs_input as Record<string, unknown>).count).toBe(1);
-    expect((act.needs_input as Record<string, unknown>).reason).toBe("permission prompt");
+    const act = (doc["q1_lanes"] as Record<string, unknown>[]).find((l) => l["slice"] === "OPR.9.9.31")!["activity"] as Record<string, unknown>;
+    expect(act["activity"]).toBe("working");
+    expect((act["needs_input"] as Record<string, unknown>)["count"]).toBe(1);
+    expect((act["needs_input"] as Record<string, unknown>)["reason"]).toBe("permission prompt");
   });
 
   it("Q6 idle capacity counts arbitrated idle-at-prompt seats with no needsInput, not sessions.status", async () => {
@@ -705,9 +705,9 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     ).run(t0, t0);
     arbitratedBySession.set("builder-d@exec-fixture", { activity: "idle-at-prompt", needsInput: { count: 1, reason: "usage limit" }, decidedBy: "needs-input-chrome", changedAt: "2026-08-29T21:59:00.000Z" });
     const doc = await show();
-    const idle = (doc.q6_parallelism as Record<string, unknown>).idle_seats_with_capacity as Record<string, unknown>;
-    expect(idle.value).toBe(1);
-    expect(String(idle.basis)).toContain("arbitrated");
+    const idle = (doc["q6_parallelism"] as Record<string, unknown>)["idle_seats_with_capacity"] as Record<string, unknown>;
+    expect(idle["value"]).toBe(1);
+    expect(String(idle["basis"])).toContain("arbitrated");
   });
 
   it("Q4 joins candidate FORMS by commit identity: abbreviated built tag matches full and annotated artifacts; off-sha, malformed, and non-resolving inputs floor honestly", async () => {
@@ -729,18 +729,18 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       `---\nslice: 31-alpha\nartifact_type: rev1-r2\nverdict: BLOCKING\ncandidate_sha: not-a-sha\n---\nMalformed candidate field.\n`,
     );
     const doc = await show();
-    const q4 = doc.q4_ladder as Record<string, unknown>[];
-    const s31 = q4.find((s) => s.slice_id === "OPR.9.9.31")!;
-    const reviewed = s31.reviewed as Record<string, unknown>;
+    const q4 = doc["q4_ladder"] as Record<string, unknown>[];
+    const s31 = q4.find((s) => s["slice_id"] === "OPR.9.9.31")!;
+    const reviewed = s31["reviewed"] as Record<string, unknown>;
     // The built tag is abbreviated; the fixture's original artifact is FULL-sha;
     // the annotated one resolves to the same commit — both join, nothing else.
-    expect(reviewed.value).toBe(true);
-    expect((reviewed.legs as Record<string, unknown>[]).length).toBe(2);
-    expect(String(reviewed.basis)).toContain("commit");
+    expect(reviewed["value"]).toBe(true);
+    expect((reviewed["legs"] as Record<string, unknown>[]).length).toBe(2);
+    expect(String(reviewed["basis"])).toContain("commit");
     // No built candidate => no commit to scope to => INDETERMINATE, never a verdict.
-    const s33 = q4.find((s) => s.slice_id === "OPR.9.9.33")!;
-    expect((s33.reviewed as Record<string, unknown>).value).toBe("INDETERMINATE");
-    expect(String((s33.reviewed as Record<string, unknown>).basis)).toContain("candidate");
+    const s33 = q4.find((s) => s["slice_id"] === "OPR.9.9.33")!;
+    expect((s33["reviewed"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
+    expect(String((s33["reviewed"] as Record<string, unknown>)["basis"])).toContain("candidate");
   });
 
   it("joins local proof review drops when the shared review registry is unavailable", async () => {
@@ -749,18 +749,18 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     fs.mkdirSync(proof);
     const drop = path.join(proof, "rev1-r1.md");
     fs.writeFileSync(drop, `---\nslice: OPR.9.9.31\nartifact_type: rev1-r1\nverdict: CLEAR\ncandidate_sha: ${candidateSha}\n---\nLocal review.\n`);
-    const local = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>;
-    expect(local.value).toBe(true);
-    expect((local.legs as Record<string, unknown>[]).map(leg => leg.path)).toEqual([drop]);
+    const local = ((await show())["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!["reviewed"] as Record<string, unknown>;
+    expect(local["value"]).toBe(true);
+    expect((local["legs"] as Record<string, unknown>[]).map(leg => leg["path"])).toEqual([drop]);
     fs.writeFileSync(path.join(proof, "other-slice.md"), `---\nslice: OPR.9.9.32\nartifact_type: rev1-r2\nverdict: BLOCKING\ncandidate_sha: ${candidateSha}\n---\nOther slice.\n`);
     fs.writeFileSync(path.join(proof, "qa.md"), `---\nslice: OPR.9.9.31\nartifact_type: qa\nverdict: BLOCKING\ncandidate_sha: ${candidateSha}\n---\nQA is not a review leg.\n`);
-    const controls = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>;
-    expect(controls.value).toBe(true);
-    expect(controls.legs).toHaveLength(1);
+    const controls = ((await show())["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!["reviewed"] as Record<string, unknown>;
+    expect(controls["value"]).toBe(true);
+    expect(controls["legs"]).toHaveLength(1);
     fs.writeFileSync(drop, fs.readFileSync(drop, "utf8").replace("verdict: CLEAR", "verdict: BLOCKING"));
-    expect((((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>).value).toBe(false);
+    expect((((await show())["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!["reviewed"] as Record<string, unknown>)["value"]).toBe(false);
     fs.writeFileSync(drop, fs.readFileSync(drop, "utf8").replace(candidateSha, "0000000000000000000000000000000000000000"));
-    expect((((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>).value).toBe("INDETERMINATE");
+    expect((((await show())["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!["reviewed"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
   });
 
   it("marks project daemon adoption inapplicable without using Git absence as its basis", async () => {
@@ -776,16 +776,16 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
         repository: { ...real, ancestry: (dir: string, sha: string, ref: string) => { refsAsked.push(ref); return real.ancestry(dir, sha, ref); } },
       };
       const doc = await buildExecutionView(deps, { mission: MISSION, project: "demo" });
-      for (const slice of doc.q4_ladder as Record<string, unknown>[]) {
-        expect(slice.adopted).toMatchObject({ value: "NOT_APPLICABLE", basis: expect.stringContaining("selected project") as string });
+      for (const slice of doc["q4_ladder"] as Record<string, unknown>[]) {
+        expect(slice["adopted"]).toMatchObject({ value: "NOT_APPLICABLE", basis: expect.stringContaining("selected project") as string });
       }
       expect(refsAsked.every(ref => ref === "main")).toBe(true);
-      expect((doc.sources as Record<string, unknown>).build_info).toMatchObject({
+      expect((doc["sources"] as Record<string, unknown>)["build_info"]).toMatchObject({
         commit: daemonCommit ?? "INDETERMINATE", basis: expect.stringContaining("OpenRig daemon") as string,
       });
       const legacy = await buildExecutionView(deps, { mission: MISSION });
-      const first = (legacy.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-      expect((first.adopted as Record<string, unknown>).value).toBe(daemonCommit === candidateSha ? true : "INDETERMINATE");
+      const first = (legacy["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+      expect((first["adopted"] as Record<string, unknown>)["value"]).toBe(daemonCommit === candidateSha ? true : "INDETERMINATE");
     }
   });
 
@@ -796,10 +796,10 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       .run(JSON.stringify([`mission:${MISSION}`, "slice:OPR.9.9.31", `candidate:${unfolded}`]));
     projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null } });
-    const before = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
+    const before = ((await show())["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
     expect(before).toMatchObject({ folded: { value: false }, adopted: { value: false } });
     git(repoDir, "update-ref", "refs/heads/main", unfolded);
-    const after = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
+    const after = ((await show())["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
     expect(after).toMatchObject({ folded: { value: true }, adopted: { value: false } });
   });
 
@@ -835,7 +835,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(peak).toBe(1);
     expect(active).toBe(0);
     expect(ancestryAsked).toBeGreaterThan(0);
-    const first = (doc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
+    const first = (doc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
     expect(first).toMatchObject({ folded: { value }, adopted: { value } });
   });
 
@@ -875,9 +875,9 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     fs.writeFileSync(drop, `---\nslice: OPR.9.9.31\nartifact_type: adjudication\nverdict: CLEAR\ncandidate_sha: ${candidateSha}\n---\nProject local.\n`);
     fs.writeFileSync(path.join(rigsRoot, "exec-fixture", "state", "review-fixture", "S31-verdict.md"), `---\nslice: OPR.9.9.31\nartifact_type: rev1-r2\nverdict: BLOCKING\ncandidate_sha: ${candidateSha}\n---\nUnbound global record.\n`);
     const doc = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
-    const local = (doc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>;
-    expect(local.value).toBe(true);
-    expect((local.legs as Record<string, unknown>[]).map(leg => leg.path)).toEqual([drop]);
+    const local = (doc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!["reviewed"] as Record<string, unknown>;
+    expect(local["value"]).toBe(true);
+    expect((local["legs"] as Record<string, unknown>[]).map(leg => leg["path"])).toEqual([drop]);
   });
 
   it("Q2 honesty: own-completion INDETERMINATE never yields next_up=true, and terminal-row blockedOn does not govern dispatchability", async () => {
@@ -897,18 +897,18 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     // Free slice 32 of its live lane so only deps govern it.
     db.prepare(`UPDATE queue_items SET state = 'done', claimed_at = NULL WHERE qitem_id = 'qitem-lane-32'`).run();
     const doc = await show();
-    const q2 = doc.q2_sequencing as Record<string, unknown>[];
-    const s34 = q2.find((s) => s.slice_id === "OPR.9.9.34")!;
-    expect(s34.next_up).toBe("INDETERMINATE");
-    expect(String(s34.next_up_basis)).toContain("completion");
-    const s32 = q2.find((s) => s.slice_id === "OPR.9.9.32")!;
+    const q2 = doc["q2_sequencing"] as Record<string, unknown>[];
+    const s34 = q2.find((s) => s["slice_id"] === "OPR.9.9.34")!;
+    expect(s34["next_up"]).toBe("INDETERMINATE");
+    expect(String(s34["next_up_basis"])).toContain("completion");
+    const s32 = q2.find((s) => s["slice_id"] === "OPR.9.9.32")!;
     // The stale terminal-row blocker is record, not state: it must not appear.
-    expect(s32.blocked_on_rows).toEqual([]);
+    expect(s32["blocked_on_rows"]).toEqual([]);
     // 32 also carries no candidate: own completion is underivable, so
     // dispatchability is INDETERMINATE — never false FROM the stale blocker,
     // never true from ignorance.
-    expect(s32.next_up).toBe("INDETERMINATE");
-    expect(String(s32.next_up_basis)).toContain("completion");
+    expect(s32["next_up"]).toBe("INDETERMINATE");
+    expect(String(s32["next_up_basis"])).toContain("completion");
   });
 
   it("Q5 park_kind is the closed enum only: deliberate-with-wake | stalled | indeterminate", async () => {
@@ -919,12 +919,12 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
        VALUES (31002, 'qitem-lane-31', '2026-08-29T21:30:00.000Z', 'in-progress', 'progress note', '${SEAT_A}')`,
     ).run();
     const doc = await show();
-    const rows = doc.q5_park as Record<string, unknown>[];
+    const rows = doc["q5_park"] as Record<string, unknown>[];
     expect(rows.length).toBeGreaterThan(0);
-    const lane31 = rows.find((p) => p.qitem_id === "qitem-lane-31")!;
-    expect(lane31.pickup_state).toBe("working");
+    const lane31 = rows.find((p) => p["qitem_id"] === "qitem-lane-31")!;
+    expect(lane31["pickup_state"]).toBe("working");
     for (const p of rows) {
-      expect(["deliberate-with-wake", "stalled", "indeterminate"]).toContain(p.park_kind);
+      expect(["deliberate-with-wake", "stalled", "indeterminate"]).toContain(p["park_kind"]);
     }
   });
 
@@ -940,25 +940,25 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const res = await app.request(`/api/views/execution?mission=${MISSION}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.rowCount).toBe(1);
-    const doc = (body.rows as Record<string, unknown>[])[0]!;
-    expect(doc.view).toBe("execution");
-    expect(doc.mission).toBe(MISSION);
-    expect((doc.q1_lanes as unknown[]).length).toBe(2);
+    expect(body["rowCount"]).toBe(1);
+    const doc = (body["rows"] as Record<string, unknown>[])[0]!;
+    expect(doc["view"]).toBe("execution");
+    expect(doc["mission"]).toBe(MISSION);
+    expect((doc["q1_lanes"] as unknown[]).length).toBe(2);
   });
 
   it("park honesty: armed wake => deliberate-with-wake; removing the wake flips park_kind to INDETERMINATE, never idle/dead", async () => {
     const before = await show();
-    const parkedBefore = (before.q5_park as Record<string, unknown>[]).find((p) => p.qitem_id === "qitem-parked-33")!;
-    expect(parkedBefore.pickup_state).toBe("parked");
-    expect(parkedBefore.park_kind).toBe("deliberate-with-wake");
-    expect(parkedBefore.wake_target).toBe("wake-timer-33");
+    const parkedBefore = (before["q5_park"] as Record<string, unknown>[]).find((p) => p["qitem_id"] === "qitem-parked-33")!;
+    expect(parkedBefore["pickup_state"]).toBe("parked");
+    expect(parkedBefore["park_kind"]).toBe("deliberate-with-wake");
+    expect(parkedBefore["wake_target"]).toBe("wake-timer-33");
     db.prepare(`DELETE FROM queue_transition_wakes WHERE qitem_id = 'qitem-parked-33'`).run();
     const after = await show();
-    const parkedAfter = (after.q5_park as Record<string, unknown>[]).find((p) => p.qitem_id === "qitem-parked-33")!;
+    const parkedAfter = (after["q5_park"] as Record<string, unknown>[]).find((p) => p["qitem_id"] === "qitem-parked-33")!;
     // The DESIGN's park_kind enum is lowercase; the value floor stays honest.
-    expect(parkedAfter.park_kind).toBe("indeterminate");
-    expect(String(parkedAfter.park_kind_basis)).toContain("no armed wake");
+    expect(parkedAfter["park_kind"]).toBe("indeterminate");
+    expect(String(parkedAfter["park_kind_basis"])).toContain("no armed wake");
   });
 
   it("INDETERMINATE floor: an unreachable worktree path renders INDETERMINATE for the git legs, never idle/dead/done", async () => {
@@ -966,28 +966,28 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       "Build 31.\nworktree_path=/nonexistent/severed/path\n",
     );
     const doc = await show();
-    const lane = (doc.q1_lanes as Record<string, unknown>[]).find((l) => l.slice === "OPR.9.9.31")!;
-    expect(lane.branch).toBe("INDETERMINATE");
-    expect(lane.head_sha).toBe("INDETERMINATE");
-    expect(String(lane.join_basis)).toContain("unreachable");
+    const lane = (doc["q1_lanes"] as Record<string, unknown>[]).find((l) => l["slice"] === "OPR.9.9.31")!;
+    expect(lane["branch"]).toBe("INDETERMINATE");
+    expect(lane["head_sha"]).toBe("INDETERMINATE");
+    expect(String(lane["join_basis"])).toContain("unreachable");
     for (const forbidden of ["idle", "dead", "done"]) {
-      expect(lane.branch).not.toBe(forbidden);
+      expect(lane["branch"]).not.toBe(forbidden);
     }
   });
 
   it("trust stamps: derived_at + per-source asof on the response; every lane and sequencing cell carries its source id", async () => {
     const doc = await show();
-    expect(typeof doc.derived_at).toBe("string");
-    const sources = doc.sources as Record<string, Record<string, unknown>>;
+    expect(typeof doc["derived_at"]).toBe("string");
+    const sources = doc["sources"] as Record<string, Record<string, unknown>>;
     for (const key of ["queue_db", "slice_frontmatter", "wave_map", "git", "build_info", "review_artifacts", "disk"]) {
       expect(sources, `source ${key}`).toHaveProperty(key);
-      expect(sources[key]!.asof, `asof on ${key}`).toBeTruthy();
+      expect(sources[key]!["asof"], `asof on ${key}`).toBeTruthy();
     }
-    for (const lane of doc.q1_lanes as Record<string, unknown>[]) {
-      expect((lane.source as Record<string, unknown>).qitem_id).toBeTruthy();
+    for (const lane of doc["q1_lanes"] as Record<string, unknown>[]) {
+      expect((lane["source"] as Record<string, unknown>)["qitem_id"]).toBeTruthy();
     }
-    for (const s of doc.q2_sequencing as Record<string, unknown>[]) {
-      expect((s.source as Record<string, unknown>).spec_path).toBeTruthy();
+    for (const s of doc["q2_sequencing"] as Record<string, unknown>[]) {
+      expect((s["source"] as Record<string, unknown>)["spec_path"]).toBeTruthy();
     }
   });
 
@@ -1003,10 +1003,10 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
     // 1. Fallback with no declaration: ancestor of integration but not main tests false against main
     const fallbackDoc = await show();
-    const fallbackSlice = (fallbackDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((fallbackSlice.folded as Record<string, unknown>).value).toBe(false);
-    expect(String((fallbackSlice.folded as Record<string, unknown>).basis)).toContain("merge-base --is-ancestor");
-    expect(String((fallbackSlice.folded as Record<string, unknown>).basis)).toContain("main");
+    const fallbackSlice = (fallbackDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((fallbackSlice["folded"] as Record<string, unknown>)["value"]).toBe(false);
+    expect(String((fallbackSlice["folded"] as Record<string, unknown>)["basis"])).toContain("merge-base --is-ancestor");
+    expect(String((fallbackSlice["folded"] as Record<string, unknown>)["basis"])).toContain("main");
 
     // 2. Declared ref: tests ancestry against integration ref, basis names the ref, and next_up names it
     const missionYamlPath = path.join(missionsRoot, MISSION, "mission.yaml");
@@ -1016,20 +1016,20 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = 'qitem-lane-31'").run();
 
     const declaredDoc = await show();
-    const declaredSlice = (declaredDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((declaredSlice.folded as Record<string, unknown>).value).toBe(true);
-    expect(String((declaredSlice.folded as Record<string, unknown>).basis)).toContain("merge-base --is-ancestor");
-    expect(String((declaredSlice.folded as Record<string, unknown>).basis)).toContain("integration");
-    const q2Slice = (declaredDoc.q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect(q2Slice.next_up).toBe(false);
-    expect(q2Slice.next_up_basis).toBe("own candidate already folded to integration — nothing left to dispatch");
+    const declaredSlice = (declaredDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((declaredSlice["folded"] as Record<string, unknown>)["value"]).toBe(true);
+    expect(String((declaredSlice["folded"] as Record<string, unknown>)["basis"])).toContain("merge-base --is-ancestor");
+    expect(String((declaredSlice["folded"] as Record<string, unknown>)["basis"])).toContain("integration");
+    const q2Slice = (declaredDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect(q2Slice["next_up"]).toBe(false);
+    expect(q2Slice["next_up_basis"]).toBe("own candidate already folded to integration — nothing left to dispatch");
 
     // 3. Unresolvable ref: gives INDETERMINATE result that names the ref, never false
     fs.writeFileSync(missionYamlPath, originalYaml + "\n  source:\n    integration_ref: unresolvable-branch\n");
     const unresolvableDoc = await show();
-    const unresolvableSlice = (unresolvableDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((unresolvableSlice.folded as Record<string, unknown>).value).toBe("INDETERMINATE");
-    expect(String((unresolvableSlice.folded as Record<string, unknown>).basis)).toContain("unresolvable-branch");
+    const unresolvableSlice = (unresolvableDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((unresolvableSlice["folded"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
+    expect(String((unresolvableSlice["folded"] as Record<string, unknown>)["basis"])).toContain("unresolvable-branch");
 
     // 4. Invalid ref name: rejects ref starting with '-', '@', components starting with '.', or ending with '.lock'
     // Keeps unusable declaration indeterminate naming the ref, rather than falling back to main
@@ -1037,19 +1037,19 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     for (const badRef of ["-invalid-branch", "@", "refs/heads/.bad", "refs/bad.lock/foo"]) {
       fs.writeFileSync(missionYamlPath, originalYaml + `\n  source:\n    integration_ref: "${badRef}"\n`);
       const invalidDoc = await show();
-      const sources = invalidDoc.sources as Record<string, Record<string, unknown>>;
-      expect(sources.arrangement!.value).toBe("INDETERMINATE");
-      expect(String(sources.arrangement!.basis)).toMatch(/arrangement\.source\.integration_ref must be a valid Git ref name/);
-      const invalidSlice = (invalidDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-      expect((invalidSlice.folded as Record<string, unknown>).value).toBe("INDETERMINATE");
-      expect(String((invalidSlice.folded as Record<string, unknown>).basis)).toContain(badRef);
-      const q2Invalid = (invalidDoc.q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-      expect(q2Invalid.next_up).toBe("INDETERMINATE");
-      expect(String(q2Invalid.next_up_basis)).toContain(badRef);
+      const sources = invalidDoc["sources"] as Record<string, Record<string, unknown>>;
+      expect(sources["arrangement"]!["value"]).toBe("INDETERMINATE");
+      expect(String(sources["arrangement"]!["basis"])).toMatch(/arrangement\.source\.integration_ref must be a valid Git ref name/);
+      const invalidSlice = (invalidDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+      expect((invalidSlice["folded"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
+      expect(String((invalidSlice["folded"] as Record<string, unknown>)["basis"])).toContain(badRef);
+      const q2Invalid = (invalidDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+      expect(q2Invalid["next_up"]).toBe("INDETERMINATE");
+      expect(String(q2Invalid["next_up_basis"])).toContain(badRef);
       // Same-mission dependency: 32 depends on 31
-      const q2Dep = (invalidDoc.q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.32")!;
-      expect(q2Dep.next_up).toBe("INDETERMINATE");
-      expect(String(q2Dep.next_up_basis)).toContain(badRef);
+      const q2Dep = (invalidDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.32")!;
+      expect(q2Dep["next_up"]).toBe("INDETERMINATE");
+      expect(String(q2Dep["next_up_basis"])).toContain(badRef);
     }
 
     // 5. Unrelated arrangement-validation failure: valid declared ref beside invalid waves does not fall back to main
@@ -1068,18 +1068,18 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     ].join("\n");
     fs.writeFileSync(missionYamlPath, invalidWavesYaml);
     const unrelatedDoc = await show();
-    const unrelatedSources = unrelatedDoc.sources as Record<string, Record<string, unknown>>;
-    expect(unrelatedSources.arrangement!.value).toBe("INDETERMINATE");
-    expect(String(unrelatedSources.arrangement!.basis)).toContain("arrangement.waves is not a list");
-    const unrelatedSlice = (unrelatedDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((unrelatedSlice.folded as Record<string, unknown>).value).toBe("INDETERMINATE");
-    expect(String((unrelatedSlice.folded as Record<string, unknown>).basis)).toContain("integration");
-    const q2Unrelated = (unrelatedDoc.q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect(q2Unrelated.next_up).toBe("INDETERMINATE");
-    expect(String(q2Unrelated.next_up_basis)).toContain("integration");
-    const q2UnrelatedDep = (unrelatedDoc.q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.32")!;
-    expect(q2UnrelatedDep.next_up).toBe("INDETERMINATE");
-    expect(String(q2UnrelatedDep.next_up_basis)).toContain("integration");
+    const unrelatedSources = unrelatedDoc["sources"] as Record<string, Record<string, unknown>>;
+    expect(unrelatedSources["arrangement"]!["value"]).toBe("INDETERMINATE");
+    expect(String(unrelatedSources["arrangement"]!["basis"])).toContain("arrangement.waves is not a list");
+    const unrelatedSlice = (unrelatedDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((unrelatedSlice["folded"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
+    expect(String((unrelatedSlice["folded"] as Record<string, unknown>)["basis"])).toContain("integration");
+    const q2Unrelated = (unrelatedDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect(q2Unrelated["next_up"]).toBe("INDETERMINATE");
+    expect(String(q2Unrelated["next_up_basis"])).toContain("integration");
+    const q2UnrelatedDep = (unrelatedDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.32")!;
+    expect(q2UnrelatedDep["next_up"]).toBe("INDETERMINATE");
+    expect(String(q2UnrelatedDep["next_up_basis"])).toContain("integration");
 
     // 5b. Unrelated composition-validation failure: valid declared ref beside invalid composition does not fall back to main
     const invalidCompositionYaml = [
@@ -1093,14 +1093,14 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     ].join("\n");
     fs.writeFileSync(missionYamlPath, invalidCompositionYaml);
     const compDoc = await show();
-    const compSources = compDoc.sources as Record<string, Record<string, unknown>>;
-    expect(compSources.arrangement!.value).toBe("INDETERMINATE");
-    const compSlice = (compDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((compSlice.folded as Record<string, unknown>).value).toBe("INDETERMINATE");
-    expect(String((compSlice.folded as Record<string, unknown>).basis)).toContain("integration");
-    const q2Comp = (compDoc.q2_sequencing as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect(q2Comp.next_up).toBe("INDETERMINATE");
-    expect(String(q2Comp.next_up_basis)).toContain("integration");
+    const compSources = compDoc["sources"] as Record<string, Record<string, unknown>>;
+    expect(compSources["arrangement"]!["value"]).toBe("INDETERMINATE");
+    const compSlice = (compDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((compSlice["folded"] as Record<string, unknown>)["value"]).toBe("INDETERMINATE");
+    expect(String((compSlice["folded"] as Record<string, unknown>)["basis"])).toContain("integration");
+    const q2Comp = (compDoc["q2_sequencing"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect(q2Comp["next_up"]).toBe("INDETERMINATE");
+    expect(String(q2Comp["next_up_basis"])).toContain("integration");
 
     // 6. Pin error texts: absent ref keeps legacy error text without ref context, adopted rung stays without ref context, declared ref includes ref context
     const failingRepository: WorkspaceRepository = {
@@ -1123,22 +1123,22 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     // 6a. No ref declared -> folded and adopted error texts have NO ref context
     fs.writeFileSync(missionYamlPath, originalYaml);
     const legacyErrDoc = await show();
-    const legacySlice = (legacyErrDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((legacySlice.folded as Record<string, unknown>).basis).toBe(
+    const legacySlice = (legacyErrDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((legacySlice["folded"] as Record<string, unknown>)["basis"]).toBe(
       `merge-base failed in ${laneWorktree}: simulated merge-base failure`,
     );
-    expect((legacySlice.adopted as Record<string, unknown>).basis).toBe(
+    expect((legacySlice["adopted"] as Record<string, unknown>)["basis"]).toBe(
       `merge-base failed in ${laneWorktree}: simulated merge-base failure`,
     );
 
     // 6b. Declared ref -> folded error text includes (<ref>), adopted rung stays without ref context
     fs.writeFileSync(missionYamlPath, originalYaml + "\n  source:\n    integration_ref: integration\n");
     const declaredErrDoc = await show();
-    const declaredErrSlice = (declaredErrDoc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
-    expect((declaredErrSlice.folded as Record<string, unknown>).basis).toBe(
+    const declaredErrSlice = (declaredErrDoc["q4_ladder"] as Record<string, unknown>[]).find(s => s["slice_id"] === "OPR.9.9.31")!;
+    expect((declaredErrSlice["folded"] as Record<string, unknown>)["basis"]).toBe(
       `merge-base failed in ${laneWorktree} (integration): simulated merge-base failure`,
     );
-    expect((declaredErrSlice.adopted as Record<string, unknown>).basis).toBe(
+    expect((declaredErrSlice["adopted"] as Record<string, unknown>)["basis"]).toBe(
       `merge-base failed in ${laneWorktree}: simulated merge-base failure`,
     );
   });
@@ -1148,7 +1148,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
   it("an absent queue_transitions table is an ordinary empty: the mission read answers, nothing is named unreadable", async () => {
     db.exec("DROP TABLE queue_transitions");
     const doc = await show();
-    expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
+    expect((doc["q5_park"] as unknown[]).length).toBeGreaterThan(0);
     expect(queueDbSource(doc)).not.toHaveProperty("transitions_unreadable");
   });
 
@@ -1156,9 +1156,9 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("DROP TABLE queue_transitions");
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
     const doc = await show();
-    expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
-    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
-    expect(String(queueDbSource(doc).transitions_unreadable)).not.toMatch(/no such|\//);
+    expect((doc["q5_park"] as unknown[]).length).toBeGreaterThan(0);
+    expect(queueDbSource(doc)["transitions_unreadable"]).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc)["transitions_unreadable"])).not.toMatch(/no such|\//);
   });
 
   it("a broken transition history is named even when no row is claimed or parked (the motion count is the only read that fails)", async () => {
@@ -1166,17 +1166,17 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
     db.exec("UPDATE queue_items SET state = 'done'");
     const doc = await show();
-    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
-    expect(String(queueDbSource(doc).transitions_unreadable)).not.toMatch(/no such|\//);
+    expect(queueDbSource(doc)["transitions_unreadable"]).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc)["transitions_unreadable"])).not.toMatch(/no such|\//);
   });
 
   it("a transition history readable for the motion count but not for the last meaningful change is named too (the second read fails alone)", async () => {
     db.exec("DROP TABLE queue_transitions");
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER, qitem_id TEXT, ts TEXT, transition_note TEXT)");
     const doc = await show();
-    expect((doc.q5_park as unknown[]).length).toBeGreaterThan(0);
-    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
-    expect(String(queueDbSource(doc).transitions_unreadable)).not.toMatch(/no such|\//);
+    expect((doc["q5_park"] as unknown[]).length).toBeGreaterThan(0);
+    expect(queueDbSource(doc)["transitions_unreadable"]).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc)["transitions_unreadable"])).not.toMatch(/no such|\//);
   });
 
   // workspaces-pdf3: the armed-wake read (Q5) goes through the QueueWakes port. A store without the wake table is an ordinary empty (no armed wake);
@@ -1190,13 +1190,13 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     });
     return show();
   };
-  const parkedRow = (doc: Record<string, unknown>) => (doc.q5_park as Record<string, unknown>[]).find((p) => p.qitem_id === "qitem-parked-33")!;
+  const parkedRow = (doc: Record<string, unknown>) => (doc["q5_park"] as Record<string, unknown>[]).find((p) => p["qitem_id"] === "qitem-parked-33")!;
 
   it("a store without the wake table is an ordinary empty: the park row is served as indeterminate, nothing is named unreadable", async () => {
     db.exec("DROP TABLE queue_transition_wakes");
     const doc = await showWithFreshWakePort();
-    expect(parkedRow(doc).park_kind).toBe("indeterminate");
-    expect(parkedRow(doc).wake_target).toBeNull();
+    expect(parkedRow(doc)["park_kind"]).toBe("indeterminate");
+    expect(parkedRow(doc)["wake_target"]).toBeNull();
     expect(queueDbSource(doc)).not.toHaveProperty("wakes_unreadable");
   });
 
@@ -1204,10 +1204,10 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
     const doc = await showWithFreshWakePort();
-    expect(parkedRow(doc).park_kind).toBe("indeterminate");
-    expect(parkedRow(doc).wake_target).toBeNull();
-    expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
-    expect(String(queueDbSource(doc).wakes_unreadable)).not.toMatch(/no such|\//);
+    expect(parkedRow(doc)["park_kind"]).toBe("indeterminate");
+    expect(parkedRow(doc)["wake_target"]).toBeNull();
+    expect(queueDbSource(doc)["wakes_unreadable"]).toBe("wake table unreadable");
+    expect(String(queueDbSource(doc)["wakes_unreadable"])).not.toMatch(/no such|\//);
   });
 
   // workspaces-yill: the transition history does not read through the wake table, so a broken wake table names the wakes alone.
@@ -1215,17 +1215,17 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
     const doc = await showWithFreshWakePort();
-    expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
+    expect(queueDbSource(doc)["wakes_unreadable"]).toBe("wake table unreadable");
     expect(queueDbSource(doc)).not.toHaveProperty("transitions_unreadable");
   });
 
   it("KNOWN: a wake table that vanishes after the port was built is named unreadable, not read as empty (the adapter decides availability once, at construction)", async () => {
     db.exec("DROP TABLE queue_transition_wakes");
     const doc = await show();
-    expect(parkedRow(doc).park_kind).toBe("indeterminate");
-    expect(parkedRow(doc).wake_target).toBeNull();
-    expect(queueDbSource(doc).wakes_unreadable).toBe("wake table unreadable");
-    expect(String(queueDbSource(doc).wakes_unreadable)).not.toMatch(/no such|\//);
+    expect(parkedRow(doc)["park_kind"]).toBe("indeterminate");
+    expect(parkedRow(doc)["wake_target"]).toBeNull();
+    expect(queueDbSource(doc)["wakes_unreadable"]).toBe("wake table unreadable");
+    expect(String(queueDbSource(doc)["wakes_unreadable"])).not.toMatch(/no such|\//);
   });
 
   it("a transition history that cannot be read is tried once: the motion reads stop at the first failure, however many rows were claimed", async () => {
@@ -1242,8 +1242,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
     });
     const doc = await show();
-    expect(queueDbSource(doc).transitions_unreadable).toBe(TRANSITIONS_UNREADABLE_REASON);
-    expect(String(queueDbSource(doc).transitions_unreadable)).not.toContain("log unreadable");
+    expect(queueDbSource(doc)["transitions_unreadable"]).toBe(TRANSITIONS_UNREADABLE_REASON);
+    expect(String(queueDbSource(doc)["transitions_unreadable"])).not.toContain("log unreadable");
     expect(calls).toBe(1);
   });
 
@@ -1261,8 +1261,8 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
         seatActivity: { getSeatStateBySession: () => null },
       });
       const doc = await show();
-      const lane = (doc.q1_lanes as Record<string, unknown>[]).find((l) => l.qitem_id === "qitem-lane-31")?.pickup as { state?: string } | undefined;
-      return { lane: lane?.state, park: (doc.q5_park as Record<string, unknown>[]).find((row) => row.qitem_id === "qitem-lane-31")?.pickup_state };
+      const lane = (doc["q1_lanes"] as Record<string, unknown>[]).find((l) => l["qitem_id"] === "qitem-lane-31")?.["pickup"] as { state?: string } | undefined;
+      return { lane: lane?.state, park: (doc["q5_park"] as Record<string, unknown>[]).find((row) => row["qitem_id"] === "qitem-lane-31")?.["pickup_state"] };
     };
 
     it("a change seconds before now keeps a row claimed an hour ago working", async () => {

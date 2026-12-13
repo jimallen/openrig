@@ -120,8 +120,8 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
 
     const ev = latestEvent();
     expect(ev?.type).toBe("session.resume_token_captured");
-    expect(ev?.payload.outcome).toBe("captured");
-    expect(ev?.payload.provenance).toBe("adoption");
+    expect(ev?.payload["outcome"]).toBe("captured");
+    expect(ev?.payload["provenance"]).toBe("adoption");
     // Secret-free event: the token value is never in the payload.
     expect(JSON.stringify(ev?.payload)).not.toContain("claude-uuid-1234");
   });
@@ -154,8 +154,8 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     expect(tokenRow(node.id).resume_token).toBeNull();
     const ev = latestEvent();
     expect(ev?.type).toBe("session.resume_token_captured");
-    expect(ev?.payload.outcome).toBe("skipped");
-    expect(ev?.payload.reason).toBe("missing_sidecar");
+    expect(ev?.payload["outcome"]).toBe("skipped");
+    expect(ev?.payload["reason"]).toBe("missing_sidecar");
   });
 
   // #421: a sidecar can outlive the Claude process that wrote it (a seat that keeps a user's own
@@ -210,7 +210,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     expect(result.ok).toBe(true);
 
     expect(tokenRow(node.id).resume_token).toBeNull();
-    expect(latestEvent()?.payload.reason).toBe("probe_timeout");
+    expect(latestEvent()?.payload["reason"]).toBe("probe_timeout");
   });
 
   it("reconcileSession honest-skips an invalid/malformed derived token (validity-before-persist → reason=invalid_token)", async () => {
@@ -223,7 +223,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     expect(result.ok).toBe(true);
 
     expect(tokenRow(node.id).resume_token).toBeNull();
-    expect(latestEvent()?.payload.reason).toBe("invalid_token");
+    expect(latestEvent()?.payload["reason"]).toBe("invalid_token");
   });
 
   it("reconcileSession on a terminal-runtime node is exempt: no capture, no event, not a failure", async () => {
@@ -291,10 +291,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
 
     const ev = latestEvent();
     expect(ev?.type).toBe("session.resume_token_captured");
-    expect(ev?.payload.outcome).toBe("preserved");
-    expect(ev?.payload.reason).toBe("higher_rank_present");
+    expect(ev?.payload["outcome"]).toBe("preserved");
+    expect(ev?.payload["reason"]).toBe("higher_rank_present");
     // Must NOT falsely report a captured adoption write.
-    expect(ev?.payload.provenance).toBeUndefined();
+    expect(ev?.payload["provenance"]).toBeUndefined();
     void node;
   });
 

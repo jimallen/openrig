@@ -85,7 +85,7 @@ export function createShellPasteRaceHarness(tag: string) {
 
   /** The host for a pane shell: the login shell a seat's terminal starts with. */
   const hostFor = (shell: string): HcHost => {
-    if (!hosts.has(shell)) hosts.set(shell, new HcHost(client, { daemonEnv: { PATH: process.env.PATH, HOME: env.HOME, SHELL: shell } }));
+    if (!hosts.has(shell)) hosts.set(shell, new HcHost(client, { daemonEnv: { PATH: process.env["PATH"], HOME: env["HOME"], SHELL: shell } }));
     return hosts.get(shell)!;
   };
 
@@ -99,8 +99,8 @@ export function createShellPasteRaceHarness(tag: string) {
     // no startup file in its HOME runs zsh-newuser-install on Linux, an interactive menu that swallows the typed launch line (measured on Sparky,
     // zsh 5.9), so every seat's HOME has one; a seat's real HOME does.
     const rc = `stubagent() { python3 -I ${stubPath} "$@"; }\n`;
-    writeFileSync(join(env.HOME!, ".zshrc"), rc);
-    writeFileSync(join(env.HOME!, ".bash_profile"), rc);
+    writeFileSync(join(env["HOME"]!, ".zshrc"), rc);
+    writeFileSync(join(env["HOME"]!, ".bash_profile"), rc);
   }, 30_000);
 
   afterAll(() => core.stop());

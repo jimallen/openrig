@@ -367,7 +367,7 @@ process.stdout.write(sweeps + "\\n");`;
     console.log(`lwpv R9 grace off: ${JSON.stringify(off)}`);
     const on = await run(200);
     console.log(`lwpv R9 grace 200 ms: ${JSON.stringify(on)}`);
-    expect(on.unknown ?? 0).toBe(0);
+    expect(on["unknown"] ?? 0).toBe(0);
   }, 120_000);
 });
 

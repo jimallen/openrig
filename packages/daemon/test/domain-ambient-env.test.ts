@@ -190,9 +190,9 @@ function countProcessEnvReads(source: string, fileName = "domain.ts"): number {
 const reads = (file: string) => countProcessEnvReads(readFileSync(file, "utf8"), file);
 
 it("normal daemon tests resolve the Codex default under a fixture home (real-Codex opt-in is the stated exception)", () => {
-  if (process.env.OPENRIG_E2E_REAL_CODEX === "1") return;
-  expect(os.homedir()).toBe(`${process.env.OPENRIG_HOME}-user-home`);
-  expect(process.env.CODEX_HOME).toBeUndefined();
+  if (process.env["OPENRIG_E2E_REAL_CODEX"] === "1") return;
+  expect(os.homedir()).toBe(`${process.env["OPENRIG_HOME"]}-user-home`);
+  expect(process.env["CODEX_HOME"]).toBeUndefined();
 });
 
 describe("the node host adapter is the one OpenRig-home rule", () => {

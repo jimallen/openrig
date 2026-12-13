@@ -78,7 +78,7 @@ describe("pathWithoutHerdrApp hides herdr-app and nothing else", () => {
   });
 
   it("on this host's own PATH, node and hc still resolve to the same files and herdr-app does not", () => {
-    const hostPath = process.env.PATH ?? "";
+    const hostPath = process.env["PATH"] ?? "";
     const filtered = pathWithoutHerdrApp(hostPath, tmp("pwha-"));
     expect(herdrAppDirsOn(filtered)).toEqual([]);
     expect(which("herdr-app", filtered)).toBe("");
@@ -112,9 +112,9 @@ describe.runIf(findHc() !== null)("a scenario daemon never reaches a herdr-app o
     const hostBin = tmp("host-app-");
     const log = join(hostBin, "calls.log");
     program(hostBin, "herdr-app", log, '{"spaces":[]}');
-    scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env.HOME, PATH: `${hostBin}${delimiter}${process.env.PATH ?? ""}`, TERM: "xterm" } });
+    scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env["HOME"], PATH: `${hostBin}${delimiter}${process.env["PATH"] ?? ""}`, TERM: "xterm" } });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
-    expect(herdrAppDirsOn(daemon.readEnv.PATH), "no herdr-app on the PATH the daemon was started with").toEqual([]);
+    expect(herdrAppDirsOn(daemon.readEnv["PATH"]), "no herdr-app on the PATH the daemon was started with").toEqual([]);
     const herdr = (await status(daemon)).providers.find((p) => p.name === "herdr");
     expect(herdr?.liveness.alive).toBe(false);
     expect(herdr?.liveness.detail).toMatch(/herdr-app is not installed/);
@@ -122,13 +122,13 @@ describe.runIf(findHc() !== null)("a scenario daemon never reaches a herdr-app o
   }, 120_000);
 
   it("positive control: the same stand-in inside the scaffold is the daemon's, and `rig terminal status` runs it", async () => {
-    scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm" } });
+    scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm" } });
     const fakeBin = join(scaffold.root, "fake-app");
     const log = join(fakeBin, "calls.log");
     program(fakeBin, "herdr-app", log, '{"spaces":[]}');
-    scaffold.env.PATH = `${fakeBin}${delimiter}${scaffold.env.PATH ?? ""}`;
+    scaffold.env["PATH"] = `${fakeBin}${delimiter}${scaffold.env["PATH"] ?? ""}`;
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
-    expect(herdrAppDirsOn(daemon.readEnv.PATH)).toEqual([fakeBin]);
+    expect(herdrAppDirsOn(daemon.readEnv["PATH"])).toEqual([fakeBin]);
     const herdr = (await status(daemon)).providers.find((p) => p.name === "herdr");
     expect(herdr?.liveness.alive, JSON.stringify(herdr)).toBe(true);
     expect(readFileSync(log, "utf8")).toMatch(/herdr-app ls/);

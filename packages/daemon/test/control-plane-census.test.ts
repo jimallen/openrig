@@ -565,12 +565,12 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // — through the census that empty array became a CACHED SUCCESS for the
     // whole freshness window. The census's production seam must reject instead.
     const { defaultListProcessesStrict } = await import("../src/domain/resume-metadata-refresher.js");
-    const savedPath = process.env.PATH;
+    const savedPath = process.env["PATH"];
     try {
-      process.env.PATH = "/nonexistent-bin";
+      process.env["PATH"] = "/nonexistent-bin";
       await expect(defaultListProcessesStrict(createNodeProcessTable())).rejects.toThrow();
     } finally {
-      process.env.PATH = savedPath;
+      process.env["PATH"] = savedPath;
     }
     const rows = await defaultListProcessesStrict(createNodeProcessTable());
     expect(rows.length).toBeGreaterThan(0);

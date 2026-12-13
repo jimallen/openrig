@@ -110,7 +110,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
       lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;
     const result = await policy.evaluate(job);
     expect(result.action).toBe("send");
-    if (result.action === "send") expect(result.notes?.qitemId).toBe("qitem-old");
+    if (result.action === "send") expect(result.notes?.["qitemId"]).toBe("qitem-old");
   });
 
   // Placement of a time no reading parses (CoS 08:31Z: chosen per site so each decision fails safe). In a newest-first or
@@ -143,6 +143,6 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
       lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;
     const result = await policy.evaluate(job);
     expect(result.action).toBe("send");
-    if (result.action === "send") expect(result.notes?.qitemId).toBe("qitem-damaged");
+    if (result.action === "send") expect(result.notes?.["qitemId"]).toBe("qitem-damaged");
   });
 });

@@ -96,8 +96,8 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
       const queryErr = err as MissionControlAuditQueryError;
       expect(queryErr.code).toBe("verb_unknown");
       expect(queryErr.message).toContain("totally-bogus");
-      expect(queryErr.details?.actionVerb).toBe("totally-bogus");
-      expect(queryErr.details?.supported).toBeDefined();
+      expect(queryErr.details?.["actionVerb"]).toBe("totally-bogus");
+      expect(queryErr.details?.["supported"]).toBeDefined();
     }
   });
 

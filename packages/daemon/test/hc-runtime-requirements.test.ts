@@ -231,7 +231,7 @@ describe("Claude's self-update is off in a seat's env", () => {
 
   it("hands out a copy, so a seat's env cannot rewrite the constant", () => {
     const env = selfUpdateOffEnv("claude-code");
-    env.DISABLE_UPDATES = "0";
+    env["DISABLE_UPDATES"] = "0";
     expect(CLAUDE_SELF_UPDATE_OFF_ENV).toEqual({ DISABLE_UPDATES: "1" });
     expect(selfUpdateOffEnv("claude-code")).toEqual({ DISABLE_UPDATES: "1" });
   });
@@ -242,8 +242,8 @@ describe("Claude's self-update is off in a seat's env", () => {
 
   it("passes seatEnvironment's name check and reaches the env hc is given", () => {
     const seat = seatEnvironment({ ...selfUpdateOffEnv("claude-code"), OTHER: "x" }, { PATH: "/bin" });
-    expect(seat.env.DISABLE_UPDATES).toBe("1");
-    expect(seat.env.OTHER).toBe("x");
+    expect(seat.env["DISABLE_UPDATES"]).toBe("1");
+    expect(seat.env["OTHER"]).toBe("x");
   });
 });
 

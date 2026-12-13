@@ -116,7 +116,7 @@ describe("customize ABSENCE — posted bytes carry the app identity ONLY", () =>
     expect(Object.keys(body)).not.toContain("icon_emoji");
     expect(JSON.stringify(body)).not.toMatch(/"username"|"icon_url"|"icon_emoji"/);
     // and the attribution + mention arrived as CONTENT, not identity
-    expect(String(body.text)).toContain("<@U012AB3CD>");
-    expect(JSON.stringify(body.blocks)).toContain("dev-driver@v-openrig-build");
+    expect(String(body["text"])).toContain("<@U012AB3CD>");
+    expect(JSON.stringify(body["blocks"])).toContain("dev-driver@v-openrig-build");
   });
 });

@@ -457,15 +457,15 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
     const guardRow = trail.find((t) => t.closureReason === "failed")!;
     expect(guardRow).toBeDefined();
-    const guard = guardRow.closureEvidence?.max_hops_guard as Record<string, unknown>;
-    expect(guard?.code).toBe("max_hops_exceeded");
-    expect(guard?.maxHops).toBe(3);
-    expect(guard?.attemptedHop).toBe(4);
+    const guard = guardRow.closureEvidence?.["max_hops_guard"] as Record<string, unknown>;
+    expect(guard?.["code"]).toBe("max_hops_exceeded");
+    expect(guard?.["maxHops"]).toBe(3);
+    expect(guard?.["attemptedHop"]).toBe(4);
 
     // workflow.failed emitted with the guard named.
     const failedEvent = events.find((e) => e.type === "workflow.failed");
     expect(failedEvent).toBeDefined();
-    expect(String((failedEvent as Record<string, unknown>).reason)).toContain(
+    expect(String((failedEvent as Record<string, unknown>)["reason"])).toContain(
       "max_hops_exceeded",
     );
   });
@@ -522,7 +522,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
     expect(trail.length).toBeGreaterThan(0);
     for (const row of trail) {
-      expect(row.closureEvidence?.max_hops_guard).toBeUndefined();
+      expect(row.closureEvidence?.["max_hops_guard"]).toBeUndefined();
     }
     // Guarded-under-budget: the cyclic fixture's hops 1..3 in the trip
     // test above already assert closureReason handoff with no guard

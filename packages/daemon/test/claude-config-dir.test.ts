@@ -300,7 +300,7 @@ describe("managed launch and bootstrap use the seat's home", () => {
     for (const dir of [cwd, home, bin]) fs.mkdirSync(dir, { recursive: true });
     if (opts.seatHome === "set") fs.mkdirSync(seatHome);
     const env: Record<string, string> = { PATH: bin, HOME: home };
-    if (opts.daemonSelection) env.CLAUDE_CONFIG_DIR = path.join(root, "daemon-selected");
+    if (opts.daemonSelection) env["CLAUDE_CONFIG_DIR"] = path.join(root, "daemon-selected");
     const executable = path.join(bin, "claude");
     fs.writeFileSync(executable, `#!${process.execPath}
 if (process.argv.includes('--help')) { console.log('--permission-mode <mode> (choices: "acceptEdits", "default")'); process.exit(0); }
@@ -367,7 +367,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
   let service: SeatLifecycleService;
   const hostEnv: Record<string, string | undefined> = {};
   beforeEach(() => {
-    delete hostEnv.HOME;
+    delete hostEnv["HOME"];
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
@@ -388,7 +388,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
 
   it("stores the canonical spelling, audits it, touches no peer, and clears back to absent", async () => {
     const userHome = scratch("ccd-user-");
-    hostEnv.HOME = userHome;
+    hostEnv["HOME"] = userHome;
     fs.mkdirSync(path.join(userHome, ".claude-cel"));
     const { node, sessionName } = seat("dev.impl");
     const peer = seat("dev.peer");
@@ -412,7 +412,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
   // has nowhere to live), so --clear is refused for a code_mode seat; a non-code_mode seat clears as before.
   it("refuses to clear the home of a code_mode seat, naming code_mode and the way out; a non-code_mode seat still clears", async () => {
     const userHome = scratch("ccd-user-");
-    hostEnv.HOME = userHome;
+    hostEnv["HOME"] = userHome;
     fs.mkdirSync(path.join(userHome, ".claude-cm"));
     const { node, sessionName } = seat("dev.cm");
     await service.setClaudeHome({ seatRef: sessionName, dir: "~/.claude-cm/", reason: "cel" });
@@ -431,7 +431,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
 
   it("refuses the default home, a relative path, a missing reason and a non-Claude seat, writing nothing", async () => {
     const userHome = scratch("ccd-user-");
-    hostEnv.HOME = userHome;
+    hostEnv["HOME"] = userHome;
     const { node, sessionName } = seat("dev.impl");
     const codex = seat("dev.codex", "codex");
     expect(await service.setClaudeHome({ seatRef: sessionName, dir: "~/.claude", reason: "x" })).toMatchObject({ ok: false, code: "invalid_claude_config_dir" });
@@ -444,7 +444,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
 
   it("accepts a stub seat (the scenario stand-in), as the spec field does", async () => {
     const userHome = scratch("ccd-user-");
-    hostEnv.HOME = userHome;
+    hostEnv["HOME"] = userHome;
     const stub = seat("dev.stub", "stub");
     expect(await service.setClaudeHome({ seatRef: stub.sessionName, dir: "/x", reason: "scenario" })).toMatchObject({ ok: true, to: "/x" });
   });
@@ -452,7 +452,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
   // workspaces-o9o.10 (a): set-claude-home names the gap when it saves a home for a seat with no model of its own.
   it("reports a home with no default model for a seat with no model, and not once the seat has one (workspaces-o9o.10)", async () => {
     const userHome = scratch("ccd-user-");
-    hostEnv.HOME = userHome;
+    hostEnv["HOME"] = userHome;
     const cel = path.join(userHome, ".claude-cel");
     fs.mkdirSync(cel);
     fs.writeFileSync(path.join(cel, ".claude.json"), "{}");
@@ -480,7 +480,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
 
   it("a home that is not a directory gets its own finding, not the no-model one (workspaces-o9o.10)", async () => {
     const userHome = scratch("ccd-user-");
-    hostEnv.HOME = userHome;
+    hostEnv["HOME"] = userHome;
     const { sessionName } = seat("dev.impl");
     const result = await service.setClaudeHome({ seatRef: sessionName, dir: path.join(userHome, ".claude-gone"), reason: "not made yet" });
     if (!result.ok) throw new Error(result.message);
@@ -527,8 +527,8 @@ describe("a native fork across Claude homes is refused up front", () => {
     const typed: string[] = [];
     const tmux = partial<TmuxAdapter>({ sendShellCommand: (_s: string, cmd: string) => { typed.push(cmd); return Promise.resolve({ ok: true as const }); } });
     const fsOps: ClaudeAdapterFsOps = { homedir: home, exists: fs.existsSync, mkdirp: () => {}, readFile: p => fs.readFileSync(p, "utf8"), writeFile: () => {}, copyFile: () => {}, readdir: p => fs.readdirSync(p) };
-    const saved = process.env.CLAUDE_CONFIG_DIR;
-    delete process.env.CLAUDE_CONFIG_DIR;
+    const saved = process.env["CLAUDE_CONFIG_DIR"];
+    delete process.env["CLAUDE_CONFIG_DIR"];
     try {
       const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: composeClaudeManagedLaunch(db, { HOME: home, PATH: "/usr/bin" }, {}, () => [], createNodeCliProbe()) });
       const binding = { id: "b", nodeId: node.id, cwd: root, tmuxSession: "dev-cel@r", tmuxPane: "%1" } as NodeBinding;
@@ -537,7 +537,7 @@ describe("a native fork across Claude homes is refused up front", () => {
       if (!result.ok) expect(result.error).toMatch(/^fork_across_claude_homes:/);
       expect(typed).toHaveLength(0);
     } finally {
-      if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved;
+      if (saved === undefined) delete process.env["CLAUDE_CONFIG_DIR"]; else process.env["CLAUDE_CONFIG_DIR"] = saved;
     }
   });
 });

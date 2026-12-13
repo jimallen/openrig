@@ -214,10 +214,10 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
     });
 
     it("binds loopback only: the bind plan is the test listener and names no tailnet address", async () => {
-      scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm" } });
+      scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm" } });
       core = startHcScratch();
       Object.assign(scaffold.env, {
-        HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath,
+        HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath,
         NODE_OPTIONS: `--import ${pathToFileURL(PRELOAD).href}`,
       });
       daemon = await spawnScenarioDaemon(scaffold, { rigBin });

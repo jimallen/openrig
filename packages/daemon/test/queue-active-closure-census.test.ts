@@ -73,7 +73,7 @@ it("classifies every queue state SQL writer and requires the active closure inva
 it("detects a new direct active-state SQL writer", () => {
   const mutated = source.replace("class QueueRepository {", "class QueueRepository { probe() { this.db.prepare(\"UPDATE queue_items SET state = 'pending' WHERE qitem_id = ?\"); }");
   expect(mutated).not.toBe(source);
-  expect(census(mutated).probe).toBe(1);
+  expect(census(mutated)["probe"]).toBe(1);
 });
 
 it("finds direct queue state writers across all daemon source files", () => {

@@ -18,7 +18,7 @@ chmodSync(fakeHc, 0o755);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => rmSync(ran, { force: true }));
 
-const PATH = process.env.PATH ?? "/usr/bin:/bin";
+const PATH = process.env["PATH"] ?? "/usr/bin:/bin";
 const hcRan = () => existsSync(ran);
 
 async function refusal(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): Promise<string> {

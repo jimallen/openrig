@@ -208,11 +208,11 @@ describe("workspaces-43k2.34 — what a launch from the spec records on the seat
     try {
       db.exec("CREATE TRIGGER refuse_code_mode BEFORE UPDATE OF code_mode ON nodes BEGIN SELECT RAISE(ABORT, 'code_mode refused'); END");
       expect((await launch()).status).toBe("failed");
-      expect(nodeRow(nodeId).effort_choice).toBe("high");
+      expect(nodeRow(nodeId)["effort_choice"]).toBe("high");
       expect(effortEvents(nodeId)).toEqual([]);
       db.exec("DROP TRIGGER refuse_code_mode");
       expect((await launch()).status).toBe("launched");
-      expect(nodeRow(nodeId).effort_choice).toBeNull();
+      expect(nodeRow(nodeId)["effort_choice"]).toBeNull();
       expect(effortEvents(nodeId).map((r) => JSON.parse((r as { payload: string }).payload) as unknown)).toEqual([
         expect.objectContaining({ type: "node.effort_changed", from: "high", to: null, reason: "spec refresh cleared saved effort choice" }),
       ]);
@@ -236,7 +236,7 @@ describe("workspaces-43k2.34 — what a launch from the spec records on the seat
       expect(launched.warnings?.filter((w) => w.startsWith("Seat dev.impl"))).toEqual([
         "Seat dev.impl: its launch config was recorded, but its subscribers were not told (drain boom).",
       ]);
-      expect(nodeRow(nodeId).effort_choice).toBeNull();
+      expect(nodeRow(nodeId)["effort_choice"]).toBeNull();
       expect(effortEvents(nodeId)).toHaveLength(1);
     } finally {
       told.mockRestore();

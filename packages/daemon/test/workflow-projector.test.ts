@@ -653,9 +653,9 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       expect(err).toBeInstanceOf(WorkflowProjectorError);
       const e = err as WorkflowProjectorError;
       expect(e.code).toBe("exit_not_allowed");
-      expect(e.details?.allowedExits).toEqual(["handoff"]);
-      expect(e.details?.attemptedExit).toBe("done");
-      expect(e.details?.stepId).toBe("produce");
+      expect(e.details?.["allowedExits"]).toEqual(["handoff"]);
+      expect(e.details?.["attemptedExit"]).toBe("done");
+      expect(e.details?.["stepId"]).toBe("produce");
     }
     expect(threw).toBe(true);
 

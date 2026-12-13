@@ -91,14 +91,14 @@ it("the web UI fixture supplies rig edge route dependencies", async () => {
 
 describe("web UI default off (ui.enabled)", () => {
   it("defaults to false and turns on through the existing setting", () => {
-    const prior = process.env.OPENRIG_UI_ENABLED;
+    const prior = process.env["OPENRIG_UI_ENABLED"];
     try {
-      delete process.env.OPENRIG_UI_ENABLED;
+      delete process.env["OPENRIG_UI_ENABLED"];
       expect(openSettingsStore().resolveOne("ui.enabled")).toMatchObject({ value: false, source: "default" });
-      process.env.OPENRIG_UI_ENABLED = "true";
+      process.env["OPENRIG_UI_ENABLED"] = "true";
       expect(openSettingsStore().resolveOne("ui.enabled").value).toBe(true);
     } finally {
-      if (prior === undefined) delete process.env.OPENRIG_UI_ENABLED; else process.env.OPENRIG_UI_ENABLED = prior;
+      if (prior === undefined) delete process.env["OPENRIG_UI_ENABLED"]; else process.env["OPENRIG_UI_ENABLED"] = prior;
     }
   });
 

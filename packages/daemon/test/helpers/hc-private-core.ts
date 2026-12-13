@@ -24,7 +24,7 @@ export class PrivateCore {
     const { root } = this;
     registerPrivateHcRoot(root);
     this.env = {
-      PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
+      PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
       XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
     };
     this.guard = new PrivateCoreGuard(this.env, root, "hc-private-core:helpers", HC);
@@ -32,7 +32,7 @@ export class PrivateCore {
 
   start(): void {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(this.root, d), { recursive: true, mode: 0o700 });
-    const socket = resolveHcSocket(this.env, this.env.HOME);
+    const socket = resolveHcSocket(this.env, this.env["HOME"]);
     // Measured as hc measures it (the socket plus HC_SOCKET_PATH_RESERVE), so a root hc would refuse is refused here first.
     if (!hcSocketFits(socket)) throw new Error(`hc private core: the socket path would be ${hcCountedSocketBytes(socket)} bytes as hc counts it (limit ${HC_SOCKET_PATH_LIMIT}): ${socket}`);
     this.guard.arm(); // before the core exists: the window in which a killed worker leaves it behind begins at start

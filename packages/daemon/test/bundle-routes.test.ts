@@ -1444,9 +1444,9 @@ describe("Bundle API routes", () => {
   // bundle-audit JSONL records (optionally filtered). Empty file -> []; rig
   // filter scopes; since filter scopes.
   it("GET /api/bundles/history returns empty list when no audit records exist", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-history-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       const res = await app.request("/api/bundles/history");
       expect(res.status).toBe(200);
@@ -1454,16 +1454,16 @@ describe("Bundle API routes", () => {
       expect(body.records).toEqual([]);
       expect(body.total).toBe(0);
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("GET /api/bundles/history returns records from the audit file with filters honored", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-history-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       // Seed the audit JSONL directly (bypasses any writer; tests the reader path)
       const auditPath = path.join(auditHome, "bundle-audit.jsonl");
@@ -1502,8 +1502,8 @@ describe("Bundle API routes", () => {
       expect(comboBody.total).toBe(1);
       expect(comboBody.records[0]!.installedAt).toBe("2026-05-18T12:00:00Z");
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -1513,9 +1513,9 @@ describe("Bundle API routes", () => {
   // state). End-to-end: install -> GET /api/bundles/history reflects the
   // record. Test isolation via OPENRIG_HOME env override to per-test tmpDir.
   it("POST /api/bundles/install plan mode does NOT write an audit record (planning doesn't change state)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-audit-plan-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       const { specPath } = seedPackage();
       const bundlePath = path.join(tmpDir, "plan-mode.rigbundle");
@@ -1535,8 +1535,8 @@ describe("Bundle API routes", () => {
       const body = await jsonBody(history);
       expect(body.total).toBe(0);
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -1593,9 +1593,9 @@ describe("Bundle API routes", () => {
   }
 
   it("POST /api/bundles/install apply / completed branch writes audit record with outcome=success", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-audit-completed-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       const body = await runApplyAuditTest({
         bundleName: "completed-test",
@@ -1609,20 +1609,20 @@ describe("Bundle API routes", () => {
         expectedOutcome: "success",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!.outcome).toBe("success");
-      expect(body.records[0]!.targetRigId).toBe("01H000000000000000COMPL01");
-      expect(typeof body.records[0]!.daemonVersion).toBe("string");
+      expect(body.records[0]!["outcome"]).toBe("success");
+      expect(body.records[0]!["targetRigId"]).toBe("01H000000000000000COMPL01");
+      expect(typeof body.records[0]!["daemonVersion"]).toBe("string");
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install apply / partial branch writes audit record with outcome=partial", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-audit-partial-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       const body = await runApplyAuditTest({
         bundleName: "partial-test",
@@ -1639,19 +1639,19 @@ describe("Bundle API routes", () => {
         expectedOutcome: "partial",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!.outcome).toBe("partial");
-      expect(body.records[0]!.targetRigId).toBe("01H000000000000000PARTI01");
+      expect(body.records[0]!["outcome"]).toBe("partial");
+      expect(body.records[0]!["targetRigId"]).toBe("01H000000000000000PARTI01");
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install apply / failed-result branch writes audit record with outcome=failed", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-audit-failed-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       const body = await runApplyAuditTest({
         bundleName: "failed-result-test",
@@ -1664,18 +1664,18 @@ describe("Bundle API routes", () => {
         expectedOutcome: "failed",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!.outcome).toBe("failed");
+      expect(body.records[0]!["outcome"]).toBe("failed");
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install apply / thrown-error branch writes audit record with outcome=failed", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-audit-thrown-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     try {
       const body = await runApplyAuditTest({
         bundleName: "thrown-test",
@@ -1683,10 +1683,10 @@ describe("Bundle API routes", () => {
         expectedOutcome: "failed",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!.outcome).toBe("failed");
+      expect(body.records[0]!["outcome"]).toBe("failed");
     } finally {
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -1696,9 +1696,9 @@ describe("Bundle API routes", () => {
   // to force completed outcome; bundle manifest has skills[]; verifies the
   // skills land at OPENRIG_HOME/skills/.
   it("POST /api/bundles/install routes declared skills after successful bootstrap (completed branch)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-skills-route-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -1765,8 +1765,8 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -1778,9 +1778,9 @@ describe("Bundle API routes", () => {
   // installMeta would make this test fail (skillsRouting undefined when both
   // override flags are set).
   it("POST /api/bundles/install routes declared skills even when both --skip-version-check and --force are set (B1 repair)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-skills-dual-override-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -1841,8 +1841,8 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -1852,9 +1852,9 @@ describe("Bundle API routes", () => {
   // with source pointing to a directory in the bundle tree. Verifies the
   // plugin dir lands at OPENRIG_HOME/plugins/<id>/.
   it("POST /api/bundles/install routes declared plugins after successful bootstrap (completed branch)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-plugins-route-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -1917,8 +1917,8 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -1932,9 +1932,9 @@ describe("Bundle API routes", () => {
   // to installMeta would make this test fail (pluginsRouting undefined when
   // both override flags are set on a bundle that declares plugins[]).
   it("POST /api/bundles/install routes declared plugins even when both --skip-version-check and --force are set (B1 mirror)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-plugins-dual-override-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -1999,8 +1999,8 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -2412,12 +2412,12 @@ describe("Bundle API routes", () => {
   // reachability proven via a real scanWorkflowSpecFolder call against the
   // target dir (guard d43b7729 + 9f9ebe0a scanner-reachability lesson).
   it("POST /api/bundles/install routes declared workflow_specs after successful bootstrap (completed branch) — proves scanner-reachability", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origSpecsRoot = process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origSpecsRoot = process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-workflow-specs-route-test-"));
     const specsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-workflow-specs-route-target-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_WORKSPACE_SPECS_ROOT = specsRoot;
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = specsRoot;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -2546,10 +2546,10 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origSpecsRoot === undefined) delete process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
-      else process.env.OPENRIG_WORKSPACE_SPECS_ROOT = origSpecsRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origSpecsRoot === undefined) delete process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
+      else process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = origSpecsRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
       fs.rmSync(specsRoot, { recursive: true, force: true });
     }
@@ -2563,12 +2563,12 @@ describe("Bundle API routes", () => {
   // this test fail (workflowSpecsRouting undefined when both flags set on a
   // bundle that declares workflow_specs[]).
   it("POST /api/bundles/install routes declared workflow_specs even when both --skip-version-check and --force are set (B1 mirror)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origSpecsRoot = process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origSpecsRoot = process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-wflow-dual-override-"));
     const specsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-wflow-dual-override-target-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_WORKSPACE_SPECS_ROOT = specsRoot;
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = specsRoot;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -2631,10 +2631,10 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origSpecsRoot === undefined) delete process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
-      else process.env.OPENRIG_WORKSPACE_SPECS_ROOT = origSpecsRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origSpecsRoot === undefined) delete process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
+      else process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = origSpecsRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
       fs.rmSync(specsRoot, { recursive: true, force: true });
     }
@@ -2645,12 +2645,12 @@ describe("Bundle API routes", () => {
   // record, NOT 2 routed records claiming the same installedAt (the false-
   // positive class guard caught on d81456dc).
   it("POST /api/bundles/install duplicate-basename workflow_specs: routedCount=1, second flagged conflict (truthful routedCount)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origSpecsRoot = process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origSpecsRoot = process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-wflow-dup-basename-"));
     const specsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-wflow-dup-basename-target-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_WORKSPACE_SPECS_ROOT = specsRoot;
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = specsRoot;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -2717,10 +2717,10 @@ describe("Bundle API routes", () => {
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origSpecsRoot === undefined) delete process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
-      else process.env.OPENRIG_WORKSPACE_SPECS_ROOT = origSpecsRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origSpecsRoot === undefined) delete process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
+      else process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = origSpecsRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
       fs.rmSync(specsRoot, { recursive: true, force: true });
     }
@@ -2734,12 +2734,12 @@ describe("Bundle API routes", () => {
   // proven via real ContextPackLibraryService.scan() against the routed
   // root (guard d491eca9 + 3cd581e3 file-vs-dir discrimination lessons).
   it("POST /api/bundles/install routes declared context_packs after successful bootstrap (completed branch) — proves consumer-scan reachability", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origContextRoot = process.env.OPENRIG_CONTEXT_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origContextRoot = process.env["OPENRIG_CONTEXT_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-context-packs-route-test-"));
     const configuredContextRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-context-root-test-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_CONTEXT_ROOT = configuredContextRoot;
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_CONTEXT_ROOT"] = configuredContextRoot;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -2830,10 +2830,10 @@ files:
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origContextRoot === undefined) delete process.env.OPENRIG_CONTEXT_ROOT;
-      else process.env.OPENRIG_CONTEXT_ROOT = origContextRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origContextRoot === undefined) delete process.env["OPENRIG_CONTEXT_ROOT"];
+      else process.env["OPENRIG_CONTEXT_ROOT"] = origContextRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
       fs.rmSync(configuredContextRoot, { recursive: true, force: true });
     }
@@ -2843,11 +2843,11 @@ files:
   // BOTH --skip-version-check and --force pre-check overrides (banked
   // 5f410eee decoupling lesson; PROACTIVELY shipped).
   it("POST /api/bundles/install routes declared context_packs even when both --skip-version-check and --force are set (B1 mirror)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origContextRoot = process.env.OPENRIG_CONTEXT_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origContextRoot = process.env["OPENRIG_CONTEXT_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-cpacks-dual-override-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_CONTEXT_ROOT = path.join(auditHome, "context");
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_CONTEXT_ROOT"] = path.join(auditHome, "context");
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -2913,10 +2913,10 @@ files:
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origContextRoot === undefined) delete process.env.OPENRIG_CONTEXT_ROOT;
-      else process.env.OPENRIG_CONTEXT_ROOT = origContextRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origContextRoot === undefined) delete process.env["OPENRIG_CONTEXT_ROOT"];
+      else process.env["OPENRIG_CONTEXT_ROOT"] = origContextRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -2926,11 +2926,11 @@ files:
   // whose manifest.yaml file is NOT in the bundle tree. routedCount=0,
   // status=missing, NO pack copied to target.
   it("POST /api/bundles/install context_packs degenerate-input: declared manifest absent → status=missing, no false routedCount", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origContextRoot = process.env.OPENRIG_CONTEXT_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origContextRoot = process.env["OPENRIG_CONTEXT_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-cpacks-degenerate-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_CONTEXT_ROOT = path.join(auditHome, "context");
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_CONTEXT_ROOT"] = path.join(auditHome, "context");
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -2985,10 +2985,10 @@ files:
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origContextRoot === undefined) delete process.env.OPENRIG_CONTEXT_ROOT;
-      else process.env.OPENRIG_CONTEXT_ROOT = origContextRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origContextRoot === undefined) delete process.env["OPENRIG_CONTEXT_ROOT"];
+      else process.env["OPENRIG_CONTEXT_ROOT"] = origContextRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -3001,9 +3001,9 @@ files:
   // Consumer-scan reachability proven via real AgentImageLibraryService.scan
   // against the routed root (mirror of cb0bf7b9 context_packs proof).
   it("POST /api/bundles/install routes declared agent_images after successful bootstrap (completed branch) — proves consumer-scan reachability", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-agent-images-route-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3091,8 +3091,8 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -3100,9 +3100,9 @@ files: []
   // B1-mirror: agent_images routing must fire even when operator uses
   // BOTH --skip-version-check and --force pre-check overrides.
   it("POST /api/bundles/install routes declared agent_images even when both --skip-version-check and --force are set (B1 mirror)", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-aimgs-dual-override-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3168,8 +3168,8 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -3177,9 +3177,9 @@ files: []
   // Degenerate-input: declared image dir absent. routedCount=0,
   // status=missing, NO image at target.
   it("POST /api/bundles/install agent_images degenerate-input: declared image absent → status=missing, no false routedCount", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-aimgs-degenerate-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3231,16 +3231,16 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install does NOT include agentImagesRouting when bundle has no agent_images[]", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-no-aimgs-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3272,16 +3272,16 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install does NOT include contextPacksRouting when bundle has no context_packs[]", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-no-cpacks-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3313,19 +3313,19 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install does NOT include workflowSpecsRouting when bundle has no workflow_specs[]", async () => {
-    const origHome = process.env.OPENRIG_HOME;
-    const origSpecsRoot = process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
+    const origHome = process.env["OPENRIG_HOME"];
+    const origSpecsRoot = process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-no-wflow-test-"));
     const specsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-no-wflow-target-"));
-    process.env.OPENRIG_HOME = auditHome;
-    process.env.OPENRIG_WORKSPACE_SPECS_ROOT = specsRoot;
+    process.env["OPENRIG_HOME"] = auditHome;
+    process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = specsRoot;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3357,19 +3357,19 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
-      if (origSpecsRoot === undefined) delete process.env.OPENRIG_WORKSPACE_SPECS_ROOT;
-      else process.env.OPENRIG_WORKSPACE_SPECS_ROOT = origSpecsRoot;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      if (origSpecsRoot === undefined) delete process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
+      else process.env["OPENRIG_WORKSPACE_SPECS_ROOT"] = origSpecsRoot;
       fs.rmSync(auditHome, { recursive: true, force: true });
       fs.rmSync(specsRoot, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install does NOT include pluginsRouting when bundle has no plugins[]", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-no-plugins-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3401,16 +3401,16 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
 
   it("POST /api/bundles/install does NOT include skillsRouting when bundle has no skills[]", async () => {
-    const origHome = process.env.OPENRIG_HOME;
+    const origHome = process.env["OPENRIG_HOME"];
     const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-skills-no-test-"));
-    process.env.OPENRIG_HOME = auditHome;
+    process.env["OPENRIG_HOME"] = auditHome;
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
     try {
       const { specPath } = seedPackage();
@@ -3442,8 +3442,8 @@ files: []
       }
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
-      if (origHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = origHome;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
       fs.rmSync(auditHome, { recursive: true, force: true });
     }
   });
@@ -3474,8 +3474,8 @@ describe("POST /api/bundles/install: pre-launch routing report", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     home = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-install-routing-"));
-    origHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = home;
+    origHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = home;
     setup = createTestApp(db);
     // A real, manifest-valid archive: the install route's manifest safety
     // pre-check always runs, so the stubbed bootstrap needs a bundle that
@@ -3485,8 +3485,8 @@ describe("POST /api/bundles/install: pre-launch routing report", () => {
 
   afterEach(() => {
     db.close();
-    if (origHome === undefined) delete process.env.OPENRIG_HOME;
-    else process.env.OPENRIG_HOME = origHome;
+    if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+    else process.env["OPENRIG_HOME"] = origHome;
     fs.rmSync(home, { recursive: true, force: true });
   });
 

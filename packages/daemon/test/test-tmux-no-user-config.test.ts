@@ -214,7 +214,7 @@ describe.skipIf(!TMUX_BIN)("C. a server the scaffold's wrapper starts loads no c
   });
 
   it("the plant is read by a server started without -f (control), and not by one started through the wrapper", () => {
-    const s = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
+    const s = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"] } });
     scaffolds.push(s);
     const marker = "set -g @openrig_tmux_census loaded\n";
     fs.writeFileSync(path.join(s.home, ".tmux.conf"), marker);
@@ -236,7 +236,7 @@ describe.skipIf(!TMUX_BIN)("C. a server the scaffold's wrapper starts loads no c
   });
 
   it("a client kill-server on an owned socket with no server starts none, so it loads no config (the CLIENT_ON_OWNED_SOCKET reason)", () => {
-    const s = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
+    const s = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"] } });
     scaffolds.push(s);
     fs.writeFileSync(path.join(s.home, ".tmux.conf"), "set -g @openrig_tmux_census loaded\n");
     const socket = path.join(s.root, "client-only.sock");

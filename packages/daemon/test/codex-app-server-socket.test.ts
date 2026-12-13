@@ -50,7 +50,7 @@ describe("Codex app server socket", () => {
   it("ignores only positively identified ephemeral title threads", async () => {
     const path = await fake((method, params) => {
       if (method === "thread/loaded/list") return { data: ["t", "title"], nextCursor: null };
-      if (method === "thread/read" && params.threadId === "title") return { thread: { ephemeral: true, threadSource: "thread_title", path: null } };
+      if (method === "thread/read" && params["threadId"] === "title") return { thread: { ephemeral: true, threadSource: "thread_title", path: null } };
       if (method === "thread/read") return { thread: { turns: [] } };
       if (method === "thread/queue/list") return { data: [], nextCursor: null };
       return {};
@@ -60,7 +60,7 @@ describe("Codex app server socket", () => {
   it("does not filter a thread whose metadata cannot be read", async () => {
     const path = await fake((method, params) => {
       if (method === "thread/loaded/list") return { data: ["t", "unknown"], nextCursor: null };
-      if (method === "thread/read" && params.threadId === "unknown") return "error";
+      if (method === "thread/read" && params["threadId"] === "unknown") return "error";
       if (method === "thread/read") return { thread: { turns: [] } };
       return {};
     });
@@ -76,7 +76,7 @@ describe("Codex app server socket", () => {
     expect(await socket.enqueue("seat", conversationId("thread"), "body")).toBe("written");
     expect(await socket.steer("seat", conversationId("thread"), turnId("turn"), "urgent")).toBe("written");
     expect(calls[0]).toMatchObject({ method: "thread/queue/add", params: { threadId: "thread", input: [{ type: "text", text: "body" }] } });
-    expect(typeof calls[0]!.params.clientUserMessageId).toBe("string");
+    expect(typeof calls[0]!.params["clientUserMessageId"]).toBe("string");
     expect(calls[1]).toEqual({ method: "turn/steer", params: { threadId: "thread", expectedTurnId: "turn", input: [{ type: "text", text: "urgent" }] } });
   });
   it("refuses both write methods at the initialized connection when the target changes", async () => {
@@ -103,9 +103,9 @@ describe("Codex app server socket", () => {
   it("can enqueue for an idle fresh thread without asking for unsaved turn history", async () => {
     const calls: string[] = [];
     const path = await fake((method, params) => {
-      calls.push(`${method}:${params.includeTurns === true ? "true" : params.includeTurns === false ? "false" : "none"}`);
+      calls.push(`${method}:${params["includeTurns"] === true ? "true" : params["includeTurns"] === false ? "false" : "none"}`);
       if (method === "thread/loaded/list") return { data: ["t"], nextCursor: null };
-      if (method === "thread/read" && params.includeTurns === false) return { thread: { status: { type: "idle" } } };
+      if (method === "thread/read" && params["includeTurns"] === false) return { thread: { status: { type: "idle" } } };
       if (method === "thread/read") return "error";
       if (method === "thread/queue/list") return { data: [], nextCursor: null };
       return {};
@@ -117,7 +117,7 @@ describe("Codex app server socket", () => {
     const path = await fake((method, params) => {
       if (method === "thread/loaded/list") return { data: ["t"], nextCursor: null };
       if (method === "thread/read") return { thread: { turns: [] } };
-      if (method === "thread/queue/list") return params.cursor === null
+      if (method === "thread/queue/list") return params["cursor"] === null
         ? { data: [], nextCursor: "next" } : { data: [{ input: [{ type: "text", text: "later" }] }], nextCursor: null };
       return {};
     });

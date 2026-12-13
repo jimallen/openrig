@@ -49,8 +49,8 @@ console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? 
 describe("workspaces-8en0: Pi's child env keeps the seat credential (an allowlist)", () => {
   it("passes OPENRIG_SEAT_CREDENTIAL and still drops an unlisted OPENRIG_ name", () => {
     const env = buildPiChildEnv({ OPENRIG_SEAT_CREDENTIAL: CRED, OPENRIG_NODE_ID: "n", OPENRIG_SOME_SETTING: "x", PATH: "/bin" }, { agentDir: "/a", sessionsDir: "/s" });
-    expect(env.OPENRIG_SEAT_CREDENTIAL).toBe(CRED);
-    expect(env.OPENRIG_NODE_ID).toBe("n");
+    expect(env["OPENRIG_SEAT_CREDENTIAL"]).toBe(CRED);
+    expect(env["OPENRIG_NODE_ID"]).toBe("n");
     expect(env).not.toHaveProperty("OPENRIG_SOME_SETTING");
   });
 });

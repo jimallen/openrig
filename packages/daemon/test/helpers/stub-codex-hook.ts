@@ -22,7 +22,7 @@ export function stubCodexSeat(home: string): StubCodexSeat {
 }
 
 export function codexHookEnv(seat: StubCodexSeat, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  return { PATH: process.env.PATH, HOME: seat.home, OPENRIG_HOME: seat.home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_NODE_ID: "node-a", OPENRIG_RUNTIME: "codex", ...extra };
+  return { PATH: process.env["PATH"], HOME: seat.home, OPENRIG_HOME: seat.home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_NODE_ID: "node-a", OPENRIG_RUNTIME: "codex", ...extra };
 }
 
 export function rolloutUserLine(prompt: string): string {

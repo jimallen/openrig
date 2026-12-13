@@ -179,12 +179,12 @@ describe("explicit prompt answer delivery", () => {
       calls.push({ path, body: rec });
       if (path.endsWith("/capture")) return { status: 200, data: { content: await f.tmux.capturePaneContent(f.name) } as T };
       if (path.endsWith("/broadcast")) {
-        const data = await f.transport.broadcast({ sessions: [f.name] }, String(rec.text), rec);
+        const data = await f.transport.broadcast({ sessions: [f.name] }, String(rec["text"]), rec);
         if (omitDisposition) for (const result of data.results) delete result.promptInteraction;
         return { status: 200, data: data as T };
       }
       if (path.endsWith("/send")) {
-        const data = await f.transport.send(f.name, typeof rec.text === "string" ? rec.text : "", rec);
+        const data = await f.transport.send(f.name, typeof rec["text"] === "string" ? rec["text"] : "", rec);
         if (omitDisposition) delete data.promptInteraction;
         return { status: data.ok ? 200 : 409, data: data as T };
       }
@@ -214,7 +214,7 @@ describe("explicit prompt answer delivery", () => {
       const r = await viaCli(f, "3", fanout);
       expect(f.state.selected).toEqual([3]);
       expect(f.state.received).toEqual(["3"]);
-      expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
+      expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
       const output = JSON.parse(r.logs[0]!) as { results?: Array<Record<string, unknown>>; [key: string]: unknown };
       expect(fanout ? output.results?.[0] : output).toMatchObject({ ok: true,
@@ -227,7 +227,7 @@ describe("explicit prompt answer delivery", () => {
       const r = await viaCli(f, "green please", fanout, { json });
       expect(f.state.received).toEqual(["green please"]);
       expect(f.state.submitted).toEqual([]);
-      expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
+      expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
       expect(r.logs.join("\n")).toContain("consumption unverified");
       expect(r.logs.join("\n")).not.toContain("staged, not consumed");
@@ -243,7 +243,7 @@ describe("explicit prompt answer delivery", () => {
       const r = await viaCli(f, answer, fanout, { omitDisposition: true });
       expect(f.state.selected).toEqual(shape === "unknown-border" ? [] : [3]);
       expect(f.state.submitted).toEqual([]);
-      expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
+      expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
       expect(r.logs.join("\n")).toContain("not reported by the daemon");
       expect(r.logs.join("\n")).not.toContain("staged-not-consumed");
@@ -253,7 +253,7 @@ describe("explicit prompt answer delivery", () => {
       const f = fixture("ordinary"); f.state.capture = "❯ green please\n────────────────────";
       const r = await viaCli(f, "green please", fanout);
       expect(f.state.submitted).toEqual(["green please"]);
-      expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
+      expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
       expect(r.logs.join("\n")).toContain("not reported by the daemon");
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = 'transport.prompt_override'").get()).toEqual({ n: 0 });
@@ -262,7 +262,7 @@ describe("explicit prompt answer delivery", () => {
     it("round2: ordinary sends retain their one guarded repair", async () => {
       const f = fixture("ordinary"); f.state.capture = "❯ green please\n────────────────────";
       const r = await viaCli(f, "green please", fanout, { override: false });
-      expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(1);
+      expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(1);
       expect(f.state.submitted).toEqual(["green please", ""]);
       // This fixture deliberately holds the staged render after both Enters.
       expect(r.exit).toBe(1);
@@ -277,7 +277,7 @@ describe("explicit prompt answer delivery", () => {
         : "❯\u00a0green please\n────────────────────\n\n  ⏵⏵ accept edits on";
       const r = await viaCli(f, "green please", fanout);
       expect(f.state.submitted).toEqual(["green please"]);
-      expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
+      expect(r.calls.filter(c => c.body["submitOnly"])).toHaveLength(0);
       expect(r.exit).toBe(0);
       const output = JSON.parse(r.logs[0]!) as { results?: Array<{ promptInteraction?: string }>; promptInteraction?: string };
       expect((fanout ? output.results?.[0] : output)?.promptInteraction).toBe("enter-sent");

@@ -54,7 +54,7 @@ describe("FR-5 check #1 — workspace root reachable", () => {
     expect(result.message).toContain("does not exist");
     expect(result.message).toContain("env");
     expect(result.fixHint).toContain("OPENRIG_WORKSPACE_ROOT");
-    expect(result.evidence?.errorCode).toBe("ENOENT");
+    expect(result.evidence?.["errorCode"]).toBe("ENOENT");
   });
 
   // Discriminator-flip: a file (not directory) at the root MUST fail, not pass.
@@ -67,7 +67,7 @@ describe("FR-5 check #1 — workspace root reachable", () => {
     expect(result.status).toBe("fail");
     expect(result.message).toContain("not a directory");
     expect(result.fixHint).toContain("config.json");
-    expect(result.evidence?.kind).toBe("not_a_directory");
+    expect(result.evidence?.["kind"]).toBe("not_a_directory");
   });
 
   // Source-aware fix-hint discriminator. If fix-hint resolution were
@@ -100,8 +100,8 @@ describe("FR-5 check #1 — workspace root reachable", () => {
       fs.chmodSync(lockedParent, 0o000);
       const result = checkWorkspaceRootReachable({ reader, workspaceRoot: inside, source: "env" });
       expect(result.status).toBe("fail");
-      expect(result.evidence?.errorCode).toBeDefined();
-      expect(result.evidence?.errorCode).not.toBe("unknown");
+      expect(result.evidence?.["errorCode"]).toBeDefined();
+      expect(result.evidence?.["errorCode"]).not.toBe("unknown");
     } finally {
       fs.chmodSync(lockedParent, 0o700);
     }
@@ -115,7 +115,7 @@ describe("FR-5 check #2 — missions folder present", () => {
     const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: missionsDir });
     expect(result.check).toBe("missions_folder_present");
     expect(result.status).toBe("ok");
-    expect(result.evidence?.slicesRoot).toBe(missionsDir);
+    expect(result.evidence?.["slicesRoot"]).toBe(missionsDir);
   });
 
   // Discriminator-flip: missing folder must fail with default-fix-hint
@@ -125,7 +125,7 @@ describe("FR-5 check #2 — missions folder present", () => {
     const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: missing });
     expect(result.status).toBe("fail");
     expect(result.fixHint).toContain("rig config init-workspace");
-    expect(result.evidence?.errorCode).toBe("ENOENT");
+    expect(result.evidence?.["errorCode"]).toBe("ENOENT");
   });
 
   // Discriminator-flip: when operator overrode slicesRoot, fix-hint
@@ -147,7 +147,7 @@ describe("FR-5 check #2 — missions folder present", () => {
     const result = checkMissionsFolder({ reader, workspaceRoot: dir, slicesRoot: filePath });
     expect(result.status).toBe("fail");
     expect(result.message).toContain("not a directory");
-    expect(result.evidence?.kind).toBe("not_a_directory");
+    expect(result.evidence?.["kind"]).toBe("not_a_directory");
   });
 });
 
@@ -160,7 +160,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
     });
     expect(result.check).toBe("file_allowlist_sane");
     expect(result.status).toBe("ok");
-    expect(result.evidence?.entryCount).toBe(1);
+    expect(result.evidence?.["entryCount"]).toBe(1);
   });
 
   // Discriminator-flip: empty value must fail; without the entries.
@@ -174,7 +174,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
     expect(result.status).toBe("fail");
     expect(result.fixHint).toContain("OPENRIG_FILES_ALLOWLIST");
     expect(result.fixHint).toContain("rig config set");
-    expect(result.evidence?.entryCount).toBe(0);
+    expect(result.evidence?.["entryCount"]).toBe(0);
   });
 
   // Discriminator-flip: unparseable value (no colon) must fail. Without
@@ -186,7 +186,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
       allowlistSource: "env",
     });
     expect(result.status).toBe("fail");
-    expect(result.evidence?.entryCount).toBe(0);
+    expect(result.evidence?.["entryCount"]).toBe(0);
   });
 
   // Discriminator-flip: allowlist with valid entries but NONE covering
@@ -203,7 +203,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
     expect(result.status).toBe("warn");
     expect(result.message).toContain("none cover workspace root");
     expect(result.fixHint).toContain("workspace:");
-    expect(result.evidence?.entryCount).toBe(1);
+    expect(result.evidence?.["entryCount"]).toBe(1);
   });
 
   // Sub-directory coverage discriminator: an allowlist entry that is
@@ -256,7 +256,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
       parsedEntries: [{ name: "ws", path: fs.realpathSync(dir) }],
     });
     expect(result.status).toBe("ok");
-    expect(result.evidence?.entryCount).toBe(1);
+    expect(result.evidence?.["entryCount"]).toBe(1);
   });
 
   // GUARD BLOCKER-1 discriminator (qitem-20260602041334-55985aa9):
@@ -273,7 +273,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
     expect(result.status).toBe("fail");
     expect(result.message).toContain("no usable entries");
     expect(result.fixHint).toContain("absolute paths only");
-    expect(result.evidence?.entryCount).toBe(0);
+    expect(result.evidence?.["entryCount"]).toBe(0);
   });
 
   it("returns fail when allowlist mixes a relative-only entry without absolute fallback", () => {
@@ -283,7 +283,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
       allowlistSource: "env",
     });
     expect(result.status).toBe("fail");
-    expect(result.evidence?.entryCount).toBe(0);
+    expect(result.evidence?.["entryCount"]).toBe(0);
   });
 
   // Positive-guard discriminator: a malformed relative entry should
@@ -297,7 +297,7 @@ describe("FR-5 check #3 — file allowlist sane", () => {
       allowlistSource: "env",
     });
     expect(result.status).toBe("ok");
-    expect(result.evidence?.entryCount).toBe(1);
+    expect(result.evidence?.["entryCount"]).toBe(1);
   });
 });
 
@@ -364,7 +364,7 @@ describe("FR-5 check #5 — daemon reload needed", () => {
     expect(result.status).toBe("warn");
     expect(result.fixHint).toContain("ask the operator to restart the daemon");
       expect(result.fixHint, "a seat is never told to run it (and `rig daemon restart` is no command)").not.toMatch(/rig daemon (stop|start|restart)/);
-    expect(result.evidence?.staleMs).toBeGreaterThan(0);
+    expect(result.evidence?.["staleMs"]).toBeGreaterThan(0);
   });
 
   // Discriminator-flip: ENOENT must NOT fail or warn. A daemon
@@ -376,7 +376,7 @@ describe("FR-5 check #5 — daemon reload needed", () => {
       daemonStartTime: new Date(),
     });
     expect(result.status).toBe("ok");
-    expect(result.evidence?.configFileExists).toBe(false);
+    expect(result.evidence?.["configFileExists"]).toBe(false);
   });
 });
 
@@ -390,7 +390,7 @@ describe("FR-5 check #6 — optional slice docs", () => {
     const result = checkOptionalSliceDocs({ reader, missionsRoot: missions });
     expect(result.check).toBe("optional_slice_docs");
     expect(result.status).toBe("ok");
-    expect(result.evidence?.bareSlices).toEqual([]);
+    expect(result.evidence?.["bareSlices"]).toEqual([]);
   });
 
   // Discriminator-flip: a slice with NEITHER doc shape must warn.
@@ -403,7 +403,7 @@ describe("FR-5 check #6 — optional slice docs", () => {
     fs.writeFileSync(path.join(missions, "m1", "slices", "ok-slice", "README.md"), "");
     const result = checkOptionalSliceDocs({ reader, missionsRoot: missions });
     expect(result.status).toBe("warn");
-    const bare = result.evidence?.bareSlices as Array<{ mission: string; slice: string }>;
+    const bare = result.evidence?.["bareSlices"] as Array<{ mission: string; slice: string }>;
     expect(bare).toHaveLength(1);
     expect(bare[0]?.slice).toBe("bare-slice");
   });
@@ -422,7 +422,7 @@ describe("FR-5 check #6 — optional slice docs", () => {
   it("returns warn (not fail) when missions root is absent", () => {
     const result = checkOptionalSliceDocs({ reader, missionsRoot: path.join(dir, "no-missions") });
     expect(result.status).toBe("warn");
-    expect(result.evidence?.errorCode).toBe("ENOENT");
+    expect(result.evidence?.["errorCode"]).toBe("ENOENT");
   });
 });
 
@@ -439,7 +439,7 @@ describe("FR-5 check #7 — mission notes presence", () => {
     const result = checkMissionNotesPresence({ reader, missionsRoot: missions });
     expect(result.check).toBe("mission_notes_presence");
     expect(result.status).toBe("ok");
-    expect(result.evidence?.missing).toEqual([]);
+    expect(result.evidence?.["missing"]).toEqual([]);
   });
 
   // Discriminator-flip: missing MISSION_NOTES must warn and name the
@@ -452,7 +452,7 @@ describe("FR-5 check #7 — mission notes presence", () => {
     fs.writeFileSync(path.join(missions, "with-notes", "MISSION_NOTES.md"), "");
     const result = checkMissionNotesPresence({ reader, missionsRoot: missions });
     expect(result.status).toBe("warn");
-    const missing = result.evidence?.missing as Array<{ mission: string }>;
+    const missing = result.evidence?.["missing"] as Array<{ mission: string }>;
     expect(missing.map((m) => m.mission).sort()).toEqual(["no-notes-1", "no-notes-2"]);
     expect(result.fixHint).toContain("rig scope mission create");
   });
@@ -463,7 +463,7 @@ describe("FR-5 check #7 — mission notes presence", () => {
     fs.mkdirSync(path.join(missions, "real"), { recursive: true });
     fs.symlinkSync(path.join(missions, "real"), path.join(missions, "link"));
     const result = checkMissionNotesPresence({ reader, missionsRoot: missions });
-    const missing = result.evidence?.missing as Array<{ mission: string }>;
+    const missing = result.evidence?.["missing"] as Array<{ mission: string }>;
     expect(missing.map((m) => m.mission)).toEqual(["real"]);
   });
 
@@ -471,7 +471,7 @@ describe("FR-5 check #7 — mission notes presence", () => {
   it("returns warn (not fail) when missions root is absent", () => {
     const result = checkMissionNotesPresence({ reader, missionsRoot: path.join(dir, "no-missions") });
     expect(result.status).toBe("warn");
-    expect(result.evidence?.errorCode).toBe("ENOENT");
+    expect(result.evidence?.["errorCode"]).toBe("ENOENT");
   });
 });
 
@@ -600,7 +600,7 @@ describe("OPR.0.4.4.23 check #8 — SDLC convention sections", () => {
     const result = checkSdlcConventionSections({ reader, missionsRoot: missions });
     expect(result.check).toBe("sdlc_convention_sections");
     expect(result.status).toBe("ok");
-    expect(result.evidence?.offenders).toEqual([]);
+    expect(result.evidence?.["offenders"]).toEqual([]);
   });
 
   // Discriminator-flip: an old-shape README (Goal/Acceptance) must warn
@@ -613,7 +613,7 @@ describe("OPR.0.4.4.23 check #8 — SDLC convention sections", () => {
     fs.writeFileSync(path.join(missions, "m1", "slices", "ok-slice", "README.md"), CONVENTION_BODY);
     const result = checkSdlcConventionSections({ reader, missionsRoot: missions });
     expect(result.status).toBe("warn");
-    const offenders = result.evidence?.offenders as Array<{ slice: string; missing: string[] }>;
+    const offenders = result.evidence?.["offenders"] as Array<{ slice: string; missing: string[] }>;
     expect(offenders).toHaveLength(1);
     expect(offenders[0]?.slice).toBe("old-shape");
     expect(offenders[0]?.missing).toEqual(["## Intent", "## Mini-requirements", "## Proof contract"]);
@@ -626,14 +626,14 @@ describe("OPR.0.4.4.23 check #8 — SDLC convention sections", () => {
     fs.mkdirSync(path.join(missions, "m1", "slices", "bare"), { recursive: true });
     const result = checkSdlcConventionSections({ reader, missionsRoot: missions });
     expect(result.status).toBe("ok");
-    expect(result.evidence?.slicesChecked).toBe(0);
+    expect(result.evidence?.["slicesChecked"]).toBe(0);
   });
 
   // Advisory posture: missing missions root warns, never fails.
   it("returns warn (not fail) when missions root is absent", () => {
     const result = checkSdlcConventionSections({ reader, missionsRoot: path.join(dir, "no-missions") });
     expect(result.status).toBe("warn");
-    expect(result.evidence?.errorCode).toBe("ENOENT");
+    expect(result.evidence?.["errorCode"]).toBe("ENOENT");
   });
 
   it("runWorkspaceDoctor includes check #8 in the report", () => {

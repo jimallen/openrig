@@ -253,8 +253,8 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     const fs = enableFs();
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
     const settings = readSettings(fs);
-    expect(settings.hooks?.PreCompact).toBeUndefined();
-    expect(settings.hooks?.PostCompact).toBeUndefined();
+    expect(settings.hooks?.["PreCompact"]).toBeUndefined();
+    expect(settings.hooks?.["PostCompact"]).toBeUndefined();
     expect(JSON.stringify(settings.hooks ?? {})).not.toContain("compaction-restore-bridge");
   });
 
@@ -291,7 +291,7 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     const stale = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: `node ${shellQuote(`/old/prefix/${OWNED_MARKER}`)}`, timeout: 5 }] }] } });
     const fs = enableFs({ [SETTINGS]: stale });
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
-    const stopCmds = (readSettings(fs).hooks?.Stop ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command ?? ""));
+    const stopCmds = (readSettings(fs).hooks?.["Stop"] ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command ?? ""));
     expect(stopCmds.filter((c) => c.includes(OWNED_MARKER))).toEqual([OWNED_CMD]);
   });
 });
@@ -313,7 +313,7 @@ describe("Claude activity-hook delivery — instance path transition", () => {
     await makeAdapter(fs).project(plan(enabled ? [activityEntry()] : []), binding());
     const settings = readSettings(fs);
     expect(settings.env).toEqual({ USER_SETTING: "keep" });
-    expect((settings.hooks?.Stop ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command)))
+    expect((settings.hooks?.["Stop"] ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command)))
       .toEqual(enabled ? [...userCommands, OWNED_CMD] : userCommands);
   });
 

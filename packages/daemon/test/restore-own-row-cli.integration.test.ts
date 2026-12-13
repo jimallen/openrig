@@ -55,9 +55,9 @@ function useRig(opts: { recordSpec: boolean }) {
   };
   beforeAll(async () => {
     ctx.core = startHcScratch();
-    ctx.scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/bash" } });
+    ctx.scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env.XDG_RUNTIME_DIR, HC_SOCKET: ctx.core.socketPath });
+    Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env["XDG_RUNTIME_DIR"], HC_SOCKET: ctx.core.socketPath });
     ctx.daemon = await spawnScenarioDaemon(ctx.scaffold, { rigBin });
     const cwd = join(ctx.scaffold.root, "project");
     mkdirSync(cwd);

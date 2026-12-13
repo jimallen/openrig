@@ -52,7 +52,7 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
     const code = await drainSlowOpRecorderOnShutdown(recorder, { timeoutMs: HEAVY_LOAD_CEILING_MS - 20_000 });
     expect(code).toBe(0);
     const records = await readRecords(logPath);
-    expect(records.map((r) => r.site)).toEqual(["test.drain.a", "test.drain.b"]);
+    expect(records.map((r) => r["site"])).toEqual(["test.drain.a", "test.drain.b"]);
   }, HEAVY_LOAD_CEILING_MS);
 
   it("returns 0 when no recorder is wired", async () => {

@@ -346,7 +346,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       // exercises the legacy resume path with non-pod-aware nodes.
       const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
       const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
-      data.sessions = [{
+      data["sessions"] = [{
         id: "sess-1",
         nodeId: node.id,
         sessionName: "r88-worker",
@@ -355,8 +355,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         resumeToken: "tok-abc",
         restorePolicy: "resume_if_possible",
       }];
-      data.activeSessionIdByNode = { [node.id]: "sess-1" };
-      data.activeOccupantsByNode = { [node.id]: { kind: "resolved", sessionId: "sess-1" } };
+      data["activeSessionIdByNode"] = { [node.id]: "sess-1" };
+      data["activeOccupantsByNode"] = { [node.id]: { kind: "resolved", sessionId: "sess-1" } };
       db.prepare("UPDATE snapshots SET data = ? WHERE id = ?")
         .run(JSON.stringify(data), snap.id);
 
@@ -452,10 +452,10 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime, cwd: "/tmp" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
         const data = JSON.parse(JSON.stringify(snapshotRepo.getSnapshot(snap.id)!.data)) as Record<string, unknown>;
-        data.sessions = [{ id: "sess-1", nodeId: node.id, sessionName: "r86-worker", status: "running",
+        data["sessions"] = [{ id: "sess-1", nodeId: node.id, sessionName: "r86-worker", status: "running",
           resumeType: runtime === "codex" ? "codex_id" : "claude_id", resumeToken: "tok-abc", restorePolicy: "resume_if_possible" }];
-        data.activeSessionIdByNode = { [node.id]: "sess-1" };
-        data.activeOccupantsByNode = { [node.id]: { kind: "resolved", sessionId: "sess-1" } };
+        data["activeSessionIdByNode"] = { [node.id]: "sess-1" };
+        data["activeOccupantsByNode"] = { [node.id]: { kind: "resolved", sessionId: "sess-1" } };
         db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snap.id);
         return { db, orchestrator, node, snapshotId: snap.id };
       }
@@ -588,7 +588,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
         const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
         const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
-        data.sessions = [{
+        data["sessions"] = [{
           id: "sess-codex-1",
           nodeId: node.id,
           sessionName: "r97-codex-worker",
@@ -597,8 +597,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           resumeToken: "tok-codex",
           restorePolicy: "resume_if_possible",
         }];
-        data.activeSessionIdByNode = { [node.id]: "sess-codex-1" };
-        data.activeOccupantsByNode = { [node.id]: { kind: "resolved", sessionId: "sess-codex-1" } };
+        data["activeSessionIdByNode"] = { [node.id]: "sess-codex-1" };
+        data["activeOccupantsByNode"] = { [node.id]: { kind: "resolved", sessionId: "sess-codex-1" } };
         db.prepare("UPDATE snapshots SET data = ? WHERE id = ?")
           .run(JSON.stringify(data), snap.id);
 
@@ -784,7 +784,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
       const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
-      data.sessions = [
+      data["sessions"] = [
         { id: "s-ok", nodeId: claudeOk.id, sessionName: "r77-claude-ok",
           status: "running", resumeType: "claude_name", resumeToken: "t1",
           restorePolicy: "resume_if_possible" },
@@ -795,12 +795,12 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           status: "running", resumeType: "codex_id", resumeToken: "t3",
           restorePolicy: "resume_if_possible" },
       ];
-      data.activeSessionIdByNode = {
+      data["activeSessionIdByNode"] = {
         [claudeOk.id]: "s-ok",
         [claudeAtt.id]: "s-att",
         [codexFail.id]: "s-fail",
       };
-      data.activeOccupantsByNode = {
+      data["activeOccupantsByNode"] = {
         [claudeOk.id]: { kind: "resolved", sessionId: "s-ok" },
         [claudeAtt.id]: { kind: "resolved", sessionId: "s-att" },
         [codexFail.id]: { kind: "resolved", sessionId: "s-fail" },
@@ -865,14 +865,14 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
       const data = JSON.parse(JSON.stringify(fullSnap.data)) as Record<string, unknown>;
-      data.sessions = [
+      data["sessions"] = [
         { id: "s-a", nodeId: a.id, sessionName: "r66-a", status: "running",
           resumeType: "claude_name", resumeToken: "ta", restorePolicy: "resume_if_possible" },
         { id: "s-b", nodeId: b.id, sessionName: "r66-b", status: "running",
           resumeType: "claude_name", resumeToken: "tb", restorePolicy: "resume_if_possible" },
       ];
-      data.activeSessionIdByNode = { [a.id]: "s-a", [b.id]: "s-b" };
-      data.activeOccupantsByNode = {
+      data["activeSessionIdByNode"] = { [a.id]: "s-a", [b.id]: "s-b" };
+      data["activeOccupantsByNode"] = {
         [a.id]: { kind: "resolved", sessionId: "s-a" },
         [b.id]: { kind: "resolved", sessionId: "s-b" },
       };

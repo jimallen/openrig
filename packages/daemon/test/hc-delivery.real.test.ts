@@ -494,7 +494,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
   }, 30_000 * MAX_LOAD_SCALE);
 
   it("gives the native inbox an ancestor of the agent: the terminal's pid is the login shell the agent is typed into", async () => {
-    const host = new HcHost(core.client, { daemonEnv: { PATH: process.env.PATH, HOME: core.env.HOME, SHELL: "/bin/sh" } });
+    const host = new HcHost(core.client, { daemonEnv: { PATH: process.env["PATH"], HOME: core.env["HOME"], SHELL: "/bin/sh" } });
     await host.createSession("native@rig", core.root);
     const input = new HcInput(core.client, attach, { deliveryTimeoutMs: 10_000 });
     // The host is shared: a stand-in named by the run, so no other run's `sleep` can be mistaken for this agent.

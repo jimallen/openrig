@@ -28,7 +28,7 @@ describe("prepareHermeticEnv: setup that fails half-way", () => {
     made.length = 0;
     failWrapperWrite = true;
     try {
-      expect(() => prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH, HOME: process.env.HOME } })).toThrow(/refuses to write the tmux wrapper/);
+      expect(() => prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"], HOME: process.env["HOME"] } })).toThrow(/refuses to write the tmux wrapper/);
     } finally {
       failWrapperWrite = false;
     }
@@ -39,7 +39,7 @@ describe("prepareHermeticEnv: setup that fails half-way", () => {
 
   it("control: the same setup without the failure keeps its root until cleanup", () => {
     made.length = 0;
-    const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH, HOME: process.env.HOME } });
+    const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"], HOME: process.env["HOME"] } });
     try {
       expect(fsModule.existsSync(scaffold.root)).toBe(true);
     } finally {

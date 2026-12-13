@@ -106,10 +106,10 @@ describe("createDaemon startup composition", () => {
   // OPENRIG_NO_KERNEL=1 escape hatch keeps them fast + deterministic
   // regardless of the host's runtime-auth state.
   beforeAll(() => {
-    process.env.OPENRIG_NO_KERNEL = "1";
+    process.env["OPENRIG_NO_KERNEL"] = "1";
   });
   afterAll(() => {
-    delete process.env.OPENRIG_NO_KERNEL;
+    delete process.env["OPENRIG_NO_KERNEL"];
   });
 
   it("createDaemon runs no cmux command at startup (cmux was removed; positive control: tmuxExec saw other commands)", async () => {
@@ -227,7 +227,7 @@ describe("createDaemon startup composition", () => {
     const worldPath = path.join(rigRoot, "world.yaml");
     fs.writeFileSync(worldPath, DEFAULT_SYSTEM_WORLD_MANIFEST);
     const saved = saveEnv("OPENRIG_CONTEXT_SYSTEM_WORLD");
-    process.env.OPENRIG_CONTEXT_SYSTEM_WORLD = worldPath;
+    process.env["OPENRIG_CONTEXT_SYSTEM_WORLD"] = worldPath;
     let db: ReturnType<typeof createDb> | undefined;
     try {
       const daemon = await createDaemon({ tmuxExec });
@@ -270,10 +270,10 @@ describe("createDaemon startup composition", () => {
   // workspaces-06u5: the daemon holds no token; an old environment variable is ignored and no token file is made.
   it("holds no terminal token and mints no token file, even with the old environment variable set", async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-terminal-auth-"));
-    const priorHome = process.env.OPENRIG_HOME;
-    const priorToken = process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
-    process.env.OPENRIG_HOME = tmpDir;
-    process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "an-old-environment-token";
+    const priorHome = process.env["OPENRIG_HOME"];
+    const priorToken = process.env["OPENRIG_TERMINAL_BEARER_TOKEN"];
+    process.env["OPENRIG_HOME"] = tmpDir;
+    process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = "an-old-environment-token";
     const tmuxExec: ExecFn = () => Promise.resolve("");
 
     try {
@@ -285,10 +285,10 @@ describe("createDaemon startup composition", () => {
 
       db.close();
     } finally {
-      if (priorHome === undefined) delete process.env.OPENRIG_HOME;
-      else process.env.OPENRIG_HOME = priorHome;
-      if (priorToken === undefined) delete process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
-      else process.env.OPENRIG_TERMINAL_BEARER_TOKEN = priorToken;
+      if (priorHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = priorHome;
+      if (priorToken === undefined) delete process.env["OPENRIG_TERMINAL_BEARER_TOKEN"];
+      else process.env["OPENRIG_TERMINAL_BEARER_TOKEN"] = priorToken;
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
@@ -641,11 +641,11 @@ describe("createDaemon startup composition", () => {
     const daemonHome = path.join(root, "daemon-home");
     fs.mkdirSync(daemonHome, { recursive: true });
     const saved = saveEnv("HOME", "CODEX_HOME", "PATH", "OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST", "OPENAI_API_KEY");
-    process.env.HOME = daemonHome;
-    delete process.env.CODEX_HOME;
-    process.env.PATH = "/proof/openrig/bin:/usr/bin:/bin";
-    process.env.OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST = "OPENAI_API_KEY";
-    process.env.OPENAI_API_KEY = "gap7-openai-key";
+    process.env["HOME"] = daemonHome;
+    delete process.env["CODEX_HOME"];
+    process.env["PATH"] = "/proof/openrig/bin:/usr/bin:/bin";
+    process.env["OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST"] = "OPENAI_API_KEY";
+    process.env["OPENAI_API_KEY"] = "gap7-openai-key";
     const { tmuxExec, credentials } = credentialCapturingTmux();
     let result: Awaited<ReturnType<typeof createDaemon>> | undefined;
 
@@ -696,8 +696,8 @@ describe("createDaemon startup composition", () => {
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace, { recursive: true });
     const saved = saveEnv("HOME", "CODEX_HOME");
-    process.env.HOME = daemonHome;
-    process.env.CODEX_HOME = codexHome;
+    process.env["HOME"] = daemonHome;
+    process.env["CODEX_HOME"] = codexHome;
     let result: Awaited<ReturnType<typeof createDaemon>> | undefined;
 
     try {
@@ -705,7 +705,7 @@ describe("createDaemon startup composition", () => {
         tmuxExec: () => Promise.resolve(""),
       });
       expect(result.deps.sessionEnv).toMatchObject({ HOME: daemonHome, CODEX_HOME: codexHome });
-      const adapter = result.deps.runtimeAdapters?.codex;
+      const adapter = result.deps.runtimeAdapters?.["codex"];
       expect(adapter).toBeDefined();
       await adapter!.deliverStartup([], {
         id: "gap7-binding", nodeId: mintNodeId("gap7-node"), tmuxSession: mintSessionName("gap7-session"),
@@ -736,15 +736,15 @@ describe("createDaemon startup composition", () => {
     fs.writeFileSync(config, "# a live seat's config\nmodel = \"fixture\"\n");
     const before = fs.readFileSync(config);
     const saved = saveEnv("HOME", "CODEX_HOME", "OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED");
-    process.env.HOME = daemonHome;
-    process.env.CODEX_HOME = sharedCodex;
-    process.env.OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED = "true";
+    process.env["HOME"] = daemonHome;
+    process.env["CODEX_HOME"] = sharedCodex;
+    process.env["OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED"] = "true";
     let result: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
       result = await createDaemon({
         tmuxExec: () => Promise.resolve(""),
       });
-      await result.deps.runtimeAdapters!.codex!.deliverStartup([], {
+      await result.deps.runtimeAdapters!["codex"]!.deliverStartup([], {
         id: "of183-binding", nodeId: mintNodeId("of183-node"), tmuxSession: mintSessionName("of183-session"),
         tmuxWindow: null, tmuxPane: null,
         updatedAt: timeTextOf(""), cwd: workspace,
@@ -761,9 +761,9 @@ describe("createDaemon startup composition", () => {
   it("OF-187 createDaemon logs the Codex config write judgement with its real code root and OPENRIG_HOME", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-of187-"));
     const saved = saveEnv("HOME", "CODEX_HOME");
-    process.env.HOME = path.join(root, "daemon-home");
-    fs.mkdirSync(process.env.HOME, { recursive: true });
-    delete process.env.CODEX_HOME;
+    process.env["HOME"] = path.join(root, "daemon-home");
+    fs.mkdirSync(process.env["HOME"], { recursive: true });
+    delete process.env["CODEX_HOME"];
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     let result: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
@@ -786,8 +786,8 @@ describe("createDaemon startup composition", () => {
   it("GAP-7 rejects relative CODEX_HOME during composition before any tmux session launch", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-gap7-relative-"));
     const saved = saveEnv("HOME", "CODEX_HOME");
-    process.env.HOME = path.join(root, "daemon-home");
-    process.env.CODEX_HOME = "relative-codex-home";
+    process.env["HOME"] = path.join(root, "daemon-home");
+    process.env["CODEX_HOME"] = "relative-codex-home";
     const tmuxExec = vi.fn<ExecFn>(() => Promise.resolve(""));
     let result: Awaited<ReturnType<typeof createDaemon>> | undefined;
     let thrown: unknown;

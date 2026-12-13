@@ -195,7 +195,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     await pumpWith(true, hop, { settle, cancel: () => false, receive: () => false, sweep: () => undefined }).tick();
     expect(settle).toHaveBeenCalledTimes(1);
     expect(lookup).not.toHaveBeenCalled();
-    expect(row(db, "legacy-replaced").message_state).toBe("accepted");
+    expect(row(db, "legacy-replaced")["message_state"]).toBe("accepted");
   });
 
   it("routes a row retired while its gate lookup is in flight through retired settlement", async () => {
@@ -208,7 +208,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     await pumpWith(true, hop, { settle, cancel: () => false, receive: () => false, sweep: () => undefined }).tick();
     expect(settle).toHaveBeenCalledTimes(1);
-    expect(row(db, "replaced-during-gate").message_state).toBe("accepted");
+    expect(row(db, "replaced-during-gate")["message_state"]).toBe("accepted");
   });
 
   it("seals a cohort on the next pass when another path closed its last sibling", async () => {
@@ -236,7 +236,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     } }, new SqliteReplacementReturns(db), queue, () => now);
     await pumpWith(hasGate, hop, retired).tick();
     expect(returned).toEqual([]);
-    expect(row(db, "received-before-replacement").message_state).not.toBe("undeliverable");
+    expect(row(db, "received-before-replacement")["message_state"]).not.toBe("undeliverable");
   });
 
   it("does not return a receipt already settled into the outbox before replacement", async () => {
@@ -249,7 +249,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     addSuccessor();
     await pumpWith(false).tick();
     expect(returned).toEqual([]);
-    expect(row(db, "settled-before-replacement").message_state).toBe("received");
+    expect(row(db, "settled-before-replacement")["message_state"]).toBe("received");
   });
 
   describe("seat history facts preserve the original statements", () => {
@@ -638,7 +638,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(response.status).toBe(200);
       const result = await response.json() as { messageId: string; outboxIds?: string[] };
       const id = result.outboxIds?.[0] ?? result.messageId;
-      expect(row(db, id).occupant_generation).toBe(first);
+      expect(row(db, id)["occupant_generation"]).toBe(first);
       expect(row(db, id)).toMatchObject({ target_node_id: nodeId, target_node_recorded: 1 });
       await pump.tick();
       expect(hop.calls).toEqual([]);
@@ -646,7 +646,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const removed = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
       expect(removed).toMatchObject({ ok: true, pendingMessageIds: [id] });
       const newNodeId = addSuccessor();
-      const newNodeTime = new Date(Math.floor(Date.parse(String(row(db, id).ts_dispatched)) / 1000) * 1000)
+      const newNodeTime = new Date(Math.floor(Date.parse(String(row(db, id)["ts_dispatched"])) / 1000) * 1000)
         .toISOString().slice(0, 19).replace("T", " ");
       db.prepare("UPDATE nodes SET created_at = ? WHERE id = ?").run(newNodeTime, newNodeId);
       gate.hold = false;
@@ -667,11 +667,11 @@ describe("a seat removed from a live rig (OF-209)", () => {
       await pump.tick();
       registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-C");
       await pump.tick();
-      expect(row(db, id).occupant_generation).toBeNull();
-      expect(row(db, id).message_previous_occupant).toBe(first);
+      expect(row(db, id)["occupant_generation"]).toBeNull();
+      expect(row(db, id)["message_previous_occupant"]).toBe(first);
       expect((await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops")).ok).toBe(true);
       const newNodeId = addSuccessor();
-      const newNodeTime = new Date(Math.floor(Date.parse(String(row(db, id).ts_dispatched)) / 1000) * 1000 + 1000)
+      const newNodeTime = new Date(Math.floor(Date.parse(String(row(db, id)["ts_dispatched"])) / 1000) * 1000 + 1000)
         .toISOString().slice(0, 19).replace("T", " ");
       db.prepare("UPDATE nodes SET created_at = ? WHERE id = ?").run(newNodeTime, newNodeId);
       gate.hold = false;
@@ -883,7 +883,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       registry.registerSession(mintNodeId(member.id), mintSessionName(POD_SEATS[0]!));
       const generation = registry.mintOccupantTenure(mintNodeId(member.id), "initial", "native-shrink").generationUuid;
       accept({ messageClass: "content", id: messageId("shrink-bound"), seat: POD_SEATS[0]!, sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
-      expect(row(db, "shrink-bound").occupant_generation).toBe(generation);
+      expect(row(db, "shrink-bound")["occupant_generation"]).toBe(generation);
       expect((await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id)).ok).toBe(true);
       const replacement = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.a"), { runtime: "codex" });
       registry.registerSession(replacement.id, mintSessionName(POD_SEATS[0]!));
@@ -938,7 +938,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   describe("rig down --delete", () => {
     it("returns a bound message after the rig and its node are deleted", async () => {
       send("down-bound");
-      expect(row(db, "down-bound").occupant_generation).toBe(first);
+      expect(row(db, "down-bound")["occupant_generation"]).toBe(first);
       db.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = ?").run(nodeId);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const sessionRecords = new SqliteSessionRecords(db);
@@ -969,7 +969,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const { rig, node } = releaseFixture("bound-release");
       const generation = registry.mintOccupantTenure(node.id, "initial", "native-release").generationUuid;
       accept({ messageClass: "content", id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
-      expect(row(db, "release-bound").occupant_generation).toBe(generation);
+      expect(row(db, "release-bound")["occupant_generation"]).toBe(generation);
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true });
       const replacementRig = rigs.createRig("bound-release");
       const replacement = rigs.addNode(replacementRig.id, mintLogicalId("dev.a"), { runtime: "codex" });

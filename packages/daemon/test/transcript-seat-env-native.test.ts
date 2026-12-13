@@ -49,7 +49,7 @@ describe.skipIf(!findHc())("hc transcript seat environment", () => {
       // A deliberate seat override remains authoritative.
       vi.stubEnv("OPENRIG_TRANSCRIPTS_LINES", "777");
       expect(await adapter.createSession("explicit", temp, { OPENRIG_TRANSCRIPTS_LINES: "321" })).toEqual({ ok: true });
-      expect((await seatEnv(adapter, "explicit", temp)).OPENRIG_TRANSCRIPTS_LINES).toBe("321");
+      expect((await seatEnv(adapter, "explicit", temp))["OPENRIG_TRANSCRIPTS_LINES"]).toBe("321");
     } finally {
       await adapter.killSession("fixture"); await adapter.killSession("explicit");
       fs.rmSync(temp, { recursive: true, force: true });

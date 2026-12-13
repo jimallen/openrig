@@ -92,8 +92,8 @@ describe("the pi child's environment", () => {
 
   it("the listed names cross with the runner's own values; unlisted ones do not", () => {
     const env = buildPiChildEnv(source, { ...base, extraNames: NAMES });
-    expect([env.DOCKER_HOST, env.SSH_AUTH_SOCK, env.TYPESAFE_API_KEY]).toEqual(["unix:///d.sock", "/tmp/ssh", "k-123"]);
-    expect(env.UNLISTED).toBeUndefined();
+    expect([env["DOCKER_HOST"], env["SSH_AUTH_SOCK"], env["TYPESAFE_API_KEY"]]).toEqual(["unix:///d.sock", "/tmp/ssh", "k-123"]);
+    expect(env["UNLISTED"]).toBeUndefined();
   });
 
   it("a listed name the runner does not have is simply absent", () => {
@@ -102,8 +102,8 @@ describe("the pi child's environment", () => {
 
   it("a refused name never crosses, and Pi's isolation variables keep the runner's values", () => {
     const env = buildPiChildEnv(source, { ...base, extraNames: ["OPENRIG_ACTIVITY_HOOK_TOKEN", "PI_CODING_AGENT_DIR"] });
-    expect(env.OPENRIG_ACTIVITY_HOOK_TOKEN).toBeUndefined();
-    expect(env.PI_CODING_AGENT_DIR).toBe("/seat/agent");
+    expect(env["OPENRIG_ACTIVITY_HOOK_TOKEN"]).toBeUndefined();
+    expect(env["PI_CODING_AGENT_DIR"]).toBe("/seat/agent");
   });
 });
 

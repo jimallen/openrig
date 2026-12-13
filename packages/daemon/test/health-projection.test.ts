@@ -59,10 +59,10 @@ function queueEvidence(
 describe("workspaces-b7px: the queue-transition evidence time is the validated moment, never the stored text", () => {
   const stored = (ts: string | null, tsText: string) => ({ qitemId: mintQitemId("qitem-a"), transitionId: 1, ts: ts as Instant | null, tsText, state: "in-progress", actorSession: "builder@rig", identityProvenance: "transport:v1" as const });
   const emitted = (row: ReturnType<typeof stored>) => {
-    const saved = process.env.TZ; const out: Record<string, string | null> = {};
+    const saved = process.env["TZ"]; const out: Record<string, string | null> = {};
     try {
-      for (const zone of ["UTC", "Europe/Berlin"]) { process.env.TZ = zone; out[zone] = adaptQueueTransitionEvidence(row, 0).observedAt; }
-    } finally { if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved; }
+      for (const zone of ["UTC", "Europe/Berlin"]) { process.env["TZ"] = zone; out[zone] = adaptQueueTransitionEvidence(row, 0).observedAt; }
+    } finally { if (saved === undefined) delete process.env["TZ"]; else process.env["TZ"] = saved; }
     return out;
   };
 

@@ -97,7 +97,7 @@ exit 0
 
   const env = {
     ...process.env,
-    PATH: `${bin}:${process.env.PATH || ""}`,
+    PATH: `${bin}:${process.env["PATH"] || ""}`,
     OPENRIG_HOME: home,
     OPENRIG_SESSION_NAME: "seat@test",
     OPENRIG_REFOCUS_CONTENT_REF: options.ref,
@@ -321,7 +321,7 @@ exit 1
     chmodSync(rig, 0o755);
     const env = {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH || ""}`,
+      PATH: `${bin}:${process.env["PATH"] || ""}`,
       OPENRIG_TEST_TOPOLOGY_ROOT: topology,
       OPENRIG_TEST_WORKSPACE_ROOT: workspace,
       RIG_CALL_LOG: callLog,

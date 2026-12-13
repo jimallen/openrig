@@ -200,11 +200,11 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
   });
 
   it("PumpHandOff reads SQLite UTC since (YYYY-MM-DD HH:MM:SS) as UTC under non-UTC TZ (Europe/Berlin and America/New_York), pumped and unpumped", () => {
-    const prevTz = process.env.TZ;
+    const prevTz = process.env["TZ"];
     const expectedIds = ["m-exact", "m-plus-30m", "m-plus-6h"];
     try {
       for (const tz of ["Europe/Berlin", "America/New_York"]) {
-        process.env.TZ = tz;
+        process.env["TZ"] = tz;
         const db = createDb();
         opened.push(db);
         migrate(db, ALL_MIGRATIONS);
@@ -245,8 +245,8 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
           .toEqual(expectedIds);
       }
     } finally {
-      if (prevTz === undefined) delete process.env.TZ;
-      else process.env.TZ = prevTz;
+      if (prevTz === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = prevTz;
     }
   });
 

@@ -36,7 +36,7 @@ function installedPiSdkRoot(searchPath: string | undefined): string | null {
   }
   return null;
 }
-const PI_SDK_ROOT = installedPiSdkRoot(process.env.PATH);
+const PI_SDK_ROOT = installedPiSdkRoot(process.env["PATH"]);
 
 const dirs: string[] = [];
 afterAll(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });

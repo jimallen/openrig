@@ -6,7 +6,7 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
   const core = new PrivateCore("dw2z");
   const startPrivate = (instance: PrivateCore) => {
     expect(instance.socketPath.startsWith(`${instance.root}/`)).toBe(true);
-    expect(instance.env.HOME?.startsWith(`${instance.root}/`)).toBe(true);
+    expect(instance.env["HOME"]?.startsWith(`${instance.root}/`)).toBe(true);
     instance.start();
   };
   beforeAll(() => startPrivate(core));
@@ -23,7 +23,7 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
     const launch = afterFresh.findIndex(e => e.kind === "persona-harness-launch");
     const ready = afterFresh.findIndex(e => e.kind === "persona-harness-ready");
     const role = afterFresh.findIndex(e => e.kind === "persona-role-delivered");
-    const restore = afterFresh.findIndex(e => e.kind === "persona-packet-observation" && typeof e.id === "string" && e.id.endsWith("-restore"));
+    const restore = afterFresh.findIndex(e => e.kind === "persona-packet-observation" && typeof e["id"] === "string" && e["id"].endsWith("-restore"));
     expect(launch).toBeGreaterThanOrEqual(0);
     expect(ready).toBeGreaterThan(launch);
     expect(role).toBeGreaterThan(ready);
@@ -39,7 +39,7 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
       expect(r.events.find(e => e.kind === "persona-handover")).toMatchObject({ handover: { status: 200 }, nodes: [{ personaRelease: { state: "unknown" } }], provenanceRows: { n: 1 } });
       if (mode === "unmarked") {
         const after = r.events.slice(r.events.findIndex(e => e.kind === "persona-fresh") + 1);
-        expect(after.filter(e => e.kind === "persona-startup-delivered").map(e => e.path)).toEqual(["role.md"]);
+        expect(after.filter(e => e.kind === "persona-startup-delivered").map(e => e["path"])).toEqual(["role.md"]);
       }
     } finally { isolated.stop(); }
   }, 120_000);
@@ -68,8 +68,8 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
       expect(r.events.find(e => e.kind === "persona-handover")).toMatchObject({ handover: { status: 200 }, nodes: [{ personaRelease: { state: "current" } }], provenanceRows: { n: 2 } });
       const start = r.events.findIndex(e => e.kind === "persona-fresh");
       const after = r.events.slice(start + 1);
-      expect(after.filter(e => e.kind === "persona-startup-delivered").map(e => e.path)).toEqual(["role.md", "extra.md"]);
-      const ids = after.filter(e => e.kind === "persona-packet-observation" && typeof e.id === "string" && e.id.includes("-startup-")).map(e => e.id);
+      expect(after.filter(e => e.kind === "persona-startup-delivered").map(e => e["path"])).toEqual(["role.md", "extra.md"]);
+      const ids = after.filter(e => e.kind === "persona-packet-observation" && typeof e["id"] === "string" && e["id"].includes("-startup-")).map(e => e["id"]);
       expect(ids).toHaveLength(2);
       expect(new Set(ids).size).toBe(2);
     } finally { isolated.stop(); }
@@ -83,7 +83,7 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
       expect(r.events.filter(e => e.kind === "child-error")).toEqual([]);
       expect(r.events.find(e => e.kind === "persona-handover")).toMatchObject({ handover: { status: 200 }, nodes: [{ personaRelease: { state: "current" } }], provenanceRows: { n: 2 } });
       const after = r.events.slice(r.events.findIndex(e => e.kind === "persona-fresh") + 1);
-      expect(after.filter(e => e.kind === "persona-packet-observation" && typeof e.id === "string" && e.id.includes("-startup-"))).toHaveLength(1);
+      expect(after.filter(e => e.kind === "persona-packet-observation" && typeof e["id"] === "string" && e["id"].includes("-startup-"))).toHaveLength(1);
     } finally { isolated.stop(); }
   }, 120_000);
 

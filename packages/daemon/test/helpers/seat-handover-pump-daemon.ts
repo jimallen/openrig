@@ -16,8 +16,8 @@ import { gateRecordAt } from "./gate-record.js";
 
 const { HPD_DB: db, HPD_DIR: dir, HPD_SEAT: seat, HPD_SEAT_COMMAND: seatCommand } = process.env;
 if (!db || !dir || !seat || !seatCommand) throw new Error("HPD_DB, HPD_DIR, HPD_SEAT and HPD_SEAT_COMMAND are required");
-const queued = process.env.HPD_QUEUED_DURING_LAUNCH;
-const firstBackoffMs = Number(process.env.HPD_BACKOFF_MS ?? 120_000);
+const queued = process.env["HPD_QUEUED_DURING_LAUNCH"];
+const firstBackoffMs = Number(process.env["HPD_BACKOFF_MS"] ?? 120_000);
 
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const client = new HcClient();
@@ -65,7 +65,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
     return Promise.resolve(existsSync(join(dir, "ready.successor")) ? { ready: true } : { ready: false, reason: "the stub has not started" });
   },
 });
-daemon.deps.runtimeAdapters!.stub = adapter;
+daemon.deps.runtimeAdapters!["stub"] = adapter;
 
 note("booted");
 const response = await daemon.app.request(`/api/seat/handover/${encodeURIComponent(seat)}`, {
@@ -74,7 +74,7 @@ const response = await daemon.app.request(`/api/seat/handover/${encodeURICompone
 });
 note(`route ${response.status} ${JSON.stringify(await response.json())}`);
 // workspaces-21u5: what the seat looks like after the handover answered, as an operator sees it: its status, and the fresh-launch plan with --stop.
-if (process.env.HPD_AFTER === "inspect") {
+if (process.env["HPD_AFTER"] === "inspect") {
   const status = await daemon.app.request(`/api/seat/status/${encodeURIComponent(seat)}`);
   note(`status ${status.status} ${JSON.stringify(await status.json())}`);
   const plan = await daemon.app.request(`/api/seat/launch-plan/${encodeURIComponent(seat)}`, {

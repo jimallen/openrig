@@ -58,23 +58,23 @@ function seedCanonicalNode(db: Database.Database, rigName = "auto-rig") {
 }
 
 describe("W2c watchdog auto-registration — production composition", () => {
-  const originalNoKernel = process.env.OPENRIG_NO_KERNEL;
-  const originalAutoRegister = process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER;
+  const originalNoKernel = process.env["OPENRIG_NO_KERNEL"];
+  const originalAutoRegister = process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"];
   const tempRoots: string[] = [];
 
   beforeAll(() => {
-    process.env.OPENRIG_NO_KERNEL = "1";
+    process.env["OPENRIG_NO_KERNEL"] = "1";
     // B6 — auto-registration is no longer default-on; this suite exercises the
     // registration machinery, so it runs under the explicit fleet opt-in. The
     // ruled default ("off") has its own describe below.
-    process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER = "all";
+    process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"] = "all";
   });
 
   afterAll(() => {
-    if (originalNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-    else process.env.OPENRIG_NO_KERNEL = originalNoKernel;
-    if (originalAutoRegister === undefined) delete process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER;
-    else process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER = originalAutoRegister;
+    if (originalNoKernel === undefined) delete process.env["OPENRIG_NO_KERNEL"];
+    else process.env["OPENRIG_NO_KERNEL"] = originalNoKernel;
+    if (originalAutoRegister === undefined) delete process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"];
+    else process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"] = originalAutoRegister;
     for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
   });
 
@@ -575,8 +575,8 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
   it('store-to-enforcer: a validator-accepted whitespace-padded " all " opts the fleet in (the gate compares the same normalization the validator accepted)', async () => {
     const { openSettingsStore } = await import("../src/adapters/node-settings-file.js");
     const home = mkdtempSync(join(tmpdir(), "b6-trim-"));
-    const prevEnv = process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER;
-    process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER = " all ";
+    const prevEnv = process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"];
+    process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"] = " all ";
     try {
       const realStore = openSettingsStore(join(home, "config.yaml"));
       // The REAL store hands the padded value through as valid env config…
@@ -594,8 +594,8 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       expect(autoRows(db, sessionName)).toHaveLength(1);
       db.close();
     } finally {
-      if (prevEnv === undefined) delete process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER;
-      else process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER = prevEnv;
+      if (prevEnv === undefined) delete process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"];
+      else process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_AUTO_REGISTER"] = prevEnv;
       rmSync(home, { recursive: true, force: true });
     }
   });

@@ -86,7 +86,7 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
   let protectedPaths: unknown;
 
   beforeAll(async () => {
-    process.env.OPENRIG_NO_KERNEL = "1";
+    process.env["OPENRIG_NO_KERNEL"] = "1";
     const { createDaemon } = await import("../src/startup.js");
     const { db, deps } = await createDaemon({ tmuxExec });
     protectedPaths = deps.protectedPaths;
@@ -96,7 +96,7 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
 
   afterAll(() => {
     close?.();
-    delete process.env.OPENRIG_NO_KERNEL;
+    delete process.env["OPENRIG_NO_KERNEL"];
   });
 
   it("positive control: the sentinel is not a working transport, so an identity match cannot be a coincidence", async () => {

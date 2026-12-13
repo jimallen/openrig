@@ -200,10 +200,10 @@ describe("SSE events route", () => {
     }, 10);
     const events = (await collectSSEEvents(res, 500)).map((e) => JSON.parse(e.data) as Record<string, unknown>);
     expect(events[0]).toMatchObject({ type: "stream.ready" });
-    const health = events.filter((e) => e.type === "seat.rung_health");
+    const health = events.filter((e) => e["type"] === "seat.rung_health");
     expect(health, JSON.stringify(events)).toHaveLength(1);
     expect(health[0]).toMatchObject({ seatNodeId: "node-2ml-rung", rung: "lifecycle-hooks", from: "authoritative", to: "identity-only" });
-    expect(String(health[0]!.reason)).toMatch(/contradiction|disagree/i);
+    expect(String(health[0]!["reason"])).toMatch(/contradiction|disagree/i);
   });
 
   it("Last-Event-ID replay: connect with header, get missed events from DB", async () => {

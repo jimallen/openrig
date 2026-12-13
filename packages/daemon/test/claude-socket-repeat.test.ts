@@ -63,7 +63,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "claude-repeat-"));
+    home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "claude-repeat-"));
     now = T0; writes = []; terminalReads = []; hcStatus = "working"; hcUnreadable = false;
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("exec-cos"), { role: "worker", runtime: "claude-code" });

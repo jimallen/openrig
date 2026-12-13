@@ -229,7 +229,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("live");
     await pumpWith(true).tick();
     expect(returned).toEqual([]);
-    expect(row("stopped-seat-msg").message_state).not.toBe("undeliverable");
+    expect(row("stopped-seat-msg")["message_state"]).not.toBe("undeliverable");
   });
 
   it("negative control: when a seat is replaced by a new node, target_replaced is preserved", async () => {
@@ -359,11 +359,11 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
     for (const k of ["OPENRIG_HOME", "OPENRIG_DB", "OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_NO_KERNEL"]) {
       savedEnv[k] = process.env[k];
     }
-    process.env.OPENRIG_HOME = path.join(scratch, "home");
-    process.env.OPENRIG_DB = path.join(scratch, "daemon.sqlite");
-    delete process.env.OPENRIG_URL;
-    delete process.env.OPENRIG_PORT;
-    process.env.OPENRIG_NO_KERNEL = "1";
+    process.env["OPENRIG_HOME"] = path.join(scratch, "home");
+    process.env["OPENRIG_DB"] = path.join(scratch, "daemon.sqlite");
+    delete process.env["OPENRIG_URL"];
+    delete process.env["OPENRIG_PORT"];
+    process.env["OPENRIG_NO_KERNEL"] = "1";
   });
 
   afterEach(() => {
@@ -372,7 +372,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
   });
 
   it("terminates pre-existing active jobs for stopped and archived rigs on boot, skips polling them, and re-arms on restart while honoring operator opt-out", async () => {
-    const dbPath = process.env.OPENRIG_DB!;
+    const dbPath = process.env["OPENRIG_DB"]!;
     // Seed a database BEFORE daemon boot, mirroring a host with running, stopped, archived, empty, and opt-out rigs.
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
@@ -458,7 +458,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
   }, 60_000);
 
   it("workspaces-2frq (M16): node.launched event re-arms parked-owner-consumer immediately without waiting for a scheduler tick", async () => {
-    const dbPath = process.env.OPENRIG_DB!;
+    const dbPath = process.env["OPENRIG_DB"]!;
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
     seed.exec(`

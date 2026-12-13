@@ -22,12 +22,12 @@ const run = promisify(execFile);
 describe.skipIf(!HC)("RuntimeVerifier.verifyHc against a private hc core", () => {
   const root = mkHcTestRoot("rvhc-");
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `v${process.pid}`,
+    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `v${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
   const guard = new PrivateCoreGuard(env, root, "runtime-verifier.hc.real", HC);
-  const socket = resolveHcSocket(env, env.HOME);
+  const socket = resolveHcSocket(env, env["HOME"]);
   const installed = /(\d+\.\d+\.\d+)/.exec(spawnSync(HC, ["--version"], { encoding: "utf8" }).stdout)?.[1];
   const accepted = installed !== undefined && judgeHcVersion(installed).verdict !== "refused";
   let db: Database.Database;

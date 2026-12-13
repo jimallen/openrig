@@ -166,7 +166,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     return { name, nodeId, launch };
   }
   const agentCopies = (far: Host, id: string) => far.lines("seat.log").filter((l) => l.startsWith(`agent ${id} `));
-  const state = (h: Host, id: string, want: string, ms = 30_000) => until(() => { failed(h); return h.read(id); }, (r) => r?.message_state === want, `${h.name} ${id} ${want}`, ms);
+  const state = (h: Host, id: string, want: string, ms = 30_000) => until(() => { failed(h); return h.read(id); }, (r) => r?.["message_state"] === want, `${h.name} ${id} ${want}`, ms);
   const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
   async function pair() {
     // workspaces-tg3o: ports outside the kernel range, which the daemons bind a moment later (one from the kernel range was taken by another process listening on 0: EADDRINUSE)
@@ -339,9 +339,9 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(http(far, "/healthz").json).not.toHaveProperty("messaging");
     // Represent a row whose node was captured while the receiver was new, then persisted before the downgrade.
     near.withDb((db) => new MessageStore(db).accept({ id: messageId("m6"), seat: farSeatName("sparky", s.name), sender: lead, body: "mid flight", messageClass: "content" }, targetNode.node(s.nodeId)));
-    expect(near.read("m6")?.target_node_id).toBe(s.nodeId);
-    await until(() => near.read("m6"), (r) => r?.message_pause_reason === "gate_unavailable" || r?.message_last_refusal !== null, "held", 45_000);
-    expect(near.read("m6")?.message_state).not.toBe("received");
+    expect(near.read("m6")?.["target_node_id"]).toBe(s.nodeId);
+    await until(() => near.read("m6"), (r) => r?.["message_pause_reason"] === "gate_unavailable" || r?.["message_last_refusal"] !== null, "held", 45_000);
+    expect(near.read("m6")?.["message_state"]).not.toBe("received");
     await kill(oldFar);
     await start(far);
     await state(near, "m6", "received", 60_000);
@@ -363,7 +363,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const osUser = accountUsername();
     const id = nearId(near);
     await state(far, crossHostMessageId(id, "o9o16-shell-1"), "received");
-    const before = String(far.read(crossHostMessageId(id, "o9o16-shell-1"))?.body).split("\n");
+    const before = String(far.read(crossHostMessageId(id, "o9o16-shell-1"))?.["body"]).split("\n");
     expect([before[0], before[before.length - 1]]).toEqual([
       `From: ${osUser} (a shell on ${id})`,
       `↩ No reply path: ${osUser} is a shell on ${id}, not a seat; no rig address answers it`,
@@ -372,7 +372,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n`);
     expect(rigSend(near, s.name, "from a shell again", "", ["--id", "o9o16-shell-2"]).status).toBe(0);
     await state(far, crossHostMessageId(id, "o9o16-shell-2"), "received");
-    const after = String(far.read(crossHostMessageId(id, "o9o16-shell-2"))?.body).split("\n");
+    const after = String(far.read(crossHostMessageId(id, "o9o16-shell-2"))?.["body"]).split("\n");
     expect([after[0], after[after.length - 1]]).toEqual([
       `From: ${osUser} (a shell on laptop)`,
       `↩ No reply path: ${osUser} is a shell on laptop, not a seat; no rig address answers it`,
@@ -407,7 +407,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(run.status, `${run.stdout}${run.stderr}`).toBe(0);
     const id = nearId(near);
     await state(far, "o9o34-ssh-1", "received");
-    const lines = String(far.read("o9o34-ssh-1")?.body).split("\n");
+    const lines = String(far.read("o9o34-ssh-1")?.["body"]).split("\n");
     expect([lines[0], lines[lines.length - 1]]).toEqual([
       `From: near-operator (a shell on ${id})`,
       `↩ No reply path: near-operator is a shell on ${id}, not a seat; no rig address answers it`,
@@ -425,7 +425,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(rigSend(near, s.name, "from a seat", lead, ["--id", "o9o16-seat-1"]).status).toBe(0);
     const farId = crossHostMessageId(id, "o9o16-seat-1");
     await state(far, farId, "received");
-    const lines = String(far.read(farId)?.body).split("\n");
+    const lines = String(far.read(farId)?.["body"]).split("\n");
     expect([lines[0], lines[lines.length - 1]]).toEqual([`From: ${lead}@laptop`, `↩ Reply: rig send ${lead}@laptop '...'`]);
     // Run the reply line, as the far seat would: the CLI on the far host resolves the address to the near host and takes it there.
     const reply = spawnSync(process.execPath, ["--import", "tsx", CLI, "send", `${lead}@laptop`, "the answer", "--id", "o9o16-reply"], { cwd: DAEMON_PACKAGE, encoding: "utf8", env: {
@@ -457,7 +457,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(items.length).toBe(1);
     expect(items[0]!.d).toBe(lead);
     expect(items[0]!.body).toContain("never arrives");
-    expect(far.read(farId)?.ack_detail).toBe(`origin-polls:laptop`);
-    expect(near.read("m7")?.ack_detail).toMatch(/^qitem-returned-/);
+    expect(far.read(farId)?.["ack_detail"]).toBe(`origin-polls:laptop`);
+    expect(near.read("m7")?.["ack_detail"]).toMatch(/^qitem-returned-/);
   }, 120_000 * MAX_LOAD_SCALE);
 });

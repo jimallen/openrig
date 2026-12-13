@@ -115,8 +115,8 @@ pods:
     const setup = createTestApp(db);
     // Inject service deps into bootstrap orchestrator via reflection
     const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
-    orchDeps.serviceOrchestrator = serviceOrch;
-    orchDeps.rigRepo = rigRepo;
+    orchDeps["serviceOrchestrator"] = serviceOrch;
+    orchDeps["rigRepo"] = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,
@@ -175,8 +175,8 @@ pods:
 
     const setup = createTestApp(db);
     const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
-    orchDeps.serviceOrchestrator = serviceOrch;
-    orchDeps.rigRepo = rigRepo;
+    orchDeps["serviceOrchestrator"] = serviceOrch;
+    orchDeps["rigRepo"] = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,
@@ -252,8 +252,8 @@ pods:
 
     const setup = createTestApp(db);
     const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
-    orchDeps.serviceOrchestrator = serviceOrch;
-    orchDeps.rigRepo = rigRepo;
+    orchDeps["serviceOrchestrator"] = serviceOrch;
+    orchDeps["rigRepo"] = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,
@@ -298,8 +298,8 @@ pods:
 
     const setup = createTestApp(db);
     const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
-    orchDeps.serviceOrchestrator = serviceOrch;
-    orchDeps.rigRepo = rigRepo;
+    orchDeps["serviceOrchestrator"] = serviceOrch;
+    orchDeps["rigRepo"] = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,

@@ -84,12 +84,12 @@ describe("a refused secrets file disables Slack only (o9o.151, CoS decision 3)",
   }
 
   it("CONTROL: a 0600 secrets file makes outbound ready", () => {
-    expect(wireWith(0o600).status.outboundReady).toBe(true);
+    expect(wireWith(0o600).status["outboundReady"]).toBe(true);
   });
 
   it("a secrets file others can read leaves the wire inert, and the log names the file and the fix (no throw)", () => {
     const { status, log, secrets } = wireWith(0o644);
-    expect(status.outboundReady).toBe(false);
+    expect(status["outboundReady"]).toBe(false);
     expect(log).toContain(secrets);
     expect(log).toContain("chmod 600");
     expect(log).not.toContain(BOT);

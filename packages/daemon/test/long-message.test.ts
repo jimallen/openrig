@@ -75,12 +75,12 @@ describe("the gate hook adds the text", () => {
   let home: string;
   let dir: string;
   const run = (prompt: string, opts: { shim?: string } = {}) => {
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", ...(opts.shim ? { NODE_OPTIONS: `--require ${opts.shim}` } : {}) };
+    const env: NodeJS.ProcessEnv = { PATH: process.env["PATH"], HOME: home, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", ...(opts.shim ? { NODE_OPTIONS: `--require ${opts.shim}` } : {}) };
     return spawnSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, transcript_path: path.join(home, "t") }), env, encoding: "utf8" });
   };
   const seenFile = (id: string, nonce = NONCE) => path.join(dir, "seen", name(id, nonce));
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(process.env.OPENRIG_TEST_SCRATCH_ROOT ?? os.tmpdir(), "long-"));
+    home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "long-"));
     dir = path.join(seatGateRoot(home), seatGateFolder(SEAT));
   });
   afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
@@ -99,8 +99,8 @@ describe("the gate hook adds the text", () => {
     store().spool(SEAT, { id: "m", nonce: NONCE }, "text");
     run(`${NOTE}\n${marker("m")}`);
     const again = JSON.parse(run(`${NOTE}\n${marker("m")}`).stdout) as Record<string, unknown>;
-    expect(again.decision).toBe("block");
-    expect(again.hookSpecificOutput).toBeUndefined();
+    expect(again["decision"]).toBe("block");
+    expect(again["hookSpecificOutput"]).toBeUndefined();
   });
   it("no text in the spool: the note does not run, and nothing is recorded, so the resend finds it open", () => {
     const out = JSON.parse(run(`${NOTE}\n${marker("m")}`).stdout) as { decision: string; reason: string };
@@ -214,7 +214,7 @@ describe("the gate hook adds the text", () => {
 
 describe("security F2: a caller's id of a part's shape", () => {
   it("round-trips: its own record is its own, and a real part's record is read under its row", async () => {
-    const home = fs.mkdtempSync(path.join(process.env.OPENRIG_TEST_SCRATCH_ROOT ?? os.tmpdir(), "long-"));
+    const home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "long-"));
     const store = new HookSeenStore(seatGateRoot(home));
     fs.mkdirSync(path.dirname(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json")), { recursive: true });
     fs.writeFileSync(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json"), JSON.stringify({ version: 2 }));

@@ -107,7 +107,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     expect(f.sendKeys).not.toHaveBeenCalled(); // staged helper owns the one submit
   });
   it.each(["fresh", "resume", "fork"] as const)("Codex %s pins its probed executable but preserves the child tool PATH", async kind => {
-    const f = fixture(); await f.serve(); f.identity.OPENRIG_RUNTIME = "codex";
+    const f = fixture(); await f.serve(); f.identity["OPENRIG_RUNTIME"] = "codex";
     const adapter = new CodexRuntimeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch, launchPath: f.env.PATH,
       detectDaemonSupport: () => Promise.resolve({ kind: "supported" }), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => {} });
     const adapterInternal = Object(adapter) as {
@@ -178,7 +178,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     expect(JSON.stringify(warn.mock.calls)).not.toContain("synthetic-private-value");
   });
   it("same-pane successor reasserts its reserved generation, not tmux's predecessor environment", async () => {
-    const f = fixture(); await f.serve(); f.identity.OPENRIG_OCCUPANT_GENERATION = "predecessor-generation"; f.identity.OPENRIG_RUNTIME = "codex";
+    const f = fixture(); await f.serve(); f.identity["OPENRIG_OCCUPANT_GENERATION"] = "predecessor-generation"; f.identity["OPENRIG_RUNTIME"] = "codex";
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch });
     expect((await adapter.launchHarness({ ...f.binding, launchGeneration: "successor-generation" }, { name: mintSessionName("seat") })).ok).toBe(true);
     expect((await f.execute(f.commands[0]!)).runtime).toBe("claude-code");

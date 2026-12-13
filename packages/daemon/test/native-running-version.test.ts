@@ -132,12 +132,12 @@ describe("lsof is found without /usr/sbin on the daemon's PATH", () => {
 
   // The daemon's PATH, as measured on the live daemon: homebrew, /usr/local/bin, /usr/bin, /bin; no /usr/sbin, no /sbin.
   it.skipIf(process.platform !== "darwin" || !existsSync("/usr/sbin/lsof"))("macOS: a live process's executable resolves with PATH lacking /usr/sbin", async () => {
-    const saved = process.env.PATH;
-    process.env.PATH = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin";
+    const saved = process.env["PATH"];
+    process.env["PATH"] = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin";
     try {
       const found = await resolveClaudeExecPath(process.pid);
       expect(found).not.toBeNull();
       expect(found!.startsWith("/")).toBe(true);
-    } finally { process.env.PATH = saved; }
+    } finally { process.env["PATH"] = saved; }
   });
 });

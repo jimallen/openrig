@@ -61,8 +61,8 @@ describe("bindingOf", () => {
     seedSeatBinding(f.registry, seat, first());
     const row = rows(f.db, seat)[0]!;
     expect(f.records.bindingOf(seat)).toEqual({
-      id: row.id, nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
-      terminalAddress: "t1", externalSessionName: "ext-a", updatedAt: row.updated_at,
+      id: row["id"], nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
+      terminalAddress: "t1", externalSessionName: "ext-a", updatedAt: row["updated_at"],
     });
   });
 
@@ -186,7 +186,7 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
     f.db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run(timestamp, seat);
     const row = rows(f.db, seat)[0]!;
     expect(f.registry.getBindingForNode(seat)).toEqual({
-      id: row.id, nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
+      id: row["id"], nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
       terminalAddress: "t1", externalSessionName: "ext-a", updatedAt: timestamp,
     });
   });

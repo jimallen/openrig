@@ -473,7 +473,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(deliveries.map((d) => d.status)).toEqual(["retained", "ok"]);
     expect(outcomes).toEqual(["skipped", "sent"]);
     expect(jobs.getById(jobId)?.state).toBe("terminal");
-    expect(wakes(row.qitemId).filter((w) => w.phase === "fired").map((w) => w.delivery_status)).toEqual(["retained", "ok"]);
+    expect(wakes(row.qitemId).filter((w) => w["phase"] === "fired").map((w) => w["delivery_status"])).toEqual(["retained", "ok"]);
   });
 
   it("a one-shot timer: repeated retained attempts stay eligible at the interval with no retry limit; then ok, or failed, consumes it", async () => {
@@ -488,7 +488,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       await tick();
       await tick();
       expect(deliveries, last).toHaveLength(4);
-      expect(wakes(row.qitemId).filter((w) => w.phase === "fired").map((w) => w.delivery_status), last)
+      expect(wakes(row.qitemId).filter((w) => w["phase"] === "fired").map((w) => w["delivery_status"]), last)
         .toEqual(["retained", "retained", "retained", last]);
     }
   });
@@ -559,7 +559,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(deliveries.map((d) => d.status)).toEqual(["retained", "ok"]);
     expect(outcomes).toEqual(["skipped", "sent"]);
     expect(jobs.getById(jobId)?.state).toBe("terminal");
-    expect(wakes(attached.qitemId).filter((w) => w.phase === "fired").map((w) => w.delivery_status)).toEqual(["retained", "ok"]);
+    expect(wakes(attached.qitemId).filter((w) => w["phase"] === "fired").map((w) => w["delivery_status"])).toEqual(["retained", "ok"]);
   });
 
   it("a shared one-shot timer: a delivered wake to the attached task still retires it after one fire", async () => {
@@ -592,7 +592,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(deliveries.map((d) => d.status)).toEqual(["retained", "retained", "failed"]);
     expect(outcomes).toEqual(["skipped", "skipped", "sent"]);
     expect(jobs.getById(jobId)?.state).toBe("terminal");
-    expect(wakes(attached.qitemId).filter((w) => w.phase === "fired").map((w) => w.delivery_status)).toEqual(["retained", "retained", "failed"]);
+    expect(wakes(attached.qitemId).filter((w) => w["phase"] === "fired").map((w) => w["delivery_status"])).toEqual(["retained", "retained", "failed"]);
   });
 
   it("control: a standalone operator periodic watchdog keeps repeating after a retained delivery, as before", async () => {
@@ -1061,9 +1061,9 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(deliveries).toHaveLength(1);
     expect(deliveries[0]!.targetSession).toBe(owner);
     for (const row of [original, attached]) {
-      const receipts = wakes(row.qitemId).filter(w => w.phase === "fired" && w.wake_ref === jobId);
+      const receipts = wakes(row.qitemId).filter(w => w["phase"] === "fired" && w["wake_ref"] === jobId);
       expect(receipts).toHaveLength(1);
-      expect(receipts[0]!.wake_kind).toBe("watchdog");
+      expect(receipts[0]!["wake_kind"]).toBe("watchdog");
       expect(repo.getById(row.qitemId)?.state).toBe("blocked");
     }
   });
@@ -1465,7 +1465,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "continuation: resume after cooldown",
       wakeAfterSeconds: 30,
     });
-    const timerId = String(wakes(row.qitemId)[0]?.wake_ref);
+    const timerId = String(wakes(row.qitemId)[0]?.["wake_ref"]);
 
     repo.recordWatchdogWakeAttempt(timerId, "ok");
 

@@ -119,7 +119,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe("https://slack.com/api/chat.postMessage");
     expect(calls.some((c) => c.url.includes("hooks.slack.com"))).toBe(false);
-    expect(calls[0]!.body.channel).toBe("C-TEST");
+    expect(calls[0]!.body["channel"]).toBe("C-TEST");
   });
 
   it("item 2 idempotent: a second sweep posts nothing", async () => {
@@ -162,7 +162,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: mintQitemId("qitem-img"), evidenceRef: IMG }]), transport);
     await driver.sweepOnce();
     await flush();
-    const blocks = (calls[0]!.body.blocks ?? []) as { type?: string; image_url?: string }[];
+    const blocks = (calls[0]!.body["blocks"] ?? []) as { type?: string; image_url?: string }[];
     const images = blocks.filter((b) => b.type === "image");
     expect(images).toHaveLength(1);
     expect(images[0]!.image_url).toBe(IMG);
@@ -173,7 +173,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: mintQitemId("qitem-local"), evidenceRef: "/tmp/local-only.png" }]), transport);
     await driver.sweepOnce();
     await flush();
-    const blocks = (calls[0]!.body.blocks ?? []) as { type?: string }[];
+    const blocks = (calls[0]!.body["blocks"] ?? []) as { type?: string }[];
     expect(blocks.filter((b) => b.type === "image")).toHaveLength(0);
   });
 

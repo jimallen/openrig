@@ -162,7 +162,7 @@ export function createDeliveryReviewHarness(tag: string) {
     await until(() => { failed(s); return http(s, "/api/health").text; }, (t) => words.every((w) => t.includes(w)), `health names ${words.join(" + ")}`, 20_000);
   };
 
-  const state = (s: F, id: string, want: string, ms = 20_000) => until(() => { failed(s); return s.read(id); }, (r) => r?.message_state === want, `${id} ${want}`, ms);
+  const state = (s: F, id: string, want: string, ms = 20_000) => until(() => { failed(s); return s.read(id); }, (r) => r?.["message_state"] === want, `${id} ${want}`, ms);
   const agent = (s: F, id: string) => s.log().filter((l) => l.startsWith(`agent ${id} `));
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const screen = async (s: F) => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text;

@@ -173,7 +173,7 @@ describe("workspaces-43k2.32 pins: POST /api/sessions/:sessionName/resume-token"
       const res1 = await post(app, "dev1-impl@test-rig", { token: bad, reason: "audit" });
       expect(res1.status).toBe(422);
       const json1 = (await res1.json()) as Record<string, unknown>;
-      expect(json1.error).toBe("invalid_token");
+      expect(json1["error"]).toBe("invalid_token");
       expect(JSON.stringify(json1)).not.toContain(bad);
       expect(sessionTokenRow(db, claude.id).resume_token).toBeNull();
 

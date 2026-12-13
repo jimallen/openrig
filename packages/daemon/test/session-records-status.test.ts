@@ -47,7 +47,7 @@ const row = (w: World, id: string): Record<string, unknown> | undefined => w.db.
 /** The stored row with the two stamps a run cannot predict reduced to "touched or not". */
 const stored = (w: World, id: string): unknown => {
   const r = row(w, id);
-  return r && { ...r, last_seen_at: r.last_seen_at === "2000-01-01 00:00:00" ? "untouched" : "touched" };
+  return r && { ...r, last_seen_at: r["last_seen_at"] === "2000-01-01 00:00:00" ? "untouched" : "touched" };
 };
 const warnings = (spy: { mock: { calls: unknown[][] } }): string[] => spy.mock.calls.map((c) => String(c[0]).replace(/s-\d{4}/g, "<id>").replace(/ \(caller .*\)$/, ""));
 
@@ -151,10 +151,10 @@ describe("transitionStartup", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const miss = seed(w, w.a, { startup: "pending" });
     expect(w.records.transitionStartup(miss, "ready", { onlyFrom: ["attention_required"] })).toEqual({ ok: false, reason: "the row is pending, not one of attention_required" });
-    expect(row(w, miss)?.startup_status).toBe("pending");
+    expect(row(w, miss)?.["startup_status"]).toBe("pending");
     const hit = seed(w, w.a, { startup: "attention_required" });
     expect(w.records.transitionStartup(hit, "ready", { onlyFrom: ["attention_required"] })).toEqual({ ok: true });
-    expect(row(w, hit)?.startup_status).toBe("ready");
+    expect(row(w, hit)?.["startup_status"]).toBe("ready");
     expect(warn).not.toHaveBeenCalled();
   });
   it("a missing row is refused with a warning", () => {

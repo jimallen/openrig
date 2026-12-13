@@ -21,7 +21,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
   beforeAll(async () => {
     core.start();
     identity = new HcIdentity(core.client);
-    host = new HcHost(core.client, { daemonEnv: { PATH: process.env.PATH, HOME: core.env.HOME, SHELL: "/bin/sh" } });
+    host = new HcHost(core.client, { daemonEnv: { PATH: process.env["PATH"], HOME: core.env["HOME"], SHELL: "/bin/sh" } });
     await expect(host.createSession("qa@rig", core.root, { OPENRIG_NODE_ID: "node-qa" })).resolves.toEqual({ ok: true });
     await expect(host.createSession("dev@rig", core.root)).resolves.toEqual({ ok: true });
     await core.client.call("terminal.run", { argv: ["sleep", "600"], name: "plain", no_parent: true, no_notify: true, outlive_parent: true });

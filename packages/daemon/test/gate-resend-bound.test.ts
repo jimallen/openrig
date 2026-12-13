@@ -59,7 +59,7 @@ describe("OF-243: the gate stops resending a part whose text never shows", () =>
   /** One cycle: the relay writes its record, the grace passes, the pump reads the gate. */
   const cycle = async (g = gate()) => { writeRecord(); clock += 1000; return (await g.lookup(SEAT, messageId("m"))).kind; };
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(process.env.OPENRIG_TEST_SCRATCH_ROOT ?? os.tmpdir(), "resend-"));
+    home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "resend-"));
     missing = path.join(home, "never-there.jsonl");
     fs.mkdirSync(path.join(seatGateRoot(home), seatGateFolder(SEAT)), { recursive: true });
     fs.writeFileSync(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json"), JSON.stringify({ version: 2 }));

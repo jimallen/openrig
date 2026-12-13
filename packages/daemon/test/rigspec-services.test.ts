@@ -63,7 +63,7 @@ function createServicesDb() {
 describe("RigSpec services contract", () => {
   it("rejects non-compose services kinds", () => {
     const rig = structuredClone(VALID_RIG_WITH_SERVICES) as Record<string, unknown>;
-    (rig.services as Record<string, unknown>).kind = "kubernetes";
+    (rig["services"] as Record<string, unknown>)["kind"] = "kubernetes";
 
     const result = RigSpecSchema.validate(rig);
 
@@ -87,8 +87,8 @@ describe("RigSpec services contract", () => {
 
   it("defaults project_name deterministically from the rig name when omitted", () => {
     const rig = structuredClone(VALID_RIG_WITH_SERVICES) as Record<string, unknown>;
-    delete (rig.services as Record<string, unknown>).project_name;
-    rig.name = "Demo Rig / V1";
+    delete (rig["services"] as Record<string, unknown>)["project_name"];
+    rig["name"] = "Demo Rig / V1";
 
     const validated = RigSpecSchema.validate(rig);
     expect(validated.valid).toBe(true);
@@ -99,7 +99,7 @@ describe("RigSpec services contract", () => {
 
   it("rejects invalid explicit project_name values", () => {
     const rig = structuredClone(VALID_RIG_WITH_SERVICES) as Record<string, unknown>;
-    (rig.services as Record<string, unknown>).project_name = "Bad Project Name!";
+    (rig["services"] as Record<string, unknown>)["project_name"] = "Bad Project Name!";
 
     const result = RigSpecSchema.validate(rig);
 

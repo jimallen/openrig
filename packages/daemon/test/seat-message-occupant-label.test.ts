@@ -92,34 +92,34 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   describe("the row is bound to the occupant it was sent to", () => {
     it("by the pump's accept", () => {
       send("m1");
-      expect(row(db, "m1").occupant_generation).toBe(first);
+      expect(row(db, "m1")["occupant_generation"]).toBe(first);
     });
     it("by the ledger's accept (a seat the pump does not serve)", () => {
       composeMessageLedger(db, new OutboxHandler(db)).accept({ messageClass: "content", id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      expect(row(db, "l1").occupant_generation).toBe(first);
+      expect(row(db, "l1")["occupant_generation"]).toBe(first);
     });
     it("by a wake or nudge written straight to the outbox", () => {
       new OutboxHandler(db).record({ outboxId: "w1", senderSession: "daemon@kernel", destinationSession: SEAT, body: "wake", messageClass: "nudge" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      expect(row(db, "w1").occupant_generation).toBe(first);
+      expect(row(db, "w1")["occupant_generation"]).toBe(first);
     });
     it("by a message the typing guard holds", () => {
       new OutboxHandler(db).retain({ messageClass: "content", outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
-      expect(row(db, "h1").occupant_generation).toBe(first);
+      expect(row(db, "h1")["occupant_generation"]).toBe(first);
     });
     it("not when the seat has no occupant yet, or is not a seat here", () => {
       store.accept({ messageClass: "content", id: messageId("nobody"), seat: "ghost@nowhere", sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "ghost@nowhere"));
-      expect(row(db, "nobody").occupant_generation).toBeNull();
+      expect(row(db, "nobody")["occupant_generation"]).toBeNull();
     });
     it("never for a seat on another host: its own daemon binds its own row", () => {
       store.accept({ messageClass: "content", id: messageId("far1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "far:h2:dev-impl@r"));
-      expect(row(db, "far1").occupant_generation).toBeNull();
+      expect(row(db, "far1")["occupant_generation"]).toBeNull();
     });
     it("never for a Command, which the pump does not carry, nor for an audit row recorded by hand", () => {
       const outbox = new OutboxHandler(db);
       outbox.record({ outboxId: "c1", senderSession: "lead@r", destinationSession: SEAT, body: "/compact", messageClass: "command" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       outbox.record({ messageClass: "content", outboxId: "a1", senderSession: "lead@r", destinationSession: SEAT, body: "audit", origin: "manual-record" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      expect(row(db, "c1").occupant_generation).toBeNull();
-      expect(row(db, "a1").occupant_generation).toBeNull();
+      expect(row(db, "c1")["occupant_generation"]).toBeNull();
+      expect(row(db, "a1")["occupant_generation"]).toBeNull();
     });
     it("not when two live nodes answer to the seat's name: which agent it is for cannot be told (review F2)", () => {
       seedSeatBinding(registry, mintNodeId(nodeId), { tmuxSession: SEAT });
@@ -133,13 +133,13 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     it("not for a seat in an archived rig", () => {
       db.prepare("UPDATE rigs SET archived_at = '2026-01-01 00:00:00' WHERE name = 'r'").run();
       store.accept({ messageClass: "content", id: messageId("arch1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      expect(row(db, "arch1").occupant_generation).toBeNull();
+      expect(row(db, "arch1")["occupant_generation"]).toBeNull();
     });
     it("a lifecycle row keeps what its producer bound, or nothing: it is for the occupant that asked, never the latest by default", () => {
       store.accept({ id: messageId("life1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      expect(row(db, "life1").occupant_generation).toBeNull();
+      expect(row(db, "life1")["occupant_generation"]).toBeNull();
       store.accept({ id: messageId("life2"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle", occupantGeneration: "g-explicit" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-      expect(row(db, "life2").occupant_generation).toBe("g-explicit");
+      expect(row(db, "life2")["occupant_generation"]).toBe("g-explicit");
     });
   });
 
@@ -177,7 +177,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     it("attempting after several attempts, backed off", async () => {
       send("m1");
       for (let i = 0; i < 3; i++) { await tick(); now += 30 * MIN; }
-      expect(row(db, "m1").attempts).toBe(3);
+      expect(row(db, "m1")["attempts"]).toBe(3);
       newOccupant();
       await tick();
       expect(bodies().at(-1)).toBe(`${PREVIOUS_OCCUPANT_LABEL} body of m1`);
@@ -199,8 +199,8 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       await heldPump.tick();
       await heldPump.tick();
       expect(bodies()).toEqual([`${PREVIOUS_OCCUPANT_LABEL} body of h1`]);
-      expect(row(db, "h1").message_previous_occupant).not.toBeNull();
-      expect(row(db, "h1").occupant_generation, "labelled, it is no longer bound to the occupant it was sent to (the pump's rebind)").toBeNull();
+      expect(row(db, "h1")["message_previous_occupant"]).not.toBeNull();
+      expect(row(db, "h1")["occupant_generation"], "labelled, it is no longer bound to the occupant it was sent to (the pump's rebind)").toBeNull();
     });
     it("a wake or nudge the drain wrote and the pump adopted", async () => {
       new OutboxHandler(db).record({ outboxId: "w1", senderSession: "daemon@kernel", destinationSession: SEAT, body: "body of w1", messageClass: "nudge" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
@@ -225,7 +225,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       send("m1");
       for (let i = 0; i < 3; i++) { await tick(); now += 30 * MIN; }
       expect(bodies()).toEqual(["body of m1", "body of m1", "body of m1"]);
-      expect(row(db, "m1").message_previous_occupant).toBeNull();
+      expect(row(db, "m1")["message_previous_occupant"]).toBeNull();
     });
     it("a relaunch that resumes the conversation is the same agent: a new generation, no label (the launch path passes no native session id; see occupant-conversation.test.ts)", async () => {
       send("m1");
@@ -251,14 +251,14 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       now += 2 * MIN;
       await tick();
       expect(bodies()).toEqual([`${PREVIOUS_OCCUPANT_LABEL} body of m1`, `${PREVIOUS_OCCUPANT_LABEL} body of m1`]);
-      expect(row(db, "m1").message_previous_occupant).toBe(first);
+      expect(row(db, "m1")["message_previous_occupant"]).toBe(first);
     });
     it("a message the successor received is not touched by a later change", async () => {
       send("m1");
       await tick();
       gate.record(messageId("m1"));
       await tick();
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
       newOccupant();
       await tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "received", message_previous_occupant: null });
@@ -275,7 +275,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(bodies()).toEqual([]);
       expect(returned.map((r) => [r.id, r.sender])).toEqual([["life1", "lead@r"]]);
       expect(row(db, "life1")).toMatchObject({ message_state: "undeliverable", delivery_state: "failed" });
-      expect(row(db, "life1").message_previous_occupant, "it was never labelled for delivery: it ends, it does not go on").toBeNull();
+      expect(row(db, "life1")["message_previous_occupant"], "it was never labelled for delivery: it ends, it does not go on").toBeNull();
     });
     it("attempting: the same", async () => {
       lifecycle("life1", "lead@r");
@@ -295,10 +295,10 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(bodies()).toEqual([]);
       expect(row(db, "life1")).toMatchObject({ message_state: "undeliverable" });
       const life = row(db, "life1");
-      const reason = typeof life.message_end_reason === "string"
-        ? life.message_end_reason
-        : typeof life.failure_reason === "string"
-          ? life.failure_reason
+      const reason = typeof life["message_end_reason"] === "string"
+        ? life["message_end_reason"]
+        : typeof life["failure_reason"] === "string"
+          ? life["failure_reason"]
           : JSON.stringify(life);
       expect(reason).toContain("not returned");
     });

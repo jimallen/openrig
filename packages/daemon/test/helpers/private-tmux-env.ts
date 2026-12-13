@@ -70,7 +70,7 @@ export function assertPrivateTmuxEnv(env: NodeJS.ProcessEnv, root: string): void
  */
 export function privateTmuxEnv(root: string, opts: { shell?: string } = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: root, XDG_CONFIG_HOME: join(root, ".config"), TMUX_TMPDIR: root,
+    PATH: process.env["PATH"], HOME: root, XDG_CONFIG_HOME: join(root, ".config"), TMUX_TMPDIR: root,
     TERM: "xterm-256color", SHELL: opts.shell ?? "/bin/sh",
   };
   assertPrivateTmuxEnv(env, root);

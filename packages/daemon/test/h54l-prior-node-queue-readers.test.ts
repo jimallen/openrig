@@ -349,22 +349,22 @@ describe("workspaces-h54l: the four remaining active queue_items readers exclude
     const ports = sqliteQueuePorts(db);
     const projector = composeViewProjector(db, ports.transitions, ports.items);
 
-    expect(projector.show("pickup", { rig: "openrig", limit: 1 }).rows.map((r) => r.qitem_id)).toEqual(["q-current-active"]);
+    expect(projector.show("pickup", { rig: "openrig", limit: 1 }).rows.map((r) => r["qitem_id"])).toEqual(["q-current-active"]);
     expect(projector.show("pod-load", { rig: "openrig", limit: 10 }).rows).toEqual([
       { pod: "build-impl@openrig", active_count: 2 },
     ]);
-    expect(projector.show("recently-active", { rig: "openrig", limit: 1 }).rows.map((r) => r.qitem_id)).toEqual(["q-current-active"]);
-    expect(projector.show("recently-active", { rig: "openrig", limit: 10 }).rows.map((r) => r.qitem_id)).toEqual([
+    expect(projector.show("recently-active", { rig: "openrig", limit: 1 }).rows.map((r) => r["qitem_id"])).toEqual(["q-current-active"]);
+    expect(projector.show("recently-active", { rig: "openrig", limit: 10 }).rows.map((r) => r["qitem_id"])).toEqual([
       "q-current-active",
       "q-legacy-active",
     ]);
-    expect(projector.show("founder", { rig: "openrig", limit: 1 }).rows.map((r) => r.qitem_id)).toEqual(["q-current-active"]);
-    expect(projector.show("escalations", { rig: "openrig", limit: 10 }).rows.map((r) => r.qitem_id)).toEqual([
+    expect(projector.show("founder", { rig: "openrig", limit: 1 }).rows.map((r) => r["qitem_id"])).toEqual(["q-current-active"]);
+    expect(projector.show("escalations", { rig: "openrig", limit: 10 }).rows.map((r) => r["qitem_id"])).toEqual([
       "q-current-active",
       "q-prior-closed-esc",
     ]);
-    expect(projector.show("escalations", { rig: "openrig", limit: 1 }).rows.map((r) => r.qitem_id)).toEqual(["q-current-active"]);
-    expect(projector.show("held", { rig: "openrig", limit: 1 }).rows.map((r) => r.qitem_id)).toEqual(["q-current-active"]);
+    expect(projector.show("escalations", { rig: "openrig", limit: 1 }).rows.map((r) => r["qitem_id"])).toEqual(["q-current-active"]);
+    expect(projector.show("held", { rig: "openrig", limit: 1 }).rows.map((r) => r["qitem_id"])).toEqual(["q-current-active"]);
   });
 
   it("RED 4 (SqliteCrashCartFacts.whereWorkStopped / readCrashCartDiscovery): excludes prior-node and removed-node in-progress rows on a real read-only DB", () => {

@@ -27,7 +27,7 @@ describe("injected-clock self-announcement (precompact hook)", () => {
     const dir = mkdtempSync(join(tmpdir(), "clock-announce-hook-"));
     try {
       const env = { ...process.env, OPENRIG_HOME: join(dir, ".openrig"), OPENRIG_SESSION_NAME: "seat@x", RIGGED_HOME: undefined } as NodeJS.ProcessEnv;
-      if (clock !== undefined) env.OPENRIG_TEST_CLOCK_NOW = clock; else delete env.OPENRIG_TEST_CLOCK_NOW;
+      if (clock !== undefined) env["OPENRIG_TEST_CLOCK_NOW"] = clock; else delete env["OPENRIG_TEST_CLOCK_NOW"];
       const r = spawnSync(process.execPath, [HOOK_SCRIPT], { input: JSON.stringify({ cwd: dir }), encoding: "utf8", env });
       return r.stderr || "";
     } finally {
@@ -57,7 +57,7 @@ describe("injected-clock self-announcement (stub runner)", () => {
   async function runRunner(clock: string | undefined): Promise<string> {
     dir = mkdtempSync(join(tmpdir(), "clock-announce-runner-"));
     const env = { ...process.env, OPENRIG_HOME: join(dir, ".openrig") } as NodeJS.ProcessEnv;
-    if (clock !== undefined) env.OPENRIG_TEST_CLOCK_NOW = clock; else delete env.OPENRIG_TEST_CLOCK_NOW;
+    if (clock !== undefined) env["OPENRIG_TEST_CLOCK_NOW"] = clock; else delete env["OPENRIG_TEST_CLOCK_NOW"];
     let stderr = "";
     child = execFile("node", ["--import", "tsx", RUNNER,
       "--session-name", "seat@x", "--cwd", dir, "--launch-id", "ann-1", "--posture", "floor"], { env });

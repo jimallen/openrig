@@ -63,10 +63,10 @@ function fixture(selection: Selection, separateHomes: boolean, populated: boolea
   const bin = path.join(root, "bin");
   for (const dir of [cwd, home, daemonHome, bin]) fs.mkdirSync(dir, { recursive: true });
   const env: Record<string, string> = { PATH: bin, HOME: home };
-  if (selection !== "unset") env.CLAUDE_CONFIG_DIR = selection === "default-looking" ? path.join(home, ".claude")
+  if (selection !== "unset") env["CLAUDE_CONFIG_DIR"] = selection === "default-looking" ? path.join(home, ".claude")
     : selection === "alternate" ? path.join(root, "selected-config") : selection === "empty" ? "" : "./relative-config";
-  const configDir = path.resolve(cwd, env.CLAUDE_CONFIG_DIR ?? path.join(home, ".claude"));
-  const statePath = env.CLAUDE_CONFIG_DIR === undefined ? path.join(home, ".claude.json") : path.join(configDir, ".claude.json");
+  const configDir = path.resolve(cwd, env["CLAUDE_CONFIG_DIR"] ?? path.join(home, ".claude"));
+  const statePath = env["CLAUDE_CONFIG_DIR"] === undefined ? path.join(home, ".claude.json") : path.join(configDir, ".claude.json");
   const untouched = new Map<string, string>();
   for (const file of new Set([path.join(daemonHome, ".claude.json"), path.join(home, ".claude.json"), path.join(home, ".claude", ".claude.json")])) {
     if (file === statePath) continue;
@@ -156,7 +156,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     mockShellCommand(f.tmux);
     f.tmux.sendKeys = () => {
       f.launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", pending], {
-        encoding: "utf8", cwd: f.cwd, env: { HOME: f.env.HOME, PATH: f.env.PATH + ":/usr/bin:/bin" },
+        encoding: "utf8", cwd: f.cwd, env: { HOME: f.env["HOME"], PATH: f.env["PATH"] + ":/usr/bin:/bin" },
       })) as LaunchRecord);
       return Promise.resolve({ ok: true });
     };
@@ -165,7 +165,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     expect(await f.adapter.launchHarness(binding, { name: mintSessionName("seat"), ...(mode === "resume" ? { resumeToken: "fixture-original" } : {}) })).toMatchObject({ ok: true });
     const observed = f.launches[0]!;
     expect(observed.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
-    expect(observed.statePath).toBe(path.join(f.env.HOME!, ".claude.json"));
+    expect(observed.statePath).toBe(path.join(f.env["HOME"]!, ".claude.json"));
     expect(observed.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
     // Deliberately replaces #565's "writes exactly one file / selected home untouched": the bootstrap
     // cannot see the classic child's environment, so the daemon's selected home is provisioned too,
@@ -176,7 +176,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
   });
   it.each(["{broken", "[]", "null", '{"projects":[]}', "invalid project"])("classic bootstrap preserves unmergeable state (%s)", async value => {
     const f = fixture("alternate", false, true);
-    const file = path.join(f.env.HOME!, ".claude.json");
+    const file = path.join(f.env["HOME"]!, ".claude.json");
     const before = value === "invalid project" ? JSON.stringify({ projects: { [f.cwd]: [] } }) : value;
     fs.writeFileSync(file, before);
     await f.adapter.deliverStartup([], { ...f.binding, permissionMode: undefined });
@@ -271,7 +271,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
   it("classic bootstrap without cwd preserves known-home onboarding", () => {
     const f = fixture("alternate", false, true);
     f.adapter.ensureManagedBootstrap({ ...f.binding, cwd: undefined, permissionMode: undefined });
-    expect(JSON.parse(fs.readFileSync(path.join(f.env.HOME!, ".claude.json"), "utf8")))
+    expect(JSON.parse(fs.readFileSync(path.join(f.env["HOME"]!, ".claude.json"), "utf8")))
       .toMatchObject({ ...sentinel, hasCompletedOnboarding: true });
   });
   it.each(["projects", "project entry"])("preserves an unmergeable %s field", async field => {
@@ -305,7 +305,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
       expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
       const observed = f.launches[0]!;
-      if (process.env.BOOTSTRAP_FIXTURE_RECEIPTS) fs.appendFileSync(process.env.BOOTSTRAP_FIXTURE_RECEIPTS, JSON.stringify({
+      if (process.env["BOOTSTRAP_FIXTURE_RECEIPTS"]) fs.appendFileSync(process.env["BOOTSTRAP_FIXTURE_RECEIPTS"], JSON.stringify({
         selection, separateHomes, populated, expected: f.statePath, reads: f.reads, writes: f.writes,
         launchSelection: observed.env, selectedStatePresent: observed.state !== null,
         onboarding: observed.state?.hasCompletedOnboarding, trust: observed.state?.projects?.[f.cwd]?.hasTrustDialogAccepted,
@@ -315,9 +315,9 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       expect.soft(f.reads.filter(p => p.endsWith(".claude.json")).every(p => p === f.statePath)).toBe(true);
       for (const [file, text] of f.untouched) expect.soft(fs.readFileSync(file, "utf8")).toBe(text);
       if (populated) expect.soft(observed.state).toMatchObject(sentinel);
-      expect(observed.env.HOME).toBe(f.env.HOME);
+      expect(observed.env["HOME"]).toBe(f.env["HOME"]);
       if (selection === "unset") expect(observed.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
-      else expect(observed.env.CLAUDE_CONFIG_DIR).toBe(path.dirname(f.statePath));
+      else expect(observed.env["CLAUDE_CONFIG_DIR"]).toBe(path.dirname(f.statePath));
       expect(observed.args.slice(0, 2)).toEqual(["--permission-mode", "acceptEdits"]);
     });
   }
@@ -342,7 +342,7 @@ function classicLaunch(f: ReturnType<typeof fixture>, childEnv: NodeJS.ProcessEn
   mockShellCommand(f.tmux);
   f.tmux.sendKeys = () => {
     f.launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", pending], {
-      encoding: "utf8", cwd: f.cwd, env: { ...childEnv, PATH: f.env.PATH + ":/usr/bin:/bin" },
+      encoding: "utf8", cwd: f.cwd, env: { ...childEnv, PATH: f.env["PATH"] + ":/usr/bin:/bin" },
     })) as LaunchRecord);
     return Promise.resolve({ ok: true });
   };
@@ -352,7 +352,7 @@ function classicLaunch(f: ReturnType<typeof fixture>, childEnv: NodeJS.ProcessEn
 describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon selects CLAUDE_CONFIG_DIR", () => {
   it("child inheriting the daemon's default-looking selection gets onboarding and trust (the mvs-dev-01 shape)", async () => {
     const f = fixture("default-looking", false, false);
-    const binding = classicLaunch(f, { HOME: f.env.HOME, CLAUDE_CONFIG_DIR: f.env.CLAUDE_CONFIG_DIR });
+    const binding = classicLaunch(f, { HOME: f.env["HOME"], CLAUDE_CONFIG_DIR: f.env["CLAUDE_CONFIG_DIR"] });
     await f.adapter.deliverStartup([], binding);
     expect(await f.adapter.launchHarness(binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
     const observed = f.launches[0]!;
@@ -361,10 +361,10 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
   });
   it("provisions both homes, preserving every other field in each", async () => {
     const f = fixture("alternate", false, true);
-    const homeFile = path.join(f.env.HOME!, ".claude.json");
+    const homeFile = path.join(f.env["HOME"]!, ".claude.json");
     const homeBefore = JSON.parse(fs.readFileSync(homeFile, "utf8")) as { projects?: Record<string, unknown>; [k: string]: unknown };
     const selectedBefore = JSON.parse(fs.readFileSync(f.statePath, "utf8")) as { projects?: Record<string, unknown>; [k: string]: unknown };
-    await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }));
+    await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }));
     for (const [file, before] of [[homeFile, homeBefore], [f.statePath, selectedBefore]] as const) {
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ ...before, hasCompletedOnboarding: true,
         projects: { ...before.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
@@ -376,20 +376,20 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     fs.writeFileSync(f.statePath, text);
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     cleanup.push(() => warn.mockRestore());
-    expect(await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }))).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
+    expect(await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }))).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(fs.readFileSync(f.statePath, "utf8")).toBe(text);
-    const homeFile = path.join(f.env.HOME!, ".claude.json");
+    const homeFile = path.join(f.env["HOME"]!, ".claude.json");
     expect(f.writes).toEqual([homeFile]);
     expect(JSON.parse(fs.readFileSync(homeFile, "utf8"))).toMatchObject({ ...sentinel, hasCompletedOnboarding: true });
     expect(warn.mock.calls.flat().join(" ")).toContain(f.statePath);
   });
   it("unmergeable state in both homes is preserved, and the warning names both", async () => {
     const f = fixture("alternate", false, true);
-    const homeFile = path.join(f.env.HOME!, ".claude.json");
+    const homeFile = path.join(f.env["HOME"]!, ".claude.json");
     fs.writeFileSync(homeFile, "[]"); fs.writeFileSync(f.statePath, "{broken");
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     cleanup.push(() => warn.mockRestore());
-    await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }));
+    await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }));
     expect(fs.readFileSync(homeFile, "utf8")).toBe("[]");
     expect(fs.readFileSync(f.statePath, "utf8")).toBe("{broken");
     expect(f.writes).toEqual([]);
@@ -399,8 +399,8 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
   });
   it.each(["unset", "empty"] as const)("a daemon with %s CLAUDE_CONFIG_DIR provisions only HOME/.claude.json", async selection => {
     const f = fixture(selection, false, false);
-    await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }));
-    expect(f.writes).toEqual([path.join(f.env.HOME!, ".claude.json")]);
+    await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }));
+    expect(f.writes).toEqual([path.join(f.env["HOME"]!, ".claude.json")]);
   });
 });
 
@@ -411,10 +411,10 @@ describe.skipIf(process.platform === "win32")("an already-provisioned state file
     hasCompletedOnboarding: true, projects: { ...sentinel.projects, [cwd]: { hasTrustDialogAccepted: true, kept: 1 } } });
   it.each(["managed", "classic"])("%s: both flags present means no write, byte-identical", async route => {
     const f = fixture("alternate", false, true);
-    const files = route === "managed" ? [f.statePath] : [path.join(f.env.HOME!, ".claude.json"), f.statePath];
+    const files = route === "managed" ? [f.statePath] : [path.join(f.env["HOME"]!, ".claude.json"), f.statePath];
     for (const file of files) fs.writeFileSync(file, provisioned(f.cwd, { location: file }));
     const before = files.map(file => fs.readFileSync(file, "utf8"));
-    const binding = route === "managed" ? f.binding : classicLaunch(f, { HOME: f.env.HOME });
+    const binding = route === "managed" ? f.binding : classicLaunch(f, { HOME: f.env["HOME"] });
     expect(await f.adapter.deliverStartup([], binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(f.writes).toEqual([]);
     expect(files.map(file => fs.readFileSync(file, "utf8"))).toEqual(before);

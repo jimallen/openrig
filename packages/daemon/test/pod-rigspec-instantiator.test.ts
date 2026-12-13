@@ -1576,7 +1576,7 @@ ready_check_evidence: ../evidence/fixture.md
 status: captured
 state: 2-named
 `);
-    process.env.OPENRIG_AGENT_STARTER_ROOT = tmpRegistry;
+    process.env["OPENRIG_AGENT_STARTER_ROOT"] = tmpRegistry;
     try {
       const { db, inst, rigRepo } = setup();
       const yaml = RigSpecCodec.serialize(makeRigSpec({
@@ -1607,7 +1607,7 @@ state: 2-named
       }
       db.close();
     } finally {
-      delete process.env.OPENRIG_AGENT_STARTER_ROOT;
+      delete process.env["OPENRIG_AGENT_STARTER_ROOT"];
       fs.rmSync(tmpRegistry, { recursive: true, force: true });
     }
   });

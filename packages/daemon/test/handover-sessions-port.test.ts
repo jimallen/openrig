@@ -124,14 +124,14 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
       const elsewhere = f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
       forceSessionStatus(f.reg, elsewhere.id, "running");
       f.stale(elsewhere.id);
-      const before = { superseded: f.row(ids.superseded!), detached: f.row(ids.detached!), exited: f.row(ids.exited!), elsewhere: f.row(elsewhere.id) };
+      const before = { superseded: f.row(ids["superseded"]!), detached: f.row(ids["detached"]!), exited: f.row(ids["exited"]!), elsewhere: f.row(elsewhere.id) };
 
-      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids.running, ids.unknown]);
-      for (const id of [ids.running!, ids.unknown!]) {
+      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids["running"], ids["unknown"]]);
+      for (const id of [ids["running"]!, ids["unknown"]!]) {
         expect(f.row(id).status).toBe("superseded");
         expect(f.row(id).last_seen_at).not.toBe("2000-01-01 00:00:00");
       }
-      expect({ superseded: f.row(ids.superseded!), detached: f.row(ids.detached!), exited: f.row(ids.exited!), elsewhere: f.row(elsewhere.id) })
+      expect({ superseded: f.row(ids["superseded"]!), detached: f.row(ids["detached"]!), exited: f.row(ids["exited"]!), elsewhere: f.row(elsewhere.id) })
         .toEqual(before);
     } finally { f.db.close(); }
   });
@@ -148,10 +148,10 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
         f.stale(s.id);
         ids[status] = s.id;
       }
-      const before = { stopped: f.row(ids.stopped!), failed: f.row(ids.failed!), bogus: f.row(ids.bogus!) };
-      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids.idle, ids.running, ids.unknown].sort());
+      const before = { stopped: f.row(ids["stopped"]!), failed: f.row(ids["failed"]!), bogus: f.row(ids["bogus"]!) };
+      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids["idle"], ids["running"], ids["unknown"]].sort());
       for (const word of ["running", "idle", "unknown"]) expect(f.row(ids[word]!).status, word).toBe("superseded");
-      expect({ stopped: f.row(ids.stopped!), failed: f.row(ids.failed!), bogus: f.row(ids.bogus!) }).toEqual(before);
+      expect({ stopped: f.row(ids["stopped"]!), failed: f.row(ids["failed"]!), bogus: f.row(ids["bogus"]!) }).toEqual(before);
     } finally { f.db.close(); }
   });
 

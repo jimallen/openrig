@@ -693,7 +693,7 @@ describe("relay process: the block answer reaches Claude's stdout", () => {
     const port = (server.address() as { port: number }).port;
     const home = mkdtempSync(join(tmpdir(), "nc3-relay-"));
     cleanups.push(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
-    const child = spawn(process.execPath, [RELAY], { env: { PATH: process.env.PATH ?? "", HOME: home, OPENRIG_HOME: home, OPENRIG_URL: `http://127.0.0.1:${port}`,
+    const child = spawn(process.execPath, [RELAY], { env: { PATH: process.env["PATH"] ?? "", HOME: home, OPENRIG_HOME: home, OPENRIG_URL: `http://127.0.0.1:${port}`,
       OPENRIG_ACTIVITY_HOOK_TOKEN: "tok", OPENRIG_RUNTIME: "claude-code", ...seat }, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = ""; child.stdout.on("data", (c) => { stdout += c; });
     child.stdin.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt_id: "p-9", prompt: "hi\n\n[openrig-msg outbox-1:0123456789abcdef01234567]" }));

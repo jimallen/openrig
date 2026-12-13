@@ -114,7 +114,7 @@ function runAgyHook(opts: {
       ],
       {
         env: {
-          PATH: process.env.PATH ?? "",
+          PATH: process.env["PATH"] ?? "",
           ...opts.env,
         },
         stdio: ["pipe", "pipe", "pipe"],

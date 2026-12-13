@@ -184,7 +184,7 @@ describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback 
   const PREFIX = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 ";
 
   afterEach(() => {
-    delete process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN;
+    delete process.env["OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN"];
   });
 
   it("FRESH launch prepends the classic-renderer prefix by default", async () => {
@@ -206,7 +206,7 @@ describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback 
   });
 
   it("override OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 omits the renderer prefix; the resume keeps its launch marker (#1077)", async () => {
-    process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN = "0";
+    process.env["OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN"] = "0";
     const tmux = mockTmux();
     await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toBe(`OPENRIG_RESUME_LAUNCH='tok-123' claude ${POSTURE} ${GUARD_FLAG} --resume 'tok-123' --name=seat`);
@@ -651,8 +651,8 @@ describe("Claude Code runtime adapter", () => {
     const store = fs._store;
     const mcp = JSON.parse(store["/project/.mcp.json"]!) as { mcpServers: Record<string, { url: string }> };
     expect(Object.keys(mcp.mcpServers)).toEqual(["existing", "context7"]);
-    expect(mcp.mcpServers.existing!.url).toBe("https://example.com/mcp");
-    expect(mcp.mcpServers.context7!.url).toBe("https://mcp.context7.com/mcp");
+    expect(mcp.mcpServers["existing"]!.url).toBe("https://example.com/mcp");
+    expect(mcp.mcpServers["context7"]!.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("fails projection honestly for malformed Claude runtime settings fragments", async () => {

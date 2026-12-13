@@ -31,7 +31,7 @@ fs.mkdirSync(work);
 process.chdir(work);
 if (mode === "deleted-cached") process.cwd(); // Node may cache getcwd until chdir.
 if (mode === "deleted" || mode === "deleted-cached") fs.rmdirSync(work);
-process.env.PATH = mode === "relative" ? "../bin" : path.join(root, mode === "missing" ? "empty-bin" : "bin");
+process.env["PATH"] = mode === "relative" ? "../bin" : path.join(root, mode === "missing" ? "empty-bin" : "bin");
 const rigRoot = path.join(root, "rig");
 const yaml = `version: "0.2"
 name: probe

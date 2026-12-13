@@ -172,7 +172,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     });
     expect(waitRes.status).toBe(200);
     const waitingView = await w.readExecution();
-    const waitingInstance = asRecord(asArray(waitingView.lifecycle_instances)[0]);
+    const waitingInstance = asRecord(asArray(waitingView["lifecycle_instances"])[0]);
     expect(waitingInstance).not.toBeNull();
     const waitingPacket = asRecord(asArray(waitingInstance!["frontier_packets"])[0]);
     expect(waitingPacket?.["latest_transition"]).toMatchObject({
@@ -211,7 +211,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     }
 
     const finalView = await w.readExecution();
-    const instance = asRecord(asArray(finalView.lifecycle_instances)[0]);
+    const instance = asRecord(asArray(finalView["lifecycle_instances"])[0]);
     expect(instance).not.toBeNull();
     const obligations = asArray(instance!["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
     const boundary = obligations.find((o) => o["stepId"] === "release-boundary");
@@ -287,7 +287,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     });
     expect(spoofedBody.status).toBe(200);
     const view = await w.readExecution();
-    const instance = asRecord(asArray(view.lifecycle_instances)[0]);
+    const instance = asRecord(asArray(view["lifecycle_instances"])[0]);
     const obligations = asArray(instance?.["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
     const step1 = obligations.find((o) => o["stepId"] === "mission-outcome");
     expect(step1?.["receipt"]).toMatchObject({
@@ -342,7 +342,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     });
 
     const viewA = await w.readExecution();
-    const instA = asRecord(asArray(viewA.lifecycle_instances)[0]);
+    const instA = asRecord(asArray(viewA["lifecycle_instances"])[0]);
     const obA = asArray(instA?.["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
     const step1 = obA.find((o) => o["stepId"] === "mission-outcome");
     const step1Receipt = asRecord(step1?.["receipt"]);
@@ -379,7 +379,7 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     ).run(pkt2.packetId);
 
     const viewB = await w.readExecution();
-    const instB = asRecord(asArray(viewB.lifecycle_instances)[0]);
+    const instB = asRecord(asArray(viewB["lifecycle_instances"])[0]);
     const obB = asArray(instB?.["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
     const step2 = obB.find((o) => o["stepId"] === "exact-release-candidate");
     expect(step2?.["receipt"]).toMatchObject({

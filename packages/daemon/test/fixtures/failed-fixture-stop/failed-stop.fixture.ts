@@ -11,9 +11,9 @@ import { armFixtureDirGuard, type FixtureDirGuard } from "../../helpers/fixture-
 import { hasProcFs, startToken } from "../../helpers/orphan-reaper.js";
 import { mkTemp } from "../../helpers/temp-roots.js";
 
-const base = process.env.FAILED_STOP_BASE ?? "";
-const report = process.env.FAILED_STOP_REPORT ?? "";
-const mode = process.env.FAILED_STOP_MODE;
+const base = process.env["FAILED_STOP_BASE"] ?? "";
+const report = process.env["FAILED_STOP_REPORT"] ?? "";
+const mode = process.env["FAILED_STOP_MODE"];
 if (!path.isAbsolute(base) || !path.isAbsolute(report) || (mode !== "fail" && mode !== "pass")) {
   throw new Error("set FAILED_STOP_BASE, FAILED_STOP_REPORT (absolute) and FAILED_STOP_MODE=fail|pass");
 }

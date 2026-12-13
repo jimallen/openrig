@@ -133,7 +133,7 @@ describe("finite telemetry history", () => {
         expect(checkpoint.coverage.gaps).toEqual([{ code: "historical_events_not_read", through: "1" }]);
         db.prepare("INSERT INTO events(seq,type,payload) VALUES (?, 'node.stopped', 'private')").run(9007199254740993n);
         const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: checkpoint.page.nextCursor! }, time);
-        expect(next.rows[0]!.seq).toBe("9007199254740993");
+        expect(next.rows[0]!["seq"]).toBe("9007199254740993");
         expect(next.page.lastScanned).toBe("9007199254740993");
         expect(next.source.sequenceSpaceId).toBeNull();
         expect(next.coverage.historyCompleteness).toBe("unknown");
@@ -155,10 +155,10 @@ describe("finite telemetry history", () => {
         const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { start: "retained", limit: "2" });
         events(db, 1, 4);
         const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: first.page.nextCursor! });
-        expect(second.rows.map(row => row.seq)).toEqual(["3"]);
+        expect(second.rows.map(row => row["seq"])).toEqual(["3"]);
         expect(second.page).toMatchObject({ through: "3", retainedHighWatermark: "4", hasMore: false });
         const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: second.page.nextCursor! });
-        expect(third.rows.map(row => row.seq)).toEqual(["4"]);
+        expect(third.rows.map(row => row["seq"])).toEqual(["4"]);
     });
     it("names boot changes and watermark regressions without advancing the old checkpoint", () => {
         const db = fixture();
@@ -184,21 +184,21 @@ describe("finite telemetry history", () => {
         expect(lost.page).toMatchObject({ lastScanned: "4", through: "4", scanned: 0, hasMore: false });
         expect(lost.coverage.gaps).toContainEqual({ code: "before_retained_floor", from: "2", through: "4" });
         const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "events", { cursor: lost.page.nextCursor! });
-        expect(next.rows.map(row => row.seq)).toEqual(["10"]);
+        expect(next.rows.map(row => row["seq"])).toEqual(["10"]);
     });
     it("merges active/archive IDs across a move without replaying or losing records", () => {
         const db = fixture();
         transitions(db, 300);
         archive(db, 0, 100);
         const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
-        expect(first.rows.map(row => row.transitionId)).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 1)));
+        expect(first.rows.map(row => row["transitionId"])).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 1)));
         expect(first.page.fetched).toBe(228);
         archive(db, 100, 250);
         const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: first.page.nextCursor! });
-        expect(second.rows.map(row => row.transitionId)).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 129)));
+        expect(second.rows.map(row => row["transitionId"])).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 129)));
         expect(second.page.fetched).toBeLessThanOrEqual(256);
         const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: second.page.nextCursor! });
-        expect(third.rows.map(row => row.transitionId)).toEqual(Array.from({ length: 44 }, (_, i) => String(i + 257)));
+        expect(third.rows.map(row => row["transitionId"])).toEqual(Array.from({ length: 44 }, (_, i) => String(i + 257)));
         expect(third.page.hasMore).toBe(false);
         expect(first.rows[0]).toMatchObject({ qitemId: "q-a", state: "pending", actorSession: "seat@rig", identityProvenance: null, closureTarget: null });
     });
@@ -236,7 +236,7 @@ describe("finite telemetry history", () => {
         expect(body.rows[0]).toMatchObject({ nodeId: null, type: null, createdAt: time });
         expect(body.coverage.gaps).toContainEqual({ code: "oversized_field", id: "1", field: "nodeId" });
         const transition = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
-        expect(transition.rows[0]!.actorSession).toBeNull();
+        expect(transition.rows[0]!["actorSession"]).toBeNull();
         expect(JSON.stringify([body, transition])).not.toContain("SYNTHETIC_PRIVATE");
         for (const sql of [...Object.values(TELEMETRY_PAGE_SQL), ...Object.values(QUEUE_TRANSITION_TELEMETRY_SQL)])
             expect(sql).not.toMatch(/\b(payload|transition_note|SELECT\s+\*)\b/i);
@@ -252,7 +252,7 @@ describe("finite telemetry history", () => {
         expect(first.rows.length).toBeLessThan(128);
         expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(TELEMETRY_LIMITS.responseBytes);
         const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: first.page.nextCursor! });
-        expect(BigInt(next.rows[0]!.transitionId!)).toBe(BigInt(first.page.lastScanned) + 1n);
+        expect(BigInt(next.rows[0]!["transitionId"]!)).toBe(BigInt(first.page.lastScanned) + 1n);
         db.prepare("UPDATE queue_transitions SET closure_target = ?").run("\u0002".repeat(450));
         const withheld = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
         expect(withheld.rows).toEqual([]);
@@ -287,7 +287,7 @@ describe("finite telemetry history", () => {
         expect(first.page).toMatchObject({ through: "35", lastScanned: "4", hasMore: true });
         db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('new','node-a',36,'new-uuid','handover')").run();
         const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: first.page.nextCursor! });
-        expect(next.rows.map(row => row.generationOrdinal)).toEqual(["3", "2", "1"]);
+        expect(next.rows.map(row => row["generationOrdinal"])).toEqual(["3", "2", "1"]);
         expect(next.page.nextCursor).toBeNull();
         db.exec("DELETE FROM nodes WHERE id = 'node-a'");
         const empty = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" });
@@ -302,7 +302,7 @@ describe("finite telemetry history", () => {
         expect(first.page.lastScanned).toBe("4");
         db.prepare("DELETE FROM occupant_tenures WHERE generation_ordinal <= ?").run(removed);
         const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: first.page.nextCursor! });
-        expect(next.rows.map(row => row.generationOrdinal)).toEqual([3, 2, 1].filter(n => n > removed).map(String));
+        expect(next.rows.map(row => row["generationOrdinal"])).toEqual([3, 2, 1].filter(n => n > removed).map(String));
         expect(next.page.hasMore).toBe(false);
         if (removed) {
             expect(next.coverage.status).toBe("partial");
@@ -316,7 +316,7 @@ describe("finite telemetry history", () => {
         const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a" });
         expect(first.coverage.retainedMinimum).toBe("3");
         const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "tenures", { nodeId: "node-a", cursor: first.page.nextCursor! });
-        expect(next.rows.map(row => row.generationOrdinal)).toEqual(["3"]);
+        expect(next.rows.map(row => row["generationOrdinal"])).toEqual(["3"]);
         expect(next.coverage.gapCount).toBe(0);
         expect(next.coverage.historyCompleteness).toBe("unknown");
     });

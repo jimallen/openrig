@@ -128,14 +128,14 @@ describe("the stub adapter preseeds under the daemon's HOME before the runner st
 
   // verify-qa review (CoS ruling, one source): the adapter writes under the HOME it is GIVEN, never one it reads from the env itself.
   it("an adapter given no daemonHome writes no record, even with HOME set in the env", async () => {
-    const saved = process.env.HOME;
-    process.env.HOME = "/env-home-not-the-source";
+    const saved = process.env["HOME"];
+    process.env["HOME"] = "/env-home-not-the-source";
     try {
       const { files, run } = launch(undefined);
       expect((await run).ok).toBe(true);
       expect([...files.keys()].some((p) => p.includes(".openrig-stub"))).toBe(false);
     } finally {
-      if (saved === undefined) delete process.env.HOME; else process.env.HOME = saved;
+      if (saved === undefined) delete process.env["HOME"]; else process.env["HOME"] = saved;
     }
   });
 

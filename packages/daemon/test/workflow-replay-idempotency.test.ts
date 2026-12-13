@@ -231,9 +231,9 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
       expect(runtime.trailLog.countForInstance(inst.instance.instanceId)).toBe(2);
       const updated = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
       const decision = updated.lastContinuationDecision!;
-      expect(decision.actorSession).toBe(changed.actorSession);
-      expect(decision.resultNote).toBe(changed.resultNote);
-      expect(decision.blockedOn).toBe(changed.blockedOn);
+      expect(decision["actorSession"]).toBe(changed.actorSession);
+      expect(decision["resultNote"]).toBe(changed.resultNote);
+      expect(decision["blockedOn"]).toBe(changed.blockedOn);
     });
   }
 
@@ -295,8 +295,8 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
     expect(thrown).toBeInstanceOf(WorkflowInstanceError);
     const conflict = thrown as WorkflowInstanceError;
     expect(conflict.code).toBe("instance_version_conflict");
-    expect(conflict.details?.expectedVersion).toBe(staleRead.version);
-    expect(conflict.details?.actualVersion).toBe(afterB.version);
+    expect(conflict.details?.["expectedVersion"]).toBe(staleRead.version);
+    expect(conflict.details?.["actualVersion"]).toBe(afterB.version);
     // Nothing changed under the failed guarded write.
     const final = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
     expect(final.currentFrontier).toEqual(afterB.currentFrontier);

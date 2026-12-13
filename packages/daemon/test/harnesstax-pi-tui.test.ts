@@ -143,12 +143,12 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     fs.mkdirSync(nodePath.dirname(sessionFile), { recursive: true });
     fs.writeFileSync(sessionFile, '{"type":"session","id":"sess-1"}\n', "utf8");
 
-    const prevSidecar = process.env.OPENRIG_PI_SIDECAR_PATH;
-    const prevLaunch = process.env.OPENRIG_PI_LAUNCH_ID;
-    const prevSeatRoot = process.env.OPENRIG_PI_SEAT_ROOT;
-    process.env.OPENRIG_PI_SIDECAR_PATH = sidecarPath;
-    process.env.OPENRIG_PI_LAUNCH_ID = "tui-launch-42";
-    process.env.OPENRIG_PI_SEAT_ROOT = tmp;
+    const prevSidecar = process.env["OPENRIG_PI_SIDECAR_PATH"];
+    const prevLaunch = process.env["OPENRIG_PI_LAUNCH_ID"];
+    const prevSeatRoot = process.env["OPENRIG_PI_SEAT_ROOT"];
+    process.env["OPENRIG_PI_SIDECAR_PATH"] = sidecarPath;
+    process.env["OPENRIG_PI_LAUNCH_ID"] = "tui-launch-42";
+    process.env["OPENRIG_PI_SEAT_ROOT"] = tmp;
 
     try {
       const handlers = new Map<string, (event: unknown, ctx: unknown) => unknown>();
@@ -206,12 +206,12 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       expect(afterShutdown.seatGate).toBe(SEAT_GATE_VERSION);
       expect(afterShutdown.exited?.code).toBe(0);
     } finally {
-      if (prevSidecar === undefined) delete process.env.OPENRIG_PI_SIDECAR_PATH;
-      else process.env.OPENRIG_PI_SIDECAR_PATH = prevSidecar;
-      if (prevLaunch === undefined) delete process.env.OPENRIG_PI_LAUNCH_ID;
-      else process.env.OPENRIG_PI_LAUNCH_ID = prevLaunch;
-      if (prevSeatRoot === undefined) delete process.env.OPENRIG_PI_SEAT_ROOT;
-      else process.env.OPENRIG_PI_SEAT_ROOT = prevSeatRoot;
+      if (prevSidecar === undefined) delete process.env["OPENRIG_PI_SIDECAR_PATH"];
+      else process.env["OPENRIG_PI_SIDECAR_PATH"] = prevSidecar;
+      if (prevLaunch === undefined) delete process.env["OPENRIG_PI_LAUNCH_ID"];
+      else process.env["OPENRIG_PI_LAUNCH_ID"] = prevLaunch;
+      if (prevSeatRoot === undefined) delete process.env["OPENRIG_PI_SEAT_ROOT"];
+      else process.env["OPENRIG_PI_SEAT_ROOT"] = prevSeatRoot;
     }
   });
 
@@ -509,7 +509,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const sName = "credgate@demo";
     const paths = piSeatPaths(stateRoot, sName);
     const cleanEnv: Record<string, string | undefined> = {
-      PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
+      PATH: `${fakeBin}:${process.env["PATH"] ?? ""}`,
       HOME: tmp,
       TERM: "xterm-256color",
     };
@@ -554,7 +554,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       { mode: 0o755 },
     );
     const sName = "credexempt@demo";
-    const cleanEnv: Record<string, string | undefined> = { PATH: `${fakeBin}:${process.env.PATH ?? ""}`, HOME: tmp, TERM: "xterm-256color" };
+    const cleanEnv: Record<string, string | undefined> = { PATH: `${fakeBin}:${process.env["PATH"] ?? ""}`, HOME: tmp, TERM: "xterm-256color" };
     const out: string[] = [];
     const child = spawn(
       process.execPath,
@@ -582,10 +582,10 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const sidecarPath = nodePath.join(tmp, "runner-state.json");
     // Sabotage seat-gate.log by making it a directory so fs.readFileSync throws EISDIR
     fs.mkdirSync(nodePath.join(tmp, "seat-gate.log"), { recursive: true });
-    const prevSidecar = process.env.OPENRIG_PI_SIDECAR_PATH;
-    const prevSeatRoot = process.env.OPENRIG_PI_SEAT_ROOT;
-    process.env.OPENRIG_PI_SIDECAR_PATH = sidecarPath;
-    process.env.OPENRIG_PI_SEAT_ROOT = tmp;
+    const prevSidecar = process.env["OPENRIG_PI_SIDECAR_PATH"];
+    const prevSeatRoot = process.env["OPENRIG_PI_SEAT_ROOT"];
+    process.env["OPENRIG_PI_SIDECAR_PATH"] = sidecarPath;
+    process.env["OPENRIG_PI_SEAT_ROOT"] = tmp;
     try {
       const handlers = new Map<string, (ev: unknown, ctx?: unknown) => unknown>();
       const mod = await import(pathToFileURL(BRIDGE_PATH).href) as {
@@ -595,10 +595,10 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       const res = handlers.get("input")?.({ text: "Deliver me\n[openrig-msg m-fc:abcdef1234567890]" }, {});
       expect(res).toEqual({ action: "handled" });
     } finally {
-      if (prevSidecar === undefined) delete process.env.OPENRIG_PI_SIDECAR_PATH;
-      else process.env.OPENRIG_PI_SIDECAR_PATH = prevSidecar;
-      if (prevSeatRoot === undefined) delete process.env.OPENRIG_PI_SEAT_ROOT;
-      else process.env.OPENRIG_PI_SEAT_ROOT = prevSeatRoot;
+      if (prevSidecar === undefined) delete process.env["OPENRIG_PI_SIDECAR_PATH"];
+      else process.env["OPENRIG_PI_SIDECAR_PATH"] = prevSidecar;
+      if (prevSeatRoot === undefined) delete process.env["OPENRIG_PI_SEAT_ROOT"];
+      else process.env["OPENRIG_PI_SEAT_ROOT"] = prevSeatRoot;
     }
   });
 
@@ -666,8 +666,8 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     fs.mkdirSync(paths.sessionsDir, { recursive: true });
     fs.writeFileSync(sessionFile, '{"type":"session","id":"s1"}\n', "utf8");
 
-    const prevKey = process.env.OPENROUTER_API_KEY;
-    process.env.OPENROUTER_API_KEY = "sk-or-top-secret-never-on-cmdline";
+    const prevKey = process.env["OPENROUTER_API_KEY"];
+    process.env["OPENROUTER_API_KEY"] = "sk-or-top-secret-never-on-cmdline";
     try {
       const commands: string[] = [];
       const tmux = mockTmuxAdapter();
@@ -739,8 +739,8 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       expect(commands[1]).toContain(sessionFile);
       expect(commands[1]).not.toContain("sk-or-top-secret-never-on-cmdline");
     } finally {
-      if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
-      else process.env.OPENROUTER_API_KEY = prevKey;
+      if (prevKey === undefined) delete process.env["OPENROUTER_API_KEY"];
+      else process.env["OPENROUTER_API_KEY"] = prevKey;
     }
   });
 
@@ -891,13 +891,13 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       const sidecarPath = nodePath.join(tmp, "runner-state.json");
       const activityLogPath = piTuiActivityLogPath(tmp);
       const prevEnv = {
-        OPENRIG_PI_SIDECAR_PATH: process.env.OPENRIG_PI_SIDECAR_PATH,
-        OPENRIG_PI_LAUNCH_ID: process.env.OPENRIG_PI_LAUNCH_ID,
-        OPENRIG_PI_SEAT_ROOT: process.env.OPENRIG_PI_SEAT_ROOT,
+        OPENRIG_PI_SIDECAR_PATH: process.env["OPENRIG_PI_SIDECAR_PATH"],
+        OPENRIG_PI_LAUNCH_ID: process.env["OPENRIG_PI_LAUNCH_ID"],
+        OPENRIG_PI_SEAT_ROOT: process.env["OPENRIG_PI_SEAT_ROOT"],
       };
-      process.env.OPENRIG_PI_SIDECAR_PATH = sidecarPath;
-      process.env.OPENRIG_PI_LAUNCH_ID = "launch-1609";
-      process.env.OPENRIG_PI_SEAT_ROOT = tmp;
+      process.env["OPENRIG_PI_SIDECAR_PATH"] = sidecarPath;
+      process.env["OPENRIG_PI_LAUNCH_ID"] = "launch-1609";
+      process.env["OPENRIG_PI_SEAT_ROOT"] = tmp;
 
       const handlers = new Map<string, Array<(ev: Record<string, unknown>, ctx: Record<string, unknown>) => unknown>>();
       const fakePi = {
@@ -1004,12 +1004,12 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
           subtype: "spoof_test",
         });
       } finally {
-        if (prevEnv.OPENRIG_PI_SIDECAR_PATH === undefined) delete process.env.OPENRIG_PI_SIDECAR_PATH;
-        else process.env.OPENRIG_PI_SIDECAR_PATH = prevEnv.OPENRIG_PI_SIDECAR_PATH;
-        if (prevEnv.OPENRIG_PI_LAUNCH_ID === undefined) delete process.env.OPENRIG_PI_LAUNCH_ID;
-        else process.env.OPENRIG_PI_LAUNCH_ID = prevEnv.OPENRIG_PI_LAUNCH_ID;
-        if (prevEnv.OPENRIG_PI_SEAT_ROOT === undefined) delete process.env.OPENRIG_PI_SEAT_ROOT;
-        else process.env.OPENRIG_PI_SEAT_ROOT = prevEnv.OPENRIG_PI_SEAT_ROOT;
+        if (prevEnv.OPENRIG_PI_SIDECAR_PATH === undefined) delete process.env["OPENRIG_PI_SIDECAR_PATH"];
+        else process.env["OPENRIG_PI_SIDECAR_PATH"] = prevEnv.OPENRIG_PI_SIDECAR_PATH;
+        if (prevEnv.OPENRIG_PI_LAUNCH_ID === undefined) delete process.env["OPENRIG_PI_LAUNCH_ID"];
+        else process.env["OPENRIG_PI_LAUNCH_ID"] = prevEnv.OPENRIG_PI_LAUNCH_ID;
+        if (prevEnv.OPENRIG_PI_SEAT_ROOT === undefined) delete process.env["OPENRIG_PI_SEAT_ROOT"];
+        else process.env["OPENRIG_PI_SEAT_ROOT"] = prevEnv.OPENRIG_PI_SEAT_ROOT;
       }
     } finally {
       db.close();

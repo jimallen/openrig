@@ -129,11 +129,11 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.composition.explanation).toContain("not automatic nested children");
     expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles)).toBe(view);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "no-rigs"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "trial" });
-    const lifecycleInstances = execution.lifecycle_instances as Array<{ reconciliation: unknown }>;
+    const lifecycleInstances = execution["lifecycle_instances"] as Array<{ reconciliation: unknown }>;
     expect(lifecycleInstances[0]!.reconciliation).toEqual(view);
     expect(db.serialize()).toEqual(before);
     const receipt = reviseGraph(bus, instanceStoreOf(db), apply(run.instanceId), runtime.specCache, nodeLifecycleFiles);
-    expect(receipt.receipt.sourceOnly).toBe(true);
+    expect(receipt.receipt["sourceOnly"]).toBe(true);
     expect(runtime.inspect(run.instanceId).boundaryObligations.find(s => s.stepId === "plan")).toMatchObject({ state: "closed", receiptState: "recorded" });
     expect(inspectGraph(instanceStoreOf(db), run.instanceId, runtime.specCache, nodeLifecycleFiles).status).toBe("current");
   });
@@ -188,7 +188,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(recovered.status).toBe(200);
     expect(await recovered.json()).toMatchObject({ kind: "revision", receipt: { operationKey: input.operationKey, previousDigest: run.compiledInputDigest }, instance: { instanceId: run.instanceId } });
     expect(reviseGraph(bus, instanceStoreOf(db), input, runtime.specCache, nodeLifecycleFiles).replayed).toBe(true);
-    expect(recoverGraphOperation(instanceStoreOf(db), "entry")?.receipt.compiledInputDigest).toBe(run.compiledInputDigest);
+    expect(recoverGraphOperation(instanceStoreOf(db), "entry")?.receipt["compiledInputDigest"]).toBe(run.compiledInputDigest);
     expect(() => reviseGraph(bus, instanceStoreOf(db), { ...input, reason: "different decision" }, runtime.specCache, nodeLifecycleFiles)).toThrow("different decision");
     expect(db.serialize()).toEqual(after);
   });
@@ -247,7 +247,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(view.changes.some(c => c.kind === "exception-routing-changed")).toBe(true);
     const before = unchanged();
     const adopted = runtime.reviseGraph(apply(run.instanceId));
-    expect(adopted.receipt.changes).toEqual(view.changes);
+    expect(adopted.receipt["changes"]).toEqual(view.changes);
     expect(unchanged()).toEqual(before);
     expect(runtime.exceptionReadiness(run.instanceId)?.selection).toMatchObject({ state: "selected", role: "owner" });
     expect(runtime.resolveExceptionRouteFor(run.workflowName, adopted.instance.workflowVersion, "stuck_overdue", run.boundRig)?.destinationSession).toBe("owner@rig");

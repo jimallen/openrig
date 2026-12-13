@@ -75,8 +75,8 @@ describe('bounded truthful-attention specimen projection',()=>{
     const result=await f.post('operator reports this seat is working');
     const after=f.inventory(),events=f.events();
     expect(result.status).toBe(200);
-    expect(result.body.clearedBy).toBe('operator_attestation');
-    expect(result.body.derivedEvidence).toMatchObject({source:'operator_attestation',runtimeCwdVerified:false});
+    expect(result.body["clearedBy"]).toBe('operator_attestation');
+    expect(result.body["derivedEvidence"]).toMatchObject({source:'operator_attestation',runtimeCwdVerified:false});
     expect(after.restoreOutcome).toBe('operator_recovered');
     expect(after.continuityOutcome).toBe(explicit);
     expect(after.lifecycleState).toBe('running');
@@ -96,8 +96,8 @@ describe('bounded truthful-attention specimen projection',()=>{
   it.each(['full','identity'] as const)('%s class is not bypassed by reason',async kind=>{
     const f=fixture(kind),before=f.inventory(),result=await f.post('operator reports this seat is working');
     expect(result.status).toBe(422);
-    expect(result.body.code).toBe('not_demonstrably_responsive');
-    expect(result.body.detail).toContain(kind==='full'?'restore_outcome':'pane_identity');
+    expect(result.body["code"]).toBe('not_demonstrably_responsive');
+    expect(result.body["detail"]).toContain(kind==='full'?'restore_outcome':'pane_identity');
     expect(f.events()).toEqual([]);
     expect(f.sendVerify).not.toHaveBeenCalled();
     expect(f.inventory()).toEqual(before);
@@ -105,7 +105,7 @@ describe('bounded truthful-attention specimen projection',()=>{
   it.each(['startup','subset'] as const)('%s missing-evidence response identifies its class',async kind=>{
     const f=fixture(kind),result=await f.post();
     expect(result.status).toBe(422);
-    expect(result.body.code).toBe('not_demonstrably_responsive');
+    expect(result.body["code"]).toBe('not_demonstrably_responsive');
     expect(f.events()).toEqual([]);
   });
 });

@@ -40,7 +40,7 @@ class FakeCore {
       return { terminals: [...this.terminals.values()], hidden_finished: 0, machines: [] };
     }
     if (this.failGet) throw this.failGet;
-    const key = String(params.terminal);
+    const key = String(params["terminal"]);
     const terminal = this.terminals.get(key);
     if (!terminal) throw new HcError("no", "not_found", -32000);
     if (method === "terminal.get") {
@@ -55,12 +55,12 @@ class FakeCore {
       return terminal;
     }
     if (method === "terminal.label") {
-      Object.assign(terminal.labels, params.labels);
+      Object.assign(terminal.labels, params["labels"]);
       if (this.adoptTurnsKeepOn) terminal.keep = true;
       return terminal;
     }
     if (method === "terminal.keep") {
-      terminal.keep = Boolean(params.keep);
+      terminal.keep = Boolean(params["keep"]);
       return terminal;
     }
     throw new Error(`unexpected ${method}`);
@@ -279,7 +279,7 @@ describe("parkRig", () => {
     const report = await placement.parkRig("r");
     expect(report.results.map((r) => r.seat).sort()).toEqual(["a@r", "b@r"]);
     expect(report.safeToClose).toBe(true);
-    expect(app.done.map(([, a]) => a.terminal).sort()).toEqual(["t1", "t2"]);
+    expect(app.done.map(([, a]) => a["terminal"]).sort()).toEqual(["t1", "t2"]);
     expect(core.terminals.get(hcTerminalName("c@other"))?.labels["herdr.tab"]).toBe("rig:other/team");
   });
   it("parks one tab only when asked", async () => {
@@ -288,7 +288,7 @@ describe("parkRig", () => {
     core.add("b@r", withSeat("b@r", "r", "cos"), "t2");
     const report = await placement.parkRig("r", "cos");
     expect(report.results.map((r) => r.seat)).toEqual(["b@r"]);
-    expect(app.done.map(([, a]) => a.terminal)).toEqual(["t2"]);
+    expect(app.done.map(([, a]) => a["terminal"])).toEqual(["t2"]);
   });
   it("is not safe to close when one seat stays in its pane, though the others parked", async () => {
     const { core, placement } = setup(Infinity);
@@ -361,7 +361,7 @@ describe("showing a plan again (the premise of a repeat `rig terminal open`: reo
     expect(again.map((r) => r.outcome)).toEqual(["shown", "shown", "shown"]);
     // Only reads and the two label/keep writes on the seats' own terminals: nothing that would run, kill or park one.
     expect(new Set(core.methods())).toEqual(new Set(["terminal.get", "terminal.label", "terminal.keep"]));
-    expect(core.calls.every(([, p]) => seats.map(hcTerminalName).includes(String(p.terminal)))).toBe(true);
+    expect(core.calls.every(([, p]) => seats.map(hcTerminalName).includes(String(p["terminal"])))).toBe(true);
     expect(app.done).toEqual([]);
     for (const s of seats) expect(core.terminals.get(hcTerminalName(s))?.keep).toBe(false);
   });

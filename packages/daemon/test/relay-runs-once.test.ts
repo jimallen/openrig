@@ -50,7 +50,7 @@ function writeManagedSettings(events: string[], extra: Record<string, unknown> =
 /** Runs one copy of a hook script as Claude Code would; resolves its stdout. */
 function runHook(path: string, payload: Record<string, unknown>, asPlugin: boolean): Promise<string> {
   const env: Record<string, string> = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    PATH: process.env["PATH"] ?? "/usr/bin:/bin",
     HOME: join(root, "user-home"),
     OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code", OPENRIG_HOME: home,
     CLAUDE_PROJECT_DIR: project,
@@ -69,7 +69,7 @@ function runHook(path: string, payload: Record<string, unknown>, asPlugin: boole
 /** Both copies run for one hook, as Claude Code runs every matching hook of an event. */
 const both = (script: (typeof SCRIPTS)[number], payload: Record<string, unknown>) =>
   Promise.all([runHook(managed(script), payload, false), runHook(plugin(script), payload, true)]);
-const posts = (route: string, event?: string) => arrivals.filter((a) => a.route === route && (!event || a.body.hookEvent === event));
+const posts = (route: string, event?: string) => arrivals.filter((a) => a.route === route && (!event || a.body["hookEvent"] === event));
 
 const QUESTIONS = [{ question: "Ship it?", header: "Ship", multiSelect: false, options: [{ label: "Yes (Recommended)", description: "y" }, { label: "No", description: "n" }] }];
 const EVENTS: Array<[string, Record<string, unknown>]> = [
@@ -120,11 +120,11 @@ describe("workspaces-o9o.33: the activity relay runs once per hook when the open
   it.each(EVENTS)("RED: %s, run by both copies, reaches the daemon exactly as the managed copy alone does", async (event, payload) => {
     writeManagedSettings(EVENTS.map(([e]) => e));
     await runHook(managed("activity-relay.cjs"), payload, false);
-    const alone = arrivals.map((a) => a.route + " " + String(a.body.hookEvent));
+    const alone = arrivals.map((a) => a.route + " " + String(a.body["hookEvent"]));
     expect(posts("/api/activity/hooks", event).length).toBeGreaterThan(0);
     arrivals.length = 0;
     await both("activity-relay.cjs", payload);
-    expect(arrivals.map((a) => a.route + " " + String(a.body.hookEvent))).toEqual(alone);
+    expect(arrivals.map((a) => a.route + " " + String(a.body["hookEvent"]))).toEqual(alone);
   });
 
   it("RED: a socket-delivered prompt run by both copies is not blocked as a repeat", async () => {
@@ -146,9 +146,9 @@ describe("workspaces-o9o.33: the activity relay runs once per hook when the open
     const { readFileSync } = await import("node:fs");
     const captured = JSON.parse(readFileSync(resolve(import.meta.dirname, "fixtures", "code-mode-user-prompt-submit.json"), "utf8")) as Record<string, Record<string, unknown>>;
     writeManagedSettings(EVENTS.map(([e]) => e));
-    await runHook(managed("activity-relay.cjs"), captured.codeOutput!, false);
+    await runHook(managed("activity-relay.cjs"), captured["codeOutput"]!, false);
     expect(posts("/api/activity/hooks", "UserPromptSubmit")).toHaveLength(0);
-    await runHook(managed("activity-relay.cjs"), captured.typedPrompt!, false);
+    await runHook(managed("activity-relay.cjs"), captured["typedPrompt"]!, false);
     expect(posts("/api/activity/hooks", "UserPromptSubmit")).toHaveLength(1);
   });
 
@@ -163,7 +163,7 @@ describe("workspaces-o9o.33: the activity relay runs once per hook when the open
     // Claude Code runs only what is configured: the plugin's PreToolUse, and both copies' Stop.
     await runHook(plugin("activity-relay.cjs"), { hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash_0003" }, true);
     await both("activity-relay.cjs", { hook_event_name: "Stop" });
-    expect(posts("/api/activity/hooks", "PreToolUse").map((a) => a.body.toolCallId)).toEqual(["toolu_bash_0003"]);
+    expect(posts("/api/activity/hooks", "PreToolUse").map((a) => a.body["toolCallId"])).toEqual(["toolu_bash_0003"]);
     expect(posts("/api/activity/hooks", "Stop")).toHaveLength(1);
   });
 

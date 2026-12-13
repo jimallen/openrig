@@ -43,7 +43,7 @@ function procOf(pid: number): (Proc & { env: string[]; cwd: string }) | null {
 
 /** Every process of this core: its runtime dir in the environment, or its root in the arguments or the working folder. */
 function coreProcesses(meta: WorkerMeta): Proc[] {
-  const runtime = `XDG_RUNTIME_DIR=${meta.env.XDG_RUNTIME_DIR}`;
+  const runtime = `XDG_RUNTIME_DIR=${meta.env["XDG_RUNTIME_DIR"]}`;
   const found: Proc[] = [];
   for (const name of readdirSync("/proc")) {
     if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
@@ -127,14 +127,14 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
     ["helpers", () => new HelperPrivateCore()],
   ] as const)("%s/hc-private-core.ts: stop() disarms the guard it armed (positive control: one is armed while the core runs)", (_name, make) => {
     const core = make();
-    expect(watchdogs(core.env.XDG_RUNTIME_DIR), "nothing is armed before start").toBe(0);
+    expect(watchdogs(core.env["XDG_RUNTIME_DIR"]), "nothing is armed before start").toBe(0);
     try {
       core.start();
-      expect(watchdogs(core.env.XDG_RUNTIME_DIR)).toBe(1);
+      expect(watchdogs(core.env["XDG_RUNTIME_DIR"])).toBe(1);
     } finally {
       core.stop();
     }
-    expect(watchdogs(core.env.XDG_RUNTIME_DIR)).toBe(0);
+    expect(watchdogs(core.env["XDG_RUNTIME_DIR"])).toBe(0);
     expect(existsSync(core.root)).toBe(false);
   }, 60_000);
 });

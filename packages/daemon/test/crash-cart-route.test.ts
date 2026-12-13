@@ -96,7 +96,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     expect(restored).toEqual(["snap-r-kernel", "snap-r-alpha"]);
     expect(body.rollup.sequence.map((r) => r.rigId)).toEqual(["r-kernel", "r-alpha"]);
     expect(body.rollup.sequence.every((r) => r.outcome === "fully_restored")).toBe(true);
-    expect(body.rollup.counts.fully_restored).toBe(2);
+    expect(body.rollup.counts["fully_restored"]).toBe(2);
     expect(body.verdict).toBe("all_fully_restored");
   });
 
@@ -175,7 +175,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
 
     releaseRestore(); // now let the slow restore finish
     const done = await pollUntilDone(app, id);
-    expect(done.rollup.counts.fully_restored).toBe(1);
+    expect(done.rollup.counts["fully_restored"]).toBe(1);
     expect(done.verdict).toBe("all_fully_restored");
   });
 
@@ -255,13 +255,13 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     const body = await pollUntilDone(app, id);
     // 1 fully_restored + 1 not_attempted = mixed, and it is exactly f(counts) of what GET returned
     const c = body.rollup.counts;
-    const total = c.fully_restored! + c.partially_restored! + c.failed! + c.not_attempted!;
+    const total = c["fully_restored"]! + c["partially_restored"]! + c["failed"]! + c["not_attempted"]!;
     const expected =
-      total === 0 || c.not_attempted === total
+      total === 0 || c["not_attempted"] === total
         ? "none_attempted"
-        : c.fully_restored === total
+        : c["fully_restored"] === total
           ? "all_fully_restored"
-          : c.failed === total
+          : c["failed"] === total
             ? "all_failed"
             : "mixed";
     expect(body.verdict).toBe(expected);

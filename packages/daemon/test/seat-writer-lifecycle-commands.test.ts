@@ -51,7 +51,7 @@ describe("each command writes and appends its event in one transaction", () => {
     expect(w.writer.changeEffort(w.id, "high", ev(w, "effort")).kind).toBe("written");
     expect(w.writer.changeClaudeHome(w.id, "/home/x", ev(w, "home")).kind).toBe("written");
     const row = nodeRow(w.raw, w.node.id);
-    expect([row.model, row.effort_choice, row.claude_config_dir]).toEqual(["model-x", "high", "/home/x"]);
+    expect([row["model"], row["effort_choice"], row["claude_config_dir"]]).toEqual(["model-x", "high", "/home/x"]);
     expect(events(w.raw).map((e) => (JSON.parse(e.payload) as { sessionName: string }).sessionName)).toEqual(["marker:model", "marker:effort", "marker:home"]);
   });
 
@@ -135,12 +135,12 @@ describe("a seat that is gone is refused by every command: nothing written, no e
 describe("a failure after the first write rolls the command back", () => {
   // The trigger makes the event append abort; each command's earlier write must not survive it.
   it.each([
-    ["changeModel", (w: ReturnType<typeof world>) => w.writer.changeModel(w.id, "model-x", ev(w, "m")), (w: ReturnType<typeof world>) => nodeRow(w.raw, w.node.id).model],
-    ["changeEffort", (w: ReturnType<typeof world>) => w.writer.changeEffort(w.id, "high", ev(w, "e")), (w: ReturnType<typeof world>) => nodeRow(w.raw, w.node.id).effort_choice],
-    ["changeClaudeHome", (w: ReturnType<typeof world>) => w.writer.changeClaudeHome(w.id, "/home/x", ev(w, "h")), (w: ReturnType<typeof world>) => nodeRow(w.raw, w.node.id).claude_config_dir],
+    ["changeModel", (w: ReturnType<typeof world>) => w.writer.changeModel(w.id, "model-x", ev(w, "m")), (w: ReturnType<typeof world>) => nodeRow(w.raw, w.node.id)["model"]],
+    ["changeEffort", (w: ReturnType<typeof world>) => w.writer.changeEffort(w.id, "high", ev(w, "e")), (w: ReturnType<typeof world>) => nodeRow(w.raw, w.node.id)["effort_choice"]],
+    ["changeClaudeHome", (w: ReturnType<typeof world>) => w.writer.changeClaudeHome(w.id, "/home/x", ev(w, "h")), (w: ReturnType<typeof world>) => nodeRow(w.raw, w.node.id)["claude_config_dir"]],
     ["recordManagedStop", (w: ReturnType<typeof world>) => w.writer.recordManagedStop(w.id, w.session.id, true, ev(w, "s")), (w: ReturnType<typeof world>) => [sessionRow(w.raw, w.session.id), bindingCount(w.raw, w.node.id)]],
     ["cleanStaleOccupants", (w: ReturnType<typeof world>) => w.writer.cleanStaleOccupants(w.id, [w.session.id], ev(w, "c")), (w: ReturnType<typeof world>) => [sessionRow(w.raw, w.session.id), bindingCount(w.raw, w.node.id)]],
-    ["recordFailedFreshLaunch", (w: ReturnType<typeof world>) => w.writer.recordFailedFreshLaunch(w.id, w.session.id, "stopped", ev(w, "f")), (w: ReturnType<typeof world>) => [nodeRow(w.raw, w.node.id).occupant_lifecycle, sessionRow(w.raw, w.session.id), bindingCount(w.raw, w.node.id)]],
+    ["recordFailedFreshLaunch", (w: ReturnType<typeof world>) => w.writer.recordFailedFreshLaunch(w.id, w.session.id, "stopped", ev(w, "f")), (w: ReturnType<typeof world>) => [nodeRow(w.raw, w.node.id)["occupant_lifecycle"], sessionRow(w.raw, w.session.id), bindingCount(w.raw, w.node.id)]],
     ["recordOlderSessionEnds", (w: ReturnType<typeof world>) => w.writer.recordOlderSessionEnds(w.id, [{ sessionId: w.session.id, outcome: "stopped", event: ev(w, "o") }], null), (w: ReturnType<typeof world>) => sessionRow(w.raw, w.session.id)],
   ] as const)("%s", (_name, act, observe) => {
     const w = world();
@@ -159,7 +159,7 @@ describe("MCP and fresh launch audit failures roll back their seat writes", () =
     const entry = { declaration: { command: "server" }, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: parseInstant("2001-01-01T00:00:00.000Z"),
       commandPath: "/bin/server", commandSha256: "hash", argFiles: [], specSource: "recorded" as const, specSha256: "spec-hash" };
     expect(() => w.writer.changeMcpServer(w.id, "srv", entry, ev(w, "mcp"))).toThrow("injected audit failure");
-    expect(nodeRow(w.raw, w.node.id).seat_mcp_servers).toBeNull();
+    expect(nodeRow(w.raw, w.node.id)["seat_mcp_servers"]).toBeNull();
     expect(events(w.raw)).toEqual([]);
   });
 

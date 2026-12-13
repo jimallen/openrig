@@ -115,8 +115,8 @@ describe("Slice-11 config — first-class + honest unconfigured (item 5)", () =>
 describe("Slice-11 secrets — resolution + hygiene (item 7 + 10)", () => {
   it("parseEnvFile parses KEY=VALUE, trims quotes, ignores comments/blanks", () => {
     const m = parseEnvFile('# c\nSLACK_WEBHOOK_URL="https://x"\n\nSLACK_APP_TOKEN=xapp-1\nbad line\n');
-    expect(m.SLACK_WEBHOOK_URL).toBe("https://x");
-    expect(m.SLACK_APP_TOKEN).toBe("xapp-1");
+    expect(m["SLACK_WEBHOOK_URL"]).toBe("https://x");
+    expect(m["SLACK_APP_TOKEN"]).toBe("xapp-1");
     expect(Object.keys(m)).toHaveLength(2);
   });
 

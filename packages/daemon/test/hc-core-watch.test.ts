@@ -366,7 +366,7 @@ describe("HcCoreWatch against a scripted core", () => {
   // CoS ruling on the 87f FAIL (refining o9o.165 F4): an id-less hello is joined, with the warning, ONLY while no id has ever been known
   // for this core; once one is known (core.json, or an earlier hello that carried one), a hello without an id is refused as core_changed.
   const idless = (): Record<string, unknown> => JSON.parse(JSON.stringify({ ...hello(), core: { name: "n" } })) as Record<string, unknown>;  // a hello without core.id, as an older hc sends
-  const coreless = () => { const reply: Record<string, unknown> = { ...hello() }; delete reply.core; return reply; };
+  const coreless = () => { const reply: Record<string, unknown> = { ...hello() }; delete reply["core"]; return reply; };
   it.each([["no id", idless], ["no core object", coreless]])("a core whose hello has %s is refused (core_changed) when this instance's state dir names an id", async (_label, reply) => {
     const warnings: string[] = [];
     const { core, watch } = await setup({ thisInstanceCore: () => ({ kind: "id", id: "core-x", file: "/s/herdr-core/default/core.json" }), warn: (m: string) => warnings.push(m) });

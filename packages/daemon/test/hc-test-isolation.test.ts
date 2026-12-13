@@ -30,7 +30,7 @@ describe("where a scratch core is made", () => {
     const base = join(mkdtempSync(join(tmpdir(), "iso-")), "x".repeat(HC_SOCKET_PATH_LIMIT));
     mkdirSync(base, { recursive: true });
     try {
-      startHcScratch({ baseEnv: { PATH: process.env.PATH, [HC_SCRATCH_ROOT_ENV]: base }, hcBin: ["/usr/bin/false", "/bin/false"].find((p) => existsSync(p)) ?? "/usr/bin/false" });
+      startHcScratch({ baseEnv: { PATH: process.env["PATH"], [HC_SCRATCH_ROOT_ENV]: base }, hcBin: ["/usr/bin/false", "/bin/false"].find((p) => existsSync(p)) ?? "/usr/bin/false" });
       expect.unreachable("a root too deep for a socket must be refused");
     } catch (error) {
       expect(error).toBeInstanceOf(HcSocketTooLongError);
@@ -306,7 +306,7 @@ describe("census: no test reaches the account's real home or a hard-coded scratc
     const saved = process.env["OPENRIG_TEST_SCRATCH_ROOT"];
     process.env["OPENRIG_TEST_SCRATCH_ROOT"] = base;
     try {
-      startHcScratch({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/bash" }, hcBin: ["/usr/bin/false", "/bin/false"].find((p) => existsSync(p)) ?? "/usr/bin/false" });
+      startHcScratch({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" }, hcBin: ["/usr/bin/false", "/bin/false"].find((p) => existsSync(p)) ?? "/usr/bin/false" });
       expect.unreachable("a root too deep for a socket must be refused");
     } catch (error) {
       expect(error).toBeInstanceOf(HcSocketTooLongError);

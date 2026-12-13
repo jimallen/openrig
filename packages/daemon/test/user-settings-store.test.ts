@@ -385,8 +385,8 @@ describe("SettingsStore (User Settings v0)", () => {
     expect(store.resolveOne("policies.idle_gate_qitem.active_wake_interval_seconds"))
       .toMatchObject({ value: 1800, source: "file" });
 
-    process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_SCAN_INTERVAL_SECONDS = "30";
-    process.env.OPENRIG_POLICIES_IDLE_GATE_QITEM_ACTIVE_WAKE_INTERVAL_SECONDS = "450";
+    process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_SCAN_INTERVAL_SECONDS"] = "30";
+    process.env["OPENRIG_POLICIES_IDLE_GATE_QITEM_ACTIVE_WAKE_INTERVAL_SECONDS"] = "450";
     expect(store.resolveOne("policies.idle_gate_qitem.scan_interval_seconds"))
       .toMatchObject({ value: 30, source: "env" });
     expect(store.resolveOne("policies.idle_gate_qitem.active_wake_interval_seconds"))
@@ -424,7 +424,7 @@ describe("SettingsStore (User Settings v0)", () => {
     expect(store.resolveOne("onboarding.default_pack.enabled"))
       .toMatchObject({ value: false, source: "file", defaultValue: true });
 
-    process.env.OPENRIG_ONBOARDING_DEFAULT_PACK_ENABLED = "true";
+    process.env["OPENRIG_ONBOARDING_DEFAULT_PACK_ENABLED"] = "true";
     expect(store.resolveOne("onboarding.default_pack.enabled"))
       .toMatchObject({ value: true, source: "env", defaultValue: true });
   });

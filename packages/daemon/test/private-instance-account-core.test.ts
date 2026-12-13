@@ -135,9 +135,9 @@ describe("workspaces-2xig (4t07 review F3): a `link/..` location is judged where
       { HC_SOCKET: "/x/../y/default.sock" },
     ];
     for (const env of envs) {
-      const session = env.HC_SESSION || "default";
-      const before = env.HC_SOCKET ? env.HC_SOCKET : env.XDG_RUNTIME_DIR ? join(env.XDG_RUNTIME_DIR, "herdr-core", `${session}.sock`)
-        : join(env.XDG_STATE_HOME || join(env.HOME ?? "", ".local", "state"), "herdr-core", session, `${session}.sock`);
+      const session = env["HC_SESSION"] || "default";
+      const before = env["HC_SOCKET"] ? env["HC_SOCKET"] : env["XDG_RUNTIME_DIR"] ? join(env["XDG_RUNTIME_DIR"], "herdr-core", `${session}.sock`)
+        : join(env["XDG_STATE_HOME"] || join(env["HOME"] ?? "", ".local", "state"), "herdr-core", session, `${session}.sock`);
       expect(resolveHcSocket(env), JSON.stringify(env)).toBe(before);
     }
     expect(hcSocketSpelling({ XDG_RUNTIME_DIR: "/tmp/x/lnk/.." })).toBe("/tmp/x/lnk/../herdr-core/default.sock");

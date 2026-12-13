@@ -565,9 +565,9 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     const [rigId, pod, member] = addMember.mock.calls[0]!;
     expect(rigId).toBe("dst-rig");
     expect(pod).toBe("dev");
-    expect(member.runtime).toBe("claude-code");
-    expect(member.agent_ref).toBe("local:agents/impl");
-    expect(member.session_source).toEqual({
+    expect(member["runtime"]).toBe("claude-code");
+    expect(member["agent_ref"]).toBe("local:agents/impl");
+    expect(member["session_source"]).toEqual({
       mode: "fork",
       ref: { kind: "native_id", value: NATIVE_SECRET },
     });
@@ -649,7 +649,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
     // Launch went through mode:agent_image (not a raw native id).
     const [, , member] = addMember.mock.calls[0]!;
-    expect(member.session_source).toEqual({
+    expect(member["session_source"]).toEqual({
       mode: "agent_image", ref: { kind: "image_name", value: "kept", version: "1" },
     });
   });

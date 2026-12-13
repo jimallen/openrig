@@ -171,10 +171,10 @@ describe("S06 lifecycle HTTP surface", () => {
     const view = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
-    const instance = (view.lifecycle_instances as Array<{ frontier_packets: Array<Record<string, unknown>> }>)[0]!;
+    const instance = (view["lifecycle_instances"] as Array<{ frontier_packets: Array<Record<string, unknown>> }>)[0]!;
     const packet = instance.frontier_packets[0]!;
-    if (which === "packet") expect(packet.owner).toBe("injected@rig");
-    else expect(packet.blocker).toEqual({ qitem_id: "injected-blocker", destination_session: "blocker@rig", state: "pending", summary: "injected", evidence_ref: "proof" });
+    if (which === "packet") expect(packet["owner"]).toBe("injected@rig");
+    else expect(packet["blocker"]).toEqual({ qitem_id: "injected-blocker", destination_session: "blocker@rig", state: "pending", summary: "injected", evidence_ref: "proof" });
   });
 
   it("compiles read-only, instantiates once, replays once, and rejects changed source bytes", async () => {

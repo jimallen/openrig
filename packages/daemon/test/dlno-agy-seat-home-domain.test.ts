@@ -98,7 +98,7 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
       ["-c", 'printf "%s\\n%s\\n%s\\n" "$HOME" "${XDG_CONFIG_HOME-<unset>}" "${BASH_ENV-<unset>}"'],
       {
         env: {
-          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          PATH: process.env["PATH"] ?? "/usr/bin:/bin",
           HOME: seatHome,
           XDG_CONFIG_HOME: seatXdg,
           BASH_ENV: scriptWithXdgPath,
@@ -116,7 +116,7 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
       ["-c", 'printf "%s\\n%s\\n%s\\n" "$HOME" "${XDG_CONFIG_HOME-<unset>}" "${BASH_ENV-<unset>}"'],
       {
         env: {
-          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          PATH: process.env["PATH"] ?? "/usr/bin:/bin",
           HOME: "/tmp/other",
           XDG_CONFIG_HOME: "/tmp/other-xdg",
           BASH_ENV: scriptWithXdgPath,
@@ -141,7 +141,7 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
       ["-c", 'printf "%s\\n%s\\n%s\\n" "$HOME" "${XDG_CONFIG_HOME-<unset>}" "${BASH_ENV-<unset>}"'],
       {
         env: {
-          PATH: process.env.PATH ?? "/usr/bin:/bin",
+          PATH: process.env["PATH"] ?? "/usr/bin:/bin",
           HOME: seatHome,
           XDG_CONFIG_HOME: seatXdg,
           BASH_ENV: scriptUnsetXdgPath,

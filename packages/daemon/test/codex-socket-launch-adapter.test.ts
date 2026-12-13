@@ -315,7 +315,7 @@ describe("workspaces-kox5: an in-place restart's relaunch of a running socket se
   it("refuses when the launch environment could not run the wrapper (no seat identity on the pane), never falling back to paste", async () => {
     const f = fixture();
     await f.launch("resume", { on: true });
-    delete f.ids.OPENRIG_NODE_ID;
+    delete f.ids["OPENRIG_NODE_ID"];
     expect(await f.relaunch({ on: true }, running(f))).toEqual({ ok: false,
       error: "the seat's socket relaunch is unavailable (the launch environment could not run the wrapper)" });
   });

@@ -43,7 +43,7 @@ describe("ambient test-clock hazard guard (A3-R3 leak pin)", () => {
   it("injectClockNow sets the clock var in the scaffold's OWN child env (self-set injection), then cleans up", () => {
     const scaffold = prepareHermeticEnv({ baseEnv: cleanBase(), injectClockNow: "2021-06-06T06:06:06.000Z" });
     try {
-      expect(scaffold.env.OPENRIG_TEST_CLOCK_NOW).toBe("2021-06-06T06:06:06.000Z");
+      expect(scaffold.env["OPENRIG_TEST_CLOCK_NOW"]).toBe("2021-06-06T06:06:06.000Z");
     } finally {
       scaffold.cleanup();
     }
@@ -52,7 +52,7 @@ describe("ambient test-clock hazard guard (A3-R3 leak pin)", () => {
   it("omitting injectClockNow leaves the clock var UNSET in the child env (absence = production real-time)", () => {
     const scaffold = prepareHermeticEnv({ baseEnv: cleanBase() });
     try {
-      expect(scaffold.env.OPENRIG_TEST_CLOCK_NOW).toBeUndefined();
+      expect(scaffold.env["OPENRIG_TEST_CLOCK_NOW"]).toBeUndefined();
     } finally {
       scaffold.cleanup();
     }

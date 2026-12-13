@@ -57,8 +57,8 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
-delete cleanEnv.TMUX;
-delete cleanEnv.TMUX_TMPDIR;
+delete cleanEnv["TMUX"];
+delete cleanEnv["TMUX_TMPDIR"];
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 let core: HcScratch | undefined;
 
@@ -67,7 +67,7 @@ const CANONICAL_MODEL = "gpt-5.6-luna"; // set-model target; footer renders it v
 
 // Opt-in only: this test drives the codex CLI with whatever account is signed in
 // on the host (~/.codex/auth.json), so it never runs unless OPENRIG_E2E_REAL_CODEX=1.
-const REAL_CODEX_OPT_IN = process.env.OPENRIG_E2E_REAL_CODEX === "1";
+const REAL_CODEX_OPT_IN = process.env["OPENRIG_E2E_REAL_CODEX"] === "1";
 
 function preflightOk(): boolean {
   if (!REAL_CODEX_OPT_IN) return false;

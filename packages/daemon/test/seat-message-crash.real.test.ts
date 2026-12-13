@@ -38,8 +38,8 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
     core = startHcScratch();
     const barrierPath = join(core.root, "barrier.sock");
     barrier = await startHcSendBarrier(barrierPath, core.socketPath);
-    scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color" } });
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: barrierPath });
+    scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color" } });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: barrierPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin });
     mkdirSync(join(scaffold.root, "cwd"), { recursive: true });
     const up = await runRig(["up", installTrustedScenario(scaffold, join(library, "dev-pair-stub.yaml")), "--cwd", join(scaffold.root, "cwd"), "--json", "--yes"], daemon.readEnv, rigBin, 120_000);

@@ -14,7 +14,7 @@ const DAEMON_DIR = resolve(__dirname, "..");
 describe.skipIf(!HC)("the Pi runner's pane input under a private hc core", () => {
   const root = mkHcTestRoot("hcrq-");
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `q${process.pid}`, TMPDIR: join(root, "h"), TSX_DISABLE_CACHE: "1",
+    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `q${process.pid}`, TMPDIR: join(root, "h"), TSX_DISABLE_CACHE: "1",
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
@@ -37,7 +37,7 @@ describe.skipIf(!HC)("the Pi runner's pane input under a private hc core", () =>
     ].join("\n"));
     guard.arm();
     hcServerUntilUp(HC, env, "start");
-    client = new HcClient(resolveHcSocket(env, env.HOME));
+    client = new HcClient(resolveHcSocket(env, env["HOME"]));
   });
 
   afterAll(() => {

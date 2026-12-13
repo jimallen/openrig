@@ -830,13 +830,13 @@ describe("HcDelivery: a send the daemon held a connection for (workspaces-xquh)"
 
   it("the core's answer to the held connection settles it delivered by its reply, with what the core said", async () => {
     const { first, delivery, states } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
-    states.h1 = { kind: "ended", atMs: 2, end: { kind: "reply", result: { started: true, status: "working", turn: 4 } } };
+    states["h1"] = { kind: "ended", atMs: 2, end: { kind: "reply", result: { started: true, status: "working", turn: 4 } } };
     expect(await delivery.verify(pendingOf(first))).toEqual({ state: "delivered", evidence: "reply", verified: true, started: true, status: "working", turn: 4 });
   });
 
   it("a refusal the core gave after the caller gave up is not delivered (nothing was typed), and the one outcome a blind retry may follow", async () => {
     const { first, delivery, states } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
-    states.h1 = { kind: "ended", atMs: 2, end: { kind: "error", error: new HcError("blocked on a dialog", "blocked", -32000) } };
+    states["h1"] = { kind: "ended", atMs: 2, end: { kind: "error", error: new HcError("blocked on a dialog", "blocked", -32000) } };
     const outcome = await delivery.verify(pendingOf(first));
     expect(outcome).toMatchObject({ state: "not_delivered", reason: "refused", code: "hc_refused" });
     expect(outcome.state === "not_delivered" && outcome.message).toContain("blocked on a dialog");
@@ -849,7 +849,7 @@ describe("HcDelivery: a send the daemon held a connection for (workspaces-xquh)"
     ["this process has no record of the hold (the daemon that held it has stopped)", { kind: "unknown" }],
   ])("%s: the record RETRACTS to held_send_lost: the core drops a waiting send with its client, so it will not arrive, and nobody resends blind", async (_name, state) => {
     const { first, delivery, states } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
-    states.h1 = state;
+    states["h1"] = state;
     const outcome = await delivery.verify(pendingOf(first));
     expect(outcome).toMatchObject({ state: "waiting", cause: "held_send_lost" });
     const message = outcome.state === "waiting" ? outcome.message : "";
@@ -876,7 +876,7 @@ describe("HcDelivery: a send the daemon held a connection for (workspaces-xquh)"
 
   it("the evidence rows still outrank the hold: a lost hold with this send's token on the screen and a turn is delivered; with no turn, text present", async () => {
     const { first, delivery, states, core } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
-    states.h1 = { kind: "ended", atMs: 2, end: { kind: "cap" } };
+    states["h1"] = { kind: "ended", atMs: 2, end: { kind: "cap" } };
     core.screen += "hello <tok>\n";
     expect(await delivery.verify(pendingOf(first))).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
     core.turn += 1;

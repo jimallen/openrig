@@ -169,7 +169,7 @@ function setupWithStarter(opts: {
 
   // Tell the resolver to use this fixture directory via the documented
   // env-var lookup branch.
-  process.env.OPENRIG_AGENT_STARTER_ROOT = registryRoot;
+  process.env["OPENRIG_AGENT_STARTER_ROOT"] = registryRoot;
 
   const db = createFullTestDb();
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
@@ -192,7 +192,7 @@ function setupWithStarter(opts: {
   }));
 
   const cleanup = () => {
-    delete process.env.OPENRIG_AGENT_STARTER_ROOT;
+    delete process.env["OPENRIG_AGENT_STARTER_ROOT"];
     db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   };

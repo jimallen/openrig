@@ -15,13 +15,13 @@ let fastHopAttempts = 0;
 let fastHopChain: Promise<void> = Promise.resolve();
 // A private home is required, so the child never touches the live instance's state. workspaces-06u5: the daemon holds no token; its loopback
 // listener here is the test listener, which the peer-trust gate reads as this host.
-const openrigHome = process.env.OPENRIG_HOME;
+const openrigHome = process.env["OPENRIG_HOME"];
 if (!openrigHome) throw new Error("OPENRIG_HOME (a private home) is required");
 // delivery-daemon is spawned in a hand-built env without VITEST=true or hermetic-env.setup.ts;
 // disable kernel auto-boot (CLI auth probes) and GitHub plugin auto-fetch (5 s timeout) during boot.
-process.env.OPENRIG_NO_KERNEL ??= "1";
-process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1";
-process.env.OPENRIG_HOST_MEMORY_WATCH_KILL ??= "0";
+process.env["OPENRIG_NO_KERNEL"] ??= "1";
+process.env["OPENRIG_NO_PLUGIN_FETCH"] ??= "1";
+process.env["OPENRIG_HOST_MEMORY_WATCH_KILL"] ??= "0";
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const hang = () => new Promise<never>(() => undefined);
 const noted = (hop: LastHop): LastHop => ({

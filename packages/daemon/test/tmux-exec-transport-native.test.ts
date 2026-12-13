@@ -53,12 +53,12 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
       killed: await adapter.killSession("seat a"),
     };
     await vi.waitFor(async () => expect((await adapter.probeSession("seat a")).state).toBe("absent"), { timeout: 10_000 });
-    result.afterKill = (await adapter.listSessions()).map((s) => s.name);
+    result["afterKill"] = (await adapter.listSessions()).map((s) => s.name);
     // The core is gone (nothing listens at this socket): the seat's state is unknown, not absent.
     const unreachable = new HcAdapter(new HcClient(path.join(root, "no-core.sock")));
     const probe = await unreachable.probeSession("seat a");
-    result.noCoreProbe = probe.state;
-    result.noCoreSessions = await unreachable.listSessions().then(() => "listed", (err: unknown) => (err instanceof Error ? err.message : String(err)));
+    result["noCoreProbe"] = probe.state;
+    result["noCoreSessions"] = await unreachable.listSessions().then(() => "listed", (err: unknown) => (err instanceof Error ? err.message : String(err)));
   }, 120_000);
   afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); if (root) fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -81,7 +81,7 @@ describe.skipIf(!findHc())("hc adapter against a real core", () => {
       noCoreProbe: "transport_unavailable",
     });
     // A listing the core could not give is a failure, never the empty list tmux gave for a server that was not running.
-    expect(result.noCoreSessions).toMatch(/^hc core not reachable at /);
-    expect(result.captured).toEqual(["openrig-native"]);
+    expect(result["noCoreSessions"]).toMatch(/^hc core not reachable at /);
+    expect(result["captured"]).toEqual(["openrig-native"]);
   });
 });

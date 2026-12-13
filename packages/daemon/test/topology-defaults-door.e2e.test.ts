@@ -22,7 +22,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const RIG_BIN = resolve(HERE, "../../cli/dist/bin-wrapper.js");
 
 function realBaseEnv() {
-  return { HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm" };
+  return { HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm" };
 }
 
 const DOOR_RIG_YAML = `version: "0.2"
@@ -58,7 +58,7 @@ describe.runIf(findHc() !== null)("topology defaults DOOR (real daemon, real rig
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
 
     const specDir = join(scaffold.root, "specs", "typo-rig");
@@ -85,7 +85,7 @@ describe.runIf(findHc() !== null)("topology defaults DOOR (real daemon, real rig
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
 
     // A spec dir INSIDE the scaffold carrying topology/ defaults at all four altitudes.
@@ -146,7 +146,7 @@ describe.runIf(findHc() !== null)("topology defaults DOOR (real daemon, real rig
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
 
     const specDir = join(scaffold.root, "specs", "factory");

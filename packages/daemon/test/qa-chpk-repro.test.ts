@@ -39,11 +39,11 @@ class FakeCore extends HcClient {
   override call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     if (method === "terminal.get") return Promise.resolve((this.live ?? { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab, ...(this.where ? { where: this.where } : {}) } }) as HcTerminal as T);
     if (method === "terminal.run") {
-      this.live = { address: "new", name: hcTerminalName("verify-qa@eztrack"), state: "live", labels: { ...(params.labels as Record<string, string>) }, keep: false } as HcTerminal;
+      this.live = { address: "new", name: hcTerminalName("verify-qa@eztrack"), state: "live", labels: { ...(params["labels"] as Record<string, string>) }, keep: false } as HcTerminal;
       this.app.place(this.live.labels, "new"); return Promise.resolve({ address: "new" } as T);
     }
     if (method === "terminal.label" && this.live) {
-      Object.assign(this.live.labels, params.labels); this.app.place(this.live.labels, "new"); return Promise.resolve(this.live as T);
+      Object.assign(this.live.labels, params["labels"]); this.app.place(this.live.labels, "new"); return Promise.resolve(this.live as T);
     }
     return Promise.reject(new Error(`unexpected ${method}`));
   }

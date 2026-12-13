@@ -452,7 +452,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       expect(closed?.state).toBe("done");
       expect(closed?.closureReason).toBe("denied");
       // Decision + trail carry the ADDITIVE branch-taken record (PIN 1):
-      expect(instance.lastContinuationDecision?.branchTaken).toBe("remediate");
+      expect(instance.lastContinuationDecision?.["branchTaken"]).toBe("remediate");
       const trail = runtime.trailLog.listForInstance(instanceId);
       const row = trail.find((t) => t.priorQitemId === entryQitemId);
       expect(row?.closureReason).toBe("failed");
@@ -483,7 +483,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       const after = runtime.instanceStore.getByIdOrThrow(instance.instanceId);
       expect(after.status).toBe("failed");
       expect(after.currentStepId).toBeNull();
-      expect(after.lastContinuationDecision?.branchTaken).toBeNull();
+      expect(after.lastContinuationDecision?.["branchTaken"]).toBeNull();
     });
 
     it("same instance state → same branch on replay: a second identical failed-project is rejected by the frontier guard (the packet already routed)", async () => {
@@ -648,12 +648,12 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // MH-3 execution boundary is what fires — proving no qitem is
       // ever minted into a queue that cannot route it, and no silent
       // local fallback happens.
-      const prevHome = process.env.OPENRIG_HOME;
+      const prevHome = process.env["OPENRIG_HOME"];
       writeFileSync(
         join(tmp, "hosts.yaml"),
         "hosts:\n  - id: vps-1\n    transport: ssh\n    target: vps-1.invalid\n",
       );
-      process.env.OPENRIG_HOME = tmp;
+      process.env["OPENRIG_HOME"] = tmp;
       try {
         const qitemsBefore = db.prepare(`SELECT COUNT(*) as c FROM queue_items`).get() as { c: number };
         await expect(
@@ -673,8 +673,8 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
           expect((e as Error).message).toContain("local");
         }
       } finally {
-        if (prevHome === undefined) delete process.env.OPENRIG_HOME;
-        else process.env.OPENRIG_HOME = prevHome;
+        if (prevHome === undefined) delete process.env["OPENRIG_HOME"];
+        else process.env["OPENRIG_HOME"] = prevHome;
       }
     });
   });

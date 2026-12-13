@@ -65,9 +65,9 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
 
   beforeAll(async () => {
     core = startHcScratch();
-    scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color" } });
+    scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color" } });
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin });
     const cwd = join(scaffold.root, "project");
     mkdirSync(cwd);

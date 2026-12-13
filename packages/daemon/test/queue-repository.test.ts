@@ -792,7 +792,7 @@ describe("QueueRepository", () => {
       expect(err).toBeInstanceOf(QueueRepositoryError);
       const e = err as QueueRepositoryError;
       expect(e.code).toBe("missing_closure_reason");
-      expect((e.meta?.validReasons as readonly string[])).toEqual(CLOSURE_REASONS);
+      expect((e.meta?.["validReasons"] as readonly string[])).toEqual(CLOSURE_REASONS);
     }
   });
 
@@ -1341,7 +1341,7 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
     });
     const ev = eventOf("queue.created");
     expect(ev).toBeDefined();
-    expect(ev!.summary).toBe("Approve the 0.4.4 cut");
+    expect(ev!["summary"]).toBe("Approve the 0.4.4 cut");
   });
 
   it("every queue.* event carries summary: null when omitted — present, never absent", async () => {
@@ -1374,7 +1374,7 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
       const ev = eventOf(type);
       expect(ev, `${type} emitted`).toBeDefined();
       expect("summary" in ev!, `${type} payload has summary key`).toBe(true);
-      expect(ev!.summary, `${type} summary is null`).toBeNull();
+      expect(ev!["summary"], `${type} summary is null`).toBeNull();
     }
   });
 
@@ -1387,11 +1387,11 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
       nudge: false,
     });
     repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
-    expect(eventOf("queue.claimed")!.summary).toBe("Source summary.");
+    expect(eventOf("queue.claimed")!["summary"]).toBe("Source summary.");
     repo.unclaim(item.qitemId, "bob@rig", "requeue");
-    expect(eventOf("queue.unclaimed")!.summary).toBe("Source summary.");
+    expect(eventOf("queue.unclaimed")!["summary"]).toBe("Source summary.");
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "in-progress" });
-    expect(eventOf("queue.updated")!.summary).toBe("Source summary.");
+    expect(eventOf("queue.updated")!["summary"]).toBe("Source summary.");
     captured.length = 0;
     await repo.handoff({
       qitemId: item.qitemId,
@@ -1400,8 +1400,8 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
       summary: "New owner summary.",
       nudge: false,
     });
-    expect(eventOf("queue.handed_off")!.summary).toBe("Source summary.");
-    expect(eventOf("queue.created")!.summary).toBe("New owner summary.");
+    expect(eventOf("queue.handed_off")!["summary"]).toBe("Source summary.");
+    expect(eventOf("queue.created")!["summary"]).toBe("New owner summary.");
   });
 
   it("legacy pre-044 schema (no summary column): events still carry summary key with null", async () => {
@@ -1419,7 +1419,7 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
     });
     const ev = legacyCaptured.find((e) => e.type === "queue.created") as Record<string, unknown>;
     expect("summary" in ev).toBe(true);
-    expect(ev.summary).toBeNull();
+    expect(ev["summary"]).toBeNull();
     legacyDb.close();
   });
 });

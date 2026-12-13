@@ -305,7 +305,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron() || !findHc())("hc-scratch arm
   it("a scratch core's watchdog carries `hc <hcBin> <runtime dir> <session>`", () => {
     const scratch = startHcScratch();
     try {
-      const runtime = scratch.env.XDG_RUNTIME_DIR!;
+      const runtime = scratch.env["XDG_RUNTIME_DIR"]!;
       // This scratch's watchdog: its label, and this scratch's own runtime dir among its arguments (other files run scratch cores too).
       const found = fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).flatMap((d) => {
         try {
@@ -316,7 +316,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron() || !findHc())("hc-scratch arm
       expect(found, "positive control: this scratch's watchdog is armed").toHaveLength(1);
       const a = found[0]!;
       const i = a.indexOf("hc");
-      expect(a.slice(i, i + 5)).toEqual(["hc", scratch.hcBin, runtime, scratch.env.HC_SESSION, fs.realpathSync(runtime)]);
+      expect(a.slice(i, i + 5)).toEqual(["hc", scratch.hcBin, runtime, scratch.env["HC_SESSION"], fs.realpathSync(runtime)]);
     } finally {
       scratch.cleanup();
     }

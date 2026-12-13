@@ -292,7 +292,7 @@ describe("long human asks (#897)", () => {
     const raw = typeof init?.body === "string" ? init.body : "";
     const fields = raw.startsWith("{") ? JSON.parse(raw) as Record<string, string> : Object.fromEntries(new URLSearchParams(raw));
     if (!url.endsWith("chat.postMessage")) {
-      const channel = new URL(url).searchParams.get("channel") ?? fields.channel ?? "";
+      const channel = new URL(url).searchParams.get("channel") ?? fields["channel"] ?? "";
       scanned.push(channel);
       return Promise.resolve(reply({ ok: true, messages: posted.filter((m) => m.channel === channel) }));
     }

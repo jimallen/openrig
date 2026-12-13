@@ -144,7 +144,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     await p.refresh();
     expect(p.lookups).toEqual(["gen-1760389202-aaa", "gen-1760389203-bbb"]); // not the anthropic-messages id, not zai
     const seat = p.seat();
-    expect(seat.costUsd).toBeCloseTo(0.01 + 0.02 + 0.05 + 0.07, 10); // the estimate is unchanged by any charge
+    expect(seat["costUsd"]).toBeCloseTo(0.01 + 0.02 + 0.05 + 0.07, 10); // the estimate is unchanged by any charge
     expect(p.charge()).toMatchObject({
       kind: "provider charge", source: "OpenRouter GET /api/v1/generation (data.total_cost, USD)", status: "reported",
       requests: { openRouter: 3, covered: 2, charged: 2, pending: 0, unavailable: { count: 0 },
@@ -198,7 +198,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     expect(p.seat()).not.toHaveProperty("providerCharge");
     await p.runTimers();
     expect(p.charge()).toMatchObject({ status: "reported", costUsd: 0.5, requests: { charged: 1, pending: 0 } });
-    expect(p.seat().costUsd).toBeCloseTo(0.01, 10);
+    expect(p.seat()["costUsd"]).toBeCloseTo(0.01, 10);
   });
 
   it("lookup failure says unavailable, with the reason, and keeps the estimate; ordinary work continues", async () => {
@@ -217,7 +217,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
       expect(p.charge()).toMatchObject({ status: "unavailable", requests: { unavailable: { count: 1, reasons: { [reason]: 1 } } } });
       expect(p.charge()).not.toHaveProperty("costUsd");
       expect(p.seat()).toMatchObject({ status: "reported" });
-      expect(p.seat().costUsd).toBeCloseTo(0.01, 10);
+      expect(p.seat()["costUsd"]).toBeCloseTo(0.01, 10);
       expect(p.lookups.length).toBeLessThanOrEqual(OPENROUTER_CHARGE_MAX_ATTEMPTS);
     }
   });
@@ -378,7 +378,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     await p.refresh();
     expect(p.lookups).toEqual([]);
     expect(p.seat()).not.toHaveProperty("providerCharge");
-    expect(p.seat().coverage).toContain("an OpenRouter actual charge isn't correlated here");
+    expect(p.seat()["coverage"]).toContain("an OpenRouter actual charge isn't correlated here");
     const reply: unknown = await (await p.post("pi-usage", { sessionName: SESSION, piSessionId: "0197a2f0", facts: [] })).json();
     expect(reply).not.toHaveProperty("charged"); // the /pi-usage reply is unchanged for a runner that doesn't look up charges
   });

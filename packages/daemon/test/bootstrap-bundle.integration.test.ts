@@ -18,7 +18,7 @@ describe.skipIf(!findHc())("bootstrap a portable archive", () => {
   const rigName = "bootstrap-bundle-stub";
 
   beforeAll(async () => {
-    scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color" } });
+    scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color" } });
     scratch = startHcScratch();
     daemon = await spawnScenarioDaemon({ ...scaffold, env: { ...scaffold.env, HC_SOCKET: scratch.socketPath } }, { rigBin });
   }, 60_000);

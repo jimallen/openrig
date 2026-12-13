@@ -276,7 +276,7 @@ describe("startup text through the pump", () => {
     expect(result).toMatchObject({ ok: false, startupStatus: "failed" });
     expect(attempts).toEqual([]);
     expect(rows()).toMatchObject([{ message_state: "undeliverable", occupant_generation: tenure }]);
-    expect(String(rows()[0]!.message_closed_reason)).toContain(`occupant ${tenure}`);
+    expect(String(rows()[0]!["message_closed_reason"])).toContain(`occupant ${tenure}`);
   });
 
   it("a seat that was busy gets its text from a pass under this startup's lease, once the pause is over", async () => {

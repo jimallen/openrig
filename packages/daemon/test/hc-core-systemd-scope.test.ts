@@ -35,7 +35,7 @@ chmodSync(fakeRun, 0o755);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => { rmSync(hcLog, { force: true }); rmSync(runLog, { force: true }); });
 
-const PATH = process.env.PATH ?? "/usr/bin:/bin";
+const PATH = process.env["PATH"] ?? "/usr/bin:/bin";
 /** A daemon that is a systemd user service: the manager sets MANAGERPID, and XDG_RUNTIME_DIR is absolute. The runtime dir leads to
  *  no user manager on purpose: should the real systemd-run ever be reached from here (battery C9 did, through a mutant), it cannot
  *  start a scope on the host's manager. */

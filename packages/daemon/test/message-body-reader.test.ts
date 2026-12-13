@@ -90,7 +90,7 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     const { status, rows } = await read(path, OWNER);
     expect(status).toBe(200);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.body).toBe(SECRET);
+    expect(rows[0]!["body"]).toBe(SECRET);
     expect(Object.keys(rows[0]!)).not.toContain("bodyWithheld");
   });
 
@@ -100,7 +100,7 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0]!)).not.toContain("body");
     expect(text).not.toContain(SECRET);
-    expect(rows[0]!.bodyWithheld).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
+    expect(rows[0]!["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
   });
 
   it.each(routes)("$name withholds the body from a seat of the same rig and from the operator seat", async ({ path }) => {
@@ -110,7 +110,7 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
       expect(rows).toHaveLength(1);
       expect(Object.keys(rows[0]!)).not.toContain("body");
       expect(text).not.toContain(SECRET);
-      expect(rows[0]!.bodyWithheld).toEqual({ shownOnlyTo: OWNER });
+      expect(rows[0]!["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER });
     }
   });
 
@@ -120,6 +120,6 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     expect(rows).toHaveLength(1);
     expect(Object.keys(rows[0]!)).not.toContain("body");
     expect(text).not.toContain(SECRET);
-    expect(rows[0]!.bodyWithheld).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
+    expect(rows[0]!["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
   });
 });

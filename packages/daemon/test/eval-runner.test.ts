@@ -34,8 +34,8 @@ describe("eval-runner", () => {
     expect(s.passed).toBe(2);
     expect(s.failed).toBe(1);
     expect(s.errored).toBe(0);
-    expect(s.byCategory.selection).toEqual({ total: 2, passed: 1 });
-    expect(s.byCategory.loading).toEqual({ total: 1, passed: 1 });
+    expect(s.byCategory["selection"]).toEqual({ total: 2, passed: 1 });
+    expect(s.byCategory["loading"]).toEqual({ total: 1, passed: 1 });
     expect(s.outcomes).toHaveLength(3);
   });
 

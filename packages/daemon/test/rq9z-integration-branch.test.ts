@@ -133,7 +133,7 @@ describe("configured repository integration branch", () => {
       git(root, "commit", "-q", "--allow-empty", "-m", "base");
       git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
       git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
-      const originalPath = process.env.PATH ?? "";
+      const originalPath = process.env["PATH"] ?? "";
       const wrapper = path.join(bin, "git");
       writeFileSync(wrapper, `#!${process.execPath}\nconst {spawnSync}=require("node:child_process"); const args=process.argv.slice(2); if(args[2]==="config") process.exit(19); const r=spawnSync("git",args,{stdio:"inherit",env:{...process.env,PATH:${JSON.stringify(originalPath)}}}); process.exit(r.status ?? 127);\n`);
       chmodSync(wrapper, 0o755);

@@ -67,7 +67,7 @@ describe("run-scenarios.mjs end to end", () => {
       const p = join(dir, "needs-tmux.yaml");
       writeFileSync(p, "scenario: needs-tmux\ntopology: ./unused.yaml\nenv:\n  pre_existing_tmux: true\nsteps:\n  - up: {}\n");
       const runner = resolve(dirname(fileURLToPath(import.meta.url)), "../scripts/run-scenarios.mjs");
-      const r = spawnSync(process.execPath, ["--import", "tsx", runner, p], { encoding: "utf8", env: { HOME: dir, PATH: process.env.PATH, TERM: "xterm", TMPDIR: dir, TSX_DISABLE_CACHE: "1" }, timeout: 60_000 });
+      const r = spawnSync(process.execPath, ["--import", "tsx", runner, p], { encoding: "utf8", env: { HOME: dir, PATH: process.env["PATH"], TERM: "xterm", TMPDIR: dir, TSX_DISABLE_CACHE: "1" }, timeout: 60_000 });
       expect(r.stdout).toContain("[NOT RUN] needs-tmux");
       expect(r.stdout).toContain("R-14");
       expect(r.stdout).toContain("1 scenarios: 0 passed, 0 healthy-only, 1 NOT RUN, 0 failed");

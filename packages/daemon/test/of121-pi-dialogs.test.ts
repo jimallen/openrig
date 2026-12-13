@@ -26,7 +26,7 @@ function pi(runtime: "pi" = "pi") {
   const feed = (...events: Record<string, unknown>[]) => { for (const e of events) core.handlePiLine(JSON.stringify(e)); };
   return { core, rpc, lines, activity, sidecars, feed };
 }
-const hooks = (a: Record<string, unknown>[]) => a.map(x => [x.hookEvent, x.subtype]);
+const hooks = (a: Record<string, unknown>[]) => a.map(x => [x["hookEvent"], x["subtype"]]);
 
 describe("OF-121 Pi extension dialogs", () => {
   it.each(["select", "confirm", "input", "editor"])("a %s dialog is cancelled at once, shown to the operator, and keeps the seat in needs_input through the end of the turn", (method) => {
@@ -39,7 +39,7 @@ describe("OF-121 Pi extension dialogs", () => {
     expect(r.activity.at(-1)).toMatchObject({ runtime: "pi", generation: "g1" });
     r.feed({ type: "agent_end", messages: [], willRetry: false });
     expect(hooks(r.activity).at(-1)).toEqual(["Notification", "permission_prompt"]);
-    expect(r.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(0);
+    expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(0);
     // The next turn starts clean: its end is a normal idle.
     r.feed({ type: "agent_start" }, { type: "agent_end", messages: [], willRetry: false });
     expect(hooks(r.activity).at(-1)).toEqual(["Stop", "agent_end"]);
@@ -48,7 +48,7 @@ describe("OF-121 Pi extension dialogs", () => {
   it.each(["notify", "setStatus", "setWidget", "setTitle", "set_editor_text"])("fire-and-forget %s traffic is neither answered nor flagged", (method) => {
     const r = pi();
     r.feed({ type: "extension_ui_request", id: "u-1", method }, { type: "agent_end", messages: [], willRetry: false });
-    expect(r.rpc.filter(c => c.type === "extension_ui_response")).toEqual([]);
+    expect(r.rpc.filter(c => c["type"] === "extension_ui_response")).toEqual([]);
     expect(r.lines.join("\n")).not.toContain("Operator action required");
     expect(hooks(r.activity)).toEqual([["Stop", "agent_end"]]);
   });
@@ -101,7 +101,7 @@ describe("OF-121 Pi agent_end willRetry", () => {
       { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000 });
     expect(r.sidecars.at(-1)!.busy).toBe(true);
     r.feed({ type: "auto_retry_end", success: false, attempt: 1, finalError: "Retry cancelled" }, { type: "agent_settled", aborted: true });
-    expect(r.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(1);
+    expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(1);
     expect(hooks(r.activity).at(-1)).toEqual(["Stop", "agent_end"]);
     expect(r.sidecars.at(-1)!.busy).toBe(false);
   });
@@ -112,7 +112,7 @@ describe("OF-121 Pi agent_end willRetry", () => {
       { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000 }, { type: "agent_start" },
       { type: "auto_retry_end", success: true, attempt: 1 }, { type: "agent_end", messages: [], willRetry: false },
       { type: "agent_settled", aborted: false });
-    expect(r.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(1);
+    expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(1);
     expect(r.sidecars.at(-1)!.busy).toBe(false);
   });
 
@@ -120,7 +120,7 @@ describe("OF-121 Pi agent_end willRetry", () => {
     const r = pi();
     r.feed({ type: "agent_start" }, { type: "agent_end", messages: [], willRetry: false },
       { type: "auto_retry_end", success: false, attempt: 3, finalError: "overloaded" }, { type: "agent_settled", aborted: false });
-    expect(r.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(1);
+    expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(1);
   });
 
   it("an agent_settled on an idle seat posts nothing", () => {

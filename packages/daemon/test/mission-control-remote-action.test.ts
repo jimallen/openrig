@@ -54,7 +54,7 @@ function post(app: Hono, body: Record<string, unknown>) {
   // the seat env). Mirror it from the body's actorSession so these fixtures present a legit caller
   // (header == claim ⇒ tolerated); the forward then RE-STAMPS it and drops the body claim.
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (typeof body.actorSession === "string") headers["X-OpenRig-Session"] = body.actorSession;
+  if (typeof body["actorSession"] === "string") headers["X-OpenRig-Session"] = body["actorSession"];
   return app.request("/api/mission-control/action", {
     method: "POST",
     headers,

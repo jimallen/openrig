@@ -24,7 +24,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const RIG_BIN = resolve(HERE, "../../cli/dist/bin-wrapper.js");
 
 function realBaseEnv() {
-  return { HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm" };
+  return { HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm" };
 }
 
 describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integration)", () => {
@@ -51,7 +51,7 @@ describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integrati
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
 
     // /healthz is up on the helper's OWN daemon
@@ -75,9 +75,9 @@ describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integrati
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
-    expect(daemon.readEnv.OPENRIG_URL).toBe(daemon.baseUrl);
+    expect(daemon.readEnv["OPENRIG_URL"]).toBe(daemon.baseUrl);
     expect(daemon.baseUrl).toContain("127.0.0.1");
   }, 60_000);
 
@@ -87,7 +87,7 @@ describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integrati
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
     expect((await fetch(`${daemon.baseUrl}/healthz`)).ok).toBe(true);
     await daemon.sigterm();
@@ -98,7 +98,7 @@ describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integrati
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
     const beforePort = daemon.port;
     await daemon.restart();

@@ -154,7 +154,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
     db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, message_pause_reason = ? WHERE outbox_id = ?")
       .run("2031-03-04T09:01:00.000Z", "seat_stopped", "urgent");
     await new BlockedSeatNotices({ store, teller: new QueueBlockedSeatTeller(queue()), human: HUMAN, clock: () => T0 + AFTER + 60_000 }).pass();
-    const body = items()[0]?.body;
+    const body = items()[0]?.["body"];
     expect(body).toContain("head (urgent, accepted 2031-03-04T09:01:00.000Z)");
     expect(body).not.toContain("oldest (urgent");
     db.prepare("UPDATE outbox_entries SET message_pause_reason = NULL WHERE outbox_id = ?").run("urgent");
@@ -168,17 +168,17 @@ describe("blocked-seat notices (the store and the queue)", () => {
     await teller.tell(note());
     await teller.tell(note({ destination: HUMAN, toHuman: true }));
     const rows = items();
-    expect(rows.map((r) => [r.qitem_id, r.destination_session, r.source_session])).toEqual([
+    expect(rows.map((r) => [r["qitem_id"], r["destination_session"], r["source_session"]])).toEqual([
       [blockedSeatQitemId("m-head", "lead@ok"), "lead@ok", "daemon@kernel"],
       [blockedSeatQitemId("m-head", HUMAN), HUMAN, "daemon@kernel"],
     ]);
     for (const row of rows) {
-      expect(row.body).toContain("21 message(s) to cos@ok");
-      expect(row.body).toContain("m-head");
-      expect(row.body).toContain("long_no_socket (socket: claude_pid_dead)");
-      expect(row.body).toContain("rig seat queued cos@ok");
+      expect(row["body"]).toContain("21 message(s) to cos@ok");
+      expect(row["body"]).toContain("m-head");
+      expect(row["body"]).toContain("long_no_socket (socket: claude_pid_dead)");
+      expect(row["body"]).toContain("rig seat queued cos@ok");
     }
-    expect(rows[1]!.summary).toContain("cos@ok");
+    expect(rows[1]!["summary"]).toContain("cos@ok");
   });
 
   it("a notice whose refusal means the registered Claude process is gone says the endpoint is lost; another refusal does not (workspaces-7w59 d)", async () => {
@@ -186,19 +186,19 @@ describe("blocked-seat notices (the store and the queue)", () => {
     await teller.tell(note({ headId: "m-lost", socketRefusal: "claude_pid_dead" }));
     await teller.tell(note({ headId: "m-other", socketRefusal: "no_endpoint" }));
     const [lost, other] = items();
-    expect(lost!.body).toContain("long_no_socket (socket: claude_pid_dead); its endpoint is lost");
-    expect(lost!.body).toContain("comes back when OpenRig launches the seat again");
-    expect(other!.body).toContain("long_no_socket (socket: no_endpoint)");
-    expect(other!.body).not.toContain("endpoint is lost");
+    expect(lost!["body"]).toContain("long_no_socket (socket: claude_pid_dead); its endpoint is lost");
+    expect(lost!["body"]).toContain("comes back when OpenRig launches the seat again");
+    expect(other!["body"]).toContain("long_no_socket (socket: no_endpoint)");
+    expect(other!["body"]).not.toContain("endpoint is lost");
   });
 
   it("a seat whose live Claude lacks the accept setting is not called lost: the notice says the endpoint is live but lacks the setting (workspaces-7w59 N1)", async () => {
     const teller = new QueueBlockedSeatTeller(queue());
     await teller.tell(note({ headId: "m-accept", socketRefusal: "seat_lacks_accept_setting" }));
     const [row] = items();
-    expect(row!.body).toContain("long_no_socket (socket: seat_lacks_accept_setting); its endpoint is live, but the Claude process running there was launched without the accept setting");
-    expect(row!.body).not.toContain("endpoint is lost");
-    expect(row!.body).not.toContain("is gone");
+    expect(row!["body"]).toContain("long_no_socket (socket: seat_lacks_accept_setting); its endpoint is live, but the Claude process running there was launched without the accept setting");
+    expect(row!["body"]).not.toContain("endpoint is lost");
+    expect(row!["body"]).not.toContain("is gone");
   });
 
   it("the human inbox's item is read, not woken: it is never nudged; a sender's item is", async () => {
@@ -208,7 +208,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
     const teller = new QueueBlockedSeatTeller(repo);
     await teller.tell(note());
     await teller.tell(note({ destination: HUMAN, toHuman: true }));
-    expect(items().map((r) => r.destination_session)).toEqual(["lead@ok", HUMAN]);  // control: both items exist
+    expect(items().map((r) => r["destination_session"])).toEqual(["lead@ok", HUMAN]);  // control: both items exist
     expect(woken).toEqual(["lead@ok"]);
   });
 

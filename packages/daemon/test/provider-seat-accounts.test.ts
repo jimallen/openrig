@@ -275,7 +275,7 @@ describe("seatAccounts through the provider service", () => {
     const env = { CODEX_HOME: fake.codexHome, HOME: home } as NodeJS.ProcessEnv;
     const windows = new CodexUsageWindows({
       now: () => ASOF,
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
     const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });

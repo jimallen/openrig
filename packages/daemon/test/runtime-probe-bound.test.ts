@@ -478,13 +478,13 @@ describe("RuntimeVerifier with a bounded probe", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    restorePath = process.env.PATH;
+    restorePath = process.env["PATH"];
   });
   afterEach(() => {
     db.close();
-    process.env.PATH = restorePath;
+    process.env["PATH"] = restorePath;
   });
-  const onPath = (dir: string) => { process.env.PATH = `${dir}${path.delimiter}${restorePath}`; };
+  const onPath = (dir: string) => { process.env["PATH"] = `${dir}${path.delimiter}${restorePath}`; };
   const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(() => Promise.reject(new Error("exec must not run the probes"))), verifications: new SqliteRuntimeVerifications(db), probeExec: boundedProbeExec(bound, 300) });
 
   it("a healthy probe is unchanged: verified with its version, one start", async () => {
@@ -532,7 +532,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     onPath(fake.dir);
     expect(await verifier().verifyCodex()).toMatchObject({ status: "verified", version: null });
     expect(starts(fake.log).map((s) => s.arg)).toEqual(["--version", "--help"]);
-    process.env.PATH = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-empty-"));
+    process.env["PATH"] = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-empty-"));
     expect(await verifier().verifyCodex()).toMatchObject({ status: "not_found", error: "codex not found" });
   });
 

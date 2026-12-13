@@ -8,7 +8,7 @@ import { buildDestroyPlan, createClaimDatabaseWithoutWaiting, executeDestroy, fi
 describe("workspaces-s4jl: external database held by a private daemon", () => {
   it.each([true, false])("does not move or remove the running daemon database (backup=%s)", async (backup) => {
     // The repo setup creates this marker before importing product modules; fail before starting anything if isolation is absent.
-    const fixtureHome = process.env.OPENRIG_HOME;
+    const fixtureHome = process.env["OPENRIG_HOME"];
     expect(fixtureHome && existsSync(join(fixtureHome, ".openrig-fixture"))).toBe(true);
     const root = mkdtempSync(join(tmpdir(), "s4jl-private-"));
     const otherHome = join(root, "other-home");

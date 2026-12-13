@@ -94,7 +94,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const r = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ ok: false, code: "attention_required", sessionName: "operator-agent@selected" });
-    expect(typeof r.body.message).toBe("string");
+    expect(typeof r.body["message"]).toBe("string");
     expect(launch).not.toHaveBeenCalled();
   });
 
@@ -122,7 +122,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ ok: false, code: "unverified" });
-    expect(String(r.body.message)).toContain("ambiguous");
+    expect(String(r.body["message"])).toContain("ambiguous");
   });
 
   it("an unavailable terminal server blocks fresh but lets start and resume go on to the later checks", async () => {
@@ -150,7 +150,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     setup.sessionRegistry.registerSession(other.id, mintSessionName("operator-sibling@selected"));
     const fresh = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
-    expect(r.body.code).not.toBe("history_present");
+    expect(r.body["code"]).not.toBe("history_present");
   });
 
   it("a seat that changes while the prerequisites are checked is selection_changed, with its own message", async () => {
@@ -190,8 +190,8 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
     expect(r.status).toBe(409);
-    expect(r.body.ok).toBe(false);
-    expect(r.body.message).toContain("differs from the installed definition");
+    expect(r.body["ok"]).toBe(false);
+    expect(r.body["message"]).toContain("differs from the installed definition");
     expect(bind).not.toHaveBeenCalled();
   });
 
@@ -201,7 +201,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ ok: false, code: "startup_source_unavailable" });
-    expect(typeof r.body.message).toBe("string");
+    expect(typeof r.body["message"]).toBe("string");
     expect(launch).not.toHaveBeenCalled();
   });
 

@@ -21,7 +21,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   let lifecycle: HcLifecycle;
   let host: HcHost;
   const get = (seat: string) => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
-  const daemonEnv = { PATH: process.env.PATH, SHELL: "/bin/sh" };
+  const daemonEnv = { PATH: process.env["PATH"], SHELL: "/bin/sh" };
 
   beforeAll(() => {
     core.start();
@@ -201,7 +201,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     mkdirSync(spacedDir, { recursive: true });
     const spacedShell = join(spacedDir, "sh");
     symlinkSync("/bin/sh", spacedShell);
-    const spacedEnv = { PATH: process.env.PATH, SHELL: spacedShell };
+    const spacedEnv = { PATH: process.env["PATH"], SHELL: spacedShell };
     const spacedHost = new HcHost(core.client, { daemonEnv: spacedEnv });
     const spacedLifecycle = new HcLifecycle(core.client, { daemonEnv: spacedEnv });
 
@@ -317,7 +317,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
       const TOKEN = `tok-of200-${process.pid}`;
       const OPENRIG_HOME = join(core.root, "orhome");
       const launches = new SeatLaunchRecords();
-      launches.rebuildFrom((identity) => seatRestartEnv(identity, { sessionEnv: { PATH: process.env.PATH, OPENRIG_HOME, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, CODEX_HOME: "/the/shared/home" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined }));
+      launches.rebuildFrom((identity) => seatRestartEnv(identity, { sessionEnv: { PATH: process.env["PATH"], OPENRIG_HOME, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, CODEX_HOME: "/the/shared/home" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined }));
       await host.createSession("env5@rig", core.root, SEAT_ENV);          // a host with no record: the daemon "restarted" since
       const out = join(core.root, "env-rebuilt.txt");
       const mine = new HcLifecycle(core.client, { daemonEnv, launches });

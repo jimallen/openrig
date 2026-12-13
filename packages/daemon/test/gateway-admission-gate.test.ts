@@ -19,8 +19,8 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
   const registry = () => loadHumanRegistry(home, nodeHumanRegistryFiles);
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "a4b-gate-"));
-    prevHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = home;
+    prevHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = home;
     // register one human so the resolve has a real hit
     addHumanFragment({
       entityId: "mike", class: "human", displayName: "Mike", address: "mike@external",
@@ -29,7 +29,7 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
     }, home, nodeHumanRegistryFiles);
   });
   afterEach(() => {
-    if (prevHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = prevHome;
+    if (prevHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = prevHome;
     rmSync(home, { recursive: true, force: true });
   });
 
@@ -48,10 +48,10 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
   it("an unregistered @external destination refuses with ENTITY teaching (register-how + not-an-agent)", () => {
     const t = destinationRefusalTeaching("stranger@external", registry);
     expect(t).toBeDefined();
-    expect(t!.unregisteredEntity).toBe("stranger");
-    expect(t!.externalDomain).toBe("external");
-    expect(String(t!.hint)).toMatch(/no registered human|rig gateway human add/);
-    expect(String(t!.hint)).toMatch(/NOT downgraded to an agent seat/i);
+    expect(t!["unregisteredEntity"]).toBe("stranger");
+    expect(t!["externalDomain"]).toBe("external");
+    expect(String(t!["hint"])).toMatch(/no registered human|rig gateway human add/);
+    expect(String(t!["hint"])).toMatch(/NOT downgraded to an agent seat/i);
   });
 
   it("a REGISTERED @external destination is admitted (no refusal teaching)", () => {
@@ -66,6 +66,6 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
     // 3-part host-suffix still gets the HOST teaching via the dispatch (unchanged 4b)
     const host = destinationRefusalTeaching("member@rig@somehost", registry);
     expect(host).toBeDefined();
-    expect(host!.hint).toMatch(/--host/);
+    expect(host!["hint"]).toMatch(/--host/);
   });
 });

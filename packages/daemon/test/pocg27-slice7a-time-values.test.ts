@@ -143,10 +143,10 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
       { input: "2026-10-12 12:00:00", canonical: "2026-10-12T12:00:00.000Z", tz: "Europe/Berlin" },
     ];
 
-    const savedTz = process.env.TZ;
+    const savedTz = process.env["TZ"];
     try {
       for (const { input, canonical, tz } of validCases) {
-        if (tz) process.env.TZ = tz;
+        if (tz) process.env["TZ"] = tz;
         const windows = new ClaudeUsageWindows({
           readIdentity: () => Promise.resolve({ ok: true, observedAt: input, auth: authA }),
           listSamples: () => [sample],
@@ -158,8 +158,8 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
         expect(projected[0]?.identityNote, input).toContain(`refresh at ${canonical}`);
       }
     } finally {
-      if (savedTz === undefined) delete process.env.TZ;
-      else process.env.TZ = savedTz;
+      if (savedTz === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = savedTz;
     }
 
     // Superseded snapshot carries canonical Instant for both Snapshot.at and supersededAt.
@@ -254,8 +254,8 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
     });
     expect(okRes.status).toBe(200);
     const okBody = await readJsonRecord(okRes);
-    expect(okBody.refresh).toEqual({ at: "2026-10-12T12:00:00.000Z", outcome: "ok", coalesced: false });
-    expect(Array.isArray(okBody.usage) && okBody.usage.length).toBe(1);
+    expect(okBody["refresh"]).toEqual({ at: "2026-10-12T12:00:00.000Z", outcome: "ok", coalesced: false });
+    expect(Array.isArray(okBody["usage"]) && okBody["usage"].length).toBe(1);
 
     // Subsequent refreshes with empty / unparseable observedAt never throw or 500;
     // they return HTTP 200 with outcome="failed" and keep the prior valid snapshot.
@@ -266,26 +266,26 @@ describe("workspaces-pocg.27 Slice 7a: UsageSamples & ClaudeUsageWindows", () =>
       });
       expect(res.status, JSON.stringify(bad)).toBe(200);
       const body = await readJsonRecord(res);
-      expect(isRecord(body.refresh), JSON.stringify(bad)).toBe(true);
-      if (isRecord(body.refresh)) {
-        expect(body.refresh.at, JSON.stringify(bad)).toBe("2026-10-12T12:05:00.000Z");
-        expect(body.refresh.outcome, JSON.stringify(bad)).toBe("failed");
-        expect(body.refresh.reason, JSON.stringify(bad)).toBe("auth_status_failed");
-        expect(body.refresh.coalesced, JSON.stringify(bad)).toBe(false);
-        expect(typeof body.refresh.detail === "string" && body.refresh.detail.includes("invalid observedAt timestamp"), JSON.stringify(bad)).toBe(true);
+      expect(isRecord(body["refresh"]), JSON.stringify(bad)).toBe(true);
+      if (isRecord(body["refresh"])) {
+        expect(body["refresh"]["at"], JSON.stringify(bad)).toBe("2026-10-12T12:05:00.000Z");
+        expect(body["refresh"]["outcome"], JSON.stringify(bad)).toBe("failed");
+        expect(body["refresh"]["reason"], JSON.stringify(bad)).toBe("auth_status_failed");
+        expect(body["refresh"]["coalesced"], JSON.stringify(bad)).toBe(false);
+        expect(typeof body["refresh"]["detail"] === "string" && body["refresh"]["detail"].includes("invalid observedAt timestamp"), JSON.stringify(bad)).toBe(true);
       }
-      const usage: unknown[] = Array.isArray(body.usage) ? body.usage : [];
+      const usage: unknown[] = Array.isArray(body["usage"]) ? body["usage"] : [];
       expect(usage.length, JSON.stringify(bad)).toBe(1);
       const row: unknown = usage[0];
-      expect(isRecord(row) && row.provider === "claude" && typeof row.identityNote === "string" && row.identityNote.includes("refresh at 2026-10-12T12:00:00.000Z"), JSON.stringify(bad)).toBe(true);
+      expect(isRecord(row) && row["provider"] === "claude" && typeof row["identityNote"] === "string" && row["identityNote"].includes("refresh at 2026-10-12T12:00:00.000Z"), JSON.stringify(bad)).toBe(true);
     }
 
     // Status read continues to serve HTTP 200 with the preserved reading.
     const statusRes = await app.request("/api/provider/status");
     expect(statusRes.status).toBe(200);
     const statusBody = await readJsonRecord(statusRes);
-    const statusUsage: unknown[] = Array.isArray(statusBody.usage) ? statusBody.usage : [];
-    const claudeRow: unknown = statusUsage.find((r) => isRecord(r) && r.provider === "claude");
-    expect(isRecord(claudeRow) && typeof claudeRow.identityNote === "string" && claudeRow.identityNote.includes("refresh at 2026-10-12T12:00:00.000Z")).toBe(true);
+    const statusUsage: unknown[] = Array.isArray(statusBody["usage"]) ? statusBody["usage"] : [];
+    const claudeRow: unknown = statusUsage.find((r) => isRecord(r) && r["provider"] === "claude");
+    expect(isRecord(claudeRow) && typeof claudeRow["identityNote"] === "string" && claudeRow["identityNote"].includes("refresh at 2026-10-12T12:00:00.000Z")).toBe(true);
   });
 });

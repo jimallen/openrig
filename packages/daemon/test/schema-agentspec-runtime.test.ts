@@ -112,18 +112,18 @@ describe("AgentSpec reboot schema migration (014)", () => {
     db.prepare("INSERT INTO checkpoints (id, node_id, summary, pod_id, continuity_source, continuity_artifacts_json) VALUES ('c1', 'n1', 'test checkpoint', 'p1', 'pre_shutdown', '{\"session_log\": \"/tmp/log.md\"}')").run();
 
     const pod = db.prepare("SELECT * FROM pods WHERE id = 'p1'").get() as Record<string, unknown>;
-    expect(pod.label).toBe("Dev");
+    expect(pod["label"]).toBe("Dev");
 
     const node = db.prepare("SELECT * FROM nodes WHERE id = 'n1'").get() as Record<string, unknown>;
-    expect(node.pod_id).toBe("p1");
-    expect(node.agent_ref).toBe("local:agents/impl");
+    expect(node["pod_id"]).toBe("p1");
+    expect(node["agent_ref"]).toBe("local:agents/impl");
 
     const cs = db.prepare("SELECT * FROM continuity_state WHERE pod_id = 'p1'").get() as Record<string, unknown>;
-    expect(cs.status).toBe("healthy");
+    expect(cs["status"]).toBe("healthy");
 
     const cp = db.prepare("SELECT * FROM checkpoints WHERE id = 'c1'").get() as Record<string, unknown>;
-    expect(cp.pod_id).toBe("p1");
-    expect(cp.continuity_source).toBe("pre_shutdown");
+    expect(cp["pod_id"]).toBe("p1");
+    expect(cp["continuity_source"]).toBe("pre_shutdown");
   });
 
   // T8: cascade/SET NULL behavior
@@ -156,9 +156,9 @@ describe("AgentSpec reboot schema migration (014)", () => {
       VALUES ('n1', 'r1', 'impl', 'implementer', '0.2', 'sha256:abc123')`).run();
 
     const row = db.prepare("SELECT resolved_spec_name, resolved_spec_version, resolved_spec_hash FROM nodes WHERE id = 'n1'").get() as Record<string, unknown>;
-    expect(row.resolved_spec_name).toBe("implementer");
-    expect(row.resolved_spec_version).toBe("0.2");
-    expect(row.resolved_spec_hash).toBe("sha256:abc123");
+    expect(row["resolved_spec_name"]).toBe("implementer");
+    expect(row["resolved_spec_version"]).toBe("0.2");
+    expect(row["resolved_spec_hash"]).toBe("sha256:abc123");
   });
 
   // T10: no session_artifacts table exists

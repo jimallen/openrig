@@ -18,7 +18,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 class ReadLogClient extends HcClient {
   reads: Array<{ at: number; terminal: unknown }> = [];
   override async call<T>(method: string, params: Record<string, unknown> = {}, options: { timeoutMs?: number } = {}): Promise<T> {
-    if (method === "terminal.read") this.reads.push({ at: Date.now(), terminal: params.terminal });
+    if (method === "terminal.read") this.reads.push({ at: Date.now(), terminal: params["terminal"] });
     return super.call<T>(method, params, options);
   }
 }

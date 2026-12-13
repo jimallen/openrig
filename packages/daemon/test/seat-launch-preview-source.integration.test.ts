@@ -21,8 +21,8 @@ describe.runIf(findHc() !== null)("fresh launch preview source refusal through p
   const rig = (args: string[]) => runRig(args, daemon.readEnv, rigBin, 180_000 * MAX_LOAD_SCALE);
   beforeAll(async () => {
     core = startHcScratch();
-    scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/bash" } });
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin });
     const cwd = join(scaffold.root, "project");
     mkdirSync(cwd);

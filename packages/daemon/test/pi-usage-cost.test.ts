@@ -87,7 +87,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
   });
 
   it("readPiSessionEntryIds (the runner's reader) answers only for a complete, valid regular file within the limit", async () => {
-    const dir = mkdtempSync(nodePath.join(process.env.TMPDIR ?? tmpdir(), "pi-parent-"));
+    const dir = mkdtempSync(nodePath.join(process.env["TMPDIR"] ?? tmpdir(), "pi-parent-"));
     try {
       const file = nodePath.join(dir, "parent.jsonl");
       const header = JSON.stringify({ type: "session", id: "sess-1", timestamp: at(0) });
@@ -105,7 +105,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
   });
 
   it("R5-F1: a parent that grows or shrinks during the read answers nothing; within or across the limit", async () => {
-    const dir = mkdtempSync(nodePath.join(process.env.TMPDIR ?? tmpdir(), "pi-grow-"));
+    const dir = mkdtempSync(nodePath.join(process.env["TMPDIR"] ?? tmpdir(), "pi-grow-"));
     try {
       const file = nodePath.join(dir, "parent.jsonl");
       const header = JSON.stringify({ type: "session", version: 3, id: "par", timestamp: at(0), cwd: "/w" });
@@ -126,7 +126,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
   });
 
   it("readPiSessionEntryIds: a FIFO parent is refused at once, with no writer or with one streaming past the limit", async () => {
-    const dir = mkdtempSync(nodePath.join(process.env.TMPDIR ?? tmpdir(), "pi-fifo-"));
+    const dir = mkdtempSync(nodePath.join(process.env["TMPDIR"] ?? tmpdir(), "pi-fifo-"));
     try {
       const fifo = nodePath.join(dir, "parent.jsonl");
       execFileSync("mkfifo", [fifo]);
@@ -493,7 +493,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
   });
 
   it("R4-F2 with the runner's real reader: an empty, malformed or torn parent leaves the ties unknown; once the parent is valid they settle", async () => {
-    const dir = mkdtempSync(nodePath.join(process.env.TMPDIR ?? tmpdir(), "pi-parent-"));
+    const dir = mkdtempSync(nodePath.join(process.env["TMPDIR"] ?? tmpdir(), "pi-parent-"));
     try {
       const file = nodePath.join(dir, "parent.jsonl");
       const valid = [JSON.stringify({ type: "session", version: 3, id: "par", timestamp: at(0), cwd: "/w" }),
@@ -543,7 +543,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
   });
 
   it("R5-F1 through the runner: a parent caught mid-write leaves the tie unknown, never charged; it settles once the write completes", async () => {
-    const dir = mkdtempSync(nodePath.join(process.env.TMPDIR ?? tmpdir(), "pi-grow-"));
+    const dir = mkdtempSync(nodePath.join(process.env["TMPDIR"] ?? tmpdir(), "pi-grow-"));
     try {
       const file = nodePath.join(dir, "parent.jsonl");
       const valid = [JSON.stringify({ type: "session", version: 3, id: "par", timestamp: at(0), cwd: "/w" }),

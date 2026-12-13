@@ -393,7 +393,7 @@ describe("the message pump", () => {
       w.gate.record(messageId("m1"), nonce);
       await pump.tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "received", delivery_state: "delivered", ack_evidence: "gate_seen", message_gate_version: 3, gate_nonce: nonce });
-      expect(row(db, "m1").delivered_at).toBe("1970-01-01T02:00:00.000Z");
+      expect(row(db, "m1")["delivered_at"]).toBe("1970-01-01T02:00:00.000Z");
       expect(w.hop.calls).toHaveLength(1);
     });
 
@@ -403,8 +403,8 @@ describe("the message pump", () => {
       await pump.tick();
       w.gate.answer = { kind: "seen", record: gateRecordAt(messageId("m2"), "1970-01-01T02:00:00.000Z") };
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("attempting");
-      expect(row(db, "m2").message_state).toBe("accepted");
+      expect(row(db, "m1")["message_state"]).toBe("attempting");
+      expect(row(db, "m2")["message_state"]).toBe("accepted");
     });
 
     it("a record under another nonce is forged: the real message has not arrived, and the pump keeps going", async () => {
@@ -423,7 +423,7 @@ describe("the message pump", () => {
       w.gate.record(messageId("m1"), store.nonceOf(messageId("m1")));
       await pump.tick();
       expect(w.hop.calls).toHaveLength(1);
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
     });
 
     it("a repeat carries the same id and body", async () => {
@@ -491,7 +491,7 @@ describe("the message pump", () => {
       accept("u1", "ungated@r");
       await pump.tick();
       expect(w.hop.calls).toEqual([]);
-      expect(row(db, "plain").message_state).toBeNull();
+      expect(row(db, "plain")["message_state"]).toBeNull();
       expect(row(db, "u1")).toMatchObject({ message_state: "accepted", attempts: 0, next_attempt_at: null });
     });
 
@@ -508,7 +508,7 @@ describe("the message pump", () => {
       expect(row(db, "ambiguous-message")).toMatchObject({ message_state: "attempting", attempts: 0 });
       w.gate.record(messageId("other-message"));
       await pump.tick();
-      expect(row(db, "other-message").message_state).toBe("received");
+      expect(row(db, "other-message")["message_state"]).toBe("received");
     });
 
     it("health names an ambiguous target instead of reporting no gate", () => {
@@ -578,12 +578,12 @@ describe("the message pump", () => {
       w.now += 600 * MIN;
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["s1", "s1"]);
-      expect(row(db, "c1").attempts).toBe(0);
+      expect(row(db, "c1")["attempts"]).toBe(0);
     });
 
     it("a row defaults to the content lane", () => {
       accept("m1");
-      expect(row(db, "m1").lane).toBe(2);
+      expect(row(db, "m1")["lane"]).toBe(2);
     });
   });
 
@@ -598,7 +598,7 @@ describe("the message pump", () => {
       await pair();
       expect(w.hop.calls.map((c) => [c.ids, c.body])).toEqual([[["w1", "w2"], "wake w1\nwake w2"]]);
       expect(w.hop.custody.map((claim) => claim.ids)).toEqual([["w1", "w2"]]);
-      expect([row(db, "w1").attempts, row(db, "w2").attempts]).toEqual([1, 1]);
+      expect([row(db, "w1")["attempts"], row(db, "w2")["attempts"]]).toEqual([1, 1]);
       expect(store.nonceOf(messageId("w2"))).not.toBeNull();
     });
 
@@ -613,13 +613,13 @@ describe("the message pump", () => {
       await pair();
       w.gate.record(messageId("w1"));
       await pump.tick();
-      expect(row(db, "w1").message_state).toBe("received");
-      expect(row(db, "w2").message_state).toBe("attempting");
+      expect(row(db, "w1")["message_state"]).toBe("received");
+      expect(row(db, "w2")["message_state"]).toBe("attempting");
       expect(w.hop.calls).toHaveLength(1);
       w.now += ATTEMPT_BACKOFF_MS[0];
       await pump.tick();
       expect(w.hop.calls.slice(1).map((c) => [c.ids, c.body])).toEqual([[["w2"], "wake w2"]]);
-      expect(row(db, "w2").attempts).toBe(2);
+      expect(row(db, "w2")["attempts"]).toBe(2);
     });
 
     it("a repeat is the same text while no row has a record", async () => {
@@ -635,7 +635,7 @@ describe("the message pump", () => {
       handOff.adoptClaimed(["w1", "w2", "w3"]);
       await settle();
       expect(w.hop.calls.map((c) => c.ids)).toEqual([["w1", "w3"]]);
-      expect(row(db, "w2").message_state).toBe("received");
+      expect(row(db, "w2")["message_state"]).toBe("received");
     });
 
     it("a member whose gate cannot be read proves nothing, so nothing goes", async () => {
@@ -645,18 +645,18 @@ describe("the message pump", () => {
       w.gate.lookup = async (seat, id) => (id === "w2" ? { kind: "unavailable", cause: "down" } : lookup(seat, id));
       await pump.tick();
       expect(w.hop.calls).toHaveLength(1);
-      expect(row(db, "w1").message_pause_reason).toBe("gate_unavailable");
+      expect(row(db, "w1")["message_pause_reason"]).toBe("gate_unavailable");
     });
 
     it("a pause gives the attempt back on every row, and a refusal is on every row", async () => {
       w.hop.result = { kind: "paused", reason: "busy" };
       await pair();
-      expect([row(db, "w1").attempts, row(db, "w2").attempts]).toEqual([0, 0]);
-      expect([row(db, "w1").message_pause_reason, row(db, "w2").message_pause_reason]).toEqual(["busy", "busy"]);
+      expect([row(db, "w1")["attempts"], row(db, "w2")["attempts"]]).toEqual([0, 0]);
+      expect([row(db, "w1")["message_pause_reason"], row(db, "w2")["message_pause_reason"]]).toEqual(["busy", "busy"]);
       w.hop.result = { kind: "refused", reason: "no" };
       w.now += PUMP_PAUSE_RECHECK_MS;
       await pump.tick();
-      expect([row(db, "w1").message_last_refusal, row(db, "w2").message_last_refusal]).toEqual(["no", "no"]);
+      expect([row(db, "w1")["message_last_refusal"], row(db, "w2")["message_last_refusal"]]).toEqual(["no", "no"]);
     });
 
     it("rows handed over apart go apart, and one row is no group, even at a second forward", async () => {
@@ -669,7 +669,7 @@ describe("the message pump", () => {
       expect(w.hop.calls.map((c) => c.ids)).toEqual([["w1"], ["w2"]]);
       db.prepare("UPDATE outbox_entries SET message_group = 'stale', message_state = NULL, attempts = 0, delivery_state = 'pending' WHERE outbox_id = 'w2'").run();
       handOff.adoptClaimed(["w2"]);
-      expect(row(db, "w2").message_group).toBeNull();
+      expect(row(db, "w2")["message_group"]).toBeNull();
     });
 
     it("a row that left for another seat is not in the group's text", async () => {
@@ -687,7 +687,7 @@ describe("the message pump", () => {
       expect(rows).toHaveLength(2);
       await settle();
       expect(store.claimAttempts([{ ...rows[0]!, attempts: 1 }, rows[1]!], T0 + MIN)).toBeNull();
-      expect([row(db, "w1").attempts, row(db, "w2").attempts]).toEqual([1, 1]);
+      expect([row(db, "w1")["attempts"], row(db, "w2")["attempts"]]).toEqual([1, 1]);
     });
 
     it("rows bound to different occupants are not one text", async () => {
@@ -742,7 +742,7 @@ describe("the message pump", () => {
       release();
       await new Promise((r) => setImmediate(r));
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["s1", "s2", "c1"]);
-      expect(row(db, "c1").message_pause_reason).toBeNull();
+      expect(row(db, "c1")["message_pause_reason"]).toBeNull();
     });
 
     it("holds only lane 2, and only its own seat", async () => {
@@ -774,7 +774,7 @@ describe("the message pump", () => {
       pump.holdContentLane(SEAT);
       w.gate.record(messageId("c1"));
       await pump.tick();
-      expect(row(db, "c1").message_state).toBe("received");
+      expect(row(db, "c1")["message_state"]).toBe("received");
     });
   });
 
@@ -807,7 +807,7 @@ describe("the message pump", () => {
       reason = "qitem closed";
       w.gate.record(messageId("wake-1"));
       await pump.tick();
-      expect(row(db, "wake-1").message_state).toBe("received");
+      expect(row(db, "wake-1")["message_state"]).toBe("received");
     });
 
     it("ends a row before its seat's fate does: nobody is told about a wake nobody wants", async () => {
@@ -816,7 +816,7 @@ describe("the message pump", () => {
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       await pump.tick();
       expect(w.returned).toEqual([]);
-      expect(row(db, "wake-1").ack_evidence).toBe("superseded");
+      expect(row(db, "wake-1")["ack_evidence"]).toBe("superseded");
     });
 
     it("the check sees the row: attempts, occupant and audit pointer", async () => {
@@ -834,7 +834,7 @@ describe("the message pump", () => {
       new PumpHandOff(store, pump, w.deps(store).ports).adoptClaimed(["job-1", "job-2"]);
       await new Promise((r) => setImmediate(r));
       expect(w.hop.calls.map((c) => c.ids)).toEqual([["job-1"]]);
-      expect(row(db, "job-2").ack_evidence).toBe("superseded");
+      expect(row(db, "job-2")["ack_evidence"]).toBe("superseded");
     });
 
     it("no check for the id, or a check that throws, leaves the message wanted", async () => {
@@ -856,13 +856,13 @@ describe("the message pump", () => {
     it("lifecycle text with no lane named goes in the startup lane, in the store as in the ledger", () => {
       store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" }, targetNode.noLocalNode());
       composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" }, targetNode.noLocalNode());
-      expect([row(db, "l1").lane, row(db, "l2").lane]).toEqual([MESSAGE_LANES.startup, MESSAGE_LANES.startup]);
+      expect([row(db, "l1")["lane"], row(db, "l2")["lane"]]).toEqual([MESSAGE_LANES.startup, MESSAGE_LANES.startup]);
     });
 
     it("a lane named wins, and a nudge stays with content", () => {
       store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle", lane: MESSAGE_LANES.compaction }, targetNode.noLocalNode());
       store.accept({ id: messageId("n1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "nudge" }, targetNode.noLocalNode());
-      expect([row(db, "l1").lane, row(db, "n1").lane]).toEqual([MESSAGE_LANES.compaction, MESSAGE_LANES.content]);
+      expect([row(db, "l1")["lane"], row(db, "n1")["lane"]]).toEqual([MESSAGE_LANES.compaction, MESSAGE_LANES.content]);
     });
   });
 
@@ -880,10 +880,10 @@ describe("the message pump", () => {
       await new Promise((r) => setImmediate(r));
       accept("m3");
       await pump.tick();
-      expect(row(db, "m3").attempts).toBe(0);
+      expect(row(db, "m3")["attempts"]).toBe(0);
       release();
       await new Promise((r) => setImmediate(r));
-      expect(row(db, "m3").attempts).toBe(1);
+      expect(row(db, "m3")["attempts"]).toBe(1);
     });
   });
 
@@ -891,7 +891,7 @@ describe("the message pump", () => {
     it("accept returns the id, commits before any attempt, and attempts at once", async () => {
       const accepted = pump.accept({ messageClass: "content", id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" });
       expect(accepted).toEqual({ id: "m1", supersession: null });
-      expect(row(db, "m1").message_state).not.toBeNull();
+      expect(row(db, "m1")["message_state"]).not.toBeNull();
       await new Promise((r) => setImmediate(r));
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["m1"]);
     });
@@ -932,7 +932,7 @@ describe("the message pump", () => {
       w.gate.record(messageId("m1"));
       w.now += 60 * MIN;
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("undeliverable");
+      expect(row(db, "m1")["message_state"]).toBe("undeliverable");
       expect(w.hop.calls).toHaveLength(1);
       expect(pump.cancel(messageId("m1"), "again")).toBe(false);
     });
@@ -948,7 +948,7 @@ describe("the message pump", () => {
       w.fates.set(SEAT, { kind: "live", occupantGeneration: null });
       await pump.tick();
       expect(w.hop.calls).toEqual([]);
-      expect(row(db, "m1").message_state).toBe("accepted");
+      expect(row(db, "m1")["message_state"]).toBe("accepted");
     });
   });
 
@@ -967,7 +967,7 @@ describe("the message pump", () => {
       await pump.tick();
       w.gate.record(messageId(id), store.nonceOf(messageId(id)));
       await pump.tick();
-      expect(row(db, id).message_state).toBe("received");
+      expect(row(db, id)["message_state"]).toBe("received");
     };
 
     it("opens the row again under its id, nonce and body, in the seat's order, and the pump resends it", async () => {
@@ -995,7 +995,7 @@ describe("the message pump", () => {
     it("a clear under another nonce opens nothing: it was a forged record", async () => {
       await received("m1");
       expect(store.reopenCleared(messageId("m1"), "f".repeat(32))).toBe(false);
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
     });
 
     it("a row that never arrived has nothing to open", () => {
@@ -1016,7 +1016,7 @@ describe("the message pump", () => {
       w.gate.record(messageId("m1"), store.nonceOf(messageId("m1")));
       await pump.tick();
       expect(tidied).toEqual(["m1"]);
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
     });
 
     it("a tidying failure does not hold up the seat: the next message goes in the same pass", async () => {
@@ -1088,11 +1088,11 @@ describe("the message pump", () => {
       w.hop.result = "throw";
       await pump.tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "attempting", attempts: 2 });
-      expect(String(row(db, "m1").message_last_refusal)).toContain("hop blew up");
+      expect(String(row(db, "m1")["message_last_refusal"])).toContain("hop blew up");
       w.now += 5 * MIN;
       w.hop.result = { kind: "sent" };
       await pump.tick();
-      expect(row(db, "m1").message_last_refusal).toBeNull();
+      expect(row(db, "m1")["message_last_refusal"]).toBeNull();
     });
 
     it("a long_no_socket pause writes why the socket refused it; a later pause with no socket answer leaves that alone (workspaces-7w59 b)", async () => {
@@ -1109,7 +1109,7 @@ describe("the message pump", () => {
 
   describe("driven by the database", () => {
     it("a new pump on the same database keeps the schedule a crashed one committed before its attempt", async () => {
-      const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "pump-"));
+      const dir = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "pump-"));
       try {
         const path = join(dir, "d.sqlite");
         const a = createDb(path);
@@ -1132,7 +1132,7 @@ describe("the message pump", () => {
         w.now += 2 * MIN;
         await restarted.tick();
         expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["m1"]);
-        expect(row(b, "m1").attempts).toBe(2);
+        expect(row(b, "m1")["attempts"]).toBe(2);
         b.close();
       } finally { rmSync(dir, { recursive: true, force: true }); }
     });
@@ -1143,7 +1143,7 @@ describe("the message pump", () => {
       w.gate.record(messageId("m1"));
       w.now += 60 * MIN;
       await new MessagePump(w.deps(store)).tick();
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
       expect(w.hop.calls).toHaveLength(1);
     });
 
@@ -1175,13 +1175,13 @@ describe("the message pump", () => {
       await new Promise((r) => setTimeout(r, 30));
       w.gate.record(messageId("m1"));
       await new Promise((r) => setTimeout(r, 30));
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
       pump.stop();
       accept("m2");
       await new Promise((r) => setTimeout(r, 30));
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["m1"]);
-      expect(row(db, "m2").message_state).toBe("accepted");
+      expect(row(db, "m2")["message_state"]).toBe("accepted");
     });
   });
 
@@ -1200,7 +1200,7 @@ describe("the message pump", () => {
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["m2", "h1"]);
       expect(w.hop.calls[1]!.body).toBe("held h1");
       expect(row(db, "h1")).toMatchObject({ delivery_state: "retained", message_state: "attempting" });
-      expect(row(db, "m3").attempts).toBe(0);
+      expect(row(db, "m3")["attempts"]).toBe(0);
 
       w.gate.record(messageId("h1"));
       await pump.tick();
@@ -1236,7 +1236,7 @@ describe("the message pump", () => {
       w.holds.set("n1", "occupant_changed");
       await pump.tick();
       expect(w.hop.calls).toEqual([]);
-      expect(row(db, "h1").message_hold_released_at).toBeNull();
+      expect(row(db, "h1")["message_hold_released_at"]).toBeNull();
     });
 
     it("a held message that changed no occupant carries no label", async () => {
@@ -1269,7 +1269,7 @@ describe("the message pump", () => {
       hold("h1");
       w.fates.set(SEAT, { kind: "gone", reason: "rig r is archived" });
       await pump.tick();
-      expect(row(db, "h1").message_state).toBe("undeliverable");
+      expect(row(db, "h1")["message_state"]).toBe("undeliverable");
       expect(w.returned.map((r) => r.reason)).toEqual(["rig r is archived"]);
     });
 
@@ -1300,18 +1300,18 @@ describe("the message pump", () => {
       w.now += 60 * MIN;
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["h1", "m2"]);
-      expect(row(db, "h1").delivery_state).toBe("retired");
+      expect(row(db, "h1")["delivery_state"]).toBe("retired");
     });
 
     it("a row with an unreadable binding still leaves the guard: its seat is on the row, and it goes labelled, since who held it is lost", async () => {
       hold("h1");
       db.prepare("UPDATE outbox_entries SET guard_binding = '{broken' WHERE outbox_id = 'h1'").run();
       await pump.tick();
-      expect(row(db, "h1").message_state).toBeNull();  // the seat's guard is on
+      expect(row(db, "h1")["message_state"]).toBeNull();  // the seat's guard is on
       w.seatHolds.set(SEAT, "occupant_changed");
       await pump.tick();
       expect(w.hop.calls.map((c) => c.body)).toEqual([`${PREVIOUS_OCCUPANT_LABEL} held h1`]);
-      expect(row(db, "h1").message_previous_occupant).toBe("unknown");
+      expect(row(db, "h1")["message_previous_occupant"]).toBe("unknown");
     });
   });
 
@@ -1350,7 +1350,7 @@ describe("the message pump", () => {
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       w.returnResult = "throw";
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("accepted");
+      expect(row(db, "m1")["message_state"]).toBe("accepted");
       w.returnResult = { kind: "returned", qitemId: mintQitemId("q2") };
       await pump.tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "undeliverable", ack_detail: "q2" });
@@ -1362,7 +1362,7 @@ describe("the message pump", () => {
       w.returnResult = { kind: "no_return_path", reason: "sender rig is gone" };
       await pump.tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "undeliverable", ack_detail: null });
-      expect(String(row(db, "m1").message_closed_reason)).toBe("archived; not returned: sender rig is gone");
+      expect(String(row(db, "m1")["message_closed_reason"])).toBe("archived; not returned: sender rig is gone");
     });
 
     it("a gate record beats the seat's end: the message arrived", async () => {
@@ -1371,7 +1371,7 @@ describe("the message pump", () => {
       w.gate.record(messageId("m1"));
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("received");
+      expect(row(db, "m1")["message_state"]).toBe("received");
       expect(w.returned).toEqual([]);
     });
 
@@ -1380,7 +1380,7 @@ describe("the message pump", () => {
       w.ungated.add(SEAT);
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("attempting");
+      expect(row(db, "m1")["message_state"]).toBe("attempting");
       expect(w.returned).toEqual([]);
     });
 
@@ -1389,7 +1389,7 @@ describe("the message pump", () => {
       w.ungated.add(SEAT);
       w.fates.set(SEAT, { kind: "gone", reason: "archived" });
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("undeliverable");
+      expect(row(db, "m1")["message_state"]).toBe("undeliverable");
       expect(w.returned.map((r) => r.id)).toEqual(["m1"]);
     });
 
@@ -1397,7 +1397,7 @@ describe("the message pump", () => {
       accept("m1");
       w.fates.set(SEAT, { kind: "ambiguous" });
       await pump.tick();
-      expect(row(db, "m1").message_state).toBe("attempting");
+      expect(row(db, "m1")["message_state"]).toBe("attempting");
       expect(w.hop.calls).toHaveLength(1);
       expect(w.returned).toEqual([]);
     });
@@ -1411,7 +1411,7 @@ describe("the message pump", () => {
       lifecycle("m2", "qa@r");
       w.fates.set("qa@r", { kind: "live", occupantGeneration: "g2" });
       await pump.tick();
-      expect(row(db, "m2").message_state).toBe("undeliverable");
+      expect(row(db, "m2")["message_state"]).toBe("undeliverable");
       lifecycle("m3", "ok@r");
       w.fates.set("ok@r", { kind: "live", occupantGeneration: "g1" });
       await pump.tick();
@@ -1436,7 +1436,7 @@ describe("the message pump", () => {
       accept("m2", "gone@r", { occupantGeneration: "g1" });
       w.fates.set("gone@r", { kind: "gone", reason: "archived" });
       await pump.tick();
-      expect(row(db, "m2").message_state).toBe("undeliverable");
+      expect(row(db, "m2")["message_state"]).toBe("undeliverable");
       expect(w.returned.map((r) => r.id)).toEqual(["m2"]);
     });
   });
@@ -1518,7 +1518,7 @@ describe("the S4 review's pump rows", () => {
     w.hop.result = { kind: "sent", carried: [messageId("w1")] };
     handOff.adoptClaimed(["w1", "w2", "w3"]);
     await new Promise((r) => setImmediate(r));
-    expect(row(db, "w1").attempts).toBe(1);
+    expect(row(db, "w1")["attempts"]).toBe(1);
     expect(row(db, "w2")).toMatchObject({ attempts: 0, next_attempt_at: null });
     w.gate.record(messageId("w1"));
     w.hop.result = { kind: "sent", carried: [messageId("w2")] };
@@ -1532,7 +1532,7 @@ describe("the S4 review's pump rows", () => {
     for (const id of ["w1", "w2"]) new OutboxHandler(db).record({ messageClass: "content", outboxId: id, senderSession: "lead@r", destinationSession: SEAT, body: `wake ${id}`, auditPointer: `q-${id}` }, targetNode.noLocalNode());
     handOff.adoptClaimed(["w1", "w2"]);
     await new Promise((r) => setImmediate(r));
-    expect(row(db, "w2").attempts).toBe(1);
+    expect(row(db, "w2")["attempts"]).toBe(1);
   });
 
   it("QA F5 (probe P2): a part that needed a repeat is tidied before the next part, and names itself", async () => {

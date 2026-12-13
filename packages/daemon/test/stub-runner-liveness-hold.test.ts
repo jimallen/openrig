@@ -252,8 +252,8 @@ async function readJson(p: string, ok: (s: Record<string, unknown>) => boolean, 
   }
 }
 
-const stamped = (s: Record<string, unknown>) => typeof s.aliveAt === "string";
-const after = (t: number) => (s: Record<string, unknown>) => typeof s.aliveAt === "string" && Date.parse(s.aliveAt) > t;
+const stamped = (s: Record<string, unknown>) => typeof s["aliveAt"] === "string";
+const after = (t: number) => (s: Record<string, unknown>) => typeof s["aliveAt"] === "string" && Date.parse(s["aliveAt"]) > t;
 
 describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its own record", () => {
   const children: ChildProcess[] = [];
@@ -276,16 +276,16 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
 
   it("a ready runner refreshes aliveAt on its tick, with its launchId, and leaves the readiness sidecar as it was", async () => {
     spawnRunner("dev-worker@t", "knd-1");
-    const ready = await readJson(statePath(), (s) => s.ready === true, "the ready record");
+    const ready = await readJson(statePath(), (s) => s["ready"] === true, "the ready record");
     const first = await readJson(alivePath("dev-worker@t"), stamped, "the first alive stamp");
-    const t1 = Date.parse(String(first.aliveAt));
+    const t1 = Date.parse(String(first["aliveAt"]));
     // Stamped with the ready record, not only from the first tick on.
-    expect(t1 - Date.parse(String(ready.updatedAt))).toBeLessThan(STUB_RUNNER_TICK_MS / 2);
+    expect(t1 - Date.parse(String(ready["updatedAt"]))).toBeLessThan(STUB_RUNNER_TICK_MS / 2);
     const next = await readJson(alivePath("dev-worker@t"), after(t1), "a later aliveAt");
-    const step = Date.parse(String(next.aliveAt)) - t1;
+    const step = Date.parse(String(next["aliveAt"])) - t1;
     expect(step).toBeGreaterThanOrEqual(4_000);
     expect(step).toBeLessThan(10_000);
-    expect(next.launchId).toBe("knd-1");
+    expect(next["launchId"]).toBe("knd-1");
     expect(JSON.parse(readFileSync(statePath(), "utf8"))).toEqual(ready);
   }, RUNNER_ROW_MS);
 
@@ -293,7 +293,7 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     spawnRunner("crew-w01@t", "launch-w01");
     await readJson(alivePath("crew-w01@t"), stamped, "w01's first stamp");
     spawnRunner("crew-w02@t", "launch-w02");
-    const ready = await readJson(statePath(), (s) => s.ready === true && s.launchId === "launch-w02", "w02's ready record");
+    const ready = await readJson(statePath(), (s) => s["ready"] === true && s["launchId"] === "launch-w02", "w02's ready record");
     // The adapter polls the readiness sidecar every 250 ms: sample it every 50 ms until w01 has ticked since, so a tick that
     // wrote it is seen even if w02's own write followed.
     const since = Date.now();
@@ -303,8 +303,8 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
       return after(since)(s);
     }, "a w01 tick after w02's ready record was seen");
     expect([...seen].map((raw) => JSON.parse(raw) as unknown)).toEqual([ready]);
-    expect((JSON.parse(readFileSync(alivePath("crew-w02@t"), "utf8")) as Record<string, unknown>).launchId).toBe("launch-w02");
-    expect((JSON.parse(readFileSync(alivePath("crew-w01@t"), "utf8")) as Record<string, unknown>).launchId).toBe("launch-w01");
+    expect((JSON.parse(readFileSync(alivePath("crew-w02@t"), "utf8")) as Record<string, unknown>)["launchId"]).toBe("launch-w02");
+    expect((JSON.parse(readFileSync(alivePath("crew-w01@t"), "utf8")) as Record<string, unknown>)["launchId"]).toBe("launch-w01");
   }, RUNNER_ROW_MS);
 
   it("a runner held short of ready also stamps and ticks its own record", async () => {
@@ -312,9 +312,9 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     mkdirSync(join(dir, ".openrig", "stub"), { recursive: true });
     writeFileSync(join(dir, ".openrig", "stub", "script.json"), '{"readiness":"hold","steps":[{"kind":"say","text":"held"}]}');
     spawnRunner("dev-held@t", "knd-held");
-    await readJson(statePath(), (s) => s.ready === false && s.launchId === "knd-held", "the held record");
+    await readJson(statePath(), (s) => s["ready"] === false && s["launchId"] === "knd-held", "the held record");
     const first = await readJson(alivePath("dev-held@t"), stamped, "the held runner's first stamp");
-    await readJson(alivePath("dev-held@t"), after(Date.parse(String(first.aliveAt))), "a held runner's tick");
+    await readJson(alivePath("dev-held@t"), after(Date.parse(String(first["aliveAt"]))), "a held runner's tick");
   }, RUNNER_ROW_MS);
 
   it("a seat that dies mid-turn (mid_turn_death) records the exit in its own record, which the daemon's reader answers as exited", async () => {
@@ -324,7 +324,7 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     const child = spawnRunner("dev-dies@t", "knd-dies");
     const code = await new Promise<number | null>((done) => child.on("exit", (c) => done(c)));
     expect(code).toBe(STUB_MID_TURN_DEATH_EXIT_CODE);
-    expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>).exited).toBeDefined();
+    expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>)["exited"]).toBeDefined();
     const record = JSON.parse(readFileSync(alivePath("dev-dies@t"), "utf8")) as Record<string, unknown>;
     expect(record).toMatchObject({ launchId: "knd-dies", exited: { code: STUB_MID_TURN_DEATH_EXIT_CODE } });
     const reader = createStubRunnerLivenessReader({ cwdOf: () => dir!, readFile: (p) => readFileSync(p, "utf8") });
@@ -335,23 +335,23 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     const injected = "2021-06-06T06:06:06.000Z";
     const before = Date.now();
     spawnRunner("dev-worker@t", "knd-1", { ...process.env, OPENRIG_TEST_CLOCK_NOW: injected });
-    const s = await readJson(statePath(), (x) => x.ready === true, "the ready record");
+    const s = await readJson(statePath(), (x) => x["ready"] === true, "the ready record");
     const a = await readJson(alivePath("dev-worker@t"), stamped, "the first alive stamp");
-    expect(s.updatedAt).toBe(injected);
-    expect(Date.parse(String(a.aliveAt))).toBeGreaterThanOrEqual(before - 1_000);
+    expect(s["updatedAt"]).toBe(injected);
+    expect(Date.parse(String(a["aliveAt"]))).toBeGreaterThanOrEqual(before - 1_000);
   }, RUNNER_ROW_MS);
 
   it("a stopped runner records its exit in its own record, and no later tick overwrites it", async () => {
     const child = spawnRunner("dev-worker@t", "knd-1");
     const first = await readJson(alivePath("dev-worker@t"), stamped, "the first alive stamp");
     // The runner installs its signal handlers when it starts idling, with its first tick; a signal before that is not this row.
-    await readJson(alivePath("dev-worker@t"), after(Date.parse(String(first.aliveAt))), "the first tick (the runner idling)");
+    await readJson(alivePath("dev-worker@t"), after(Date.parse(String(first["aliveAt"]))), "the first tick (the runner idling)");
     child.kill("SIGTERM");
-    await readJson(alivePath("dev-worker@t"), (s) => s.exited !== undefined, "the exit record");
+    await readJson(alivePath("dev-worker@t"), (s) => s["exited"] !== undefined, "the exit record");
     await new Promise((r) => setTimeout(r, 6_000));
     const record = JSON.parse(readFileSync(alivePath("dev-worker@t"), "utf8")) as Record<string, unknown>;
-    expect(record.exited).toBeDefined();
-    expect(record.launchId).toBe("knd-1");
-    expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>).exited).toBeDefined();
+    expect(record["exited"]).toBeDefined();
+    expect(record["launchId"]).toBe("knd-1");
+    expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>)["exited"]).toBeDefined();
   }, RUNNER_ROW_MS);
 });

@@ -122,7 +122,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
   function daemon(f: Fixture, crash: "none" | "before_bytes" = "none"): ChildProcess {
     const env: NodeJS.ProcessEnv = {
       ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"),
-      OPENRIG_TRANSPORT_MESSAGE_PUMP: "true", ...(process.env.MPD_LEASE_LOG ? { MPD_LEASE_LOG: process.env.MPD_LEASE_LOG } : {}), MPD_DB: f.db, MPD_DIR: f.dir, MPD_SEAT: f.seat, MPD_CRASH: crash,
+      OPENRIG_TRANSPORT_MESSAGE_PUMP: "true", ...(process.env["MPD_LEASE_LOG"] ? { MPD_LEASE_LOG: process.env["MPD_LEASE_LOG"] } : {}), MPD_DB: f.db, MPD_DIR: f.dir, MPD_SEAT: f.seat, MPD_CRASH: crash,
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
@@ -148,7 +148,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     writeFileSync(join(f.dir, "tick"), "");
     await hopSaw(f, `drained ${expected}`, nth);
   };
-  const received = (f: Fixture, id: string) => until(() => f.read(id), (r) => r?.message_state === "received", `${id} received`, 40_000);
+  const received = (f: Fixture, id: string) => until(() => f.read(id), (r) => r?.["message_state"] === "received", `${id} received`, 40_000);
 
   it("killed between the restore's record and the compliance: after boot compliance goes, restore does not, and a message queued now waits behind them", async () => {
     const f = await fixture();
@@ -162,7 +162,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     daemon(f);
     await hopSaw(f, "booted", 2);
     f.acceptContent("m1");
-    await until(() => f.read("m1"), (r) => r?.message_pause_reason === "lane_held", "m1 held by the restored sequence", 20_000);
+    await until(() => f.read("m1"), (r) => r?.["message_pause_reason"] === "lane_held", "m1 held by the restored sequence", 20_000);
     await poll(f, "triggered");
     await received(f, COMPLIANCE);
     await received(f, "m1");

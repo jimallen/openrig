@@ -43,6 +43,6 @@ it("authenticates with unquoted, single-quoted and double-quoted file secrets", 
 it("preserves unmatched quotes and quote characters within unquoted values", () => {
   const values = ['"prefix', 'suffix"', "'prefix", "suffix'", "a'b", 'a"b', "'mixed\"", '"mixed\''];
   for (const value of values) {
-    expect(parseEnvFile(`TOKEN=${value}\n`).TOKEN).toBe(value);
+    expect(parseEnvFile(`TOKEN=${value}\n`)["TOKEN"]).toBe(value);
   }
 });

@@ -33,9 +33,9 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
 
   beforeAll(async () => {
     core = startHcScratch();
-    scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color" } });
+    scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color" } });
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin });
     for (const name of ["alpha", "beta"]) {
       const cwd = join(scaffold.root, name);

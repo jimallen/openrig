@@ -97,7 +97,7 @@ describe("hfdb.3 review N1: the server's writable roots are the roots, byte for 
   const serverRoots = (out: ReturnType<typeof floor>): unknown => {
     if (!out.ok) throw new Error(out.reason);
     const word = out.serverArgs.find((w) => w.startsWith("sandbox_workspace_write.writable_roots="))!;
-    return parseToml(`v = ${word.slice("sandbox_workspace_write.writable_roots=".length)}`).v;
+    return parseToml(`v = ${word.slice("sandbox_workspace_write.writable_roots=".length)}`)["v"];
   };
   it.each(["/a/[ b", "/c/ ]d", '/e/", "f', "/g/[ x ]", "/h/, "])("%s", (root) => {
     expect(serverRoots(floor([root]))).toEqual([root]);

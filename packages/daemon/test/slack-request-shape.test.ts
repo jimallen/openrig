@@ -132,7 +132,7 @@ describe("external-upload methods are form-encoded POSTs (files.getUploadURLExte
     expect(calls[0]!.method).toBe("POST");
     expect(calls[0]!.url).toBe("https://slack.com/api/files.getUploadURLExternal");
     expect(calls[0]!.headers["content-type"]).toBe("application/x-www-form-urlencoded; charset=utf-8");
-    expect(calls[0]!.headers.authorization).toBe("Bearer xoxb-T");
+    expect(calls[0]!.headers["authorization"]).toBe("Bearer xoxb-T");
     expect(calls[0]!.body).toBe("filename=clip.mp4&length=4096");
   });
 

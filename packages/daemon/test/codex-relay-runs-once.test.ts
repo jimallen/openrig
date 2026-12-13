@@ -45,7 +45,7 @@ const stanzaAsText = () => ["# BEGIN OPENRIG MANAGED ACTIVITY HOOKS", "[[hooks.S
 
 function runRelay(path: string, payload: Record<string, unknown>, asPlugin: boolean, runtime = "codex", extra: Record<string, string> = {}): Promise<string> {
   const env: Record<string, string> = {
-    PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: join(root, "user-home"),
+    PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: join(root, "user-home"),
     OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime, OPENRIG_HOME: home,
     CODEX_HOME: codexHome,
     ...extra,
@@ -62,8 +62,8 @@ function runRelay(path: string, payload: Record<string, unknown>, asPlugin: bool
 }
 /** Both copies run for one hook, as Codex runs the config hook and the installed plugin's hook. */
 const both = (payload: Record<string, unknown>) => Promise.all([runRelay(daemonRelay, payload, false), runRelay(pluginRelay(), payload, true)]);
-const routes = () => arrivals.map((a) => `${a.route} ${typeof a.body.hookEvent === "string" ? a.body.hookEvent : ""}`);
-const posts = (event: string) => arrivals.filter((a) => a.route === "/api/activity/hooks" && a.body.hookEvent === event);
+const routes = () => arrivals.map((a) => `${a.route} ${typeof a.body["hookEvent"] === "string" ? a.body["hookEvent"] : ""}`);
+const posts = (event: string) => arrivals.filter((a) => a.route === "/api/activity/hooks" && a.body["hookEvent"] === event);
 
 const EVENTS: Array<[string, Record<string, unknown>]> = [
   ["SessionStart", { hook_event_name: "SessionStart", source: "startup" }],
@@ -122,9 +122,9 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
     const oldGroup = `[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ntype = "command"\ncommand = ${JSON.stringify(`node "${daemonRelay}"`)}\ntimeout = 5\n`;
     writeConfig(daemonRelay, oldGroup);
     const config = parseToml(readFileSync(join(codexHome, "config.toml"), "utf8"));
-    const hooks = config.hooks;
+    const hooks = config["hooks"];
     if (!hooks || typeof hooks !== "object" || Array.isArray(hooks) || hooks instanceof Date) throw new Error("missing hooks");
-    const groups = hooks.UserPromptSubmit;
+    const groups = hooks["UserPromptSubmit"];
     expect(Array.isArray(groups)).toBe(true);
     if (!Array.isArray(groups)) throw new Error("missing prompt hooks");
     const prompt = `first message\n[openrig-msg first-7kyy:${"a1".repeat(16)}]`;
@@ -361,7 +361,7 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
     // A Claude plugin hook with no settings.local.json in its project and a Codex config that does run the relay: Claude's rule reads the
     // project's settings, finds no managed copy, and the plugin copy relays.
     writeConfig(daemonRelay);
-    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: join(root, "user-home"), OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN,
+    const env = { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: join(root, "user-home"), OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN,
       OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code", OPENRIG_HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_PROJECT_DIR: project, CODEX_HOME: codexHome };
     await new Promise<void>((done, fail) => {
       const child = spawn(process.execPath, [pluginRelay()], { env, cwd: project, stdio: ["pipe", "ignore", "ignore"] });

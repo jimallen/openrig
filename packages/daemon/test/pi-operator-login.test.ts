@@ -550,8 +550,8 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
   const withFakePi = async <T,>(version: string | undefined, body: () => Promise<T>): Promise<T> => {
     const bin = nodePath.join(dir, "fakebin"); fs.mkdirSync(bin, { recursive: true });
     if (version !== undefined) fs.writeFileSync(nodePath.join(bin, "pi"), `#!${process.execPath}\nif (process.argv.includes("--version")) { console.log(${JSON.stringify(version)}); process.exit(0); }\nsetTimeout(() => process.exit(0), 100);\n`, { mode: 0o700 });
-    const saved = process.env.PATH; process.env.PATH = `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}`;
-    try { return await body(); } finally { process.env.PATH = saved; }
+    const saved = process.env["PATH"]; process.env["PATH"] = `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}`;
+    try { return await body(); } finally { process.env["PATH"] = saved; }
   };
 
   it("no credential for the provider (the {} stub, no host setting): refused before Pi starts, one line naming provider and fix", async () => {
@@ -588,8 +588,8 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
       `#!${process.execPath}\nconsole.error("Error: model not found");\nprocess.exit(1);\n`,
       { mode: 0o700 },
     );
-    const saved = process.env.PATH;
-    process.env.PATH = `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}`;
+    const saved = process.env["PATH"];
+    process.env["PATH"] = `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}`;
     try {
       const r = await run(baseArgs("L-jevw", "--operator-login-dir", operator, "--link-operator-models"));
       expect(r.code).toBe(78);
@@ -601,7 +601,7 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
       expect(fs.readFileSync(seatModels(), "utf8")).toBe('{"providers":{"stale":{}}}');
       expect(fs.existsSync(seatAuth())).toBe(false);
     } finally {
-      process.env.PATH = saved;
+      process.env["PATH"] = saved;
     }
   });
 
@@ -609,33 +609,33 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
     // The launch continues past the gate; a PATH with no pi makes it stop at spawn, which is all this row needs.
     fs.mkdirSync(nodePath.join(agentDir, "extensions"));
     fs.writeFileSync(nodePath.join(agentDir, "extensions", "x.js"), "");
-    const savedPath = process.env.PATH; process.env.PATH = nodePath.dirname(process.execPath);
+    const savedPath = process.env["PATH"]; process.env["PATH"] = nodePath.dirname(process.execPath);
     try {
       const r = await run(baseArgs("L4"));
       expect(r.errors).not.toMatch(/No Pi credential/);
       expect(r.logs).toMatch(/a Pi extension is configured and may supply the credential/);
-    } finally { process.env.PATH = savedPath; }
+    } finally { process.env["PATH"] = savedPath; }
   });
 
   it("review F1: an anthropic seat whose key arrives through env_passthrough is NOT refused, and the log says the key is present", async () => {
-    const saved = { PATH: process.env.PATH, K: process.env.ANTHROPIC_API_KEY };
-    process.env.PATH = nodePath.dirname(process.execPath); process.env.ANTHROPIC_API_KEY = "dummy-not-a-key";
+    const saved = { PATH: process.env["PATH"], K: process.env["ANTHROPIC_API_KEY"] };
+    process.env["PATH"] = nodePath.dirname(process.execPath); process.env["ANTHROPIC_API_KEY"] = "dummy-not-a-key";
     try {
       const r = await run(["--session-name", "verify-qa@t", "--state-root", state, "--cwd", dir, "--launch-id", "L6", "--approve", "--model", "anthropic/claude-x", "--env-pass", "ANTHROPIC_API_KEY"]);
       expect(r.errors).not.toMatch(/No Pi credential/);
       expect(r.logs).toMatch(/ANTHROPIC_API_KEY is present in the seat's environment/);
       expect(r.logs + r.errors).not.toContain("dummy-not-a-key");
-    } finally { process.env.PATH = saved.PATH; if (saved.K === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved.K; }
+    } finally { process.env["PATH"] = saved.PATH; if (saved.K === undefined) delete process.env["ANTHROPIC_API_KEY"]; else process.env["ANTHROPIC_API_KEY"] = saved.K; }
   });
 
   it("review F1: the same anthropic seat WITHOUT the passthrough (the variable is in the runner's environment but not named) is refused", async () => {
-    const saved = process.env.ANTHROPIC_API_KEY;
-    process.env.ANTHROPIC_API_KEY = "dummy-not-a-key";
+    const saved = process.env["ANTHROPIC_API_KEY"];
+    process.env["ANTHROPIC_API_KEY"] = "dummy-not-a-key";
     try {
       const r = await withFakePi("1.4.0", () => run(["--session-name", "verify-qa@t", "--state-root", state, "--cwd", dir, "--launch-id", "L7", "--approve", "--model", "anthropic/claude-x"]));
       expect(r.code).toBe(78);
       expect(r.errors).toMatch(/No Pi credential for provider anthropic/);
-    } finally { if (saved === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved; }
+    } finally { if (saved === undefined) delete process.env["ANTHROPIC_API_KEY"]; else process.env["ANTHROPIC_API_KEY"] = saved; }
   });
 
   it("the Pi version: a Pi that is neither 1.4.0 nor 1.8.0 (a pre-release of one included: review F1) is not refused and the log says the table needs measuring; an unreadable version is the same", async () => {
@@ -661,22 +661,22 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
 
   it("review F1: a provider the table does not name (ollama, no models.json) gets the notice only: launch continues", async () => {
     fs.writeFileSync(seatAuth(), "{}");
-    const savedPath = process.env.PATH; process.env.PATH = nodePath.dirname(process.execPath);
+    const savedPath = process.env["PATH"]; process.env["PATH"] = nodePath.dirname(process.execPath);
     try {
       const r = await run(["--session-name", "verify-qa@t", "--state-root", state, "--cwd", dir, "--launch-id", "L8", "--approve", "--model", "ollama/kimi-k3.1-pro:cloud:high"]);
       expect(r.errors).not.toMatch(/No Pi credential/);
       expect(r.logs).toMatch(/No stored sign-in or provider key was found for Pi provider ollama/);
-    } finally { process.env.PATH = savedPath; }
+    } finally { process.env["PATH"] = savedPath; }
   });
 
   it("control: an unknown credential state (a malformed oauth entry) is NOT refused; the advisory notice is logged", async () => {
     fs.writeFileSync(seatAuth(), JSON.stringify({ "openai-codex": { type: "oauth", access: "a", refresh: "r" } }));
-    const savedPath = process.env.PATH; process.env.PATH = nodePath.dirname(process.execPath);
+    const savedPath = process.env["PATH"]; process.env["PATH"] = nodePath.dirname(process.execPath);
     try {
       const r = await run(baseArgs("L5"));
       expect(r.errors).not.toMatch(/No Pi credential/);
       expect(r.logs).toMatch(/Pi credential status unknown; launch continues/);
-    } finally { process.env.PATH = savedPath; }
+    } finally { process.env["PATH"] = savedPath; }
   });
 });
 

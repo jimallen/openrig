@@ -25,17 +25,17 @@ let savedNoKernel: string | undefined;
 
 beforeEach(() => {
   tmpHome = mkdtempSync(join(tmpdir(), "openrig-home-wiring-"));
-  savedHome = process.env.OPENRIG_HOME;
-  savedNoKernel = process.env.OPENRIG_NO_KERNEL;
-  process.env.OPENRIG_HOME = tmpHome;
-  process.env.OPENRIG_NO_KERNEL = "1"; // belt-and-suspenders; vitest already auto-skips
+  savedHome = process.env["OPENRIG_HOME"];
+  savedNoKernel = process.env["OPENRIG_NO_KERNEL"];
+  process.env["OPENRIG_HOME"] = tmpHome;
+  process.env["OPENRIG_NO_KERNEL"] = "1"; // belt-and-suspenders; vitest already auto-skips
 });
 
 afterEach(() => {
-  if (savedHome === undefined) delete process.env.OPENRIG_HOME;
-  else process.env.OPENRIG_HOME = savedHome;
-  if (savedNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-  else process.env.OPENRIG_NO_KERNEL = savedNoKernel;
+  if (savedHome === undefined) delete process.env["OPENRIG_HOME"];
+  else process.env["OPENRIG_HOME"] = savedHome;
+  if (savedNoKernel === undefined) delete process.env["OPENRIG_NO_KERNEL"];
+  else process.env["OPENRIG_NO_KERNEL"] = savedNoKernel;
   rmSync(tmpHome, { recursive: true, force: true });
 });
 

@@ -111,7 +111,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "runner-held-esc-"));
+    home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "runner-held-esc-"));
     now = T0;
     typed = [];
     openIntents = [];

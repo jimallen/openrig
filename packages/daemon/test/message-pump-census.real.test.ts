@@ -202,9 +202,9 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     // workspaces-l871: 20 s base matches delivery-review-harness.ts (cold/warm tsx import of src/startup.ts + createDaemon
     // + first hop under multi-worker gate load; every test timeout is >= 60_000 * MAX_LOAD_SCALE).
     try { await until(() => { failed(s); return s.hop(); }, (l) => l.includes(line), `hop line "${line}"`, 20_000); }
-    catch (e) { const r = s.read("m1"); if (e instanceof Error) e.message += `\nROW ${JSON.stringify(r ? { st: r.message_state, ds: r.delivery_state, p: r.message_pause_reason, a: r.attempts, n: r.message_next_attempt_ms, next: r.next_attempt_at } : null)}\nSTDERR ${existsSync(join(s.dir, "stderr.log")) ? readFileSync(join(s.dir, "stderr.log"), "utf8").slice(-1500) : ""}`; throw e; }
+    catch (e) { const r = s.read("m1"); if (e instanceof Error) e.message += `\nROW ${JSON.stringify(r ? { st: r["message_state"], ds: r["delivery_state"], p: r["message_pause_reason"], a: r["attempts"], n: r["message_next_attempt_ms"], next: r["next_attempt_at"] } : null)}\nSTDERR ${existsSync(join(s.dir, "stderr.log")) ? readFileSync(join(s.dir, "stderr.log"), "utf8").slice(-1500) : ""}`; throw e; }
   };
-  const received = async (s: Seat, id: string) => { await until(() => { failed(s); return s.read(id); }, (r) => r.message_state === "received", `${id} received`, 40_000); };
+  const received = async (s: Seat, id: string) => { await until(() => { failed(s); return s.read(id); }, (r) => r["message_state"] === "received", `${id} received`, 40_000); };
   const settleLook = () => new Promise((r) => setTimeout(r, 700));
   const lines = (s: Seat, prefix: string) => s.log().filter((l) => l.startsWith(prefix));
   const agentOnce = (s: Seat, id: string) => expect(lines(s, `agent ${id} `)).toHaveLength(1);
@@ -219,7 +219,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       s.accept("m1");
       const first = daemon(s, "before_bytes");
       await hopSaw(s, "claimed m1");
-      expect(s.read("m1").attempts).toBe(1);
+      expect(s.read("m1")["attempts"]).toBe(1);
       await kill(first);
       expect(s.log()).toEqual([]);
       daemon(s);
@@ -370,7 +370,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       s.flag("reconcile");
       await until(() => existsSync(join(s.dir, "reconcile.done")), Boolean, "reconcile");
       await s.launch();
-      await until(() => s.read("m1"), (r) => r.message_state === "received" && lines(s, "agent m1 ").length === 1, "the resend", 40_000);
+      await until(() => s.read("m1"), (r) => r["message_state"] === "received" && lines(s, "agent m1 ").length === 1, "the resend", 40_000);
       agentOnce(s, "m1");
     }, 90_000 * MAX_LOAD_SCALE);
   });
@@ -380,7 +380,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     s.accept("m1");
     daemon(s);
     await hopSaw(s, "claimed m1");
-    const nonce = await until(() => s.read("m1").native_nonce, Boolean, "the row's nonce") as string;
+    const nonce = await until(() => s.read("m1")["native_nonce"], Boolean, "the row's nonce") as string;
     const transcript = join(s.dir, "transcript.jsonl");
     writeFileSync(transcript, "");
     const gone = spawnSync("/usr/bin/true").pid;
@@ -390,8 +390,8 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     await received(s, "m1");
     writeFileSync(join(s.dir, "register-claude"), JSON.stringify({ nodeId: s.nodeId, sessionName: s.name, transcriptPath: transcript }));
     await hopSaw(s, "registered");
-    await until(() => s.read("m1"), (r) => r.delivery_state === "pending" && r.message_state === "attempting", "the row reopened");
-    expect(s.read("m1").native_nonce).toBe(nonce);
+    await until(() => s.read("m1"), (r) => r["delivery_state"] === "pending" && r["message_state"] === "attempting", "the row reopened");
+    expect(s.read("m1")["native_nonce"]).toBe(nonce);
     expect(existsSync(join(s.seen, name))).toBe(false);
   }, 60_000 * MAX_LOAD_SCALE);
 
@@ -421,7 +421,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     await kill(first);
     daemon(s);
     await until(() => s.hop().filter((l) => l === "paused:draft m1"), (l) => l.length >= 2, "the restarted pump holding it too", 30_000);
-    expect(s.read("m1").message_state).toBe("attempting");
+    expect(s.read("m1")["message_state"]).toBe("attempting");
     expect(s.log()).toEqual([]);
     const screen = (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(s.name) })).text;
     expect(screen).toContain("half a thought");

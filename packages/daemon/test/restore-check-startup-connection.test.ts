@@ -6,8 +6,8 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { logicalId } from "../src/domain/logical-id.js";
 
 it("the real daemon restore-check reads startup facts from its own store", async () => {
-  const previous = process.env.OPENRIG_NO_KERNEL;
-  process.env.OPENRIG_NO_KERNEL = "1";
+  const previous = process.env["OPENRIG_NO_KERNEL"];
+  process.env["OPENRIG_NO_KERNEL"] = "1";
   const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: (cmd) => cmd.includes("has-session") ? Promise.reject(new Error("can't find session")) : Promise.resolve("") });
   try {
     const rig = daemon.deps.rigRepo.createRig("bundle-wiring");
@@ -36,6 +36,6 @@ it("the real daemon restore-check reads startup facts from its own store", async
     expect(read).toHaveReturnedWith(expect.objectContaining({ kind: "readable", runtime: "claude-code", projectionEntries: [] }));
   } finally {
     daemon.db.close();
-    if (previous === undefined) delete process.env.OPENRIG_NO_KERNEL; else process.env.OPENRIG_NO_KERNEL = previous;
+    if (previous === undefined) delete process.env["OPENRIG_NO_KERNEL"]; else process.env["OPENRIG_NO_KERNEL"] = previous;
   }
 });

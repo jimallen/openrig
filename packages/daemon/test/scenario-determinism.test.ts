@@ -87,7 +87,7 @@ function scenarioDir(): string {
 async function runOnce(d: string, records: RunRecord[], file = "s.yaml") {
   return runScenarioFile(join(d, file), {
     rigBin: join(d, "rig.mjs"),
-    baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+    baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
     // the claim is "under the injected clock" — so actually inject it
     injectClockNow: INJECTED_CLOCK,
     // Mirror the REAL spawner: readEnv derives from the scaffold the pipeline
@@ -182,10 +182,10 @@ describe("D8 — the same scenario twice under the injected clock is byte-identi
     const d = scenarioDir();
     const { prepareHermeticEnv, AmbientClockHazardError } = await import("./helpers/hermetic-env.js");
     expect(() =>
-      prepareHermeticEnv({ baseEnv: { HOME: d, PATH: process.env.PATH, OPENRIG_TEST_CLOCK_NOW: INJECTED_CLOCK } }),
+      prepareHermeticEnv({ baseEnv: { HOME: d, PATH: process.env["PATH"], OPENRIG_TEST_CLOCK_NOW: INJECTED_CLOCK } }),
     ).toThrow(AmbientClockHazardError);
-    const s = prepareHermeticEnv({ baseEnv: { HOME: d, PATH: process.env.PATH }, injectClockNow: INJECTED_CLOCK });
-    expect(s.env.OPENRIG_TEST_CLOCK_NOW).toBe(INJECTED_CLOCK);
+    const s = prepareHermeticEnv({ baseEnv: { HOME: d, PATH: process.env["PATH"] }, injectClockNow: INJECTED_CLOCK });
+    expect(s.env["OPENRIG_TEST_CLOCK_NOW"]).toBe(INJECTED_CLOCK);
     s.cleanup();
   });
 });

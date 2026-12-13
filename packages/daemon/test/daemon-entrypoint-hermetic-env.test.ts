@@ -235,7 +235,7 @@ describe("o9o.61: opts.env cannot route a test daemon to live state", () => {
     const fixture = path.join(root, "fixture.ts");
     fs.writeFileSync(fixture, "const value: number = 42; console.log(value);\n");
     const env = testDaemonEnv({ home: path.join(root, "home") }, 1, {
-      PATH: process.env.PATH, TMPDIR: root, TSX_DISABLE_CACHE: "1",
+      PATH: process.env["PATH"], TMPDIR: root, TSX_DISABLE_CACHE: "1",
     });
     const child = spawnSync(process.execPath, ["--import", "tsx", fixture], { env, encoding: "utf8" });
     expect(child.status, child.stderr).toBe(0);

@@ -49,8 +49,8 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
   it("exposes a degraded recorder through /healthz and the observation stream", async () => {
     const dir = tempDir();
     const degraded = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(dir, "degraded.jsonl") }), barrierTimeoutMs: 0 });
-    const oldNoKernel = process.env.OPENRIG_NO_KERNEL;
-    process.env.OPENRIG_NO_KERNEL = "1";
+    const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
+    process.env["OPENRIG_NO_KERNEL"] = "1";
     const daemon = await createTestDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -71,8 +71,8 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
       daemon.eventLoopMonitor.stop();
       daemon.db.close();
       await degraded.close();
-      if (oldNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-      else process.env.OPENRIG_NO_KERNEL = oldNoKernel;
+      if (oldNoKernel === undefined) delete process.env["OPENRIG_NO_KERNEL"];
+      else process.env["OPENRIG_NO_KERNEL"] = oldNoKernel;
     }
   });
 
@@ -80,8 +80,8 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
     const dir = tempDir();
     const logPath = path.join(dir, "slow-operations.jsonl");
     const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), barrierTimeoutMs: COLD_START_BOUND_MS });
-    const oldNoKernel = process.env.OPENRIG_NO_KERNEL;
-    process.env.OPENRIG_NO_KERNEL = "1";
+    const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
+    process.env["OPENRIG_NO_KERNEL"] = "1";
     const daemon = await createTestDaemon({
       dbPath: ":memory:",
       tmuxExec: () => Promise.resolve(""),
@@ -92,13 +92,13 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
       await daemon.deps.tmuxOptionDefaults!.applyToFreshSession(mintSessionName("instrumentation-control"));
       await recorder.flush();
       const records = await readRecords(logPath);
-      expect(records.some((r) => r.site === "tmux_options.command_v" && r.phase === "end")).toBe(true);
+      expect(records.some((r) => r["site"] === "tmux_options.command_v" && r["phase"] === "end")).toBe(true);
     } finally {
       daemon.eventLoopMonitor.stop();
       daemon.db.close();
       await recorder.close();
-      if (oldNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-      else process.env.OPENRIG_NO_KERNEL = oldNoKernel;
+      if (oldNoKernel === undefined) delete process.env["OPENRIG_NO_KERNEL"];
+      else process.env["OPENRIG_NO_KERNEL"] = oldNoKernel;
     }
   });
 });

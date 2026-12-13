@@ -102,7 +102,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
     expect(out.target.session).toBe("owner1@rig");
     expect(out.message).toContain("Workflow keepalive");
     expect(out.message).toContain("inst-active");
-    expect(out.notes?.frontierLength).toBe(2);
+    expect(out.notes?.["frontierLength"]).toBe(2);
   });
 
   // U9c-1 F1/N2: a frontier that parses but is not a list of strings (and the empty text) is a damaged frontier: the job skips and is retried once repaired, with or without a packet id. Base crashed or sent on some of these forms.
@@ -185,7 +185,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
     );
     expect(out.action).toBe("send");
     if (out.action !== "send") return;
-    expect(out.notes?.additionalRoutingTargets).toContain("observer@rig");
+    expect(out.notes?.["additionalRoutingTargets"]).toContain("observer@rig");
   });
 
   it("LOAD-BEARING: policy reads ONLY from SQLite workflow_instances (audit row 18)", async () => {

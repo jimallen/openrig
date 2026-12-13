@@ -28,7 +28,7 @@ export function stubSeat(home: string): StubSeat {
 }
 
 export function hookEnv(seat: StubSeat, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  return { PATH: process.env.PATH, HOME: seat.home, OPENRIG_HOME: seat.home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_NODE_ID: "node-a",
+  return { PATH: process.env["PATH"], HOME: seat.home, OPENRIG_HOME: seat.home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_NODE_ID: "node-a",
     OPENRIG_RUNTIME: "claude-code", CLAUDE_PID: String(seat.pid), ...extra };
 }
 

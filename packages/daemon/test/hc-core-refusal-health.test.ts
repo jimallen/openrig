@@ -134,9 +134,9 @@ describe("the daemon's `rig health` carries it", () => {
     const core = new ScriptedCore();
     await core.listen();
     const dir = mkdtempSync(join(tmpdir(), "hcrh-db-"));
-    const saved = { HC_SOCKET: process.env.HC_SOCKET, NO_START: process.env.OPENRIG_HC_NO_START_CORE };
-    process.env.HC_SOCKET = core.socketPath;
-    process.env.OPENRIG_HC_NO_START_CORE = "1";
+    const saved = { HC_SOCKET: process.env["HC_SOCKET"], NO_START: process.env["OPENRIG_HC_NO_START_CORE"] };
+    process.env["HC_SOCKET"] = core.socketPath;
+    process.env["OPENRIG_HC_NO_START_CORE"] = "1";
     const daemon = await createDaemon({ dbPath: join(dir, "openrig.sqlite") });
     try {
       const rows = () => (daemon.deps.healthProjection!.list().coverage ?? []).filter((c) => c.source === "hc-core-refused");

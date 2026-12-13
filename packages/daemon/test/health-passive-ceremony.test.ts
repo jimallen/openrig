@@ -192,12 +192,12 @@ it("a later qualifying interval after a cleared assessment gets a new episode; r
 
 const ZONES = ["UTC", "Europe/Berlin"] as const;
 function underZones<T>(read: () => T): Record<(typeof ZONES)[number], T> {
-  const saved = process.env.TZ;
+  const saved = process.env["TZ"];
   try {
     const out = {} as Record<(typeof ZONES)[number], T>;
-    for (const zone of ZONES) { process.env.TZ = zone; out[zone] = read(); }
+    for (const zone of ZONES) { process.env["TZ"] = zone; out[zone] = read(); }
     return out;
-  } finally { if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved; }
+  } finally { if (saved === undefined) delete process.env["TZ"]; else process.env["TZ"] = saved; }
 }
 
 it("workspaces-pocg.9.10 F1: a first transition stored in SQLite's UTC spelling starts the episode at one canonical moment in every zone", async () => {

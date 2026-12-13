@@ -7,7 +7,7 @@ export default defineConfig({
     root: import.meta.dirname,
     include: ["*.fixture.ts"],
     // The "timeout" row lets vitest's own test timeout end the hanging test; the signal rows never reach it.
-    testTimeout: Number(process.env.RI_TEST_TIMEOUT_MS ?? 600_000),
+    testTimeout: Number(process.env["RI_TEST_TIMEOUT_MS"] ?? 600_000),
     hookTimeout: 60_000,
   },
 });

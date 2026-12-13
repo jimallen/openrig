@@ -21,7 +21,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "execution-responsive-"));
   const db = createFullTestDb();
   migrate(db, [queueItemSummarySchema]);
-  const originalPath = process.env.PATH;
+  const originalPath = process.env["PATH"];
   let pending: Promise<Response> | undefined;
   const release = path.join(root, "release");
   try {
@@ -65,7 +65,7 @@ if (!fs.existsSync(${JSON.stringify(started)})) {
 const result = spawnSync(${JSON.stringify(realGit)}, process.argv.slice(2), { stdio: "inherit" });
 process.exit(result.status ?? 2);
 `, { mode: 0o755 });
-    process.env.PATH = bin + path.delimiter + originalPath;
+    process.env["PATH"] = bin + path.delimiter + originalPath;
     let settled = false;
     pending = Promise.resolve(app.request("/api/views/execution?mission=trial")).finally(() => { settled = true; });
     const childBound = waitBound(10_000);
@@ -91,8 +91,8 @@ process.exit(result.status ?? 2);
   } finally {
     fs.writeFileSync(release, "release");
     await pending;
-    if (originalPath === undefined) delete process.env.PATH;
-    else process.env.PATH = originalPath;
+    if (originalPath === undefined) delete process.env["PATH"];
+    else process.env["PATH"] = originalPath;
     db.close();
     fs.rmSync(root, { recursive: true, force: true });
   }

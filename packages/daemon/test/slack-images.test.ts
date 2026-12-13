@@ -98,9 +98,9 @@ describe("S10 outbound images — external-upload flow (founder screenshot class
     expect(urls[3]).toBe("https://slack.com/api/files.completeUploadExternal");
     expect(calls[3]!.contentType).toBe("application/x-www-form-urlencoded; charset=utf-8");
     const complete = calls[3]!.body as Record<string, string>;
-    expect(complete.channel_id).toBe("C-TEST");
-    expect(complete.thread_ts).toBe("9000.1"); // attached into the posted root's thread
-    expect(JSON.parse(complete.files!)).toEqual([{ id: "F-ID-1", title: "screenshot" }]);
+    expect(complete["channel_id"]).toBe("C-TEST");
+    expect(complete["thread_ts"]).toBe("9000.1"); // attached into the posted root's thread
+    expect(JSON.parse(complete["files"]!)).toEqual([{ id: "F-ID-1", title: "screenshot" }]);
     // no dead files.upload call anywhere
     expect(urls.some((u) => u.endsWith("/files.upload"))).toBe(false);
   });

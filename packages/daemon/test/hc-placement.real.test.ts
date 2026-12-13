@@ -38,7 +38,7 @@ describe.skipIf(!HC)("HcPlacement against a private hc core", () => {
   const root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-"));
   registerPrivateHcRoot(root);
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
+    PATH: process.env["PATH"], HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
@@ -52,8 +52,8 @@ describe.skipIf(!HC)("HcPlacement against a private hc core", () => {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     guard.arm();
     hcServerUntilUp(HC, env, "start");
-    client = new HcClient(resolveHcSocket(env, env.HOME));
-    host = new HcHost(client, { daemonEnv: { PATH: process.env.PATH, HOME: env.HOME, SHELL: "/bin/sh" } });
+    client = new HcClient(resolveHcSocket(env, env["HOME"]));
+    host = new HcHost(client, { daemonEnv: { PATH: process.env["PATH"], HOME: env["HOME"], SHELL: "/bin/sh" } });
     app = new LabelStrippingApp(client);
     placement = new HcPlacement(client, app, { intervalMs: 50, attempts: 20 });
   });

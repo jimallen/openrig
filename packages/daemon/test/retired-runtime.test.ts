@@ -62,8 +62,8 @@ it("keeps a stored pda seat visible as unsupported after daemon startup", async 
              ('node-control', 'rig-legacy', 'dev.control', 'terminal', '/project', NULL);`);
   db.prepare("UPDATE nodes SET cwd = ? WHERE rig_id = ?").run(root, "rig-legacy");
   db.close();
-  const previous = process.env.OPENRIG_NO_KERNEL;
-  process.env.OPENRIG_NO_KERNEL = "1";
+  const previous = process.env["OPENRIG_NO_KERNEL"];
+  process.env["OPENRIG_NO_KERNEL"] = "1";
   try {
     const daemon = await createDaemon({ dbPath: path, tmuxExec: () => Promise.reject(new Error("can't find session")) });
     try {
@@ -86,7 +86,7 @@ it("keeps a stored pda seat visible as unsupported after daemon startup", async 
       expect(daemon.db.prepare("SELECT pda_binding FROM nodes WHERE id = 'node-legacy'").get()).toEqual({ pda_binding: '{"agent":"legacy"}' });
     } finally { daemon.db.close(); }
   } finally {
-    if (previous === undefined) delete process.env.OPENRIG_NO_KERNEL; else process.env.OPENRIG_NO_KERNEL = previous;
+    if (previous === undefined) delete process.env["OPENRIG_NO_KERNEL"]; else process.env["OPENRIG_NO_KERNEL"] = previous;
     rmSync(root, { recursive: true, force: true });
   }
 }, 30000);
@@ -108,8 +108,8 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
              ('node-ctrl', 'rig-omp', 'dev.ctrl', 'terminal', '/project');`);
   db.prepare("UPDATE nodes SET cwd = ? WHERE rig_id = ?").run(root, "rig-omp");
   db.close();
-  const previous = process.env.OPENRIG_NO_KERNEL;
-  process.env.OPENRIG_NO_KERNEL = "1";
+  const previous = process.env["OPENRIG_NO_KERNEL"];
+  process.env["OPENRIG_NO_KERNEL"] = "1";
   try {
     const daemon = await createDaemon({ dbPath: path, tmuxExec: () => Promise.reject(new Error("can't find session")) });
     try {
@@ -143,7 +143,7 @@ it("keeps a stored omp seat visible as unsupported, refuses launchNode with unsu
       daemon.db.close();
     }
   } finally {
-    if (previous === undefined) delete process.env.OPENRIG_NO_KERNEL; else process.env.OPENRIG_NO_KERNEL = previous;
+    if (previous === undefined) delete process.env["OPENRIG_NO_KERNEL"]; else process.env["OPENRIG_NO_KERNEL"] = previous;
     rmSync(root, { recursive: true, force: true });
   }
 }, 30000);

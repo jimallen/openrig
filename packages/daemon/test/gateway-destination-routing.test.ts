@@ -672,8 +672,8 @@ describe("GET /api/queue/:qitemId carries the destination class", () => {
     const res = await app.request(`/api/queue/${item.qitemId}`);
     expect(res.status).toBe(200);
     const row = await res.json() as Record<string, unknown>;
-    expect(row.lastNudgeResult).toBeNull();
-    expect(row.destinationClass).toBe(destinationClass);
+    expect(row["lastNudgeResult"]).toBeNull();
+    expect(row["destinationClass"]).toBe(destinationClass);
     expect(h.repo.getById(item.qitemId)).not.toHaveProperty("destinationClass");
     expect(h.sends).toHaveLength(0);
     h.db.close();
@@ -699,8 +699,8 @@ describe("GET /api/queue/:qitemId carries the owner notification level", () => {
       summary: "Routing", evidenceRef: EVIDENCE, body: "b",
     });
     const row = await (await app.request(`/api/queue/${item.qitemId}`)).json() as Record<string, unknown>;
-    expect(row.destinationClass).toBe(destinationClass);
-    expect(row.ownerNotificationLevel).toBe(level);
+    expect(row["destinationClass"]).toBe(destinationClass);
+    expect(row["ownerNotificationLevel"]).toBe(level);
     expect(h.repo.getById(item.qitemId)).not.toHaveProperty("ownerNotificationLevel");
     h.db.close();
   });

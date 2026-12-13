@@ -157,12 +157,12 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     it("posts the update under the resolved decision's root and opens no root of its own", async () => {
       const decision = await repo.create(request);
       await deliver(decision.qitemId);
-      expect(posts[0]?.thread_ts).toBeUndefined();
+      expect(posts[0]?.["thread_ts"]).toBeUndefined();
       resolveDecision(decision.qitemId);
 
       const update = await repo.create({ ...request, humanIntent: "update", summary: "The PR you approved is merged.", body: "Merged.", replyTo: decision.qitemId });
       await deliver(update.qitemId);
-      expect(posts[1]?.thread_ts).toBe("1.1");
+      expect(posts[1]?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)).toMatchObject({ state: "done", replyToFallback: null });
       // The root still belongs to the decision: an inbound reply there cannot resolve the update.
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
@@ -171,12 +171,12 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     it("posts the update under a resolved park's root — the issue's 'the PR you approved is merged' case", async () => {
       const work = await park();
       await deliver(work.qitemId);
-      expect(posts[0]?.thread_ts).toBeUndefined();
+      expect(posts[0]?.["thread_ts"]).toBeUndefined();
       await resolvePark(work.qitemId);
 
       const update = await repo.create({ ...request, sourceSession: "worker@rig", humanIntent: "update", body: "Merged.", replyTo: work.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)).toMatchObject({ state: "done", replyToFallback: null });
     });
 
@@ -186,11 +186,11 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await resolvePark(work.qitemId);
       const update = await repo.create({ ...request, sourceSession: "worker@rig", humanIntent: "update", body: "Merged.", replyTo: work.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
 
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(`${posts.length}.1`)?.conversationId).toBe(work.qitemId);
     });
 
@@ -249,7 +249,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Deploy it too?", evidenceRef: "/proof/deploy.md", transitionNote: "parked again" });
       await deliver(work.qitemId); // ... so the re-park opens a second root for the SAME conversation
       const newerRoot = `${posts.length}.1`;
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(newerRoot)?.conversationId).toBe(work.qitemId);
 
       await humanReply("1.1", "901.1"); // a late reply in the older root
@@ -268,7 +268,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
       const update = await repo.create({ ...request, humanIntent: "update", body: "Merged.", replyTo: decision.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)?.replyToFallback).toBeNull();
     });
 
@@ -288,7 +288,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
       const answer = await repo.create({ ...request, humanIntent: "update", body: "On it.", replyTo: inbound.qitemId });
       await deliver(answer.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
       // The thread still belongs to the decision; the answer opened no root of its own.
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
@@ -315,7 +315,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(repo.getById(decision.qitemId)?.humanAnswers).toEqual({ q1: "yes" });
       const answer = await repo.create({ ...request, humanIntent: "update", body: "Shipping.", replyTo: mintQitemId(answerId) });
       await deliver(answer.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
@@ -343,7 +343,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(repo.getById(mintQitemId(reactionId))).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
       const answer = await repo.create({ ...request, humanIntent: "update", body: "Acknowledged.", replyTo: mintQitemId(reactionId) });
       await deliver(answer.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread("1.1")?.conversationId).toBe(decision.qitemId);
     });
@@ -358,7 +358,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(repo.getById(decision.qitemId)).toMatchObject({ state: "pending", humanAnswers: null });
       const answer = await repo.create({ ...request, humanIntent: "update", body: "I saw your reaction.", replyTo: mintQitemId(reactionId) });
       await deliver(answer.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(answer.qitemId)?.replyToFallback).toMatch(/reference-has-live-gate/);
       expect(repo.getById(decision.qitemId)?.state).toBe("pending");
     });
@@ -370,7 +370,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(inbound.replyTo).toBeNull();
       const answer = await repo.create({ ...request, humanIntent: "update", body: "On it.", replyTo: inbound.qitemId });
       await deliver(answer.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBe(`root-missing (qitem ${inbound.qitemId})`);
     });
 
@@ -386,7 +386,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
       repo.update({ qitemId: inbound.qitemId, actorSession: "author@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Which branch?", evidenceRef: "/proof/branches.md", transitionNote: "parked for a question" });
       await deliver(inbound.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       const parkRoot = `${posts.length}.1`;
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
       await humanReply(parkRoot, "905.2");
@@ -400,11 +400,11 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const before = posts.length;
       await postPendingNotice(work.qitemId);
       expect(posts.length).toBe(before + 1); // the notice did post ...
-      expect(posts.at(-1)?.thread_ts).toBe("1.1"); // ... inside the park's root, opening none of its own
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1"); // ... inside the park's root, opening none of its own
 
       const update = await repo.create({ ...request, sourceSession: "worker@rig", humanIntent: "update", body: "Merged.", replyTo: work.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)?.replyToFallback).toBeNull();
     });
 
@@ -415,14 +415,14 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(second.qitemId);
       const third = await repo.create({ ...request, humanIntent: "update", body: "Merged.", replyTo: second.qitemId });
       await deliver(third.qitemId);
-      expect(posts.map((p) => p.thread_ts)).toEqual([undefined, "1.1", "1.1"]);
+      expect(posts.map((p) => p["thread_ts"])).toEqual([undefined, "1.1", "1.1"]);
     });
 
     it("falls back to a top-level post when the referenced root is missing, and says so on the row", async () => {
       const unposted = await repo.create({ ...request, humanIntent: "update", body: "Never delivered." });
       const update = await repo.create({ ...request, humanIntent: "update", body: "Follow-up.", replyTo: unposted.qitemId });
       await deliver(update.qitemId);
-      expect(posts[0]?.thread_ts).toBeUndefined();
+      expect(posts[0]?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toMatch(/root-missing/);
     });
 
@@ -432,7 +432,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1");
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
-      expect(posts[1]?.thread_ts).toBeUndefined();
+      expect(posts[1]?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toMatch(/root-closed/);
     });
 
@@ -441,7 +441,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(decision.qitemId);
       const update = await repo.create({ ...request, humanIntent: "update", body: "FYI.", replyTo: decision.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toMatch(/reference-has-live-gate/);
       expect(repo.getById(decision.qitemId)?.state).toBe("pending");
     });
@@ -451,7 +451,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await postPendingNotice(work.qitemId);
       const update = await repo.create({ ...request, sourceSession: "worker@rig", humanIntent: "update", body: "FYI.", replyTo: work.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toMatch(/reference-has-live-gate/);
     });
 
@@ -462,7 +462,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: decision.qitemId });
       db.prepare("UPDATE queue_items SET state = 'pending' WHERE qitem_id = ?").run(decision.qitemId);
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toMatch(/reference-has-live-gate/);
     });
 
@@ -475,7 +475,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       repo.update({ qitemId: update.qitemId, actorSession: "daemon@kernel", transitionNote: "slack-reply-to-choice kind=thread thread_ts=9.9", identityProvenance: "transport:v1" });
       expect(repo.replyToChoiceFor(update.qitemId)).toBeNull();
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.replyToChoiceFor(update.qitemId)).toEqual({ kind: "thread", threadTs: "1.1" });
     });
 
@@ -489,7 +489,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
       expect(posts.at(-1)).toMatchObject({ channel: "C-OTHER" });
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toBe("root-other-channel (thread 1.1)");
     });
 
@@ -499,7 +499,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       resolveDecision(decision.qitemId);
       const update = await repo.create({ ...request, sourceSession: "other@rig", humanIntent: "update", replyTo: decision.qitemId });
       await deliver(update.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(update.qitemId)?.replyToFallback).toBe("root-other-seat (thread 1.1)");
     });
 
@@ -507,7 +507,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const chain = [await repo.create({ ...request, humanIntent: "update" })];
       for (let i = 1; i < 34; i++) chain.push(await repo.create({ ...request, humanIntent: "update", replyTo: chain[i - 1]!.qitemId }));
       await deliver(chain[33]!.qitemId);
-      expect(posts.at(-1)?.thread_ts).toBeUndefined();
+      expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
       expect(repo.getById(chain[33]!.qitemId)?.replyToFallback).toBe(`chain-too-long (qitem ${chain[0]!.qitemId})`);
     });
 
@@ -556,7 +556,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       rebuild(); // restart: the retained decision replays
       await vi.waitFor(() => expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("posted"));
       expect(scans.some((u) => u.includes("conversations.replies"))).toBe(true); // searched the thread it chose
-      expect(posts.at(-1)?.thread_ts).toBe("1.1");
+      expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)?.replyToFallback).toBeNull();
     });
   });

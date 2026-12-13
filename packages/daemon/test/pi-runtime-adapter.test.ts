@@ -181,7 +181,7 @@ describe("pi-runner-protocol", () => {
 describe("buildPiChildEnv — deny-by-default allowlist (BR-3)", () => {
   it("carries the seat's Beads actor to Pi shell tools", () => {
     const env = buildPiChildEnv({ BEADS_ACTOR: "seat@rig", UNRELATED_SECRET: "private" }, { agentDir: "/a", sessionsDir: "/s" });
-    expect(env.BEADS_ACTOR).toBe("seat@rig");
+    expect(env["BEADS_ACTOR"]).toBe("seat@rig");
     expect(env).not.toHaveProperty("UNRELATED_SECRET");
   });
   const source = {
@@ -206,7 +206,7 @@ describe("buildPiChildEnv — deny-by-default allowlist (BR-3)", () => {
       TMUX: "/some/socket", TMUX_PANE: "%7", RIGGED_SESSION_NAME: "stale@other",
     }, { agentDir: "/seat/agent", sessionsDir: "/seat/sessions", model: "openrouter/example" });
     expect(env).toMatchObject(managed);
-    expect(env.OPENROUTER_API_KEY).toBe("or-key");
+    expect(env["OPENROUTER_API_KEY"]).toBe("or-key");
     for (const name of ["OPENRIG_UNREVIEWED_SETTING", "OPENRIG_TERMINAL_BEARER_TOKEN",
       "OPENRIG_ACTIVITY_HOOK_TOKEN", "OPENAI_API_KEY", "ZAI_API_KEY", "KIMI_API_KEY",
       "MINIMAX_API_KEY",
@@ -219,14 +219,14 @@ describe("buildPiChildEnv — deny-by-default allowlist (BR-3)", () => {
     const opts = { agentDir: "/seat/agent", sessionsDir: "/seat/sessions" };
     expect(buildPiChildEnv({}, opts)).not.toHaveProperty("OPENRIG_SESSION_NAME");
     expect(buildPiChildEnv({}, opts)).not.toHaveProperty("OPENRIG_NODE_ID");
-    expect(buildPiChildEnv({ OPENRIG_SESSION_NAME: "" }, opts).OPENRIG_SESSION_NAME).toBe("");
+    expect(buildPiChildEnv({ OPENRIG_SESSION_NAME: "" }, opts)["OPENRIG_SESSION_NAME"]).toBe("");
   });
 
   it("passes baseline vars + seat isolation roots, and NOTHING else", () => {
     const env = buildPiChildEnv(source, { agentDir: "/seat/agent", sessionsDir: "/seat/sessions" });
-    expect(env.PATH).toBe("/usr/bin");
-    expect(env.PI_CODING_AGENT_DIR).toBe("/seat/agent");
-    expect(env.PI_CODING_AGENT_SESSION_DIR).toBe("/seat/sessions");
+    expect(env["PATH"]).toBe("/usr/bin");
+    expect(env["PI_CODING_AGENT_DIR"]).toBe("/seat/agent");
+    expect(env["PI_CODING_AGENT_SESSION_DIR"]).toBe("/seat/sessions");
     expect(env).not.toHaveProperty("AWS_SECRET_ACCESS_KEY");
     expect(env).not.toHaveProperty("GITHUB_TOKEN");
     expect(env).not.toHaveProperty("OPENRIG_ACTIVITY_HOOK_TOKEN");
@@ -237,18 +237,18 @@ describe("buildPiChildEnv — deny-by-default allowlist (BR-3)", () => {
 
   it("passes ONLY the declared provider's key var", () => {
     const env = buildPiChildEnv(source, { agentDir: "/a", sessionsDir: "/s", model: "zai/glm-5.2" });
-    expect(env.ZAI_API_KEY).toBe("zai-key");
+    expect(env["ZAI_API_KEY"]).toBe("zai-key");
     expect(env).not.toHaveProperty("KIMI_API_KEY");
     expect(env).not.toHaveProperty("OPENROUTER_API_KEY");
     expect(env).not.toHaveProperty("MINIMAX_API_KEY");
 
     const kimi = buildPiChildEnv(source, { agentDir: "/a", sessionsDir: "/s", model: "kimi-coding/k2p7" });
-    expect(kimi.KIMI_API_KEY).toBe("kimi-key");
+    expect(kimi["KIMI_API_KEY"]).toBe("kimi-key");
     expect(kimi).not.toHaveProperty("ZAI_API_KEY");
     expect(kimi).not.toHaveProperty("MINIMAX_API_KEY");
 
     const minimax = buildPiChildEnv(source, { agentDir: "/a", sessionsDir: "/s", model: "minimax/MiniMax-M3" });
-    expect(minimax.MINIMAX_API_KEY).toBe("minimax-key");
+    expect(minimax["MINIMAX_API_KEY"]).toBe("minimax-key");
     expect(minimax).not.toHaveProperty("ZAI_API_KEY");
     expect(minimax).not.toHaveProperty("KIMI_API_KEY");
     expect(minimax).not.toHaveProperty("OPENROUTER_API_KEY");
@@ -256,14 +256,14 @@ describe("buildPiChildEnv — deny-by-default allowlist (BR-3)", () => {
 
   it("openrouter passes only OPENROUTER_API_KEY", () => {
     const env = buildPiChildEnv(source, { agentDir: "/a", sessionsDir: "/s", model: "openrouter/z-ai/glm-4.6" });
-    expect(env.OPENROUTER_API_KEY).toBe("or-key");
+    expect(env["OPENROUTER_API_KEY"]).toBe("or-key");
     expect(env).not.toHaveProperty("ZAI_API_KEY");
     expect(env).not.toHaveProperty("KIMI_API_KEY");
   });
 
   it("minimax passes only MINIMAX_API_KEY", () => {
     const env = buildPiChildEnv(source, { agentDir: "/a", sessionsDir: "/s", model: "minimax/MiniMax-M3" });
-    expect(env.MINIMAX_API_KEY).toBe("minimax-key");
+    expect(env["MINIMAX_API_KEY"]).toBe("minimax-key");
     expect(env).not.toHaveProperty("ZAI_API_KEY");
     expect(env).not.toHaveProperty("KIMI_API_KEY");
     expect(env).not.toHaveProperty("OPENROUTER_API_KEY");
@@ -813,17 +813,17 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
       return cmd;
     }
     try {
-      delete process.env.OPENRIG_YOLO;
+      delete process.env["OPENRIG_YOLO"];
       const off = await resumeCmd();
       expect(off).toContain("--no-approve");
       expect(off).not.toContain("--approve"); // "--no-approve" does not contain the "--approve" token
 
-      process.env.OPENRIG_YOLO = "1";
+      process.env["OPENRIG_YOLO"] = "1";
       const on = await resumeCmd();
       expect(on).toContain("--approve");
       expect(on).not.toContain("--no-approve");
     } finally {
-      delete process.env.OPENRIG_YOLO;
+      delete process.env["OPENRIG_YOLO"];
     }
   });
 });

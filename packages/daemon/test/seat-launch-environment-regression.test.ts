@@ -47,8 +47,8 @@ function fixture(cliOverride?: string, foregroundWait = { timeoutMs: 300, pollMs
 it.each(["transport", "missing-node", "missing-session", "different-node"])("A: %s keeps the previous Claude command with one diagnostic", async kind => {
   const f = fixture();
   if (kind === "transport") f.tmux.getSessionEnv.mockRejectedValue(Error("unavailable"));
-  if (kind === "missing-node") delete f.identity.OPENRIG_NODE_ID;
-  if (kind === "missing-session") delete f.identity.OPENRIG_SESSION_NAME;
+  if (kind === "missing-node") delete f.identity["OPENRIG_NODE_ID"];
+  if (kind === "missing-session") delete f.identity["OPENRIG_SESSION_NAME"];
   const command = await f.launch.command("seat@rig", "claude --resume 'old'", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") });
   expect(command).toBe(`${GIT_OFF} claude --resume 'old'`); expect(f.warn).toHaveBeenCalledTimes(1);
 });
@@ -190,7 +190,7 @@ it.each([
 ] as const)("F: a %s fallback names its reason %s", async (kind, reason) => {
   const f = fixture(kind === "missing-cli" ? path.join(tmpdir(), "openrig-no-such-cli", "missing-cli") : undefined);
   if (kind === "transport") f.tmux.getSessionEnv.mockRejectedValue(Error("synthetic-transport-secret"));
-  if (kind === "missing-node") delete f.identity.OPENRIG_NODE_ID;
+  if (kind === "missing-node") delete f.identity["OPENRIG_NODE_ID"];
   if (kind === "nushell") f.tmux.getPaneCommand.mockResolvedValue("nu");
   // workspaces-f286: a POSIX pane (the fixture's bash) carries the git hook override on the fallback line; nushell cannot, and says so.
   const nu = kind === "nushell";
@@ -316,8 +316,8 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
   // A tmux that records its pid and never exits (exec keeps the pid). It ignores SIGTERM (an ignored signal stays ignored across exec),
   // so only a SIGKILL ends it: a hung tmux is not trusted to honour a gentler signal.
   f.exe(path.join(fakeBin, "tmux"), `#!/bin/sh\necho $$ >> ${shellQuote(pidFile)}\ntrap '' TERM\nexec sleep 600\n`);
-  const savedPath = process.env.PATH;
-  process.env.PATH = `${fakeBin}:${savedPath}`;
+  const savedPath = process.env["PATH"];
+  process.env["PATH"] = `${fakeBin}:${savedPath}`;
   let pids: number[] = [];
   try {
     const tmux = new TmuxAdapter(execCommand, undefined, execArgvCommand);
@@ -331,7 +331,7 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
     for (let i = 0; i < 50 && alive().length > 0; i++) await new Promise(r => setTimeout(r, 20));
     expect(alive(), "abandoned tmux reads still running after the launch returned").toEqual([]);
   } finally {
-    process.env.PATH = savedPath;
+    process.env["PATH"] = savedPath;
     try { pids = readFileSync(pidFile, "utf8").trim().split("\n").map(Number); } catch { /* none started */ }
     for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch { /* already gone */ } }
   }

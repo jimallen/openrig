@@ -71,7 +71,7 @@ describe("06u5 R2: a pre-upgrade seat's relay process acks a native delivery at 
 
   async function runRelay(env: Record<string, string>): Promise<number | null> {
     const child = spawn(process.execPath, [RELAY], {
-      env: { PATH: process.env.PATH ?? "", HOME: env.OPENRIG_HOME ?? "", OPENRIG_RUNTIME: "claude-code", OPENRIG_NODE_ID: "n1", ...env },
+      env: { PATH: process.env["PATH"] ?? "", HOME: env["OPENRIG_HOME"] ?? "", OPENRIG_RUNTIME: "claude-code", OPENRIG_NODE_ID: "n1", ...env },
       stdio: ["pipe", "ignore", "ignore"],
     });
     child.stdin.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt_id: "p-1", prompt: "hi\n\n[openrig-msg outbox-1:0123456789abcdef01234567]" }));

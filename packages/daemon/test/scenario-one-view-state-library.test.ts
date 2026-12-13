@@ -60,10 +60,10 @@ function run(opts: { seedPlantsForeignRig?: boolean; tuiScreen?: string; tuiMiss
     sleep: async () => {},
     defaults: { withinMs: 3000, pollIntervalMs: 1000 },
   });
-  const tuiStep = scenario.steps.findIndex((s) => "expect" in s && (s.expect as { surface?: string }).surface === "tui_socket");
-  const equalityStep = scenario.steps.findIndex((s) => "expect" in s && "equals" in (s.expect as object));
-  const agentEqualityStep = scenario.steps.findIndex((s, i) => i > equalityStep && "expect" in s && "equals" in (s.expect as object));
-  const freshnessStep = scenario.steps.findIndex((s) => "expect" in s && (s.expect as { surface?: string }).surface === "tui_view");
+  const tuiStep = scenario.steps.findIndex((s) => "expect" in s && (s["expect"] as { surface?: string }).surface === "tui_socket");
+  const equalityStep = scenario.steps.findIndex((s) => "expect" in s && "equals" in (s["expect"] as object));
+  const agentEqualityStep = scenario.steps.findIndex((s, i) => i > equalityStep && "expect" in s && "equals" in (s["expect"] as object));
+  const freshnessStep = scenario.steps.findIndex((s) => "expect" in s && (s["expect"] as { surface?: string }).surface === "tui_view");
   const seedStep = scenario.steps.findIndex((s) => "seed_regression" in s);
   const drillStep = scenario.steps.findIndex((s) => "tui" in s);
   return { result, equalityStep, seedStep, tuiStep, agentEqualityStep, freshnessStep, drillStep };

@@ -66,7 +66,7 @@ describe("the every-tool group can never approve a prompt", () => {
     const run = spawnSync(process.execPath, [resolve(SCRIPTS, "activity-relay.cjs")], {
       input: payload, encoding: "utf8", timeout: 20_000,
       // An endpoint nothing listens on: the relay reaches no daemon, as when one is down.
-      env: { PATH: process.env.PATH, OPENRIG_URL: "http://127.0.0.1:9", OPENRIG_SESSION_NAME: "dev@rig", OPENRIG_ACTIVITY_HOOK_TOKEN: "t" },
+      env: { PATH: process.env["PATH"], OPENRIG_URL: "http://127.0.0.1:9", OPENRIG_SESSION_NAME: "dev@rig", OPENRIG_ACTIVITY_HOOK_TOKEN: "t" },
     });
     expect(run.status).toBe(0);
     expect(run.stdout).toBe("");

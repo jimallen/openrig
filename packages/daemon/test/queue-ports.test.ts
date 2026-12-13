@@ -721,9 +721,9 @@ describe("the queue ports' same-connection guard", () => {
 
 describe("a usage-limit timer's expiry is a moment read as UTC, whatever the host's zone (CoS ruling B2, verify-qa's case)", () => {
   // The rows bite only where local time differs from UTC, so the describe sets its own zone and proves it took (verify-screen N1).
-  const originalTz = process.env.TZ;
-  beforeAll(() => { process.env.TZ = "Europe/Berlin"; });
-  afterAll(() => { if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz; });
+  const originalTz = process.env["TZ"];
+  beforeAll(() => { process.env["TZ"] = "Europe/Berlin"; });
+  afterAll(() => { if (originalTz === undefined) delete process.env["TZ"]; else process.env["TZ"] = originalTz; });
   it("positive control: the host zone is not UTC while these rows run", () => {
     expect(new Date("2026-01-01T00:00:00").getTimezoneOffset()).not.toBe(0);
   });

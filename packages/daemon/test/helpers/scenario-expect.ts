@@ -49,8 +49,8 @@ export function structuralSubsetMatch(actual: unknown, expected: unknown): boole
  */
 export function containsMatch(actual: unknown, needle: string): boolean {
   if (typeof actual === "string") return actual.includes(needle);
-  if (isPlainObject(actual) && typeof actual.content === "string") {
-    return actual.content.includes(needle);
+  if (isPlainObject(actual) && typeof actual["content"] === "string") {
+    return actual["content"].includes(needle);
   }
   return false;
 }

@@ -59,27 +59,27 @@ class FakeCore extends HcClient {
   private answer(method: string, params: Record<string, unknown>): unknown {
     if (method === "terminal.get") {
       if (this.failGet) throw this.failGet;
-      const found = this.byName(String(params.terminal));
+      const found = this.byName(String(params["terminal"]));
       if (!found) throw new HcError("no", "not_found", -32000);
       return found;
     }
     if (method === "terminal.run") {
-      const name = String(params.name);
+      const name = String(params["name"]);
       if (this.records.some((t) => t.name === name && t.state === "live")) throw new HcError("taken", "name_taken", -32000);
       const created: HcTerminal = {
-        address: `t${this.next++}`, name, labels: { ...(params.labels as Record<string, string>) }, argv: params.argv as string[],
-        cwd: typeof params.cwd === "string" ? params.cwd : "/", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24,
+        address: `t${this.next++}`, name, labels: { ...(params["labels"] as Record<string, string>) }, argv: params["argv"] as string[],
+        cwd: typeof params["cwd"] === "string" ? params["cwd"] : "/", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24,
       };
       this.records.push(created);
       return { address: created.address };
     }
     if (method === "terminal.kill") {
-      const found = this.byName(String(params.terminal))!;
+      const found = this.byName(String(params["terminal"]))!;
       found.state = "finished";
       return found;
     }
     if (method === "terminal.list") return { terminals: this.records };
-    if (method === "terminal.rm") { this.records = this.records.filter((t) => t.address !== params.terminal); return {}; }
+    if (method === "terminal.rm") { this.records = this.records.filter((t) => t.address !== params["terminal"]); return {}; }
     throw new Error(`unexpected ${method}`);
   }
 }
@@ -105,7 +105,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     const core = new FakeCore();
     await placedAndStopped(core);
     await expect(hostOn(core).createSession(SEAT, "/w", seatEnv)).resolves.toEqual({ ok: true });
-    expect(lastRun(core).labels).toMatchObject({ ...PLACED, [SEAT_LABEL]: SEAT });
+    expect(lastRun(core)["labels"]).toMatchObject({ ...PLACED, [SEAT_LABEL]: SEAT });
   });
 
   it("seat launch --fresh --stop: the same, whether or not a program was still live when the stop ran", async () => {
@@ -115,7 +115,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     // --fresh --stop: the occupant is ended, then a new terminal is made; the record read is the finished one just ended.
     await expect(new HcLifecycle(core).killSession(SEAT)).resolves.toEqual({ ok: true });
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
-    expect(lastRun(core).labels).toMatchObject(PLACED);
+    expect(lastRun(core)["labels"]).toMatchObject(PLACED);
   });
 
   it("rig up --existing / restore of a stopped seat: the same, from the finished record alone (no live terminal anywhere)", async () => {
@@ -123,7 +123,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     await placedAndStopped(core);
     expect(core.records.every((t) => t.state === "finished")).toBe(true);
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
-    expect(lastRun(core).labels).toMatchObject(PLACED);
+    expect(lastRun(core)["labels"]).toMatchObject(PLACED);
   });
 
   it("restore after the core itself restarted: the finished record the core kept still names the placement", async () => {
@@ -134,7 +134,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     const afterRestart = new FakeCore();
     afterRestart.records = core.records.map((t) => ({ ...t, labels: { ...t.labels } }));
     await hostOn(afterRestart).createSession(SEAT, "/w", seatEnv);
-    expect(lastRun(afterRestart).labels).toMatchObject(PLACED);
+    expect(lastRun(afterRestart)["labels"]).toMatchObject(PLACED);
   });
 
   it("reads the NEWEST terminal's placement when the seat has had several, not the first", async () => {
@@ -144,7 +144,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     core.place(SEAT, { [SPACE]: "rig:moved", [TAB]: "rig:moved/team" });
     await new HcLifecycle(core).killSession(SEAT);
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
-    expect(lastRun(core).labels).toMatchObject({ [SPACE]: "rig:moved", [TAB]: "rig:moved/team" });
+    expect(lastRun(core)["labels"]).toMatchObject({ [SPACE]: "rig:moved", [TAB]: "rig:moved/team" });
   });
 
   it("handover successor / restart in place (respawn): the new terminal carries the same placement", async () => {
@@ -152,7 +152,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
     core.place(SEAT, PLACED);
     await expect(new HcLifecycle(core).respawnPane(SEAT, "true", { cwd: "/w", env: seatEnv })).resolves.toMatchObject({ ok: true });
-    expect(lastRun(core).labels).toMatchObject({ ...PLACED, [SEAT_LABEL]: SEAT });
+    expect(lastRun(core)["labels"]).toMatchObject({ ...PLACED, [SEAT_LABEL]: SEAT });
   });
 
   it("carries only herdr.space and herdr.tab: the old terminal's identity, session and other labels stay behind", async () => {
@@ -162,13 +162,13 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     core.records[0]!.labels["openrig.seat.stale"] = "x";
     core.records[0]!.labels["other"] = "kept-off";
     await hostOn(core).createSession(SEAT, "/w", { ...seatEnv, OPENRIG_NODE_ID: "NEW-NODE" });
-    const labels = lastRun(core).labels as Record<string, string>;
+    const labels = lastRun(core)["labels"] as Record<string, string>;
     expect(labels[SPACE]).toBe(PLACED[SPACE]);
     expect(labels[TAB]).toBe(PLACED[TAB]);
     expect(Object.keys(labels).filter((k) => k.startsWith("herdr.")).sort()).toEqual([SPACE, TAB]);
     expect(JSON.stringify(labels)).not.toContain("OLD-NODE");
     expect(labels["openrig.seat.stale"]).toBeUndefined();
-    expect(labels.other).toBeUndefined();
+    expect(labels["other"]).toBeUndefined();
     expect(labels[SEAT_LABEL]).toBe(SEAT);
   });
 
@@ -179,7 +179,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     core.records[0]!.labels["herdr.pane"] = "p9";
     core.records[0]!.labels["herdrx"] = "near-prefix";
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
-    const labels = lastRun(core).labels as Record<string, string>;
+    const labels = lastRun(core)["labels"] as Record<string, string>;
     expect(labels).toMatchObject(PLACED);
     expect(labels["herdr.seen"]).toBeUndefined();
     expect(labels["herdr.pane"]).toBeUndefined();
@@ -191,14 +191,14 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     await placedAndStopped(core);
     core.records[0]!.labels = Object.fromEntries(Object.entries(core.records[0]!.labels).filter(([name]) => name !== TAB));
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
-    expect(lastRun(core).labels).toMatchObject({ [SPACE]: PLACED[SPACE] });
-    expect((lastRun(core).labels as Record<string, string>)[TAB]).toBeUndefined();
+    expect(lastRun(core)["labels"]).toMatchObject({ [SPACE]: PLACED[SPACE] });
+    expect((lastRun(core)["labels"] as Record<string, string>)[TAB]).toBeUndefined();
   });
 
   it("a seat that never had a terminal is launched exactly as before: seat label and session labels only", async () => {
     const core = new FakeCore();
     await expect(hostOn(core).createSession("new@rig", "/w", seatEnv)).resolves.toEqual({ ok: true });
-    const labels = lastRun(core).labels as Record<string, string>;
+    const labels = lastRun(core)["labels"] as Record<string, string>;
     expect(Object.keys(labels).filter((k) => k.startsWith("herdr."))).toEqual([]);
     expect(labels[SEAT_LABEL]).toBe("new@rig");
     expect(core.calls.map(([m]) => m)).toEqual(["terminal.get", "terminal.run"]);
@@ -208,7 +208,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
     const core = new FakeCore();
     await placedAndStopped(core);
     await hostOn(core).createSession("other@cel-identity", "/w", { ...seatEnv, OPENRIG_SESSION_NAME: "other@cel-identity" });
-    expect((lastRun(core).labels as Record<string, string>)[TAB]).toBeUndefined();
+    expect((lastRun(core)["labels"] as Record<string, string>)[TAB]).toBeUndefined();
   });
 
   it("a seat that still has a live terminal is refused as before (duplicate_session), not relabelled", async () => {
@@ -235,7 +235,7 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
         const result = await hostOn(core).createSession(SEAT, "/w", seatEnv);
         expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("Herdr placement")] });
         expect(core.runs()).toHaveLength(1);
-        expect(Object.keys(lastRun(core).labels as object).some((k) => k.startsWith("herdr."))).toBe(false);
+        expect(Object.keys(lastRun(core)["labels"] as object).some((k) => k.startsWith("herdr."))).toBe(false);
       }
     });
     it("a seat that is simply not there is not a warning", async () => {
@@ -297,7 +297,7 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
     const app = new AppAfterRelaunch(core);
     await expect(lifecycleWith(core, createPlacementNameRestorer(app)).respawnPane(SEAT, "true", { cwd: "/w", env: seatEnv })).resolves.toEqual({ ok: true });
     expect(app.renames()).toEqual(RENAMES);
-    expect(lastRun(core).labels).toMatchObject(PLACED);
+    expect(lastRun(core)["labels"]).toMatchObject(PLACED);
   });
 
   it("the whole launch goes through HcAdapter: both the host and the lifecycle are given the restorer", async () => {
@@ -410,9 +410,9 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
       const identity = Object.entries(core.records[0]!.labels).filter(([k]) => k.startsWith("openrig.env."));
       expect(identity.length).toBeGreaterThan(0);  // positive control: the launch wrote identity labels, so keeping them is observable
       await new HcLifecycle(core).respawnPane(SEAT, "true", { cwd: "/w", env: seatEnv });
-      const labels = lastRun(core).labels as Record<string, string>;
+      const labels = lastRun(core)["labels"] as Record<string, string>;
       expect(Object.keys(labels).filter((k) => k.startsWith("herdr.")).sort()).toEqual([SPACE, TAB]);
-      expect(labels.where).toBeUndefined();
+      expect(labels["where"]).toBeUndefined();
       expect(labels[SEAT_LABEL]).toBe(SEAT);
       for (const [k, v] of identity) expect(labels[k]).toBe(v);
     });
@@ -485,28 +485,28 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
     const core = new FakeCore();
     const freshSeat = "build-impl2@openrig";
     await expect(hostOn(core).createSession(freshSeat, "/w", { OPENRIG_NODE_ID: "old-node", OPENRIG_SESSION_NAME: freshSeat })).resolves.toEqual({ ok: true });
-    expect(lastRun(core).labels).toMatchObject({
+    expect(lastRun(core)["labels"]).toMatchObject({
       [SEAT_LABEL]: freshSeat,
       "openrig.env.OPENRIG_NODE_ID": "old-node",
       "openrig.env.OPENRIG_SESSION_NAME": freshSeat,
     });
-    expect(lastRun(core).labels).not.toHaveProperty([SPACE]);
-    expect(lastRun(core).labels).not.toHaveProperty([TAB]);
-    expect(lastRun(core).labels).not.toHaveProperty(["openrig.slot"]);
+    expect(lastRun(core)["labels"]).not.toHaveProperty([SPACE]);
+    expect(lastRun(core)["labels"]).not.toHaveProperty([TAB]);
+    expect(lastRun(core)["labels"]).not.toHaveProperty(["openrig.slot"]);
 
     // After rig-here places the seat and `rig remove` kills it, `rig add` (calling createSession with the new node id)
     // writes openrig.seat + fresh openrig.env.* and carries herdr.space + herdr.tab, leaving openrig.slot and where absent.
     core.place(freshSeat, { [SPACE]: "rig:openrig", [TAB]: "rig:openrig/build", "openrig.slot": "build/4/2/grid", where: "rig:openrig / build" });
     await expect(new HcLifecycle(core).killSession(freshSeat)).resolves.toEqual({ ok: true });
     await expect(hostOn(core).createSession(freshSeat, "/w", { OPENRIG_NODE_ID: "new-node", OPENRIG_SESSION_NAME: freshSeat })).resolves.toEqual({ ok: true });
-    expect(lastRun(core).labels).toMatchObject({
+    expect(lastRun(core)["labels"]).toMatchObject({
       [SEAT_LABEL]: freshSeat,
       [SPACE]: "rig:openrig",
       [TAB]: "rig:openrig/build",
       "openrig.env.OPENRIG_NODE_ID": "new-node",
       "openrig.env.OPENRIG_SESSION_NAME": freshSeat,
     });
-    expect(lastRun(core).labels).not.toHaveProperty(["openrig.slot"]);
-    expect(lastRun(core).labels).not.toHaveProperty(["where"]);
+    expect(lastRun(core)["labels"]).not.toHaveProperty(["openrig.slot"]);
+    expect(lastRun(core)["labels"]).not.toHaveProperty(["where"]);
   });
 });

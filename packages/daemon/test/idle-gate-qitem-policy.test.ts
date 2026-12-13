@@ -168,10 +168,10 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     if (out.action !== "send") return;
     expect(out.target.session).toBe(SEAT);
     expect(out.message).toContain("q-gate-1");
-    expect(out.notes?.qitemId).toBe("q-gate-1");
-    expect(out.notes?.gateRoles).toEqual(["guard"]);
-    expect(out.notes?.activityState).toBe("idle-at-prompt");
-    expect(out.notes?.activityDecidedBy).toBe("lifecycle-hooks");
+    expect(out.notes?.["qitemId"]).toBe("q-gate-1");
+    expect(out.notes?.["gateRoles"]).toEqual(["guard"]);
+    expect(out.notes?.["activityState"]).toBe("idle-at-prompt");
+    expect(out.notes?.["activityDecidedBy"]).toBe("lifecycle-hooks");
   });
 
   // --- OPR.0.5.8.1 S2: fire once per MATERIAL STATE of the gated set ---
@@ -402,7 +402,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("send");
     if (out.action !== "send") return;
-    expect(out.notes?.gateRoles).toEqual(["human"]);
+    expect(out.notes?.["gateRoles"]).toEqual(["human"]);
   });
 
   it("no pending gate qitem for the seat → skip no_pending_gate", async () => {

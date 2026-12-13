@@ -122,13 +122,13 @@ it("seatless startup, disable and projection preserve the other home's bytes; st
   vi.stubEnv('OPENRIG_DB', path.join(f.root, 'instance.sqlite')); vi.stubEnv('OPENRIG_NO_KERNEL', '1');
   vi.stubEnv('OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED', 'true'); vi.stubEnv('OPENRIG_URL', undefined); vi.stubEnv('OPENRIG_PORT', undefined);
   const { createDaemon } = await import('../src/startup.js');
-  const start = () => createDaemon({ dbPath: process.env.OPENRIG_DB!, tmuxExec: () => Promise.resolve('') });
+  const start = () => createDaemon({ dbPath: process.env["OPENRIG_DB"]!, tmuxExec: () => Promise.resolve('') });
   const first = await start();
   try {
     expect(first.db.prepare('SELECT count(*) AS n FROM nodes').get()).toEqual({ n: 0 });
     const config = path.join(f.selected, 'config.toml'); const text = fs.readFileSync(config, 'utf8');
     expect(text).toContain('trusted_hash'); expect(text).toContain('hooks');
-    const a = first.deps.runtimeAdapters!.codex as CodexRuntimeAdapter;
+    const a = first.deps.runtimeAdapters!["codex"] as CodexRuntimeAdapter;
     a.ensureCodexFeatureFlag(true, { codexVersion: '0.120.0' });
     expect(fs.readFileSync(config, 'utf8')).toContain('codex_hooks = true');
     a.ensureManagedBootstrap({ cwd: f.cwd });
@@ -175,13 +175,13 @@ it.each([
   process.chdir(f.cwd);
   try {
     const { createDaemon } = await import('../src/startup.js');
-    const daemon = await createDaemon({ dbPath: process.env.OPENRIG_DB!, tmuxExec: () => Promise.resolve('') });
+    const daemon = await createDaemon({ dbPath: process.env["OPENRIG_DB"]!, tmuxExec: () => Promise.resolve('') });
     try {
       expect(daemon.db.prepare('SELECT count(*) AS n FROM nodes').get()).toEqual({ n: 0 });
       expect(fs.existsSync(path.join(f.cwd, 'config.toml'))).toBe(false);
       expect(fs.readFileSync(f.firstConfig, 'utf8')).toContain('trusted_hash');
       expect(fs.readFileSync(f.firstConfig, 'utf8')).toContain('# BEGIN OPENRIG MANAGED ACTIVITY HOOKS');
-      expect(daemon.deps.sessionEnv!.CODEX_HOME).toBe(path.join(f.home, '.codex'));
+      expect(daemon.deps.sessionEnv!["CODEX_HOME"]).toBe(path.join(f.home, '.codex'));
       expect(daemon.deps.pluginDiscoveryService!["opts"].codexCacheDir).toBe(path.join(f.home, '.codex/plugins/cache'));
       expect(fs.readdirSync(f.selected)).toEqual([]);
     } finally { daemon.db.close(); }
@@ -209,7 +209,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
   const { TMP_CREDENTIAL_FILES } = await import("./helpers/credential-files.js");
   const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: () => Promise.resolve("") });
   try {
-    expect(daemon.deps.sessionEnv!.CODEX_HOME).toBe(shared);
+    expect(daemon.deps.sessionEnv!["CODEX_HOME"]).toBe(shared);
     const protectedPaths = daemon.deps.protectedPaths;
     if (!("current" in protectedPaths)) throw new Error("expected a live protected-path source");
     expect(protectedPaths.current().files).toContain(path.join(shared, "auth.json"));

@@ -12,7 +12,7 @@ import { DaemonClient } from "../../cli/src/client.js";
 
 describe("test instance environment probe", () => {
   it("exercises default database and endpoint routing", async () => {
-    if (!process.env.OPENRIG_TEST_OUTER_INSTANCE) throw new Error("run only as scripts/test-instance-isolation.test.mjs's child, with OPENRIG_TEST_OUTER_INSTANCE set");
+    if (!process.env["OPENRIG_TEST_OUTER_INSTANCE"]) throw new Error("run only as scripts/test-instance-isolation.test.mjs's child, with OPENRIG_TEST_OUTER_INSTANCE set");
     const file = new ConfigStore().resolve().db.path;
     mkdirSync(dirname(file), { recursive: true });
     const db = createDb(file);

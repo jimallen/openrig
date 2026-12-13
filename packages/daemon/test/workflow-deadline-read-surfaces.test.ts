@@ -146,14 +146,14 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     const app = readerAppAt(0);
 
     const list = await (await app.request("/api/workflow/list")).json() as Array<Record<string, unknown>>;
-    const row = list.find((r) => r.instanceId === instanceId);
-    expect(row?.deadline).toEqual({ state: "healthy", evidence: null });
+    const row = list.find((r) => r["instanceId"] === instanceId);
+    expect(row?.["deadline"]).toEqual({ state: "healthy", evidence: null });
 
     const show = await (await app.request(`/api/workflow/${instanceId}`)).json() as Record<string, unknown>;
-    expect(show.deadline).toEqual({ state: "healthy", evidence: null });
+    expect(show["deadline"]).toEqual({ state: "healthy", evidence: null });
 
     const trace = await (await app.request(`/api/workflow/${instanceId}/trace`)).json() as { instance: Record<string, unknown> };
-    expect(trace.instance.deadline).toEqual({ state: "healthy", evidence: null });
+    expect(trace.instance["deadline"]).toEqual({ state: "healthy", evidence: null });
   });
 
   it("past the threshold the SAME rows read overdue-unclaimed with the FULL tuple — no write happened", async () => {
@@ -167,12 +167,12 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     const ev = show.deadline.evidence;
     expect(ev).not.toBeNull();
     // The ratified tuple: step, owner, deadline anchor, age.
-    expect(ev?.stepId).toBe("produce");
-    expect(ev?.ownerSession).toBe("producer@rig");
-    expect(ev?.anchor).toBe("created_at");
-    expect(typeof ev?.anchorAt).toBe("string");
-    expect(ev?.overdueBySeconds).toBeGreaterThanOrEqual(0);
-    expect(ev?.ageSeconds).toBeGreaterThanOrEqual(WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS);
+    expect(ev?.["stepId"]).toBe("produce");
+    expect(ev?.["ownerSession"]).toBe("producer@rig");
+    expect(ev?.["anchor"]).toBe("created_at");
+    expect(typeof ev?.["anchorAt"]).toBe("string");
+    expect(ev?.["overdueBySeconds"]).toBeGreaterThanOrEqual(0);
+    expect(ev?.["ageSeconds"]).toBeGreaterThanOrEqual(WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS);
 
     // list carries the identical classification (same evaluator, same read).
     const list = await (await app.request("/api/workflow/list?status=active")).json() as Array<{

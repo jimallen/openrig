@@ -60,12 +60,12 @@ describe("hc env hygiene (in process)", () => {
   });
 
   it("XDG_RUNTIME_DIR is gone, so no socket can come from the host's runtime dir", () => {
-    expect(process.env.XDG_RUNTIME_DIR).toBeUndefined();
+    expect(process.env["XDG_RUNTIME_DIR"]).toBeUndefined();
   });
 
   it("a default HcClient would resolve to a socket inside the fixture user home, never a poison or host path", () => {
     const socket = resolveHcSocket(process.env);
-    const fixtureUserHome = `${process.env.OPENRIG_HOME}-user-home`;
+    const fixtureUserHome = `${process.env["OPENRIG_HOME"]}-user-home`;
     // Inside the fixture user home, unless that layout would put the socket over the platform's 103-byte limit (macOS temp folders):
     // then the setup file's short `.oh-` state dir in the same temp folder (restated here, not imported from the setup).
     const inHome = join(fixtureUserHome, ".local", "state", "herdr-core", "default", "default.sock");
@@ -166,7 +166,7 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
 
   it("an hc that cannot be run at all is reported as such, not as a crash on its missing stderr (the root is gone)", () => {
     const base = fresh("tripwire-base-");
-    expect(() => startHcScratch({ baseDir: base, hcBin: join(base, "no-such-hc"), baseEnv: { PATH: process.env.PATH } })).toThrow(/could not run \(.*ENOENT/);
+    expect(() => startHcScratch({ baseDir: base, hcBin: join(base, "no-such-hc"), baseEnv: { PATH: process.env["PATH"] } })).toThrow(/could not run \(.*ENOENT/);
     expect(readdirSync(base)).toEqual([]);
   });
 
@@ -178,7 +178,7 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
     const saved = process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"];
     process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = env[HC_SCRATCH_REGISTRY_ENV];
     try {
-      expect(() => startHcScratch({ baseDir: base, hcBin: FALSE_BIN, baseEnv: { PATH: process.env.PATH } })).toThrow(/exited/);
+      expect(() => startHcScratch({ baseDir: base, hcBin: FALSE_BIN, baseEnv: { PATH: process.env["PATH"] } })).toThrow(/exited/);
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"]; else process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = saved;
     }

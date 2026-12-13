@@ -38,7 +38,7 @@ function configFor(id: string, sharedRole = false) {
       startup: { files: Array<{ orientation?: unknown }> };
     };
     old.resources = { ...old.resources, guidance: [{ id: "role", path: "guidance/role.md", target: id === "advisor.lead" ? "CLAUDE.md" : "AGENTS.md", merge: "managed_block" }] };
-    old.profiles.default.uses.guidance = ["role"];
+    old.profiles.default.uses["guidance"] = ["role"];
     for (const file of old.startup.files) delete file.orientation;
     return stringify(old);
   } };

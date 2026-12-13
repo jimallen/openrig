@@ -67,7 +67,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
   /** What Claude Code hands a hook (fields as measured on 2.1.325). */
   const provider = (hookEvent: string, input: Questions | null, extra: Record<string, unknown> = {}) => ({
     hook_event_name: hookEvent, session_id: "claude-session-o9o56", prompt_id: promptId, permission_mode: "auto", cwd: "/work",
-    ...(input ? { tool_name: "AskUserQuestion", tool_input: { questions: input, ...(extra.answers ? { answers: extra.answers } : {}) } } : {}),
+    ...(input ? { tool_name: "AskUserQuestion", tool_input: { questions: input, ...(extra["answers"] ? { answers: extra["answers"] } : {}) } } : {}),
     ...extra,
   });
   /** The seat's relay posts this hook now, as it would when it runs. */
@@ -154,7 +154,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
       clock = bAskedAtMs + 15 * MIN;                         // the rig's wait (the default) has passed with B unanswered
       const reply = await poll("req-size-00001", SIZE, bAskedAtMs);
       expect(reply.action, `B auto-answered (${reply.why ?? ""})`).toBe("answer");
-      expect(reply.updatedInput?.answers).toEqual({ "Pick a size": "Small (Recommended)" });
+      expect(reply.updatedInput?.["answers"]).toEqual({ "Pick a size": "Small (Recommended)" });
       expect(state(b)).toBe("answered_auto");
     });
   }
@@ -331,7 +331,7 @@ describe("the question digest: the relay's and the daemon's are one function (wo
   it("is sent on an AskUserQuestion end and on the PermissionRequest that opens its dialog (workspaces-o9o.59), and nowhere else", () => {
     const env = { OPENRIG_SESSION_NAME: "s@r", OPENRIG_RUNTIME: "claude-code" };
     const at = () => new Date(T0);
-    const key = (p: Record<string, unknown>) => relay.buildOpenRigPayload(p, env, at)?.questionKey;
+    const key = (p: Record<string, unknown>) => relay.buildOpenRigPayload(p, env, at)?.["questionKey"];
     const input = { questions: COLOUR, answers: { "Pick a colour": "Blue" } };
     expect(key({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", tool_input: input })).toBe(questionKeyOf(input));
     expect(key({ hook_event_name: "PostToolUseFailure", tool_name: "AskUserQuestion", tool_input: input })).toBe(questionKeyOf(input));

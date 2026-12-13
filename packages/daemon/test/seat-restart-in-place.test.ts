@@ -604,15 +604,15 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
   it("refuses with a structured, honest result, not an error, when the process table cannot be read (o9o.67, o9o.72)", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "o9o67-restart-ps-"));
     fs.writeFileSync(path.join(dir, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    const savedPath = process.env.PATH;
+    const savedPath = process.env["PATH"];
     const warn = console.warn;
-    process.env.PATH = dir; console.warn = () => {};
+    process.env["PATH"] = dir; console.warn = () => {};
     try {
       const w = world({ productionLister: true });
       expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "process_table_unavailable" });
       expect(w.calls).toEqual([]);
     } finally {
-      process.env.PATH = savedPath; console.warn = warn;
+      process.env["PATH"] = savedPath; console.warn = warn;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -685,7 +685,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
     expect(w.calls).toEqual(["signalPid 200 TERM"]);
     expect(w.launches).toHaveLength(1);
     expect(w.launches[0]).toEqual({ resumeToken: TOKEN, command: `env CODEX_HOME='${HOME}' codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'` });
-    expect(w.events().map((event) => [event.type, event.outcome])).toEqual([
+    expect(w.events().map((event) => [event.type, event["outcome"]])).toEqual([
       ["seat.restart_in_place_started", undefined], ["seat.restart_in_place_finished", "restarted_account_unverified"]]);
   });
 
@@ -790,7 +790,7 @@ describe("hc cutover: the seat's pane is the terminal address its binding regist
     expect(w.paneAsked.slice(-3).every((pane) => pane === "t2"), JSON.stringify(w.paneAsked)).toBe(true);
     expect(bindingOf(w)).toMatchObject({ attachmentType: "hc", tmuxPane: null, terminalAddress: "t2" });
     const started = w.events()[0]!;
-    expect(started.pane, "the started event names the address the restart began on").toBe("t1");
+    expect(started["pane"], "the started event names the address the restart began on").toBe("t1");
     expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
   });
 
@@ -916,7 +916,7 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     const step = (r: object): string => ("remainingStep" in r && typeof r.remainingStep === "string" ? r.remainingStep : "");
     const message = (r: object): string => ("message" in r && typeof r.message === "string" ? r.message : "");
     const finished = (w: ReturnType<typeof world>): Record<string, unknown> | undefined =>
-      (w.events() as Array<Record<string, unknown>>).find((e) => e.type === "seat.restart_in_place_finished");
+      (w.events() as Array<Record<string, unknown>>).find((e) => e["type"] === "seat.restart_in_place_finished");
 
     it("a working directory that could not be entered is named as that, never as the app-server", async () => {
       const w = world({ shape: "socket_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });
@@ -1153,9 +1153,9 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
       const w = world({ rollout: undefined, screen: undefined });
       expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
       const finished = w.events().find((e) => e.type === "seat.restart_in_place_finished")!;
-      if (typeof finished.newPid !== "number") throw new Error("restart event has no pid");
-      w.setRows(rowsFor(finished.newPid));
-      expect(finished.newStartedAt).toBe(LATER); // the record the rows below are one and two seconds from
+      if (typeof finished["newPid"] !== "number") throw new Error("restart event has no pid");
+      w.setRows(rowsFor(finished["newPid"]));
+      expect(finished["newStartedAt"]).toBe(LATER); // the record the rows below are one and two seconds from
       return await w.service.verifyRestartInPlace({ seatRef: SEAT });
     } finally { installProcessStartClock(null); }
   }
@@ -1173,8 +1173,8 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
     const w = world({ rollout: undefined, screen: undefined });
     expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
     const finished = w.events().find((e) => e.type === "seat.restart_in_place_finished")!;
-    if (typeof finished.newPid !== "number") throw new Error("restart event has no pid");
-    w.setRows(at(finished.newPid, LATER_PLUS_1S));
+    if (typeof finished["newPid"] !== "number") throw new Error("restart event has no pid");
+    w.setRows(at(finished["newPid"], LATER_PLUS_1S));
     expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({ ok: false, code: "seat_restarted_since" });
   });
 });
@@ -1204,7 +1204,7 @@ describe("#1196 round 1: every exit after started records a result; stale starts
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, outcome: "native_unknown", couldNotSee: [expect.stringContaining(`during ${stage}: injected failure at ${throwAt}`)] });
     expect((result as { paneHeld?: unknown }).paneHeld !== undefined).toBe(held);
-    expect(w.events().map((event) => [event.type, event.outcome, event.paneHeld])).toEqual([
+    expect(w.events().map((event) => [event.type, event["outcome"], event["paneHeld"]])).toEqual([
       ["seat.restart_in_place_started", undefined, undefined], ["seat.restart_in_place_finished", "native_unknown", held]]);
     const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(plan).not.toMatchObject({ code: "restart_in_progress" });
@@ -1444,8 +1444,8 @@ describe("#1196 round 2: account evidence only from lines produced after the res
     const w = world({ screenBefore: "Account: me@example.com" });
     await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     const finished = w.events().at(-1)!;
-    if (typeof finished.accountLinesAtRestart !== "object" || finished.accountLinesAtRestart === null) throw new Error("restart event has no account lines");
-    expect(Object.values(finished.accountLinesAtRestart)).toEqual([1]);
+    if (typeof finished["accountLinesAtRestart"] !== "object" || finished["accountLinesAtRestart"] === null) throw new Error("restart event has no account lines");
+    expect(Object.values(finished["accountLinesAtRestart"])).toEqual([1]);
     expect(JSON.stringify(finished)).not.toContain("example.com");
   });
 });

@@ -56,12 +56,12 @@ it("observes actual root handler and SQLite boundaries, response finish, and nor
   expect(await edge.json()).toMatchObject({ code: "validation_failed" });
   const response = await fetch(url + "/api/rigs", { headers: { [header]: token } });
   expect(response.status).toBe(200); expect(await response.json()).toMatchObject([{ name: "fixture" }]);
-  await vi.waitFor(() => expect(records.some(r => r.phase === "response_close")).toBe(true));
-  const joined = records.filter(r => r.attemptId === token);
-  expect(joined.map(r => r.phase)).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
-  expect(new Set(joined.map(r => r.serverRequestId)).size).toBe(1);
+  await vi.waitFor(() => expect(records.some(r => r["phase"] === "response_close")).toBe(true));
+  const joined = records.filter(r => r["attemptId"] === token);
+  expect(joined.map(r => r["phase"])).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
+  expect(new Set(joined.map(r => r["serverRequestId"])).size).toBe(1);
   expect(joined.at(-1)).toMatchObject({ status: 200, headersSent: true, writableFinished: true });
-  expect(joined.every(r => Number(r.requestElapsedMs) >= 0)).toBe(true);
+  expect(joined.every(r => Number(r["requestElapsedMs"]) >= 0)).toBe(true);
   const count = records.length;
   expect((await fetch(url + "/api/rigs")).status).toBe(200);
   expect(records.length).toBe(count); // Untokened traffic produces no detailed records.
@@ -77,9 +77,9 @@ it("distinguishes a pre-handler barrier from a handler barrier without changing 
   const url = await listen(app, observer);
   const response = fetch(url + "/api/rigs", { headers: { [header]: token } });
   await entered.promise;
-  expect(records.filter(r => r.attemptId).map(r => r.phase)).toEqual(["node_arrival", "hono_enter"]);
+  expect(records.filter(r => r["attemptId"]).map(r => r["phase"])).toEqual(["node_arrival", "hono_enter"]);
   pre.resolve(); await inHandler.promise;
-  expect(records.at(-1)?.phase).toBe("handler_enter");
+  expect(records.at(-1)?.["phase"]).toBe("handler_enter");
   handler.resolve(); expect(await (await response).json()).toEqual(["unchanged"]);
 });
 
@@ -104,9 +104,9 @@ it("records premature response close then late handler completion without callin
   const url = await listen(app, observer);
   const request = get(url + "/api/rigs", { headers: { [header]: token } }); request.on("error", () => {});
   await entered.promise; request.destroy();
-  await vi.waitFor(() => expect(records.find(r => r.phase === "response_close")).toMatchObject({ writableFinished: false, headersSent: false }));
-  expect(records.some(r => r.phase === "response_finish")).toBe(false);
-  release.resolve(); await vi.waitFor(() => expect(records.some(r => r.phase === "handler_exit")).toBe(true));
+  await vi.waitFor(() => expect(records.find(r => r["phase"] === "response_close")).toMatchObject({ writableFinished: false, headersSent: false }));
+  expect(records.some(r => r["phase"] === "response_finish")).toBe(false);
+  release.resolve(); await vi.waitFor(() => expect(records.some(r => r["phase"] === "handler_exit")).toBe(true));
 });
 
 it("observes an abort during the body separately from headers and keeps the original status", async () => {
@@ -117,7 +117,7 @@ it("observes an abort during the body separately from headers and keeps the orig
   const response = await fetch(url + "/api/rigs", { signal: abort.signal, headers: { [header]: token } });
   expect(response.status).toBe(202); const reader = response.body!.getReader(); await reader.read(); abort.abort();
   await expect(reader.read()).rejects.toThrow();
-  await vi.waitFor(() => expect(records.find(r => r.phase === "response_close")).toMatchObject({ status: 202, headersSent: true, writableFinished: false }));
+  await vi.waitFor(() => expect(records.find(r => r["phase"] === "response_close")).toMatchObject({ status: 202, headersSent: true, writableFinished: false }));
 });
 
 it("isolates observer exceptions from gate, handler and query outcomes", async () => {

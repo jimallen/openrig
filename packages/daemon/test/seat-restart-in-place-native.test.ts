@@ -325,7 +325,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const result = await post("restart", { reason: "native harness N1" });
     expect(result.status, JSON.stringify(result.body)).toBe(409);
     expect(result.body).toMatchObject({ ok: false, code: "relaunch_unavailable" });
-    expect(String(result.body.message)).toMatch(/running without --no-daemon.*Nothing was stopped/s);
+    expect(String(result.body["message"])).toMatch(/running without --no-daemon.*Nothing was stopped/s);
     expect(stubPids(), "the same Codex still runs").toEqual([oldStub]);
     expect((await terminalOf(`dev-codex@shell-rig`)).address).toBe(pane);
   }, 60_000);
@@ -405,7 +405,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const result = await post("restart", { reason: "native harness" });
     expect(result.status, JSON.stringify(result.body)).toBe(200);
     expect(result.body).toMatchObject({ outcome: "restarted_account_unverified", paneShape: "direct_native" });
-    expect(result.body.paneHeld).toBeUndefined();
+    expect(result.body["paneHeld"]).toBeUndefined();
     for (const pid of stubPids()) pids.add(pid);
     const now = await terminalOf(seat);
     expect(now.state, "the seat's name answers with a live terminal").toBe("live");

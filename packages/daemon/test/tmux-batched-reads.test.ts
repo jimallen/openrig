@@ -190,9 +190,9 @@ describe("SeatIdentityReconciler with the batch", () => {
   it("same verdicts as per-pane reads; one list-panes instead of a pid + command read per seat", async () => {
     const per = await reconcile(false), bat = await reconcile(true);
     expect(bat.out).toEqual(per.out);
-    expect(per.out.n1?.verdict).toBe("verified");
-    expect(per.out.n2?.verdict).toBe("mismatch");
-    expect(per.out.n3?.verdict).toBe("pane_missing");
+    expect(per.out["n1"]?.verdict).toBe("verified");
+    expect(per.out["n2"]?.verdict).toBe("mismatch");
+    expect(per.out["n3"]?.verdict).toBe("pane_missing");
     expect(per.calls.filter((c) => c.startsWith("tmux display-message"))).toHaveLength(6);   // 4 pids + 2 commands (no command read once the pid is gone)
     expect(bat.calls.filter((c) => c.startsWith("tmux list-panes -a"))).toHaveLength(1);
     // only the misses (%3 without a pid, %9 unknown) are read per pane

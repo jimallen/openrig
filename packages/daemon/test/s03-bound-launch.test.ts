@@ -106,8 +106,8 @@ function fixture() {
   Reflect.set(service, "resolveSeat", () => ({ nodeId: "node", entry: { runtime: "claude-code", cwd } }));
   Reflect.set(service, "describe", () => ({ nodeId: "node", rigId: "rig", logicalId: "owner", rigName: "rig" }));
   mockExecFileImpl((file, _args, options, done) => {
-    expect(file).toBe(executable); expect(options.cwd).toBe(cwd); expect(options.env?.PATH).toBe(path.join(cwd,"bin") + path.delimiter + daemonBin);
-    expect(options.env?.ANTHROPIC_API_KEY).toBeUndefined(); done(null, help);
+    expect(file).toBe(executable); expect(options.cwd).toBe(cwd); expect(options.env?.["PATH"]).toBe(path.join(cwd,"bin") + path.delimiter + daemonBin);
+    expect(options.env?.["ANTHROPIC_API_KEY"]).toBeUndefined(); done(null, help);
   });
   return { root, cwd, executable, daemonBin, db, env, renderer, managed, tmux, calls, adapter, binding, service, eventBus };
 }
@@ -125,10 +125,10 @@ describe("S03 production managed capability selection", () => {
     expect(start).toBeGreaterThan(-1);
     const expression = source.slice(source.indexOf("{", start), source.indexOf("\n  };", start) + 4);
     const sessionEnv = runInNewContext(`(${expression})`, {
-      process: { env: { PATH: f.env.PATH, ...names, BEADS_ACTOR: "operator-choice", UNRELATED_VALUE: "not-forwarded" } },
-      OPENRIG_HOME: f.env.OPENRIG_HOME, openRigPort: "1", openRigHost: "127.0.0.1",
+      process: { env: { PATH: f.env["PATH"], ...names, BEADS_ACTOR: "operator-choice", UNRELATED_VALUE: "not-forwarded" } },
+      OPENRIG_HOME: f.env["OPENRIG_HOME"], openRigPort: "1", openRigHost: "127.0.0.1",
       resolvedActivityHookUrl: "http://127.0.0.1:1", resolvedActivityHookToken: "synthetic-only",
-      providerAuthEnv: {}, daemonHome: f.env.HOME, codexHome: path.join(f.root, "codex"),
+      providerAuthEnv: {}, daemonHome: f.env["HOME"], codexHome: path.join(f.root, "codex"),
       inheritedGitConfig,  // workspaces-f286: the initializer also carries the daemon's own git config entries (none in this env)
     }) as Record<string, string | undefined>;
     expect(sessionEnv).not.toHaveProperty("BEADS_ACTOR");
@@ -155,8 +155,8 @@ describe("S03 production managed capability selection", () => {
     ["absent terminal", undefined, "absent"], ["empty terminal", undefined, "empty"],
   ])("preserves %s config selection in help and the executed launch", async (_label, selected, terminal) => {
     const f = fixture();
-    if (selected === undefined) delete f.env.CLAUDE_CONFIG_DIR;
-    else f.env.CLAUDE_CONFIG_DIR = selected;
+    if (selected === undefined) delete f.env["CLAUDE_CONFIG_DIR"];
+    else f.env["CLAUDE_CONFIG_DIR"] = selected;
     const helpReceipt = path.join(f.cwd, "help-env.json");
     // Observe the actual child environment, using only synthetic credentials.
     writeFileSync(f.executable, `#!${process.execPath}\n
@@ -173,11 +173,11 @@ if (process.argv.includes('--help')) {
     const native = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     vi.mocked(execFile).mockImplementation(native.execFile);
     const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
-    const configDir = path.resolve(f.cwd, selected ?? path.join(f.env.HOME!, ".claude"));
+    const configDir = path.resolve(f.cwd, selected ?? path.join(f.env["HOME"]!, ".claude"));
     expect(prepared.configDir).toBe(configDir);
     const args = ["--permission-mode", "auto", "--name", "seat's literal name"];
     const command = prepared.command(args);
-    expect(command).not.toContain(f.env.ANTHROPIC_API_KEY);
+    expect(command).not.toContain(f.env["ANTHROPIC_API_KEY"]);
     const paneEnv: Record<string, string> = { ...f.env, UNAPPROVED_RENDERER_VALUE: "must-not-forward",
       CLAUDE_CONFIG_DIR: "/inert/not-the-managed-selection", OPENRIG_NODE_ID: "not-the-target" };
     if (terminal !== "absent") Object.assign(paneEnv, Object.fromEntries(Object.entries({
@@ -197,7 +197,7 @@ if (process.argv.includes('--help')) {
     const queried = JSON.parse(readFileSync(helpReceipt, "utf8")) as Record<string, string | undefined>;
     for (const env of [queried, launched.env]) {
       if (selected === undefined) expect.soft(env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
-      else expect(env.CLAUDE_CONFIG_DIR).toBe(configDir);
+      else expect(env["CLAUDE_CONFIG_DIR"]).toBe(configDir);
     }
     if (selected === undefined) expect.soft(command).not.toContain("CLAUDE_CONFIG_DIR=");
     expect(queried).not.toHaveProperty("ANTHROPIC_API_KEY");
@@ -207,7 +207,7 @@ if (process.argv.includes('--help')) {
     for (const key of ["TERM", "COLORTERM", "LANG", "LC_CTYPE", "LC_MESSAGES"]) expect(queried).not.toHaveProperty(key);
     expect(launched.env).not.toHaveProperty("UNAPPROVED_RENDERER_VALUE");
     expect(launched).toMatchObject({ cwd: f.cwd, args, env: {
-      HOME: f.env.HOME, ANTHROPIC_API_KEY: f.env.ANTHROPIC_API_KEY, OPENRIG_HOME: f.env.OPENRIG_HOME,
+      HOME: f.env["HOME"], ANTHROPIC_API_KEY: f.env["ANTHROPIC_API_KEY"], OPENRIG_HOME: f.env["OPENRIG_HOME"],
       OPENRIG_NODE_ID: "node", OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: "seat",
       OPENRIG_OCCUPANT_GENERATION: "generation-1",
     } });
@@ -223,9 +223,9 @@ if (process.argv.includes('--help')) {
     expect(command).not.toContain("UNAPPROVED_RENDERER_VALUE");
   });
   it("detects unset config becoming explicit even when the storage directory stays the same", async () => {
-    const f = fixture(); delete f.env.CLAUDE_CONFIG_DIR;
+    const f = fixture(); delete f.env["CLAUDE_CONFIG_DIR"];
     const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat" }, "auto");
-    f.env.CLAUDE_CONFIG_DIR = path.join(f.env.HOME!, ".claude");
+    f.env["CLAUDE_CONFIG_DIR"] = path.join(f.env["HOME"]!, ".claude");
     expect(() => prepared.command([])).toThrow(/context changed/);
   });
   it("selects and audits through the production service/adapter seam, without launch or secret copies", async () => {
@@ -233,7 +233,7 @@ if (process.argv.includes('--help')) {
     expect(await f.service.setPermissions(input)).toEqual(expect.objectContaining({ ok: true, changed: true, to: { runtime: "claude-code", mode: "auto" } }));
     expect(f.db.prepare("SELECT mode FROM node_permission_selections").get()).toEqual({ mode: "auto" });
     expect(f.db.prepare("SELECT COUNT(*) n FROM events").get()).toEqual({ n: 1 }); expect(f.calls).toEqual([]);
-    expect(JSON.stringify(f.db.prepare("SELECT * FROM events").all())).not.toContain(f.env.ANTHROPIC_API_KEY);
+    expect(JSON.stringify(f.db.prepare("SELECT * FROM events").all())).not.toContain(f.env["ANTHROPIC_API_KEY"]);
   });
   it("does not try a daemon executable just because its vocabulary is newer", async () => {
     const f = fixture(); vi.stubEnv("PATH", f.daemonBin);
@@ -249,7 +249,7 @@ if (process.argv.includes('--help')) {
       if (kind === "generation") f.db.exec("INSERT INTO occupant_tenures VALUES ('node','generation-2',2)");
       if (kind === "binding") f.db.exec("UPDATE bindings SET tmux_pane='%2'");
       if (kind === "cwd") f.db.prepare("UPDATE nodes SET cwd=?").run(f.root);
-      if (kind === "environment") f.env.CLAUDE_CONFIG_DIR = "./elsewhere";
+      if (kind === "environment") f.env["CLAUDE_CONFIG_DIR"] = "./elsewhere";
       if (kind === "binary") writeFileSync(f.executable, "changed executable bytes");
       if (kind === "symlink") { renameSync(f.executable, f.executable + ".retained"); symlinkSync(path.join(f.daemonBin, "claude"), f.executable); }
       done(null, help);
@@ -260,7 +260,7 @@ if (process.argv.includes('--help')) {
   });
   it.each(["timeout", "malformed", "missing"])("refuses %s support without fallback", async kind => {
     const f = fixture();
-    if (kind === "missing") f.env.PATH = "/intentionally/missing";
+    if (kind === "missing") f.env["PATH"] = "/intentionally/missing";
     else mockExecFileImpl((_f, _a, _o, done) => done(kind === "timeout" ? Error("timeout") : null, "no vocabulary"));
     expect(await f.service.setPermissions(input)).toMatchObject({ ok: false }); expect(f.db.prepare("SELECT * FROM events").all()).toEqual([]);
   });
@@ -290,7 +290,7 @@ describe("S03 bound launch across existing paths", () => {
     expect(f.calls).toHaveLength(1); const cmd = f.calls[0]!;
     expect(cmd).toContain("/usr/bin/env -i"); expect(cmd).toContain("'--permission-mode' 'auto'");
     expect(cmd).toContain("'OPENRIG_OCCUPANT_GENERATION=generation-1'"); expect(cmd).toContain("'model'\"'\"'s-choice'");
-    expect(cmd).toContain('"ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY-}"'); expect(cmd).not.toContain(f.env.ANTHROPIC_API_KEY);
+    expect(cmd).toContain('"ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY-}"'); expect(cmd).not.toContain(f.env["ANTHROPIC_API_KEY"]);
     expect(cmd).toContain("'" + f.executable.replaceAll("'", "'\"'\"'") + "'");
     if (kind !== "fresh") expect(cmd).toContain("'history'\"'\"'s id; literal'");
     expect(Reflect.get(f.tmux, "sendText")).not.toHaveBeenCalled(); expect(Reflect.get(f.tmux, "sendKeys")).not.toHaveBeenCalled(); expect(execFile).toHaveBeenCalledOnce();
@@ -359,8 +359,8 @@ describe("S03 bound launch across existing paths", () => {
   });
   it.each(["unset", "explicit"])("names the fork's own id with the %s config root, reads no session file, and preserves call-entry arguments", async selection => {
     const f = fixture(); const reads: string[] = [];
-    if (selection === "unset") delete f.env.CLAUDE_CONFIG_DIR;
-    const configDir = selection === "unset" ? path.join(f.env.HOME!, ".claude") : path.join(f.cwd, "config");
+    if (selection === "unset") delete f.env["CLAUDE_CONFIG_DIR"];
+    const configDir = selection === "unset" ? path.join(f.env["HOME"]!, ".claude") : path.join(f.cwd, "config");
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, claudeManagedLaunch: f.managed, fsOps: { ...fsOps,
       homedir: "/different/daemon/home", exists: p => p === path.join(configDir,"sessions"), readdir: () => ["token.json"],
       readFile: p => { reads.push(p); return JSON.stringify({ name: "original", sessionId: "stale-same-name-token" }); } }, sessionIdFactory: () => "fork-id" });
@@ -391,7 +391,7 @@ describe("S03 bound launch across existing paths", () => {
     const f = fixture(); const commands: string[] = []; let writes = 0;
     const [phase, kind] = condition.split("-");
     const change = () => { if (kind === "binary") writeFileSync(f.executable, "replacement bytes");
-      else if (kind === "environment") f.env.HOME = "/different/managed/home";
+      else if (kind === "environment") f.env["HOME"] = "/different/managed/home";
       else f.db.exec("UPDATE occupant_tenures SET generation_uuid='changed'"); };
     const t = new TmuxAdapter(cmd => { commands.push(cmd); if (phase === "buffer" && cmd.includes("load-buffer")) change(); return Promise.resolve(""); }, {
       tmpName: () => path.join(f.root, `script-${writes}`), bufferName: () => "private",
@@ -409,7 +409,7 @@ describe("S03 bound launch across existing paths", () => {
   });
   it("does not submit after a context change following a valid paste; preserves partial-input semantics", async () => {
     const f = fixture(); const commands: string[] = [];
-    const t = new TmuxAdapter(cmd => { commands.push(cmd); if (cmd.includes("paste-buffer")) f.env.CLAUDE_CONFIG_DIR = "./changed"; return Promise.resolve(""); }, {
+    const t = new TmuxAdapter(cmd => { commands.push(cmd); if (cmd.includes("paste-buffer")) f.env["CLAUDE_CONFIG_DIR"] = "./changed"; return Promise.resolve(""); }, {
       tmpName: () => path.join(f.root,"inert-script"), bufferName: () => "private", writeFile: async () => {}, unlink: async () => {} });
     const result = await new ClaudeCodeAdapter({ tmux: t, fsOps, claudeManagedLaunch: f.managed }).launchHarness(f.binding, { name: mintSessionName("seat") });
     expect(result).toMatchObject({ ok: false }); expect(commands.some(c => c.includes("paste-buffer"))).toBe(true);

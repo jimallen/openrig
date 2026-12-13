@@ -246,7 +246,7 @@ describe("the registry's copy and the port answer alike (transitional)", () => {
       expect(shape(viaPort)).toEqual(unprefixed(shape(viaRegistry)));
     }
     const ledger = (seat: NodeId): unknown[] => w.db.prepare("SELECT generation_ordinal, generation_uuid, kind, native_session_id_at_boot, conversation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(seat);
-    expect(ledger(w.a)).toEqual((ledger(w.b) as Array<Record<string, unknown>>).map((r) => ({ ...r, generation_uuid: unprefix(r.generation_uuid), conversation_uuid: unprefix(r.conversation_uuid) })));
+    expect(ledger(w.a)).toEqual((ledger(w.b) as Array<Record<string, unknown>>).map((r) => ({ ...r, generation_uuid: unprefix(r["generation_uuid"]), conversation_uuid: unprefix(r["conversation_uuid"]) })));
     expect(shape(w.records.currentTenureOf(w.a)!)).toEqual(unprefixed(shape(w.registry.currentOccupantTenure(w.b)!)));
     expect(w.records.currentTenureOf(w.c)).toEqual(w.registry.currentOccupantTenure(w.c));
   });

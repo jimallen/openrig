@@ -196,7 +196,7 @@ it("enforces the whole-shutdown deadline with no other referenced handles", asyn
       // quiet machine never waits on this. It must outlast tsx start-up under heavy host load (an
       // earlier 5 s kill reported the killed child as `code: null`, a false failure of the pin).
       timeout: 60_000,
-      env: { PATH: process.env.PATH, HOME: dir, OPENRIG_HOME: dir, OPENRIG_DB: path.join(dir, "unused.sqlite"),
+      env: { PATH: process.env["PATH"], HOME: dir, OPENRIG_HOME: dir, OPENRIG_DB: path.join(dir, "unused.sqlite"),
         CODEX_HOME: dir, CLAUDE_CONFIG_DIR: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir, XDG_DATA_HOME: dir, TMPDIR: dir, TSX_DISABLE_CACHE: "1" },
     }).then(() => ({}), (err: unknown) => (err as { code?: number }));
   expect(result.code).toBe(1);

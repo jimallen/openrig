@@ -188,7 +188,7 @@ describe("contained Claude restore activity resources", () => {
       status: "attention_required", error: expect.stringContaining("joined restore proof is incomplete") as string,
     });
     expect(owned()).toEqual(enabled);
-    expect(settings().hooks?.Stop).toContainEqual(userHook);
+    expect(settings().hooks?.["Stop"]).toContainEqual(userHook);
     expect(settings().env).toEqual(originalSettings.env);
     expect(db.prepare("SELECT * FROM node_startup_context WHERE node_id=?").get(f.node.id)).toEqual(f.saved);
     expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
@@ -242,7 +242,7 @@ describe("contained Claude restore activity resources", () => {
       status: "attention_required", error: expect.stringContaining("joined restore proof is incomplete") as string,
     });
     expect(owned().length).toBeGreaterThan(0);
-    expect(settings().hooks?.Stop).toContainEqual(userHook);
+    expect(settings().hooks?.["Stop"]).toContainEqual(userHook);
     expect(settings().env).toEqual(originalSettings.env);
     const healed = settings(); await adapter.project(plan([activity()]), binding());
     expect(settings()).toEqual(healed);

@@ -46,7 +46,7 @@ describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core 
   beforeAll(() => {
     core.start();
     home = mkdtempSync(join(tmpdir(), "codex-cursor-"));
-    input = new HcInput(core.client, new HcAttach(resolveHcSocket(core.env, core.env.HOME)));
+    input = new HcInput(core.client, new HcAttach(resolveHcSocket(core.env, core.env["HOME"])));
     hop = new CodexPasteHop(core.client, hcHopInput(input));
   });
   afterAll(() => {

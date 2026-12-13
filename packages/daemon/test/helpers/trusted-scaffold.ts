@@ -48,7 +48,7 @@ const real = (p: string): string => {
   }
 };
 const underTempRoot = (path: string, env: EnvLike): boolean =>
-  ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", tmpdir(), env.TMPDIR ?? ""].filter(Boolean).some((root) => {
+  ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", tmpdir(), env["TMPDIR"] ?? ""].filter(Boolean).some((root) => {
     const rel = relative(real(root), real(path));
     return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
   });
@@ -66,7 +66,7 @@ export function trustedBaseFolder(env: EnvLike = process.env, accountHome: () =>
     if (underTempRoot(named, env)) throw new TrustedBaseRefusedError(`${TRUSTED_BASE_ENV} is inside a temp location`);
     return named;
   }
-  const home = env.HOME;
+  const home = env["HOME"];
   if (home && isAbsolute(home) && !underTempRoot(home, env)) return home;
   if (env[HC_SCRATCH_ROOT_ENV]) throw new TrustedBaseRefusedError("this run is contained and its HOME is in temp");
   return defaultTrustedRunRoot(accountHome, onExit);
@@ -91,12 +91,12 @@ export function makeTrustedBase(prefix: string, env: EnvLike = process.env): str
  */
 export function prepareTrustedHermeticEnv(opts: PrepareHermeticEnvOptions = {}): HermeticScaffold {
   const base = makeTrustedBase(".of103-e2e-");
-  const savedTmp = process.env.TMPDIR;
-  process.env.TMPDIR = base;
+  const savedTmp = process.env["TMPDIR"];
+  process.env["TMPDIR"] = base;
   let scaffold: HermeticScaffold;
   try { scaffold = prepareHermeticEnv(opts); }
   catch (err) { rmSync(base, { recursive: true, force: true }); throw err; }
-  finally { if (savedTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = savedTmp; }
+  finally { if (savedTmp === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmp; }
   // The folders on the spec's chain must not be group- or other-writable whatever the umask.
   for (const dir of [scaffold.root, scaffold.home, scaffold.openrigHome]) chmodSync(dir, 0o755);
   const inner = scaffold.cleanup.bind(scaffold);

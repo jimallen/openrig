@@ -175,7 +175,7 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
 
     let spawnedWith: Record<string, string | undefined> | undefined;
     const proc = fakeProc();
-    const upEnv: Record<string, string | undefined> = { PATH: process.env.PATH };
+    const upEnv: Record<string, string | undefined> = { PATH: process.env["PATH"] };
     const fakeDaemon = (scaffold: { cleanup: () => void }): Promise<ScenarioDaemon> => Promise.resolve(stubOf<ScenarioDaemon>({
       readEnv: upEnv, baseUrl: "http://127.0.0.1:1",
       // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
@@ -187,18 +187,18 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
 
     const result = await runScenarioFile(scenarioPath, {
       rigBin: fakeRig,
-      baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+      baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
       daemon: fakeDaemon,
       spawnTui: (env) => {
         spawnedWith = env;
         // start answering `state` immediately at the path the pipeline chose
-        void listenStateServer(env.OPENRIG_TUI_SOCKET!);
+        void listenStateServer(env["OPENRIG_TUI_SOCKET"]!);
         return proc;
       },
       deps: { defaults: { withinMs: 2000, pollIntervalMs: 20 } },
     });
 
-    expect(spawnedWith?.OPENRIG_TUI_SOCKET).toMatch(/tui\.sock$/);
+    expect(spawnedWith?.["OPENRIG_TUI_SOCKET"]).toMatch(/tui\.sock$/);
     expect(result.verdict).toBe("PASS"); // the tui_socket expect read a real state reply
     expect(proc.killed).toBe(true);      // torn down on the success path
   });
@@ -221,9 +221,9 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
     let spawned = false;
     await runScenarioFile(scenarioPath, {
       rigBin: fakeRig,
-      baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+      baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
       daemon: (scaffold) => Promise.resolve(stubOf<ScenarioDaemon>({
-        readEnv: { PATH: process.env.PATH }, baseUrl: "http://127.0.0.1:1",
+        readEnv: { PATH: process.env["PATH"] }, baseUrl: "http://127.0.0.1:1",
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
         sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
       })),
@@ -278,12 +278,12 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
     const dae = spawner();
     const result = await runScenarioFile(join(d, "s.yaml"), {
       rigBin: join(d, "rig.mjs"),
-      baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+      baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
       daemon: dae.spawn,
       tuiReadiness: { readinessTimeoutMs: 5_000, probeIntervalMs: 20 },
       spawnTui: (env) => {
         // starts listening only after a real delay — the race that aborted #10
-        setTimeout(() => { void listenStateServer(env.OPENRIG_TUI_SOCKET!); }, 150);
+        setTimeout(() => { void listenStateServer(env["OPENRIG_TUI_SOCKET"]!); }, 150);
         return proc;
       },
       deps: { defaults: { withinMs: 3000, pollIntervalMs: 25 } },
@@ -303,7 +303,7 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
     try {
       await runScenarioFile(join(d, "s.yaml"), {
         rigBin: join(d, "rig.mjs"),
-        baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+        baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
         daemon: dae.spawn,
         tuiReadiness: { readinessTimeoutMs: 5_000, probeIntervalMs: 10 },
         spawnTui: () => proc,
@@ -323,7 +323,7 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
     try {
       await runScenarioFile(join(d, "s.yaml"), {
         rigBin: join(d, "rig.mjs"),
-        baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
+        baseEnv: { HOME: d, PATH: process.env["PATH"], TERM: "xterm" },
         daemon: dae.spawn,
         tuiReadiness: { readinessTimeoutMs: 120, probeIntervalMs: 20 },
         spawnTui: () => proc, // nothing ever listens on the socket

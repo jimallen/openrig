@@ -72,7 +72,7 @@ describe("F1 real async resolve_home — codex-thread-id", () => {
   async function withChild<T>(fn: (pid: number) => Promise<T>, home = "/tmp/f1-probe-home"): Promise<T> {
     const { spawn } = await import("node:child_process");
     const child = spawn(process.execPath, ["-e", "console.log('ready'); setTimeout(() => {}, 15000)"], {
-      env: { HOME: home, PATH: process.env.PATH ?? "", OPENRIG_TEST_END: "marker" },
+      env: { HOME: home, PATH: process.env["PATH"] ?? "", OPENRIG_TEST_END: "marker" },
       stdio: ["ignore", "pipe", "ignore"],
     });
     try {

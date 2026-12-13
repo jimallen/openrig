@@ -30,12 +30,12 @@ const T0 = Date.parse(RECORDED);
 
 describe("OF-229: a long message's gate record names its text", () => {
   let home: string;
-  beforeEach(() => { home = fs.mkdtempSync(path.join(process.env.OPENRIG_TEST_SCRATCH_ROOT ?? os.tmpdir(), "body-")); });
+  beforeEach(() => { home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "body-")); });
   afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
   it("the relay's record carries the sha256 of the exact text it wrote to stdout, by UTF-8 bytes", () => {
     new HookSeenStore(seatGateRoot(home)).spool(SEAT, { id: "m", nonce: NONCE }, BODY);
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex" };
+    const env: NodeJS.ProcessEnv = { PATH: process.env["PATH"], HOME: home, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex" };
     const ran = spawnSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: NOTE_PROMPT, transcript_path: path.join(home, "t") }), env, encoding: "utf8" });
     expect(ran.status).toBe(0);
     const record = new HookSeenStore(seatGateRoot(home)).list(SEAT);
@@ -49,7 +49,7 @@ describe("OF-229: a long message's gate record names its text", () => {
 
 describe("OF-229: what Codex was given as context", () => {
   let dir: string;
-  beforeEach(() => { dir = fs.mkdtempSync(path.join(process.env.OPENRIG_TEST_SCRATCH_ROOT ?? os.tmpdir(), "rollout-")); });
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "rollout-")); });
   afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
   it("the hash of each developer message's text, and nothing else: a user prompt or another role with the same text is not the hook's context", () => {
@@ -91,7 +91,7 @@ describe("OF-229: the record is believed when the text is on file", () => {
   let clock = T0;
   const gate = (over: { rollouts?: string[]; grace?: number } = {}) => codexSeatGate({ store: store(), nonceOf: () => NONCE, rolloutPathOf: () => (over.rollouts ?? [rollout])[0] ?? null, bodyGraceMs: over.grace ?? 10_000, now: () => clock });
   beforeEach(() => {
-    home = fs.mkdtempSync(path.join(process.env.OPENRIG_TEST_SCRATCH_ROOT ?? os.tmpdir(), "bodygate-"));
+    home = fs.mkdtempSync(path.join(process.env["OPENRIG_TEST_SCRATCH_ROOT"] ?? os.tmpdir(), "bodygate-"));
     rollout = path.join(home, "rollout.jsonl");
     fs.mkdirSync(path.join(seatGateRoot(home), seatGateFolder(SEAT)), { recursive: true });
     fs.writeFileSync(path.join(seatGateRoot(home), seatGateFolder(SEAT), "gate.json"), JSON.stringify({ version: 2 }));

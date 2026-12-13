@@ -45,15 +45,15 @@ describe("workspaces-pocg.27 Slice 8d: PumpedNudge.at uses StoredTime", () => {
   let savedTz: string | undefined;
 
   beforeEach(() => {
-    savedTz = process.env.TZ;
+    savedTz = process.env["TZ"];
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     outbox = new OutboxHandler(db);
   });
 
   afterEach(() => {
-    if (savedTz === undefined) delete process.env.TZ;
-    else process.env.TZ = savedTz;
+    if (savedTz === undefined) delete process.env["TZ"];
+    else process.env["TZ"] = savedTz;
     db.close();
   });
 
@@ -106,7 +106,7 @@ describe("workspaces-pocg.27 Slice 8d: PumpedNudge.at uses StoredTime", () => {
   });
 
   it("QueueRepository.pumpedWake reads PumpedNudge.at.at (UTC Instant), not local-timezone Date.parse(text)", () => {
-    process.env.TZ = "America/New_York";
+    process.env["TZ"] = "America/New_York";
     insertNudge("n-utc", "q-utc", "2026-11-26 11:00:00");
     insertNudge("n-bad", "q-bad", "corrupt-time");
 

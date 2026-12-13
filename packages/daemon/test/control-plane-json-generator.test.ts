@@ -82,9 +82,9 @@ describe("control-plane JSON generator", () => {
     expect(daemonPackage.scripts?.["gen:control-plane-json"]).toBe(
       "node scripts/gen-control-plane-json.mjs",
     );
-    expect(daemonPackage.dependencies?.yaml).toBeTruthy();
-    expect(rootPackage.dependencies?.yaml).toBeUndefined();
-    expect(rootPackage.devDependencies?.yaml).toBeUndefined();
+    expect(daemonPackage.dependencies?.["yaml"]).toBeTruthy();
+    expect(rootPackage.dependencies?.["yaml"]).toBeUndefined();
+    expect(rootPackage.devDependencies?.["yaml"]).toBeUndefined();
   });
 
   it("reads product JSON and preserves authority bytes while refreshing digests", async () => {
@@ -102,7 +102,7 @@ describe("control-plane JSON generator", () => {
     expect(sourcePaths.map((path) => readFileSync(path))).toEqual(sourceBytes);
     expect(first.membership.product_public.clean).toEqual(["alpha"]);
     expect(first.denylist.allowed_context_lines).toEqual(["  Generic <path> placeholder"]);
-    expect(first.layout.skills.alpha).toEqual({ edges: ["canonical", "plugin", "spec"], category: "core" });
+    expect(first.layout.skills["alpha"]).toEqual({ edges: ["canonical", "plugin", "spec"], category: "core" });
     expect(first.digests.edges.plugin["alpha/SKILL.md"]).toBe(sha256("# Plugin alpha\n"));
   });
 
@@ -143,12 +143,12 @@ describe("control-plane JSON generator", () => {
       config,
     });
 
-    expect(layout.skills.alpha).toEqual({
+    expect(layout.skills["alpha"]).toEqual({
       edges: ["canonical", "plugin", "spec"],
       category: "core",
     });
     expect(layout.skills["stale-only"]).toBeUndefined();
-    expect(layout.skills.future).toEqual({
+    expect(layout.skills["future"]).toEqual({
       edges: ["canonical", "plugin", "spec"],
       category: "process",
     });
@@ -172,7 +172,7 @@ describe("control-plane JSON generator", () => {
       },
     });
 
-    expect(layout.skills.future).toEqual({
+    expect(layout.skills["future"]).toEqual({
       edges: ["canonical", "spec"],
       category: "process",
     });
@@ -196,7 +196,7 @@ describe("control-plane JSON generator", () => {
       },
     });
 
-    expect(layout.skills.alpha).toBeUndefined();
+    expect(layout.skills["alpha"]).toBeUndefined();
   });
 
   it("rejects malformed forward overrides with the source path and reason", async () => {

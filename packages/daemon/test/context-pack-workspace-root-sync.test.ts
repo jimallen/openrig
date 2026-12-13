@@ -19,8 +19,8 @@ describe("workspace context-pack root and library sync", () => {
     expect(ENV_KEYS).toEqual(["OPENRIG_HOME", "OPENRIG_WORKSPACE_ROOT", "OPENRIG_CONTEXT_ROOT"]);
     base = fs.mkdtempSync(path.join(os.tmpdir(), "pack-root-sync-"));
     for (const key of ENV_KEYS) saved[key] = process.env[key];
-    process.env.OPENRIG_HOME = path.join(base, "home");
-    fs.mkdirSync(process.env.OPENRIG_HOME, { recursive: true });
+    process.env["OPENRIG_HOME"] = path.join(base, "home");
+    fs.mkdirSync(process.env["OPENRIG_HOME"], { recursive: true });
   });
 
   afterAll(() => {
@@ -35,8 +35,8 @@ describe("workspace context-pack root and library sync", () => {
     const workspace = path.join(caseDir, "workspace");
     fs.mkdirSync(workspace, { recursive: true });
     workspacePacksRoot = path.join(workspace, ".openrig", "context-packs");
-    process.env.OPENRIG_WORKSPACE_ROOT = workspace;
-    process.env.OPENRIG_CONTEXT_ROOT = path.join(caseDir, "context");
+    process.env["OPENRIG_WORKSPACE_ROOT"] = workspace;
+    process.env["OPENRIG_CONTEXT_ROOT"] = path.join(caseDir, "context");
   });
 
   function writeWorkspacePack(): void {

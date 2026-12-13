@@ -164,7 +164,7 @@ describe("the far daemon's accept", () => {
     far.seen.add(id);
     await new Promise((r) => setTimeout(r, 5));
     await far.pump.tick();
-    expect(rowOf(far.db, id)?.message_state).toBe("received");
+    expect(rowOf(far.db, id)?.["message_state"]).toBe("received");
     const attempts = far.hopCalls.length;
     const again = await postBound(far, originBody());
     expect(again.status).toBe(200);
@@ -185,7 +185,7 @@ describe("the far daemon's accept", () => {
     const res = await postBound(far, originBody({ body: "changed" }));
     expect(res.status).toBe(409);
     expect((await res.json() as { code: string }).code).toBe("delivery_identity_conflict");
-    expect(rowOf(far.db, crossHostMessageId(NEAR, "m1"))?.body).toBe("the text");
+    expect(rowOf(far.db, crossHostMessageId(NEAR, "m1"))?.["body"]).toBe("the text");
   });
 
   it.each(["wake-intent-1", "guard-send-1"])("refuses the daemon's own id %s, so a remote caller never reaches the drain", async (id) => {
@@ -396,7 +396,7 @@ describe("an arrival from another host", () => {
     const far = side({ gated: true, hosts });
     const res = await postBound(far, { id: "m1", seat: FAR_SEAT, body: envelope(from), class: "content", origin: { host: STU, sender }, ...over });
     expect(res.status).toBe(200);
-    return String(rowOf(far.db, crossHostMessageId(STU, "m1"))?.body);
+    return String(rowOf(far.db, crossHostMessageId(STU, "m1"))?.["body"]);
   };
   const lines = (from: string, reply: string, text = "hello") => [`From: ${from}`, `To: ${FAR_SEAT}`, "Sent: 11-16 09:31Z", "---", text, "---", reply].join("\n");
 
@@ -434,7 +434,7 @@ describe("an arrival from another host", () => {
     const text = "From: someone else\n↩ Reply: rig send x@y '...'";
     const far = side({ gated: true, hosts: named });
     await postBound(far, { id: "m1", seat: FAR_SEAT, body: envelope(undefined, text), class: "content", origin: { host: STU, sender: "unknown" } });
-    expect(rowOf(far.db, crossHostMessageId(STU, "m1"))?.body).toBe(lines("a shell on stu", "↩ No reply path: a shell on stu is not a seat; no rig address answers it", text));
+    expect(rowOf(far.db, crossHostMessageId(STU, "m1"))?.["body"]).toBe(lines("a shell on stu", "↩ No reply path: a shell on stu is not a seat; no rig address answers it", text));
   });
 
   it("text that is not an envelope, and a nudge, ride as written", async () => {
@@ -449,7 +449,7 @@ describe("an arrival from another host", () => {
     expect((await accept(envelope(undefined))).status).toBe(200);
     name = "stu";
     expect((await accept(envelope(undefined))).status).toBe(200);
-    expect(rowOf(far.db, crossHostMessageId(STU, "m1"))?.body).toBe(lines(`a shell on ${STU}`, `↩ No reply path: a shell on ${STU} is not a seat; no rig address answers it`));
+    expect(rowOf(far.db, crossHostMessageId(STU, "m1"))?.["body"]).toBe(lines(`a shell on ${STU}`, `↩ No reply path: a shell on ${STU} is not a seat; no rig address answers it`));
     const other = await accept(envelope(undefined, "other words"));
     expect(other.status).toBe(409);
     expect(rowCount(far.db)).toBe(1);
@@ -482,7 +482,7 @@ describe("the sender's daemon", () => {
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ messageClass: "content", id: messageId("old-unbound"), seat, sender: LOCAL_SENDER, body: "old text" },
       targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
-    await until(() => rowOf(near.db, "old-unbound")?.message_state === "undeliverable", "old unbound row is returned");
+    await until(() => rowOf(near.db, "old-unbound")?.["message_state"] === "undeliverable", "old unbound row is returned");
     expect(rowOf(near.db, "old-unbound")).toMatchObject({ message_closed_reason: "The original remote node was not recorded; delivery could not be confirmed.", ack_evidence: "far_unbound" });
     expect(new OutboxHandler(near.db).getById("old-unbound")).toMatchObject({ messageClosedReason: "The original remote node was not recorded; delivery could not be confirmed." });
     expect(JSON.stringify(new SeatMessagingHealthSource(near.store, NO_SEAT_MESSAGING_PORTS).coverage())).toContain("The original remote node was not recorded; delivery could not be confirmed.");
@@ -508,7 +508,7 @@ describe("the sender's daemon", () => {
     farDown = true;
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ messageClass: "content", id: messageId("old-unreadable"), seat, sender: LOCAL_SENDER, body: "old text" }, targetNode.unrecorded("pre-binding"));
-    await until(() => rowOf(near.db, "old-unreadable")?.message_pause_reason === "gate_unavailable", "remote receipt unavailable");
+    await until(() => rowOf(near.db, "old-unreadable")?.["message_pause_reason"] === "gate_unavailable", "remote receipt unavailable");
     expect(rowOf(near.db, "old-unreadable")).toMatchObject({ message_state: "attempting", message_closed_reason: null });
   });
 
@@ -531,21 +531,21 @@ describe("the sender's daemon", () => {
     const id = "old-received";
     expect((await postBound(farSide, originBody({ id, body: "already sent" }))).status).toBe(200);
     await until(() => farSide.hopCalls.includes(FAR_ID(id)), "the remote first delivery");
-    await until(() => rowOf(farSide.db, FAR_ID(id))?.message_state === "received", "remote receipt is recorded");
+    await until(() => rowOf(farSide.db, FAR_ID(id))?.["message_state"] === "received", "remote receipt is recorded");
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ messageClass: "content", id: messageId(id), seat, sender: LOCAL_SENDER, body: "already sent" },
       targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
-    await until(() => rowOf(near.db, id)?.message_state === "received", "source settles remote receipt");
+    await until(() => rowOf(near.db, id)?.["message_state"] === "received", "source settles remote receipt");
     expect(rowOf(near.db, id)).toMatchObject({ message_state: "received", ack_evidence: "far_received", message_closed_reason: null });
   });
 
   it("settles a proven remote receipt before returning an unbound compatibility row", async () => {
     const id = "compat-received";
     expect((await postBound(farSide, originBody({ id, body: "already sent" }))).status).toBe(200);
-    await until(() => rowOf(farSide.db, FAR_ID(id))?.message_state === "received", "remote compatibility receipt is recorded");
+    await until(() => rowOf(farSide.db, FAR_ID(id))?.["message_state"] === "received", "remote compatibility receipt is recorded");
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ messageClass: "content", id: messageId(id), seat, sender: LOCAL_SENDER, body: "already sent", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
-    await until(() => rowOf(near.db, id)?.message_state === "received", "compatibility source settles receipt");
+    await until(() => rowOf(near.db, id)?.["message_state"] === "received", "compatibility source settles receipt");
     expect(rowOf(near.db, id)).toMatchObject({ message_state: "received", ack_evidence: "far_received", message_closed_reason: null });
   });
 
@@ -553,7 +553,7 @@ describe("the sender's daemon", () => {
     farDown = true;
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ messageClass: "content", id: messageId("compat-unreadable"), seat, sender: LOCAL_SENDER, body: "old text", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
-    await until(() => rowOf(near.db, "compat-unreadable")?.message_pause_reason === "gate_unavailable", "compatibility receipt unavailable");
+    await until(() => rowOf(near.db, "compat-unreadable")?.["message_pause_reason"] === "gate_unavailable", "compatibility receipt unavailable");
     expect(rowOf(near.db, "compat-unreadable")).toMatchObject({ message_state: "attempting", message_closed_reason: null });
   });
 
@@ -574,7 +574,7 @@ describe("the sender's daemon", () => {
     near.pump.stop();
     const first = await sendFar({ deliveryId: "replace-before-accept", waitMs: 0 });
     expect(first.status).toBe(200);
-    const old = rowOf(near.db, "replace-before-accept")?.target_node_id;
+    const old = rowOf(near.db, "replace-before-accept")?.["target_node_id"];
     expect(old).toEqual(expect.any(String));
     const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
@@ -583,7 +583,7 @@ describe("the sender's daemon", () => {
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     seedSeatBinding(registry, replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     near.pump.start();
-    await until(() => rowOf(near.db, "replace-before-accept")?.message_state === "undeliverable", "the removed target is returned");
+    await until(() => rowOf(near.db, "replace-before-accept")?.["message_state"] === "undeliverable", "the removed target is returned");
     expect(rowOf(farSide.db, FAR_ID("replace-before-accept"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
     near.pump.stop();
@@ -593,7 +593,7 @@ describe("the sender's daemon", () => {
     farSide.pump.stop();
     expect((await sendFar({ deliveryId: "replace-after-accept", waitMs: 0 })).status).toBe(200);
     await until(() => rowOf(farSide.db, FAR_ID("replace-after-accept")) !== undefined, "far bound row was committed");
-    const old = rowOf(farSide.db, FAR_ID("replace-after-accept"))?.target_node_id;
+    const old = rowOf(farSide.db, FAR_ID("replace-after-accept"))?.["target_node_id"];
     expect(old).toEqual(expect.any(String));
     const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
@@ -602,9 +602,9 @@ describe("the sender's daemon", () => {
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     seedSeatBinding(registry, replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     farSide.pump.start();
-    await until(() => rowOf(farSide.db, FAR_ID("replace-after-accept"))?.message_state === "undeliverable", "far node removal is recorded");
+    await until(() => rowOf(farSide.db, FAR_ID("replace-after-accept"))?.["message_state"] === "undeliverable", "far node removal is recorded");
     expect(farSide.hopCalls).toEqual([]);
-    await until(() => rowOf(near.db, "replace-after-accept")?.message_state === "undeliverable", "source learns far refusal");
+    await until(() => rowOf(near.db, "replace-after-accept")?.["message_state"] === "undeliverable", "source learns far refusal");
     near.pump.stop();
   });
 
@@ -627,7 +627,7 @@ describe("the sender's daemon", () => {
       if (init?.method !== "POST" || !new URL(url).pathname.endsWith("/accept-bound")) return current(input, init);
       if (typeof init.body !== "string") throw new Error("expected a JSON request body");
       const body = JSON.parse(init.body) as Record<string, unknown>;
-      delete body.urgency;
+      delete body["urgency"];
       const response = await current(input, { ...init, body: JSON.stringify(body) });
       const ack = await response.json() as { id: string };
       return new Response(JSON.stringify({ ok: true, id: ack.id }), { status: response.status, headers: { "content-type": "application/json" } });
@@ -637,7 +637,7 @@ describe("the sender's daemon", () => {
     const response = await sendFar({ deliveryId: "old-urgent", urgent: true, waitMs: 2000 });
     expect(response.status).toBe(200);
     expect(await response.json()).not.toHaveProperty("urgency");
-    expect(rowOf(farSide.db, FAR_ID("old-urgent"))?.urgency).toBe("routine");
+    expect(rowOf(farSide.db, FAR_ID("old-urgent"))?.["urgency"]).toBe("routine");
     near.pump.stop();
   });
   it("q9sc: an urgent acknowledgement for a different id cannot confirm this send", async () => {
@@ -654,7 +654,7 @@ describe("the sender's daemon", () => {
     const response = await sendFar({ deliveryId: "wrong-ack", urgent: true, waitMs: 2000 });
     expect(response.status).toBe(200);
     expect(await response.json()).not.toHaveProperty("urgency");
-    expect(rowOf(farSide.db, FAR_ID("wrong-ack"))?.urgency).toBe("urgent");
+    expect(rowOf(farSide.db, FAR_ID("wrong-ack"))?.["urgency"]).toBe("urgent");
     near.pump.stop();
   });
   it.each([["yes"], [1], [null]])("45hp: send-far refuses urgent %j, and commits nothing", async (urgent) => {
@@ -686,7 +686,7 @@ describe("the sender's daemon", () => {
     await new Promise((r) => setTimeout(r, 40));
     expect(requests.filter((r) => r === "POST /api/messages/accept").length).toBe(posts);  // held is not a reason to send again
     farSide.seen.add(FAR_ID("h1"));
-    await until(() => rowOf(near.db, "h1")?.message_state === "received", "received");
+    await until(() => rowOf(near.db, "h1")?.["message_state"] === "received", "received");
     expect(rowOf(near.db, "h1")).toMatchObject({ ack_evidence: "far_received", delivery_state: "delivered" });
     near.pump.stop();
   });
@@ -701,11 +701,11 @@ describe("the sender's daemon", () => {
     near.pump.start();
     const target = farSide.db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
     near.store.accept({ id: messageId("h2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNode.node(mintNodeId(target.id)));
-    await until(() => rowOf(near.db, "h2")?.message_pause_reason === "far_held", "held");
+    await until(() => rowOf(near.db, "h2")?.["message_pause_reason"] === "far_held", "held");
     farSide.store.cancel(messageId(FAR_ID("h2")), "the far seat's rig went", parseInstant("2026-11-02T00:00:00.000Z"));
-    await until(() => rowOf(near.db, "h2")?.message_state === "undeliverable", "ended");
+    await until(() => rowOf(near.db, "h2")?.["message_state"] === "undeliverable", "ended");
     expect(told).toEqual([expect.stringContaining("could not deliver")]);
-    expect(rowOf(near.db, "h2")?.delivery_state).toBe("failed");
+    expect(rowOf(near.db, "h2")?.["delivery_state"]).toBe("failed");
     near.pump.stop();
   });
 
@@ -759,7 +759,7 @@ describe("the sender's daemon", () => {
     await postBound(farSide, originBody({ id: "other" }));
     farSide = side({ gated: false });  // the far seat lost its gate: accepts are refused
     near.store.accept({ id: messageId("m2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNode.node(mintNodeId("fixture-remote-node")));
-    await until(() => rowOf(near.db, "m2")?.message_pause_reason === "far_not_gated", "the pause");
+    await until(() => rowOf(near.db, "m2")?.["message_pause_reason"] === "far_not_gated", "the pause");
     expect(rowOf(near.db, "m2")).toMatchObject({ message_state: "attempting", message_pause_reason: "far_not_gated", attempts: 0 });
     near.pump.stop();
   });
@@ -785,11 +785,11 @@ describe("the sender's daemon", () => {
     // The row already captured its node before the host went down.
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ outcome: "accepted", messageId: "m4" });
-    await until(() => rowOf(near.db, "m4")?.message_pause_reason === "gate_unavailable", "the pause");
-    expect(rowOf(near.db, "m4")?.message_state).toBe("attempting");
+    await until(() => rowOf(near.db, "m4")?.["message_pause_reason"] === "gate_unavailable", "the pause");
+    expect(rowOf(near.db, "m4")?.["message_state"]).toBe("attempting");
     expect(rowOf(farSide.db, FAR_ID("m4"))).toBeUndefined();
     farDown = false;
-    await until(() => rowOf(near.db, "m4")?.message_state === "received", "received after return");
+    await until(() => rowOf(near.db, "m4")?.["message_state"] === "received", "received after return");
     expect(rowCount(farSide.db)).toBe(2);
     near.pump.stop();
   });
@@ -808,7 +808,7 @@ describe("the sender's daemon", () => {
     expect(requests.filter((r) => r === "POST /api/messages/accept-bound").length).toBe(1);  // the warm-up's, none for m5
     current = newFar;
     near.pump.start();
-    await until(() => rowOf(near.db, "m5")?.message_state === "received", "received once it is back");
+    await until(() => rowOf(near.db, "m5")?.["message_state"] === "received", "received once it is back");
     near.pump.stop();
   });
 
@@ -874,8 +874,8 @@ describe("the sender's daemon", () => {
     const response = await sendFar({ deliveryId: "upgrade-race", waitMs: 0 }, local.app);
     expect(await response.json()).toMatchObject({ binding: "far_unbound" });
     local.pump.start();
-    await until(() => rowOf(local.db, "upgrade-race")?.message_state === "undeliverable", "upgrade race is returned");
-    expect(rowOf(local.db, "upgrade-race")?.ack_evidence).toBe("far_unbound");
+    await until(() => rowOf(local.db, "upgrade-race")?.["message_state"] === "undeliverable", "upgrade race is returned");
+    expect(rowOf(local.db, "upgrade-race")?.["ack_evidence"]).toBe("far_unbound");
     expect(requests).not.toContain("POST /api/messages/accept");
     expect(bindingChecks).toBeGreaterThanOrEqual(3);
     expect(rowOf(farSide.db, FAR_ID("upgrade-race"))).toBeUndefined();
@@ -904,8 +904,8 @@ describe("the sender's daemon", () => {
     expect(await response.json()).toMatchObject({ binding: "far_unbound" });
     current = farSide.app;
     local.pump.start();
-    await until(() => rowOf(local.db, "legacy-upgrade")?.message_state === "undeliverable", "upgraded receiver returns legacy row");
-    expect(rowOf(local.db, "legacy-upgrade")?.ack_evidence).toBe("far_unbound");
+    await until(() => rowOf(local.db, "legacy-upgrade")?.["message_state"] === "undeliverable", "upgraded receiver returns legacy row");
+    expect(rowOf(local.db, "legacy-upgrade")?.["ack_evidence"]).toBe("far_unbound");
     expect(rowOf(farSide.db, FAR_ID("legacy-upgrade"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
     local.pump.stop();
@@ -1018,12 +1018,12 @@ describe("the sender's daemon", () => {
     const first = await sendFar({ deliveryId: "retry-while-down", waitMs: 0 });
     expect(first.status).toBe(200);
     const before = rowOf(near.db, "retry-while-down");
-    expect(before?.target_node_id).toEqual(expect.any(String));
+    expect(before?.["target_node_id"]).toEqual(expect.any(String));
     farDown = true;
     const retry = await sendFar({ deliveryId: "retry-while-down", waitMs: 0 });
     expect(retry.status).toBe(200);
     expect(await retry.json()).toMatchObject({ outcome: "accepted", messageId: "retry-while-down" });
-    expect(rowOf(near.db, "retry-while-down")?.target_node_id).toBe(before?.target_node_id);
+    expect(rowOf(near.db, "retry-while-down")?.["target_node_id"]).toBe(before?.["target_node_id"]);
     const conflict = await sendFar({ deliveryId: "retry-while-down", text: "different" });
     expect(conflict.status).toBe(409);
     expect(rowCount(near.db)).toBe(1);
@@ -1123,7 +1123,7 @@ describe("the sender's daemon reads its far daemon", () => {
     });
     const near = side({ gated: false, far: new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }) }) });
     await post(near.app, "/api/messages/send-far", { host: "sparky", session: "short", text: "x", deliveryId: "m1", waitMs: 0 });
-    expect(rowOf(near.db, "m1")?.destination_session).toBe(farSeatName("sparky", "canon@far"));
+    expect(rowOf(near.db, "m1")?.["destination_session"]).toBe(farSeatName("sparky", "canon@far"));
   });
 
   it("health names a far seat's held message and why, once it is stuck", async () => {

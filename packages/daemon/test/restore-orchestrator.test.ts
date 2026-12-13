@@ -4701,8 +4701,8 @@ describe("RestoreOrchestrator", () => {
     for (const call of createSessionSpy.mock.calls) {
       const env = call[2];
       expect(env).toBeDefined();
-      expect(env!.OPENRIG_NODE_ID).toBeTruthy();
-      expect(env!.OPENRIG_SESSION_NAME).toBeTruthy();
+      expect(env!["OPENRIG_NODE_ID"]).toBeTruthy();
+      expect(env!["OPENRIG_SESSION_NAME"]).toBeTruthy();
     }
   });
 

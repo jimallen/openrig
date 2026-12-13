@@ -97,8 +97,8 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     terminal.mockClear();
     await fail(first);
     expect(exceptions()[0]).toMatchObject({ destination_session: "decision-owner@external", tier: "human-gate" });
-    expect(exceptions()[0]!.evidence_ref).toBe(`rig workflow trace ${first.instance.instanceId}`);
-    expect(exceptions()[0]!.last_nudge_result).toMatch(/^gateway-owned:/);
+    expect(exceptions()[0]!["evidence_ref"]).toBe(`rig workflow trace ${first.instance.instanceId}`);
+    expect(exceptions()[0]!["last_nudge_result"]).toMatch(/^gateway-owned:/);
     expect(terminal).not.toHaveBeenCalled();
     const second = await start();
     db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(second.entryQitemId);

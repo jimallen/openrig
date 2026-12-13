@@ -13,12 +13,12 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 // Only this file and its child processes share these claims: another suite's sweeper must not remove a staged dead claim.
-const previousTmp = process.env.TMPDIR;
+const previousTmp = process.env["TMPDIR"];
 const privateTmp = mkTemp(join(tmpdir(), "j793-claims-"));
-process.env.TMPDIR = privateTmp;
+process.env["TMPDIR"] = privateTmp;
 const { claimPort, claimTestPort, probeFreePort, releasePort, TEST_PORT_CLAIMS_DIR } = await import("./helpers/test-ports.js");
 if (TEST_PORT_CLAIMS_DIR !== join(privateTmp, "openrig-test-ports")) throw new Error("port claims were loaded before the private test directory");
-afterAll(() => { if (previousTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previousTmp; });
+afterAll(() => { if (previousTmp === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = previousTmp; });
 
 // Above Linux PID_MAX_LIMIT and Darwin PID_MAX, yet within Node's signed pid range. Check ESRCH rather than assume the host agrees.
 const NEVER_ALLOCATED_PID = 2147483647;

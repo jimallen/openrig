@@ -59,7 +59,7 @@ function fixture(generation: string | null = GENERATION) {
     sendRpc() {}, mirrorLine() {}, mirrorAppend() {}, writeSidecar() {}, now: () => NOW.toISOString(),
     postActivity(payload) {
       payloads.push(payload);
-      if (!payload.eventFamily) pending.push(Promise.resolve(post(payload)));
+      if (!payload["eventFamily"]) pending.push(Promise.resolve(post(payload)));
     },
   };
   const core = new RunnerCore(io, { sessionName: SESSION, nodeId: NODE, generation: generation ?? undefined, launchId: "launch-not-generation" });

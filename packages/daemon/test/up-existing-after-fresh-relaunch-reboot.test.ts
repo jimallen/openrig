@@ -269,12 +269,12 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
         { id: "01A", nodeId: mintNodeId("n"), status: "exited", intentionallyStopped: true },
         { id: "01B", nodeId: mintNodeId("n"), status: "running" },
       ];
-      expect(deriveRehydrateOccupantsByNode(rows, [mintNodeId("n")], { n: "01A" }).n).toEqual({ kind: "ambiguous", candidateIds: ["01B"] });
+      expect(deriveRehydrateOccupantsByNode(rows, [mintNodeId("n")], { n: "01A" })["n"]).toEqual({ kind: "ambiguous", candidateIds: ["01B"] });
     });
 
     it("still refuses a relation that names a superseded row: only an ended occupant of record reads as stopped", () => {
       const rows = [{ id: "01A", nodeId: mintNodeId("n"), status: "superseded" }];
-      expect(deriveRehydrateOccupantsByNode(rows, [mintNodeId("n")], { n: "01A" }).n).toEqual({ kind: "ambiguous", candidateIds: [] });
+      expect(deriveRehydrateOccupantsByNode(rows, [mintNodeId("n")], { n: "01A" })["n"]).toEqual({ kind: "ambiguous", candidateIds: [] });
     });
 
     it("still refuses a relation that names no row of the seat at all", () => {

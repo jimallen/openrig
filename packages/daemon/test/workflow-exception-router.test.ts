@@ -139,7 +139,7 @@ describe("WF-5 FR-2 dial grammar strictness (WF-2 rail)", () => {
     );
     expect(spec.exception_routing?.default).toBe("orchestrator");
     expect(spec.exception_routing?.orchestrator_role).toBe("orch");
-    expect(spec.exception_routing?.classes?.stuck_overdue).toBe("human_only");
+    expect(spec.exception_routing?.classes?.["stuck_overdue"]).toBe("human_only");
   });
 
   it("unknown keys inside exception_routing reject naming the allowed set", () => {

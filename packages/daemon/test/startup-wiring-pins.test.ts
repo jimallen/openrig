@@ -51,16 +51,16 @@ beforeAll(async () => {
   for (const k of ["OPENRIG_HOME", "OPENRIG_DB", "OPENRIG_URL", "OPENRIG_PORT", "OPENRIG_NO_KERNEL"]) {
     savedEnv[k] = process.env[k];
   }
-  process.env.OPENRIG_HOME = path.join(scratch, "home");
-  process.env.OPENRIG_DB = path.join(scratch, "wiring.sqlite");
-  delete process.env.OPENRIG_URL;
-  delete process.env.OPENRIG_PORT;
-  process.env.OPENRIG_NO_KERNEL = "1";
+  process.env["OPENRIG_HOME"] = path.join(scratch, "home");
+  process.env["OPENRIG_DB"] = path.join(scratch, "wiring.sqlite");
+  delete process.env["OPENRIG_URL"];
+  delete process.env["OPENRIG_PORT"];
+  process.env["OPENRIG_NO_KERNEL"] = "1";
   const tmuxExec: ExecFn = () => Promise.resolve("");
   // production passes the RESOLVED file dbPath (index.ts) — :memory: is the
   // test-friendly default that deliberately skips the slow-op recorder; the
   // wiring pin must compose like production.
-  const result = await createDaemon({ tmuxExec, dbPath: process.env.OPENRIG_DB });
+  const result = await createDaemon({ tmuxExec, dbPath: process.env["OPENRIG_DB"] });
   db = result.db;
   deps = result.deps;
   contextMonitor = result.contextMonitor;
@@ -125,8 +125,8 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
       io.reportHandlerError("wake-intent-wiring", failure);
       return Promise.resolve();
     });
-    const savedHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = path.join(scratch, "native-error-home");
+    const savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = path.join(scratch, "native-error-home");
     try {
       const daemon = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "native-error.sqlite") });
       try {
@@ -140,7 +140,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
     } finally {
       failover.mockRestore();
       warn.mockRestore();
-      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+      if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
     }
   }, 60000);
   it("routes a replaced native target through the real startup settlement wiring", async () => {
@@ -416,18 +416,18 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
     const resumeOptions = priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options");
     const dirs = [["launch adapter", priv<() => unknown>(launchOptions, "operatorLoginDirFor")], ["resume adapter", priv<() => unknown>(resumeOptions, "operatorLoginDirFor")]] as const;
     const links = [["launch adapter", priv<(s: string) => unknown>(launchOptions, "linkOperatorModelsFor")], ["resume adapter", priv<(s: string) => unknown>(resumeOptions, "linkOperatorModelsFor")]] as const;
-    const saved = process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR;
+    const saved = process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"];
     try {
       for (const [name, lookup] of dirs) {
         expect(lookup, `${name} carries the setting lookup (startup hands it over)`).toBeTypeOf("function");
-        delete process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR;
+        delete process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"];
         expect(lookup(), `${name}: unset reads as no link`).toBeUndefined();
-        process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR = "/home/me/.pi/agent";
+        process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"] = "/home/me/.pi/agent";
         expect(lookup(), `${name}: the setting, read at call time`).toBe("/home/me/.pi/agent");
-        process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR = "relative/dir";
+        process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"] = "relative/dir";
         expect(lookup(), `${name}: an invalid stored value reads as no link`).toBeUndefined();
       }
-    } finally { if (saved === undefined) delete process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR; else process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR = saved; }
+    } finally { if (saved === undefined) delete process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"]; else process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"] = saved; }
     for (const [name, lookup] of links) {
       expect(lookup, `${name} carries the declaration lookup (startup hands it over)`).toBeTypeOf("function");
       expect(lookup(SESSION), `${name}: the declaring seat`).toBe(true);
@@ -482,8 +482,8 @@ describe("chat port startup composition", () => {
       searchChat,
       clear: () => ({ deleted: 0 }),
     };
-    const savedHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = path.join(scratch, "chat-home");
+    const savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = path.join(scratch, "chat-home");
     const result = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "chat-wiring.sqlite"), chatMessages: port });
     try {
       const rig = result.deps.rigRepo.createRig("chat-wiring");
@@ -499,7 +499,7 @@ describe("chat port startup composition", () => {
       result.contextMonitor.stop();
       result.eventLoopMonitor.stop();
       result.db.close();
-      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+      if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
     }
   }, 60000);
 });
@@ -509,8 +509,8 @@ describe("projection manifest startup composition", () => {
     const { SqliteProjectionManifest } = await import("../src/adapters/sqlite-projection-manifest.js");
     const readable = vi.spyOn(SqliteProjectionManifest.prototype, "isReadable").mockReturnValue(false);
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const savedHome = process.env.OPENRIG_HOME;
-    process.env.OPENRIG_HOME = path.join(scratch, "projection-unreadable");
+    const savedHome = process.env["OPENRIG_HOME"];
+    process.env["OPENRIG_HOME"] = path.join(scratch, "projection-unreadable");
     try {
       const result = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "projection-unreadable.sqlite") });
       try {
@@ -523,7 +523,7 @@ describe("projection manifest startup composition", () => {
     } finally {
       readable.mockRestore();
       warning.mockRestore();
-      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+      if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
     }
   }, 60000);
 });

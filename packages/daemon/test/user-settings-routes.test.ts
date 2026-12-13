@@ -224,7 +224,7 @@ describe("config routes (User Settings v0)", () => {
   });
 
   it("GET /api/config/context.root preserves removed environment-setting guidance", async () => {
-    process.env.OPENRIG_CONTEXT_PACKS_ROOT = "/legacy";
+    process.env["OPENRIG_CONTEXT_PACKS_ROOT"] = "/legacy";
 
     const res = await buildApp().request("/api/config/context.root");
 
@@ -367,8 +367,8 @@ describe("config routes (User Settings v0)", () => {
   it("project-only initialization does not consult mission-note overrides", async () => {
     const root = join(tmpDir, "project-only-workspace");
     expect(existsSync(root)).toBe(false);
-    const original = process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH;
-    process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH = join(tmpDir, "does-not-exist.md");
+    const original = process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"];
+    process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"] = join(tmpDir, "does-not-exist.md");
     try {
       const app = buildApp();
       const res = await app.request("/api/config/init-workspace", {
@@ -380,8 +380,8 @@ describe("config routes (User Settings v0)", () => {
       expect(existsSync(root)).toBe(true);
       expect(existsSync(join(root, "missions", "getting-started"))).toBe(false);
     } finally {
-      if (original === undefined) delete process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH;
-      else process.env.OPENRIG_MISSION_NOTES_TEMPLATE_PATH = original;
+      if (original === undefined) delete process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"];
+      else process.env["OPENRIG_MISSION_NOTES_TEMPLATE_PATH"] = original;
     }
   });
 });

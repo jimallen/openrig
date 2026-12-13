@@ -173,7 +173,7 @@ describe("scope-audit CLI/daemon parity (CI-FAILING)", () => {
 
 describe("mission notes resolver parity", () => {
   it("runs the same current/legacy precedence matrix through both twins", async () => {
-    const root = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "scope-notes-parity-"));
+    const root = fs.mkdtempSync(path.join(process.env["TMPDIR"] ?? "/tmp", "scope-notes-parity-"));
     const cli = (await import(path.join(REPO_ROOT, "packages/cli/src/lib/scope/scope-fs.ts"))) as {
       NODE_FILE_PRECEDENCE: readonly string[];
       NOTES_FILE_PRECEDENCE: readonly string[];
@@ -213,7 +213,7 @@ describe("shipped refocus notes resolution", () => {
     // into a false "NOTES RESOLUTION GAP". `npm run build` produces it; say so rather than fail obscurely.
     const scopeCommandModule = path.join(REPO_ROOT, "packages/cli/dist/commands/scope.js");
     expect(fs.existsSync(scopeCommandModule), `${scopeCommandModule} is missing: build the CLI first (npm run build)`).toBe(true);
-    const root = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "scope-notes-refocus-"));
+    const root = fs.mkdtempSync(path.join(process.env["TMPDIR"] ?? "/tmp", "scope-notes-refocus-"));
     const workNode = path.join(root, "work-node");
     const bin = path.join(root, "bin");
     const rig = path.join(bin, "rig");
@@ -239,7 +239,7 @@ exec "$OPENRIG_TEST_NODE" "$OPENRIG_TEST_SCOPE_LAUNCHER" "$@"
     fs.chmodSync(rig, 0o755);
     const baseEnv = {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH || ""}`,
+      PATH: `${bin}:${process.env["PATH"] || ""}`,
       OPENRIG_TEST_NODE: process.execPath,
       OPENRIG_TEST_SCOPE_COMMAND: scopeCommandModule,
       OPENRIG_TEST_SCOPE_LAUNCHER: launcher,

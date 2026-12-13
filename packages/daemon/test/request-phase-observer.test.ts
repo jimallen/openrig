@@ -43,16 +43,16 @@ it("bounds concurrent traces, expires observation only, distinguishes duplicate 
     ? arrival(token, [["Authorization", "private-marker"], ["X-OpenRig-Session", "private-marker"]], "/api/rigs?private=private-marker")
     : arrival());
   for (const a of arrivals) observer.observeArrival(a.request);
-  expect(records.filter(r => r.phase === "node_arrival")).toHaveLength(128);
-  expect(new Set(records.filter(r => r.phase === "node_arrival").map(r => r.serverRequestId)).size).toBe(128);
+  expect(records.filter(r => r["phase"] === "node_arrival")).toHaveLength(128);
+  expect(new Set(records.filter(r => r["phase"] === "node_arrival").map(r => r["serverRequestId"])).size).toBe(128);
   mono += 60_001; wall = "2000-01-01T00:00:00Z"; observer.tick(mono, 100);
-  expect(records.filter(r => r.phase === "trace_expired")).toHaveLength(128);
+  expect(records.filter(r => r["phase"] === "trace_expired")).toHaveLength(128);
   expect(arrivals[0]!.watching(), "an expired trace stops watching its request").toBe(0);
   expect(records.at(-1)).toMatchObject({ expired: 128, rejected: 1 });
-  expect(records.find(r => r.phase === "event_loop_gap")).toMatchObject({ gapMs: 60_001, utc: wall });
-  expect(records.filter(r => r.requestElapsedMs !== undefined).every(r => typeof r.requestElapsedMs === "number" && r.requestElapsedMs >= 0)).toBe(true);
+  expect(records.find(r => r["phase"] === "event_loop_gap")).toMatchObject({ gapMs: 60_001, utc: wall });
+  expect(records.filter(r => r["requestElapsedMs"] !== undefined).every(r => typeof r["requestElapsedMs"] === "number" && r["requestElapsedMs"] >= 0)).toBe(true);
   observer.observeArrival(arrivals[128]!.request);
-  expect(records.filter(r => r.phase === "node_arrival")).toHaveLength(129);
+  expect(records.filter(r => r["phase"] === "node_arrival")).toHaveLength(129);
   arrivals[128]!.complete(); arrivals[128]!.end();
   expect(JSON.stringify(records)).not.toContain("private-marker");
   observer.close(); expect(records.at(-1)).toMatchObject({ phase: "stopped", incompleteActive: 0 });
@@ -75,9 +75,9 @@ it("begin answers undefined for a request the edge did not admit, and the admitt
   observation!.enter(); observation!.handlerEnter(); observation!.query("begin"); observation!.query("end", true);
   observation!.handlerExit({ status: 200, failed: false }); observation!.exit({ status: 200, failed: false });
   a.complete(); a.end();
-  expect(records.filter(r => r.attemptId === token).map(r => r.phase)).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
-  expect(records.find(r => r.phase === "sql_end")).toMatchObject({ failed: true });
-  expect(records.find(r => r.phase === "response_close")).toMatchObject({ status: 200, headersSent: true, writableFinished: true });
+  expect(records.filter(r => r["attemptId"] === token).map(r => r["phase"])).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
+  expect(records.find(r => r["phase"] === "sql_end")).toMatchObject({ failed: true });
+  expect(records.find(r => r["phase"] === "response_close")).toMatchObject({ status: 200, headersSent: true, writableFinished: true });
   observer.close();
 });
 
@@ -86,8 +86,8 @@ it("an abandoned request and a response that ended before it completed are recor
   const a = arrival(); a.state.headSent = false; a.state.fullyWritten = false;
   observer.observeArrival(a.request);
   a.abandon(); a.end();
-  expect(records.filter(r => r.attemptId === token).map(r => r.phase)).toEqual(["node_arrival", "request_aborted", "response_close"]);
-  expect(records.find(r => r.phase === "response_close")).toMatchObject({ writableFinished: false, headersSent: false });
+  expect(records.filter(r => r["attemptId"] === token).map(r => r["phase"])).toEqual(["node_arrival", "request_aborted", "response_close"]);
+  expect(records.find(r => r["phase"] === "response_close")).toMatchObject({ writableFinished: false, headersSent: false });
   expect(a.watching(), "a closed response with no framework entry retires and stops watching").toBe(0);
   observer.close();
 });
@@ -101,7 +101,7 @@ it("a response that ended before the framework exited retires the trace at exit:
   const before = records.length;
   observation.handlerExit({ status: 200, failed: false });
   expect(records.length, "a retired trace records nothing more").toBe(before);
-  expect(records.some(r => r.phase === "hono_exit")).toBe(true);
+  expect(records.some(r => r["phase"] === "hono_exit")).toBe(true);
   expect(a.watching()).toBe(0);
   observer.close();
 });

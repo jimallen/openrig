@@ -10,11 +10,11 @@ import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 it("uses the current Codex seat home even when the shared home has a conflicting thread", async () => {
-  const fixture = process.env.OPENRIG_HOME;
+  const fixture = process.env["OPENRIG_HOME"];
   const privateHome = os.homedir();
   if (!fixture || !fixture.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixture, ".openrig-fixture")) || !privateHome.startsWith(os.tmpdir())) throw new Error("private homes required");
-  const prior = process.env.CODEX_HOME;
-  delete process.env.CODEX_HOME;
+  const prior = process.env["CODEX_HOME"];
+  delete process.env["CODEX_HOME"];
   const name = sessionName("dev-codex@qa-conversation");
   const seatHome = codexSeatHomePath(fixture, name);
   const sharedHome = path.join(privateHome, ".codex");
@@ -56,14 +56,14 @@ it("uses the current Codex seat home even when the shared home has a conflicting
     expect(await read()).toEqual({ state: "unknown", reason: "no record path" });
   } finally {
     daemon?.db.close();
-    if (prior === undefined) delete process.env.CODEX_HOME;
-    else process.env.CODEX_HOME = prior;
+    if (prior === undefined) delete process.env["CODEX_HOME"];
+    else process.env["CODEX_HOME"] = prior;
     // The test harness owns and removes both private fixture homes.
   }
 });
 
 it("does not assign a predecessor Pi sidecar to a fresh session", async () => {
-  const fixture = process.env.OPENRIG_HOME;
+  const fixture = process.env["OPENRIG_HOME"];
   if (!fixture || !fixture.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixture, ".openrig-fixture"))) throw new Error("private fixture required");
   const dir = fs.mkdtempSync(path.join(fixture, "qa-pi-size-"));
   const name = sessionName("dev-pi@qa-conversation");

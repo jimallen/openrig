@@ -128,7 +128,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       actorSession: "human-review@kernel",
     }).rows;
     expect(rows).toHaveLength(1);
-    expect(must(rows[0]!.auditNotes).approval_scope).toBe("delivery");
+    expect(must(rows[0]!.auditNotes)["approval_scope"]).toBe("delivery");
   });
 
   it("hand-edited frontmatter with NO matching audit row: the cross-check query returns empty (the UNVERIFIED-stamp signal)", () => {
@@ -172,7 +172,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
     expect(fm["approved-by"]).toBe("orch-advisor@openrig-delivery"); // honest provenance
     const rows = auditBrowse.query({ scopeId: "OPR.X.19" }).rows;
     expect(rows[0]!.actorSession).toBe("orch-advisor@openrig-delivery");
-    expect(must(rows[0]!.auditNotes).on_behalf_of).toBe("founder");
+    expect(must(rows[0]!.auditNotes)["on_behalf_of"]).toBe("founder");
     expect(rows[0]!.reason).toContain("on behalf of founder");
   });
 

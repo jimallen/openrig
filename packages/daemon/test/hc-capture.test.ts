@@ -26,7 +26,7 @@ it("keeps current launch output visible when mouse mode clamps hc history to the
     launchModeTransition: () => Promise.resolve(true),
   };
   expect(await captureLaunchOutput(source, "qa@rig", 40)).toBe("new composer\n");
-  expect(hc.calls.every(({ params }) => params.lines === 0)).toBe(true);
+  expect(hc.calls.every(({ params }) => params["lines"] === 0)).toBe(true);
 });
 
 describe("HcCapture.capturePaneContent", () => {
@@ -93,7 +93,7 @@ describe("HcCapture.capturePaneHistory", () => {
   it("asks for more history than any terminal keeps", async () => {
     const hc = answering(() => reading("h1\nh2"));
     await capturing(hc).capturePaneHistory("t1");
-    expect(hc.calls[0]?.params.lines).toBeGreaterThanOrEqual(1_000_000);
+    expect(hc.calls[0]?.params["lines"]).toBeGreaterThanOrEqual(1_000_000);
   });
   it("returns the whole text when hc says the read is complete", async () => {
     await expect(capturing(answering(() => reading("h1\nh2"))).capturePaneHistory("t1")).resolves.toBe("h1\nh2\n");
@@ -108,7 +108,7 @@ describe("HcCapture.capturePaneHistory", () => {
 
 describe("HcCapture.capturePanesContent", () => {
   const byTarget = (texts: Record<string, string | Error>) => answering((params) => {
-    const found = Object.entries(texts).find(([target]) => hcTerminalName(target) === params.terminal || target === params.terminal);
+    const found = Object.entries(texts).find(([target]) => hcTerminalName(target) === params["terminal"] || target === params["terminal"]);
     if (!found) throw notFound();
     if (found[1] instanceof Error) throw found[1];
     return reading(found[1]);

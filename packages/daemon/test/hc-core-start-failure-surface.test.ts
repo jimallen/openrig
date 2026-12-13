@@ -21,7 +21,7 @@ writeFileSync(join(dir, "hc"), `#!/bin/sh\necho "args=$*" >> ${ran}\n`);
 chmodSync(join(dir, "hc"), 0o755);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => rmSync(ran, { force: true }));
-const PATH = process.env.PATH ?? "/usr/bin:/bin";
+const PATH = process.env["PATH"] ?? "/usr/bin:/bin";
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 async function until(check: () => boolean, what: string, timeoutMs = 8_000): Promise<void> {
   const bound = waitBound(timeoutMs);
@@ -65,10 +65,10 @@ describe("connectHcCore reports a refused core start, and a recovery resets it",
       await until(() => failures() >= 1, "the first refusal in the log");
       expect(reports.at(-1), "reported to the health source").toContain("XDG_RUNTIME_DIR");
       expect(existsSync(ran), "hc never ran").toBe(false);
-      env.HC_SOCKET = socketPath;                                   // recovery: the env now names a location
+      env["HC_SOCKET"] = socketPath;                                   // recovery: the env now names a location
       await until(() => existsSync(ran), "a start that goes through");
       await until(() => reports.at(-1) === null, "the failure cleared");
-      delete env.HC_SOCKET;                                         // a second outage, same cause
+      delete env["HC_SOCKET"];                                         // a second outage, same cause
       await until(() => failures() >= 2, "the same refusal logged again");
       expect(reports.at(-1)).toContain("XDG_RUNTIME_DIR");
     } finally {

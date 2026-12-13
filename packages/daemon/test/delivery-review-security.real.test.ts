@@ -23,7 +23,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       await until(() => s.hop(), (l) => l.some((x) => /^(sent|refused|paused)/.test(x) && x.endsWith(" m1")), "the attempt's return", 30_000);
       await wait(600);
       expect(readFileSync(join(s.dir, "transcript.jsonl"), "utf8")).toContain("queue-operation");
-      expect(s.read("m1").message_state).toBe("attempting");
+      expect(s.read("m1")["message_state"]).toBe("attempting");
       s.flag("take");
       await state(s, "m1", "received");
       await until(() => agent(s, "m1"), (l) => l.length > 0, "the agent's copy");
@@ -36,7 +36,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       s.accept("m1");
       await until(() => s.log(), (l) => l.includes("died queued"), "the seat's death");
       await wait(600);
-      expect(s.read("m1").message_state).toBe("attempting");
+      expect(s.read("m1")["message_state"]).toBe("attempting");
       // workspaces-o9o.100: the agent runs under a launch script, so its terminal is finished only once that ends too, and under load
       // that is after any fixed wait. Wait for hc to say so; then remove it, and a refused remove fails the row instead of letting the
       // relaunch below meet the old terminal's name ("a live terminal is already named s-...").
@@ -70,11 +70,11 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       await state(s, "m1", "received");
       await until(() => agent(s, "m1"), (l) => l.length > 0, "the agent's copy");
       await until(() => readFileSync(join(s.dir, "transcript.jsonl"), "utf8"), (t) => t.includes("origin"), "the peer record");
-      const nonce = String(s.read("m1").native_nonce);
+      const nonce = String(s.read("m1")["native_nonce"]);
       recordSeen(s, "m1", nonce, { agentPid: deadPid(), transcriptPath: join(s.dir, "transcript.jsonl") });
       await registerNew(s, join(s.dir, "transcript.jsonl"));
       await wait(600);
-      expect(s.read("m1").message_state).toBe("received");
+      expect(s.read("m1")["message_state"]).toBe("received");
       expect(agent(s, "m1")).toHaveLength(1);
       expect(s.hop().filter((l) => l === "claimed m1")).toHaveLength(1);
     }, 60_000 * MAX_LOAD_SCALE);
@@ -99,7 +99,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       daemon(s); await hopSaw(s, "booted");
       s.flag("register-claude", JSON.stringify({ nodeId: s.nodeId, sessionName: s.name, transcriptPath: transcript }));
       await hopSaw(s, "registered");
-      expect(s.read("n1").delivery_state).toBe("sending");
+      expect(s.read("n1")["delivery_state"]).toBe("sending");
     }, 40_000 * MAX_LOAD_SCALE);
   });
 
@@ -110,17 +110,17 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       await hopSaw(s, "booted");
       const { text: body } = http(s, `/api/queue/outbox/list?senderSession=${encodeURIComponent(s.lead)}`);
       expect(body).toContain("m1");
-      expect(s.read("m1").native_nonce).not.toBeNull();
-      expect(body).not.toContain(String(s.read("m1").native_nonce));
+      expect(s.read("m1")["native_nonce"]).not.toBeNull();
+      expect(body).not.toContain(String(s.read("m1")["native_nonce"]));
       expect(body).not.toContain("nativeNonce");
     }, 40_000 * MAX_LOAD_SCALE);
 
     it("a prompt quoting an old marker in its text is not a repeat, and confirms nothing", async () => {
       const s = fixture(); await s.launch();
       s.accept("m1"); daemon(s); await state(s, "m1", "received");
-      const marker = `[openrig-msg m1:${String(s.read("m1").native_nonce)}]`;
+      const marker = `[openrig-msg m1:${String(s.read("m1")["native_nonce"])}]`;
       const hook = (prompt: string) => spawnSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, session_id: "s-1", transcript_path: join(s.dir, "rollout.jsonl") }), encoding: "utf8",
-        env: { PATH: core.env.PATH, HOME: core.env.HOME, OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: "codex", OPENRIG_HOME: HOME, OPENRIG_URL: `http://127.0.0.1:${s.qport}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN } });
+        env: { PATH: core.env["PATH"], HOME: core.env["HOME"], OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: "codex", OPENRIG_HOME: HOME, OPENRIG_URL: `http://127.0.0.1:${s.qport}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN } });
       expect(hook(`Jim here: why did you get ${marker} twice? Please stop the deploy.`).stdout).not.toContain("block");
       expect(hook(`${marker}\nthat line opened this message`).stdout).not.toContain("block");
       expect(hook(`trailing, so a real repeat\n${marker}`).stdout).toContain("block");
@@ -185,8 +185,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
         c.pragma("foreign_keys = OFF"); c.prepare("DELETE FROM bindings WHERE node_id = ?").run(s.nodeId); c.prepare("DELETE FROM nodes WHERE id = ?").run(s.nodeId);
       });
       await state(s, "m1", "undeliverable");
-      expect(s.read("m1").ack_evidence).toBe("seat_gone");
-      expect(s.read("m1").message_closed_reason).toContain(`seat ${s.name} was removed from rig`);
+      expect(s.read("m1")["ack_evidence"]).toBe("seat_gone");
+      expect(s.read("m1")["message_closed_reason"]).toContain(`seat ${s.name} was removed from rig`);
       expect(queueItems(s).map((q) => q.d)).toEqual([s.lead]);
     }, 60_000 * MAX_LOAD_SCALE);
 
@@ -197,7 +197,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
         new OutboxHandler(c).retain({ messageClass: "content", outboxId: "h1", senderSession: s.lead, destinationSession: s.name, body: "held" }, { nodeId: s.nodeId, session: s.name, occupant: null, pane: null });
       });
       daemon(s); await hopSaw(s, "booted"); await wait(300);
-      expect(s.read("h1").delivery_state).toBe("retained");
+      expect(s.read("h1")["delivery_state"]).toBe("retained");
       archive(s);
       await state(s, "h1", "undeliverable");
     }, 40_000 * MAX_LOAD_SCALE);
@@ -206,7 +206,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       const s = fixture([], "terminal");
       s.withDb((c) => { new OutboxHandler(c).record({ messageClass: "content", outboxId: "left", senderSession: s.lead, destinationSession: s.name, body: "x", messageState: "attempting" }, targetNode.node(s.nodeId)); });
       archive(s); daemon(s); await hopSaw(s, "booted"); await wait(400);
-      expect(s.read("left").message_state).toBe("attempting");
+      expect(s.read("left")["message_state"]).toBe("attempting");
       expect(queueItems(s)).toEqual([]);
     }, 40_000 * MAX_LOAD_SCALE);
   });
@@ -227,7 +227,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       recordSeen(s, "m1", nonce, { agentPid: deadPid(), transcriptPath: transcript });
       mkdirSync(s.gateDir, { recursive: true }); writeFileSync(join(s.gateDir, "gate.json"), JSON.stringify({ version: 1 }));
       daemon(s); await hopSaw(s, "booted");
-      await until(() => s.read("m1"), (r) => r.delivery_state === "pending", "the row reopened");
+      await until(() => s.read("m1"), (r) => r["delivery_state"] === "pending", "the row reopened");
     }, 40_000 * MAX_LOAD_SCALE);
   });
 

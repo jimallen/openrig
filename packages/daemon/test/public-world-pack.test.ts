@@ -426,7 +426,7 @@ describe("public world pack", () => {
       const rigPath = writeRigFixture({ showSourcePath: redPack });
       const result = runVerifier(redPack, {
         ...process.env,
-        PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+        PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
         OPENRIG_CONTEXT_ROOT: "/fixture/context",
         OPENRIG_SESSION_NAME: "qa@fixture",
         RIGGED_SESSION_NAME: "",
@@ -459,7 +459,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ showSourcePath: redPack });
     const result = runVerifier(redPack, {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -506,7 +506,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ showSourcePath: redPack });
     const result = runVerifier(redPack, {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -521,7 +521,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture();
     const fixtureEnv = {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -548,7 +548,7 @@ describe("public world pack", () => {
     });
     const wrongIdentity = runVerifier(packDir, {
       ...process.env,
-      PATH: `${wrongIdentityPath}:${process.env.PATH ?? ""}`,
+      PATH: `${wrongIdentityPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -560,7 +560,7 @@ describe("public world pack", () => {
     const wrongTopologyPath = writeRigFixture({ topology: "[]" });
     const wrongTopology = runVerifier(packDir, {
       ...process.env,
-      PATH: `${wrongTopologyPath}:${process.env.PATH ?? ""}`,
+      PATH: `${wrongTopologyPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -586,7 +586,7 @@ describe("public world pack", () => {
     });
     const result = runVerifier(publicWorldDir(), {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -601,7 +601,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ configRoot: "/fixture/wrong-context" });
     const result = runVerifier(publicWorldDir(), {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/expected-context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -615,7 +615,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ addStatus: 71 });
     const result = runVerifier(publicWorldDir(), {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -633,7 +633,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture(fixtureOptions);
     const result = runVerifier(publicWorldDir(), {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: "/fixture/context",
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -649,7 +649,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ configRoot: contextRoot, partialSync: true });
     const result = runVerifier(publicWorldDir(), {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: contextRoot,
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",
@@ -671,7 +671,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ configRoot: contextRoot });
     const env = {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_HOME: openrigHome,
       OPENRIG_CONTEXT_ROOT: contextRoot,
       OPENRIG_SESSION_NAME: "qa@fixture",
@@ -722,7 +722,7 @@ describe("public world pack", () => {
     const rigPath = writeRigFixture({ showSourcePath: missingVerifierRoot });
     const env = {
       ...process.env,
-      PATH: `${rigPath}:${process.env.PATH ?? ""}`,
+      PATH: `${rigPath}:${process.env["PATH"] ?? ""}`,
       OPENRIG_CONTEXT_ROOT: join(strangerRoot, "context"),
       OPENRIG_SESSION_NAME: "qa@fixture",
       RIGGED_SESSION_NAME: "",

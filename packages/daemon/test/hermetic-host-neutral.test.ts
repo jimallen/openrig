@@ -20,7 +20,7 @@ const bashOnly = it.skipIf(!existsSync("/bin/bash"));
 
 describe("test setup pins process basics", () => {
   bashOnly("SHELL is a shell with no first-run wizard", () => {
-    expect(process.env.SHELL).toBe("/bin/bash");
+    expect(process.env["SHELL"]).toBe("/bin/bash");
   });
   it("umask is 022, whatever the account default", () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-umask-test-"));
@@ -36,9 +36,9 @@ describe("test setup pins process basics", () => {
     expect(realpathSync(tmpdir())).toBe(tmpdir());
   });
   bashOnly("the fixture user HOME is quiet for interactive bash (no sudo hint on stdout)", () => {
-    expect(existsSync(join(process.env.HOME!, ".hushlogin"))).toBe(true);
+    expect(existsSync(join(process.env["HOME"]!, ".hushlogin"))).toBe(true);
     const out = execFileSync("/bin/bash", ["--noprofile", "--rcfile", "/dev/null", "-ic", "echo only-this"], {
-      env: { HOME: process.env.HOME, PATH: "/usr/bin:/bin" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000,
+      env: { HOME: process.env["HOME"], PATH: "/usr/bin:/bin" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000,
     });
     expect(out).toBe("only-this\n");
   });
@@ -46,14 +46,14 @@ describe("test setup pins process basics", () => {
 
 describe("prepareHermeticEnv pins the child shell", () => {
   it("overrides an inherited login shell (zsh) with bash", () => {
-    const s = make({ HOME: "/x", PATH: process.env.PATH, TERM: "xterm", SHELL: "/usr/bin/zsh" });
-    expect(s.env.SHELL).toBe("/bin/bash");
+    const s = make({ HOME: "/x", PATH: process.env["PATH"], TERM: "xterm", SHELL: "/usr/bin/zsh" });
+    expect(s.env["SHELL"]).toBe("/bin/bash");
   });
   it("sets SHELL even when the base env has none", () => {
-    expect(make({ HOME: "/x", PATH: process.env.PATH }).env.SHELL).toBe("/bin/bash");
+    expect(make({ HOME: "/x", PATH: process.env["PATH"] }).env["SHELL"]).toBe("/bin/bash");
   });
   it("silences the sudo hint in the scratch HOME that seat panes use", () => {
-    const s = make({ HOME: "/x", PATH: process.env.PATH });
+    const s = make({ HOME: "/x", PATH: process.env["PATH"] });
     expect(existsSync(join(s.home, ".hushlogin"))).toBe(true);
   });
 });

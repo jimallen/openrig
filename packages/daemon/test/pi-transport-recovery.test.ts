@@ -133,14 +133,14 @@ async function runSeat(mode: "sticky400" | "always400" | "cap") {
 describe("o9o.13: a Pi seat recovers from a failed model connection (real runner, offline fake pi)", () => {
   it("sticky HTTP fallback: the 400 after a transport failure restarts pi on the same session and the task continues there", async () => {
     const seat = await runSeat("sticky400");
-    const continued = () => seat.effects().some((e) => e.event === "prompt" && e.message === CONTINUE_PROMPT);
+    const continued = () => seat.effects().some((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT);
     expect(await until(continued, 15_000), `no continue prompt reached pi:\n${seat.output()}`).toBe(true);
-    const starts = seat.effects().filter((e) => e.event === "start");
+    const starts = seat.effects().filter((e) => e["event"] === "start");
     expect(starts).toHaveLength(2);
     expect(starts[1]).toMatchObject({ resumed: true, sessionArg: seat.pi.session });
-    const cont = seat.effects().find((e) => e.event === "prompt" && e.message === CONTINUE_PROMPT)!;
-    expect(cont.pid, "the continue prompt went to the restarted process").toBe(starts[1]!.pid);
-    expect(cont.type).toBe("prompt");
+    const cont = seat.effects().find((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT)!;
+    expect(cont["pid"], "the continue prompt went to the restarted process").toBe(starts[1]!["pid"]);
+    expect(cont["type"]).toBe("prompt");
     // The restarted process answered: the turn after the reset is clean.
     expect(await until(() => seat.state().busy === false && !seat.state().modelErrorLoop, 5_000), JSON.stringify(seat.state())).toBe(true);
     const state = seat.state();
@@ -152,20 +152,20 @@ describe("o9o.13: a Pi seat recovers from a failed model connection (real runner
 
   it("the reset happens at most once per launch: a restarted pi that fails the same way is left for a fresh relaunch", async () => {
     const seat = await runSeat("always400");
-    expect(await until(() => seat.effects().filter((e) => e.event === "prompt" && e.message === CONTINUE_PROMPT).length === 1, 15_000), seat.output()).toBe(true);
+    expect(await until(() => seat.effects().filter((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT).length === 1, 15_000), seat.output()).toBe(true);
     expect(await until(() => seat.output().includes("relaunch the seat fresh"), 10_000), seat.output()).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 1_000));
-    expect(seat.effects().filter((e) => e.event === "start")).toHaveLength(2);
-    expect(seat.effects().filter((e) => e.event === "prompt" && e.message === CONTINUE_PROMPT)).toHaveLength(1);
+    expect(seat.effects().filter((e) => e["event"] === "start")).toHaveLength(2);
+    expect(seat.effects().filter((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT)).toHaveLength(1);
     expect(seat.state().modelErrorLoop).toMatchObject({ reason: "provider-rejected" });
     expect(seat.state().exited).toBeUndefined();
   }, 40_000);
 
   it("the 60-minute WebSocket cap: pi is asked once to continue, in the same process, and answers", async () => {
     const seat = await runSeat("cap");
-    const continued = () => seat.effects().some((e) => e.event === "prompt" && e.message === CONTINUE_PROMPT);
+    const continued = () => seat.effects().some((e) => e["event"] === "prompt" && e["message"] === CONTINUE_PROMPT);
     expect(await until(continued, 15_000), `no continue prompt reached pi:\n${seat.output()}`).toBe(true);
-    const starts = seat.effects().filter((e) => e.event === "start");
+    const starts = seat.effects().filter((e) => e["event"] === "start");
     expect(starts, "no restart for the cap: the next request opens a new connection").toHaveLength(1);
     expect(await until(() => seat.state().busy === false, 5_000)).toBe(true);
     expect(seat.state().transportRecovery).toMatchObject({ kind: "connection_cap_continue", outcome: "resumed" });
@@ -203,7 +203,7 @@ function core() {
     feed({ type: "agent_end", messages: [] });
     feed({ type: "agent_settled" });
   };
-  const continues = () => rpc.filter((r) => r.type === "prompt" && r.message === CONTINUE_PROMPT);
+  const continues = () => rpc.filter((r) => r["type"] === "prompt" && r["message"] === CONTINUE_PROMPT);
   return { c, io, rpc, lines, sidecars, restarts, feed, turn, continues };
 }
 
@@ -262,7 +262,7 @@ describe("o9o.13: when the runner recovers, and when it does not", () => {
     expect(s.rpc.length, "nothing is written to the old process's pipe").toBe(before);
     s.c.childRestarted();
     s.feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: "/s/session.jsonl", sessionId: "sid" } });
-    expect(s.rpc.filter((r) => r.type === "prompt").map((r) => r.message)).toEqual(["the operator's next instruction"]);
+    expect(s.rpc.filter((r) => r["type"] === "prompt").map((r) => r["message"])).toEqual(["the operator's next instruction"]);
     expect(s.continues()).toEqual([]);
   });
 
@@ -342,7 +342,7 @@ describe("o9o.13 (verify-qa review): messages held during a restart", () => {
     feed({ type: "agent_end", messages: [] });
     feed({ type: "agent_settled" });
     c.childRestarted();
-    const prompts = (text: string) => rpc.filter((r) => (r.type === "prompt" || r.type === "steer") && r.message === text).length;
+    const prompts = (text: string) => rpc.filter((r) => (r["type"] === "prompt" || r["type"] === "steer") && r["message"] === text).length;
     return { dir, session, log, c, feed, lines, prompts, stopped: () => stopped, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
   }
   const MARKED = "the held instruction\n[openrig-msg m1:0123456789abcdef]";

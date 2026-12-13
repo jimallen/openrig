@@ -70,7 +70,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
 
   beforeAll(() => {
     core.start();
-    socket = resolveHcSocket(core.env, core.env.HOME);
+    socket = resolveHcSocket(core.env, core.env["HOME"]);
     viewer = new HcViewer({
       socketPath: socket,
       input: {

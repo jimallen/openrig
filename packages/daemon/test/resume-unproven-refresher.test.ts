@@ -87,8 +87,8 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   });
 
   it("uses the injected default Claude home even when the ambient environment names another home", async () => {
-    const previous = process.env.CLAUDE_CONFIG_DIR;
-    process.env.CLAUDE_CONFIG_DIR = nodePath.join(root, "ambient-decoy");
+    const previous = process.env["CLAUDE_CONFIG_DIR"];
+    process.env["CLAUDE_CONFIG_DIR"] = nodePath.join(root, "ambient-decoy");
     try {
       expect(registry.markResumeUnproven(sessionId)).toBe(true);
       const { refresher, probe } = teardownRefresher(CLAUDE_ID, undefined, null);
@@ -96,8 +96,8 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
       expect(probe).not.toHaveBeenCalled();
       expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
     } finally {
-      if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-      else process.env.CLAUDE_CONFIG_DIR = previous;
+      if (previous === undefined) delete process.env["CLAUDE_CONFIG_DIR"];
+      else process.env["CLAUDE_CONFIG_DIR"] = previous;
     }
   });
 

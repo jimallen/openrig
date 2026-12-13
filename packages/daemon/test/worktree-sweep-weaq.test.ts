@@ -295,7 +295,7 @@ describe("workspaces-weaq: worktree sweep branch exclusion globs", () => {
       // Case 3: unreadable git config (exit 19 on openrig.sweepExcludeBranch).
       git(repoDir, "config", "--local", "--unset-all", "openrig.sweepExcludeBranch");
       git(repoDir, "config", "--local", "--add", "openrig.sweepExcludeBranch", "release-*");
-      const originalPath = process.env.PATH ?? "";
+      const originalPath = process.env["PATH"] ?? "";
       const wrapper = path.join(bin, "git");
       writeFileSync(
         wrapper,

@@ -32,9 +32,9 @@ import { gateRecordAt } from "./gate-record.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
-const queued = process.env.SPD_QUEUED_DURING_LAUNCH;
-const newOccupant = process.env.SPD_NEW_OCCUPANT_DURING_LAUNCH === "1";
-const waitMs = Number(process.env.SPD_WAIT_MS ?? 20_000);
+const queued = process.env["SPD_QUEUED_DURING_LAUNCH"];
+const newOccupant = process.env["SPD_NEW_OCCUPANT_DURING_LAUNCH"] === "1";
+const waitMs = Number(process.env["SPD_WAIT_MS"] ?? 20_000);
 
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const client = new HcClient();

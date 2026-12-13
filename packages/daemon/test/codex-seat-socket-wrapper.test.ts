@@ -91,7 +91,7 @@ function fixture(opts: { cwdMissing?: boolean; restart?: boolean } = {}) {
     const started = Date.now(), bound = waitBound(20000);
     // Its own process group, as a pane job is: the server watcher ends the group, and only this one.
     const child = spawn("/bin/sh", ["-c", command], { detached: true, stdio: ["ignore", "ignore", "pipe"],
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", FAKE_RECORD: record, CODEX_HOME: "/not/the/seat", ...env } });
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", FAKE_RECORD: record, CODEX_HOME: "/not/the/seat", ...env } });
     group = child.pid!;
     let stderr = "";
     child.stderr.on("data", (b: Buffer) => { stderr += b.toString(); });

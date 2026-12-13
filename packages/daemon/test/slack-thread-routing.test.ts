@@ -250,15 +250,15 @@ describe("outbound threading through the REAL delivery path (one reply root per 
     const payload = (q: string) => ({ qitemId: q, summary: "s", body: "b", destinationSession: "mike@external", sourceSession: "dev-driver@v-openrig-build" });
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", payload("q1"));
     await flush();
-    expect(bodies[0]!.thread_ts).toBeUndefined(); // class: NEW conversation — a fresh root
+    expect(bodies[0]!["thread_ts"]).toBeUndefined(); // class: NEW conversation — a fresh root
     expect(map.resolveByThread("1724.1")).not.toBeNull(); // mapped from the posted root's ts
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", payload("q2"));
     await flush();
-    expect(bodies[1]!.thread_ts).toBeUndefined(); // q2 is a distinct reply-correlated gate
+    expect(bodies[1]!["thread_ts"]).toBeUndefined(); // q2 is a distinct reply-correlated gate
     expect(map.resolveByThread("1724.2")?.conversationId).toBe("q2");
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", { ...payload("q2"), notificationKey: "q2:episode-2" });
     await flush();
-    expect(bodies[2]!.thread_ts).toBe("1724.2"); // same qitem, exact parent root
+    expect(bodies[2]!["thread_ts"]).toBe("1724.2"); // same qitem, exact parent root
     // Both durable conversations have independent rebuild stamps.
     expect(stamps).toHaveLength(2);
     expect(parsePostedStamp(stamps[0]!)).toMatchObject({ threadTs: "1724.1", conversationId: "q1" });
@@ -298,7 +298,7 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
     const outcome = await deliver(stubOf<Parameters<typeof deliver>[0]>({ decisionId: "d-1", op: OUTBOUND_OP, entityBindingRef: "mike@external",
       payload: stubOf({ qitemId: mintQitemId("q1"), summary: "s", body: "b", destinationSession: "mike@external", sourceSession: "pr@my-rig", evidenceRef: "/tmp/shot.png" }) }));
     expect(outcome).toEqual({ ok: true });
-    const channelOf = (method: string) => calls.filter((c) => c.method === method).map((c) => c.body.channel ?? c.body.channel_id);
+    const channelOf = (method: string) => calls.filter((c) => c.method === method).map((c) => c.body["channel"] ?? c.body["channel_id"]);
     expect(channelOf("conversations.history")).toEqual(["C0EXAMPLE2"]);
     expect(channelOf("chat.postMessage")).toEqual(["C0EXAMPLE2"]);
     expect(channelOf("files.completeUploadExternal")).toEqual(["C0EXAMPLE2"]);

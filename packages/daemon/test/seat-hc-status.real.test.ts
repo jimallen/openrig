@@ -23,7 +23,7 @@ import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
-const HOLD_MS = Number(process.env.OF267_HOLD_MS ?? 20_000);
+const HOLD_MS = Number(process.env["OF267_HOLD_MS"] ?? 20_000);
 const POLL_MS = Math.max(500, Math.floor(HOLD_MS / 40));
 
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 30_000): Promise<T> {

@@ -75,10 +75,10 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     calls = [];
     outcomes = {};
-    delete process.env.OPENRIG_WAKE_SUSPEND;
+    delete process.env["OPENRIG_WAKE_SUSPEND"];
   });
   afterEach(() => {
-    delete process.env.OPENRIG_WAKE_SUSPEND;
+    delete process.env["OPENRIG_WAKE_SUSPEND"];
     db.close();
   });
 
@@ -360,7 +360,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
-    expect(view.rows.map((r) => r.qitem_id)).toContain(escRows[0]!.qitemId);
+    expect(view.rows.map((r) => r["qitem_id"])).toContain(escRows[0]!.qitemId);
   });
 
   // ── G3: F1 — UNCONFIRMED NEVER RETRIES, YET NEVER PARKS ──────────────────────
@@ -501,7 +501,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   it("egy6.13: the process environment alone is not an operator override (the ladder reads no environment)", async () => {
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 60);
-    process.env.OPENRIG_WAKE_SUSPEND = `worker@r:${new Date(Date.now() + 3600_000).toISOString()}`;
+    process.env["OPENRIG_WAKE_SUSPEND"] = `worker@r:${new Date(Date.now() + 3600_000).toISOString()}`;
     await tick();
     expect(markersOf(baton.qitemId, "ladder-suspend:").join(" ")).not.toMatch(/operator/i);
   });
@@ -763,12 +763,12 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const store = openSettingsStore(missingConfig);
     expect(store.resolveOne("queue.wake_human_rung")).toMatchObject({ value: "always", source: "default" });
     expect(mod.DEFAULT_WAKE_HUMAN_RUNG).toBe("always");
-    process.env.OPENRIG_QUEUE_WAKE_HUMAN_RUNG = "explicit-only";
+    process.env["OPENRIG_QUEUE_WAKE_HUMAN_RUNG"] = "explicit-only";
     try {
       expect(store.resolveOne("queue.wake_human_rung")).toMatchObject({ value: "explicit-only", source: "env" });
       expect(() => store.set("queue.wake_human_rung", "never")).toThrow(/always.*explicit-only/);
     } finally {
-      delete process.env.OPENRIG_QUEUE_WAKE_HUMAN_RUNG;
+      delete process.env["OPENRIG_QUEUE_WAKE_HUMAN_RUNG"];
     }
   });
 
@@ -1084,7 +1084,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "ok", account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ secondaryUsed: 100 }) });
     const windows = new CodexUsageWindows({
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${process.env.PATH}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${process.env["PATH"]}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
     });
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
       seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
@@ -1237,7 +1237,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows[0]!.state).toBe("pending");
     expect(escRows[0]!.destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("escalations");
-    expect(view.rows.map((r) => r.qitem_id)).toContain(escRows[0]!.qitemId);
+    expect(view.rows.map((r) => r["qitem_id"])).toContain(escRows[0]!.qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });
 

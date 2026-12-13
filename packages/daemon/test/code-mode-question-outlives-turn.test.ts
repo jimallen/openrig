@@ -148,7 +148,7 @@ for (const mode of ["code", "plain"] as const) {
         clock = askedAtMs + 15 * MIN;                       // the rig's wait (the default) has passed with the question unanswered
         const reply = await poll(askedAtMs);
         expect(reply.action, `auto-answered (${reply.why ?? ""})`).toBe("answer");
-        expect(reply.updatedInput?.answers).toEqual({ "Second colour?": "green (Recommended)" });
+        expect(reply.updatedInput?.["answers"]).toEqual({ "Second colour?": "green (Recommended)" });
         expect(state()).toBe("answered_auto");
         await relayed(provider("PostToolUse", { ...ASK, input: { questions: SECOND_COLOUR, answers: { "Second colour?": "green (Recommended)" } } }));
         expect(state(), "its own end lands: the answer was seen to land").toBe("confirmed_auto");

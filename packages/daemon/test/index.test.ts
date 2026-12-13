@@ -69,7 +69,7 @@ describe("daemon startServer", () => {
   });
 
   beforeEach(() => {
-    ownershipTestRoot.value = `${process.env.OPENRIG_HOME}/test-db-owner`;
+    ownershipTestRoot.value = `${process.env["OPENRIG_HOME"]}/test-db-owner`;
     signalListenersBefore = {
       SIGINT: process.listeners("SIGINT"),
       SIGTERM: process.listeners("SIGTERM"),
@@ -84,11 +84,11 @@ describe("daemon startServer", () => {
       contextMonitor: { start: vi.fn(), stop: vi.fn() },
       deps: {},
     });
-    delete process.env.OPENRIG_HOST;
-    delete process.env.RIGGED_HOST;
-    delete process.env.OPENRIG_BIND_HOST;
+    delete process.env["OPENRIG_HOST"];
+    delete process.env["RIGGED_HOST"];
+    delete process.env["OPENRIG_BIND_HOST"];
     // workspaces-06u5: the rows that are not about the bind run on the loopback test listener (D2; this suite's home is private).
-    process.env.OPENRIG_TEST_LISTENER = "loopback";
+    process.env["OPENRIG_TEST_LISTENER"] = "loopback";
     tailnetIp.value = null;
   });
 
@@ -101,10 +101,10 @@ describe("daemon startServer", () => {
         }
       }
     }
-    delete process.env.OPENRIG_HOST;
-    delete process.env.RIGGED_HOST;
-    delete process.env.OPENRIG_BIND_HOST;
-    delete process.env.OPENRIG_TEST_LISTENER;
+    delete process.env["OPENRIG_HOST"];
+    delete process.env["RIGGED_HOST"];
+    delete process.env["OPENRIG_BIND_HOST"];
+    delete process.env["OPENRIG_TEST_LISTENER"];
     // workspaces-t2sz: claimDaemonDatabase retains every claimed identity lock for the process lifetime,
     // while createDaemon is mocked so the database file itself is never kept open. No test may delete a
     // claimed database file before afterAll, or ext4 can reuse its freed inode on a later temp DB and
@@ -135,7 +135,7 @@ describe("daemon startServer", () => {
 
   // workspaces-06u5 (Jim, 2026-12-03): the daemon listens only on this host's tailnet address, with no loopback listener.
   describe("workspaces-06u5: the daemon listens on the tailnet only", () => {
-    beforeEach(() => { delete process.env.OPENRIG_TEST_LISTENER; });
+    beforeEach(() => { delete process.env["OPENRIG_TEST_LISTENER"]; });
 
     it("a default bind listens on this host's tailnet address alone", async () => {
       tailnetIp.value = "100.64.7.8";
@@ -158,7 +158,7 @@ describe("daemon startServer", () => {
 
     it("an explicit bind to this host's tailnet address listens there", async () => {
       tailnetIp.value = "100.64.7.8";
-      process.env.OPENRIG_BIND_HOST = "100.64.7.8";
+      process.env["OPENRIG_BIND_HOST"] = "100.64.7.8";
       const { startServer } = await import("../src/index.js");
       await startServer(7441);
       expect(listenedHosts()).toEqual(["100.64.7.8"]);
@@ -166,7 +166,7 @@ describe("daemon startServer", () => {
 
     it.each(["127.0.0.1", "::ffff:127.0.0.1", "0.0.0.0", "192.168.1.20"])("an explicit bind to %s refuses start before anything is created (D1)", async (host) => {
       tailnetIp.value = "100.64.7.8";
-      process.env.OPENRIG_BIND_HOST = host;
+      process.env["OPENRIG_BIND_HOST"] = host;
       const { startServer } = await import("../src/index.js");
       await expect(startServer(7441)).rejects.toThrow(`${host} is not one`);
       expect(createDaemonMock).not.toHaveBeenCalled();
@@ -537,7 +537,7 @@ describe("daemon startServer", () => {
   // workspaces-annq: Sparky booted before Tailscale was up, bound loopback only, and never rebound, so every stu -> Sparky message
   // failed silently. A default bind that starts loopback-only re-checks for the tailnet address and opens that listener when it appears.
   it("workspaces-annq: a default bind that started with no listener opens the tailnet listener once the tailnet address appears", async () => {
-    delete process.env.OPENRIG_TEST_LISTENER;
+    delete process.env["OPENRIG_TEST_LISTENER"];
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     try {
       const { startServer } = await import("../src/index.js");
@@ -555,7 +555,7 @@ describe("daemon startServer", () => {
   });
 
   it("workspaces-annq: the health surface reports waiting, then bound on the tailnet once the late listener is up", async () => {
-    delete process.env.OPENRIG_TEST_LISTENER;
+    delete process.env["OPENRIG_TEST_LISTENER"];
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     try {
       const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
@@ -580,7 +580,7 @@ describe("daemon startServer", () => {
   });
 
   it("workspaces-annq: a tailnet listener that fails to open is retried on the next re-check", async () => {
-    delete process.env.OPENRIG_TEST_LISTENER;
+    delete process.env["OPENRIG_TEST_LISTENER"];
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -618,7 +618,7 @@ describe("daemon startServer", () => {
   describe("workspaces-06u5: on both listener paths a tailnet write needs no token and an outside write is refused", () => {
     let closeDb: (() => void) | null = null;
     beforeEach(async () => {
-      delete process.env.OPENRIG_TEST_LISTENER;
+      delete process.env["OPENRIG_TEST_LISTENER"];
       const { createFullTestDb, createTestApp } = await import("./helpers/test-app.js");
       const db = createFullTestDb();
       closeDb = () => db.close();
@@ -673,7 +673,7 @@ describe("daemon startServer", () => {
   });
 
   it("workspaces-06u5: no daemon start writes a terminal token, and createDaemon is handed none", async () => {
-    delete process.env.OPENRIG_TEST_LISTENER;
+    delete process.env["OPENRIG_TEST_LISTENER"];
     tailnetIp.value = "100.64.7.8";
     const { startServer } = await import("../src/index.js");
     const { OPENRIG_HOME } = await import("../src/openrig-compat.js");

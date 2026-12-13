@@ -144,7 +144,7 @@ describe("/healthz shows the count, read-only, and only when the daemon wired a 
     migrate(db, migrationsForFullTestDb);
     const { app } = createTestApp(db);
     const body = await (await app.request("/healthz")).json() as Record<string, unknown>;
-    expect(body.status).toBe("ok");
+    expect(body["status"]).toBe("ok");
     expect("sqliteBusy" in body).toBe(false);
     db.close();
   });

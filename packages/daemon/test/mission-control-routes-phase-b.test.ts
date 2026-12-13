@@ -185,8 +185,8 @@ describe("mission-control routes Phase B (PL-005)", () => {
       db.prepare("UPDATE mission_control_actions SET acted_at = ? WHERE action_id = ?").run("2026-05-04 05:00:00", entry.actionId);
       const res = await app.request("/api/mission-control/audit");
       expect(res.status).toBe(200);
-      const [row] = objectsOf(objectOf(await res.json(), "audit page").rows, "rows");
-      expect(row!.actedAt).toBe("2026-05-04 05:00:00");
+      const [row] = objectsOf(objectOf(await res.json(), "audit page")["rows"], "rows");
+      expect(row!["actedAt"]).toBe("2026-05-04 05:00:00");
       expect(Object.keys(row!)).toEqual(Object.keys(entry));
     });
 

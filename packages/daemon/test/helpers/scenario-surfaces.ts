@@ -168,7 +168,7 @@ export function sendTuiDrill(readEnv: Record<string, string | undefined>, payloa
 
 /** One request line to the TUI control socket, one JSON reply line back. */
 function queryTuiSocket(readEnv: Record<string, string | undefined>, line: string, timeoutMs: number): Promise<unknown> {
-  const sockPath = readEnv.OPENRIG_TUI_SOCKET;
+  const sockPath = readEnv["OPENRIG_TUI_SOCKET"];
   if (!sockPath) {
     return Promise.reject(
       new Error("tui_socket read requires OPENRIG_TUI_SOCKET (the TUI control socket path)"),

@@ -83,7 +83,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
       defaultStaleRule: string;
     };
     expect(Object.keys(body.recommendedModeDefaults).sort()).toEqual(["away", "debug", "delegated", "desk", "focus", "human-led", "mobile", "sleep"]);
-    expect(body.recommendedDefaultScope.debug).toBe("qitem");
+    expect(body.recommendedDefaultScope["debug"]).toBe("qitem");
     expect(body.defaultStaleRule).toBe("re_confirm_on_long_gap");
   });
 
@@ -99,13 +99,13 @@ describe("rig-mode HTTP routes — slice 09", () => {
     expect(putBodyResp.binding.setBy).toBe("operator");
     expect(putBodyResp.binding.mode).toBe("debug");
     // The record itself does NOT carry `mode`.
-    expect(putBodyResp.binding.record.mode).toBeUndefined();
+    expect(putBodyResp.binding.record["mode"]).toBeUndefined();
 
     const get = await app.request("/api/rig-mode/bindings/qitem/q-1");
     expect(get.status).toBe(200);
     const getBody = (await get.json()) as { binding: { mode: string; record: Record<string, unknown> } };
     expect(getBody.binding.mode).toBe("debug");
-    expect(getBody.binding.record.mode).toBeUndefined();
+    expect(getBody.binding.record["mode"]).toBeUndefined();
   });
 
   it("BLOCKING-1: PUT body missing `mode` is rejected with body_shape_invalid", async () => {
@@ -191,10 +191,10 @@ describe("rig-mode HTTP routes — slice 09", () => {
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     db.prepare("UPDATE operator_context_mode_bindings SET set_at = ? WHERE id = 'rig:rig-a'").run("2026-05-04 01:00:00");
     const keys = Object.keys(store.getBinding("rig", "rig-a")!);
-    const listed = objectsOf(objectOf(await (await app.request("/api/rig-mode/bindings")).json(), "list").bindings, "bindings")[0];
-    const one = objectOf(objectOf(await (await app.request("/api/rig-mode/bindings/rig/rig-a")).json(), "one").binding, "binding");
-    const effective = objectOf(objectOf(await (await app.request("/api/rig-mode/effective?rig=rig-a")).json(), "effective").effective, "effective");
-    for (const served of [listed!, one, objectOf(effective.binding, "effective binding")]) {
+    const listed = objectsOf(objectOf(await (await app.request("/api/rig-mode/bindings")).json(), "list")["bindings"], "bindings")[0];
+    const one = objectOf(objectOf(await (await app.request("/api/rig-mode/bindings/rig/rig-a")).json(), "one")["binding"], "binding");
+    const effective = objectOf(objectOf(await (await app.request("/api/rig-mode/effective?rig=rig-a")).json(), "effective")["effective"], "effective");
+    for (const served of [listed!, one, objectOf(effective["binding"], "effective binding")]) {
       expect(served["setAt"]).toBe("2026-05-04 01:00:00");
       expect(Object.keys(served)).toEqual(keys);
     }

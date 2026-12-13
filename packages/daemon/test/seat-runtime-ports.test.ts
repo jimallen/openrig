@@ -55,7 +55,7 @@ describe("the seats the pump serves", () => {
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ports-"));
+    home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "ports-"));
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: () => Promise.reject(new Error("no core here")) },
       guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },

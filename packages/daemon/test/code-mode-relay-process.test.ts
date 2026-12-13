@@ -51,7 +51,7 @@ async function runRelay(label: string, payload: Record<string, unknown>, prepare
   mkdirSync(home, { recursive: true });
   prepare(home);
   arrivals = [];
-  const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, OPENRIG_HOME: home, OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN,
+  const env = { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: home, OPENRIG_HOME: home, OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN,
     OPENRIG_SESSION_NAME: SESSION, OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "claude-code" };
   const child = spawn(process.execPath, [RELAY], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] });
   let stdout = "";
@@ -74,11 +74,11 @@ const withSpool = (home: string) => {
   writeFileSync(join(dir, spoolName), "queued text");
 };
 // Code Mode output whose code printed a marker and a spooled note: still the `<event>` envelope, so still code output.
-const codeOutputCarrying = (text: string) => ({ ...captured.codeOutput, prompt: `<event kind="repl-eval" at="2026-11-18T08:58:39.982Z" eval="4" ms="12" status="settled">\n<result>${text}</result>\n</event>` });
+const codeOutputCarrying = (text: string) => ({ ...captured["codeOutput"], prompt: `<event kind="repl-eval" at="2026-11-18T08:58:39.982Z" eval="4" ms="12" status="settled">\n<result>${text}</result>\n</event>` });
 
 describe("Code Mode's code output reaches nothing", () => {
   it("the captured code output: no request on any route, no seat-gate record, nothing on stdout", async () => {
-    const run = await runRelay("captured", captured.codeOutput!);
+    const run = await runRelay("captured", captured["codeOutput"]!);
     expect(run).toMatchObject({ routes: [], seen: 0, stdout: "", code: 0 });
   });
 
@@ -90,20 +90,20 @@ describe("Code Mode's code output reaches nothing", () => {
 
 describe("a forged source changes nothing", () => {
   it("a typed prompt with source poll_event still posts its activity, and not as poll_event", async () => {
-    const run = await runRelay("forged", { ...captured.typedPrompt, source: "poll_event" });
+    const run = await runRelay("forged", { ...captured["typedPrompt"], source: "poll_event" });
     const hooks = run.routes.filter((r) => r.path === "/api/activity/hooks");
     expect(hooks).toHaveLength(1);
     expect(hooks[0]!.body).toMatchObject({ hookEvent: "UserPromptSubmit" });
-    expect(hooks[0]!.body.subtype).not.toBe("poll_event");
+    expect(hooks[0]!.body["subtype"]).not.toBe("poll_event");
   });
 
   it.each([
     ["a message marker", () => marker, () => {}],
     ["a spooled note", () => `${spoolNote}\n${marker}`, withSpool],
   ])("a prompt ending in %s is handled the same with and without source poll_event", async (_name, prompt, prepare) => {
-    const plain = await runRelay("plain", { ...captured.typedPrompt, prompt: prompt() }, prepare);
-    const forged = await runRelay("forged", { ...captured.typedPrompt, prompt: prompt(), source: "poll_event" }, prepare);
-    const shape = (r: Run) => ({ routes: r.routes.map((x) => [x.path, x.body.hookEvent ?? null, x.body.subtype ?? null]), seen: r.seen, stdout: r.stdout });
+    const plain = await runRelay("plain", { ...captured["typedPrompt"], prompt: prompt() }, prepare);
+    const forged = await runRelay("forged", { ...captured["typedPrompt"], prompt: prompt(), source: "poll_event" }, prepare);
+    const shape = (r: Run) => ({ routes: r.routes.map((x) => [x.path, x.body["hookEvent"] ?? null, x.body["subtype"] ?? null]), seen: r.seen, stdout: r.stdout });
     expect(shape(forged)).toEqual(shape(plain));
     expect(plain.seen).toBe(1);
   });

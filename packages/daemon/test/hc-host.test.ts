@@ -76,12 +76,12 @@ describe("seatEnvironment", () => {
     expect(Object.keys(env).sort()).toEqual(["KEEP", "OPENRIG_TRANSCRIPTS_LINES", "OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"]);
   });
   it("keeps user configuration with a similar name", () => {
-    expect(seatEnvironment({}, { CLAUDE_CODE_USE_BEDROCK: "1" }).env.CLAUDE_CODE_USE_BEDROCK).toBe("1");
-    expect(seatEnvironment({}, { CLAUDE_EFFORT: "high" }).env.CLAUDE_EFFORT).toBe("high");
+    expect(seatEnvironment({}, { CLAUDE_CODE_USE_BEDROCK: "1" }).env["CLAUDE_CODE_USE_BEDROCK"]).toBe("1");
+    expect(seatEnvironment({}, { CLAUDE_EFFORT: "high" }).env["CLAUDE_EFFORT"]).toBe("high");
   });
   it("blanks the transcript policy unless the seat sets it", () => {
-    expect(seatEnvironment({}, {}).env.OPENRIG_TRANSCRIPTS_LINES).toBe("");
-    expect(seatEnvironment({ OPENRIG_TRANSCRIPTS_LINES: "9" }, {}).env.OPENRIG_TRANSCRIPTS_LINES).toBe("9");
+    expect(seatEnvironment({}, {}).env["OPENRIG_TRANSCRIPTS_LINES"]).toBe("");
+    expect(seatEnvironment({ OPENRIG_TRANSCRIPTS_LINES: "9" }, {}).env["OPENRIG_TRANSCRIPTS_LINES"]).toBe("9");
   });
   it("unsets what the core may hold, except what the seat states", () => {
     const { unset } = seatEnvironment({ CLAUDECODE: "mine" }, {});
@@ -102,7 +102,7 @@ describe("seatEnvironment", () => {
     it("never inherits them from the daemon", () => {
       const { env } = seatEnvironment({}, { ...operator, KEEP: "k" });
       for (const name of Object.keys(operator)) expect(env).not.toHaveProperty(name);
-      expect(env.KEEP).toBe("k");
+      expect(env["KEEP"]).toBe("k");
     });
     it("unsets all of them, so a core started with them does not pass them on", () => {
       expect(seatEnvironment({}, operator).unset).toEqual(expect.arrayContaining(Object.keys(operator)));
@@ -110,7 +110,7 @@ describe("seatEnvironment", () => {
     });
     it("keeps one the seat states itself, and does not unset it", () => {
       const { env, unset } = seatEnvironment({ OPENRIG_TERMINAL_BEARER_TOKEN: "mine" }, operator);
-      expect(env.OPENRIG_TERMINAL_BEARER_TOKEN).toBe("mine");
+      expect(env["OPENRIG_TERMINAL_BEARER_TOKEN"]).toBe("mine");
       expect(unset).not.toContain("OPENRIG_TERMINAL_BEARER_TOKEN");
       expect(unset).toContain("OPENRIG_AUTH_BEARER_TOKEN");
     });
@@ -143,12 +143,12 @@ describe("HcHost.createSession", () => {
     expect(method).toBe("terminal.run");
     expect(params).toMatchObject({ name: hcTerminalName("qa@rig"), cwd: "/w", labels: { "openrig.seat": "qa@rig" }, no_parent: true, no_notify: true, outlive_parent: true });
     expect(params).not.toHaveProperty("keep");
-    const argv = params!.argv as string[];
+    const argv = params!["argv"] as string[];
     expect(argv[0]).toBe("env");
     expect(argv.slice(-2)).toEqual(["/bin/zsh", "-l"]);
     expect(argv.join(" ")).toContain("-u CLAUDECODE");
     expect(argv.join(" ")).not.toContain("s3cret");
-    expect(params!.env).toMatchObject({ API_KEY: "s3cret" });
+    expect(params!["env"]).toMatchObject({ API_KEY: "s3cret" });
   });
   it("does not state the daemon's operator bearer to the seat, in env or argv, and unsets it for the core's side", async () => {
     const client = new FakeClient(() => terminal("live"));
@@ -156,8 +156,8 @@ describe("HcHost.createSession", () => {
     await host.createSession("qa@rig", "/w", seatEnv);
     const params = client.calls.find(([m]) => m === "terminal.run")![1]!;
     expect(JSON.stringify(params)).not.toContain("-secret");
-    expect((params.argv as string[]).join(" ")).toContain("-u OPENRIG_AUTH_BEARER_TOKEN");
-    expect((params.argv as string[]).join(" ")).toContain("-u OPENRIG_TERMINAL_BEARER_TOKEN");
+    expect((params["argv"] as string[]).join(" ")).toContain("-u OPENRIG_AUTH_BEARER_TOKEN");
+    expect((params["argv"] as string[]).join(" ")).toContain("-u OPENRIG_TERMINAL_BEARER_TOKEN");
   });
   it("refuses a managed launch without its lease and runs nothing", async () => {
     const client = new FakeClient(() => terminal("live"));

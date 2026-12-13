@@ -47,7 +47,7 @@ describe("Demo fixture validation", () => {
       expect(fs.existsSync(specPath)).toBe(true);
       const yaml = fs.readFileSync(specPath, "utf-8");
       const result = parseAgentSpec(yaml);
-      expect(result.name).toBe(dir);
+      expect(result["name"]).toBe(dir);
     }
   });
 

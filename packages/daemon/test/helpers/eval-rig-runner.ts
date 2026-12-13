@@ -39,7 +39,7 @@ export interface RunnerReaderDeps {
  * without a live daemon db.
  */
 export function defaultRunnerGenerationReader(deps: RunnerReaderDeps = {}): GenerationRecordReader {
-  const stateDir = deps.stateDir ?? process.env.OPENRIG_HOME;
+  const stateDir = deps.stateDir ?? process.env["OPENRIG_HOME"];
   if (!stateDir) {
     return () => Promise.reject(
       new Error("run-evals --provider rig: OPENRIG_HOME is unset — cannot resolve the seat's current-generation conversation record"),

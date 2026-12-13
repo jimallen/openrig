@@ -78,7 +78,7 @@ function fakeCodex(mode: Record<string, unknown>) {
   fs.writeFileSync(nodePath.join(bin, "codex"),
     `#!/bin/sh\necho $$ > "$(dirname "$0")/shell.pid"\nexec ${JSON.stringify(process.execPath)} "$(dirname "$0")/codex.js" "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(nodePath.join(bin, "mode.json"), JSON.stringify({ config: FLOOR_CONFIG, requirements: { requirements: null }, ...mode }));
-  const launchPath = `${bin}:${process.env.PATH}`;
+  const launchPath = `${bin}:${process.env["PATH"]}`;
   const read = <T = unknown>(file: string): T => JSON.parse(fs.readFileSync(nodePath.join(bin, file), "utf8")) as T;
   return { bin, cwd, home, codexHome: nodePath.join(home, ".codex"), launchPath, read, exists: (file: string) => fs.existsSync(nodePath.join(bin, file)) };
 }

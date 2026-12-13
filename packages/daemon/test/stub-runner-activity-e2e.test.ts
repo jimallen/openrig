@@ -76,18 +76,18 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
         OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO,
       } });
 
-    const events = () => captured.map((c) => String(c.body.hookEvent));
+    const events = () => captured.map((c) => String(c.body["hookEvent"]));
     await waitFor(() => events().includes("SessionStart") && events().includes("UserPromptSubmit") && events().includes("Stop"));
 
     // Every POST hit the canonical path, runtime-tagged, seat-keyed, and with no Authorization header (06u5 D3).
     for (const c of captured) {
       expect(c.url).toBe("/api/activity/hooks");
       expect(c.auth).toBeUndefined();
-      expect(c.body.runtime).toBe("stub");
-      expect(c.body.sessionName).toBe(SEAT);
-      expect(c.body.nodeId).toBe("node-xyz");
-      expect(c.body.generation, "every hook carries the seat's occupant generation (workspaces-mai)").toBe("gen-mai-7");
-      expect(c.body.occurredAt).toBe(INJECTED_ISO);
+      expect(c.body["runtime"]).toBe("stub");
+      expect(c.body["sessionName"]).toBe(SEAT);
+      expect(c.body["nodeId"]).toBe("node-xyz");
+      expect(c.body["generation"], "every hook carries the seat's occupant generation (workspaces-mai)").toBe("gen-mai-7");
+      expect(c.body["occurredAt"]).toBe(INJECTED_ISO);
     }
     // Turn ordering: SessionStart precedes the turn's UserPromptSubmit, which precedes Stop.
     expect(events().indexOf("SessionStart")).toBeLessThan(events().indexOf("UserPromptSubmit"));

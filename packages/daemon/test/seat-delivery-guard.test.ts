@@ -112,7 +112,7 @@ describe("delivery pause and durable custody", () => {
   it("refuses stale occupants, unknown identity and escaped lease writes", async () => {
     const { db, guard, targets } = fixture();
     await guard.operation("a", async () => {
-      targets.a = { ...targets.a!, occupant: "replacement" };
+      targets["a"] = { ...targets["a"]!, occupant: "replacement" };
       await expect(guard.input("a", async () => {})).rejects.toMatchObject({ code: "guard_target_changed" });
     });
     await expect(guard.input("unknown", async () => {})).rejects.toMatchObject({ code: "guard_target_unknown" });
@@ -123,9 +123,9 @@ describe("delivery pause and durable custody", () => {
   });
   it("retains one ID; detects mismatch; retirement frees quota without deleting evidence", () => {
     const { db, targets, outbox } = fixture(); const input = { outboxId: "id", senderSession: "sender", destinationSession: "a", body: "draft-safe", messageClass: "content" as const };
-    expect(outbox.retain(input, targets.a!).deliveryState).toBe("retained");
-    expect(outbox.retain(input, targets.a!).outboxId).toBe("id");
-    expect(() => outbox.retain({ ...input, body: "different" }, targets.a!)).toThrow("different content");
+    expect(outbox.retain(input, targets["a"]!).deliveryState).toBe("retained");
+    expect(outbox.retain(input, targets["a"]!).outboxId).toBe("id");
+    expect(() => outbox.retain({ ...input, body: "different" }, targets["a"]!)).toThrow("different content");
     expect(outbox.markDelivered("id").deliveryState).toBe("retained");
     expect(outbox.retire("id", "person", "read outside pane")).toMatchObject({ deliveryState: "retired", deliveredAt: null, body: "draft-safe", retiredBy: "person" });
     expect(outbox.heldForNode(mintNodeId("a")).total).toBe(0);
@@ -133,15 +133,15 @@ describe("delivery pause and durable custody", () => {
   });
   it("rolls back rejected staging but retains committed overflow members with original bodies", () => {
     const { db, targets, outbox } = fixture();
-    for(let i=0;i<100;i++) outbox.retain({ messageClass: "content", outboxId: `h${i}`, senderSession: "s", destinationSession:"a", body:`body${i}` },targets.a!);
+    for(let i=0;i<100;i++) outbox.retain({ messageClass: "content", outboxId: `h${i}`, senderSession: "s", destinationSession:"a", body:`body${i}` },targets["a"]!);
     const next={outboxId:"next",senderSession:"s",destinationSession:"a",body:"new",messageClass:"content" as const};
-    expect(() => db.transaction(() => { outbox.retain(next,targets.a!); })()).toThrow("quota");
+    expect(() => db.transaction(() => { outbox.retain(next,targets["a"]!); })()).toThrow("quota");
     expect(outbox.getById("next")).toBeNull();
-    for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id}, targetNode.node(mintNodeId("a")));outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets.a!,true); }
+    for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id}, targetNode.node(mintNodeId("a")));outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets["a"]!,true); }
     expect(outbox.heldForNode(mintNodeId("a"),100).total).toBe(102);expect(outbox.heldForNode(mintNodeId("a"),100).truncated).toBe(true);
     expect(outbox.getById("committed2")!.body).toBe("committed2");
     outbox.retire("h0","person","ack");outbox.retire("h1","person","ack");outbox.retire("h2","person","ack");
-    expect(outbox.retain(next,targets.a!).deliveryState).toBe("retained");db.close();
+    expect(outbox.retain(next,targets["a"]!).deliveryState).toBe("retained");db.close();
   });
   it("guard DB failure cannot fall through to input; crash activation honors desired", async () => {
     const { db, guard } = fixture(); let writes=0;
@@ -357,7 +357,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockResolvedValue([pane("%replacement")]);
     expect(await f.tmux.sendText("a","bad")).toMatchObject({ok:false,code:"guard_target_unknown"});
     expect(await f.tmux.sendKeys("unknown",["Enter"])).toMatchObject({ok:false,code:"guard_target_unknown"});
-    (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockImplementation(() => { f.targets.a={...f.targets.a!,occupant:"other"};return Promise.resolve([pane("%1")]); });
+    (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockImplementation(() => { f.targets["a"]={...f.targets["a"]!,occupant:"other"};return Promise.resolve([pane("%1")]); });
     expect(await f.tmux.sendKeys("a",["Enter"])).toMatchObject({ok:false,code:"guard_target_changed"});
     expect(f.commands).toEqual([]);expect(f.files).toEqual([]);f.db.close();
   });
@@ -365,7 +365,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     const f=transportFixture();const started=signal(),finish=signal();
     const work=f.guard.lifecycle([mintNodeId("b"),mintNodeId("a")],async()=>{
       started.release();await finish.ready;
-      f.targets.a={...f.targets.a!,occupant:"new",pane:"%3"};f.guard.rebindLifecycle(mintNodeId("a"));
+      f.targets["a"]={...f.targets["a"]!,occupant:"new",pane:"%3"};f.guard.rebindLifecycle(mintNodeId("a"));
       await f.guard.lifecycle([mintNodeId("a")],async()=>{expect(await f.tmux.sendKeys("a",["Enter"])).toEqual({ok:true});});
     });
     await started.ready;expect(await f.guard.set(mintNodeId("a"),true,"person","draft",1)).toMatchObject({pending:true,effective:false});
@@ -694,7 +694,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
     resolveClaudeCompactionPolicy:()=>({enabled:true,thresholdPercent:80,preCompactInstruction:"prep",compactInstruction:"",messageInline:"",messageFilePath:"",postRestoreAuditInstruction:"audit"}),
     resolveOne:()=>{throw Error("unexpected individual setting read while guarded");},
   });
-  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,openrigHome:process.env.OPENRIG_HOME});
+  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,openrigHome:process.env["OPENRIG_HOME"]});
   const input={sessionName:"worker@test",runtime:"claude-code",usedPercentage:99};
   expect(await enforcer.maybeAutoCompact(input)).toMatchObject({triggered:false,reason:"typing_guard_enabled"});
   expect(await enforcer.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:"typing_guard_enabled"});

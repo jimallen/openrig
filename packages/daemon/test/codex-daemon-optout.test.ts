@@ -230,8 +230,8 @@ describe("#69 production detector with a fake executor", () => {
           expect(file).toBe("codex");
           expect(args).toEqual(["--help"]);
           expect(options.cwd).toBe(cwd);
-          expect(options.env.PATH).toBe(launchPath);
-          expect(nodePath.resolve(options.cwd, options.env.PATH!.split(":")[0]!, file)).toBe("/seat space's/bin/codex");
+          expect(options.env["PATH"]).toBe(launchPath);
+          expect(nodePath.resolve(options.cwd, options.env["PATH"]!.split(":")[0]!, file)).toBe("/seat space's/bin/codex");
           expect(options.timeout).toBe(10_000);
           expect(options.killSignal).toBe("SIGKILL");
           callback(null, help);

@@ -60,7 +60,7 @@ function world(db: Database.Database): World {
   const rigB = rigRepo.createRig("rig-b").id;
   const seat: Record<string, NodeId> = {};
   for (const name of ["s1", "s2", "s3", "s4", "s5", "s6"]) seat[name] = rigRepo.addNode(rigA, mintLogicalId(name)).id;
-  seat.t1 = rigRepo.addNode(rigB, mintLogicalId("t1")).id;
+  seat["t1"] = rigRepo.addNode(rigB, mintLogicalId("t1")).id;
   const runtimes: Record<string, string> = { s1: "claude-code", s2: "codex", s3: "pi", s5: "codex", s6: "claude-code", t1: "pi" };
   for (const [name, runtime] of Object.entries(runtimes)) db.prepare("UPDATE nodes SET runtime = ?, cwd = ? WHERE id = ?").run(runtime, `/w/${name}`, seat[name]);
   const hasCodeMode = (db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name: string }>).some((c) => c.name === "code_mode");

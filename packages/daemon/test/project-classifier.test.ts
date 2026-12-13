@@ -130,7 +130,7 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
     } catch (err) {
       expect(err).toBeInstanceOf(ProjectClassifierError);
       expect((err as ProjectClassifierError).code).toBe("unknown_stream_item");
-      expect((err as ProjectClassifierError).meta?.streamItemId).toBe("nonexistent-stream");
+      expect((err as ProjectClassifierError).meta?.["streamItemId"]).toBe("nonexistent-stream");
     }
     // Defense-in-depth: confirm no row was inserted (existence check fired
     // before INSERT, so FK constraint never had to defend).

@@ -37,7 +37,7 @@ export class PrivateCoreGuard {
    */
   constructor(env: NodeJS.ProcessEnv, root: string, label: string, hc: string) {
     this.label = label;
-    const runtime = env.XDG_RUNTIME_DIR;
+    const runtime = env["XDG_RUNTIME_DIR"];
     if (!runtime) throw new Error("private core guard: the core's env has no XDG_RUNTIME_DIR to select it by");
     const rel = relative(root, runtime);
     if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
@@ -45,7 +45,7 @@ export class PrivateCoreGuard {
     }
     this.entry = `XDG_RUNTIME_DIR=${runtime}`;
     // Checked when armed, not here: a suite that skips (no hc on this host) still builds its guard while vitest collects it.
-    this.hcCore = { hc, runtimeDir: runtime, session: env.HC_SESSION ?? "" };
+    this.hcCore = { hc, runtimeDir: runtime, session: env["HC_SESSION"] ?? "" };
   }
 
   /**

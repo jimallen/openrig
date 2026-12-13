@@ -9,8 +9,8 @@ if (!db || !out || !seat || !rigId) throw new Error("SPS_DB, SPS_OUT, SPS_SEAT a
 
 const daemon = await createDaemon({ dbPath: db });
 // Test-only clock for rendering after the real daemon has finished its startup work.
-if (process.env.SPS_FIXED_NOW !== undefined) {
-  const fixed = Number(process.env.SPS_FIXED_NOW);
+if (process.env["SPS_FIXED_NOW"] !== undefined) {
+  const fixed = Number(process.env["SPS_FIXED_NOW"]);
   if (!Number.isFinite(fixed)) throw new Error("invalid SPS_FIXED_NOW");
   const RealDate = Date;
   globalThis.Date = new Proxy(RealDate, {

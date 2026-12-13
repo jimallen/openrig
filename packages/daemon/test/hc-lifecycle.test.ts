@@ -127,7 +127,7 @@ describe("HcLifecycle.respawnPane", () => {
       return Promise.resolve(present);
     } });
     await expect(new HcLifecycle(client, { daemonEnv, placementNames }).respawnPane("qa@rig", "claude")).resolves.toEqual({ ok: true });
-    const labels = client.calls.find(([method]) => method === "terminal.run")?.[1]?.labels as Record<string, string> | undefined;
+    const labels = client.calls.find(([method]) => method === "terminal.run")?.[1]?.["labels"] as Record<string, string> | undefined;
     expect(labels).toMatchObject({ [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack" });
     expect(labels?.["herdr.tab"]).toBe(present ? "rig:eztrack/team" : undefined);
   });
@@ -137,38 +137,38 @@ describe("HcLifecycle.respawnPane", () => {
     await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", "claude --resume abc", { env: { API_KEY: "k-needle" } })).resolves.toEqual({ ok: true });
     expect(methods(client)).toEqual(["terminal.get", "terminal.kill", "terminal.run", "terminal.list"]);
     const run = client.calls[2]![1]!;
-    expect(run.name).toBe(hcTerminalName("qa@rig"));
-    expect(run.labels).toEqual({ [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack", "herdr.tab": "rig:eztrack/team" });
-    expect(run.cwd).toBe("/work/qa");
-    expect(run.argv).toEqual(expect.arrayContaining(["/bin/sh", "-c", "claude --resume abc"]));
-    expect(run.argv).not.toContain("/bin/zsh");
-    expect(JSON.stringify(run.argv)).not.toContain("k-needle");
-    expect(run.env).toMatchObject({ API_KEY: "k-needle" });
-    expect(run.env).not.toHaveProperty("CLAUDECODE");
+    expect(run["name"]).toBe(hcTerminalName("qa@rig"));
+    expect(run["labels"]).toEqual({ [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack", "herdr.tab": "rig:eztrack/team" });
+    expect(run["cwd"]).toBe("/work/qa");
+    expect(run["argv"]).toEqual(expect.arrayContaining(["/bin/sh", "-c", "claude --resume abc"]));
+    expect(run["argv"]).not.toContain("/bin/zsh");
+    expect(JSON.stringify(run["argv"])).not.toContain("k-needle");
+    expect(run["env"]).toMatchObject({ API_KEY: "k-needle" });
+    expect(run["env"]).not.toHaveProperty("CLAUDECODE");
   });
   it("writes the launch-env labels again from the respawn's own env: a home the old program had (since cleared) is not carried", async () => {
     const client = fresh(term({ labels: { [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack", "openrig.env.CLAUDE_CONFIG_DIR": "/h/cel", "openrig.envset.CLAUDE_CONFIG_DIR": "1", "openrig.env.OPENRIG_NODE_ID": "n0" } }));
     await new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1", OPENRIG_SESSION_NAME: "qa@rig" } });
-    expect(client.calls[2]![1]!.labels).toEqual({
+    expect(client.calls[2]![1]!["labels"]).toEqual({
       [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack",
       "openrig.env.OPENRIG_NODE_ID": "n1", "openrig.envset.OPENRIG_NODE_ID": "1",
       "openrig.env.OPENRIG_SESSION_NAME": "qa@rig", "openrig.envset.OPENRIG_SESSION_NAME": "1",
     });
     const kept = fresh(term());
     await new HcLifecycle(kept, { daemonEnv }).respawnPane("qa@rig", "claude", { env: { CLAUDE_CONFIG_DIR: "/h/cel2" } });
-    expect(kept.calls[2]![1]!.labels).toMatchObject({ "openrig.env.CLAUDE_CONFIG_DIR": "/h/cel2" });
+    expect(kept.calls[2]![1]!["labels"]).toMatchObject({ "openrig.env.CLAUDE_CONFIG_DIR": "/h/cel2" });
   });
   it("starts a blank login shell when given no command, never a creation command", async () => {
     const client = fresh(term());
     await new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig");
-    const argv = client.calls[2]![1]!.argv;
+    const argv = client.calls[2]![1]!["argv"];
     expect(argv).toEqual(expect.arrayContaining(["/bin/zsh", "-l"]));
     expect(argv).not.toContain("-c");
   });
   it.each(["", "   "])("starts a blank login shell when given blank command %j", async (blank) => {
     const client = fresh(term());
     await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", blank)).resolves.toEqual({ ok: true });
-    const argv = client.calls[2]![1]!.argv as string[];
+    const argv = client.calls[2]![1]!["argv"] as string[];
     expect(argv.slice(-2)).toEqual(["/bin/zsh", "-l"]);
     expect(argv).not.toContain("-c");
   });
@@ -184,7 +184,7 @@ describe("HcLifecycle.respawnPane", () => {
   ])("workspaces-yivw: starts a direct login shell without /bin/sh -c when given a bare shell path (%s)", async (shellInput, env, expectedShell) => {
     const client = fresh(term());
     await expect(new HcLifecycle(client, { daemonEnv: env }).respawnPane("qa@rig", shellInput)).resolves.toEqual({ ok: true });
-    const argv = client.calls[2]![1]!.argv as string[];
+    const argv = client.calls[2]![1]!["argv"] as string[];
     expect(argv.slice(-2)).toEqual([expectedShell, "-l"]);
     expect(argv).not.toContain("-c");
   });
@@ -201,12 +201,12 @@ describe("HcLifecycle.respawnPane", () => {
   ])("keeps /bin/sh -c for a non-bare-shell command (%s)", async (cmd) => {
     const client = fresh(term());
     await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", cmd)).resolves.toEqual({ ok: true });
-    expect(client.calls[2]![1]!.argv).toEqual(expect.arrayContaining(["/bin/sh", "-c", cmd]));
+    expect(client.calls[2]![1]!["argv"]).toEqual(expect.arrayContaining(["/bin/sh", "-c", cmd]));
   });
   it("takes the new cwd when one is given", async () => {
     const client = fresh(term());
     await new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", undefined, { cwd: "/elsewhere" });
-    expect(client.calls[2]![1]!.cwd).toBe("/elsewhere");
+    expect(client.calls[2]![1]!["cwd"]).toBe("/elsewhere");
   });
   it("does not kill a terminal that already finished", async () => {
     const client = fresh(term({ state: "finished" }));
@@ -249,9 +249,9 @@ describe("HcLifecycle.respawnPane, named by a pane id", () => {
     expect(client.calls[0]).toEqual(["terminal.get", { terminal: "t7" }]);
     expect(client.calls[1]).toEqual(["terminal.kill", { terminal: "t7" }]);
     const run = client.calls.find(([m]) => m === "terminal.run")![1]!;
-    expect(run.name).toBe(hcTerminalName("qa@rig"));
-    expect(run.name).not.toBe(hcTerminalName("t7"));
-    expect(run.labels).toMatchObject({ [SEAT_LABEL]: "qa@rig" });
+    expect(run["name"]).toBe(hcTerminalName("qa@rig"));
+    expect(run["name"]).not.toBe(hcTerminalName("t7"));
+    expect(run["labels"]).toMatchObject({ [SEAT_LABEL]: "qa@rig" });
   });
   it("refuses a terminal that carries no seat label (a probe) without killing it", async () => {
     const client = answerer(term({ labels: { [PROBE_LABEL]: "probe" } }));
@@ -386,7 +386,7 @@ describe("HcLifecycle.signalPaneProcess", () => {
       maybeTarget: () => ({ nodeId: mintNodeId("n1"), session: "qa@rig", occupant: null, pane: null }),
       ownsLifecycle: () => false,
     };
-    const client = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.keep) })));
+    const client = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.["keep"]) })));
     const lifecycle = new HcLifecycle(client, { guard, kill: (pid, signal) => { sent.push([pid, signal]); } });
     await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
     expect(sent).toEqual([]);
@@ -396,7 +396,7 @@ describe("HcLifecycle.signalPaneProcess", () => {
     ]);
   });
   it("workspaces-yivw F1: restores keep:true when kill fails with EPERM while leaving keep off on ESRCH", async () => {
-    const epermClient = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.keep) })));
+    const epermClient = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.["keep"]) })));
     const epermKill = () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); };
     await expect(new HcLifecycle(epermClient, { kill: epermKill }).signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "unknown" });
     expect(epermClient.calls.filter(([m]) => m === "terminal.keep")).toEqual([
@@ -404,7 +404,7 @@ describe("HcLifecycle.signalPaneProcess", () => {
       ["terminal.keep", { terminal: "t7", keep: true }],
     ]);
 
-    const esrchClient = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.keep) })));
+    const esrchClient = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.["keep"]) })));
     const esrchKill = () => { throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" }); };
     await expect(new HcLifecycle(esrchClient, { kill: esrchKill }).signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "process_not_found" });
     expect(esrchClient.calls.filter(([m]) => m === "terminal.keep")).toEqual([
@@ -414,7 +414,7 @@ describe("HcLifecycle.signalPaneProcess", () => {
   it("workspaces-yivw F1: reports restore failure fail-closed when keep:true restore fails after an EPERM kill", async () => {
     const client = new FakeClient((method, params) => {
       if (method === "terminal.get") return term({ keep: true });
-      if (method === "terminal.keep" && params?.keep === true) return new HcUnavailableError("core down");
+      if (method === "terminal.keep" && params?.["keep"] === true) return new HcUnavailableError("core down");
       return term({ keep: false });
     });
     const epermKill = () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); };
@@ -475,10 +475,10 @@ describe("HcLifecycle.createProbeSession", () => {
     const client = new FakeClient(() => term());
     await expect(new HcLifecycle(client, { daemonEnv }).createProbeSession("rigged-refresh-x", "/work")).resolves.toEqual({ ok: true });
     const run = client.calls[0]![1]!;
-    expect(run.labels).toEqual({ [PROBE_LABEL]: "rigged-refresh-x" });
-    expect(run.name).toBe(hcTerminalName("rigged-refresh-x"));
-    expect(run.cwd).toBe("/work");
-    expect(run.argv).toEqual(expect.arrayContaining(["/bin/zsh", "-l"]));
+    expect(run["labels"]).toEqual({ [PROBE_LABEL]: "rigged-refresh-x" });
+    expect(run["name"]).toBe(hcTerminalName("rigged-refresh-x"));
+    expect(run["cwd"]).toBe("/work");
+    expect(run["argv"]).toEqual(expect.arrayContaining(["/bin/zsh", "-l"]));
   });
   it("refuses a managed seat's name without calling hc", async () => {
     const client = new FakeClient(() => term());

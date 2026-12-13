@@ -22,7 +22,7 @@ exit 1
   const role = { state: "present", recordedAt: "2026-01-01", note: "Binding record write, not verified startup or current bytes.", files: [
     { state: "present", path: "role.md", ownerRoot: "/seat/a", absolutePath: "/seat/a/role.md", resolvedPath: "/seat/a/role.md", resolvedOwnerRoot: "/seat/a" },
   ] };
-  env = { PATH: join(root, "bin") + ":" + process.env.PATH, HOME: root, OPENRIG_HOME: join(root, "rig"), CODEX_HOME: join(root, "codex"),
+  env = { PATH: join(root, "bin") + ":" + process.env["PATH"], HOME: root, OPENRIG_HOME: join(root, "rig"), CODEX_HOME: join(root, "codex"),
     CLAUDE_CONFIG_DIR: join(root, "claude"), TMPDIR: root, OPENRIG_SESSION_NAME: "a@test", OPENRIG_REFOCUS_TREES: "both",
     OPENRIG_TOPOLOGY_ROOT: root, OPENRIG_WORKSPACE_ROOT: root, PYTHON: python, CALLS: join(root, "calls"),
     ANSWER: JSON.stringify({ currentWork: { workNodePath: "/work/a" }, role }) };
@@ -38,7 +38,7 @@ const context = (r: ReturnType<typeof run>) => {
   const parsed = JSON.parse(r.stdout) as { hookSpecificOutput: { additionalContext: string } };
   return parsed.hookSpecificOutput.additionalContext;
 };
-const calls = () => existsSync(env.CALLS!) ? readFileSync(env.CALLS!, "utf8").trim().split("\n") : [];
+const calls = () => existsSync(env["CALLS"]!) ? readFileSync(env["CALLS"]!, "utf8").trim().split("\n") : [];
 it.each(["claude", "codex"])("%s carries only A's role after PostCompact and reuses the work response", (runtime) => {
   expect(run(runtime, "PostCompact").stdout).toBe("");
   const text = context(run(runtime, "UserPromptSubmit"));
@@ -76,7 +76,7 @@ it("honors work-only and disabled hooks without extra role lookups", () => {
   expect(calls()).toEqual([]);
 });
 it("shows multiple marked entries and distinguishes absence from malformed answers", () => {
-  const answer = JSON.parse(env.ANSWER!) as {
+  const answer = JSON.parse(env["ANSWER"]!) as {
     currentWork: { workNodePath: string } | null;
     currentWorkBasis?: string;
     role: { state: string; files: Array<Record<string, unknown>> };
@@ -88,7 +88,7 @@ it("shows multiple marked entries and distinguishes absence from malformed answe
 
 
 it("includes role in topology-only mode without inventing a current work node", () => {
-  const answer = JSON.parse(env.ANSWER!) as {
+  const answer = JSON.parse(env["ANSWER"]!) as {
     currentWork: { workNodePath: string } | null;
     currentWorkBasis?: string;
   };

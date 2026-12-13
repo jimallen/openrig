@@ -179,8 +179,8 @@ describe("resolveIdentityVerifiedClaudeRecord — occupant boot_at is a SQLite U
   it("accepts an identity verified after boot on a non-UTC host", async () => {
     // occupant_tenures.boot_at comes from datetime('now'): UTC with no zone marker. Read as local
     // time on a UTC-7 host it lands 7h late, so a fresh identity looked like it predated the boot.
-    const originalTz = process.env.TZ;
-    process.env.TZ = "America/Los_Angeles";
+    const originalTz = process.env["TZ"];
+    process.env["TZ"] = "America/Los_Angeles";
     try {
       const sessionId = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
       const out = await resolveIdentityVerifiedClaudeRecord(
@@ -214,8 +214,8 @@ describe("resolveIdentityVerifiedClaudeRecord — occupant boot_at is a SQLite U
       );
       expect(out).toMatchObject({ ok: true, id: sessionId, source: "generation-sidecar" });
     } finally {
-      if (originalTz === undefined) delete process.env.TZ;
-      else process.env.TZ = originalTz;
+      if (originalTz === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = originalTz;
     }
   });
 });

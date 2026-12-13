@@ -139,7 +139,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
   const hopSaw = (f: Fixture, line: string) => until(() => f.hopLog(), (l) => l.includes(line) || existsSync(join(f.dir, "child-failed")), `hop line "${line}"`, 40_000)
     .then(() => { if (existsSync(join(f.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(f.dir, "child-failed"), "utf8").slice(0, 800)}`); });
   const count = (lines: string[], line: string) => lines.filter((l) => l === line).length;
-  const received = (f: Fixture, id: string) => until(() => f.read(id), (r) => r.message_state === "received", `${id} received`, 40_000);
+  const received = (f: Fixture, id: string) => until(() => f.read(id), (r) => r["message_state"] === "received", `${id} received`, 40_000);
   /** workspaces-cvt: start a daemon and wait until it has booted (one more "booted" line than before it started; a killed daemon may never
    *  have written its own). A restart boots a whole daemon (tsx, createDaemon), which under load outlasted the 8 s a following wait gave
    *  it; every wait right after a start allows a boot, as hopSaw and received do. */
@@ -179,7 +179,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     writeFileSync(join(f.dir, "go"), "");
     await received(f, "m1");
     await until(() => f.seatLog(), (lines) => lines.includes("dropped m1"), "the repeated message to reach the gate", 40_000);
-    const observation = { attempts: f.read("m1").attempts, hops: f.hopLog(), seat: f.seatLog() };
+    const observation = { attempts: f.read("m1")["attempts"], hops: f.hopLog(), seat: f.seatLog() };
     if (typeof observation.attempts !== "number") throw new Error("message attempts must be numeric");
     expect(observation.attempts).toBeGreaterThanOrEqual(3);
     expect(count(observation.hops, "claimed m1")).toBe(observation.attempts);
@@ -198,7 +198,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
 
     daemon(f, "none");
     await received(f, "m1");
-    expect(f.read("m1").attempts).toBe(1);
+    expect(f.read("m1")["attempts"]).toBe(1);
     expect(count(f.hopLog(), "claimed m1")).toBe(1);
     expect(f.seatLog()).toEqual(["agent m1 body of m1"]);
   }, 90_000 * MAX_LOAD_SCALE);
@@ -272,7 +272,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     const f = await fixture();
     hold(f, "h2", f.lead, "lifecycle");
     daemon(f, "none");
-    await until(() => f.read("h2"), (r) => r.message_state === "undeliverable", "h2 ended", 40_000);
+    await until(() => f.read("h2"), (r) => r["message_state"] === "undeliverable", "h2 ended", 40_000);
     await kill(children[0]!);
     await restart(f);  // workspaces-cvt: "repeats no item" is a claim about a daemon that ran; before its boot it would hold vacuously
     await new Promise((r) => setTimeout(r, 600));

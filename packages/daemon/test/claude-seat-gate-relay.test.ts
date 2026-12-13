@@ -57,7 +57,7 @@ describe("the seat gate in the relay, daemon stopped", () => {
     submit(s, `hello\n\n${marker("m-1")}`);
     const record = JSON.parse(readFileSync(join(seenDir(s), sha("m-1")), "utf8")) as Record<string, unknown>;
     expect(record).toMatchObject({ id: "m-1", nonce: NONCE, via: "hook", agentPid: 4242, transcriptPath: s.transcript, durable: false });
-    expect(Date.parse(String(record.recordedAt))).toBeGreaterThan(0);
+    expect(Date.parse(String(record["recordedAt"]))).toBeGreaterThan(0);
   });
 
   it("a forged nonce neither stands in the way of the real message nor blocks as a repeat of it", () => {

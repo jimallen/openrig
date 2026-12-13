@@ -28,7 +28,7 @@ async function waitForSidecar(dir: string, timeoutMs = 8000): Promise<Record<str
     if (existsSync(p)) {
       try {
         const parsed = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
-        if (parsed && parsed.ready === true) return parsed;
+        if (parsed && parsed["ready"] === true) return parsed;
       } catch { /* mid-write torn read; retry */ }
     }
     if (bound.expired()) throw waitTimedOut(`sidecar not ready within ${timeoutMs}ms: ${p}`, bound);

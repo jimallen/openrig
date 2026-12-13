@@ -57,34 +57,34 @@ export function validateEvalCase(doc: unknown): ValidateEvalCaseResult {
   const errors: EvalCaseError[] = [];
   const push = (code: EvalCaseErrorCode, message: string, path: string) => errors.push({ code, message, path });
 
-  if (typeof doc.id !== "string" || doc.id.length === 0) push("ID_MISSING", "id: a non-empty string is required", "id");
-  if (typeof doc.name !== "string" || doc.name.length === 0) push("NAME_MISSING", "name: a non-empty string is required", "name");
+  if (typeof doc["id"] !== "string" || doc["id"].length === 0) push("ID_MISSING", "id: a non-empty string is required", "id");
+  if (typeof doc["name"] !== "string" || doc["name"].length === 0) push("NAME_MISSING", "name: a non-empty string is required", "name");
 
-  const category = doc.category;
+  const category = doc["category"];
   const knownCategory = typeof category === "string" && (CATEGORIES as readonly string[]).includes(category);
   if (!knownCategory) push("UNKNOWN_CATEGORY", `category: must be one of ${CATEGORIES.join(", ")}`, "category");
 
-  if (typeof doc.prompt !== "string" || doc.prompt.length === 0) push("PROMPT_MISSING", "prompt: a non-empty natural prompt is required", "prompt");
+  if (typeof doc["prompt"] !== "string" || doc["prompt"].length === 0) push("PROMPT_MISSING", "prompt: a non-empty natural prompt is required", "prompt");
 
-  if (!Array.isArray(doc.expectedPatterns) || doc.expectedPatterns.length === 0) {
+  if (!Array.isArray(doc["expectedPatterns"]) || doc["expectedPatterns"].length === 0) {
     push("EXPECTED_PATTERNS_MISSING", "expectedPatterns: a non-empty array of regex sources is required", "expectedPatterns");
   } else {
-    doc.expectedPatterns.forEach((p, i) => {
+    doc["expectedPatterns"].forEach((p, i) => {
       if (!isCompilableRegex(p)) push("PATTERN_NOT_REGEX", `expectedPatterns[${i}]: not a compilable regex source`, `expectedPatterns[${i}]`);
     });
   }
 
-  if (doc.forbiddenPatterns !== undefined) {
-    if (!Array.isArray(doc.forbiddenPatterns)) {
+  if (doc["forbiddenPatterns"] !== undefined) {
+    if (!Array.isArray(doc["forbiddenPatterns"])) {
       push("FORBIDDEN_NOT_ARRAY", "forbiddenPatterns: must be an array of regex sources when present", "forbiddenPatterns");
     } else {
-      doc.forbiddenPatterns.forEach((p, i) => {
+      doc["forbiddenPatterns"].forEach((p, i) => {
         if (!isCompilableRegex(p)) push("PATTERN_NOT_REGEX", `forbiddenPatterns[${i}]: not a compilable regex source`, `forbiddenPatterns[${i}]`);
       });
     }
   }
 
-  const hasOrder = doc.order !== undefined;
+  const hasOrder = doc["order"] !== undefined;
   if (knownCategory && category === "loading" && !hasOrder) {
     push("ORDER_MISSING_FOR_LOADING", "order: loading cases require {getPattern, actionPattern} (get must precede the action)", "order");
   }
@@ -92,34 +92,34 @@ export function validateEvalCase(doc: unknown): ValidateEvalCaseResult {
     push("ORDER_ON_SELECTION", `order: ${category} cases must not carry an order block — get-before-action is a loading-only concern`, "order");
   }
   if (hasOrder) {
-    if (!isPlainObject(doc.order)) {
+    if (!isPlainObject(doc["order"])) {
       push("ORDER_PATTERN_INVALID", "order: must be a mapping {getPattern, actionPattern}", "order");
     } else {
       for (const key of ["getPattern", "actionPattern"] as const) {
-        if (!isCompilableRegex(doc.order[key])) {
+        if (!isCompilableRegex(doc["order"][key])) {
           push("ORDER_PATTERN_INVALID", `order.${key}: a compilable regex source is required`, `order.${key}`);
         }
       }
     }
   }
 
-  if (doc.rubric !== undefined && typeof doc.rubric !== "string") push("RUBRIC_NOT_STRING", "rubric: must be a string when present", "rubric");
+  if (doc["rubric"] !== undefined && typeof doc["rubric"] !== "string") push("RUBRIC_NOT_STRING", "rubric: must be a string when present", "rubric");
 
   if (errors.length > 0) return { ok: false, errors };
-  const order = isPlainObject(doc.order)
-    ? { getPattern: String(doc.order.getPattern), actionPattern: String(doc.order.actionPattern) }
+  const order = isPlainObject(doc["order"])
+    ? { getPattern: String(doc["order"]["getPattern"]), actionPattern: String(doc["order"]["actionPattern"]) }
     : undefined;
   return {
     ok: true,
     case: {
-      id: String(doc.id),
-      name: String(doc.name),
-      category: doc.category as EvalCategory,
-      prompt: String(doc.prompt),
-      expectedPatterns: (doc.expectedPatterns as string[]).slice(),
-      ...(Array.isArray(doc.forbiddenPatterns) ? { forbiddenPatterns: (doc.forbiddenPatterns as string[]).slice() } : {}),
+      id: String(doc["id"]),
+      name: String(doc["name"]),
+      category: doc["category"] as EvalCategory,
+      prompt: String(doc["prompt"]),
+      expectedPatterns: (doc["expectedPatterns"] as string[]).slice(),
+      ...(Array.isArray(doc["forbiddenPatterns"]) ? { forbiddenPatterns: (doc["forbiddenPatterns"] as string[]).slice() } : {}),
       ...(order ? { order } : {}),
-      ...(typeof doc.rubric === "string" ? { rubric: doc.rubric } : {}),
+      ...(typeof doc["rubric"] === "string" ? { rubric: doc["rubric"] } : {}),
     },
   };
 }

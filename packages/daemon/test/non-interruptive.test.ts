@@ -302,7 +302,7 @@ describe("authored non-interruptive schema and codec", () => {
     const normalized = RigSpecSchema.normalize(spec);
     expect(normalized.nonInterruptive).toBe(choice);
     const output = RigSpecCodec.parse(RigSpecCodec.serialize(normalized)) as Record<string, unknown>;
-    expect(output.non_interruptive).toBe(choice);
+    expect(output["non_interruptive"]).toBe(choice);
   });
   it.each([null, "true", 1])("rejects non-boolean declaration %s", choice => {
     expect(RigSpecSchema.validate({ ...raw, non_interruptive: choice }).errors).toContain("non_interruptive: must be a boolean");

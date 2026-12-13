@@ -30,7 +30,7 @@ function setup(opts: { enabled: boolean | (() => boolean); withWindows?: boolean
   const home = mkTemp(path.join(os.tmpdir(), "usage-svc-home-"));
   const windows = new CodexUsageWindows({
     now: () => ASOF,
-    read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+    read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env["PATH"]}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
   });
   const enabled = typeof opts.enabled === "function" ? opts.enabled : () => opts.enabled as boolean;
   const baseDb = createFullTestDb();
@@ -156,12 +156,12 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     }
     const claude = new ClaudeUsageWindows({
       now: () => ASOF,
-      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
+      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env["PATH"]}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const codex = new CodexUsageWindows({
       now: () => ASOF,
-      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${base.fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${base.fake.binDir}${path.delimiter}${process.env["PATH"]}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome }, now: () => ASOF,
       usageWindows: { enabled: () => enabled, windows: codex, claude } });

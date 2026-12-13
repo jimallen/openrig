@@ -117,7 +117,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       const out = computeContextHealthSummary(deps);
       expect(out.total).toBe(1);
       expect(out.critical).toBe(1);
-      expect(out.byFreshness.none).toBe(1);
+      expect(out.byFreshness["none"]).toBe(1);
     });
 
     it("returns zeros when no context usage rows exist", () => {
@@ -160,8 +160,8 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     );
 
     it("reads SQLite datetime text as UTC when calculating freshness", () => {
-      const previousTz = process.env.TZ;
-      process.env.TZ = "America/Los_Angeles";
+      const previousTz = process.env["TZ"];
+      process.env["TZ"] = "America/Los_Angeles";
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
       try {
@@ -170,8 +170,8 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
           .toEqual({ fresh: 0, stale: 1, none: 0 });
       } finally {
         vi.useRealTimers();
-        if (previousTz === undefined) delete process.env.TZ;
-        else process.env.TZ = previousTz;
+        if (previousTz === undefined) delete process.env["TZ"];
+        else process.env["TZ"] = previousTz;
       }
     });
 

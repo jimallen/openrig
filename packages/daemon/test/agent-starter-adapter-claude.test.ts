@@ -121,7 +121,7 @@ describe("Agent Starter v1 vertical — real Claude adapter delivery (M2 R2)", (
     fs.mkdirSync(registryRoot, { recursive: true });
     const registryEntryPath = path.join(registryRoot, "claude-fixture-starter.yaml");
     fs.writeFileSync(registryEntryPath, CLAUDE_STARTER);
-    process.env.OPENRIG_AGENT_STARTER_ROOT = registryRoot;
+    process.env["OPENRIG_AGENT_STARTER_ROOT"] = registryRoot;
 
     try {
       const db = createFullTestDb();
@@ -219,7 +219,7 @@ describe("Agent Starter v1 vertical — real Claude adapter delivery (M2 R2)", (
 
       db.close();
     } finally {
-      delete process.env.OPENRIG_AGENT_STARTER_ROOT;
+      delete process.env["OPENRIG_AGENT_STARTER_ROOT"];
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

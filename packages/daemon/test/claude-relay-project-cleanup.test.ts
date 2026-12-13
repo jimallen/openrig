@@ -68,7 +68,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
     // Only this fixture receiver is reachable from the relay; no inherited daemon identity.
     const child = spawn("/bin/sh", ["-c", command], {
       cwd, env: {
-        PATH: process.env.PATH, HOME: root, OPENRIG_HOME: stateDir,
+        PATH: process.env["PATH"], HOME: root, OPENRIG_HOME: stateDir,
         OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "fixture-token", // an older launch env: the relay must not send it (06u5 D3)
         OPENRIG_NODE_ID: "fixture-node", OPENRIG_SESSION_NAME: "fixture-seat",
         OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "fixture-generation",

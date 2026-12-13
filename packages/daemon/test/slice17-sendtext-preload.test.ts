@@ -22,8 +22,8 @@ function readAgent(spec: string): Record<string, unknown> {
 describe("Product-team startup respects SDLC selection", () => {
   it.each(SELECTION_DRIVEN_ROLES)("%s: fresh and restored seats get role context without process preloading", (spec) => {
     const raw = readAgent(spec);
-    expect(validateStartupBlock(raw.startup, `${spec}.startup`)).toEqual([]);
-    const startup = normalizeStartupBlock(raw.startup);
+    expect(validateStartupBlock(raw["startup"], `${spec}.startup`)).toEqual([]);
+    const startup = normalizeStartupBlock(raw["startup"]);
 
     // No action may choose work before the role resolves its assignment.
     expect(startup.actions).toEqual([]);
@@ -40,8 +40,8 @@ describe("Product-team startup respects SDLC selection", () => {
 
   it("an explicitly authored designer action remains runtime-neutral and safe to replay", () => {
     const raw = readAgent("design/product-designer");
-    expect(validateStartupBlock(raw.startup, "designer.startup")).toEqual([]);
-    const startup = normalizeStartupBlock(raw.startup);
+    expect(validateStartupBlock(raw["startup"], "designer.startup")).toEqual([]);
+    const startup = normalizeStartupBlock(raw["startup"]);
     expect(startup.actions).toHaveLength(1);
     expect(startup.actions[0]).toMatchObject({
       type: "send_text",

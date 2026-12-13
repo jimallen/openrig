@@ -234,10 +234,10 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     ageClaim(row.qitemId, 60);
     const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { settings: openSettingsStore() });
     const result = projector.show("pickup");
-    const mine = result.rows.find((r) => r.qitem_id === row.qitemId);
+    const mine = result.rows.find((r) => r["qitem_id"] === row.qitemId);
     expect(mine, "the pickup lens must list the claimed row").toBeDefined();
-    expect(String(mine!.pickup_state)).toBe("stalled-after-claim");
-    expect(String(mine!.pickup_evidence)).toMatch(/no meaningful queue change/i);
+    expect(String(mine!["pickup_state"])).toBe("stalled-after-claim");
+    expect(String(mine!["pickup_evidence"])).toMatch(/no meaningful queue change/i);
   });
 
   // workspaces-b5qy: the pickup lens reads the transition history through the QueueTransitions port. A store without the log serves the rows (an
@@ -256,7 +256,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
 
   it.each([[true], [false]])("the pickup lens over a store without the transition log serves the claimed row and names nothing (port built before the drop: %s)", async (portFirst) => {
     const { row, result } = await pickupWith(dropLog, portFirst);
-    expect(result.rows.some((r) => r.qitem_id === row.qitemId)).toBe(true);
+    expect(result.rows.some((r) => r["qitem_id"] === row.qitemId)).toBe(true);
     expect(result).not.toHaveProperty("transitionsUnreadable");
   });
 
@@ -266,8 +266,8 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     ageClaim(row.qitemId, 60);
     sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "worker@r", transitionNote: "progress after the claim" });
     const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { settings: openSettingsStore() });
-    const mine = projector.show("pickup").rows.find((r) => r.qitem_id === row.qitemId)!;
-    expect(mine.post_claim_motion).toBe(1);
+    const mine = projector.show("pickup").rows.find((r) => r["qitem_id"] === row.qitemId)!;
+    expect(mine["post_claim_motion"]).toBe(1);
   });
 
   it("a history that cannot be read is tried once: the reads stop at the first failure, however many rows are claimed", async () => {
@@ -290,7 +290,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
 
   it("the pickup lens over a transition log that cannot be read names it on the result and still serves the claimed row", async () => {
     const { row, result } = await pickupWith(breakLog, false);
-    expect(result.rows.some((r) => r.qitem_id === row.qitemId)).toBe(true);
+    expect(result.rows.some((r) => r["qitem_id"] === row.qitemId)).toBe(true);
     expect(result.transitionsUnreadable).toBe("the transition history could not be read");
   });
 });

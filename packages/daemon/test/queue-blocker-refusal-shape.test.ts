@@ -38,7 +38,7 @@ describe("F1 — blocker refusal payloads carry rejectedBlocker, never the succe
   it("blocker_not_found: rejectedBlocker named; blockedOn ABSENT from the payload", async () => {
     const r = await refusalMeta("qitem-19990101000000-deadbeef");
     expect(r.code).toBe("blocker_not_found");
-    expect(r.meta.rejectedBlocker).toBe("qitem-19990101000000-deadbeef");
+    expect(r.meta["rejectedBlocker"]).toBe("qitem-19990101000000-deadbeef");
     expect("blockedOn" in r.meta, "an error payload must never carry the success-shaped field").toBe(false);
   });
 
@@ -47,15 +47,15 @@ describe("F1 — blocker refusal payloads carry rejectedBlocker, never the succe
     repo.update({ qitemId: dead.qitemId, actorSession: "a@r", state: "done", closureReason: "no-follow-on", transitionNote: "closed" });
     const r = await refusalMeta(dead.qitemId);
     expect(r.code).toBe("blocker_not_live");
-    expect(r.meta.rejectedBlocker).toBe(dead.qitemId);
-    expect(r.meta.blockerState).toBe("done");
+    expect(r.meta["rejectedBlocker"]).toBe(dead.qitemId);
+    expect(r.meta["blockerState"]).toBe("done");
     expect("blockedOn" in r.meta).toBe(false);
   });
 
   it("blocker_malformed: rejectedBlocker named; blockedOn ABSENT", async () => {
     const r = await refusalMeta("fold:");
     expect(r.code).toBe("blocker_malformed");
-    expect(r.meta.rejectedBlocker).toBe("fold:");
+    expect(r.meta["rejectedBlocker"]).toBe("fold:");
     expect("blockedOn" in r.meta).toBe(false);
   });
 

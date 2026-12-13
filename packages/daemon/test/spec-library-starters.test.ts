@@ -540,7 +540,7 @@ describe("Starter specs", () => {
       const raw = parseYaml(readFileSync(join(SPECS_ROOT, file), "utf-8")) as {
         profiles?: Record<string, { uses?: { plugins?: string[] } }>;
       };
-      return !raw.profiles?.default?.uses?.plugins?.includes(
+      return !raw.profiles?.["default"]?.uses?.plugins?.includes(
         "shared:openrig-core",
       );
     });

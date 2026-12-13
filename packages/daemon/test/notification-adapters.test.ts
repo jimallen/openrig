@@ -25,9 +25,9 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
     expect(calls[0]!.url).toBe("https://ntfy.sh/test-topic");
     expect(calls[0]!.init.method).toBe("POST");
     const headers = calls[0]!.init.headers as Record<string, string>;
-    expect(headers.Title).toBe("human-gate qitem arrived");
-    expect(headers.Click).toBe("qitem-XXX");
-    expect(headers.Tags).toBe("openrig,mission-control");
+    expect(headers["Title"]).toBe("human-gate qitem arrived");
+    expect(headers["Click"]).toBe("qitem-XXX");
+    expect(headers["Tags"]).toBe("openrig,mission-control");
   });
 
   it("returns ok=false on non-2xx response", async () => {
@@ -65,10 +65,10 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
       fetchImpl: fakeFetch,
     });
     await adapter.send({ title: "line1\nline2\rline3", body: "x" });
-    expect(calls[0]!.Title).not.toContain("\n");
-    expect(calls[0]!.Title).not.toContain("\r");
+    expect(calls[0]!["Title"]).not.toContain("\n");
+    expect(calls[0]!["Title"]).not.toContain("\r");
     await adapter.send({ title: "a".repeat(500), body: "x" });
-    expect(calls[1]!.Title!.length).toBeLessThanOrEqual(250);
+    expect(calls[1]!["Title"]!.length).toBeLessThanOrEqual(250);
   });
 });
 
@@ -92,13 +92,13 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
     expect(result.ok).toBe(true);
     expect(calls[0]!.url).toBe("https://example.com/webhook");
     const body = JSON.parse(calls[0]!.init.body as string) as Record<string, unknown>;
-    expect(body.source).toBe("openrig.mission-control");
-    expect(body.schema_version).toBe(1);
-    expect(body.title).toBe("test");
-    expect(body.body).toBe("bodytext");
-    expect(body.qitem_ref).toBe("qitem-1");
-    expect(body.tags).toEqual(["a", "b"]);
-    expect(typeof body.emitted_at).toBe("string");
+    expect(body["source"]).toBe("openrig.mission-control");
+    expect(body["schema_version"]).toBe(1);
+    expect(body["title"]).toBe("test");
+    expect(body["body"]).toBe("bodytext");
+    expect(body["qitem_ref"]).toBe("qitem-1");
+    expect(body["tags"]).toEqual(["a", "b"]);
+    expect(typeof body["emitted_at"]).toBe("string");
   });
 
   it("includes extra headers when configured", async () => {
@@ -167,7 +167,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
       const resWebhook = await webhook.send({ title: "test", body: "test" });
       expect(resWebhook.ok).toBe(true);
       expect(calls[0]!.url).toBe("https://example.com/webhook");
-      expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe("Basic dXNlcjpzZWNyZXRwYXNzd29yZA==");
+      expect((calls[0]!.init.headers as Record<string, string>)["Authorization"]).toBe("Basic dXNlcjpzZWNyZXRwYXNzd29yZA==");
 
       const ntfy = new NtfyNotificationAdapter({
         topicUrl: "https://user:secretpassword@ntfy.sh/topic",
@@ -177,7 +177,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
       const resNtfy = await ntfy.send({ title: "test", body: "test" });
       expect(resNtfy.ok).toBe(true);
       expect(calls[1]!.url).toBe("https://ntfy.sh/topic");
-      expect((calls[1]!.init.headers as Record<string, string>).Authorization).toBe("Basic dXNlcjpzZWNyZXRwYXNzd29yZA==");
+      expect((calls[1]!.init.headers as Record<string, string>)["Authorization"]).toBe("Basic dXNlcjpzZWNyZXRwYXNzd29yZA==");
     });
 
     it("handles passwords with unescaped percent signs (like p%ss) without throwing URIError", async () => {
@@ -195,7 +195,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
       const resWebhook = await webhook.send({ title: "test", body: "test" });
       expect(resWebhook.ok).toBe(true);
       expect(calls[0]!.url).toBe("https://example.com/webhook");
-      expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe(
+      expect((calls[0]!.init.headers as Record<string, string>)["Authorization"]).toBe(
         `Basic ${Buffer.from("user:p%ss").toString("base64")}`,
       );
 
@@ -207,7 +207,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
       const resNtfy = await ntfy.send({ title: "test", body: "test" });
       expect(resNtfy.ok).toBe(true);
       expect(calls[1]!.url).toBe("https://ntfy.sh/topic");
-      expect((calls[1]!.init.headers as Record<string, string>).Authorization).toBe(
+      expect((calls[1]!.init.headers as Record<string, string>)["Authorization"]).toBe(
         `Basic ${Buffer.from("user:p%ss").toString("base64")}`,
       );
     });

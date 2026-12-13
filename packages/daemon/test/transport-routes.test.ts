@@ -345,7 +345,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "nobody home" }),
     });
     expect(res.status).toBe(404);
-    expect(outboxRows().map((row) => row.delivery_state)).toEqual(["failed"]);
+    expect(outboxRows().map((row) => row["delivery_state"])).toEqual(["failed"]);
   });
 
   // OF-74 N2 — a submit-only send types no text (it presses Enter onto already-staged text), so the
@@ -465,9 +465,9 @@ describe("transport routes", () => {
     expect(res.status).toBe(200); // delivers (non-interactive send tolerates a null actor)
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(String(rows[0]!.sender_session)).toMatch(/^shell:/);
-    expect(rows[0]!.sender_session).not.toBe("unknown");
-    expect(rows[0]!.identity_provenance).toBe("origin-unknown:v1");
+    expect(String(rows[0]!["sender_session"])).toMatch(/^shell:/);
+    expect(rows[0]!["sender_session"]).not.toBe("unknown");
+    expect(rows[0]!["identity_provenance"]).toBe("origin-unknown:v1");
   });
 
   // ── A3b (P22 follow-on, planner-ruled IN scope) — the /broadcast fan-out auto-records N rows, ONE per
@@ -572,9 +572,9 @@ describe("transport routes", () => {
     const rows = outboxRows();
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(String(row.sender_session)).toMatch(/^shell:/);
-      expect(row.sender_session).not.toBe("unknown");
-      expect(row.identity_provenance).toBe("origin-unknown:v1");
+      expect(String(row["sender_session"])).toMatch(/^shell:/);
+      expect(row["sender_session"]).not.toBe("unknown");
+      expect(row["identity_provenance"]).toBe("origin-unknown:v1");
     }
   });
 
@@ -1406,11 +1406,11 @@ describe("transport routes", () => {
     const { delivered, json } = await noIdentityFanOut("openrig-23");
     expect(delivered.some((t) => /From: openrig-23 \(a shell on [^)]+\)/.test(t))).toBe(true);
     expect(delivered.every((t) => !t.includes("<unknown sender>") && !t.includes("anyone@my-rig"))).toBe(true);
-    expect(json.warning).toEqual(expect.stringContaining("no X-OpenRig-Session header")); // the sender is still told it was unattributed
+    expect(json["warning"]).toEqual(expect.stringContaining("no X-OpenRig-Session header")); // the sender is still told it was unattributed
     const rows = outboxRows();
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(String(row.sender_session)).toMatch(/^shell:openrig-23:on:/);
+      expect(String(row["sender_session"])).toMatch(/^shell:openrig-23:on:/);
     }
   });
 

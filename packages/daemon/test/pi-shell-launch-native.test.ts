@@ -43,7 +43,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("Pi launch through an 
     const routeServer = routing ? createServer((req, res) => {
       res.end(JSON.stringify({ instance: "intended", node: req.headers["x-node"] }));
     }) : undefined;
-    const sessionEnv = { PATH: process.env.PATH ?? "", OPENRIG_HOME: path.join(temp, "instance"),
+    const sessionEnv = { PATH: process.env["PATH"] ?? "", OPENRIG_HOME: path.join(temp, "instance"),
       OPENRIG_URL: "", OPENRIG_NODE_ID: "fixture-node", OPENRIG_SESSION_NAME: session,
       OPENRIG_RUNTIME: "pi", OPENRIG_OCCUPANT_GENERATION: "existing-generation" };
     const cli = path.join(temp, "paired-cli");
@@ -97,10 +97,10 @@ setInterval(() => {}, 1000);
       }
       // The canonical reader models a shell before an interactive line editor
       // takes over. Only the owned fixture core receives input.
-      const launchEnv = routing ? sessionEnv : { PATH: process.env.PATH ?? "" };
+      const launchEnv = routing ? sessionEnv : { PATH: process.env["PATH"] ?? "" };
       await scratch.client().call("terminal.run", {
         argv: canonical
-          ? ["env", `PATH=${process.env.PATH ?? ""}`, "/bin/sh", "-c", 'stty icanon -echo; while IFS= read -r line; do eval "$line"; done']
+          ? ["env", `PATH=${process.env["PATH"] ?? ""}`, "/bin/sh", "-c", 'stty icanon -echo; while IFS= read -r line; do eval "$line"; done']
           : routing ? ["/bin/bash", "--noprofile", "--rcfile", rc, "-i"] : ["/bin/bash", "--noprofile", "--norc", "-i"],
         env: launchEnv, name: hcTerminalName(session), cwd: temp, no_parent: true, no_notify: true, outlive_parent: true,
         labels: { [SEAT_LABEL]: session, ...(routing ? sessionEnvLabels(sessionEnv) : {}) },

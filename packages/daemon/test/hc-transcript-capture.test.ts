@@ -38,14 +38,14 @@ afterEach(async () => {
 function seatHost(seats: Record<string, TerminalModes>) {
   const modeOf = new Map(Object.entries(seats).map(([seat, modes]) => [hcTerminalName(seat), modes]));
   const probed: string[] = [];
-  const hc = new FakeHc({ "terminal.read": (params) => ({ text: `screen of ${String(params.terminal)}`, complete: true, how: "screen" }) });
+  const hc = new FakeHc({ "terminal.read": (params) => ({ text: `screen of ${String(params["terminal"])}`, complete: true, how: "screen" }) });
   const source: ModeSource = { modesOf(ref) { probed.push(ref); return Promise.resolve(modeOf.get(ref) ?? null); } };
   const capture = new HcCapture(hc, { modes: source });
   const host: TranscriptHost = {
     capturePaneContent: (...a) => capture.capturePaneContent(...a),
     capturePanesContent: (...a) => capture.capturePanesContent(...a),
   };
-  const readsOf = (seat: string) => hc.calls.filter((c) => c.method === "terminal.read" && c.params.terminal === hcTerminalName(seat)).map((c) => (typeof c.params.lines === "number" ? c.params.lines : -1));
+  const readsOf = (seat: string) => hc.calls.filter((c) => c.method === "terminal.read" && c.params["terminal"] === hcTerminalName(seat)).map((c) => (typeof c.params["lines"] === "number" ? c.params["lines"] : -1));
   return { host, hc, probed, readsOf, setModes: (seat: string, modes: TerminalModes) => modeOf.set(hcTerminalName(seat), modes) };
 }
 const live = { lines: 1000, pollIntervalMs: POLL };

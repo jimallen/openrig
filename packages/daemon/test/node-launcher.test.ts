@@ -521,10 +521,10 @@ describe("NodeLauncher", () => {
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(true);
-    expect(launchEnv?.OPENRIG_OCCUPANT_GENERATION).toMatch(/^[0-9a-f-]{36}$/i);
-    expect(launchEnv?.OPENRIG_OCCUPANT_GENERATION).not.toBe("stale-ambient-generation");
+    expect(launchEnv?.["OPENRIG_OCCUPANT_GENERATION"]).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(launchEnv?.["OPENRIG_OCCUPANT_GENERATION"]).not.toBe("stale-ambient-generation");
     expect(sessionRegistry.currentOccupantTenure(node.id)?.generationUuid)
-      .toBe(launchEnv?.OPENRIG_OCCUPANT_GENERATION);
+      .toBe(launchEnv?.["OPENRIG_OCCUPANT_GENERATION"]);
   });
 
   describe("workspaces-8en0: the launch's seat credential", () => {
@@ -543,7 +543,7 @@ describe("NodeLauncher", () => {
       expect((await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       const value = seen.env?.[SEAT_CREDENTIAL_ENV];
       expect(value).toMatch(/^orseat1_[A-Za-z0-9_-]{43}$/);
-      expect(creds.resolve(value)).toEqual({ kind: "seat", seat: node.id, generation: seen.env?.OPENRIG_OCCUPANT_GENERATION, sessionName: "r01-dev1-impl" });
+      expect(creds.resolve(value)).toEqual({ kind: "seat", seat: node.id, generation: seen.env?.["OPENRIG_OCCUPANT_GENERATION"], sessionName: "r01-dev1-impl" });
     });
 
     it("a second launch's credential supersedes the first", async () => {
@@ -937,7 +937,7 @@ describe("NodeLauncher", () => {
         );
         expect(result.ok).toBe(true);
         if (!result.ok) throw new Error(result.message);
-        expect(createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe(result.sessionName);
+        expect(createSession.mock.calls[0]![2]?.["BEADS_ACTOR"]).toBe(result.sessionName);
       }
     });
 
@@ -948,7 +948,7 @@ describe("NodeLauncher", () => {
       const result = await createLauncher(mockTmuxAdapter({ createSession }), { BEADS_ACTOR: "operator-choice" })
         .launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
-      expect(result.ok && createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe(result.ok && result.sessionName);
+      expect(result.ok && createSession.mock.calls[0]![2]?.["BEADS_ACTOR"]).toBe(result.ok && result.sessionName);
     });
 
     it("honors an explicitly injected runtime-specific Beads actor", async () => {
@@ -959,7 +959,7 @@ describe("NodeLauncher", () => {
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), sessionEnv: { BEADS_ACTOR: "parent-seat" }, runtimeSessionEnv: { "claude-code": { BEADS_ACTOR: "operator-choice" } }, db });
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
-      expect(createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe("operator-choice");
+      expect(createSession.mock.calls[0]![2]?.["BEADS_ACTOR"]).toBe("operator-choice");
     });
 
     it("passes OPENRIG_NODE_ID and OPENRIG_SESSION_NAME to createSession", async () => {
@@ -975,8 +975,8 @@ describe("NodeLauncher", () => {
 
       const envArg = createSpy.mock.calls[0]![2];
       expect(envArg).toBeDefined();
-      expect(envArg!.OPENRIG_NODE_ID).toBe(node.id);
-      expect(envArg!.OPENRIG_SESSION_NAME).toContain("dev1-impl");
+      expect(envArg!["OPENRIG_NODE_ID"]).toBe(node.id);
+      expect(envArg!["OPENRIG_SESSION_NAME"]).toContain("dev1-impl");
     });
   });
 
@@ -1092,7 +1092,7 @@ describe("NodeLauncher", () => {
       const result = await launchWith("codex", home, createSession);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.message);
-      expect(createSession.mock.calls[0]![2]?.CODEX_HOME).toBe(codexSeatHomePath(home, result.sessionName));
+      expect(createSession.mock.calls[0]![2]?.["CODEX_HOME"]).toBe(codexSeatHomePath(home, result.sessionName));
       expect((result.warnings ?? []).some((w) => w.includes(CODEX_MARKER))).toBe(false);
     });
 

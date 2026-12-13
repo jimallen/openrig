@@ -43,16 +43,16 @@ function useHost(fakeApp: boolean) {
   };
   beforeAll(async () => {
     ctx.core = startHcScratch();
-    ctx.scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env.PATH, TERM: "xterm-256color", SHELL: "/bin/bash" } });
+    ctx.scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
     // The PATH of a host with no Herdr app: on a Mac that runs it (`herdr-app` beside `hc` in ~/.local/bin) the daemon would otherwise get the real
     // app, which answers `ls` with no window here and turns "not installed" into "not running". Only herdr-app is hidden (spawnScenarioDaemon does
     // the same for every scenario daemon; done here too so the controls below read the PATH this test starts from).
-    ctx.scaffold.env.PATH = pathWithoutHerdrApp(ctx.scaffold.env.PATH, ctx.scaffold.root);
-    expect(herdrAppDirsOn(ctx.scaffold.env.PATH), "positive control: no herdr-app on the daemon's PATH").toEqual([]);
+    ctx.scaffold.env["PATH"] = pathWithoutHerdrApp(ctx.scaffold.env["PATH"], ctx.scaffold.root);
+    expect(herdrAppDirsOn(ctx.scaffold.env["PATH"]), "positive control: no herdr-app on the daemon's PATH").toEqual([]);
     // What hiding the app must not take with it: the programs beside it. Same files as the host's own PATH finds.
-    expect(realpathSync(which("node", ctx.scaffold.env.PATH)), "node still resolves").toBe(realpathSync(which("node", process.env.PATH ?? "")));
-    expect(realpathSync(which("hc", ctx.scaffold.env.PATH)), "hc still resolves").toBe(realpathSync(findHc()!));
-    Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env.XDG_RUNTIME_DIR, HC_SOCKET: ctx.core.socketPath });
+    expect(realpathSync(which("node", ctx.scaffold.env["PATH"])), "node still resolves").toBe(realpathSync(which("node", process.env["PATH"] ?? "")));
+    expect(realpathSync(which("hc", ctx.scaffold.env["PATH"])), "hc still resolves").toBe(realpathSync(findHc()!));
+    Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env["XDG_RUNTIME_DIR"], HC_SOCKET: ctx.core.socketPath });
     if (fakeApp) {
       ctx.appDir = join(ctx.scaffold.root, "fake-app");
       mkdirSync(ctx.appDir);
@@ -62,7 +62,7 @@ process.stderr.write("no window server\\n");
 process.exit(1);
 `);
       chmodSync(join(ctx.appDir, "herdr-app"), 0o700);
-      ctx.scaffold.env.PATH = `${ctx.appDir}${delimiter}${ctx.scaffold.env.PATH ?? ""}`;
+      ctx.scaffold.env["PATH"] = `${ctx.appDir}${delimiter}${ctx.scaffold.env["PATH"] ?? ""}`;
     }
     ctx.daemon = await spawnScenarioDaemon(ctx.scaffold, { rigBin });
     const cwd = join(ctx.scaffold.root, "project");

@@ -41,7 +41,7 @@ export function tuiActionLine(payload: unknown): string | null {
   if (!isPlainObject(payload)) return null;
   const keys = Object.keys(payload);
   if (keys.length !== 1 || keys[0] !== "rig") return null;
-  const rig = payload.rig;
+  const rig = payload["rig"];
   return typeof rig === "string" && TUI_RIG_NAME.test(rig) ? `rig ${rig}` : null;
 }
 
@@ -166,25 +166,25 @@ export function validateScenario(
     return { ok: false, errors: [{ code: "SCENARIO_NOT_OBJECT", message: "scenario must be a YAML mapping/object", path: "" }] };
   }
 
-  if (typeof doc.scenario !== "string" || doc.scenario.length === 0) {
+  if (typeof doc["scenario"] !== "string" || doc["scenario"].length === 0) {
     push("SCENARIO_NAME_MISSING", "scenario: a non-empty name is required (it names the defect class pinned)", "scenario");
   }
-  if (typeof doc.topology !== "string" || doc.topology.length === 0) {
+  if (typeof doc["topology"] !== "string" || doc["topology"].length === 0) {
     push("TOPOLOGY_MISSING", "topology: a non-empty rig-spec path is required", "topology");
   }
-  if (doc.env !== undefined && !isPlainObject(doc.env)) {
+  if (doc["env"] !== undefined && !isPlainObject(doc["env"])) {
     push("ENV_NOT_OBJECT", "env: must be a mapping of preconditions when present", "env");
   }
 
-  if (isPlainObject(doc.env)) validateEnvBlock(doc.env, push);
+  if (isPlainObject(doc["env"])) validateEnvBlock(doc["env"], push);
 
-  if (!Array.isArray(doc.steps)) {
+  if (!Array.isArray(doc["steps"])) {
     push("STEPS_MISSING", "steps: a non-empty ordered list of step objects is required", "steps");
   } else {
-    doc.steps.forEach((step, i) => validateStep(step, i, topologyKind, push));
+    doc["steps"].forEach((step, i) => validateStep(step, i, topologyKind, push));
     validateEnvStepCrossRequirements(
-      isPlainObject(doc.env) ? doc.env : undefined,
-      doc.steps,
+      isPlainObject(doc["env"]) ? doc["env"] : undefined,
+      doc["steps"],
       push,
     );
   }
@@ -193,10 +193,10 @@ export function validateScenario(
   return {
     ok: true,
     scenario: {
-      scenario: doc.scenario as string,
-      topology: doc.topology as string,
-      env: doc.env as Record<string, unknown> | undefined,
-      steps: doc.steps as Array<Record<string, unknown>>,
+      scenario: doc["scenario"] as string,
+      topology: doc["topology"] as string,
+      env: doc["env"] as Record<string, unknown> | undefined,
+      steps: doc["steps"] as Array<Record<string, unknown>>,
     },
   };
 }
@@ -208,7 +208,7 @@ function validateEnvBlock(
   env: Record<string, unknown>,
   push: (code: ValidationErrorCode, message: string, path: string) => void,
 ): void {
-  const scripts = env.stub_scripts;
+  const scripts = env["stub_scripts"];
   if (scripts !== undefined) {
     if (!isPlainObject(scripts)) {
       push(
@@ -228,7 +228,7 @@ function validateEnvBlock(
       }
     }
   }
-  if (env.tui !== undefined && typeof env.tui !== "boolean") {
+  if (env["tui"] !== undefined && typeof env["tui"] !== "boolean") {
     push("ENV_TUI_NOT_BOOLEAN", "env.tui: must be a boolean (true opts the scenario into TUI provisioning)", "env.tui");
   }
 }
@@ -248,13 +248,13 @@ function validateEnvStepCrossRequirements(
   let drivesTui = false;
   steps.forEach((step) => {
     if (!isPlainObject(step)) return;
-    const ex = step.expect;
-    if (isPlainObject(ex) && typeof ex.surface === "string") surfacesRead.add(ex.surface);
+    const ex = step["expect"];
+    if (isPlainObject(ex) && typeof ex["surface"] === "string") surfacesRead.add(ex["surface"]);
     if ("tui" in step) drivesTui = true;
   });
 
   if (surfacesRead.has("scope")) {
-    const mission = env?.scope_mission;
+    const mission = env?.["scope_mission"];
     if (typeof mission !== "string" || mission.length === 0) {
       push(
         "SCOPE_MISSION_MISSING",
@@ -263,7 +263,7 @@ function validateEnvStepCrossRequirements(
       );
     }
   }
-  if ((surfacesRead.has("tui_socket") || surfacesRead.has("tui_view") || drivesTui) && env?.tui !== true) {
+  if ((surfacesRead.has("tui_socket") || surfacesRead.has("tui_view") || drivesTui) && env?.["tui"] !== true) {
     push(
       "TUI_NOT_DECLARED",
       "env.tui: true is required when any step expects the tui_socket or tui_view surface, or runs the tui action — the control socket exists only inside the TUI the pipeline provisions on opt-in",
@@ -328,7 +328,7 @@ function validateExpect(
     push("EXPECT_NOT_OBJECT", `${path}: must be a mapping {surface, within?, seat?, match|contains|equals}`, path);
     return;
   }
-  const surface = value.surface;
+  const surface = value["surface"];
   if (typeof surface === "string" && (RESERVED_SURFACES as readonly string[]).includes(surface)) {
     push(
       "RESERVED_EXPECT_SURFACE",
@@ -354,7 +354,7 @@ function validateExpect(
   // 51-03: the declarative `equals` mapping (surface -> projection). Validated
   // here so an authoring error is a load-time teaching failure, not a scenario
   // that runs and compares nothing.
-  if (value.equals !== undefined && !isPlainObject(value.equals)) {
+  if (value["equals"] !== undefined && !isPlainObject(value["equals"])) {
     // Guard finding: the legacy list form still parsed, so a scenario could name
     // surfaces without declaring HOW they compare — which is what left the
     // comparison to an injected placeholder. A-N1 makes the declarative mapping
@@ -367,10 +367,10 @@ function validateExpect(
       `${path}.equals`,
     );
   }
-  if (isPlainObject(value.equals)) {
+  if (isPlainObject(value["equals"])) {
     // A comparison needs at least TWO sides. One surface (or none) is vacuous by
     // construction — it passes whatever the data is.
-    const declaredSurfaces = Object.keys(value.equals);
+    const declaredSurfaces = Object.keys(value["equals"]);
     if (declaredSurfaces.length < 2) {
       push(
         "EQUALS_TOO_FEW_SURFACES",
@@ -380,7 +380,7 @@ function validateExpect(
         `${path}.equals`,
       );
     }
-    for (const [surf, spec] of Object.entries(value.equals)) {
+    for (const [surf, spec] of Object.entries(value["equals"])) {
       if (!(EXPECT_SURFACES as readonly string[]).includes(surf)) {
         push(
           "EQUALS_SURFACE_UNKNOWN",
@@ -398,29 +398,29 @@ function validateExpect(
           push("EQUALS_PROJECTION_INVALID", `${path}.equals.${surf}.${key}: unknown projection key — allowed: pluck, rig, path, join`, `${path}.equals.${surf}.${key}`);
         }
       }
-      if (spec.pluck !== undefined && typeof spec.pluck !== "string") {
+      if (spec["pluck"] !== undefined && typeof spec["pluck"] !== "string") {
         push("EQUALS_PROJECTION_INVALID", `${path}.equals.${surf}.pluck: must be a field name string`, `${path}.equals.${surf}.pluck`);
       }
-      if (spec.path !== undefined && typeof spec.path !== "string") {
+      if (spec["path"] !== undefined && typeof spec["path"] !== "string") {
         // was accepted at load and then threw `path.split is not a function` at
         // runtime — a TypeError must never be the first signal.
         push("EQUALS_PROJECTION_INVALID", `${path}.equals.${surf}.path: must be a dot-path string`, `${path}.equals.${surf}.path`);
       }
       // workspaces-o9o.172: join is two or more field names, and never beside pluck (a projection takes one shape).
-      if (spec.join !== undefined && (!Array.isArray(spec.join) || spec.join.length < 2 || !spec.join.every((k) => typeof k === "string" && k.length > 0))) {
+      if (spec["join"] !== undefined && (!Array.isArray(spec["join"]) || spec["join"].length < 2 || !spec["join"].every((k) => typeof k === "string" && k.length > 0))) {
         push("EQUALS_PROJECTION_INVALID", `${path}.equals.${surf}.join: must be a list of two or more field names`, `${path}.equals.${surf}.join`);
       }
-      if (spec.join !== undefined && spec.pluck !== undefined) {
+      if (spec["join"] !== undefined && spec["pluck"] !== undefined) {
         push("EQUALS_PROJECTION_INVALID", `${path}.equals.${surf}: join and pluck cannot both be declared`, `${path}.equals.${surf}`);
       }
-      if (spec.rig !== undefined && typeof spec.rig !== "boolean") {
+      if (spec["rig"] !== undefined && typeof spec["rig"] !== "boolean") {
         push("EQUALS_PROJECTION_INVALID", `${path}.equals.${surf}.rig: must be a boolean`, `${path}.equals.${surf}.rig`);
       }
     }
   }
 
-  if (value.within !== undefined) {
-    if (typeof value.within !== "string" || !DURATION_RE.test(value.within)) {
+  if (value["within"] !== undefined) {
+    if (typeof value["within"] !== "string" || !DURATION_RE.test(value["within"])) {
       push(
         "WITHIN_NOT_A_DURATION",
         `${path}.within: must be a relative poll duration (e.g. "5s", "500ms") — a wall-clock/absolute value is never an assertion input`,
@@ -440,7 +440,7 @@ function validateEmit(
     push("EMIT_NOT_OBJECT", `${path}: must be a mapping {seat, behavior, ...}`, path);
     return;
   }
-  const behavior = value.behavior;
+  const behavior = value["behavior"];
   if (typeof behavior === "string" && (EMIT_BEHAVIORS as readonly string[]).includes(behavior)) return;
   if (
     typeof behavior === "string" &&
@@ -470,10 +470,10 @@ function validateUp(
   path: string,
   push: (code: ValidationErrorCode, message: string, p: string) => void,
 ): void {
-  if (!isPlainObject(value) || value.fails === undefined) return;
-  const fails = value.fails;
+  if (!isPlainObject(value) || value["fails"] === undefined) return;
+  const fails = value["fails"];
   const keys = isPlainObject(fails) ? Object.keys(fails) : [];
-  if (!isPlainObject(fails) || typeof fails.contains !== "string" || fails.contains.length === 0 || keys.length !== 1) {
+  if (!isPlainObject(fails) || typeof fails["contains"] !== "string" || fails["contains"].length === 0 || keys.length !== 1) {
     push(
       "UP_FAILS_INVALID",
       `${path}.fails: must be { contains: "<text>" }, the text a failed launch's output must contain; a launch expected ` +
@@ -488,7 +488,7 @@ function validateDaemon(
   path: string,
   push: (code: ValidationErrorCode, message: string, p: string) => void,
 ): void {
-  const op = isPlainObject(value) ? value.op : undefined;
+  const op = isPlainObject(value) ? value["op"] : undefined;
   if (typeof op !== "string" || !(DAEMON_OPS as readonly string[]).includes(op)) {
     push(
       "UNKNOWN_DAEMON_OP",

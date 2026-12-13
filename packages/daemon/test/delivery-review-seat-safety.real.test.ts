@@ -42,7 +42,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (seat saf
       // first (attempts 1, no reason: message-store.ts claimAttempts, the write-ahead) and gives it back when the hop pauses (recordHopPause). One
       // read at a fixed time lands inside that window now and then (stu, 2026-11-13: 2 to 4 of about 180 reads in 600 ms, in 4 runs of 5), which
       // is the attempts: 1 with no reason this row once failed on.
-      const row = await until(() => s.read("m1"), (r) => r.message_pause_reason === "agent_absent" && r.attempts === 0, "the row between two attempts", 5_000);
+      const row = await until(() => s.read("m1"), (r) => r["message_pause_reason"] === "agent_absent" && r["attempts"] === 0, "the row between two attempts", 5_000);
       expect(row).toMatchObject({ message_state: "attempting", attempts: 0, message_pause_reason: "agent_absent" });
       expect(await screen(s)).not.toContain("openrig-msg");
 
@@ -173,7 +173,7 @@ while (!existsSync(${JSON.stringify(release)})) { if (Date.now() >= deadline) th
       s.accept("m1", `touch ${canary}`);
       daemon(s);
       await hopSaw(s, "paused:agent_absent m1");
-      await until(() => s.read("m1"), (r) => r.message_pause_reason === "agent_absent" && r.attempts === 0, "the pause on the row");
+      await until(() => s.read("m1"), (r) => r["message_pause_reason"] === "agent_absent" && r["attempts"] === 0, "the pause on the row");
       await wait(400);
       expect(existsSync(canary)).toBe(false);
     }, 60_000 * MAX_LOAD_SCALE);

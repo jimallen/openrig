@@ -11,7 +11,7 @@ describe("ntfy native transport", () => {
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
       req.on("end", () => {
-        received.push({ title: req.headers.title as string | undefined, body: Buffer.concat(chunks).toString("utf8") });
+        received.push({ title: req.headers["title"] as string | undefined, body: Buffer.concat(chunks).toString("utf8") });
         res.writeHead(200);
         res.end();
       });

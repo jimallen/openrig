@@ -69,7 +69,7 @@ describe("a Pi seat silent in a tool call, through the node routes", () => {
   it("GET /nodes/:logicalId (detail) agrees with the list", async () => {
     const { app, rig, db } = piSeat(working);
     const detail = (await (await app.request(`/api/rigs/${rig.id}/nodes/build.arch`)).json()) as Record<string, unknown>;
-    expect(detail.seatPosture).toMatchObject({ kind: "busy", source: "hc_status" });
+    expect(detail["seatPosture"]).toMatchObject({ kind: "busy", source: "hc_status" });
     db.close();
   });
 });

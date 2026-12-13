@@ -16,11 +16,11 @@ describe("classifyResourceProjection — P20 discrimination (manifest consult)",
   });
 
   it("source == target → no_op (already current)", () => {
-    expect(classifyResourceProjection("src", "tgt_same", "skill", undefined, fsOps, () => hashContent(files.tgt_same!))).toBe("no_op");
+    expect(classifyResourceProjection("src", "tgt_same", "skill", undefined, fsOps, () => hashContent(files["tgt_same"]!))).toBe("no_op");
   });
 
   it("STALE: target == last-projected (source advanced) → stale_overwrite (safe, silent)", () => {
-    const last = hashContent(files.tgt_stale!); // manifest says we wrote exactly this
+    const last = hashContent(files["tgt_stale"]!); // manifest says we wrote exactly this
     expect(classifyResourceProjection("src", "tgt_stale", "skill", undefined, fsOps, () => last)).toBe("stale_overwrite");
   });
 

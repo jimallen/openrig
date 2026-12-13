@@ -918,11 +918,11 @@ describe("Up API route", () => {
         podInstantiatorFsOps: realInstantiatorFsOps,
       });
       app2 = setup2.app;
-      process.env.OPENRIG_AGENT_STARTER_ROOT = registryDir;
+      process.env["OPENRIG_AGENT_STARTER_ROOT"] = registryDir;
     });
 
     afterEach(() => {
-      delete process.env.OPENRIG_AGENT_STARTER_ROOT;
+      delete process.env["OPENRIG_AGENT_STARTER_ROOT"];
       db2.close();
       fs.rmSync(specDir, { recursive: true, force: true });
       fs.rmSync(registryDir, { recursive: true, force: true });

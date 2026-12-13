@@ -33,7 +33,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
   beforeAll(() => {
     core.start();
     home = mkdtempSync(join(tmpdir(), "codex-hop-"));
-    input = new HcInput(core.client, new HcAttach(resolveHcSocket(core.env, core.env.HOME)));
+    input = new HcInput(core.client, new HcAttach(resolveHcSocket(core.env, core.env["HOME"])));
     hop = new CodexPasteHop(core.client, hcHopInput(input));
   });
   afterAll(() => {
@@ -122,7 +122,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     await attempt(s.name, "a", body);
     await count(s.prompts, 1);
     const store = new HookSeenStore(seatGateRoot(home));
-    const relayEnv = { PATH: process.env.PATH, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: s.name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" };
+    const relayEnv = { PATH: process.env["PATH"], OPENRIG_HOME: home, OPENRIG_SESSION_NAME: s.name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" };
     execFileSync(process.execPath, [RELAY], { input: JSON.stringify({ hook_event_name: "SessionStart" }), env: relayEnv });
     const gate = codexSeatGate({ store, nonceOf: () => NONCE, rolloutPathOf: () => s.rollout });
     await expect(gate.lookup(s.name, messageId("a"))).resolves.toMatchObject({ kind: "seen" });

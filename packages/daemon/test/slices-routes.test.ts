@@ -268,8 +268,8 @@ describe("PL-slice-story-view-v0 slices routes", () => {
         "lastActivityAt", "missionId", "name", "qitemIds", "railItem", "rawStatus", "readiness",
         "slicePath", "status", "story", "tests", "topology", "unavailable", "workflowBinding",
       ]);
-      expect(body.unavailable).toEqual([]);
-      const acc = (body.acceptance as { totalItems: number; doneItems: number; percentage: number });
+      expect(body["unavailable"]).toEqual([]);
+      const acc = (body["acceptance"] as { totalItems: number; doneItems: number; percentage: number });
       expect(acc.totalItems).toBe(2);
       expect(acc.doneItems).toBe(1);
       expect(acc.percentage).toBe(50);
@@ -308,10 +308,10 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       ).run();
       const res = await app.request("/api/slices/mc-text-test");
       const body = objectOf(await res.json(), "slice");
-      const decisions = objectsOf(objectOf(body.decisions, "decisions").rows, "decision rows");
-      const events = objectsOf(objectOf(body.story, "story").events, "story events");
-      expect(decisions.map((r) => r.ts)).toEqual(["2026-05-04 01:00:00"]);
-      expect(events.filter((e) => stringOf(e.kind, "kind").startsWith("mission_control.")).map((e) => e.ts)).toEqual(["2026-05-04 01:00:00"]);
+      const decisions = objectsOf(objectOf(body["decisions"], "decisions")["rows"], "decision rows");
+      const events = objectsOf(objectOf(body["story"], "story")["events"], "story events");
+      expect(decisions.map((r) => r["ts"])).toEqual(["2026-05-04 01:00:00"]);
+      expect(events.filter((e) => stringOf(e["kind"], "kind").startsWith("mission_control.")).map((e) => e["ts"])).toEqual(["2026-05-04 01:00:00"]);
     });
 
     it("decisions tab lists the newest decision first, and an absent action log leaves the page composed with no decisions", async () => {

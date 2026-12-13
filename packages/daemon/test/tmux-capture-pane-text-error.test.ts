@@ -18,7 +18,7 @@ const PANE_TEXTS = [
 class SelectiveClient extends HcClient {
   unreachableFor: string | null = null;
   override async call<T>(method: string, params: Record<string, unknown> = {}, options: { timeoutMs?: number } = {}): Promise<T> {
-    if (method === "terminal.read" && params.terminal === this.unreachableFor) throw new HcUnavailableError("fixture: core not reachable");
+    if (method === "terminal.read" && params["terminal"] === this.unreachableFor) throw new HcUnavailableError("fixture: core not reachable");
     return super.call<T>(method, params, options);
   }
 }

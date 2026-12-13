@@ -27,7 +27,7 @@ function handler(): (event: ToolResultEvent) => Promise<unknown> {
   const handlers: Record<string, (event: ToolResultEvent) => Promise<unknown>> = {};
   extension({ on: (event, h) => { handlers[event] = h; } });
   expect(Object.keys(handlers)).toEqual(["tool_result"]);
-  return handlers.tool_result!;
+  return handlers["tool_result"]!;
 }
 
 describe("the killed-command note: which results it touches (the rule)", () => {

@@ -344,7 +344,7 @@ describe("guard blocker 2: loop_guards SHAPE validation — an unenforceable gua
   it("validator second layer: a cached-blob spec with a string max_hops does NOT sanction a cycle (pre-fix spec_json defense)", () => {
     // Bypass the parser deliberately — this is the stale-cached-blob shape.
     const spec = parseWorkflowSpec(CYCLIC_WITH("5"), "test://ok.yaml");
-    (spec.loop_guards as Record<string, unknown>).max_hops = "5";
+    (spec.loop_guards as Record<string, unknown>)["max_hops"] = "5";
     const result = new WorkflowValidator().validate(spec);
     expect(result.ok).toBe(false);
     expect(result.issues.some((i) => i.code === "cycle_without_max_hops")).toBe(true);

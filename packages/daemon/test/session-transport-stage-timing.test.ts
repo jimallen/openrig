@@ -162,8 +162,8 @@ describe("SessionTransport stage timing", () => {
 
   it("wires the recorder through createDaemon into the production SessionTransport", async () => {
     const timer = new RecordingStageTimer();
-    const oldNoKernel = process.env.OPENRIG_NO_KERNEL;
-    process.env.OPENRIG_NO_KERNEL = "1";
+    const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
+    process.env["OPENRIG_NO_KERNEL"] = "1";
     const pane = "%42";
     const daemon = await createTestDaemon(stubOf<NonNullable<Parameters<typeof createTestDaemon>[0]>>({
       dbPath: ":memory:",
@@ -199,8 +199,8 @@ describe("SessionTransport stage timing", () => {
     } finally {
       daemon.eventLoopMonitor.stop();
       daemon.db.close();
-      if (oldNoKernel === undefined) delete process.env.OPENRIG_NO_KERNEL;
-      else process.env.OPENRIG_NO_KERNEL = oldNoKernel;
+      if (oldNoKernel === undefined) delete process.env["OPENRIG_NO_KERNEL"];
+      else process.env["OPENRIG_NO_KERNEL"] = oldNoKernel;
     }
   }, 10_000);
 });

@@ -259,15 +259,15 @@ describe("instantiating a spec stores the declaration on the node, on both creat
 
 describe("the host setting pi.operator_login_dir", () => {
   let tmp: string; let file: string; let saved: string | undefined;
-  beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), "of279-settings-")); file = join(tmp, "config.json"); saved = process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR; delete process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR; });
-  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); if (saved === undefined) delete process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR; else process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR = saved; });
+  beforeEach(() => { tmp = mkdtempSync(join(tmpdir(), "of279-settings-")); file = join(tmp, "config.json"); saved = process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"]; delete process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"]; });
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); if (saved === undefined) delete process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"]; else process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"] = saved; });
 
   it("defaults to unset (empty) and resolves a stored absolute folder and the environment name", () => {
     const store = openSettingsStore(file);
     expect(store.resolveOne("pi.operator_login_dir")).toMatchObject({ value: "", source: "default" });
     store.set("pi.operator_login_dir", "/home/me/.pi/agent");
     expect(store.resolveOne("pi.operator_login_dir")).toMatchObject({ value: "/home/me/.pi/agent", source: "file" });
-    process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR = "/env/dir";
+    process.env["OPENRIG_PI_OPERATOR_LOGIN_DIR"] = "/env/dir";
     expect(store.resolveOne("pi.operator_login_dir")).toMatchObject({ value: "/env/dir", source: "env" });
   });
 

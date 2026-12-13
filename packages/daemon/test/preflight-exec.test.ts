@@ -48,7 +48,7 @@ function probe(mode: string, runtime = "pi") {
     path.join(import.meta.dirname, "fixtures/runtime-probe-cwd.ts"), root, mode, runtime,
   ], {
     cwd: root, encoding: "utf8", timeout: 20_000,
-    env: { PATH: process.env.PATH, HOME: path.join(root, "home"), OPENRIG_HOME: path.join(root, "openrig"),
+    env: { PATH: process.env["PATH"], HOME: path.join(root, "home"), OPENRIG_HOME: path.join(root, "openrig"),
       CODEX_HOME: path.join(root, "codex"), TMPDIR: path.join(root, "tmp") },
   });
   expect(child.error).toBeUndefined();

@@ -111,7 +111,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
     await stageOf(recorder, "test.stage.at", 250, () => 1);
     await recorder.flush();
     const records = readRecords(logPath);
-    expect(records.map((r) => r.site)).toEqual(["test.stage.at"]);
+    expect(records.map((r) => r["site"])).toEqual(["test.stage.at"]);
     expect(records[0]).toMatchObject({ durationMs: 250, outcome: "ok" });
     await recorder.close();
   });
@@ -122,7 +122,7 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
     await stageOf(recorder, "test.stage.custom_under", 500, () => 1);
     await stageOf(recorder, "test.stage.custom_at", 1000, () => 1);
     await recorder.flush();
-    expect(readRecords(logPath).map((r) => r.site)).toEqual(["test.stage.custom_at"]);
+    expect(readRecords(logPath).map((r) => r["site"])).toEqual(["test.stage.custom_at"]);
     await recorder.close();
   });
 

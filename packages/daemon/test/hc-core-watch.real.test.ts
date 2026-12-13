@@ -61,7 +61,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     await run("s-w", ["sh", "-c", "printf '\\033]7501;state=working:app=stub\\033\\\\'; sleep 1; printf '\\033]7501;state=done:app=stub\\033\\\\'; printf '\\033]2;mytitle\\007'; exec sleep 300"]);
     await until(() => watch!.view().terminals.get("t1"), (t) => t?.turn === 1 && t.status?.state === "done", "the turn to be completed in the view");
     await core.client.call("terminal.label", { terminal: "s-w", labels: { extra: "1" } });
-    await until(() => watch!.view().terminals.get("t1")?.labels, (l) => l?.extra === "1", "the label event");
+    await until(() => watch!.view().terminals.get("t1")?.labels, (l) => l?.["extra"] === "1", "the label event");
     await until(() => watch!.view(), (v) => v.stale.size === 0 && v.terminals.get("t1")?.title === "mytitle", "the title, re-read after an event the reducer does not model");
     const truth = await core.client.call<HcViewTerminal>("terminal.get", { terminal: "t1" });
     const seen = watch!.view().terminals.get("t1")!;
@@ -87,7 +87,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     expect(watch!.view().seq).toBe(0);
     expect(watch!.pinnedCoreId()).toBe(coreId);
     await core.client.call("terminal.label", { terminal: "s-w", labels: { b: "2" } });
-    await until(() => watch!.view().terminals.get(seat.address)?.labels, (l) => l?.b === "2", "an event on the new connection");
+    await until(() => watch!.view().terminals.get(seat.address)?.labels, (l) => l?.["b"] === "2", "an event on the new connection");
   }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("reads a SIGKILLed core as a stale socket that nothing restarts, then starts it and re-verifies it: programs live, screen inexact", async () => {
@@ -168,10 +168,10 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     await core.client.call("terminal.label", { terminal: "s-w", labels: { churn: "last" } });
     watch!.resume();
     await until(() => notices.some((n) => n.kind === "missed"), (m) => m, "the core's `missed`", 20_000);
-    await until(() => watch!.view().terminals.get(seat.address)?.labels.churn, (c) => c === "last", "the last label value", 20_000);
+    await until(() => watch!.view().terminals.get(seat.address)?.labels["churn"], (c) => c === "last", "the last label value", 20_000);
     expect([...watch!.view().terminals.keys()]).toEqual([seat.address]);  // the terminal removed while behind is gone: replacement, not merge
     expect(watch!.view().seq).toBeGreaterThan(2000);
     await core.client.call("terminal.label", { terminal: "s-w", labels: { after: "1" } });
-    await until(() => watch!.view().terminals.get(seat.address)?.labels.after, (a) => a === "1", "an event after the missed recovery");
+    await until(() => watch!.view().terminals.get(seat.address)?.labels["after"], (a) => a === "1", "an event after the missed recovery");
   }, 90_000);
 });

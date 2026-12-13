@@ -18,10 +18,10 @@ const tmuxExec: ExecFn = () => Promise.resolve("");
 
 describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem caller)", () => {
   beforeAll(() => {
-    process.env.OPENRIG_NO_KERNEL = "1";
+    process.env["OPENRIG_NO_KERNEL"] = "1";
   });
   afterAll(() => {
-    delete process.env.OPENRIG_NO_KERNEL;
+    delete process.env["OPENRIG_NO_KERNEL"];
   });
 
   it("createDaemon exposes an ACTIVE gateway subsystem on AppDeps (daemon boot activates it in-process)", async () => {

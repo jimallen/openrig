@@ -62,7 +62,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
 
   beforeAll(async () => {
     core.start();
-    socket = resolveHcSocket(core.env, core.env.HOME);
+    socket = resolveHcSocket(core.env, core.env["HOME"]);
     const app = new Hono();  // no tmuxAdapter is set on the context: the route must not need one
     registerTerminalWs(app, upgradeWebSocket, { hc: { client: core.client } });
     server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() });

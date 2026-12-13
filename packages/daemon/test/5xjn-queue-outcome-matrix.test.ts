@@ -79,7 +79,7 @@ it("preserves the reply-threading refusal on a partially migrated store", async 
     const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     const result = await outcome(() => repo.create({ qitemId: qitemId("partial"), sourceSession: "source@rig", destinationSession: "human-founder@external",
       body: "work", summary: "Choose", evidenceRef: "proof.md", nudge: false, humanIntent: "update", replyTo: qitemId("absent") }));
-    expect(JSON.stringify(result)).toBe(baseline.partialReply);
+    expect(JSON.stringify(result)).toBe(baseline["partialReply"]);
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 0 });
   } finally { db.close(); }
 });

@@ -46,9 +46,9 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
     const res = await post(app, "dev1-impl@test-rig", { token: "claude-sess-" + "abc123", reason: "founder re-authed, confirmed live" });
     expect(res.status).toBe(200);
     const json = await res.json() as Record<string, unknown>;
-    expect(json.ok).toBe(true);
-    expect(json.resumeType).toBe("claude_id");
-    expect(json.provenance).toBe("operator");
+    expect(json["ok"]).toBe(true);
+    expect(json["resumeType"]).toBe("claude_id");
+    expect(json["provenance"]).toBe("operator");
     // Redaction: the response NEVER carries the raw token.
     expect(JSON.stringify(json)).not.toContain("claude-sess-abc123");
 
@@ -63,11 +63,11 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
     const events = resumeTokenEvents(db);
     expect(events.length).toBe(1);
     const ev = events[0]!;
-    expect(ev.source).toBe("operator_set");
-    expect(ev.newProvenance).toBe("operator");
-    expect(ev.resumeType).toBe("claude_id");
-    expect(ev.reason).toBe("founder re-authed, confirmed live");
-    expect(ev.redacted).toBe(true);
+    expect(ev["source"]).toBe("operator_set");
+    expect(ev["newProvenance"]).toBe("operator");
+    expect(ev["resumeType"]).toBe("claude_id");
+    expect(ev["reason"]).toBe("founder re-authed, confirmed live");
+    expect(ev["redacted"]).toBe(true);
     expect(JSON.stringify(ev)).not.toContain("claude-sess-abc123");
   });
 

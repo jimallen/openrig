@@ -130,7 +130,7 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
   // The registry holds paths, and teardown deletes recursively: it must delete only fixture homes.
   it("teardown removes registered fixture homes and refuses any other registered path", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "of82-guard-"));
-    const saved = { r: process.env.OPENRIG_TEST_FIXTURE_REGISTRY, o: process.env.OPENRIG_TEST_FIXTURE_REGISTRY_OWNER };
+    const saved = { r: process.env["OPENRIG_TEST_FIXTURE_REGISTRY"], o: process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"] };
     try {
       const registry = path.join(root, "registry");
       const home = path.join(root, `${PREFIX}real`);
@@ -139,15 +139,15 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
       for (const d of [registry, home, userHome, stranger]) fs.mkdirSync(d);
       fs.writeFileSync(path.join(registry, "a"), home);
       fs.writeFileSync(path.join(registry, "b"), stranger);
-      process.env.OPENRIG_TEST_FIXTURE_REGISTRY = registry;
-      process.env.OPENRIG_TEST_FIXTURE_REGISTRY_OWNER = String(process.pid);
+      process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] = registry;
+      process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"] = String(process.pid);
       globalTeardown();
       expect(fs.existsSync(home), "positive control: a registered fixture home is removed").toBe(false);
       expect(fs.existsSync(userHome)).toBe(false);
       expect(fs.existsSync(stranger), "a registered path that is not a fixture home survives").toBe(true);
     } finally {
-      if (saved.r === undefined) delete process.env.OPENRIG_TEST_FIXTURE_REGISTRY; else process.env.OPENRIG_TEST_FIXTURE_REGISTRY = saved.r;
-      if (saved.o === undefined) delete process.env.OPENRIG_TEST_FIXTURE_REGISTRY_OWNER; else process.env.OPENRIG_TEST_FIXTURE_REGISTRY_OWNER = saved.o;
+      if (saved.r === undefined) delete process.env["OPENRIG_TEST_FIXTURE_REGISTRY"]; else process.env["OPENRIG_TEST_FIXTURE_REGISTRY"] = saved.r;
+      if (saved.o === undefined) delete process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"]; else process.env["OPENRIG_TEST_FIXTURE_REGISTRY_OWNER"] = saved.o;
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

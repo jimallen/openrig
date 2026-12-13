@@ -110,11 +110,11 @@ describe("workspaces-egy6.13: a $OPENRIG_HOME/ catalog address resolves under th
   });
   it("with no openrigHome, the address is refused by name, and the process environment is not consulted", () => {
     const f = homeFixture();
-    const previous = process.env.OPENRIG_HOME; process.env.OPENRIG_HOME = f.root;
+    const previous = process.env["OPENRIG_HOME"]; process.env["OPENRIG_HOME"] = f.root;
     try {
       const g = readWorkflowGuidance(f.input);
       expect(g.state).not.toBe("selected");
       expect(JSON.stringify(g)).toContain("OPENRIG_HOME is unavailable");
-    } finally { if (previous === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = previous; }
+    } finally { if (previous === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = previous; }
   });
 });

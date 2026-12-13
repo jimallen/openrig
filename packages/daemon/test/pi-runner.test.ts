@@ -114,7 +114,7 @@ describe("runner input", () => {
       t.input.write(start + "first" + end + "\r");
       core.handlePiLine(JSON.stringify({ type: "agent_start" }));
       t.input.write(start + "second" + end + "\r/followup later\r/abort\r");
-      expect(rpc.filter(x => ["prompt", "steer", "follow_up", "abort"].includes(String(x.type)))).toEqual([
+      expect(rpc.filter(x => ["prompt", "steer", "follow_up", "abort"].includes(String(x["type"])))).toEqual([
         { type: "prompt", message: "first" }, { type: "steer", message: "second" },
         { type: "follow_up", message: "later" }, { type: "abort" },
       ]);
@@ -236,7 +236,7 @@ describe("RunnerCore identity + sidecar", () => {
     expect(lines.some((l) => l.startsWith(PI_RUNNER_READY_MARKER))).toBe(true);
     const sidecar = sidecars.at(-1)!;
     expect(sidecar).toMatchObject({ ready: true, launchId: "launch-77", sessionFile: SESSION_FILE, sessionId: "0197a2f0" });
-    const identity = activity.find((a) => a.eventFamily === "session_identity")!;
+    const identity = activity.find((a) => a["eventFamily"] === "session_identity")!;
     expect(identity).toMatchObject({
       runtime: "pi", sessionName: SESSION, sessionId: "0197a2f0", sessionFile: SESSION_FILE,
     });
@@ -292,7 +292,7 @@ describe("a Pi turn that ends on a model error raises attention", () => {
     activity.length = 0;
     feed(core, { type: "agent_start" }, assistantStart, failed, { type: "agent_end", messages: [] }, { type: "agent_settled" });
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Notification", subtype: "runtime_error" });
-    expect(activity.some((a) => a.hookEvent === "Stop")).toBe(false);
+    expect(activity.some((a) => a["hookEvent"] === "Stop")).toBe(false);
     feed(core, { type: "agent_start" }, assistantStart, answered, { type: "agent_end", messages: [] });
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Stop" });
   });
@@ -303,7 +303,7 @@ describe("a Pi turn that ends on a model error raises attention", () => {
     feed(core, { type: "agent_start" }, assistantStart, failed, { type: "agent_end", messages: [], willRetry: true },
       { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000 }, { type: "agent_start" }, assistantStart, answered,
       { type: "agent_end", messages: [] }, { type: "auto_retry_end", success: true });
-    expect(activity.filter((a) => a.hookEvent === "Notification")).toEqual([]);
+    expect(activity.filter((a) => a["hookEvent"] === "Notification")).toEqual([]);
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Stop" });
   });
 });
@@ -491,7 +491,7 @@ const PI13_ENTRIES: Record<string, unknown>[] = (() => {
   const entries: Record<string, unknown>[] = [];
   const add = (message: Record<string, unknown>) => {
     const n = entries.length;
-    entries.push({ type: "message", id: `f1300${String(n).padStart(3, "0")}`, parentId: n === 0 ? null : entries[n - 1]!.id,
+    entries.push({ type: "message", id: `f1300${String(n).padStart(3, "0")}`, parentId: n === 0 ? null : entries[n - 1]!["id"],
       timestamp: new Date(Date.UTC(2026, 9, 23, 15, 17, 53) + n * 1000).toISOString(), message });
   };
   add({ role: "system", content: "", sections: { preamble: "<scrubbed>", cwd: "<scrubbed>" },
@@ -509,12 +509,12 @@ const PI13_ENTRIES: Record<string, unknown>[] = (() => {
 
 describe("Pi 1.3.0 persisted transcript (real session shapes, scrubbed)", () => {
   it("is a Pi 1.3.0 fixture: every assistant turn carries the fields 0.87.1 messages do not", () => {
-    const assistants = PI13_ENTRIES.map(e => e.message as Record<string, unknown>).filter(m => m.role === "assistant");
+    const assistants = PI13_ENTRIES.map(e => e["message"] as Record<string, unknown>).filter(m => m["role"] === "assistant");
     expect(assistants).toHaveLength(18);
     for (const m of assistants) {
       expect(Object.keys(m)).toEqual(expect.arrayContaining(["rawStopReason", "durationMs", "thinkingLevel"]));
     }
-    expect(PI13_ENTRIES.some(e => (e.message as Record<string, unknown>).role === "system")).toBe(true);
+    expect(PI13_ENTRIES.some(e => (e["message"] as Record<string, unknown>)["role"] === "system")).toBe(true);
   });
 
   it("reads exactly what Pi's own totals count: 18 turns, 45091 in / 902 out / 682752 cache-read, no system or tool-result noise", () => {
@@ -628,13 +628,13 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
     // The thinking turn prints nothing of its thinking, only its tool; the stop turn prints its text once. The blank
     // lines are message_end's line terminators (the user and tool-result messages also end with one, as before).
     expect(r.pane).toBe("\n\n  ⚙ bash …\n  ⚙ bash done\n\n<scrubbed reply>\n\n");
-    expect(r.activity.map(a => [a.hookEvent, a.subtype])).toEqual([
+    expect(r.activity.map(a => [a["hookEvent"], a["subtype"]])).toEqual([
       ["active", "agent_start"], ["PreToolUse", "bash"], ["PostToolUse", "bash"], ["Stop", "agent_end"],
     ]);
     // agent_settled is the quiet tail: it adds no second Stop and no activity of its own.
-    expect(r.activity.filter(a => a.hookEvent === "Stop")).toHaveLength(1);
+    expect(r.activity.filter(a => a["hookEvent"] === "Stop")).toHaveLength(1);
     // workspaces-o9o.4: the real transcript's call id rides both ends, so the daemon closes exactly this call.
-    expect(r.activity.filter(a => a.hookEvent === "PreToolUse" || a.hookEvent === "PostToolUse").map(a => a.toolCallId)).toEqual(["call_fixture_11|fc_fixture_11", "call_fixture_11|fc_fixture_11"]);
+    expect(r.activity.filter(a => a["hookEvent"] === "PreToolUse" || a["hookEvent"] === "PostToolUse").map(a => a["toolCallId"])).toEqual(["call_fixture_11|fc_fixture_11", "call_fixture_11|fc_fixture_11"]);
   });
 
   it("no event in the stream moves the cursor; only the get_entries refresh after agent_end does", () => {

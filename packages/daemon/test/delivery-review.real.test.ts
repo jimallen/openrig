@@ -168,7 +168,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       s.accept("m2", "during compaction");
       await hopSaw(s, "sent m2");
       await wait(500);
-      expect(s.read("m2").message_state).not.toBe("received");
+      expect(s.read("m2")["message_state"]).not.toBe("received");
       spawnSync("/bin/rm", ["-f", pi.compacting]);
       await state(s, "m2", "received", 30_000);
       expect(effects()).toEqual(["first", "during compaction"]);
@@ -191,8 +191,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await state(s, "l1", "undeliverable");
         await hopSaw(s, "booted");
         expect(queueItems(s)).toEqual([]);
-        expect(String(s.read("l1").message_closed_reason)).toContain("no sender");
-        expect(s.read("l1").body).toBe("lifecycle text");
+        expect(String(s.read("l1")["message_closed_reason"])).toContain("no sender");
+        expect(s.read("l1")["body"]).toBe("lifecycle text");
         await healthSays(s, "no sender to return them to", "l1");
       }, 40_000 * MAX_LOAD_SCALE);
     }

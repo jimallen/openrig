@@ -31,7 +31,7 @@ function modes(answers: Record<string, TerminalModes | null> | TerminalModes | n
   };
   return { source, asked };
 }
-const reads = (hc: FakeHc) => hc.calls.filter((c) => c.method === "terminal.read").map((c) => c.params.lines);
+const reads = (hc: FakeHc) => hc.calls.filter((c) => c.method === "terminal.read").map((c) => c.params["lines"]);
 const hcReading = (how = "history") => new FakeHc({ "terminal.read": () => ({ text: "row", complete: true, how }) });
 const clock = () => { const t = { now: 1_000_000 }; return { t, tick: () => t.now }; };
 const TTL: ModeTtl = { safeMs: 5_000, unsafeMs: 60_000, unknownMs: 2_000 };
@@ -75,7 +75,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
     const hc = hcReading();
     const answers = { [hcTerminalName("plain@rig")]: PLAIN, [hcTerminalName("tui@rig")]: MOUSE };
     await new HcCapture(hc, { modes: modes(answers).source }).capturePanesContent(["plain@rig", "tui@rig"], 1000);
-    const lines = Object.fromEntries(hc.calls.map((c) => [c.params.terminal, c.params.lines])) as Record<string, unknown>;
+    const lines = Object.fromEntries(hc.calls.map((c) => [c.params["terminal"], c.params["lines"]])) as Record<string, unknown>;
     expect(lines).toEqual({ [hcTerminalName("plain@rig")]: 1000, [hcTerminalName("tui@rig")]: 0 });
   });
 

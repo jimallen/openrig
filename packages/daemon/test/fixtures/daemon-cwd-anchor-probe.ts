@@ -14,7 +14,7 @@ process.chdir(launch);
 if (mode === "direct") process.argv[1] = path.join(import.meta.dirname, "../../src/index.ts");
 await import("../../src/daemon-cwd-anchor.js").catch(() => { /* absent at base */ });
 fs.rmdirSync(launch);
-process.env.PATH = path.join(root, "bin");
+process.env["PATH"] = path.join(root, "bin");
 const result = await verifyCodexProfileLoads("rig-yolo", execCommand, 8_000, path.join(root, "codex-home"));
 let cwd: string | null;
 try { cwd = process.cwd(); } catch { cwd = null; }

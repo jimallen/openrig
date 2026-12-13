@@ -233,9 +233,9 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
   it("adds nothing to the seat's activity: the retries read active as before, and only OMP's existing per-error attention is raised", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut()); r.at(6, ...s.cut());
-    const attention = r.activity.filter((a) => a.hookEvent === "Notification").map((a) => `${String(a.runtime)}:${String(a.subtype)}`);
+    const attention = r.activity.filter((a) => a["hookEvent"] === "Notification").map((a) => `${String(a["runtime"])}:${String(a["subtype"])}`);
     expect(new Set(attention)).toEqual(new Set());
-    expect(r.activity.filter((a) => a.subtype === "auto_retry").length).toBe(4);
+    expect(r.activity.filter((a) => a["subtype"] === "auto_retry").length).toBe(4);
     expect(r.sidecars.every((x) => x.busy !== undefined)).toBe(true);
   });
 

@@ -202,13 +202,13 @@ describe("D1 R4 — pipeline-level fence", () => {
     // pre-effect pin hit).
     const priv = mkdtempSync(join(tmpdir(), "r4-preeffect-"));
     dirs.push(priv);
-    const savedTmp = process.env.TMPDIR;
-    process.env.TMPDIR = priv;
+    const savedTmp = process.env["TMPDIR"];
+    process.env["TMPDIR"] = priv;
     let spawned = false;
     await expect(
       runScenarioFile(scenarioPath, {
         rigBin: "/nonexistent/rig",
-        baseEnv: { HOME: "/tmp/x", PATH: process.env.PATH, TERM: "xterm" },
+        baseEnv: { HOME: "/tmp/x", PATH: process.env["PATH"], TERM: "xterm" },
         // a spawner that would flag any process effect — it must NEVER be called
         daemon: () => { spawned = true; return Promise.reject(new Error("spawner must not run")); },
       }),
@@ -216,7 +216,7 @@ describe("D1 R4 — pipeline-level fence", () => {
     expect(spawned).toBe(false);
     // no scaffold was created either — the private root is still empty
     expect(readdirSync(priv)).toEqual([]);
-    if (savedTmp === undefined) delete process.env.TMPDIR;
-    else process.env.TMPDIR = savedTmp;
+    if (savedTmp === undefined) delete process.env["TMPDIR"];
+    else process.env["TMPDIR"] = savedTmp;
   });
 });

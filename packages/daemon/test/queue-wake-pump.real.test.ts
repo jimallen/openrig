@@ -132,7 +132,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("READY"), "the seat's first paint");
 
     daemon({ WPD_LADDER: "1" });
-    await waitFor(() => wake(wakeId), (r) => r.message_state === "received", "the wake received");
+    await waitFor(() => wake(wakeId), (r) => r["message_state"] === "received", "the wake received");
     await waitFor(() => item(qitemId), (i) => i.last_nudge_result === "verified", "the item's own result");
     await waitFor(escalations, (e) => e.every((x) => x.state === "done"), "the notice retiring");
 

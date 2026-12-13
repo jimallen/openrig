@@ -114,7 +114,7 @@ describe("every launch of an agent into a seat's terminal says it is the termina
     expect(call.options, `${call.file}:${call.line} passes no option literal as the fourth argument`).not.toBe("absent");
     expect(call.options, `${call.file}:${call.line} passes an options value that is not an object literal, so it cannot be read here`).not.toBe("not-a-literal");
     const options = call.options as Record<string, string>;
-    expect(options.asTerminalProgram, `${call.file}:${call.line} leaves the login shell above the agent`).toBe("true");
+    expect(options["asTerminalProgram"], `${call.file}:${call.line} leaves the login shell above the agent`).toBe("true");
     expect(Object.keys(options).sort(), `${call.file}:${call.line}`).toEqual([...site!.flags].sort());
     for (const flag of site!.flags) expect(options[flag], `${call.file}:${call.line} ${flag}`).toBe("true");
   });

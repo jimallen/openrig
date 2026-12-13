@@ -115,7 +115,7 @@ describe("compaction through the pump", () => {
   const preparation = (over: object = {}) => ({ attemptId: "a1", occupantGeneration: "gen-1", mapPath: join(home, "a1", "map.md"), marker: "m", mode: "automatic" as const, status: "waiting" as const, delivery: "pending" as const, deadlineAt: null, sends: 1, policyWasEnabled: true, ...over });
 
   beforeEach(() => {
-    home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cpump-"));
+    home = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "cpump-"));
     generation = "gen-1"; clock = 1_000_000; seen = new Set(); sent = []; writes = []; hopResult = { kind: "sent" }; live = [];
   });
   afterEach(() => { for (const e of live) e.invalidateOccupant(SEAT); pump?.stop(); db.close(); rmSync(home, { recursive: true, force: true }); });

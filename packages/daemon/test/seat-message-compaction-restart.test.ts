@@ -37,7 +37,7 @@ describe("compaction stages across a restart", () => {
   const stored = () => (new SqliteCompactionStageStore(db).loadAll());
 
   beforeEach(() => {
-    db = createDb(); migrate(db, ALL_MIGRATIONS); home = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "cstage-")); generation = "gen-1"; clock = 1_000_000;
+    db = createDb(); migrate(db, ALL_MIGRATIONS); home = mkdtempSync(join(process.env["TMPDIR"] ?? "/tmp", "cstage-")); generation = "gen-1"; clock = 1_000_000;
     send.mockReset(); send.mockResolvedValue({ ok: true, sessionName: SEAT });
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });

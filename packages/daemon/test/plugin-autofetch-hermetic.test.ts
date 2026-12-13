@@ -114,8 +114,8 @@ describe("workspaces-xuy: a test daemon never asks GitHub for the plugin release
 
   it("workspaces-l871: message-pump-census-daemon disables GitHub plugin auto-fetch and kernel auto-boot in its scrubbed PrivateCore env", () => {
     const source = readFileSync(resolve(import.meta.dirname, "helpers/message-pump-census-daemon.ts"), "utf8");
-    expect(source).toContain('process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1"');
-    expect(source).toContain('process.env.OPENRIG_NO_KERNEL ??= "1"');
+    expect(source).toContain('process.env["OPENRIG_NO_PLUGIN_FETCH"] ??= "1"');
+    expect(source).toContain('process.env["OPENRIG_NO_KERNEL"] ??= "1"');
     expect(source).toContain("pluginReleaseClient: null");
   });
 });

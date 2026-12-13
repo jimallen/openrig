@@ -38,8 +38,8 @@ import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-reposi
 import { seedSeatBinding } from "./test-seat-binding.js";
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
-const POLLS = Number(process.env.LOD_POLLS ?? 4);
-const SEATS = Number(process.env.LOD_SEATS ?? 2);   // restore op: how many seats the rig has
+const POLLS = Number(process.env["LOD_POLLS"] ?? 4);
+const SEATS = Number(process.env["LOD_SEATS"] ?? 2);   // restore op: how many seats the rig has
 const SEAT_COMMAND = "exec sleep 3000";
 const client = new HcClient();
 const outside = AsyncLocalStorage.snapshot();   // taken before any lease: the polls run here, as the reconciler's timer does
@@ -104,7 +104,7 @@ if (!(tmux instanceof HcAdapter)) throw new Error("the daemon's seat host is not
 const hcClient = tmux.client;
 const originalCall = hcClient.call.bind(hcClient);
 const patchedCall = async (method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<unknown> => {
-  if (process.env.LOD_TRACE && /terminal\.(kill|run|get|list|signal|hangup)/.test(method)) note({ kind: "trace", method, terminal: params?.["terminal"] });
+  if (process.env["LOD_TRACE"] && /terminal\.(kill|run|get|list|signal|hangup)/.test(method)) note({ kind: "trace", method, terminal: params?.["terminal"] });
   if (method === "terminal.kill") {
     const before = await originalCall<{ labels: Labels }>("terminal.get", { terminal: params?.["terminal"] }).catch(() => null);
     const node = before ? nodeOfLabels(before.labels) : null;
@@ -149,7 +149,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
   },
   checkReady() { if (op === "persona") note({ kind: "persona-harness-ready" }); return Promise.resolve({ ready: true }); },
 });
-daemon.deps.runtimeAdapters!.stub = adapter;
+daemon.deps.runtimeAdapters!["stub"] = adapter;
 
 /** A running seat of runtime stub with a live terminal, bound the way an hc launch binds it. */
 async function seedSeat(rigName: string, logical: string, seat: string, runtime: "stub" | "codex" = "stub") {
@@ -200,8 +200,8 @@ try {
       writeFileSync(join(release, "agents", "impl", "agent.yaml"), 'name: impl\nversion: "1.0"\nprofiles:\n  default:\n    uses:\n      skills: []\nstartup:\n  files: []\n  actions: []\n');
       writeFileSync(join(release, "rig.yaml"), 'version: "0.2"\nname: i7u4-private\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: codex\n        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n    edges: []\nedges: []\n');
     }
-    mkdirSync(join(process.env.OPENRIG_HOME!, "context", "system"), { recursive: true });
-    writeFileSync(join(process.env.OPENRIG_HOME!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
+    mkdirSync(join(process.env["OPENRIG_HOME"]!, "context", "system"), { recursive: true });
+    writeFileSync(join(process.env["OPENRIG_HOME"]!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
     symlinkSync(newRelease, join(root, "current"));
     rigs.setRigSpecSource(seeded.rig.id, join(root, "current", "rig.yaml"));
     rigs.setNodeIdentityRefs(seeded.node.id, { agentRef: `path:${join(oldRelease, "agents", "impl")}`, profile: "old" });
@@ -211,7 +211,7 @@ try {
     const dryIdentity = rigs.getRig(seeded.rig.id)?.nodes.find(n => n.id === seeded.node.id);
     const apply = await post(`/api/seat/apply-spec/${encodeURIComponent(seatName)}`, { yes: true, operator: "operator@private", reason: "adopt spec" });
     const after = await plan();
-    const detail = await daemon.deps.podInstantiator.readSeatStartupFromSpec({ rigId: seeded.rig.id, nodeId: seeded.node.id, adapter: daemon.deps.runtimeAdapters!.codex!, sessionName: seatName });
+    const detail = await daemon.deps.podInstantiator.readSeatStartupFromSpec({ rigId: seeded.rig.id, nodeId: seeded.node.id, adapter: daemon.deps.runtimeAdapters!["codex"]!, sessionName: seatName });
     note({ kind: "i7u4-proof", before, dry, dryIdentity, apply, after, detail, identity: rigs.getRig(seeded.rig.id)?.nodes.find(n => n.id === seeded.node.id), audit: db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied'").all() });
     result = apply;
   } else if (op === "renewal") {
@@ -220,13 +220,13 @@ try {
     controlNode = seeded.node.id;
     const chief = rigs.addNode(seeded.rig.id, mintLogicalId("chief"), { role: "chief-of-staff", runtime: "stub", cwd: dir });
     sessions.registerSession(chief.id, mintSessionName("chief@lod-renewal"));
-    daemon.deps.runtimeAdapters!.codex = adapter;
+    daemon.deps.runtimeAdapters!["codex"] = adapter;
     const generation = sessions.currentOccupantTenure(seeded.node.id)!.generationUuid;
     const activity = daemon.deps.agentActivityStore!;
     const started = activity.recordHookEvent({ nodeId: seeded.node.id, runtime: "codex", hookEvent: "UserPromptSubmit", generation });
     note({ kind: "renewal-started", ok: started.ok });
     const before = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
-    const request = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private renewal proof", ...(process.env.LOD_RENEWAL_DEFAULT === "1" ? {} : { source: "fresh" }), whenIdle: true, operator: "lead@lod-renewal" });
+    const request = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private renewal proof", ...(process.env["LOD_RENEWAL_DEFAULT"] === "1" ? {} : { source: "fresh" }), whenIdle: true, operator: "lead@lod-renewal" });
     await daemon.deps.pendingRenewalRunner!.tick();
     const working = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
     note({ kind: "renewal-working", request: request.status, unchanged: before.address === working.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
@@ -359,8 +359,8 @@ try {
     writeFileSync(join(dir, "agents", "impl", "agent.yaml"), 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []\n');
     const yaml = RigSpecCodec.serialize({ version: "0.2", name: "lod-inst", pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "stub", cwd: dir }], edges: [] }], edges: [] });
     // A launched member resolves the System World; a fresh OPENRIG_HOME has none.
-    mkdirSync(join(process.env.OPENRIG_HOME!, "context", "system"), { recursive: true });
-    writeFileSync(join(process.env.OPENRIG_HOME!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
+    mkdirSync(join(process.env["OPENRIG_HOME"]!, "context", "system"), { recursive: true });
+    writeFileSync(join(process.env["OPENRIG_HOME"]!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
     failLaunch = true;
     const instantiated = await daemon.deps.podInstantiator.instantiate(yaml, dir);
     failLaunch = false;
@@ -395,7 +395,7 @@ try {
   // current one: a restore or a node launch may name the new session differently.
   seatName = (db.prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(controlNode) as { session_name: string }).session_name;
   const after = nodeOfSeat(seatName);
-  note({ kind: "after-op", heldAfterOp: after !== null && guard.lifecycleHeld(mintNodeId(after)), missing: missing(), rows: process.env.LOD_TRACE ? db.prepare("SELECT session_name, status, startup_status FROM sessions ORDER BY id").all() : undefined });
+  note({ kind: "after-op", heldAfterOp: after !== null && guard.lifecycleHeld(mintNodeId(after)), missing: missing(), rows: process.env["LOD_TRACE"] ? db.prepare("SELECT session_name, status, startup_status FROM sessions ORDER BY id").all() : undefined });
   await client.call("terminal.kill", { terminal: hcTerminalName(seatName) }).catch((error: unknown) => note({ kind: "control-kill-failed", error: String(error) }));
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 1, missing: missing() });
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 2, missing: missing() });

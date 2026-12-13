@@ -428,7 +428,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         { mission: "linked-mission" },
       );
 
-      const projectReadiness = view.project_readiness as { missions?: Array<{ name: string }> } | null;
+      const projectReadiness = view["project_readiness"] as { missions?: Array<{ name: string }> } | null;
       expect(projectReadiness).not.toBeNull();
       expect(projectReadiness!.missions?.map((m) => m.name)).toContain("linked-mission");
     });

@@ -129,7 +129,7 @@ describe("managed Claude full down/up", () => {
         listWindows: vi.fn(() => Promise.resolve([])),
         listPanes: vi.fn(async () => {
           const current = row();
-          if (timing === "resume-before-join" && current.id !== old.id && current.resume_token === token && current.startup_status === "ready") await hook();
+          if (timing === "resume-before-join" && current["id"] !== old.id && current["resume_token"] === token && current["startup_status"] === "ready") await hook();
           return ["%new"].map(id => ({ id, index: 0, cwd: "/", width: 80, height: 24, active: true }));
         }),
         getPanePid: vi.fn(() => Promise.resolve(mode === "unobserved-pane-process" ? 999 : 100)),

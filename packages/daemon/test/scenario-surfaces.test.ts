@@ -16,7 +16,7 @@ import {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RIG_BIN = resolve(HERE, "../../cli/dist/bin-wrapper.js");
-const realBaseEnv = () => ({ HOME: process.env.HOME, PATH: process.env.PATH, TERM: "xterm" });
+const realBaseEnv = () => ({ HOME: process.env["HOME"], PATH: process.env["PATH"], TERM: "xterm" });
 
 // Slice 51-02 — surface readers: read each shipped-observable surface via the
 // shipped `rig` invocation and parse it into the observable the runner asserts
@@ -93,7 +93,7 @@ describe.runIf(findHc() !== null)("surface readers — live daemon (integration)
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
     const ctx: SurfaceContext = { rigBin: RIG_BIN, readEnv: daemon.readEnv, baseUrl: daemon.baseUrl };
 
@@ -112,7 +112,7 @@ describe.runIf(findHc() !== null)("surface readers — live daemon (integration)
     scaffold = prepareHermeticEnv({ baseEnv: realBaseEnv() });
     core = startHcScratch();
     // The daemon and its CLI find the seat host by these, as a daemon finds it in production.
-    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env.XDG_RUNTIME_DIR, HC_SOCKET: core.socketPath });
+    Object.assign(scaffold.env, { HC_SESSION: core.session, XDG_RUNTIME_DIR: core.env["XDG_RUNTIME_DIR"], HC_SOCKET: core.socketPath });
     daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN });
 
     // Drive the shipped CLI with the reader's OWN argv, then assert on the effect:

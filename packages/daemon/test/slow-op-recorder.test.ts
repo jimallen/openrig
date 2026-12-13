@@ -92,7 +92,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const logPath = path.join(dir, "slow-operations.jsonl");
     const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), barrierTimeoutMs: COLD_START_BOUND_MS });
     const secret = "OPENRIG_TEST_SECRET_DO_NOT_RECORD";
-    process.env.OPENRIG_TEST_SECRET = secret;
+    process.env["OPENRIG_TEST_SECRET"] = secret;
     try {
       const value = recorder.runSync("test.sync.boundary", () => {
         const records = fs.readFileSync(logPath, "utf8");
@@ -103,16 +103,16 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       expect(value).toBe(41);
       await recorder.flush();
       const records = await readRecords(logPath);
-      expect(records.map((r) => r.phase)).toEqual(["begin", "end"]);
-      expect(records.every((r) => r.v === 1 && typeof r.ts === "string" && typeof r.spanId === "string")).toBe(true);
+      expect(records.map((r) => r["phase"])).toEqual(["begin", "end"]);
+      expect(records.every((r) => r["v"] === 1 && typeof r["ts"] === "string" && typeof r["spanId"] === "string")).toBe(true);
       expect(records[0]).not.toHaveProperty("durationMs");
       expect(records[0]).not.toHaveProperty("outcome");
       expect(records[1]).toMatchObject({ site: "test.sync.boundary", outcome: "ok" });
-      expect(typeof records[1]!.durationMs).toBe("number");
+      expect(typeof records[1]!["durationMs"]).toBe("number");
       expect(fs.readFileSync(logPath, "utf8")).not.toContain(secret);
       expect(fs.statSync(logPath).mode & 0o777).toBe(0o600);
     } finally {
-      delete process.env.OPENRIG_TEST_SECRET;
+      delete process.env["OPENRIG_TEST_SECRET"];
       await recorder.close();
     }
   });
@@ -557,10 +557,10 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     recorder.recordRequest("GET /fast", 99);
     recorder.recordRequest("GET /slow", 100);
-    expect(asyncRecords.map((r) => r.site)).toEqual(["mem.sync.ok", "request:GET /slow"]);
+    expect(asyncRecords.map((r) => r["site"])).toEqual(["mem.sync.ok", "request:GET /slow"]);
 
     expect(recorder.recordDiagnostic({ phase: "diag" })).toBe(true);
-    expect(asyncRecords.at(-1)?.coverage).toMatchObject({ maxBytes: 4096, rotationCount: 2, offered: 1, enqueued: 0 });
+    expect(asyncRecords.at(-1)?.["coverage"]).toMatchObject({ maxBytes: 4096, rotationCount: 2, offered: 1, enqueued: 0 });
 
     nextSyncOutcome = { kind: "timed_out" };
     recorder.beginSyncSpan("mem.sync.slow");
@@ -614,7 +614,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       await recorder.flush();
       const records = await readRecords(logPath);
       expect(records).toHaveLength(1);
-      expect(records[0]?.coverage).toMatchObject({ maxBytes: 2048, rotationCount: 5 });
+      expect(records[0]?.["coverage"]).toMatchObject({ maxBytes: 2048, rotationCount: 5 });
     } finally {
       await recorder.close();
     }
@@ -628,7 +628,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     };
     const fallbackRecorder = new SlowOpRecorder({ sink: minimalSink });
     expect(fallbackRecorder.recordDiagnostic({ phase: "default_bounds" })).toBe(true);
-    expect(defaultRecords[0]?.coverage).toMatchObject({ maxBytes: 1024 * 1024, rotationCount: 3 });
+    expect(defaultRecords[0]?.["coverage"]).toMatchObject({ maxBytes: 1024 * 1024, rotationCount: 3 });
     await fallbackRecorder.close();
   });
 });

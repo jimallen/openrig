@@ -17,7 +17,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // config writes). RED-first: on f81018fb yoloEnabled/the bypass flags don't exist yet.
 
 afterEach(() => {
-  delete process.env.OPENRIG_YOLO;
+  delete process.env["OPENRIG_YOLO"];
 });
 
 function mockTmux(): TmuxAdapter {
@@ -70,29 +70,29 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
   });
 
   it("Claude: OFF -> floor --permission-mode acceptEdits; ON -> --dangerously-skip-permissions", async () => {
-    delete process.env.OPENRIG_YOLO;
+    delete process.env["OPENRIG_YOLO"];
     const off = await claudeLaunchCmd();
     expect(off).toContain("--permission-mode acceptEdits");
     expect(off).not.toContain("--dangerously-skip-permissions");
 
-    process.env.OPENRIG_YOLO = "1";
+    process.env["OPENRIG_YOLO"] = "1";
     const on = await claudeLaunchCmd();
     expect(on).toContain("--dangerously-skip-permissions");
     expect(on).not.toContain("--permission-mode acceptEdits");
   });
 
   it("Codex resume: OFF -> explicit -s workspace-write floor flag; ON -> explicit env bypass; ambient env ignored", () => {
-    process.env.OPENRIG_YOLO = "1";
+    process.env["OPENRIG_YOLO"] = "1";
     const off = buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, {});
     expect(off).toBe("codex -s workspace-write resume 'tok-1'");
 
-    delete process.env.OPENRIG_YOLO;
+    delete process.env["OPENRIG_YOLO"];
     const on = buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, { OPENRIG_YOLO: "1" });
     expect(on).toContain("-s danger-full-access");
   });
 
   it("Codex resume ON retains the named config profile and sets full bypass via explicit env", () => {
-    delete process.env.OPENRIG_YOLO;
+    delete process.env["OPENRIG_YOLO"];
     const on = buildCodexResumeCore("tok-1", "my-profile", false, undefined, undefined, undefined, undefined, undefined, undefined, { OPENRIG_YOLO: "1" });
     expect(on).toContain("-s danger-full-access");
     expect(on).toContain("-p 'my-profile'");
@@ -102,14 +102,14 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
   // ── The three managed launch paths the fresh-only wiring missed (guard finding) ──
 
   it("Claude RESTORE (ClaudeResumeAdapter) carries the posture flag: OFF floor / ON bypass", async () => {
-    delete process.env.OPENRIG_YOLO;
+    delete process.env["OPENRIG_YOLO"];
     const tmuxOff = mockTmux();
     await new ClaudeResumeAdapter(tmuxOff).resume(mintSessionName("r01-impl"), "claude_name", "my-session", "/repo");
     const off = (tmuxOff.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
     expect(off).toContain("--permission-mode acceptEdits");
     expect(off).toContain("--resume 'my-session'");
 
-    process.env.OPENRIG_YOLO = "1";
+    process.env["OPENRIG_YOLO"] = "1";
     const tmuxOn = mockTmux();
     await new ClaudeResumeAdapter(tmuxOn).resume(mintSessionName("r01-impl"), "claude_name", "my-session", "/repo");
     const on = (tmuxOn.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
@@ -127,7 +127,7 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     });
     const forkOpts = { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id" as const, value: "parent-123" } };
 
-    delete process.env.OPENRIG_YOLO;
+    delete process.env["OPENRIG_YOLO"];
     const tmuxOff = mockTmux();
     await new CodexRuntimeAdapter({ tmux: tmuxOff, fsOps: codexFs }).launchHarness(makeBinding(), forkOpts);
     const off = (tmuxOff.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
@@ -135,7 +135,7 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     expect(off).toContain("-s workspace-write");
     expect(off).not.toContain("-s danger-full-access");
 
-    process.env.OPENRIG_YOLO = "1";
+    process.env["OPENRIG_YOLO"] = "1";
     const tmuxOn = mockTmux();
     await new CodexRuntimeAdapter({ tmux: tmuxOn, fsOps: codexFs }).launchHarness(makeBinding(), forkOpts);
     const on = (tmuxOn.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;

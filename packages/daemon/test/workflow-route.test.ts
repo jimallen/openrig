@@ -228,15 +228,15 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     const qrow = (id: string) =>
       db.prepare(`SELECT destination_session, state, closure_reason, closure_target, blocked_on, chain_of_record FROM queue_items WHERE qitem_id = ?`).get(id) as Record<string, string | null> | undefined;
     const newPacket = qrow(routed.newPacketId);
-    expect(newPacket?.destination_session).toBe("producer2@rig");
+    expect(newPacket?.["destination_session"]).toBe("producer2@rig");
     // (2) step identity unchanged
     expect(after.currentStepId).toBe(before.currentStepId);
     expect(after.currentStepId).toBe("produce");
     // (4) the old packet closed as handed_off_to — NEVER done/no-follow-on
     const oldPacket = qrow(entryPacket);
-    expect(oldPacket?.state).toBe("handed-off");
-    expect(oldPacket?.closure_reason).toBe("handed_off_to");
-    expect(oldPacket?.closure_target).toBe("producer2@rig");
+    expect(oldPacket?.["state"]).toBe("handed-off");
+    expect(oldPacket?.["closure_reason"]).toBe("handed_off_to");
+    expect(oldPacket?.["closure_target"]).toBe("producer2@rig");
     // (3) provenance queryable: actor + reason + old→new in the transition
     const transition = db
       .prepare(`SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1`)
@@ -251,7 +251,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     expect(after.version).toBe(before.version + 1);
     expect(after.hopCount).toBe(before.hopCount);
     // chainOfRecord threads the lineage
-    expect(String(newPacket?.chain_of_record ?? "")).toContain(entryPacket);
+    expect(String(newPacket?.["chain_of_record"] ?? "")).toContain(entryPacket);
   });
 
   it("(6) routing_table_changed emits with the ADDITIVE re-route detail", async () => {
@@ -305,8 +305,8 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     });
     const routed = await runtime.route({ instanceId, toSession: "producer2@rig", actorSession: "orch@rig" });
     const successor = db.prepare(`SELECT state, blocked_on FROM queue_items WHERE qitem_id = ?`).get(routed.newPacketId) as Record<string, string | null> | undefined;
-    expect(successor?.state).toBe("blocked");
-    expect(successor?.blocked_on).toBe("founder-gate");
+    expect(successor?.["state"]).toBe("blocked");
+    expect(successor?.["blocked_on"]).toBe("founder-gate");
     const inst = runtime.instanceStore.getByIdOrThrow(instanceId);
     expect(inst.status).toBe("waiting");
     expect(inst.currentStepId).toBe("produce");
@@ -368,9 +368,9 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     const qrow = (id: string) =>
       db.prepare(`SELECT destination_session, state, blocked_on, summary, evidence_ref FROM queue_items WHERE qitem_id = ?`).get(id) as Record<string, string | null>;
     const parked = qrow(r.entryQitemId);
-    expect(parked.state).toBe("blocked");
-    expect(parked.blocked_on).toBe("human@kernel");
-    expect(parked.summary).toBe("Sign off the walk");
+    expect(parked["state"]).toBe("blocked");
+    expect(parked["blocked_on"]).toBe("human@kernel");
+    expect(parked["summary"]).toBe("Sign off the walk");
 
     // Route the parked step to a new role-owner seat: must SUCCEED.
     const routed = await runtime.route({
@@ -380,12 +380,12 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
       reason: "role owner seat dead",
     });
     const successor = qrow(routed.newPacketId);
-    expect(successor.destination_session).toBe("producer2@rig");
-    expect(successor.state).toBe("blocked");
-    expect(successor.blocked_on).toBe("human@kernel");
+    expect(successor["destination_session"]).toBe("producer2@rig");
+    expect(successor["state"]).toBe("blocked");
+    expect(successor["blocked_on"]).toBe("human@kernel");
     // THE FIX: the human-route fields survive the re-route.
-    expect(successor.summary).toBe("Sign off the walk");
-    expect(successor.evidence_ref).toBe("proof/PROOF.md");
+    expect(successor["summary"]).toBe("Sign off the walk");
+    expect(successor["evidence_ref"]).toBe("proof/PROOF.md");
     // Step identity + instance state preserved.
     const inst = runtime.instanceStore.getByIdOrThrow(iid);
     expect(inst.currentStepId).toBe("produce");

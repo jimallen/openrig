@@ -28,14 +28,14 @@ function readTableInfo(db: ReturnType<typeof createDb>, table: string): TableInf
   const raw = db.pragma(`table_info(${table})`);
   if (!Array.isArray(raw)) throw new Error(`PRAGMA table_info(${table}) did not return an array`);
   return raw.map((entry) => {
-    if (!isRecord(entry) || typeof entry.name !== "string" || typeof entry.type !== "string" || typeof entry.notnull !== "number") {
+    if (!isRecord(entry) || typeof entry["name"] !== "string" || typeof entry["type"] !== "string" || typeof entry["notnull"] !== "number") {
       throw new Error(`Unexpected PRAGMA table_info row: ${JSON.stringify(entry)}`);
     }
-    if (entry.dflt_value !== null && typeof entry.dflt_value !== "string" && typeof entry.dflt_value !== "number") {
+    if (entry["dflt_value"] !== null && typeof entry["dflt_value"] !== "string" && typeof entry["dflt_value"] !== "number") {
       throw new Error(`Unexpected dflt_value in PRAGMA table_info row: ${JSON.stringify(entry)}`);
     }
-    const dflt = entry.dflt_value === null ? null : String(entry.dflt_value);
-    return { name: entry.name, type: entry.type, notnull: entry.notnull, dflt_value: dflt };
+    const dflt = entry["dflt_value"] === null ? null : String(entry["dflt_value"]);
+    return { name: entry["name"], type: entry["type"], notnull: entry["notnull"], dflt_value: dflt };
   });
 }
 
@@ -203,16 +203,16 @@ describe("workspaces-ldf4.1: migration 149_queue_items_destination_node (threat:
     migrate(db, ALL_MIGRATIONS);
 
     const nodeRow = readRow(db, "qitem-node-001");
-    expect(nodeRow.destination_node_id).toBe("node-abc-123");
-    expect(nodeRow.destination_node_recorded).toBe(1);
+    expect(nodeRow["destination_node_id"]).toBe("node-abc-123");
+    expect(nodeRow["destination_node_recorded"]).toBe(1);
 
     const noLocalRow = readRow(db, "qitem-nolocal-001");
-    expect(noLocalRow.destination_node_id).toBeNull();
-    expect(noLocalRow.destination_node_recorded).toBe(1);
+    expect(noLocalRow["destination_node_id"]).toBeNull();
+    expect(noLocalRow["destination_node_recorded"]).toBe(1);
 
     const defaultRow = readRow(db, "qitem-default-001");
-    expect(defaultRow.destination_node_id).toBeNull();
-    expect(defaultRow.destination_node_recorded).toBe(0);
+    expect(defaultRow["destination_node_id"]).toBeNull();
+    expect(defaultRow["destination_node_recorded"]).toBe(0);
 
     expect(db.pragma("integrity_check")).toEqual([{ integrity_check: "ok" }]);
   });

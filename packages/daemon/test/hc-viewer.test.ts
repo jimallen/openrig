@@ -17,7 +17,7 @@ const TERMINAL: HcTerminal = { address: "t1", name: "n", labels: {}, argv: [], c
 /** The seats these tests name. The core answers `terminal.get` for a seat's hc name with a terminal carrying the seat label. */
 const SEATS = ["dev@rig", "dev-impl@rig"];
 const seatGet = (over: Partial<HcTerminal> = {}) => (params: Record<string, unknown>): HcTerminal => {
-  const seat = SEATS.find((name) => hcTerminalName(name) === params.terminal);
+  const seat = SEATS.find((name) => hcTerminalName(name) === params["terminal"]);
   if (!seat) throw notFound();
   return { ...TERMINAL, ...over, labels: { [SEAT_LABEL]: seat } };
 };

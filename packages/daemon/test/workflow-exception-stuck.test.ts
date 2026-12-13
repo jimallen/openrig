@@ -136,13 +136,13 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
     const item = rows[0]!;
-    expect(item.destination_session).toBe("orch-lead@rig");
-    expect(item.tier).not.toBe("human-gate");
-    const tags = String(item.tags);
+    expect(item["destination_session"]).toBe("orch-lead@rig");
+    expect(item["tier"]).not.toBe("human-gate");
+    const tags = String(item["tags"]);
     expect(tags).toContain(`occurrence:${f.packetId}`);
     expect(tags).toContain("step:produce");
-    expect(String(item.evidence_ref)).toContain("rig workflow trace");
-    expect(String(item.body)).toContain("packet age alone does not establish idle");
+    expect(String(item["evidence_ref"])).toContain("rig workflow trace");
+    expect(String(item["body"])).toContain("packet age alone does not establish idle");
   });
 
   it("re-detection DEDUPES: a second sweep updates/re-nudges the ONE item, never a duplicate", async () => {
@@ -197,8 +197,8 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     });
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.destination_session).toBe("human@host");
-    expect(rows[0]!.tier).toBe("human-gate");
+    expect(rows[0]!["destination_session"]).toBe("human@host");
+    expect(rows[0]!["tier"]).toBe("human-gate");
   });
 
   it("a closed diagnostic is honored until a new underlying episode, without re-creating the same action", async () => {
@@ -207,12 +207,12 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     const first = exceptionRows(db)[0]!;
     // Simulate the missed-item state: closed out-of-band while the
     // instance is still stuck on the SAME packet.
-    db.prepare(`UPDATE queue_items SET state = 'done' WHERE qitem_id = ?`).run(first.qitem_id);
+    db.prepare(`UPDATE queue_items SET state = 'done' WHERE qitem_id = ?`).run(first["qitem_id"]);
     const again = await sweep(f);
     expect(again.exceptionItemsCreated).toBe(0);
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    const open = rows.filter((r) => r.state !== "done");
+    const open = rows.filter((r) => r["state"] !== "done");
     expect(open).toHaveLength(0);
   });
 
@@ -231,7 +231,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
   it("normal waiting closes only its overdue occurrence; a later overdue episode remains visible", async () => {
     const f = await build();
     await sweep(f);
-    const first = String(exceptionRows(db)[0]!.qitem_id);
+    const first = String(exceptionRows(db)[0]!["qitem_id"]);
     await f.runtime.project({ instanceId: f.inst.instance.instanceId, currentPacketId: f.packetId,
       actorSession: "producer@rig", exit: "waiting", blockedOn: "authored-external-condition" });
     expect(f.queueRepo.getById(mintQitemId(first))?.state).toBe("done");
@@ -243,31 +243,31 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     await sweep(f);
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(2);
-    expect(rows.filter((r) => r.state === "pending")).toHaveLength(1);
+    expect(rows.filter((r) => r["state"] === "pending")).toHaveLength(1);
     await f.runtime.project({ instanceId: f.inst.instance.instanceId, currentPacketId: f.packetId,
       actorSession: "producer@rig", exit: "done" });
-    expect(exceptionRows(db).every((r) => r.state === "done")).toBe(true);
+    expect(exceptionRows(db).every((r) => r["state"] === "done")).toBe(true);
   });
 
   it.each([false, true])("BDAH no-ms: a fresh live packet clears its old stuck exception (noMs=%s)", async (noMs) => {
     const f = await build();
     await sweep(f);
-    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
+    expect(exceptionRows(db).filter((r) => r["state"] === "pending")).toHaveLength(1);
     const now = new Date().toISOString();
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(noMs ? now.replace(/\.\d{3}Z$/, "Z") : now, f.packetId);
     expect(f.runtime.reconcileStuckExceptions()).toBe(1);
-    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(0);
+    expect(exceptionRows(db).filter((r) => r["state"] === "pending")).toHaveLength(0);
   });
 
   it("an exception whose packet anchor the time mint cannot read stays open: it is never certified healthy (workspaces-8vpk S15)", async () => {
     const f = await build();
     await sweep(f);
-    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
+    expect(exceptionRows(db).filter((r) => r["state"] === "pending")).toHaveLength(1);
     // Date.parse reads a one-digit fraction; the mint does not, so its deadline cannot be judged.
     const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString().replace(/\.\d{3}Z$/, ".0Z");
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(past, f.packetId);
     expect(f.runtime.reconcileStuckExceptions()).toBe(0);
-    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
+    expect(exceptionRows(db).filter((r) => r["state"] === "pending")).toHaveLength(1);
   });
 
   it("keepalive reconciles healthy waits before its quiet early return", async () => {
@@ -281,7 +281,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     const result = await policy.evaluate(stubOf<Parameters<typeof policy.evaluate>[0]>({ context: { workflow_instance_id: f.inst.instance.instanceId,
       deadline_gated: true } }));
     expect(result.action).toBe("skip");
-    expect(exceptionRows(db)[0]!.state).toBe("done");
+    expect(exceptionRows(db)[0]!["state"]).toBe("done");
   });
 
   it("boot reconciles completed instances even with no in-flight workflows", async () => {
@@ -290,7 +290,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     // Durable state after terminal projection, before a crashed reconciler.
     db.prepare("UPDATE workflow_instances SET status = 'completed', current_frontier_json = '[]'").run();
     expect((await sweep(f)).instancesSwept).toBe(0);
-    expect(exceptionRows(db)[0]!.state).toBe("done");
+    expect(exceptionRows(db)[0]!["state"]).toBe("done");
   });
 
   it("one healthy packet cannot clear an overdue sibling or a foreign occurrence", async () => {
@@ -300,7 +300,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?")
       .run(JSON.stringify([f.packetId, second.qitemId]), f.inst.instance.instanceId);
     await sweep(f);
-    const overdue = String(exceptionRows(db)[0]!.qitem_id);
+    const overdue = String(exceptionRows(db)[0]!["qitem_id"]);
     const foreign = await f.queueRepo.create({ sourceSession: "ops@rig", destinationSession: "orch-lead@rig",
       body: "unknown provenance", tags: ["workflow-exception", "exception:stuck_overdue", "workflow:wf5-stuck-pipeline",
         "instance:unknown-instance", `occurrence:${f.packetId}`] });
@@ -320,7 +320,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     expect(result.action).toBe("send");
     if (result.action !== "send") throw new Error("owner nudge missing");
     expect(result.target.session).toBe("producer@rig");
-    expect(result.notes?.exceptionItemError).toContain("No registered human");
+    expect(result.notes?.["exceptionItemError"]).toContain("No registered human");
     expect(result.message).toContain("was not admitted");
     expect(exceptionRows(db)).toHaveLength(0);
   });
@@ -344,13 +344,13 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     await sweep(f);
     expect(exceptionRows(db)).toHaveLength(2);
     await f.runtime.project({ instanceId, currentPacketId: packets[0]!, actorSession: "producer@rig", exit: "done" });
-    const remaining = exceptionRows(db).filter((row) => row.state === "pending");
+    const remaining = exceptionRows(db).filter((row) => row["state"] === "pending");
     expect(remaining).toHaveLength(1);
-    expect(JSON.parse(String(remaining[0]!.tags))).toContain(`occurrence:${packets[1]}`);
+    expect(JSON.parse(String(remaining[0]!["tags"]))).toContain(`occurrence:${packets[1]}`);
     await sweep(f);
     expect(exceptionRows(db)).toHaveLength(2);
     await f.runtime.project({ instanceId, currentPacketId: packets[1]!, actorSession: "producer@rig", exit: "done" });
-    expect(exceptionRows(db).every((row) => row.state === "done")).toBe(true);
+    expect(exceptionRows(db).every((row) => row["state"] === "done")).toBe(true);
   });
 
 });

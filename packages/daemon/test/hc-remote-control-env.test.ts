@@ -58,7 +58,7 @@ class FakeClient extends HcClient {
 
 const warningsOf = (result: TmuxResult): string[] => (result.ok ? result.warnings ?? [] : [`refused: ${result.code}`]);
 const unsetIn = (run: Record<string, unknown>): string[] => {
-  const argv = run.argv as string[];
+  const argv = run["argv"] as string[];
   return argv.flatMap((word, i) => (word === "-u" ? [argv[i + 1]!] : []));
 };
 
@@ -74,7 +74,7 @@ describe("seatEnvironment with the Remote Control hint", () => {
     const { env, unset } = seatEnvironment({}, { [name]: ALL_SET[name]!, KEEP: "k" }, REMOTE_CONTROL);
     expect(env).not.toHaveProperty(name);
     expect(unset).toContain(name);
-    expect(env.KEEP).toBe("k");
+    expect(env["KEEP"]).toBe("k");
   });
   it.each(Object.keys(ALL_SET))("keeps %s when the seat set it itself, and only that one", (name) => {
     const { env, unset } = seatEnvironment({ [name]: ALL_SET[name]! }, { [name]: "from-daemon" }, REMOTE_CONTROL);
@@ -97,7 +97,7 @@ describe("seatEnvironment with the Remote Control hint", () => {
 
 describe("warning about a name the seat kept", () => {
   it("says a blocking name by name, once, with no value", () => {
-    const { warnings } = seatEnvironment({ ANTHROPIC_BASE_URL: ALL_SET.ANTHROPIC_BASE_URL!, DISABLE_GROWTHBOOK: "tok-needle" }, {}, REMOTE_CONTROL);
+    const { warnings } = seatEnvironment({ ANTHROPIC_BASE_URL: ALL_SET["ANTHROPIC_BASE_URL"]!, DISABLE_GROWTHBOOK: "tok-needle" }, {}, REMOTE_CONTROL);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("DISABLE_GROWTHBOOK");
     expect(warnings[0]).toContain("ANTHROPIC_BASE_URL");
@@ -171,12 +171,12 @@ describe("HcHost.createSession", () => {
     expect(warningsOf(result)).toHaveLength(1);  // the daemon's DISABLE_TELEMETRY was cleared, and says so
     expect(warningsOf(result)[0]).toContain("DISABLE_TELEMETRY");
     expect(unsetIn(run)).toEqual(expect.arrayContaining([...REMOTE_CONTROL_ENV_NAMES]));
-    expect(run.env).not.toHaveProperty("DISABLE_TELEMETRY");
+    expect(run["env"]).not.toHaveProperty("DISABLE_TELEMETRY");
   });
   it("leaves a plain seat alone", async () => {
     const { run } = await launch();
     expect(unsetIn(run).filter((key) => REMOTE_CONTROL_ENV_NAMES.includes(key))).toEqual([]);
-    expect(run.env).toHaveProperty("DISABLE_TELEMETRY", "1");
+    expect(run["env"]).toHaveProperty("DISABLE_TELEMETRY", "1");
   });
   it("launches, and warns, when the seat kept a blocking name", async () => {
     const { result } = await launch(REMOTE_CONTROL, { DISABLE_GROWTHBOOK: "1" });
@@ -192,13 +192,13 @@ describe("HcLifecycle.respawnPane", () => {
     const client = new FakeClient();
     await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", "/bin/sh", { cwd: "/w", env: {}, remoteControl: true })).resolves.toMatchObject({ ok: true, warnings: [expect.stringContaining("DISABLE_TELEMETRY")] });
     expect(unsetIn(client.runs[0]!)).toEqual(expect.arrayContaining([...REMOTE_CONTROL_ENV_NAMES]));
-    expect(client.runs[0]!.env).not.toHaveProperty("DISABLE_TELEMETRY");
+    expect(client.runs[0]!["env"]).not.toHaveProperty("DISABLE_TELEMETRY");
   });
   it("leaves a plain respawn alone", async () => {
     const client = new FakeClient();
     await new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", "/bin/sh", { env: {} });
     expect(unsetIn(client.runs[0]!).filter((key) => REMOTE_CONTROL_ENV_NAMES.includes(key))).toEqual([]);
-    expect(client.runs[0]!.env).toHaveProperty("DISABLE_TELEMETRY", "1");
+    expect(client.runs[0]!["env"]).toHaveProperty("DISABLE_TELEMETRY", "1");
   });
   it("warns by name for what the seat kept, alongside a prune warning", async () => {
     const result = await new HcLifecycle(new FakeClient(true), { daemonEnv }).respawnPane("qa@rig", "/bin/sh", { env: { DISABLE_GROWTHBOOK: "1" }, remoteControl: true });

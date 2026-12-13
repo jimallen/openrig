@@ -17,7 +17,7 @@ export async function runLifecycleOp(core: PrivateCore, op: string, extraEnv?: N
   mkdirSync(join(dir, "seen"));
   const env: NodeJS.ProcessEnv = {
     ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(core.root, "h"), OPENRIG_HOME: join(core.root, "h", "openrig"), OPENRIG_TRANSPORT_MESSAGE_PUMP: "true",
-    LOD_OP: op, ...(extraEnv ?? {}), ...(process.env.LOD_TRACE ? { LOD_TRACE: "1" } : {}), LOD_DB: join(dir, "d.sqlite"), LOD_DIR: dir,
+    LOD_OP: op, ...(extraEnv ?? {}), ...(process.env["LOD_TRACE"] ? { LOD_TRACE: "1" } : {}), LOD_DB: join(dir, "d.sqlite"), LOD_DIR: dir,
   };
   const stderr: string[] = [];
   const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, "..", ".."), env, stdio: ["ignore", "ignore", "pipe"] });

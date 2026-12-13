@@ -74,7 +74,7 @@ describe("Wave-O B1 — production handover construction injects the one activit
     expect(res.status).toBe(200);
     expect(constructed).toHaveLength(1);
     // The R2 discriminator, preserved: candidate captured `undefined` here.
-    expect(constructed[0]!.activityOracle).toBe(sentinel);
+    expect(constructed[0]!["activityOracle"]).toBe(sentinel);
   });
 
   // workspaces-o9o.50 (verify-qa, attempt 2): the handover route gives the service the git worktree shim's file port.
@@ -84,7 +84,7 @@ describe("Wave-O B1 — production handover construction injects the one activit
     });
     expect(res.status).toBe(200);
     expect(constructed).toHaveLength(1);
-    expect(constructed[0]!.shimFiles).toBe(nodeShimFiles);
+    expect(constructed[0]!["shimFiles"]).toBe(nodeShimFiles);
   });
 
   // P16 finding A1 (graduated): the same construction receives the daemon's occupant invalidator (server.ts sets it in the
@@ -96,7 +96,7 @@ describe("Wave-O B1 — production handover construction injects the one activit
     });
     expect(res.status).toBe(200);
     expect(constructed).toHaveLength(1);
-    expect(constructed[0]!.occupantInvalidator).toBe(invalidator);
+    expect(constructed[0]!["occupantInvalidator"]).toBe(invalidator);
   });
 
   // OF-124 N3: a seat folder the person can fix is a conflict they can act on, not a server error.

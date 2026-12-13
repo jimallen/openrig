@@ -25,8 +25,8 @@ const seats = Number(opt("seats", "12")), zombies = Number(opt("zombies", "0")),
 const trials = Number(opt("trials", "5")), tmuxDir = opt("tmux-dir", ""), settleS = Number(opt("settle", "25"));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const basePath = (tmuxDir ? `${tmuxDir}:` : "") + (process.env.PATH ?? "");
-const scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env.HOME, PATH: basePath, TERM: "xterm-256color", SHELL: "/bin/bash" } });
+const basePath = (tmuxDir ? `${tmuxDir}:` : "") + (process.env["PATH"] ?? "");
+const scaffold = prepareHermeticEnv({ baseEnv: { HOME: process.env["HOME"], PATH: basePath, TERM: "xterm-256color", SHELL: "/bin/bash" } });
 const log = join(scaffold.root, "exec.log");
 const shim = join(scaffold.root, "shim");
 mkdirSync(shim, { recursive: true });
@@ -38,7 +38,7 @@ exec ${bin} "$@"
 `;
 writeFileSync(join(shim, "tmux"), record(join(scaffold.root, "bin", "tmux")), { mode: 0o755 });
 writeFileSync(join(shim, "ps"), record("/bin/ps"), { mode: 0o755 });
-scaffold.env.PATH = `${shim}:${scaffold.env.PATH}`;
+scaffold.env["PATH"] = `${shim}:${scaffold.env["PATH"]}`;
 const tmux = (...a: string[]) => execFileSync("tmux", ["-S", scaffold.tmuxSocketPath, "-f", "/dev/null", ...a], { env: scaffold.tmuxEnv, encoding: "utf8" });
 
 const rigBin = resolve(HERE, "../../../cli/dist/bin-wrapper.js");
@@ -81,14 +81,14 @@ try {
     shapes[sub] = (shapes[sub] ?? 0) + 1;
   }
   const perMin = (n: number) => Math.round((n * 60) / (t1 - t0));
-  result.daemonExecsPerMin = perMin(daemonExecs);
-  result.otherExecsPerMin = perMin(other);
+  result["daemonExecsPerMin"] = perMin(daemonExecs);
+  result["otherExecsPerMin"] = perMin(other);
   // Whether the killed seats stayed "running" rows (zombies) over the window, read from this daemon's own database.
   const db = new Database(join(scaffold.stateDir, "scenario.db"), { readonly: true, fileMustExist: true });
   const running = db.prepare("SELECT session_name FROM sessions WHERE status = 'running'").all() as Array<{ session_name: string }>;
   db.close();
-  result.zombieRowsRunning = sessions.slice(seats - zombies).filter((s) => running.some((r) => r.session_name === s)).length;
-  result.shapesPerMin = Object.fromEntries(Object.entries(shapes).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, perMin(v)]));
+  result["zombieRowsRunning"] = sessions.slice(seats - zombies).filter((s) => running.some((r) => r.session_name === s)).length;
+  result["shapesPerMin"] = Object.fromEntries(Object.entries(shapes).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, perMin(v)]));
 
   // Latency: an idle live seat gets a keystroke (echoed into its pane); how soon does the daemon report it?
   const live = sessions[0]!;
@@ -108,10 +108,10 @@ try {
     }
     latencies.push({ lastActivityMs });
   }
-  result.activityLatencyMs = latencies.map((l) => l.lastActivityMs);
+  result["activityLatencyMs"] = latencies.map((l) => l.lastActivityMs);
   await runRig(["down", "load", "--json", "--force"], daemon.readEnv, rigBin, 300_000).catch(() => undefined);
 } finally {
   await daemon.stop();
 }
-appendFileSync(process.env.OF176_RESULTS ?? join(process.cwd(), "of176-results.jsonl"), JSON.stringify(result) + "\n");
+appendFileSync(process.env["OF176_RESULTS"] ?? join(process.cwd(), "of176-results.jsonl"), JSON.stringify(result) + "\n");
 console.log(JSON.stringify(result));

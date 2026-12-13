@@ -60,7 +60,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     };
     // The one runtime probe, real: the seat side on the PATH the probe terminal reports, the daemon side on this process's PATH
     // (without the folder the seat's .profile adds).
-    const daemonEnv = { PATH: process.env.PATH, HOME: base! };
+    const daemonEnv = { PATH: process.env["PATH"], HOME: base! };
     return new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
@@ -99,7 +99,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     expect(pi?.message).toContain(`${join(bin, "pi")} (pi 1.4.0)`);
     expect(probeSessions()).toEqual([]);
     // Spec preflight's port, through the same probe terminal, names the seat's Pi.
-    const preflightProbe = seatRuntimeProbe({ seatPath: () => probe.seatPath(), daemonEnv: { PATH: process.env.PATH, HOME: base! } });
+    const preflightProbe = seatRuntimeProbe({ seatPath: () => probe.seatPath(), daemonEnv: { PATH: process.env["PATH"], HOME: base! } });
     expect(await preflightProbe("pi")).toEqual({ path: join(bin, "pi"), output: "pi 1.4.0\n" });
   });
 
@@ -159,7 +159,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
       shell: () => zsh,
       redact: redactPaneText,
     };
-    const daemonEnv = { PATH: process.env.PATH, HOME: root };
+    const daemonEnv = { PATH: process.env["PATH"], HOME: root };
     const service = new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       terminal: adapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: root, startMs: 5000, finishMs: 15000,
@@ -170,7 +170,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
     const probe = seatRuntimeProbe({ seatPath: () => service.seatPath(), daemonEnv });
     expect(await probe("pi")).toEqual({ path: join(bin, "pi"), output: "pi 1.4.0\n" });
     // Positive control for the reason this exists: a non-interactive login zsh, as o9o.65 asked, does not see that PATH.
-    const nonInteractive = execFileSync(zsh, ["-l", "-c", 'printf "%s" "$PATH"'], { env: { PATH: process.env.PATH, HOME: root }, encoding: "utf8" });
+    const nonInteractive = execFileSync(zsh, ["-l", "-c", 'printf "%s" "$PATH"'], { env: { PATH: process.env["PATH"], HOME: root }, encoding: "utf8" });
     expect(nonInteractive.split(":")).not.toContain(bin);
   });
 });

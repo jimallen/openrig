@@ -380,7 +380,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "degraded-incumbent", source: "rebuild" });
 
     expect(result).toMatchObject({ ok: true });
-    expect(lastHandoverEventPayload().sourceOutcome).toMatchObject({
+    expect(lastHandoverEventPayload()["sourceOutcome"]).toMatchObject({
       mode: "rebuild",
       primedArtifacts: [expect.objectContaining({ address: "/seats/dev-impl/RECAP.md" })],
       gaps: ["/seats/dev-impl/LEARNED.md"],
@@ -394,7 +394,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "degraded-incumbent", source: "rebuild" });
 
     expect(result).toMatchObject({ ok: true });
-    expect(lastHandoverEventPayload().sourceOutcome).toMatchObject({
+    expect(lastHandoverEventPayload()["sourceOutcome"]).toMatchObject({
       mode: "rebuild",
       primedArtifacts: [],
       emptyChainReason: "no recap chain, no LEARNED, no restore packet for this seat",
@@ -407,7 +407,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig" });
 
     expect(result).toMatchObject({ ok: true });
-    expect(lastHandoverEventPayload().sourceOutcome).toMatchObject({ mode: "fork", forkedFrom: "dev-impl@seat-rig" });
+    expect(lastHandoverEventPayload()["sourceOutcome"]).toMatchObject({ mode: "fork", forkedFrom: "dev-impl@seat-rig" });
   });
 
   // ── Mini-req 4: MID-SWAP FAILURE IS HONEST ───────────────────────────────
@@ -428,7 +428,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     // Recorded partial state: the registry binding never moved and the node row
     // records no false completion.
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
-    expect(nodeRow(node.id).handover_result).not.toBe("complete");
+    expect(nodeRow(node.id)["handover_result"]).not.toBe("complete");
     expect(result.guidance).toMatch(/re-wakeable|binding is unchanged/);
   });
 
@@ -444,7 +444,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
     expect(result).toMatchObject({ ok: false, code: "context_delivery_failed" });
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
-    expect(nodeRow(node.id).handover_result).not.toBe("complete");
+    expect(nodeRow(node.id)["handover_result"]).not.toBe("complete");
   });
 
   // #981: each composer handover respawns into the seat's own pane (%9 here). The first commit claims
@@ -472,7 +472,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
     expect(result).toMatchObject({ ok: true, result: { mutated: true } });
     expect(successorToken(node.id)).toBe(LAUNCH_TOK);
-    expect(nodeRow(node.id).handover_result).toBe("complete");
+    expect(nodeRow(node.id)["handover_result"]).toBe("complete");
   });
 
   it("a fresh successor's launch token another live seat holds: not stored, the handover records 'partial' and says why", async () => {
@@ -486,7 +486,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
     expect(result).toMatchObject({ ok: true, result: { mutated: true } });
     expect(successorToken(node.id)).toBeNull();
-    expect(nodeRow(node.id).handover_result).toBe("partial");
+    expect(nodeRow(node.id)["handover_result"]).toBe("partial");
     const warnings = (result as { result?: { warnings?: string[] } }).result?.warnings ?? [];
     expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining(
       "the successor's resume token was not recorded: another seat already holds it (dev-other@other-rig)")]));

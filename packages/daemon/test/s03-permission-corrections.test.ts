@@ -39,7 +39,7 @@ function daemonHelp() {
   type ExecFileMock = (command: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined> }, done: (err: Error | null, stdout: string) => void) => void;
   const impl: ExecFileMock = (_command, _args, options, done) => {
     // A target context would see different options, including with relative PATH entries.
-    const seat = options.cwd === binding.cwd && options.env?.PATH === "./bin:/seat/bin";
+    const seat = options.cwd === binding.cwd && options.env?.["PATH"] === "./bin:/seat/bin";
     done(null, `--permission-mode <mode> (choices: "acceptEdits"${seat ? "" : ', "auto"'})`);
   };
   vi.mocked(execFile).mockImplementation(impl as typeof execFile);

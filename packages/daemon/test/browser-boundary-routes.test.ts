@@ -31,7 +31,7 @@ describe("browser boundary on the real route table", () => {
   let home: string;
   let spy: http.Server;
   let spyHits = 0;
-  const savedHome = process.env.OPENRIG_HOME;
+  const savedHome = process.env["OPENRIG_HOME"];
 
   beforeEach(async () => {
     db = createFullTestDb();
@@ -41,10 +41,10 @@ describe("browser boundary on the real route table", () => {
     await new Promise<void>((r) => spy.listen(0, "127.0.0.1", () => r()));
     const port = (spy.address() as AddressInfo).port;
     fs.writeFileSync(path.join(home, "hosts.yaml"), `hosts:\n  - id: peer\n    transport: http\n    url: http://127.0.0.1:${port}\n`);
-    process.env.OPENRIG_HOME = home;
+    process.env["OPENRIG_HOME"] = home;
   });
   afterEach(async () => {
-    if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+    if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
     await new Promise<void>((r) => spy.close(() => r()));
     db.close();
     fs.rmSync(home, { recursive: true, force: true });
