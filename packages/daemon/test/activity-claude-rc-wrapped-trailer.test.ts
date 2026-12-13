@@ -23,7 +23,7 @@ import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type Database from "better-sqlite3";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

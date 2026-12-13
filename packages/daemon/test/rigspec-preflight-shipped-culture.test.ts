@@ -18,7 +18,7 @@ vi.mock("../src/domain/builtin-startup-files.js", async (importOriginal) => {
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
-import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import type { RigSpec as PodRigSpec } from "../src/domain/rigspec-types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";

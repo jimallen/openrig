@@ -6,7 +6,7 @@ import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { instantOf, timeTextOf } from "../domain/time-values.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { decideInboxAbsorption, decideInboxDenial } from "../domain/inbox-decisions.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 

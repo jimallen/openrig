@@ -16,7 +16,7 @@ import { deriveRigLifecycleState } from "./ps-projection.js";
 import type { Committed, RigRecords, UnarchiveCommitted } from "./rig-records.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import type { NodeLifecycleState, RigLifecycleState } from "./lifecycle-state-types.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
 import type { RigId } from "./rig-id.js";
 

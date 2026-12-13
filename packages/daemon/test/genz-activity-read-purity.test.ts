@@ -9,7 +9,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { queueRoutes } from "../src/routes/queue.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 
 const SEAT = nodeId("genz-seat");
 const SESSION = sessionName("owner@rig");

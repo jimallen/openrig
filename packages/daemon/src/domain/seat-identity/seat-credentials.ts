@@ -17,7 +17,7 @@ import type { SessionRecords } from "../session-records.js";
 import { SeatCredential } from "./seat-credential.js";
 import type { RespawnCredentialIssuer } from "./respawn-credential-issuer.js";
 import type { RigId } from "../rig-id.js";
-import type { PersistedEvent } from "../types.js";
+import type { PersistedEvent } from "../rig-event-types.js";
 
 /** Which kind of process start minted a credential, kept for the audit row. */
 export type SeatLaunchKind = "launch" | "handover" | "respawn";

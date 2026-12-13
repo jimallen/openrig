@@ -329,7 +329,8 @@ import type { ProjectionManifest } from "./projection-manifest-store.js";
 import type { StartupOrchestrator } from "./startup-orchestrator.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { AttentionNode } from "./attention-node.js";
-import type { Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
+import type { Node } from "./types.js";
+import type { RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./rigspec-types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
 import { cutoverSpecRecipe, storedReplayRefusal, storedReplayWithheld, type CutoverRecipeInput, type SeatSkillProjection, type SeatSkillProjectionResult,

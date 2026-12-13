@@ -7,7 +7,7 @@
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { diagnoseSeatParked, type ParkedQueryDeps } from "../src/domain/parked-query.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";

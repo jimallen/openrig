@@ -19,7 +19,7 @@ import {
   type ProjectClassifyInput,
 } from "../src/domain/project-classifier.js";
 import { ClassifierLeaseError } from "../src/domain/classifier-lease-manager.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

@@ -43,7 +43,7 @@ import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-fact
 import { describeModelErrorLoop, type PublishedModelErrorLoop } from "../src/domain/seat-model-error-loop.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { DEFAULT_HEALTH_POLICY, HEALTH_DETECTORS } from "../src/domain/health/health-policy.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

@@ -12,7 +12,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { applyProjectRig } from "../src/domain/project-rig.js";
 import { parse as parseYaml } from "yaml";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

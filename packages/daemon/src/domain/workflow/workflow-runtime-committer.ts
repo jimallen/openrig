@@ -6,7 +6,7 @@ import type { IdentityProvenance } from "../identity-provenance.js";
 import type { QitemId } from "../qitem-id.js";
 import type { QueuePriority } from "../queue-repository.js";
 import type { Instant } from "../time-values.js";
-import type { PersistedEvent, RigEvent } from "../types.js";
+import type { PersistedEvent, RigEvent } from "../rig-event-types.js";
 import type { CreateWorkflowInstanceInput } from "./workflow-instance-store.js";
 import type { WorkflowInstanceStatus } from "./workflow-types.js";
 

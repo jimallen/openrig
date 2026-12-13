@@ -11,7 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

@@ -1,3 +1,5 @@
+import type { Instant, TimeText } from "./types.js";
+export type { Instant, TimeText } from "./types.js";
 // workspaces-pocg.15 (verify-sec2's nit on pocg.9 U1, same family as pocg.7's branded ids and Tier 1b's Runtime): a moment and a boot are not bare strings in a domain port.
 //
 //  Instant    one moment, as the ISO-8601 UTC string with milliseconds that Date.prototype.toISOString writes ("2026-11-23T10:00:00.000Z"). It is a string at rest
@@ -8,7 +10,7 @@
 // parseInstant(text) / mintBootEpoch(text) where a stored or received string becomes the value (an adapter's row mapping, a boot), and nowhere else. The two mints that take
 // a string VALIDATE and refuse a malformed one loudly (InvalidTimeValueError), so a bad row cannot travel as a plausible Instant. The template is QitemId (qitem-id.ts).
 
-export type Instant = string & { readonly __instant: unique symbol };
+
 export type BootEpoch = string & { readonly __bootEpoch: unique symbol };
 export type EvidenceEpoch = string & { readonly __evidenceEpoch: unique symbol };
 
@@ -127,11 +129,7 @@ export function compareStoredInstants(a: string | null | undefined, b: string | 
   return direction === "asc" ? left - right : right - left;
 }
 
-/**
- * A time as its source wrote it, on its way to a store that holds it verbatim: a write input's time (workspaces-pocg.15). Only the text:
- * nothing decides on it before it is stored, so it carries no reading, and it does not claim to be stored. Read back, it is a StoredTime.
- */
-export type TimeText = string & { readonly __timeText: unique symbol };
+
 
 /** The TimeText of a source's time text, unchanged (the mint, at the anti-corruption translation of a write input). */
 export function timeTextOf(text: string): TimeText {

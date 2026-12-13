@@ -14,7 +14,7 @@ import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessio
 import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
 import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";

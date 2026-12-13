@@ -290,7 +290,7 @@ describe("RigSpecExporter (pod-aware)", () => {
 
   it("exports pod-aware rig with pods, members, and edges", () => {
     const { rig } = seedPodRig();
-    const spec = exporter.exportRig(rig.id) as import("../src/domain/types.js").RigSpec;
+    const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.version).toBe("0.2");
     expect(spec.workspace).toBeUndefined();
     expect(spec.pods).toHaveLength(2);
@@ -314,7 +314,7 @@ describe("RigSpecExporter (pod-aware)", () => {
     };
     rigRepo.setRigWorkspace(rig.id, workspace);
 
-    const spec = exporter.exportRig(rig.id) as import("../src/domain/types.js").RigSpec;
+    const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.workspace).toEqual(workspace);
 
     const parsed = PodRigSpecCodec.parse(PodRigSpecCodec.serialize(spec));
@@ -324,7 +324,7 @@ describe("RigSpecExporter (pod-aware)", () => {
 
   it("pod-local edges use member-local ids", () => {
     const { rig } = seedPodRig();
-    const spec = exporter.exportRig(rig.id) as import("../src/domain/types.js").RigSpec;
+    const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     const devPod = spec.pods.find((p) => p.id === "dev")!;
     expect(devPod.edges).toHaveLength(1);
     expect(devPod.edges[0]!.from).toBe("impl");
@@ -333,7 +333,7 @@ describe("RigSpecExporter (pod-aware)", () => {
 
   it("cross-pod edges use qualified podId.memberId", () => {
     const { rig } = seedPodRig();
-    const spec = exporter.exportRig(rig.id) as import("../src/domain/types.js").RigSpec;
+    const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.edges).toHaveLength(1);
     expect(spec.edges[0]!.from).toBe("dev.impl");
     expect(spec.edges[0]!.to).toBe("arch.reviewer");
@@ -343,7 +343,7 @@ describe("RigSpecExporter (pod-aware)", () => {
     const rig = rigRepo.createRig("empty-pod-test");
     const pod = podRepo.createPod(rig.id, "research", "Research", { summary: "empty pod" });
 
-    const spec = exporter.exportRig(rig.id) as import("../src/domain/types.js").RigSpec;
+    const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.pods).toHaveLength(1);
     expect(spec.pods[0]!.id).toBe("research");
     expect(spec.pods[0]!.id).not.toBe(pod.id);
@@ -351,7 +351,7 @@ describe("RigSpecExporter (pod-aware)", () => {
 
   it("round-trip: export -> serialize -> parse -> validate passes", () => {
     const { rig } = seedPodRig();
-    const spec = exporter.exportRig(rig.id) as import("../src/domain/types.js").RigSpec;
+    const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     const yaml = PodRigSpecCodec.serialize(spec);
     const parsed = PodRigSpecCodec.parse(yaml);
     const result = PodRigSpecSchema.validate(parsed);

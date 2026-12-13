@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 import { validatePodBundleManifest, parsePodBundleManifest, serializePodBundleManifest, type PodBundleManifest } from "../src/domain/bundle/bundle-types.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 
 // -- Mock filesystem --
 

@@ -19,7 +19,7 @@ import type { SeatAttachmentQuery } from "../src/domain/seat/seat-reader.js";
 import type { WatchdogJobs } from "../src/domain/watchdog-jobs.js";
 import type { OutboxCustody } from "../src/domain/outbox-handler.js";
 import type { SeatDirectory } from "../src/domain/seat-messaging/pump-ports.js";
-import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { instantOf, storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";

@@ -5,7 +5,7 @@ import path from "node:path";
 import { verifyPiRuntimeAvailable } from "../src/domain/rigspec-preflight.js";
 import { execPreflightCommand } from "../src/adapters/preflight-exec.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "../src/adapters/seat-runtime-probe.js";
-import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import type { RigSpec as PodRigSpec } from "../src/domain/rigspec-types.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 
 // workspaces-o9o.65, reconciled in o9o.11. The relaunch preview said "Pi version 1.5.0 answered on the daemon's PATH"

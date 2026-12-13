@@ -9,7 +9,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { ClassifierLeaseManager, classifierLeaseView } from "../src/domain/classifier-lease-manager.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { InvalidTimeValueError, parseInstant, storedTimeOf } from "../src/domain/time-values.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => {
@@ -105,7 +105,7 @@ describe("workspaces-pocg.27 Slice 4b: Classifier Leases & RigEvent.lastHeartbea
     expect(readInterfaceMethodParam("../src/domain/classification-ports.ts", "ClassifierLeases", "extend", "lastHeartbeat")).toBe("Instant");
     expect(readInterfaceMethodParam("../src/domain/classification-ports.ts", "ClassifierLeases", "extend", "expiresAt")).toBe("Instant");
     expect(readInterfaceProp("../src/domain/classifier-lease-manager.ts", "ClassifierLease", "lastHeartbeat")).toBe("StoredTime");
-    expect(readRigEventVariantProp("../src/domain/types.ts", "classifier.dead", "lastHeartbeat")).toBe("TimeText");
+    expect(readRigEventVariantProp("../src/domain/rig-event-types.ts", "classifier.dead", "lastHeartbeat")).toBe("TimeText");
   });
 
   it("SqliteClassifierLeases reads last_heartbeat as StoredTime across canonical, SQLite-UTC, empty, and damaged rows while classifierLeaseView preserves exact text", () => {

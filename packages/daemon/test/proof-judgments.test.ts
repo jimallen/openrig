@@ -1,5 +1,5 @@
 import { stubOf } from "./helpers/tmux-stub.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { composeDelivered, extractProofContract } from "../src/domain/review/compose.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";

@@ -16,7 +16,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { planGitIgnores } from "../src/domain/skill/skill-catalog.js";
 import type { CatalogTreeReads, TreeStat } from "../src/domain/skill/skill-catalog-tree-reads.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
-import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import type { RigSpec as PodRigSpec } from "../src/domain/rigspec-types.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";

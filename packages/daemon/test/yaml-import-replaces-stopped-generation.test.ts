@@ -26,7 +26,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -50,7 +50,7 @@ import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { parseInstant } from "../src/domain/time-values.js";
 

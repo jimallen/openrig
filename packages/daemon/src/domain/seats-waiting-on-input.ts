@@ -8,7 +8,7 @@
 // arbitrated answer is null). This module adds only what is its own: a seat with no session name has no address and is not listed
 // (the count still counts it), and each row's reason, time and deciding fact. Pure: the caller supplies the seats and the readers.
 import { arbitratedNeedsInputSignal, seatAttention, seatWaitsOnInput, type SeatAttentionKind } from "./seat-status.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { LogicalId } from "./logical-id.js";

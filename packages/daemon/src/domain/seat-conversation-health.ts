@@ -1,5 +1,5 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/health-detectors.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import { conversationSizeHealth } from "./seat-conversation-size.js";
 
 type Seat = Pick<NodeInventoryEntry, "logicalId" | "rigName" | "conversationSize">;

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { EventBus } from "../src/domain/event-bus.js";
-import type { RigEvent, PersistedEvent } from "../src/domain/types.js";
+import type { RigEvent, PersistedEvent } from "../src/domain/rig-event-types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

@@ -19,7 +19,7 @@ import { SeatStructuralActivityService } from "../src/domain/seat-structural-act
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

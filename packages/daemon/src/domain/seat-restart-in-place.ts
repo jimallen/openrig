@@ -6,7 +6,7 @@ import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionRecords } from "./session-records.js";
 import type { HarnessLaunchResult, NodeBinding } from "./runtime-adapter.js";
-import type { PersistedEvent, RigEvent } from "./types.js";
+import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 import {
   codexCommandIsAppServer, codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
   type NativeProcessLister, type NativeProcessRow,

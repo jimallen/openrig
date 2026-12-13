@@ -3,7 +3,7 @@ import type { EventBus } from "./event-bus.js";
 
 /** All the manager asks of the event bus: tell subscribers after a commit. (Persisting the events is the store's, in the same transaction.) */
 export type EventNotifier = Pick<EventBus, "notifySubscribers">;
-import type { RigEvent } from "./types.js";
+import type { RigEvent } from "./rig-event-types.js";
 import { instantOf, timeTextOf, type StoredTime } from "./time-values.js";
 import type { ClassifierLeases, NewClassifierLease } from "./classification-ports.js";
 

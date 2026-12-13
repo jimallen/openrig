@@ -45,7 +45,7 @@ import { normalizePiSkills } from "../src/domain/provider/pi/pi-skills.js";
 import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { HarnessLaunchResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { expectCode } from "./helpers/expect-code.js";

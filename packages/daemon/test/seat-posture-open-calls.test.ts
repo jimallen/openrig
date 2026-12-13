@@ -30,7 +30,7 @@ import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { tmuxStub, stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

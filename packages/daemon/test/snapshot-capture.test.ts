@@ -11,7 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import type { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";

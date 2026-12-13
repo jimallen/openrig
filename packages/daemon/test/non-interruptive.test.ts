@@ -274,7 +274,7 @@ edges: []
       const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId));
       if (expected) expect(exported).toMatchObject({ nonInterruptive: true });
       else expect(exported).not.toHaveProperty("nonInterruptive");
-      const exportedYaml = RigSpecCodec.serialize(exported as import("../src/domain/types.js").RigSpec);
+      const exportedYaml = RigSpecCodec.serialize(exported as import("../src/domain/rigspec-types.js").RigSpec);
       if (expected) expect(exportedYaml).toContain("non_interruptive: true");
       else expect(exportedYaml).not.toContain("non_interruptive:");
       expect(nonInterruptiveArgs("claude-code", bindings[1]!)).toEqual([]);

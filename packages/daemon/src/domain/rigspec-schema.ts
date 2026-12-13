@@ -14,11 +14,8 @@ import type {
   LegacyRigSpecNode,
   LegacyRigSpecEdge,
 } from "./legacy-rigspec-types.js";
-import type {
-  RigSpec,
-  RigSpecPod,
-  ValidationResult,
-} from "./types.js";
+import type { RigSpec, RigSpecPod } from "./rigspec-types.js";
+import type { ValidationResult } from "./types.js";
 import {
   WORKSPACE_KINDS,
   type WorkspaceSpec,

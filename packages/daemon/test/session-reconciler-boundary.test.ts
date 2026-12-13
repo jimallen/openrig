@@ -38,7 +38,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { seatId, identityOfVerdict, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import { paneObservationVerdict } from "../src/domain/terminal/pane-binding-observation.js";
 import type { ReconcileClaimedSeatInput, SeatReconcileOutcome, SeatWriteOutcome, SeatWriter } from "../src/domain/seat/seat-writer.js";
-import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
 
 class HcHostStandIn extends TmuxAdapter {

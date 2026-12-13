@@ -9,7 +9,7 @@ import type { Instant } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";

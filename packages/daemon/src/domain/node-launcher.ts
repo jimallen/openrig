@@ -9,7 +9,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { TranscriptStore } from "./transcript-store.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import { validateSessionName, deriveSessionName, type SessionName } from "./session-name.js";
 import {
   startTranscriptRotation,

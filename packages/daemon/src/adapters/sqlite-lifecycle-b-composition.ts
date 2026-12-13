@@ -9,7 +9,7 @@ import {
 import { RigTeardownOrchestrator } from "../domain/rig-teardown.js";
 import type { RigRecords } from "../domain/rig-records.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../domain/session-records.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./sqlite-message-queries.js";

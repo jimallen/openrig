@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

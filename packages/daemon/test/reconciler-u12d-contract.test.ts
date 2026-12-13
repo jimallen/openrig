@@ -32,7 +32,7 @@ import type { SessionLifecycle } from "../src/domain/seat-terminal.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { isInactiveSessionStatus } from "../src/domain/session-status.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 

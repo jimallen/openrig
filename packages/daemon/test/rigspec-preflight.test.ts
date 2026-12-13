@@ -295,7 +295,7 @@ describe("RigSpecPreflight", () => {
 import { rigPreflight, type RigPreflightInput } from "../src/domain/rigspec-preflight.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
-import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import type { RigSpec as PodRigSpec } from "../src/domain/rigspec-types.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";

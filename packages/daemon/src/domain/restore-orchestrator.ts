@@ -2403,7 +2403,7 @@ export class RestoreOrchestrator {
     const priorReconciliation = events.latestNodeReconciliationOfAttempt(rigId, nodeId, attemptId);
     if (priorReconciliation) {
       try {
-        const prior = JSON.parse(priorReconciliation.payload) as Extract<import("./types.js").RigEvent, { type: "restore.outcome_reconciled" }>;
+        const prior = JSON.parse(priorReconciliation.payload) as Extract<import("./rig-event-types.js").RigEvent, { type: "restore.outcome_reconciled" }>;
         if ("tmux" in prior.evidence) {
           return { ok: true, attemptId, from: prior.from, to: "operator_recovered", evidence: prior.evidence };
         }

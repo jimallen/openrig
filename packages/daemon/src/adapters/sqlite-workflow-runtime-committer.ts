@@ -4,7 +4,7 @@
 // EventBus.withNotifyEnvelope, EventBus.persistWithinTransaction, or in-txn queue write calls.
 import type Database from "better-sqlite3";
 import type { QueueRepository } from "../domain/queue-repository.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
 import type { WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
 import {

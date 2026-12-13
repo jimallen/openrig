@@ -1,7 +1,7 @@
 import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health/health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource } from "./health/health-detectors.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { SessionName } from "./session-name.js";
 
 const FRESH_SECONDS = 900;

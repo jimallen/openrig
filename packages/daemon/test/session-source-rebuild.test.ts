@@ -26,7 +26,7 @@ import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 import type { SessionSourceRebuildSpec } from "../src/domain/session-source-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

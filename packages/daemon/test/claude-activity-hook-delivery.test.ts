@@ -25,7 +25,7 @@ import { basename, dirname, resolve as pathResolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { planProjection, type ProjectionPlan, type ProjectionEntry } from "../src/domain/projection-planner.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
-import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import { resolveAgentRef } from "../src/domain/agent-resolver.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";

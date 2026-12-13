@@ -5,7 +5,7 @@ import { inventoryCaptureOptions, ShadowCapture } from "../src/domain/shadow-cap
 import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

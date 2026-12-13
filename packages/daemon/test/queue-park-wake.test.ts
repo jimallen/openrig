@@ -20,7 +20,7 @@ import { type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue/queue-wake-repository.js";
 import { isDue, WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";

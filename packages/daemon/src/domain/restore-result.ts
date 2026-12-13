@@ -4,7 +4,7 @@ import type { NodeId } from "./node-id.js";
 /**
  * The restore aggregate's result vocabulary (workspaces-pocg.10 C3 Restore): what a restore reports about the snapshot it chose, the seats it
  * brought back and the roster it left out. A value-object module: it imports only the id brands, so the restore orchestrator, the snapshot
- * port, the startup orchestrator, the runtime adapter, the post-restart notifier and `domain/types.ts` (the event union) all depend on it and
+ * port, the startup orchestrator, the runtime adapter, the post-restart notifier and `domain/rig-event-types.ts` (the event union) all depend on it and
  * it depends on none of them.
  */
 

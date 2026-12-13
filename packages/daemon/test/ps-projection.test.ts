@@ -13,7 +13,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import type { EvidenceRungId } from "../src/domain/activity-taxonomy.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

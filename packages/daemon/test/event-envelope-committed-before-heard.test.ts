@@ -7,7 +7,7 @@ import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
-import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 
 const event = (name: string): RigEvent => ({ type: "view.changed", viewName: name, cause: "9bks" });
 

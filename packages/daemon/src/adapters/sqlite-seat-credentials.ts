@@ -5,7 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import type { SeatCredential } from "../domain/seat-identity/seat-credential.js";
 import type {

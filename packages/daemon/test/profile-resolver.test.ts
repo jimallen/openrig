@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
 import { parseAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
-import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import type { AgentSpec } from "../src/domain/agent-manifest.js";
 import type { ResolvedAgentSpec } from "../src/domain/agent-resolver.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type Database from "better-sqlite3";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

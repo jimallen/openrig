@@ -17,7 +17,7 @@ import os from "node:os";
 import { Hono } from "hono";
 import { upRoutes } from "../src/routes/up.js";
 import { UpCommandRouter } from "../src/domain/up-command-router.js";
-import type { RigEvent } from "../src/domain/types.js";
+import type { RigEvent } from "../src/domain/rig-event-types.js";
 
 const VALID_SPEC = `
 schema_version: 1

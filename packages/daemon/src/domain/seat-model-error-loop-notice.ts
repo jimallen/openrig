@@ -20,7 +20,7 @@ import { MODEL_ERROR_LOOP_RULE_TEXT, PROVIDER_REJECTED_REASON, providerRejectedT
 import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { SessionName } from "./session-name.js";
 

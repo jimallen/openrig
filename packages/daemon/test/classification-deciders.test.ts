@@ -9,7 +9,7 @@ import type {
   BeginDecision, BeginFacts, BeginOutcome, ClassificationAttempts, ClassifierLeases, EligibleQuery, FinishDecision, FinishFacts, FinishOutcome,
   NewClassifierLease, ProjectClassifications, RecordDecision, RecordFacts, RecordOutcome, RecordRequest,
 } from "../src/domain/classification-ports.js";
-import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { mintEvidenceEpoch, storedTimeOf, type Instant } from "../src/domain/time-values.js";
 
 const T0 = Date.parse("2026-11-23T10:00:00.000Z");

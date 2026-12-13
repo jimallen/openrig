@@ -16,7 +16,7 @@ import { SqliteSeatRotationStore, rebindAndVerifyPaneIdentityOverSqlite } from "
 import type { CodexPeer, InPlaceRestartIo, InPlaceRestartStore, ProcessFacts } from "../domain/seat-restart-in-place.js";
 import type { SessionName } from "../domain/session-name.js";
 import { resolveSharedCodexHome } from "../domain/shared-codex-home.js";
-import type { PersistedEvent, RigEvent } from "../domain/types.js";
+import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import { nodeCodexDbFiles, sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { nodeDarwinProcessFactsIo, readDarwinProcessFacts, type DarwinProcessFactsIo } from "./darwin-process-facts.js";

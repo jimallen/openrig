@@ -6,7 +6,7 @@
 // with another aggregate's write is appended by that aggregate's own adapter inside its transaction, on the shared connection, through
 // appendEventInTransaction (adapters/sqlite-rig-event-log.ts), adapter to adapter (build-arch, 2026-11-23).
 
-import type { RigEvent, PersistedEvent } from "./types.js";
+import type { RigEvent, PersistedEvent } from "./rig-event-types.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant, StoredTime } from "./time-values.js";

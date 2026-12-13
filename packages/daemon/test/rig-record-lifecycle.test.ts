@@ -7,7 +7,7 @@ import {
   type ArchivedRigReconciler, type Committed, type LifecycleBroadcast, type RigDirectory, type RigRecordTransitions, type RigSeatState, type RigStates, type SeatSimulators,
 } from "../src/domain/rig-record-lifecycle.js";
 import type { RigLifecycleState } from "../src/domain/lifecycle-state-types.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import type { RemovedSeat } from "../src/domain/simulator-lifecycle.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";

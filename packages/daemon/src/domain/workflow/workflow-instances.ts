@@ -8,7 +8,7 @@
 import type { IdentityProvenance } from "../identity-provenance.js";
 import type { QitemId } from "../qitem-id.js";
 import type { Instant, StoredTime } from "../time-values.js";
-import type { PersistedEvent, RigEvent } from "../types.js";
+import type { PersistedEvent, RigEvent } from "../rig-event-types.js";
 import type { WorkflowSpecWrite } from "./workflow-specs.js";
 import type { WorkflowFailureOccurrence, WorkflowFrontierBinding, WorkflowInstance, WorkflowInstanceStatus } from "./workflow-types.js";
 

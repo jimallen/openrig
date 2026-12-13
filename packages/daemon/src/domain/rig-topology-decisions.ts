@@ -5,7 +5,7 @@
 import { logicalId, qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import type { MaterializeConflict, TopologyMaterialization } from "./rig-materialization-store.js";
-import type { RigSpec, RigSpecPod } from "./types.js";
+import type { RigSpec, RigSpecPod } from "./rigspec-types.js";
 
 export interface TopologyPreWriteFacts {
   readonly rigName: string;

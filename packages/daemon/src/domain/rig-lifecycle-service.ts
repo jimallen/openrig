@@ -16,7 +16,7 @@ import type { RigId } from "./rig-id.js";
 import { isLiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import { composeSeatName, type SessionName } from "./session-name.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 
 type FallbackValidationFailure = {
   ok: false;

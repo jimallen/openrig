@@ -21,7 +21,7 @@ import type Database from "better-sqlite3";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { RigServicesSpec } from "../src/domain/rig-services-types.js";
-import type { RigSpec, RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpec, RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import type { SessionSourceSpec } from "../src/domain/session-source-types.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";

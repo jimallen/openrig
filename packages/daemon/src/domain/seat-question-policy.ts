@@ -216,7 +216,7 @@ export interface SeatQuestionServiceDeps {
   stillAsking: (nodeId: NodeId, generation: string | null) => boolean;
   /** Records the dialog as the seat's activity when the daemon never saw it (it was down when the hook first fired). */
   recordAsking: (seat: { nodeId: NodeId; sessionName: SessionName; runtime: string | null }, generation: string | null, atIso: string, questionKey: string | null) => void;
-  emit: (event: Extract<import("./types.js").RigEvent, { type: "seat.question_auto_answered" | "seat.question_held" }>) => void;
+  emit: (event: Extract<import("./rig-event-types.js").RigEvent, { type: "seat.question_auto_answered" | "seat.question_held" }>) => void;
   /** Files the one line to the human. Idempotent on `qitemId`. */
   tell: (note: { qitemId: QitemId; seat: string; body: string; summary: string }) => Promise<void>;
   /** How to override an answer taken, worded for the note. */

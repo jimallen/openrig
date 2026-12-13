@@ -8,7 +8,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SimulatorLifecycle } from "../src/domain/simulator-lifecycle.js";
 import { Reconciler } from "../src/domain/reconciler.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

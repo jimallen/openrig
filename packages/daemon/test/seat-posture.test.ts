@@ -20,7 +20,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { deriveSeatPosture, formatToolAge, refineSeatPosture, withTerminalStatus, type SeatPosture, type SeatTerminalStatus, type SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

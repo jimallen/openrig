@@ -8,7 +8,7 @@
 // seat's selection. Pure: the caller reads both sides (a read-only spec re-read) and records what this returns.
 import type { RigEventLog } from "./rig-event-log.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
-import type { RigEvent } from "./types.js";
+import type { RigEvent } from "./rig-event-types.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";

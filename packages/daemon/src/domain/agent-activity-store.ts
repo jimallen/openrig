@@ -1,7 +1,7 @@
 import { isCodeOutputPrompt } from "./code-mode-output.js";
 import type { AgentActivitySessions } from "./agent-activity-sessions.js";
 import type { EventBus } from "./event-bus.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
 import { isPdaHeldCode } from "./runner-vocabulary.js";

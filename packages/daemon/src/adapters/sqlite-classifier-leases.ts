@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
-import type { PersistedEvent, RigEvent } from "../domain/types.js";
+import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import type { ClassifierLeases, NewClassifierLease } from "../domain/classification-ports.js";
 import type { ClassifierLease, LeaseState } from "../domain/classifier-lease-manager.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";

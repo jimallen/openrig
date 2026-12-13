@@ -3,9 +3,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { LegacyRigSpec, LegacyRigSpecNode, LegacyRigSpecEdge } from "./legacy-rigspec-types.js";
-import type {
-  RigSpec, RigSpecPod, RigSpecPodMember, RigSpecPodEdge, RigSpecCrossPodEdge,
-} from "./types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember, RigSpecPodEdge, RigSpecCrossPodEdge } from "./rigspec-types.js";
 import { RigNotFoundError, UnreadableNodeRowError } from "./errors.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";

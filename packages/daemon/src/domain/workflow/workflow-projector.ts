@@ -28,7 +28,7 @@ import { workflowPlanningContext } from "./workflow-planning-context.js";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { EventBus } from "../event-bus.js";
 import type { QueueRepository } from "../queue-repository.js";
-import type { PersistedEvent, RigEvent } from "../types.js";
+import type { PersistedEvent, RigEvent } from "../rig-event-types.js";
 import type { WorkflowInstanceStore } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowStepTrailLog } from "./workflow-step-trail-log.js";

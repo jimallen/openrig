@@ -1,6 +1,6 @@
 /**
  * The startup vocabulary (workspaces-pocg.10 C3 Startup): what a seat's authored startup says to deliver (files), to run (actions) and which proof to take
- * (the proof selection). A value-object module that imports nothing: the spec types in `domain/types.ts`, the resolver, the validator, the orchestrator,
+ * (the proof selection). A value-object module that imports nothing: the spec types in `domain/rigspec-types.ts`, the resolver, the validator, the orchestrator,
  * the projection planner and the runtime adapter all depend on it, and it depends on none of them.
  */
 

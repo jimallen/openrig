@@ -15,7 +15,7 @@ import type {
   DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
   OccupantRegistration, ReconcileClaimedSeatInput, SeatCommandOutcome, SeatRegisterOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../domain/seat/seat-writer.js";
-import type { PersistedEvent, RigEvent } from "../domain/types.js";
+import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { NativePermissionSelection } from "../domain/native-permission-selection.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";

@@ -25,7 +25,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { psCommand, type PsDeps } from "../../cli/src/commands/ps.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

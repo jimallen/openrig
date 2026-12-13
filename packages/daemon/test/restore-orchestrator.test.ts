@@ -51,7 +51,7 @@ import { TmuxAdapter, type SessionProbe, type TmuxResult } from "../src/adapters
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import type { ResumeResult } from "../src/adapters/claude-resume.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
 import type { Snapshot } from "../src/domain/snapshot-repository.js";
 import type { RestoreOutcome } from "../src/domain/restore-orchestrator.js";

@@ -13,7 +13,7 @@ import type { SessionLifecycle } from "../domain/seat-terminal.js";
 import { sessionName as mintSessionName } from "../domain/session-name.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import { INACTIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-status.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { SessionRegistry } from "../domain/session-registry.js";

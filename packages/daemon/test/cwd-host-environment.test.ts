@@ -44,7 +44,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import type { SessionLifecycle } from "../src/domain/seat-terminal.js";
 import { RigSpecPreflight, rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
-import type { RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";

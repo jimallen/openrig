@@ -1,5 +1,5 @@
 import type { SessionRecords } from "./session-records.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { NodeId } from "./node-id.js";
 import path from "node:path";
 import { CaptureObserver, type CaptureObserverStats, type ObservedBinding, type Observation } from "./capture-observer.js";

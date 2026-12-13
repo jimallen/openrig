@@ -18,7 +18,7 @@ import { SqliteProjectClassifications } from "../src/adapters/sqlite-project-cla
 import { SqliteClassifierOccupants } from "../src/adapters/sqlite-classifier-occupants.js";
 import type { BeginFacts, FinishFacts, NewClassificationAttempt, RecordFacts } from "../src/domain/classification-ports.js";
 import type { ProjectClassification } from "../src/domain/project-classifier.js";
-import type { RigEvent } from "../src/domain/types.js";
+import type { RigEvent } from "../src/domain/rig-event-types.js";
 import { mintEvidenceEpoch, parseInstant, storedTimeOf, type Instant } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

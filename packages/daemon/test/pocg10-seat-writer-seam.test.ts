@@ -29,7 +29,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
 import { parseInstant } from "../src/domain/time-values.js";
-import type { RigEvent } from "../src/domain/types.js";
+import type { RigEvent } from "../src/domain/rig-event-types.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 

@@ -9,7 +9,7 @@
 // and nothing here ever holds a value.
 import type { Runtime } from "../runtime.js";
 import type { PiSkillOverride } from "../provider/ports.js";
-import type { RigSpecPodMember } from "../types.js";
+import type { RigSpecPodMember } from "../rigspec-types.js";
 import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "../runner-vocabulary.js";
 
 /** Runtimes whose seat identity fields (`agent_ref`, `profile`) `rig seat apply-spec` can realign. */

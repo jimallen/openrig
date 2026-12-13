@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { RigEvent, PersistedEvent } from "./types.js";
+import type { RigEvent, PersistedEvent } from "./rig-event-types.js";
 import type { RigId } from "./rig-id.js";
 import type { RigEventLog, StoredEvent } from "./rig-event-log.js";
 

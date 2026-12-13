@@ -3,7 +3,7 @@
 // echo allow-list lives in the adapter. exec and its describer travel as one dependency (RuntimeProbeExec).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 const adapter = () => import("../src/adapters/node-runtime-probe-failure.js");

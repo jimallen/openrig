@@ -21,7 +21,7 @@ import { assertSqliteQueuePortsShare, sqliteQueuePorts, composeQueueRepository, 
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";

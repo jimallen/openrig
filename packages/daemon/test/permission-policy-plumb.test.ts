@@ -101,7 +101,7 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
     expect(outcome.ok).toBe(true);
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
 
-    const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/types.js").RigSpec;
+    const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(exported.permissionPolicy).toBe("builtin:standard");
     expect(exported.pods[0]!.members[0]!.permissionPolicy).toBe("policies/operator-full.md");
   });

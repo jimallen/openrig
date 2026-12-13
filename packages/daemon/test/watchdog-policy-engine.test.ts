@@ -25,7 +25,7 @@ import {
   parseWatchdogSpec,
   WatchdogPolicyEngine,
 } from "../src/domain/watchdog-policy-engine.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import type { PolicyEvaluation } from "../src/domain/policies/types.js";
 import { SqliteRigEventLog, appendEventInTransaction } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";

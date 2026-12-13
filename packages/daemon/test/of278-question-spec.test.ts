@@ -89,7 +89,7 @@ describe("question_policy on the rig row", () => {
       expect(result.ok, JSON.stringify(result)).toBe(true);
       const rigId = (result as { ok: true; result: { rigId: string } }).result.rigId;
       expect(setup.rigRepo.getRigQuestionAutoAnswerMinutes(mintRigId(rigId))).toBe(stored);
-      const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/types.js").RigSpec;
+      const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/rigspec-types.js").RigSpec;
       if (stored === null) expect(exported).not.toHaveProperty("questionPolicy");
       else expect(exported.questionPolicy).toEqual({ autoAnswerAfter: stored });
       expect(RigSpecCodec.serialize(exported).includes("question_policy")).toBe(stored !== null);

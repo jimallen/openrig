@@ -17,7 +17,7 @@ import { describeHeld, describeQueuedForSend, formatHeldAge, HELD_NOTICE_AFTER_M
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

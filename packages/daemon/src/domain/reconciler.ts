@@ -3,7 +3,7 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import { isInactiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 
 /** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SessionLifecycle;

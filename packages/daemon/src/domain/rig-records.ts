@@ -7,7 +7,7 @@
 // The edge, node and pod writes joined in U12a-2. Still not here: the detach transaction, which also writes the session registry (U12d).
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 
 
 /** The committed change and its event; `event` is null when the commit changed nothing. */

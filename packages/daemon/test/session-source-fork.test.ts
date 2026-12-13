@@ -29,7 +29,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigExpansionService as RigExpansionServiceType } from "../src/domain/rig-expansion-service.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 import type { SessionSourceSpec } from "../src/domain/session-source-types.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

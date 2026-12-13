@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
 import type { EventBus } from "../domain/event-bus.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { StreamEmitInput, StreamListQuery, StreamItems, StoredStreamItem } from "../domain/stream-store.js";
 import { readStoredJsonStrings } from "../domain/stored-json.js";
 import { namedRows, nameRowsThrottled } from "../domain/named-rows.js";

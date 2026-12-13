@@ -8,7 +8,7 @@ import type { RigId } from "../domain/rig-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { Committed, EdgeCommitted, EdgeToAdd, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { applyRevocations, rigCredentialRecords } from "./sqlite-seat-credentials.js";
 import { rigArchiveRevocations } from "../domain/seat-identity/seat-credential-revocation.js";

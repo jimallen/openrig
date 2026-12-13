@@ -6,7 +6,7 @@
 // drop the prompt. Every restore.completed is a row in `events` with its full result, and the outbox row under the fixed
 // delivery id says "done", so on boot the notifier is run again over the restores still inside the window (rederiveFromLog).
 import type { EventBus } from "./event-bus.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import type { RestoreResult } from "./restore-result.js";
 import {
   PostRestartNotifier,

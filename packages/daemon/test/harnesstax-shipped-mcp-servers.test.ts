@@ -12,7 +12,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
-import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/rigspec-types.js";
 
 const SPECS_ROOT = fileURLToPath(new URL("../specs", import.meta.url));
 const fsOps = lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf8"), exists: existsSync });

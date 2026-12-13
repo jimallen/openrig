@@ -42,7 +42,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { NodeBinding, ResolvedStartupFile, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { RigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/rigspec-types.js";
 import type { ProjectionEntry } from "../src/domain/projection-planner.js";
 import type { StartupAction } from "../src/domain/startup-block.js";
 import { stubOf } from "./helpers/tmux-stub.js";

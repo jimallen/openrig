@@ -18,7 +18,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import type { AttentionRead } from "../src/attention-surface.js";
-import type { RigEvent } from "../src/domain/types.js";
+import type { RigEvent } from "../src/domain/rig-event-types.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
 import { seatsWaitingOnInput } from "../src/domain/seats-waiting-on-input.js";
@@ -26,7 +26,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { activityTimeOf, instantOf } from "../src/domain/time-values.js";
 
 type SeatStateDouble = {

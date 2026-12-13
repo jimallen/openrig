@@ -24,7 +24,7 @@ import type { ViewProjector } from "../src/domain/view-projector.js";
 import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.js";
 import { ProjectClassifier } from "../src/domain/project-classifier.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

@@ -4,7 +4,7 @@ import { RigSpecCodec } from "./rigspec-codec.js";
 import { resolveRigSpecForHost, RigSpecSchema } from "./rigspec-schema.js";
 import type { SpecHostSelector } from "./rigspec-host-overlay.js";
 import { specMemberForSeat } from "./surge-seat.js";
-import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./rigspec-types.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { PROJECT_RIG_WORKSPACES, projectRigSlug } from "./project-rig.js";
 import { judgeSpecSource, readSpecSourceWith, specSourceRefused, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";

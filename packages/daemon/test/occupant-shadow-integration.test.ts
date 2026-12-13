@@ -14,7 +14,7 @@ import { configureShadowCapture, inventoryCaptureOptions, ShadowCapture, type Sh
 import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { projectsRoutes } from "../src/routes/projects.js";
 import { StreamClassificationWorker, type WorkerOptions, type ClassificationDecision } from "../src/domain/stream-classification-worker.js";

@@ -33,7 +33,7 @@ import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconc
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { inventoryCaptureOptions, ShadowCapture } from "../src/domain/shadow-capture.js";
 import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { resumeRunningTranscriptCaptures } from "../src/domain/transcript-capture.js";
 import { clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rotation.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";

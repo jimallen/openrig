@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { createDaemon } from "../src/startup.js";
 import * as seatLostHealth from "../src/domain/seat-lost-health.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import type { PendingRenewal } from "../src/domain/seat-pending-renewal.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { logicalId } from "../src/domain/logical-id.js";

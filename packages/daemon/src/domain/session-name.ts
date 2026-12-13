@@ -1,3 +1,5 @@
+import type { SessionName } from "./types.js";
+export type { SessionName } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 // A session's name (workspaces-pocg.7, Tier 2d of build-arch's pocg1 review, fifth and last id). It is the name a session is registered and addressed by:
 // canonical {pod}-{member}@{rig}, legacy r{NN}-{suffix}, or the name a claimed tmux session already had. A string at rest (`sessions.session_name`) and
@@ -6,8 +8,7 @@ import type { LogicalId } from "./logical-id.js";
 // parameter. A REF (`--seat <ref>`: a name, a logical id or an alias) is never minted: resolving it is the lookup's job and it yields the stored name.
 // The template is MessageId (seat-messaging/ports.ts), QitemId, LogicalId, RigId and NodeId.
 
-/** A session's name. Validity is the grammar's rule (validateSessionName, validateClaimedSessionName), not the mint's. */
-export type SessionName = string & { readonly __sessionName: unique symbol };
+
 
 /** Mints the brand. Checks no shape; keeps its input exactly. Only text that IS a session name is minted, never a ref that may be one. */
 export function sessionName(name: string): SessionName {

@@ -10,7 +10,7 @@ import {
   ClassifierLeaseManager,
   ClassifierLeaseError,
 } from "../src/domain/classifier-lease-manager.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { leasesOn } from "./helpers/classification-stores.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

@@ -7,7 +7,7 @@ import { RunnerCore } from "../src/adapters/pi-runner.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";
-import type { RigEvent } from "../src/domain/types.js";
+import type { RigEvent } from "../src/domain/rig-event-types.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";

@@ -7,7 +7,7 @@ import type { RigId } from "../domain/rig-id.js";
 import type { Committed, RigRecords } from "../domain/rig-records.js";
 import { SqliteRigRecords } from "./sqlite-rig-records.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";

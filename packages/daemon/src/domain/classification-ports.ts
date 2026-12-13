@@ -1,4 +1,4 @@
-import type { PersistedEvent, RigEvent } from "./types.js";
+import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 import type { EvidenceEpoch, Instant } from "./time-values.js";
 import type { ClassifierLease } from "./classifier-lease-manager.js";
 import type { AttemptIdentity, ClassificationAttempt, EligiblePage } from "./classification-attempts.js";

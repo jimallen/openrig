@@ -18,7 +18,7 @@
 
 import type { QueueItems } from "../queue-items.js";
 import type { EventBus } from "../event-bus.js";
-import type { PersistedEvent } from "../types.js";
+import type { PersistedEvent } from "../rig-event-types.js";
 import type {
   NotificationAdapter,
   NotificationPayload,

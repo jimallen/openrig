@@ -22,7 +22,7 @@ import type { SeatStartupFacts } from "../src/domain/seat-startup-facts.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
-import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { parseInstant, storedTimeOf, type Instant, type StoredTime } from "../src/domain/time-values.js";
 import { readSeatSkillDrift } from "../src/domain/seat-skill-drift.js";
 

@@ -19,7 +19,7 @@
 //   - OpenRig removes nothing.
 import { rigChiefOfStaff, type RigTopologyFacts } from "../domain/rig-chief-of-staff.js";
 import { ACTIVE_QUEUE_STATES, type QueueCreateInput, type QueueListOptions, type QueueUpdateInput } from "../domain/queue-repository.js";
-import type { NodeInventoryEntry } from "../domain/types.js";
+import type { NodeInventoryEntry } from "../domain/node-inventory-types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { runTimerTask } from "../domain/timer-edge.js";
 import type { SeatTasks } from "../domain/seat-tasks/seat-tasks.js";

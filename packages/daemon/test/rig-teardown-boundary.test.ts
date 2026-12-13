@@ -39,7 +39,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName, type SessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import type { RigId } from "../src/domain/rig-id.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 

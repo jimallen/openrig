@@ -13,7 +13,7 @@ import { composeQueueRepository, type ComposedQueueRepository } from "../src/ada
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { decideInboxAbsorption } from "../src/domain/inbox-decisions.js";
 import { timeTextOf } from "../src/domain/time-values.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

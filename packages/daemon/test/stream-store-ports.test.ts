@@ -10,7 +10,7 @@ import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { StreamStore, type StreamEmitInput, type StreamItems, type StreamListQuery, type StoredStreamItem } from "../src/domain/stream-store.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 
 describe("stream intake persistence boundary", () => {
   it("stream intake domain owns no SQLite handle or SQL", () => {

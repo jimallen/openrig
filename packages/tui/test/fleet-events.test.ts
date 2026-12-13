@@ -20,9 +20,9 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..")
 
 afterEach(() => { vi.useRealTimers(); });
 
-/** Every `type` literal of the daemon's RigEvent union (packages/daemon/src/domain/types.ts), read from source. */
+/** Every `type` literal of the daemon's RigEvent union (packages/daemon/src/domain/rig-event-types.ts), read from source. */
 function rigEventTypes(): string[] {
-  const source = readFileSync(join(repoRoot, "packages/daemon/src/domain/types.ts"), "utf8");
+  const source = readFileSync(join(repoRoot, "packages/daemon/src/domain/rig-event-types.ts"), "utf8");
   const start = source.indexOf("export type RigEvent =");
   const end = source.indexOf("export type PersistedEvent", start);
   const body = source.slice(start, end).split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");

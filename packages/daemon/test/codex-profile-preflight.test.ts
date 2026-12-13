@@ -4,7 +4,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { verifyCodexProfileLoads } from "../src/domain/provider/codex/codex-profile-preflight.js";
 import { verifyCodexProfiles } from "../src/domain/rigspec-preflight.js";
-import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import type { RigSpec as PodRigSpec } from "../src/domain/rigspec-types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("verifyCodexProfileLoads", () => {

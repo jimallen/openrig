@@ -19,7 +19,7 @@ import { idleAlertConfigured, sweepIdleSeats, IDLE_SEAT_SWEEP_INTERVAL_MS, type 
 import type { NativeProcessRow } from "./native-process-lineage.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

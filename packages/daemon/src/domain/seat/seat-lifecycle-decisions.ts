@@ -1,7 +1,7 @@
 // The seat lifecycle's decisions, pure (workspaces-pocg.9.25b2; pocg9-rules: the decider). The service decides from the facts it has before a
 // command's transaction; where a decision needs a fact only the transaction can read, the adapter reads it there and calls the function here.
 // Values in, decision out: nothing here reads a clock, a database or a process.
-import type { RigEvent } from "../types.js";
+import type { RigEvent } from "../rig-event-types.js";
 import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 import type { NativePermissionSelection } from "../native-permission-selection.js";

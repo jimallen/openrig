@@ -19,7 +19,7 @@ import type { WorkflowStepTrailLog } from "../domain/workflow/workflow-step-trai
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
 import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow/workflow-keepalive-arming.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";

@@ -15,7 +15,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { QueueTransitions } from "../src/domain/queue-transition-log.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { ViewProjector, type ViewChangeEventSink, type ViewProjectorQueueItems } from "../src/domain/view-projector.js";
 import { FakeCustomViews } from "./helpers/fake-custom-views.js";

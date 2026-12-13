@@ -22,7 +22,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import type { SnapshotCaptureStore } from "../src/domain/snapshot-capture-store.js";
 import type { NodeStartupSnapshot, Snapshot, SnapshotData, SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 
 function collectIdentifiersAndStrings(relPath: string): Set<string> {
   const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));

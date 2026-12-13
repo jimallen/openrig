@@ -1,7 +1,7 @@
 // The SQLite adapter of the rig event log port (domain/rig-event-log.ts): the SQL and the snake_case row of the `events` table.
 
 import type Database from "better-sqlite3";
-import type { RigEvent, PersistedEvent } from "../domain/types.js";
+import type { RigEvent, PersistedEvent } from "../domain/rig-event-types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { EventBus } from "../domain/event-bus.js";

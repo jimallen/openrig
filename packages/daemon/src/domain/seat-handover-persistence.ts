@@ -11,7 +11,7 @@ import type { EventBus } from "./event-bus.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import type { SessionName } from "./session-name.js";
 import type { NodeBinding } from "./runtime-adapter.js";
 import type { EffortResolution } from "./seat-effort.js";

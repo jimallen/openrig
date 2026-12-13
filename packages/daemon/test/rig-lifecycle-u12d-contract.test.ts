@@ -36,7 +36,7 @@ import {
 } from "../src/domain/rig-lifecycle-service.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { UNAVAILABLE_SESSION_RECORDS, type ClaimedSession, type SessionRecords } from "../src/domain/session-records.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 

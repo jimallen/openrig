@@ -7,7 +7,7 @@ import type {
   RigServicesSurface,
   RigServicesCheckpointHook,
 } from "./rig-services-types.js";
-import type { RigSpec } from "./types.js";
+import type { RigSpec } from "./rigspec-types.js";
 import type { LegacyRigSpec } from "./legacy-rigspec-types.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 

@@ -1111,7 +1111,7 @@ export class BootstrapOrchestrator {
     if (!this.deps.serviceOrchestrator) return undefined;
 
     // Parse and normalize via the canonical pod-aware codec/schema path
-    let normalizedSpec: import("./types.js").RigSpec;
+    let normalizedSpec: import("./rigspec-types.js").RigSpec;
     let configuredProjectName: string | undefined;
     try {
       const { RigSpecCodec: PodCodec } = await import("./rigspec-codec.js");

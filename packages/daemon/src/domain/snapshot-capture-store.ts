@@ -2,7 +2,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeStartupSnapshot, Snapshot, SnapshotData, SnapshotRepository } from "./snapshot-repository.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 
 /** Stored facts and the atomic write needed by snapshot capture. */
 export interface SnapshotCaptureStore {

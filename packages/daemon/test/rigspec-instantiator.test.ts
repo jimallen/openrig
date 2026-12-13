@@ -17,7 +17,7 @@ import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-comp
 import { rigInstantiatorOverSqlite } from "./helpers/rig-instantiator.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { LegacyRigSpec as RigSpec } from "../src/domain/legacy-rigspec-types.js";
-import type { PersistedEvent } from "../src/domain/types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import type { PersistedEvent } from "../src/domain/rig-event-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { createFullTestDb } from "./helpers/test-app.js";
 import { expectCode } from "./helpers/expect-code.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";

@@ -5,7 +5,7 @@ import type { QueueEventJournal, QueuePorts } from "../domain/queue-ports.js";
 import { QueueRepository, QueueRepositoryError, isHumanAttention, type QueueRepositoryOptions } from "../domain/queue-repository.js";
 import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
-import type { PersistedEvent, RigEvent } from "../domain/types.js";
+import type { PersistedEvent, RigEvent } from "../domain/rig-event-types.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { SqliteQueueItems } from "./sqlite-queue-items.js";

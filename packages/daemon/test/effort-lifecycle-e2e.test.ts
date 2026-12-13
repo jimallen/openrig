@@ -33,7 +33,7 @@ import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ResolvedAgentSpec } from "../src/domain/agent-resolver.js";
-import type { RigSpecPodMember } from "../src/domain/types.js";
+import type { RigSpecPodMember } from "../src/domain/rigspec-types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";

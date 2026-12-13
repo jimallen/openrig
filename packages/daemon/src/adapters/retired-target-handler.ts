@@ -6,7 +6,7 @@ import type { RetiredTargetHandler } from "../domain/seat-messaging/retired-targ
 import type { RetiredTargetReceipts } from "../domain/seat-messaging/retired-target-receipts.js";
 import type { ReplacementReturnItem, ReplacementReturns } from "../domain/seat-messaging/replacement-returns.js";
 import { decideRetiredTarget } from "../domain/seat-messaging/retired-target-settlement.js";
-import type { PersistedEvent } from "../domain/types.js";
+import type { PersistedEvent } from "../domain/rig-event-types.js";
 import { HOOK_GATE_VERSION } from "./hook-gate-version.js";
 import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
 import { sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";

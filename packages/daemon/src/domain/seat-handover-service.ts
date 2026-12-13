@@ -31,7 +31,7 @@ import { deriveResumeToken, type ResumeTokenCaptureDeps } from "./resume-token-c
 import { adapterFreshStart, type RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import type { JsonlExchange } from "./session-jsonl.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { SessionOwner, SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";

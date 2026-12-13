@@ -9,7 +9,7 @@ import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
 import type { WatchdogJobs } from "./watchdog-jobs.js";
 import type { ProofReadFs } from "./proof/judgments.js";
 import type { WaitingRecoveryOwner } from "./queue/queue-waiting.js";
-import type { PersistedEvent, RigEvent } from "./types.js";
+import type { PersistedEvent, RigEvent } from "./rig-event-types.js";
 
 /**
  * Outbound port for recording Queue aggregate domain events atomically with queue writes,

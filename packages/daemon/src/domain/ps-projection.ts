@@ -1,5 +1,5 @@
 import type { NodeLifecycleState, RigLifecycleState } from "./lifecycle-state-types.js";
-import type { NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
 import { arbitratedNeedsInputSignal, seatAttention, seatWaitsOnInput } from "./seat-status.js";

@@ -70,7 +70,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummary", ["latestSnapshotAt"])).toBe("StoredTime | null");
     expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["bindingUpdatedAt"])).toBe("TimeText | null");
     expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["startupCompletedAt"])).toBe("TimeText | null");
-    expect(readPropertyType("../src/domain/types.ts", "NodeInventoryEntry", ["activityState", "lastSwap", "at"])).toBe("Instant");
+    expect(readPropertyType("../src/domain/node-inventory-types.ts", "NodeInventoryEntry", ["activityState", "lastSwap", "at"])).toBe("Instant");
     expect(readPropertyType("../src/domain/activity-taxonomy.ts", "ArbitratedSeatState", ["lastSwap", "at"])).toBe("Instant");
   });
 

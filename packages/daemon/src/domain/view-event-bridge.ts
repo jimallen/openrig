@@ -1,6 +1,6 @@
 import type { EventBus } from "./event-bus.js";
 import type { ViewProjector } from "./view-projector.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent } from "./rig-event-types.js";
 import { BUILT_IN_VIEW_NAMES } from "./view-projector.js";
 
 /**

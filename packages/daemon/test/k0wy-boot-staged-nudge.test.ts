@@ -10,7 +10,7 @@ import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { logicalId } from "../src/domain/logical-id.js";
-import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
 import { stubOf, tmuxStub } from "./helpers/tmux-stub.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";

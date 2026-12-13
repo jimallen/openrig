@@ -33,7 +33,7 @@ import {
   type WorkflowProjectionCommitter,
 } from "../src/domain/workflow/workflow-projector.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";

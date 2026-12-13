@@ -1,5 +1,5 @@
 import { resolveAgentRef, type AgentResolverFsOps } from "./agent-resolver.js";
-import type { PreflightResult } from "./types.js";
+import type { PreflightResult } from "./rigspec-types.js";
 
 /**
  * Agent-only preflight: resolves agent_ref and its imports.

@@ -1,7 +1,7 @@
 // The seat activity claim: what the daemon says a seat is doing right now, and the evidence it rests on. Pure types, no I/O.
 // workspaces-pocg.10 C3: moved out of domain/types.ts to its owner (AgentActivityStore in agent-activity-store.ts records it).
 
-import type { Instant, TimeText } from "./time-values.js";
+import type { Instant, TimeText } from "./types.js";
 
 export type AgentActivityState = "running" | "needs_input" | "idle" | "unknown";
 type AgentActivityEvidenceSource =
