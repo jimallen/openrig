@@ -37,7 +37,7 @@ import { nodeAuthStatusCommand, type AuthProbeOutput } from "../src/adapters/nod
 import { classifyAuthOutput, makeNodeAuthProbe, nodeAuthProbe } from "../src/adapters/node-auth-probe.js";
 
 function classifyClaudeAuthStatus(out: AuthProbeOutput): { status: RuntimeAuthStatus; authMethod?: string } {
-  const state = classifyAuthOutput("claude", out);
+  const state = classifyAuthOutput("claude-code", out);
   return { status: state.kind === "signed_in" ? "ok" : "unavailable", ...(state.method ? { authMethod: state.method } : {}) };
 }
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
@@ -430,7 +430,7 @@ describe("classifyClaudeAuthStatus — Claude Code 2.1.x JSON status (OF-58)", (
 
   it("does not count an unrecognized successful response as authenticated", () => {
     expect(classifyClaudeAuthStatus(out("unrecognized fixture output", 0)).status).toBe("unavailable");
-    expect(classifyAuthOutput("claude", out("unrecognized fixture output", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
+    expect(classifyAuthOutput("claude-code", out("unrecognized fixture output", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
     expect(classifyAuthOutput("codex", out("unrecognized fixture output", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
     expect(classifyAuthOutput("codex", out("Logged in", 0))).toEqual({ kind: "signed_in", reason: "confirmed" });
     expect(classifyAuthOutput("codex", out("Logged in: false", 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
@@ -438,9 +438,9 @@ describe("classifyClaudeAuthStatus — Claude Code 2.1.x JSON status (OF-58)", (
   });
 
   it("keeps probe failures unknown and never returns raw output as a reason", () => {
-    expect(classifyAuthOutput("claude", out('fixture-secret', null))).toEqual({ kind: "unknown", reason: "probe_failed" });
+    expect(classifyAuthOutput("claude-code", out('fixture-secret', null))).toEqual({ kind: "unknown", reason: "probe_failed" });
     expect(classifyAuthOutput("codex", out('fixture-secret', 0))).toEqual({ kind: "unknown", reason: "unrecognized_output" });
-    expect(classifyAuthOutput("claude", out(json({ loggedIn: true }), 2))).toEqual({ kind: "unknown", reason: "probe_failed" });
+    expect(classifyAuthOutput("claude-code", out(json({ loggedIn: true }), 2))).toEqual({ kind: "unknown", reason: "probe_failed" });
   });
 
   it("JSON logged in with a subscription is ok and reports the method", () => {

@@ -1,10 +1,11 @@
 import type { AuthProbe, AuthState } from "../domain/auth-status-command.js";
+import type { NativeRuntime } from "../domain/runtime.js";
 import { nodeAuthStatusCommand, type AuthProbeOutput } from "./node-auth-status-command.js";
 
 /** Translate only recognized CLI evidence; unrecognized or failed probes never claim a login. */
-export function classifyAuthOutput(runtime: "claude" | "codex", output: AuthProbeOutput): AuthState {
+export function classifyAuthOutput(runtime: NativeRuntime, output: AuthProbeOutput): AuthState {
   let parsed: Record<string, unknown> | null = null;
-  if (runtime === "claude") {
+  if (runtime === "claude-code") {
     try {
       const value: unknown = JSON.parse(output.stdout);
       if (value && typeof value === "object" && !Array.isArray(value)) parsed = value as Record<string, unknown>;
@@ -23,7 +24,7 @@ export function classifyAuthOutput(runtime: "claude" | "codex", output: AuthProb
 
 export function makeNodeAuthProbe(run: typeof nodeAuthStatusCommand = nodeAuthStatusCommand): AuthProbe {
   return {
-    claude: async () => classifyAuthOutput("claude", await run("claude auth status")),
+    claude: async () => classifyAuthOutput("claude-code", await run("claude auth status")),
     codex: async () => classifyAuthOutput("codex", await run("codex login status")),
     codexExecutableAvailable: async () => (await run("codex --version")).exitCode === 0,
   };
