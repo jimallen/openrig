@@ -11,10 +11,10 @@ function ports() {
   return {
     identity: vi.fn(() => ({ sender: "sender@rig", destination: { kind: "seat" as const, seat: "seat@rig" }, body: "text", messageClass: "content" as const,
       targetNode: { nodeId: node, required: true } })),
-    resolve: vi.fn(async (): Promise<{ ok: true; sessions: Array<{ sessionName: string }> } | { ok: false; code: "not_found" | "ambiguous" | "unavailable"; error: string }> => ({ ok: true, sessions: [{ sessionName: "seat@rig" }] })),
+    resolve: vi.fn((): Promise<{ ok: true; sessions: Array<{ sessionName: string }> } | { ok: false; code: "not_found" | "ambiguous" | "unavailable"; error: string }> => Promise.resolve({ ok: true, sessions: [{ sessionName: "seat@rig" }] })),
     takes: vi.fn(() => true),
     targetAtAdmission: vi.fn((): TargetNode => ({ kind: "node", nodeId: node })),
-    send: vi.fn(async () => ({ reason: "handed_to_pump" })),
+    send: vi.fn(() => Promise.resolve({ reason: "handed_to_pump" })),
   };
 }
 
