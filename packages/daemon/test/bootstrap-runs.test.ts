@@ -6,6 +6,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
+import { appendEventInTransaction } from "../src/adapters/sqlite-rig-event-log.js";
 import {
   BootstrapRepository,
   type BootstrapActionRecord,
@@ -270,5 +271,46 @@ describe("SqliteBootstrapRecords: a run's outcome and its event commit together"
 
   it("settling a run that was never recorded is an error, not a silent no-op", () => {
     expect(() => records.settleRun("nope", { status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId: "nope", sourceRef: "/a", error: "x" } })).toThrow(/does not exist/);
+  });
+});
+
+describe("migration 153: a run recorded before settlement was tracked is already settled (workspaces-43k2.43, verify-sec F1)", () => {
+  const BEFORE_153 = ALL_MIGRATIONS.filter((migration) => !migration.name.startsWith("153_"));
+  const RIG = mintRigId("rig-old");
+
+  it("an old completed run, migrated, cannot be settled again: no second write, no second event", () => {
+    const db = createDb();
+    try {
+      migrate(db, BEFORE_153);
+      db.prepare("INSERT INTO bootstrap_runs (id, source_kind, source_ref, status, rig_id) VALUES ('old', 'rig_spec', '/a', 'completed', ?)").run(RIG);
+      appendEventInTransaction(db, { type: "bootstrap.completed", runId: "old", rigId: RIG, sourceRef: "/a" });
+      migrate(db, ALL_MIGRATIONS);
+      expect(BEFORE_153.length).toBe(ALL_MIGRATIONS.length - 1);
+      const records = new SqliteBootstrapRecords(db);
+      const late = records.settleRun("old", { status: "failed", rigId: null, applied: true, event: { type: "bootstrap.failed", runId: "old", sourceRef: "/a", error: "late" } });
+      expect(late).toBeNull();
+      expect(db.prepare("SELECT status, rig_id FROM bootstrap_runs WHERE id = 'old'").get()).toEqual({ status: "completed", rig_id: RIG });
+      const types = (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((row) => row.type);
+      expect(types).toEqual(["bootstrap.completed"]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("a run recorded after the migration still settles, once", () => {
+    const db = createDb();
+    try {
+      migrate(db, BEFORE_153);
+      db.prepare("INSERT INTO bootstrap_runs (id, source_kind, source_ref, status) VALUES ('old', 'rig_spec', '/a', 'planned')").run();
+      migrate(db, ALL_MIGRATIONS);
+      const records = new SqliteBootstrapRecords(db);
+      records.insertRun("new", "rig_spec", "/b");
+      migrate(db, ALL_MIGRATIONS); // a later start migrates again: 153 has run once, so the new run stays open
+      const first = records.settleRun("new", { status: "planned", rigId: null, applied: false, event: { type: "bootstrap.planned", runId: "new", sourceRef: "/b", stages: 1 } });
+      expect(first?.type).toBe("bootstrap.planned");
+      expect(records.settleRun("old", { status: "planned", rigId: null, applied: false, event: { type: "bootstrap.planned", runId: "old", sourceRef: "/a", stages: 1 } })).toBeNull();
+    } finally {
+      db.close();
+    }
   });
 });
