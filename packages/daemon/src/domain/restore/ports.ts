@@ -7,3 +7,6 @@ export { classifyRunningSessions, restoreRefusesRig } from "./restore-running-se
 export type { RunningSessionClassification } from "./restore-running-sessions.js";
 export { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
 export { resolveSnapshotRestoreTopology } from "./restore-topology.js";
+
+export { selectRehydrateSource } from "./restore-source-selection.js";
+export type { RehydrateSource } from "./restore-source-selection.js";

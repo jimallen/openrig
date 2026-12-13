@@ -1,4 +1,5 @@
 import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
+import { selectRehydrateSource } from "../domain/restore/ports.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { leaseJudgeOf } from "./restore-lease-judge.js";
@@ -126,28 +127,23 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     return c.json({ error: `Rig ${rigId} not found`, code: "rig_not_found" }, 404);
   }
 
-  const automaticSelection = snapshotRepo.selectRestoreUsable(rigId);
-  let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
-  let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
-  let staleSnapshot = false;
-  if (snapshot && !matchesSnapshotOccupants(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, snapshot, deps.sessionRegistry.sessionRecords)) {
-    snapshot = null;
-    snapshotSelection = undefined;
-    staleSnapshot = true;
+  const source = selectRehydrateSource(snapshotRepo.selectRestoreUsable(rigId), {
+    matchesCurrent: (snapshot) => matchesSnapshotOccupants(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, snapshot, deps.sessionRegistry.sessionRecords),
+    currentEligibility: () => assessRehydrateState(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, deps.sessionRegistry.sessionRecords),
+  });
+  if (source.kind === "unavailable") {
+    return c.json({
+      error: `Rig exists but ${source.stale ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
+      code: "no_snapshot",
+      blockers: source.blockers,
+    }, 404);
   }
+  let snapshot = source.kind === "snapshot" ? source.snapshot : null;
+  let snapshotSelection = source.kind === "snapshot" ? source.selection : undefined;
+  const staleSnapshot = source.stale;
   let capturedCurrentState = false;
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
-  if (!snapshot) {
-    const eligibility = assessRehydrateState(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, deps.sessionRegistry.sessionRecords);
-    if (!eligibility.ok) {
-      return c.json({
-        error: `Rig exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
-        code: "no_snapshot",
-        blockers: eligibility.blockers,
-      }, 404);
-    }
-  }
 
   // OPR.0.3.4.4 — read-only plan gate, BEFORE any restore mutation. The
   // rig_name path previously early-returned past the bootstrap plan gate, so

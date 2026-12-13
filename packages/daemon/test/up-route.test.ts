@@ -528,6 +528,18 @@ describe("Up API route", () => {
       expect(body.error).toContain("restore-usable");
       // Old message specifically said "auto-pre-down" — must NOT anymore.
       expect(body.error).not.toContain("auto-pre-down snapshot");
+      expect(body).toEqual({
+        error: "Rig exists but has no restore-usable snapshot and current DB state is insufficient for rehydrate. Start fresh with 'rig up <spec-path>'.",
+        code: "no_snapshot",
+        blockers: ["rig has no nodes to rehydrate"],
+      });
+      const plan = await app.request("/api/up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceRef: "no-snap", plan: true }),
+      });
+      expect(plan.status).toBe(404);
+      expect(await jsonBody(plan)).toEqual(body);
     });
 
     it("captures auto-rehydrate snapshot from durable current state when no usable snapshot exists", async () => {
