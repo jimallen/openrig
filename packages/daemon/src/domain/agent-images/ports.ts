@@ -5,3 +5,5 @@ export type { AgentImageLibraryService } from "./agent-image-library-service.js"
 export { AgentImageError } from "./agent-image-types.js";
 export type { AgentImageEntry } from "./agent-image-types.js";
 export type { DiscoveryOutcome } from "./resume-token-discovery.js";
+export { chooseForkImageNames, decideForkImageRetention, decideForkImageTarget } from "./fork-image-decision.js";
+export type { ForkConvergenceOutcome, ForkImageNames, ForkImageRetention, ForkImageRetentionInput, ForkTargetDecision, ForkTargetLookup, ForkTargetRig } from "./fork-image-decision.js";

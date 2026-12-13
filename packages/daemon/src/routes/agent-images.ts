@@ -22,6 +22,7 @@ import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
+import { chooseForkImageNames, decideForkImageRetention, decideForkImageTarget } from "../domain/agent-images/ports.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
 import { admitSeat, noAdmissionWired, type SeatAdmissionVerdict } from "../domain/seat-tasks/seat-admission.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
@@ -334,12 +335,13 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     //
     // workspaces-gy8r (verify-qa, 2026-12-01: a refused --keep-image fork left its snapshot pinned): the FULL admission, tracker included,
     // runs before any capture or pin, so a refusal leaves no image. The converge gate below admits again (same seat, same task).
-    const target = deps.targetRig ? deps.targetRig(rigId) : undefined;
-    if (target === undefined) return c.json({ error: "fork_composer_unavailable", message: "The fork cannot check its seat's task before keeping an image." }, 503);
-    if (target === null) return c.json({ ok: false, code: "rig_not_found", message: `Rig "${rigId}" not found. Nothing was created.` }, 404);
-    if (target.seats.has(logicalId)) {
-      return c.json({ ok: false, code: "member_conflict", message: `Member "${logicalId}" already exists in rig "${target.name}". Pick a different member id, or remove the existing seat first. Nothing was created.` }, 409);
+    const targetDecision = decideForkImageTarget(deps.targetRig ? deps.targetRig(rigId) : undefined, logicalId);
+    if (targetDecision.kind === "unavailable") return c.json({ error: "fork_composer_unavailable", message: "The fork cannot check its seat's task before keeping an image." }, 503);
+    if (targetDecision.kind === "not_found") return c.json({ ok: false, code: "rig_not_found", message: `Rig "${rigId}" not found. Nothing was created.` }, 404);
+    if (targetDecision.kind === "conflict") {
+      return c.json({ ok: false, code: "member_conflict", message: `Member "${logicalId}" already exists in rig "${targetDecision.target.name}". Pick a different member id, or remove the existing seat first. Nothing was created.` }, 409);
     }
+    const target = targetDecision.target;
     const seat = { rigName: target.name, logicalId, sessionName: deriveCanonicalSessionName(pod, member, target.name) };
     const admission = c.get("seatAdmission");
     const verdict: SeatAdmissionVerdict = admission ? await admitSeat(seat, body.task, admission) : noAdmissionWired(seat);
@@ -350,8 +352,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const capturer = c.get("snapshotCapturer");
     const lib = c.get("agentImageLibrary");
     if (!capturer || !lib) return c.json({ error: "snapshot_capturer_unavailable" }, 503);
-    const imageName = (body.imageName && body.imageName.trim()) || `fork-${member}`;
-    const version = (body.imageVersion && body.imageVersion.trim()) || "1";
+    const { name: imageName, version } = chooseForkImageNames(member, body.imageName, body.imageVersion);
 
     try {
       lib.assertCaptureUnambiguous(imageName, version, capturer.targetRoot);
@@ -384,9 +385,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       // The image stays when this fork created its seat: it succeeded, or it failed after the seat existed (a launch failure, whose
       // first-start retry needs the image). A member_conflict is never this fork's seat, even when one exists by now (the seat was absent
       // before the capture, checked above, so a seat present after any other failure is this fork's).
-      const outcome = result.outcome;
-      keep = installed !== undefined && (outcome?.ok === true
-        || (!(outcome && !outcome.ok && outcome.code === "member_conflict") && deps.targetRig?.(rigId)?.seats.has(logicalId) === true));
+      const retention = decideForkImageRetention({ installed, outcome: result.outcome, rigId, logicalId }, (id) => deps.targetRig?.(id));
+      if (retention.kind === "unknown") throw retention.error;
+      keep = retention.kind === "retain";
     } catch (err) {
       // Whether this fork created its seat could not be checked (the seat lookup threw): the image is not kept, and the answer says so.
       result = { status: 500, body: { ...(result?.body ?? {}), ok: false, error: "fork_failed",
